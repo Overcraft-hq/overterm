@@ -19,6 +19,8 @@ package struct ReviewActions {
     /// The keyboard back to the page, from the file filter (Esc, Return).
     package var focusPage: () -> Void = {}
     package var terraform = TerraformReviewActions()
+    /// The API section's: the changed requests run, their results posted (API-N9).
+    package var api = APIReviewActions()
 }
 
 /// A review's page — a tab of its own, the whole window under the strip:
@@ -49,6 +51,7 @@ package struct ReviewView: View {
             ReviewHeader(model: model, theme: theme, actions: actions)
             Rectangle().fill(theme.border).frame(height: 1)
             TerraformReviewSectionView(review: model, model: model.terraform, theme: theme, actions: actions.terraform)
+            APIReviewSectionView(review: model, theme: theme, actions: actions.api)
             switch model.phase {
             case .loading:
                 note("Loading…")

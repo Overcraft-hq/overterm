@@ -322,6 +322,15 @@ package enum AppEnvironment {
     /// isolated run's own.
     package static var apiEnvironmentsFile: URL { supportDirectory.appendingPathComponent("api-environments.json") }
 
+    /// `APIEnvironmentOverrides`' file: an environment's variables given
+    /// another value in one checkout (API-N5) — a worktree's server on its
+    /// own port — never in the collection's files.
+    package static var apiOverridesFile: URL { supportDirectory.appendingPathComponent("api-overrides.json") }
+
+    /// `MCPSavedCalls`' file: the MCP inspector's named tool calls, by
+    /// server (API-N10); a secret argument's value in the keychain.
+    package static var mcpCallsFile: URL { supportDirectory.appendingPathComponent("API/MCPCalls.json") }
+
     /// `TaskSetupStore`'s file: each repository's New Task setup — the
     /// untracked files copied into a new worktree, by path only, and the
     /// command typed in its tab (D-7 (a): never in the repository). In the

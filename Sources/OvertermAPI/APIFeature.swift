@@ -56,7 +56,7 @@ package enum APIFeature {
                 unavailable: "The API client isn't available to agents — Settings ▸ API Client.",
                 tools: { APIMCP.tools },
                 instructions: { _ in
-                    "The API client of your checkout's Bruno collection: api_collections lists its requests, api_send runs one with its tests, api_request sends a one-off, api_run runs the collection — use it to check an endpoint you changed."
+                    "The API client of your checkout's Bruno collection: api_collections lists its requests, api_send runs one with its tests (a gRPC one as gRPC), api_request sends a one-off, api_run runs the collection, api_schema reads a GraphQL or gRPC request's schema, api_compare checks a response against its baseline — use it to check an endpoint you changed."
                 },
                 call: { name, arguments, context in
                     guard let api = context.api as? AgentAPI else {

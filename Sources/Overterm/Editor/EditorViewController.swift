@@ -21,6 +21,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var onBufferClosed: ((URL) -> Void)?
     /// Where Go to File looks: the window's checkout.
     package var workspaceRoot: (() -> URL?)?
+    /// Notes Mentioning This File (NOTE-N6): the vault searched for the
+    /// file's path under the checkout.
+    package var onNotesMentioning: ((String) -> Void)?
     /// The window's API client: a `.bru` request opens as one, sent through it.
     package var apiWorkspaceStorage: AnyObject?
     /// The window: a Kubernetes manifest's confirmations and its diff.

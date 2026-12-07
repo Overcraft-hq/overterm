@@ -23,6 +23,15 @@ package protocol AgentAPI: AnyObject {
     func isProduction(_ environment: String, in collection: BrunoCollection) -> Bool
     /// The title of the run going on in the Runner, nil when none is.
     var runningTitle: String? { get }
+    /// A gRPC request called as gRPC (API-N8); nil when its file can't be read.
+    func runGRPCFile(_ url: URL, environment: APIWorkspace.EnvironmentChoice) async -> GRPCResult?
+    /// A GraphQL or gRPC request's schema, as text (`api_schema`).
+    func schemaText(for url: URL, environment: APIWorkspace.EnvironmentChoice) async throws -> String
+    /// A request's responses this session, newest first (API-G3).
+    func history(for url: URL) -> [APIHistoryEntry]
+    /// A request's baseline, and keeping one (API-N1).
+    func baseline(for url: URL) -> APIBaseline?
+    func keepBaseline(_ entry: APIHistoryEntry, for url: URL, ignored: [String]?, headers: [String]?)
 }
 
 /// The API client's MCP tools, beside the browser's on the same server
@@ -73,6 +82,18 @@ package enum APIMCP {
             let collection = api.collection(containing: url)
             let chosen = try choice(for: collection)
             let file = (try? String(contentsOf: url, encoding: .utf8)).map(BruFile.init(parsing:))
+            if let file, file.isGRPC {
+                // Called as gRPC, never sent as HTTP (API-N8). Its method
+                // says nothing of whether it writes: asked, as a POST is.
+                try await gate(
+                    tool: name, method: "GRPC", environment: chosen, collection: collection, api: api,
+                    title: "An agent wants to call gRPC “\(file.name.isEmpty ? url.lastPathComponent : file.name)”",
+                    detail: "\(file.grpcMethod) at \(file.grpcURL)")
+                guard let called = await api.runGRPCFile(url, environment: chosen) else {
+                    throw BrowserMCP.ToolError.result(message: "\(url.lastPathComponent) can't be read.")
+                }
+                return redacted(grpcReport(called, address: file.grpcURL, limit: limit(arguments)))
+            }
             let method = file?.method.uppercased() ?? "GET"
             try await gate(
                 tool: name, method: method, environment: chosen, collection: collection, api: api,
@@ -135,9 +156,98 @@ package enum APIMCP {
                 return BrowserMCP.textResult("The user started another run in the Runner, or stopped this one, before it finished.")
             }
             return redacted(summary(entries, title: title))
+        case "api_compare":
+            guard let target = string("request") else { throw BrowserMCP.ToolError(message: "api_compare needs “request”: a path or a name from api_collections.") }
+            guard let url = find(target, in: api) else {
+                throw BrowserMCP.ToolError.result(message: "No request “\(target)” — api_collections lists them.")
+            }
+            let collection = api.collection(containing: url)
+            let chosen = try choice(for: collection)
+            let file = (try? String(contentsOf: url, encoding: .utf8)).map(BruFile.init(parsing:))
+            if file?.isGRPC == true { throw BrowserMCP.ToolError.result(message: "api_compare compares HTTP requests; api_send calls a gRPC one.") }
+            let method = file?.method.uppercased() ?? "GET"
+            try await gate(
+                tool: name, method: method, environment: chosen, collection: collection, api: api,
+                title: "An agent wants to send \(method) “\(file?.name ?? url.lastPathComponent)” to compare it",
+                detail: "\(method) \(file?.url ?? "")")
+            let ignored = (arguments["ignore"] as? [String]) ?? string("ignore").map(APIBaseline.fields)
+            let headers = (arguments["headers"] as? [String]) ?? string("headers").map(APIBaseline.fields)
+            let kept = api.baseline(for: url)
+            let previous = api.history(for: url).first
+            guard let result = await api.runFile(url, environment: chosen) else {
+                throw BrowserMCP.ToolError.result(message: "\(url.lastPathComponent) can't be read.")
+            }
+            // This send's own entry: one that never got into the history (a
+            // send cancelled or replaced) leaves the previous one first.
+            let recorded = api.history(for: url).first
+            if let recorded, recorded.id == previous?.id {
+                throw BrowserMCP.ToolError.result(
+                    message: "The response to this send wasn't recorded — it was cancelled or replaced by another send —, so nothing was compared. Call api_compare again.")
+            }
+            let latest = recorded ?? APIHistoryEntry(result)
+            return redacted(
+                compare(
+                    latest, url: url, kept: kept, previous: previous, ignored: ignored, headers: headers, keep: arguments["keep_as_baseline"] as? Bool ?? false,
+                    api: api))
+        case "api_schema":
+            guard let target = string("request") else { throw BrowserMCP.ToolError(message: "api_schema needs “request”: a GraphQL or gRPC request's path or name.") }
+            guard let url = find(target, in: api) else {
+                throw BrowserMCP.ToolError.result(message: "No request “\(target)” — api_collections lists them.")
+            }
+            let collection = api.collection(containing: url)
+            let chosen = try choice(for: collection)
+            let file = (try? String(contentsOf: url, encoding: .utf8)).map(BruFile.init(parsing:))
+            // A schema is read, never written: api_send's rule for a GET —
+            // production closed unless the user lets agents ask (API-G1).
+            try await gate(
+                tool: name, method: "GET", environment: chosen, collection: collection, api: api,
+                title: "An agent wants to read the schema of “\(file?.name ?? url.lastPathComponent)”",
+                detail: file.map { $0.isGRPC ? $0.grpcURL : $0.url } ?? "")
+            do {
+                return redacted(try await api.schemaText(for: url, environment: chosen))
+            } catch {
+                throw BrowserMCP.ToolError.result(message: redact(error.localizedDescription, api.allSecretValues()))
+            }
         default:
             throw BrowserMCP.ToolError(message: "Unknown tool: \(name)")
         }
+    }
+
+    /// `latest` against the request's baseline — else its previous response,
+    /// else it becomes the baseline — as an agent is told it (API-N1).
+    /// `ignored`, `headers`: given, they replace the baseline's.
+    package static func compare(
+        _ latest: APIHistoryEntry, url: URL, kept: APIBaseline?, previous: APIHistoryEntry?, ignored: [String]?, headers: [String]?, keep: Bool,
+        api: AgentAPI
+    ) -> String {
+        let status = latest.status.map { "\($0) \(latest.statusText)" } ?? (latest.error ?? "no response")
+        let reference: APIBaseline
+        let against: String
+        if let kept {
+            reference = APIBaseline(kept.entry, ignored: ignored ?? kept.ignored, headers: headers ?? kept.headers)
+            against = "the baseline kept at \(APIHistory.time(kept.entry.sent))"
+            if ignored != nil || headers != nil { api.keepBaseline(kept.entry, for: url, ignored: reference.ignored, headers: reference.headers) }
+        } else if let previous {
+            reference = APIBaseline(previous, ignored: ignored ?? [], headers: headers ?? [])
+            against = "the previous response, at \(APIHistory.time(previous.sent)) (no baseline is kept)"
+        } else {
+            api.keepBaseline(latest, for: url, ignored: ignored ?? [], headers: headers ?? [])
+            return "\(status). Nothing to compare it with yet: this response is now the request's baseline. Make the change, then call api_compare again."
+        }
+        let difference = reference.difference(to: latest)
+        var lines = ["\(status), compared with \(against) — \(reference.note)."]
+        lines.append(
+            difference.text.isEmpty
+                ? "The same status, headers and body." : "Different: +\(difference.added) −\(difference.removed) lines.\n\n" + difference.text)
+        if keep, kept != nil {
+            // The baseline may be the person's: an agent never replaces one.
+            lines.append(
+                "The baseline kept is left as it is: an agent keeps one only where the request has none — the person replaces it from the response's history menu.")
+        } else if keep {
+            api.keepBaseline(latest, for: url, ignored: reference.ignored, headers: reference.headers)
+            lines.append("This response is now the baseline.")
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// What an agent reads when the Runner is busy.
@@ -309,6 +419,33 @@ package enum APIMCP {
         return lines.joined(separator: "\n")
     }
 
+    /// A gRPC call as an agent is told it (API-N8): the method and where,
+    /// the status, the metadata that came back (credentials masked), what
+    /// was sent and every reply.
+    package static func grpcReport(_ result: GRPCResult, address: String, limit: Int) -> String {
+        var lines = ["gRPC \(result.method.isEmpty ? "(no method)" : result.method)\(result.kind.isEmpty ? "" : " — \(result.kind)") at \(Secrets.maskURL(address))"]
+        if let error = result.error { lines.append("Error: \(error)") }
+        if let status = result.status {
+            lines.append(
+                "Status: \(result.statusName) (\(status))" + (result.statusMessage.isEmpty ? "" : " — \(result.statusMessage)") + " — "
+                    + APIResponse.formatDuration(result.duration * 1000))
+        }
+        func masked(_ line: String) -> String {
+            guard let colon = line.range(of: ": ") else { return line }
+            let name = String(line[..<colon.lowerBound])
+            return "\(name): \(maskedHeader(name, String(line[colon.upperBound...])))"
+        }
+        if !result.headers.isEmpty { lines.append("Headers:\n" + result.headers.map(masked).joined(separator: "\n")) }
+        if !result.trailers.isEmpty { lines.append("Trailers:\n" + result.trailers.map(masked).joined(separator: "\n")) }
+        if !result.sent.isEmpty { lines.append("Sent:\n" + result.sent.map(\.pretty).joined(separator: "\n")) }
+        if result.status != nil {
+            var received = result.received.map(\.pretty).joined(separator: "\n")
+            if received.count > limit { received = String(received.prefix(limit)) + "\n… cut at \(limit) characters" }
+            lines.append("Received (\(result.received.count) message\(result.received.count == 1 ? "" : "s")):\n" + received)
+        }
+        return lines.joined(separator: "\n")
+    }
+
     package static func summary(_ entries: [APIRunner.Entry], title: String) -> String {
         let done = entries.filter { $0.state == .done }
         let failed = done.filter { !$0.passed }
@@ -366,6 +503,28 @@ package enum APIMCP {
                 "folder": ["type": "string", "description": "A folder's path or name; the whole collection if omitted."],
                 "environment": ["type": "string", "description": "An environment's name; the one the user picked if omitted."],
             ]),
+        tool(
+            "api_compare",
+            "Send one of the collection's requests and compare its response with the request's baseline — the response kept before a change — ignoring the JSON fields named (ids, timestamps). Without a baseline, with the previous response; with neither, this response becomes the baseline. Asked as api_send is.",
+            [
+                "request": ["type": "string", "description": "Its path in the collection (Users/List.bru) or its name."],
+                "environment": ["type": "string", "description": "An environment's name; the one the user picked if omitted."],
+                "ignore": [
+                    "type": "array", "items": ["type": "string"],
+                    "description": "JSON fields left out of the comparison: `id` anywhere, `user.id` at a path's end, `*` any one key. Replaces the baseline's.",
+                ],
+                "headers": ["type": "array", "items": ["type": "string"], "description": "Headers compared besides Content-Type."],
+                "keep_as_baseline": [
+                    "type": "boolean", "description": "Keep this response as the baseline afterwards, only where the request has none yet (default false).",
+                ],
+            ], required: ["request"]),
+        tool(
+            "api_schema",
+            "The schema behind one of the collection's GraphQL or gRPC requests: a GraphQL endpoint's types and fields (by introspection, as the request is sent), or a gRPC server's services, methods and message shapes (its .proto files, else reflection). Read as a GET is: at once, but production environments are closed to agents unless the user allows asking.",
+            [
+                "request": ["type": "string", "description": "A GraphQL or gRPC request's path in the collection or its name."],
+                "environment": ["type": "string", "description": "An environment's name; the one the user picked if omitted."],
+            ], required: ["request"]),
     ]
 }
 
@@ -388,6 +547,11 @@ extension APIWorkspace: AgentAPI {
     package func runFile(_ url: URL, environment: EnvironmentChoice) async -> APIExecution.Result? {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         return await run(BruFile(parsing: text), at: url, environment: environment)
+    }
+
+    package func runGRPCFile(_ url: URL, environment: EnvironmentChoice) async -> GRPCResult? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return await runGRPC(BruFile(parsing: text), at: url, environment: environment)
     }
 
     package func runAdHoc(_ file: BruFile, in collection: BrunoCollection?, environment: EnvironmentChoice) async -> APIExecution.Result {

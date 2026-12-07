@@ -626,7 +626,14 @@
       return;
     }
     const a = event.target.closest("a");
-    if (!a) return;
+    if (!a) {
+      // Inline code that may name a file of the checkout (`a/b.swift:42`):
+      // the app decides whether it does.
+      const code = event.target.closest("code");
+      const text = code && !code.closest("pre") ? code.textContent.trim() : "";
+      if (/^[\w.@+\-/]+\.[A-Za-z0-9]+(:\d+(-\d+|:\d+)?)?$/.test(text)) post({ code: text });
+      return;
+    }
     event.preventDefault();
     if (a.dataset.tag) return post({ tag: a.dataset.tag });
     if (a.dataset.target !== undefined) {

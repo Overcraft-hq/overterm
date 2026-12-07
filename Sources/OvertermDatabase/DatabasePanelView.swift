@@ -45,6 +45,12 @@ package struct DatabaseActions {
     package var insert: (DatabaseConnection, String) -> Void = { _, _ in }
     /// Asks, then deletes the saved query.
     package var deleteSaved: (DatabaseModel.SavedQuery) -> Void = { _ in }
+    /// Compare Schema With… (DB-N3): the window's sheet.
+    package var compareSchemas: (DatabaseConnection) -> Void = { _ in }
+    /// Migrations… (DB-N6): the checkout's migrations against the connection, in a sheet.
+    package var migrations: (DatabaseConnection, _ checkout: String) -> Void = { _, _ in }
+    /// A command typed into a new tab in a folder, never run (DB-N6).
+    package var typeInTab: (_ command: String, _ folder: String) -> Void = { _, _ in }
 
     package init(
         edit: @escaping (DatabaseConnection?, DatabaseKind?) -> Void, delete: @escaping (DatabaseConnection) -> Void, console: @escaping (DatabaseConnection) -> Void,
@@ -84,12 +90,15 @@ package struct DatabasePanelView: View {
     @ObservedObject package var store: DatabaseStore
     @ObservedObject package var theme: ChromeTheme
     package let actions: DatabaseActions
+    /// The window's checkout: its connections first (DB-N5).
+    package var checkout: String?
 
-    package init(model: DatabaseModel, store: DatabaseStore, theme: ChromeTheme, actions: DatabaseActions) {
+    package init(model: DatabaseModel, store: DatabaseStore, theme: ChromeTheme, actions: DatabaseActions, checkout: String? = nil) {
         self._model = ObservedObject(wrappedValue: model)
         self._store = ObservedObject(wrappedValue: store)
         self._theme = ObservedObject(wrappedValue: theme)
         self.actions = actions
+        self.checkout = checkout
     }
 
     package var body: some View {
@@ -109,7 +118,7 @@ package struct DatabasePanelView: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             // Its groups, each folded by its header (DB-G13).
-                            ForEach(DatabaseConnectionGroups.sections(store.connections.filter(model.shows))) { section in
+                            ForEach(DatabaseConnectionGroups.filtered(model.panelSections(), by: model.shows)) { section in
                                 if let title = section.title { groupHeader(title, count: section.connections.count) }
                                 if section.title.map(model.collapsedGroups.contains) != true {
                                     ForEach(section.connections) { connection in
@@ -137,6 +146,9 @@ package struct DatabasePanelView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
+        // The window's checkout's connections first (DB-N5).
+        .onAppear { if model.checkout != checkout { model.checkout = checkout } }
+        .onChange(of: checkout) { _, now in model.checkout = now }
     }
 
     private var header: some View {

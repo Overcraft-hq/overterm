@@ -107,6 +107,9 @@ package struct ActivityPageActions {
     /// Stop, Force Quit or Suspend over several selected rows (6.10, The
     /// sheet): one sheet listing each, every one read again at the button.
     package var actOnSelection: @MainActor (ActivitySelectionVerb, [ActivityProcessRow]) -> Void = { _, _ in }
+    /// New API Request to :N (API-N4): a draft in the API client, its
+    /// address the listener's; nil while the API client is off.
+    package var newRequest: (@MainActor (URL) -> Void)?
 
     package init(
         goTo: @escaping @MainActor (UUID, String?) -> Void = { _, _ in }, open: @escaping @MainActor (URL, UUID?, Bool) -> Void = { _, _, _ in },
@@ -1293,6 +1296,15 @@ package final class ActivityPageModel: ObservableObject {
                     title: "Copy URL", symbol: "link", unavailable: port.url == nil ? "Nothing a browser opens: UDP, or a link-local address" : nil, group: 1,
                     perform: { if let url = port.url { copy([url.absoluteString]) } }))
             verbs.append(ResourceVerb(title: "Copy Port", symbol: "number", group: 1, perform: { copy([String(port.port)]) }))
+            // API-N4: a request to it, in the API client.
+            if let newRequest = actions.newRequest {
+                let http = port.url.map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") } ?? false
+                verbs.append(
+                    ResourceVerb(
+                        title: "New API Request to :\(port.port)", symbol: "arrow.left.arrow.right",
+                        unavailable: http ? nil : "Not an HTTP address: UDP, or a link-local one", group: 1,
+                        perform: { if let url = port.url { newRequest(url) } }))
+            }
             // 6.8, Free :N: the owner's own verb, asked first; stopping
             // the user's own processes is the verbs' stage.
             let step = ActivityPortHolder.step(for: port)

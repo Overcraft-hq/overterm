@@ -27,6 +27,10 @@ package struct ResultGrid: NSViewRepresentable {
     package var search = ""
     /// The selection as it changes: the status bar's count and sum, the inspector's row.
     package var selectionChanged: ((ResultSelection) -> Void)? = nil
+    /// Its table's foreign keys both ways (DB-N4), and what runs a read
+    /// they make in a result tab of its own.
+    package var relations: ResultRelations? = nil
+    package var open: ((String) -> Void)? = nil
 
     package func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -66,6 +70,8 @@ package struct ResultGrid: NSViewRepresentable {
         context.coordinator.tableName = table
         context.coordinator.kind = kind
         context.coordinator.selectionChanged = selectionChanged
+        context.coordinator.relations = relations
+        context.coordinator.open = open
         context.coordinator.update(result, editor: editor, edits: edits ?? PendingEdits(), editable: editable)
         context.coordinator.apply(search: search)
     }
@@ -86,6 +92,8 @@ package struct ResultGrid: NSViewRepresentable {
         private var sorted: [Int] = []
         package private(set) var search = ""
         package var selectionChanged: ((ResultSelection) -> Void)?
+        package var relations: ResultRelations?
+        package var open: ((String) -> Void)?
         private weak var editor: ResultEditor?
         package private(set) var edits = PendingEdits()
         package private(set) var editable: EditableResult?
@@ -241,6 +249,7 @@ package struct ResultGrid: NSViewRepresentable {
             for format in [ResultExport.Format.csv, .json, .markdown, .insert] {
                 menu.addItem(ClosureMenuItem("Copy as \(format.title)") { [weak self] in self?.copy(format) })
             }
+            addRelations(to: menu, row: row, column: column)
             guard let editable, editor != nil else { return }
             menu.addItem(.separator())
             let rows = targetRows(clicked: row)
@@ -273,6 +282,31 @@ package struct ResultGrid: NSViewRepresentable {
             menu.addItem(
                 ClosureMenuItem("Revert", enabled: !changed.isEmpty || !added.isEmpty) { [weak self] in self?.editor?.revert(changed, new: added) }
             )
+        }
+
+        /// Go to Referenced Row on a foreign key's cell, and Rows Referencing
+        /// This for the tables pointing at the row (DB-N4) — the row as read.
+        private func addRelations(to menu: NSMenu, row: Int, column: Int?) {
+            guard let relations, !relations.isEmpty, let open, case .read(let index)? = place(row), let values = source[safe: index] else { return }
+            var items: [NSMenuItem] = []
+            if let column, let name = columns[safe: column], let target = relations.parents[name] {
+                let sql = relations.referencedRow(column: name, value: values[safe: column] ?? nil)
+                items.append(ClosureMenuItem("Go to Referenced Row in \(target.table)", enabled: sql != nil) { if let sql { open(sql) } })
+            }
+            if !relations.children.isEmpty {
+                let submenu = NSMenu()
+                for child in relations.children {
+                    let value = columns.firstIndex(of: child.referenced).flatMap { values[safe: $0] ?? nil }
+                    let sql = relations.referencingRows(child, value: value)
+                    submenu.addItem(ClosureMenuItem(child.title, enabled: sql != nil) { if let sql { open(sql) } })
+                }
+                let item = NSMenuItem(title: "Rows Referencing This", action: nil, keyEquivalent: "")
+                item.submenu = submenu
+                items.append(item)
+            }
+            guard !items.isEmpty else { return }
+            menu.addItem(.separator())
+            for item in items { menu.addItem(item) }
         }
 
         /// The selection when the clicked row is in it, else the clicked row.

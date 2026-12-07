@@ -18,6 +18,8 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
     /// whether ⌘ was down.
     package var onOpenLink: ((_ target: String, _ anchor: String?, _ markdown: Bool, _ newTab: Bool) -> Void)?
     package var onOpenURL: ((URL) -> Void)?
+    /// Inline code clicked that may name a checkout's file (`a/b.swift:42`, NOTE-N6).
+    package var onCodeText: ((String) -> Void)?
     package var onToggleTask: ((_ line: Int) -> Void)?
     package var onTag: ((String) -> Void)?
     /// ▶ Run in terminal on a shell block: the line (the file's) it opens on.
@@ -180,6 +182,7 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
             onOpenLink?(target, body["anchor"] as? String, body["markdown"] as? Bool ?? false, body["newTab"] as? Bool ?? false)
         }
         if let external = body["external"] as? String, let url = URL(string: external) { onOpenURL?(url) }
+        if let code = body["code"] as? String, code.count <= 400 { onCodeText?(code) }
     }
 
     /// A remote image asked for: fetched by the app, never by the page

@@ -348,7 +348,18 @@ package enum MySQLOps {
             facts.append(ServerFact(title: "Replica", value: behind.flatMap(Double.init).map { "\(OpsText.duration($0)) behind" } ?? "not running", detail: row["source_host"] ?? row["master_host"]))
         }
         if settings?.bool("read_only") == true { facts.append(ServerFact(title: "Read-only", value: "Yes", detail: "@@read_only")) }
-        return ServerOverview(facts: facts)
+        // Drawn over time while the page shows (DB-N2).
+        var measures: [ServerMeasure] = []
+        if let used = int("threads_connected") { measures.append(ServerMeasure("Connections", Double(used), limit: settings?.int("max_connections").map(Double.init))) }
+        if let questions = int("questions") { measures.append(ServerMeasure("Queries/s", Double(questions), cumulative: true)) }
+        if let running = int("threads_running") { measures.append(ServerMeasure("Running", Double(running))) }
+        if let requests = int("innodb_buffer_pool_read_requests"), let reads = int("innodb_buffer_pool_reads"), requests > 0 {
+            measures.append(ServerMeasure("Buffer pool hit", 1 - Double(reads) / Double(requests), unit: .ratio))
+        }
+        if let row = replica.flatMap({ ResultRow.rows(of: $0).first }), let behind = (row["seconds_behind_source"] ?? row["seconds_behind_master"]).flatMap(Double.init) {
+            measures.append(ServerMeasure("Replica lag", behind, unit: .seconds))
+        }
+        return ServerOverview(facts: facts, measures: measures)
     }
 
     package static func activity(_ result: QueryResult) -> [DatabaseActivity] {

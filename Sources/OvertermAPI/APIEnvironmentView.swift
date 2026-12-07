@@ -74,6 +74,7 @@ package struct APIEnvironmentView: View {
             Text("Name").frame(maxWidth: 200, alignment: .leading)
             Text("Value").frame(maxWidth: .infinity, alignment: .leading)
             Text("Secret").frame(width: 44)
+            Color.clear.frame(width: 14, height: 1)
             Color.clear.frame(width: 12, height: 1)
         }
         .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
@@ -95,9 +96,20 @@ package struct APIEnvironmentView: View {
             )
             .frame(maxWidth: 200)
             HStack(spacing: 4) {
-                field(
-                    secret ? "Secret value" : "Value", Binding(get: { model.value(at: index) }, set: { model.setValue(at: index, $0) }),
-                    secure: secret && !revealed.contains(id))
+                if let here = model.override(at: index) {
+                    // API-N5: this checkout's own value, sent instead of the file's.
+                    field("This checkout's value", Binding(get: { model.override(at: index) ?? here }, set: { model.setOverride(at: index, $0) }), secure: false)
+                        .help("Overridden here — the file's value, \(model.rows[index].value), is left as it is" as String)
+                        .accessibilityIdentifier("apiEnvironmentOverride-\(index)")
+                    Text("overridden here")
+                        .font(.system(size: ChromeMetrics.text(9.5), weight: .semibold))
+                        .foregroundStyle(theme.accentText)
+                        .fixedSize()
+                } else {
+                    field(
+                        secret ? "Secret value" : "Value", Binding(get: { model.value(at: index) }, set: { model.setValue(at: index, $0) }),
+                        secure: secret && !revealed.contains(id))
+                }
                 if secret {
                     Button {
                         if revealed.contains(id) { revealed.remove(id) } else { revealed.insert(id) }
@@ -117,6 +129,7 @@ package struct APIEnvironmentView: View {
                 .frame(width: 44)
                 .help(secret ? "Keep the value in the file again" : "Keep the value in your keychain; the file only names it")
                 .accessibilityIdentifier("apiEnvironmentSecret-\(index)")
+            overrideButton(index)
             Button {
                 guard model.rows.indices.contains(index) else { return }
                 var kept = rowIDs
@@ -133,6 +146,31 @@ package struct APIEnvironmentView: View {
         .opacity(enabled ? 1 : 0.55)
         .padding(.horizontal, 12)
         .frame(height: ChromeMetrics.row(28))
+    }
+
+    /// The pin: a value of this checkout's own for the row (API-N5), or
+    /// the file's back.
+    private func overrideButton(_ index: Int) -> some View {
+        let overridden = model.override(at: index) != nil
+        let refusal = model.overrideRefusal(at: index)
+        let help =
+            overridden
+            ? "Back to the file's value"
+            : refusal ?? "Override in this checkout: a value of this worktree's own, kept in Overterm — never written to the file"
+        let secret = model.rows.indices.contains(index) && model.rows[index].secret
+        return Button {
+            guard model.rows.indices.contains(index) else { return }
+            model.setOverride(at: index, overridden ? nil : model.rows[index].value)
+        } label: {
+            Image(systemName: overridden ? "pin.fill" : "pin").font(.system(size: ChromeMetrics.text(10)))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(overridden ? theme.accentText : theme.text3)
+        .frame(width: 14)
+        .disabled(!model.canOverride(at: index) && !overridden)
+        .opacity(secret && !overridden ? 0 : 1)
+        .help(help)
+        .accessibilityIdentifier("apiEnvironmentOverrideToggle-\(index)")
     }
 
     private func field(_ placeholder: String, _ text: Binding<String>, secure: Bool) -> some View {

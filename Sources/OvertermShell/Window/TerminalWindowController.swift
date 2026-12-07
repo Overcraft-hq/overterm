@@ -855,6 +855,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             self.setEditorZoomed(!self.isEditorZoomed)
         }
         editor.workspaceRoot = { [weak self] in self?.diff.root ?? self?.tree.root }
+        editor.onNotesMentioning = { [weak self] path in self?.searchNoteContents(path) }
+        pullRequest.onReviewNote = { [weak self] number in self?.openReviewNote(number: number) }
         editor.onShowCommit = { [weak self] folder, sha in self?.showCommit(sha: sha, in: folder) }
         editor.onFileHistory = { [weak self] in self?.showFileHistory($0) }
         wireEditorConflicts(editor)
@@ -1592,7 +1594,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) },
             stopMirror: { [weak self] in self?.stopKeyMirror() },
             copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
-            showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) })
+            showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
+            newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.
@@ -4861,6 +4864,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         items += databasePaletteItems()
         items += apiPaletteItems()
         items += layoutPaletteItems()
+        items += notePaletteItems(matching: query)
         // Keys as bound now; then every menu command not offered yet, and
         // every setting (issue-tracker#22).
         items = PaletteCommands.withLiveKeys(items)
