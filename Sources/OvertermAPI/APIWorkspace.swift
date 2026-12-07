@@ -94,6 +94,8 @@ package final class APIWorkspace: ObservableObject {
     /// Variables given another value in this checkout (API-N5): the app's
     /// (tests hand in their own).
     package var overrides: APIEnvironmentOverrides = .shared
+    /// A response's trace chip's ways out (API-N7) — the window's.
+    package var traceActions: APITraceActions?
 
     package init(
         secrets: APISecretStore = AppEnvironment.makeSecretStore(), scripts: APIScriptRuntime = .shared,

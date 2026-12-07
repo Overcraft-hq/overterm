@@ -110,6 +110,9 @@ package struct APIResponseView: View {
                     .onTapGesture { model.responseTab = .tests }
                     .accessibilityIdentifier("apiTestsSummary")
             }
+            if let response = result.response, let trace = APITraceIDs.find(response.headers).first {
+                traceChip(trace)
+            }
             if model.isSending { ProgressView().controlSize(.small).scaleEffect(0.7) }
             Spacer()
             // The responses before this one, this session (API-G3), and the
@@ -210,6 +213,36 @@ package struct APIResponseView: View {
         // Leading, and cut on the right in a narrow pane: the status first.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
+    }
+
+    /// The trace or request id the response carries (API-N7): copied, its
+    /// trace opened in Tempo, its lines searched for in Loki.
+    private func traceChip(_ trace: APITraceIDs.Found) -> some View {
+        let actions = model.workspace?.traceActions
+        return Menu {
+            Button("Copy \(trace.header) ID" as String) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(trace.id, forType: .string)
+            }
+            if let actions {
+                Divider()
+                if let traceID = trace.traceID {
+                    Button(actions.hasTempo() ? "Open Trace in Tempo" : "Open Trace in Tempo — add a Tempo connection first") { actions.openTrace(traceID) }
+                        .disabled(!actions.hasTempo())
+                }
+                Button(actions.hasLoki() ? "Search Loki for It" : "Search Loki for It — add a Loki connection first") { actions.searchLogs(trace.id) }
+                    .disabled(!actions.hasLoki())
+            }
+        } label: {
+            Label(APITraceIDs.short(trace.id), systemImage: trace.traceID == nil ? "number" : "point.3.connected.trianglepath.dotted")
+                .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(theme.text2)
+        .help("\(trace.header): \(trace.id) — open its trace or search the logs for it" as String)
+        .accessibilityIdentifier("apiTrace")
     }
 
     package static func statusColor(_ status: Int) -> Color {
