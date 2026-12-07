@@ -117,6 +117,11 @@ extension EditorViewController {
             openNoteURL(url)
             return
         }
+        // A checkout's file at a line (a diagram's box, NOTE-N9): opened when the checkout has it.
+        if !trimmed.hasPrefix("[["), let reference = NoteCodeReference.parse(trimmed), let root = workspaceRoot?(), reference.resolve(in: root) != nil {
+            openNoteCodeReference(reference, from: nil)
+            return
+        }
         var target = trimmed
         if target.hasPrefix("[["), target.hasSuffix("]]") { target = String(target.dropFirst(2).dropLast(2)) }
         target = String(target.split(separator: "|", maxSplits: 1).first ?? "")
