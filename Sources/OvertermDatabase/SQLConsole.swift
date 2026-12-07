@@ -228,7 +228,14 @@ package final class SQLConsole: ObservableObject {
             switch answer {
             case .success(let result)?:
                 guard let rows = SQLRowCount.rows(in: result) else { return .notCounted("the count gave no number") }
-                return .counted(rows, table: count.table, deletes: count.deletes)
+                // A DELETE's rows may take others with them (ON DELETE CASCADE): said, from the catalog.
+                var cascades: [String] = []
+                if count.deletes, rows > 0, let query = SQLRowCount.cascadeQuery(kind: session.connection.kind, schema: count.schema ?? session.schema, table: count.name) {
+                    var found: Result<QueryResult, Error>?
+                    await session.run([query], limit: 50) { _, outcome in found = outcome }
+                    if case .success(let tables)? = found { cascades = SQLRowCount.cascades(in: tables) }
+                }
+                return .counted(rows, table: count.table, deletes: count.deletes, cascades: cascades)
             case .failure(let error)?:
                 return .notCounted("the count failed — \(error.localizedDescription)")
             case nil:

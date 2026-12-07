@@ -13,11 +13,17 @@ package enum SQLRowCount {
         package var table: String
         package var sql: String
         package var deletes: Bool
+        /// The table's schema as the statement names it (unquoted), nil when it names none.
+        package var schema: String? = nil
+        /// The table's own name, unquoted.
+        package var name: String = ""
     }
 
     /// What the question says of the rows.
     package enum Outcome: Equatable, Sendable {
-        case counted(Int, table: String, deletes: Bool)
+        /// `cascades`: the tables whose rows a DELETE's foreign keys
+        /// (ON DELETE CASCADE) may delete with them.
+        case counted(Int, table: String, deletes: Bool, cascades: [String] = [])
         /// Not counted: why, in words.
         case notCounted(String)
     }
@@ -33,8 +39,28 @@ package enum SQLRowCount {
     /// The count to run; else why it can't be.
     package static func count(for statement: String, kind: DatabaseKind) -> Result<Count, Refusal> {
         guard let dialect = SQLFormatter.dialect(kind) else { return .failure(.notSQL) }
-        guard var tokens = SQLFormatter.tokens(statement, dialect: dialect) else { return .failure(.unreadable) }
-        tokens.removeAll { $0.kind == .lineComment || $0.kind == .blockComment }
+        guard let raw = SQLFormatter.tokens(statement, dialect: dialect) else { return .failure(.unreadable) }
+        // An optimizer hint or MySQL's versioned comment is read by the
+        // engine: the count, without it, wouldn't be the statement's.
+        if raw.contains(where: { $0.kind == .blockComment && ($0.text.hasPrefix("/*!") || $0.text.hasPrefix("/*+")) }) { return .failure(.hint) }
+        // MySQL's `--` is a comment only before whitespace: `--x` is two minuses.
+        if kind == .mysql || kind == .mariadb,
+            raw.contains(where: { $0.kind == .lineComment && $0.text.hasPrefix("--") && $0.text.dropFirst(2).first.map { !$0.isWhitespace } == true })
+        {
+            return .failure(.unreadable)
+        }
+        // Comments out — a space where one was, never two words glued.
+        var tokens: [SQLFormatter.Token] = []
+        var gap = false
+        for var token in raw {
+            if token.kind == .lineComment || token.kind == .blockComment {
+                gap = true
+                continue
+            }
+            if gap { token.spaced = true }
+            gap = false
+            tokens.append(token)
+        }
         while tokens.last?.text == ";" { tokens.removeLast() }
         guard !tokens.contains(where: { $0.text == ";" }) else { return .failure(.unreadable) }
         func upper(_ index: Int) -> String { tokens.indices.contains(index) && tokens[index].kind == .word ? tokens[index].text.uppercased() : "" }
@@ -100,12 +126,16 @@ package enum SQLRowCount {
             guard whereAt + 1 < end else { return .failure(.unreadable) }
             sql += " WHERE " + text(Array(tokens[(whereAt + 1)..<end]))
         }
-        return .success(Count(table: text(Array(table)), sql: sql, deletes: verb == "DELETE"))
+        let names = table.filter { $0.text != "." }.map { unquoted($0) }
+        return .success(
+            Count(
+                table: text(Array(table)), sql: sql, deletes: verb == "DELETE", schema: names.count > 1 ? names[names.count - 2] : nil,
+                name: names.last ?? ""))
     }
 
     /// Why a statement isn't counted.
     package enum Refusal: Error, Equatable, Sendable {
-        case notSQL, notAChange, unreadable, severalTables, orderOrLimit, cursor, with
+        case notSQL, notAChange, unreadable, severalTables, orderOrLimit, cursor, with, hint
 
         package var words: String {
             switch self {
@@ -116,8 +146,53 @@ package enum SQLRowCount {
             case .orderOrLimit: "its ORDER BY or LIMIT picks the rows"
             case .cursor: "it changes a cursor's row"
             case .with: "it starts with WITH"
+            case .hint: "it has an optimizer hint or a versioned comment, which the engine reads and a count wouldn't"
             }
         }
+    }
+
+    /// A name token without its quotes: `"Order Items"` → `Order Items`.
+    private static func unquoted(_ token: SQLFormatter.Token) -> String {
+        guard token.kind == .quoted, let open = token.text.first, token.text.count >= 2 else { return token.text }
+        let close: Character = open == "[" ? "]" : open
+        let inner = String(token.text.dropFirst().dropLast())
+        return inner.replacingOccurrences(of: String(close) + String(close), with: String(close))
+    }
+
+    /// The tables whose foreign keys delete their rows with a row of
+    /// `table` (ON DELETE CASCADE): a catalog read, nil where the kind's
+    /// catalog isn't read here.
+    package static func cascadeQuery(kind: DatabaseKind, schema: String?, table: String) -> String? {
+        switch kind {
+        case .postgres:
+            let relation = DatabaseDrivers.literal(
+                (schema.map { TableStructure.pgIdentifier($0) + "." } ?? "") + TableStructure.pgIdentifier(table))
+            return """
+                SELECT DISTINCT cn.nspname::text || '.' || cl.relname::text FROM pg_constraint c \
+                JOIN pg_class cl ON cl.oid = c.conrelid JOIN pg_namespace cn ON cn.oid = cl.relnamespace \
+                WHERE c.contype = 'f' AND c.confdeltype = 'c' AND c.confrelid = \(relation)::regclass ORDER BY 1
+                """
+        case .mysql, .mariadb:
+            let database = schema.map(TableStructure.mysqlLiteral) ?? "DATABASE()"
+            return """
+                SELECT DISTINCT TABLE_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS \
+                WHERE DELETE_RULE = 'CASCADE' AND UNIQUE_CONSTRAINT_SCHEMA = \(database) AND REFERENCED_TABLE_NAME = \(TableStructure.mysqlLiteral(table)) ORDER BY 1
+                """
+        case .sqlite:
+            let schema = schema ?? "main"
+            return """
+                SELECT DISTINCT m.name FROM \(TableStructure.pgIdentifier(schema)).sqlite_master AS m \
+                JOIN pragma_foreign_key_list(m.name, \(DatabaseDrivers.literal(schema))) AS f \
+                WHERE m.type = 'table' AND f."table" = \(DatabaseDrivers.literal(table)) COLLATE NOCASE AND upper(f.on_delete) = 'CASCADE' ORDER BY 1
+                """
+        default:
+            return nil
+        }
+    }
+
+    /// The cascade query's answer: each table's name.
+    package static func cascades(in result: QueryResult) -> [String] {
+        result.rows.compactMap { $0.first ?? nil }.filter { !$0.isEmpty }
     }
 
     /// Tokens as text again: a space where the statement had whitespace.
@@ -139,9 +214,12 @@ package enum SQLRowCount {
     /// What the question says first: "This changes 12 rows of public.users on “Shop”."
     package static func sentence(_ outcome: Outcome, on connection: DatabaseConnection) -> String {
         switch outcome {
-        case .counted(let rows, let table, let deletes):
+        case .counted(let rows, let table, let deletes, let cascades):
             let verb = deletes ? "deletes" : "changes"
-            return "This \(verb) \(rows) row\(rows == 1 ? "" : "s") of \(table) on “\(connection.name)”."
+            let start = "This \(verb) \(rows) row\(rows == 1 ? "" : "s") of \(table) on “\(connection.name)”"
+            guard rows > 0, !cascades.isEmpty else { return start + "." }
+            let shown = cascades.prefix(5).joined(separator: ", ") + (cascades.count > 5 ? " and \(cascades.count - 5) more" : "")
+            return start + ", and may cascade to " + shown + "."
         case .notCounted(let why): return "Overterm couldn't count the rows this changes: \(why)."
         }
     }
@@ -150,7 +228,7 @@ package enum SQLRowCount {
     /// why it destroys when it does. Pure.
     @MainActor package static func question(_ sql: String, outcome: Outcome, why: String?, on connection: DatabaseConnection) -> WriteConfirmation {
         let destroys: Bool
-        if case .counted(let rows, _, _) = outcome { destroys = rows > 0 || why != nil } else { destroys = true }
+        if case .counted(let rows, _, _, _) = outcome { destroys = rows > 0 || why != nil } else { destroys = true }
         return WriteConfirmation(
             title: "Run this on “\(connection.name)”?", scope: "\(connection.kind.title) · \(connection.summary)",
             detail: sentence(outcome, on: connection) + "\n\n" + VisibleText.displayed(sql) + (why.map { "\n\n" + $0 } ?? ""), button: "Run",

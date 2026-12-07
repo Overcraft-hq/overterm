@@ -38,6 +38,31 @@ final class SQLRowCountTests: XCTestCase {
         XCTAssertEqual(refusal("db.orders.deleteMany({})", kind: .mongodb), .notSQL)
     }
 
+    func testCommentsTheEngineReadsAreNotCountedAndNoWordsAreGlued() {
+        XCTAssertEqual(refusal("DELETE /*+ INDEX(t i) */ FROM t WHERE a = 1", kind: .mysql), .hint)
+        XCTAssertEqual(refusal("DELETE FROM t WHERE a = 1 /*!50000 OR 1 = 1 */", kind: .mysql), .hint)
+        XCTAssertEqual(refusal("DELETE FROM t WHERE a = 1 --x", kind: .mysql), .unreadable, "MySQL's --x isn't a comment")
+        XCTAssertEqual(count("DELETE FROM t WHERE a = 1 -- why", kind: .mysql), "SELECT count(*) FROM t WHERE a = 1")
+        XCTAssertEqual(count("DELETE FROM t WHERE a/**/=/**/1 AND/**/b = 2"), "SELECT count(*) FROM t WHERE a = 1 AND b = 2", "a space where a comment was")
+        let counted = try? SQLRowCount.count(for: "DELETE FROM \"Sales\".\"Order Items\" WHERE a = 1", kind: .postgres).get()
+        XCTAssertEqual(counted?.schema, "Sales")
+        XCTAssertEqual(counted?.name, "Order Items")
+    }
+
+    func testADeleteSaysWhatItMayCascadeTo() {
+        let connection = DatabaseConnection(name: "Shop", kind: .postgres)
+        XCTAssertEqual(
+            SQLRowCount.sentence(.counted(3, table: "orders", deletes: true, cascades: ["public.order_items", "public.payments"]), on: connection),
+            "This deletes 3 rows of orders on “Shop”, and may cascade to public.order_items, public.payments.")
+        XCTAssertEqual(SQLRowCount.sentence(.counted(0, table: "orders", deletes: true, cascades: ["x"]), on: connection), "This deletes 0 rows of orders on “Shop”.")
+        XCTAssertEqual(
+            SQLRowCount.cascadeQuery(kind: .postgres, schema: "public", table: "orders")?.contains("confdeltype = 'c' AND c.confrelid = '\"public\".\"orders\"'::regclass"), true)
+        XCTAssertEqual(SQLRowCount.cascadeQuery(kind: .mysql, schema: nil, table: "o'rders")?.contains("REFERENCED_TABLE_NAME = 'o''rders'"), true)
+        XCTAssertNotNil(SQLRowCount.cascadeQuery(kind: .sqlite, schema: nil, table: "orders"))
+        XCTAssertNil(SQLRowCount.cascadeQuery(kind: .clickhouse, schema: nil, table: "orders"))
+        XCTAssertEqual(SQLRowCount.cascades(in: QueryResult(columns: ["t"], rows: [["a"], [nil], ["b"]])), ["a", "b"])
+    }
+
     func testOnlyAChangeOnASQLConnectionIsCounted() {
         XCTAssertTrue(SQLRowCount.applies(to: "update t set a = 1", kind: .postgres))
         XCTAssertTrue(SQLRowCount.applies(to: "WITH x AS (SELECT 1) DELETE FROM t", kind: .postgres), "said it couldn't be counted, not skipped")
