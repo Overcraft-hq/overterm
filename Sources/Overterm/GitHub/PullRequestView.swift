@@ -152,6 +152,10 @@ package struct PullRequestView: View {
             if model.phase == .loading { ProgressView().controlSize(.small) }
             if let number = model.detail?.summary.number {
                 iconButton("rectangle.split.2x1", help: "Review Changes") { onReview(number) }
+                // NOTE-N7: the vault's note on this pull request, made the first time.
+                if Settings.shared.notesEnabled, let reviewNote = model.onReviewNote {
+                    iconButton("note.text", help: "Review Note") { reviewNote(number) }
+                }
             }
             if let pr = model.detail?.summary, pr.state == .open || pr.state == .draft { writes(pr) }
             if let url = model.detail?.summary.url {

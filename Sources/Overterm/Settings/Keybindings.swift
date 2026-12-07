@@ -456,6 +456,9 @@ package enum KeyCommands {
         .init("notes.quickNote", "Quick Note…", group: "Panels"),
         // NOTE-N8: no key by default; bindable.
         .init("notes.revertLastChange", "Undo Overterm’s Last Note Change…", group: "Panels"),
+        // NOTE-N7: no keys by default; bindable.
+        .init("notes.reviewNote", "Review Note for This Pull Request", group: "Panels"),
+        .init("notes.postReviewNote", "Post Review Note as a Comment…", group: "Panels"),
         // NOTE-G12: a drawing as a picture; no key by default (D-21), bindable.
         .init("notes.copyDrawingPNG", "Copy Drawing as PNG", group: "Panels"),
         .init("notes.copyDrawingSVG", "Copy Drawing as SVG", group: "Panels"),
