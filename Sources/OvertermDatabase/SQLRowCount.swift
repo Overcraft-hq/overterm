@@ -124,6 +124,7 @@ package enum SQLRowCount {
         var sql = "SELECT count(*) FROM " + text(lead + table + alias)
         if let whereAt {
             guard whereAt + 1 < end else { return .failure(.unreadable) }
+            if let why = refusal(inWhere: Array(tokens[(whereAt + 1)..<end])) { return .failure(why) }
             sql += " WHERE " + text(Array(tokens[(whereAt + 1)..<end]))
         }
         let names = table.filter { $0.text != "." }.map { unquoted($0) }
@@ -135,7 +136,9 @@ package enum SQLRowCount {
 
     /// Why a statement isn't counted.
     package enum Refusal: Error, Equatable, Sendable {
-        case notSQL, notAChange, unreadable, severalTables, orderOrLimit, cursor, with, hint
+        case notSQL, notAChange, unreadable, severalTables, orderOrLimit, cursor, with, hint, locks
+        /// A function the count would call that may do more than read.
+        case function(String)
 
         package var words: String {
             switch self {
@@ -147,7 +150,72 @@ package enum SQLRowCount {
             case .cursor: "it changes a cursor's row"
             case .with: "it starts with WITH"
             case .hint: "it has an optimizer hint or a versioned comment, which the engine reads and a count wouldn't"
+            case .locks: "its WHERE locks rows (FOR UPDATE or FOR SHARE)"
+            case .function(let name): "its WHERE calls \(name)(), which a count would call too"
             }
+        }
+    }
+
+    /// Words before `(` a count may call: the engines' own pure functions,
+    /// types (`numeric(10, 2)`) and the keywords a parenthesis follows.
+    /// Anything else — a function of the database's (it may write), a
+    /// sequence's `nextval`, a qualified name — isn't counted.
+    package static let pureCalls: Set<String> = [
+        // Keywords and types.
+        "in", "exists", "any", "all", "some", "not", "and", "or", "values", "array", "row", "between", "like", "ilike", "is", "on", "as", "select",
+        "where", "then", "else", "when", "case", "int", "integer", "bigint", "smallint", "numeric", "decimal", "varchar", "char", "character",
+        "text", "timestamp", "timestamptz", "date", "time", "interval", "float", "double", "real", "uuid", "boolean", "binary", "varbinary",
+        // Functions that only compute.
+        "abs", "ceil", "ceiling", "floor", "round", "trunc", "truncate", "mod", "power", "sqrt", "sign", "lower", "upper", "length",
+        "char_length", "character_length", "octet_length", "trim", "ltrim", "rtrim", "btrim", "substring", "substr", "left", "right",
+        "concat", "concat_ws", "replace", "position", "strpos", "instr", "locate", "coalesce", "nullif", "ifnull", "nvl", "greatest",
+        "least", "cast", "convert", "extract", "date_trunc", "date_part", "year", "month", "day", "hour", "minute", "now",
+        "current_date", "current_timestamp", "localtimestamp", "to_char", "to_date", "to_timestamp", "to_number", "lpad", "rpad", "reverse",
+        "date_add", "date_sub", "datediff", "unix_timestamp", "from_unixtime", "strftime", "julianday", "datetime", "json_extract",
+        "jsonb_extract_path", "jsonb_extract_path_text", "json_extract_path_text", "lag", "md5", "regexp_like", "if",
+    ]
+
+    /// Why a WHERE isn't counted as it is, nil when it may be: a lock
+    /// (FOR UPDATE, FOR SHARE — in a subquery too) or a call to a function
+    /// that isn't a known pure one.
+    private static func refusal(inWhere tokens: [SQLFormatter.Token]) -> Refusal? {
+        for (index, token) in tokens.enumerated() {
+            let word = token.kind == .word ? token.text.uppercased() : ""
+            let next = tokens.indices.contains(index + 1) ? tokens[index + 1] : nil
+            if word == "FOR", let next, next.kind == .word, ["UPDATE", "SHARE", "NO", "KEY"].contains(next.text.uppercased()) { return .locks }
+            if word == "LOCK", next?.kind == .word, next?.text.uppercased() == "IN" { return .locks }
+            guard next?.text == "(", token.kind == .word || token.kind == .quoted else { continue }
+            let qualified = index > 0 && tokens[index - 1].text == "."
+            if token.kind == .quoted || qualified || !pureCalls.contains(token.text.lowercased()) { return .function(unquoted(token)) }
+        }
+        return nil
+    }
+
+    /// How a count is sent: read only where the engine has such a
+    /// transaction, under a time limit (`timeout` seconds) where it has
+    /// one — `before` it, the count, then `after` whatever the count did.
+    package struct Sending: Equatable, Sendable {
+        package var before: [String] = []
+        package var count: String
+        package var after: [String] = []
+    }
+
+    package static let timeout = 5
+
+    package static func sending(_ count: Count, kind: DatabaseKind) -> Sending {
+        let milliseconds = timeout * 1000
+        let rest = count.sql.hasPrefix("SELECT ") ? String(count.sql.dropFirst("SELECT ".count)) : count.sql
+        switch kind {
+        case .postgres, .redshift:
+            return Sending(before: ["BEGIN READ ONLY", "SET LOCAL statement_timeout = \(milliseconds)"], count: count.sql, after: ["ROLLBACK"])
+        case .mysql:
+            return Sending(before: ["START TRANSACTION READ ONLY"], count: "SELECT /*+ MAX_EXECUTION_TIME(\(milliseconds)) */ " + rest, after: ["ROLLBACK"])
+        case .mariadb:
+            return Sending(before: ["START TRANSACTION READ ONLY"], count: "SET STATEMENT max_statement_time = \(timeout) FOR " + count.sql, after: ["ROLLBACK"])
+        case .clickhouse:
+            return Sending(count: count.sql + " SETTINGS max_execution_time = \(timeout)")
+        default:
+            return Sending(count: count.sql)
         }
     }
 

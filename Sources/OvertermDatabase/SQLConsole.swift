@@ -129,8 +129,14 @@ package final class SQLConsole: ObservableObject {
 
     private func send(_ statements: [String]) {
         guard let session, !statements.isEmpty, !isRunning else { return }
+        // Running from the first question on — a count, a preview, what is
+        // asked —: Stop shows, and Run, Commit and Roll Back wait, so two
+        // never go at once.
+        isRunning = true
         task = Task { @MainActor in
+            defer { isRunning = false }
             for sql in statements {
+                guard !Task.isCancelled else { return }
                 // A write the connection refuses anyway isn't asked about.
                 if let preview = session.connection.kind.preview(of: sql), !session.connection.readOnly {
                     var answer: Result<QueryResult, Error>?
@@ -159,7 +165,7 @@ package final class SQLConsole: ObservableObject {
                     let outcome = await countRows(sql, session: session)
                     let question = DatabaseProduction.guarded(
                         SQLRowCount.question(sql, outcome: outcome, why: session.connection.kind.danger(of: sql), on: session.connection), on: session.connection)
-                    guard await confirmWrite(question) else { return }
+                    guard await confirmWrite(question), !Task.isCancelled else { return }
                     continue
                 }
                 if let why = session.connection.kind.danger(of: sql) {
@@ -173,8 +179,7 @@ package final class SQLConsole: ObservableObject {
                     }
                 }
             }
-            isRunning = true
-            defer { isRunning = false }
+            guard !Task.isCancelled else { return }
             let first = runs.count
             runs += statements.map { Run(sql: $0, running: true) }
             selected = runs[first].id
@@ -223,8 +228,18 @@ package final class SQLConsole: ObservableObject {
         case .failure(let refusal):
             return .notCounted(refusal.words)
         case .success(let count):
+            // Inside the console's transaction its own BEGIN and ROLLBACK
+            // would end it: not counted, said.
+            if session.transactionOpen { return .notCounted("a transaction is open in the console, and counting inside it could end it") }
+            // Read only, under a time limit, where the engine has them;
+            // the transaction ended whatever the count did.
+            let sending = SQLRowCount.sending(count, kind: session.connection.kind)
             var answer: Result<QueryResult, Error>?
-            await session.run([count.sql], limit: 1) { _, outcome in answer = outcome }
+            counting = true
+            if !sending.before.isEmpty { await session.run(sending.before, limit: 1) { _, outcome in if case .failure = outcome { answer = outcome } } }
+            if answer == nil { await session.run([sending.count], limit: 1) { _, outcome in answer = outcome } }
+            if !sending.after.isEmpty { await session.run(sending.after, limit: 1) { _, _ in } }
+            counting = false
             switch answer {
             case .success(let result)?:
                 guard let rows = SQLRowCount.rows(in: result) else { return .notCounted("the count gave no number") }
@@ -314,6 +329,10 @@ package final class SQLConsole: ObservableObject {
         task?.cancel()
         task = nil
         isRunning = false
+        // A count going on: asked to stop on the server too.
+        if counting, let session {
+            stopping = Task { @MainActor in _ = await session.cancelOnServer() }
+        }
         var stoppedNow: [UUID] = []
         for index in runs.indices where runs[index].running {
             runs[index].running = false
@@ -331,6 +350,9 @@ package final class SQLConsole: ObservableObject {
             self?.say(DatabaseSession.stopped(outcome), in: stoppedNow)
         }
     }
+
+    /// A row count (DB-N8) on its way to the server.
+    private var counting = false
 
     /// Runs stopped by Stop: what their statements answer later is not shown.
     private var stopped: Set<UUID> = []

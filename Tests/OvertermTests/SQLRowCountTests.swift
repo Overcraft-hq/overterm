@@ -63,6 +63,32 @@ final class SQLRowCountTests: XCTestCase {
         XCTAssertEqual(SQLRowCount.cascades(in: QueryResult(columns: ["t"], rows: [["a"], [nil], ["b"]])), ["a", "b"])
     }
 
+    func testAWhereThatLocksOrCallsAnUnknownFunctionIsNotCounted() {
+        XCTAssertEqual(refusal("DELETE FROM t WHERE id IN (SELECT id FROM u FOR UPDATE)"), .locks)
+        XCTAssertEqual(refusal("DELETE FROM t WHERE id IN (SELECT id FROM u FOR SHARE)"), .locks)
+        XCTAssertEqual(refusal("DELETE FROM t WHERE id = nextval('s')"), .function("nextval"))
+        XCTAssertEqual(refusal("DELETE FROM t WHERE audit_and_check(id)"), .function("audit_and_check"))
+        XCTAssertEqual(refusal("DELETE FROM t WHERE pg_catalog.lower(name) = 'x'"), .function("lower"), "a qualified name may be anyone's")
+        XCTAssertEqual(refusal("DELETE FROM t WHERE \"f\"(id)"), .function("f"))
+        XCTAssertEqual(
+            count("DELETE FROM t WHERE lower(name) = 'x' AND id IN (1, 2) AND created < now() - interval '1 day' AND CAST(a AS numeric(10, 2)) > 1"),
+            "SELECT count(*) FROM t WHERE lower(name) = 'x' AND id IN (1, 2) AND created < now() - interval '1 day' AND CAST(a AS numeric(10, 2)) > 1")
+        XCTAssertEqual(SQLRowCount.Refusal.function("nextval").words, "its WHERE calls nextval(), which a count would call too")
+    }
+
+    func testACountIsSentReadOnlyAndTimed() throws {
+        let count = try SQLRowCount.count(for: "DELETE FROM t WHERE a = 1", kind: .postgres).get()
+        XCTAssertEqual(
+            SQLRowCount.sending(count, kind: .postgres),
+            .init(before: ["BEGIN READ ONLY", "SET LOCAL statement_timeout = 5000"], count: "SELECT count(*) FROM t WHERE a = 1", after: ["ROLLBACK"]))
+        XCTAssertEqual(
+            SQLRowCount.sending(count, kind: .mysql),
+            .init(before: ["START TRANSACTION READ ONLY"], count: "SELECT /*+ MAX_EXECUTION_TIME(5000) */ count(*) FROM t WHERE a = 1", after: ["ROLLBACK"]))
+        XCTAssertEqual(SQLRowCount.sending(count, kind: .mariadb).count, "SET STATEMENT max_statement_time = 5 FOR SELECT count(*) FROM t WHERE a = 1")
+        XCTAssertEqual(SQLRowCount.sending(count, kind: .clickhouse).count, "SELECT count(*) FROM t WHERE a = 1 SETTINGS max_execution_time = 5")
+        XCTAssertEqual(SQLRowCount.sending(count, kind: .sqlite), .init(count: "SELECT count(*) FROM t WHERE a = 1"))
+    }
+
     func testOnlyAChangeOnASQLConnectionIsCounted() {
         XCTAssertTrue(SQLRowCount.applies(to: "update t set a = 1", kind: .postgres))
         XCTAssertTrue(SQLRowCount.applies(to: "WITH x AS (SELECT 1) DELETE FROM t", kind: .postgres), "said it couldn't be counted, not skipped")
