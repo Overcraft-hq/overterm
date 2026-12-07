@@ -132,9 +132,9 @@ package final class SQLConsole: ObservableObject {
         // Running from the first question on — a count, a preview, what is
         // asked —: Stop shows, and Run, Commit and Roll Back wait, so two
         // never go at once.
-        isRunning = true
+        let mine = beginRun()
         task = Task { @MainActor in
-            defer { isRunning = false }
+            defer { endRun(mine) }
             // A stopped count's ROLLBACK goes first.
             await countCleanup?.value
             for sql in statements {
@@ -316,8 +316,8 @@ package final class SQLConsole: ObservableObject {
                 }
                 guard await confirmWrite(QueryPlan.analyzeQuestion(sql, writes: writes, on: connection)) else { return }
             }
-            isRunning = true
-            defer { isRunning = false }
+            let mine = beginRun()
+            defer { endRun(mine) }
             runs.append(Run(sql: statement, running: true))
             let id = runs[runs.count - 1].id
             selected = id
@@ -373,6 +373,20 @@ package final class SQLConsole: ObservableObject {
     /// waits for it, so its statements never go inside the count's transaction.
     private var countCleanup: Task<Void, Never>?
 
+    /// The run going now, by number: Stop clears `isRunning` at once, and
+    /// a stopped run's end clears it again only while no newer run began.
+    private var runNumber = 0
+
+    private func beginRun() -> Int {
+        runNumber += 1
+        isRunning = true
+        return runNumber
+    }
+
+    private func endRun(_ number: Int) {
+        if runNumber == number { isRunning = false }
+    }
+
     /// Runs stopped by Stop: what their statements answer later is not shown.
     private var stopped: Set<UUID> = []
     /// Stop's question to the server, while it is asked.
@@ -426,11 +440,11 @@ package final class SQLConsole: ObservableObject {
         else { return }
         let sql = runs[at].sql
         let limit = Self.nextLimit(after: runs[at].limit, step: Settings.shared.databaseRowLimit)
-        isRunning = true
+        let mine = beginRun()
         runs[at].running = true
         editors[id] = nil
         task = Task { @MainActor in
-            defer { isRunning = false }
+            defer { endRun(mine) }
             await session.run([sql], limit: limit) { [weak self] _, outcome in
                 guard let self, let at = self.runs.firstIndex(where: { $0.id == id }) else { return }
                 self.runs[at].running = false
