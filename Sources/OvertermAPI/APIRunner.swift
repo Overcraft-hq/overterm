@@ -193,7 +193,16 @@ package final class APIRunner: ObservableObject {
                 index += 1
                 continue
             }
-            let result = await workspace.run(BruFile(parsing: text), at: url, environment: environment)
+            let file = BruFile(parsing: text)
+            let result: APIExecution.Result
+            if file.isGRPC {
+                // A gRPC request is called as gRPC, not sent as HTTP (API-N8).
+                var called = await workspace.runGRPC(file, at: url, environment: environment).executionResult
+                if case .named(let name) = environment { called.environmentName = name }
+                result = called
+            } else {
+                result = await workspace.run(file, at: url, environment: environment)
+            }
             guard !Task.isCancelled, runID == id else { break }
             entries[index].result = result
             entries[index].state = result.skipped ? .skipped : .done

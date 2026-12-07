@@ -1092,8 +1092,8 @@ extension APIWorkspace {
 
     /// The request as Send would make it — its URL, headers and auth — with
     /// the introspection query for its body.
-    private func graphQLPlan(_ file: BruFile, at url: URL) throws -> APIRequestPlan {
-        let setup = setup(for: url, file: file)
+    func graphQLPlan(_ file: BruFile, at url: URL, environment: EnvironmentChoice = .panel) throws -> APIRequestPlan {
+        let setup = setup(for: url, file: file, environment: environment)
         var context = APIRequestPlan.Context()
         context.collectionRoot = setup.collectionRoot
         context.collectionFile = setup.collectionFile
