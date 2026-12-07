@@ -270,6 +270,7 @@ package enum MainMenu {
         command(notes, "Quick Note…", #selector(TerminalWindowController.showQuickNote(_:)), "notes.quickNote")
         command(notes, "Review Note for This Pull Request", #selector(TerminalWindowController.openReviewNote(_:)), "notes.reviewNote")
         command(notes, "Post Review Note as a Comment…", #selector(TerminalWindowController.postReviewNote(_:)), "notes.postReviewNote")
+        command(notes, "This Note’s Git History", #selector(TerminalWindowController.showNoteGitHistory(_:)), "notes.gitHistory")
         command(
             notes, "Undo Overterm’s Last Note Change…", #selector(TerminalWindowController.revertLastNoteChange(_:)), "notes.revertLastChange")
         notes.addItem(.separator())

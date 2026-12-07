@@ -419,6 +419,7 @@ version is tagged `v<version>`.
 - Notes: Draw This Compose Stack (View ▸ Notes, ⌘K) makes a new Excalidraw drawing of the checkout's compose stack Overterm already read — each service with its image and ports, an arrow for each depends_on, each box linked to its line in the compose file (a click opens it) — its words masked as agents' briefs are
 - Notes: Draw This Terraform Plan (View ▸ Notes, ⌘K) makes a new drawing of the plan the right slot shows — each resource it changes with what happens to it, an arrow to each changed resource its configuration reads — from the plan's masked model, masked again
 - Notes: Draw This Kubernetes Tree (View ▸ Notes, ⌘K) draws the tree the Kubernetes page's detail read for an object — its owner chain down to containers and what it uses, selects or routes to, each with its health — nothing asked of the cluster for it
+- Notes: This Note’s Git History (View ▸ Notes, ⌘K) shows, in a vault kept in git, what the note's last five commits changed in it as a review tab
 CHANGELOG.md
 CHANGELOG.md
 CHANGELOG.md

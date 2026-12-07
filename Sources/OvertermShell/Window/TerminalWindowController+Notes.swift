@@ -821,6 +821,32 @@ extension TerminalWindowController {
         tree.reload()
     }
 
+    /// View ▸ Notes ▸ This Note’s Git History: a vault kept in git (the
+    /// Obsidian Git plugin's) shows the note's last five commits' changes
+    /// to it as a review tab — the review's own diff, of this file alone.
+    @objc package func showNoteGitHistory(_ sender: Any?) {
+        guard Settings.shared.notesEnabled else { return }
+        guard let buffer = editor?.active, buffer.isNote, let url = buffer.url else { return sayNotes("Open a note in the editor first.") }
+        let name = url.deletingPathExtension().lastPathComponent
+        Task { @MainActor [weak self] in
+            let top = (try? await Git.run(["rev-parse", "--show-toplevel"], in: url.deletingLastPathComponent()))?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let self else { return }
+            guard let top, !top.isEmpty else {
+                return self.sayNotes(
+                    "“\(name)” isn't in a git repository, so it has no history here — Undo Overterm’s Last Note Change… puts back what Overterm wrote.")
+            }
+            let root = URL(fileURLWithPath: top, isDirectory: true)
+            guard let relative = Self.pathInRepository(url, root: root) else { return NSSound.beep() }
+            let log = (try? await Git.run(["log", "-n", "5", "--format=%H", "--", relative], in: root)) ?? ""
+            let commits = log.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+            guard let newest = commits.first, let oldest = commits.last else { return self.sayNotes("“\(name)” isn't committed yet: it has no history in git.") }
+            let parent = (try? await Git.run(["rev-parse", "--verify", "--quiet", oldest + "^1"], in: root))?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let base = parent.flatMap { $0.isEmpty ? nil : $0 } ?? DiffModel.emptyTree
+            self.openReview(.paths(base: base, head: newest, paths: [relative]), in: root)
+        }
+    }
+
     package func reportNotesError(_ error: Error) {
         guard let window else { return }
         NSAlert(error: error).beginSheetModal(for: window)
