@@ -200,11 +200,15 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         } else {
             webView.load(URLRequest(url: url))
         }
-        // Where the page is going, now: WebKit's own URL reaches `url` a
-        // turn later (`KeyValueWatcher`), and a second link opened in that
-        // turn saw a page with no address — the link to another site took
-        // the place of the first instead of a page of its own (BROW-U5).
+        // Where the page is going, and that it is loading, now: WebKit's own
+        // values reach these a turn later (`KeyValueWatcher`). A second link
+        // opened in that turn saw a page with no address — the link to
+        // another site took the place of the first (BROW-U5) — and the
+        // address alone, set early, said a page not yet loading had loaded
+        // it: whoever waited for "at the address and not loading" went on
+        // before the load began (Empty Caches emptied, then the page cached).
         stoppedAt = nil
+        syncState()
         if self.url != url { self.url = url }
     }
 
