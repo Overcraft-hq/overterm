@@ -177,7 +177,14 @@ package enum APIMCP {
             guard let result = await api.runFile(url, environment: chosen) else {
                 throw BrowserMCP.ToolError.result(message: "\(url.lastPathComponent) can't be read.")
             }
-            let latest = api.history(for: url).first ?? APIHistoryEntry(result)
+            // This send's own entry: one that never got into the history (a
+            // send cancelled or replaced) leaves the previous one first.
+            let recorded = api.history(for: url).first
+            if let recorded, recorded.id == previous?.id {
+                throw BrowserMCP.ToolError.result(
+                    message: "The response to this send wasn't recorded — it was cancelled or replaced by another send —, so nothing was compared. Call api_compare again.")
+            }
+            let latest = recorded ?? APIHistoryEntry(result)
             return redacted(
                 compare(
                     latest, url: url, kept: kept, previous: previous, ignored: ignored, headers: headers, keep: arguments["keep_as_baseline"] as? Bool ?? false,
@@ -232,7 +239,11 @@ package enum APIMCP {
         lines.append(
             difference.text.isEmpty
                 ? "The same status, headers and body." : "Different: +\(difference.added) −\(difference.removed) lines.\n\n" + difference.text)
-        if keep {
+        if keep, kept != nil {
+            // The baseline may be the person's: an agent never replaces one.
+            lines.append(
+                "The baseline kept is left as it is: an agent keeps one only where the request has none — the person replaces it from the response's history menu.")
+        } else if keep {
             api.keepBaseline(latest, for: url, ignored: reference.ignored, headers: reference.headers)
             lines.append("This response is now the baseline.")
         }
@@ -503,7 +514,9 @@ package enum APIMCP {
                     "description": "JSON fields left out of the comparison: `id` anywhere, `user.id` at a path's end, `*` any one key. Replaces the baseline's.",
                 ],
                 "headers": ["type": "array", "items": ["type": "string"], "description": "Headers compared besides Content-Type."],
-                "keep_as_baseline": ["type": "boolean", "description": "Keep this response as the baseline afterwards (default false)."],
+                "keep_as_baseline": [
+                    "type": "boolean", "description": "Keep this response as the baseline afterwards, only where the request has none yet (default false).",
+                ],
             ], required: ["request"]),
         tool(
             "api_schema",

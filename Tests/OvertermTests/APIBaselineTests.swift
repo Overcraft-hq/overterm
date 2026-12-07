@@ -85,5 +85,9 @@ final class APIBaselineTests: XCTestCase {
         let second = text(try await APIMCP.call("api_compare", ["request": "Ping", "ignore": ["date", "time"]], api: workspace))
         XCTAssertTrue(second.contains("compared with the baseline kept at"), second)
         XCTAssertEqual(workspace.baseline(for: url)?.ignored, ["date", "time"], "the fields given are the baseline's now")
+        let kept = workspace.baseline(for: url)?.entry.id
+        let third = text(try await APIMCP.call("api_compare", ["request": "Ping", "keep_as_baseline": true], api: workspace))
+        XCTAssertTrue(third.contains("The baseline kept is left as it is"), third)
+        XCTAssertEqual(workspace.baseline(for: url)?.entry.id, kept, "an agent never replaces a kept baseline")
     }
 }
