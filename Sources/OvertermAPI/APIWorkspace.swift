@@ -28,6 +28,9 @@ package final class APIWorkspace: ObservableObject {
     /// Each request's responses this session, newest first (API-G3):
     /// memory only, `APIHistory.perRequest` a request, bodies cut.
     package private(set) var responseHistory: [URL: [APIHistoryEntry]] = [:]
+    /// Each request's baseline (API-N1): a response kept to compare the
+    /// later ones with — memory only, as the history it comes from.
+    @Published package var baselines: [URL: APIBaseline] = [:]
     /// Requests in flight, by file.
     @Published package private(set) var sending: Set<URL> = []
     /// GraphQL schemas, by the endpoint they were read from: kept for the
@@ -1014,11 +1017,38 @@ package final class APIWorkspace: ObservableObject {
             results[moved] = result
             // Its responses this session follow it too.
             if let kept = responseHistory.removeValue(forKey: url) { responseHistory[moved] = kept }
+            if let kept = baselines.removeValue(forKey: url) { baselines[moved] = kept }
         }
     }
 
     /// A request's responses this session, newest first.
     package func history(for url: URL) -> [APIHistoryEntry] { responseHistory[Self.key(url)] ?? [] }
+
+    /// The request's baseline, if one was kept (API-N1).
+    package func baseline(for url: URL) -> APIBaseline? { baselines[Self.key(url)] }
+
+    /// Keeps `entry` as the request's baseline — its ignored fields and
+    /// headers those of the one before, unless given.
+    package func keepBaseline(_ entry: APIHistoryEntry, for url: URL, ignored: [String]? = nil, headers: [String]? = nil) {
+        let before = baselines[Self.key(url)]
+        baselines[Self.key(url)] = APIBaseline(entry, ignored: ignored ?? before?.ignored ?? [], headers: headers ?? before?.headers ?? [])
+    }
+
+    /// What the request's baseline leaves out of a comparison.
+    package func setBaselineIgnored(_ ignored: [String], for url: URL) {
+        baselines[Self.key(url)]?.ignored = ignored
+    }
+
+    package func clearBaseline(for url: URL) { baselines[Self.key(url)] = nil }
+
+    /// Every response of a run as its request's baseline (the Runner's
+    /// Keep This Run as Baselines); a request run more than once keeps its last.
+    package func keepBaselines(of entries: [APIRunner.Entry]) {
+        for entry in entries {
+            guard let result = entry.result, !result.skipped else { continue }
+            keepBaseline(APIHistoryEntry(result), for: entry.url)
+        }
+    }
 
     /// A copy beside it, named "<name> copy".
     package func duplicate(_ item: APIItem) throws -> URL {
