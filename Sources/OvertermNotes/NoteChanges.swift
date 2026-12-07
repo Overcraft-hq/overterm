@@ -143,14 +143,14 @@ package final class NoteChanges: @unchecked Sendable {
         guard let data = try? encoder.encode(change) else { return }
         let url = folder.appendingPathComponent(Self.fileName(change))
         guard manager.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return }
-        sweep(now: Date())
+        sweepFiles(now: Date())
     }
 
     /// The newest kept change, if any.
     package func last() -> NoteChange? {
         lock.lock()
         defer { lock.unlock() }
-        sweep(now: Date())
+        sweepFiles(now: Date())
         guard let newest = files().last, let data = try? Data(contentsOf: newest) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -174,6 +174,37 @@ package final class NoteChanges: @unchecked Sendable {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    /// The expired swept now — older than `days` —, and the oldest past `keep`.
+    package func sweep(now: Date = Date()) {
+        lock.lock()
+        defer { lock.unlock() }
+        sweepFiles(now: now)
+    }
+
+    /// The hourly sweep, while the app runs.
+    private var timer: DispatchSourceTimer?
+
+    /// At launch, off the main thread: every copy forgotten when Settings
+    /// no longer keeps them (`keeping` false), else the expired swept; then
+    /// the expired swept again every `interval` while the app runs — a copy
+    /// a week old never waits for the next change to go.
+    package func startSweeping(keeping: Bool, every interval: TimeInterval = 3600) {
+        let queue = DispatchQueue(label: "overterm.note-changes.sweep", qos: .utility)
+        let first: @Sendable () -> Void = { [self] in
+            if keeping { sweep() } else { forgetAll() }
+        }
+        queue.async(execute: first)
+        let source = DispatchSource.makeTimerSource(queue: queue)
+        source.schedule(deadline: .now() + interval, repeating: interval, leeway: .seconds(60))
+        let tick: @Sendable () -> Void = { [weak self] in self?.sweep() }
+        source.setEventHandler(handler: tick)
+        lock.lock()
+        timer?.cancel()
+        timer = source
+        lock.unlock()
+        source.resume()
+    }
+
     /// Sortable by name: the date first.
     private static func fileName(_ change: NoteChange) -> String {
         String(format: "%013.0f", change.date.timeIntervalSince1970 * 1000) + "-" + change.id + ".json"
@@ -184,7 +215,7 @@ package final class NoteChanges: @unchecked Sendable {
         return names.filter { $0.hasSuffix(".json") }.sorted().map { folder.appendingPathComponent($0) }
     }
 
-    private func sweep(now: Date) {
+    private func sweepFiles(now: Date) {
         let all = files()
         let cutoff = now.addingTimeInterval(-Self.days * 86_400).timeIntervalSince1970 * 1000
         for (offset, url) in all.enumerated() {
