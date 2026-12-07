@@ -611,6 +611,9 @@ package enum KeyCommands {
         .init("editor.nextChange", "Next Change", group: "Editor", editor: true),
         .init("editor.previousChange", "Previous Change", group: "Editor", editor: true),
         .init("editor.revertHunk", "Revert Hunk", group: "Editor", editor: true),
+        // NOTE-N6: code and notes, both ways; no default keys, bindable.
+        .init("editor.copyNoteLink", "Copy Link for Notes", group: "Editor", editor: true),
+        .init("editor.notesMentioning", "Notes Mentioning This File", group: "Editor", editor: true),
         // No default key (analysis 7: bindable); ⌥⌘E and ⌃⌘E are the panel's and the switcher's.
         .init("terraform.validate", "Validate Terraform", group: "Editor", editor: true),
         // A SQL console's (DB-U1): no default keys, bindable.

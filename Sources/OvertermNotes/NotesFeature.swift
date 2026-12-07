@@ -107,6 +107,12 @@ package struct VaultSearch: SpotlightNotes {
 package enum NotesFeature {
     package static func install() {
         EditorViewController.notesStorage = NotesEditor()
+        // A note's link under the mouse: the note it names (NOTE-N5), or the code (NOTE-N6).
+        EditorViewController.hooksStorage.hover.append { editor, buffer, index, _, _, still, present in
+            editor.noteHover(buffer, at: index, still: still, present: present)
+        }
+        // F12 on a note's code reference: the file at its line (NOTE-N6).
+        EditorViewController.hooksStorage.definition.append { editor, buffer, index in editor.noteDefinition(buffer, at: index) }
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(
                 handles: { $0.hasPrefix("notes_") }, enabled: { $0.notesAgentAccess },

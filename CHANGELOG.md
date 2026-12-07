@@ -409,6 +409,8 @@ version is tagged `v<version>`.
 - Activity: an empty Left Behind says it finds a process with no terminal whose group's leader ended only once its folder was read
 - Activity: Listening says "published by ngrok" (or cloudflared, ssh -R…) for a port a tunnel client reaches, and its tooltip says who can reach it from outside
 - Notes: ⌘K finds notes by name or alias once you type, and offers Create Note “…” when no note has that name
+- Notes: resting the mouse on a link shows the first lines of the note it names (its section for #heading); a note's `path/file.swift:42` opens the checkout's file at that line — a click in Live Preview or the reading view, Go to Definition in the text — the editor's Copy Link for Notes writes one, and Notes Mentioning This File searches the vault for it
+CHANGELOG.md
 
 ## 1.6.8 — 2026-11-26
 
