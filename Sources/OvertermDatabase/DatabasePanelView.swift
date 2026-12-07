@@ -84,12 +84,15 @@ package struct DatabasePanelView: View {
     @ObservedObject package var store: DatabaseStore
     @ObservedObject package var theme: ChromeTheme
     package let actions: DatabaseActions
+    /// The window's checkout: its connections first (DB-N5).
+    package var checkout: String?
 
-    package init(model: DatabaseModel, store: DatabaseStore, theme: ChromeTheme, actions: DatabaseActions) {
+    package init(model: DatabaseModel, store: DatabaseStore, theme: ChromeTheme, actions: DatabaseActions, checkout: String? = nil) {
         self._model = ObservedObject(wrappedValue: model)
         self._store = ObservedObject(wrappedValue: store)
         self._theme = ObservedObject(wrappedValue: theme)
         self.actions = actions
+        self.checkout = checkout
     }
 
     package var body: some View {
@@ -109,7 +112,7 @@ package struct DatabasePanelView: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             // Its groups, each folded by its header (DB-G13).
-                            ForEach(DatabaseConnectionGroups.sections(store.connections.filter(model.shows))) { section in
+                            ForEach(DatabaseConnectionGroups.filtered(model.panelSections(), by: model.shows)) { section in
                                 if let title = section.title { groupHeader(title, count: section.connections.count) }
                                 if section.title.map(model.collapsedGroups.contains) != true {
                                     ForEach(section.connections) { connection in
@@ -137,6 +140,9 @@ package struct DatabasePanelView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
+        // The window's checkout's connections first (DB-N5).
+        .onAppear { if model.checkout != checkout { model.checkout = checkout } }
+        .onChange(of: checkout) { _, now in model.checkout = now }
     }
 
     private var header: some View {
