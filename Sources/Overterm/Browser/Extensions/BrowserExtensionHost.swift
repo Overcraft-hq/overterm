@@ -7,7 +7,6 @@ import WebKit
 /// terminal tab's — is an extension "window", each of its pages a "tab",
 /// and every change is told to the controller. One for the app, on the
 /// shared profile's store.
-@available(macOS 15.4, *)
 @MainActor
 final class BrowserExtensionHost: NSObject, WKWebExtensionControllerDelegate {
     let controller: WKWebExtensionController
@@ -437,7 +436,6 @@ enum BrowserExtensionHostError: LocalizedError {
 
 /// A browser workspace, as an extension sees a window. A Private Page's
 /// pages are a window of their own, private.
-@available(macOS 15.4, *)
 @MainActor
 final class ExtensionWindow: NSObject, WKWebExtensionWindow {
     weak var workspace: BrowserWorkspace?
@@ -486,7 +484,6 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
 }
 
 /// A page, as an extension sees a tab.
-@available(macOS 15.4, *)
 @MainActor
 final class ExtensionTab: NSObject, WKWebExtensionTab {
     weak var page: BrowserSession?

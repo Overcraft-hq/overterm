@@ -4,10 +4,8 @@ import CryptoKit
 import WebKit
 
 /// Web extensions in the browser's pages (Stage 10): the person's list,
-/// what each may do, and the host WebKit runs them in. Everything here
-/// that touches WebKit's extension classes is behind macOS 15.4
-/// (`BrowserExtensionHost`); below that the list says why it is empty and
-/// no page carries a controller.
+/// what each may do, and the host WebKit runs them in
+/// (`BrowserExtensionHost`, WebKit's public extension API).
 ///
 /// An extension is the person's, never an agent's: nothing in the MCP
 /// bridge lists, adds, turns on or grants one, and the list's file is
@@ -49,8 +47,8 @@ package final class BrowserExtensions: ObservableObject {
     /// recorder in an isolated run.
     package var asker: (Question) async -> BrowserSiteChoice = { question in await BrowserExtensions.askPerson(question) }
 
-    /// The host, made at the first page that needs it (macOS 15.4+).
-    private var hostObject: AnyObject?
+    /// The host, made at the first page that needs it.
+    private var hostIfMade: BrowserExtensionHost?
     /// Extensions added this session and not loaded yet: their first load
     /// waits out the controller's first seconds, so onInstalled fires.
     var justAdded: Set<String> = []
@@ -76,7 +74,7 @@ package final class BrowserExtensions: ObservableObject {
     private var settingsWatch: AnyCancellable?
 
     private func settingChanged() async {
-        let made = hostObject != nil
+        let made = hostIfMade != nil
         if !isOn, made {
             await restartHost()
         } else if isOn, !made, !store.records.isEmpty {
@@ -84,15 +82,9 @@ package final class BrowserExtensions: ObservableObject {
         }
     }
 
-    /// WebKit's extension host is public from macOS 15.4.
-    package nonisolated static var isAvailable: Bool {
-        if #available(macOS 15.4, *) { return true }
-        return false
-    }
-
-    /// Whether pages run extensions at all: available, the browser and
+    /// Whether pages run extensions at all: the browser and
     /// `browser.extensions` on.
-    package var isOn: Bool { Self.isAvailable && Settings.shared.browserEnabled && Settings.shared.bool("browser.extensions") }
+    package var isOn: Bool { Settings.shared.browserEnabled && Settings.shared.bool("browser.extensions") }
 
     // MARK: Pages
 
@@ -103,7 +95,7 @@ package final class BrowserExtensions: ObservableObject {
     package func attach(to configuration: WKWebViewConfiguration, isPrivate: Bool) {
         guard isOn, !store.records.isEmpty else { return }
         if isPrivate, !store.running.contains(where: \.inPrivatePages) { return }
-        if #available(macOS 15.4, *) { configuration.webExtensionController = host?.controller }
+        configuration.webExtensionController = host?.controller
     }
 
     /// Whether a page's store is a Private Page's: in memory, and neither
@@ -116,20 +108,19 @@ package final class BrowserExtensions: ObservableObject {
     /// configuration carries the controller: loaded there, not handed to the system.
     package static func isExtensionPage(_ url: URL, in webView: WKWebView) -> Bool {
         guard url.scheme?.lowercased() == "webkit-extension" else { return false }
-        if #available(macOS 15.4, *) { return webView.configuration.webExtensionController != nil }
-        return false
+        return webView.configuration.webExtensionController != nil
     }
 
     package func pageOpened(_ page: BrowserSession, in workspace: BrowserWorkspace) {
-        if #available(macOS 15.4, *) { hostIfMade?.pageOpened(page, in: workspace) }
+        hostIfMade?.pageOpened(page, in: workspace)
     }
 
     package func pageClosed(_ page: BrowserSession, in workspace: BrowserWorkspace) {
-        if #available(macOS 15.4, *) { hostIfMade?.pageClosed(page, in: workspace) }
+        hostIfMade?.pageClosed(page, in: workspace)
     }
 
     package func pageSelected(in workspace: BrowserWorkspace) {
-        if #available(macOS 15.4, *) { hostIfMade?.activeChanged(in: workspace) }
+        hostIfMade?.activeChanged(in: workspace)
         actionsChanged.send()
     }
 
@@ -137,13 +128,12 @@ package final class BrowserExtensions: ObservableObject {
     package func shown(_ workspace: BrowserWorkspace?) {
         guard let workspace, workspace !== focusedWorkspace else { return }
         focusedWorkspace = workspace
-        if #available(macOS 15.4, *) { hostIfMade?.focus(workspace) }
+        hostIfMade?.focus(workspace)
     }
 
     /// A key an extension's command is bound to, pressed in the browser.
     package func performCommand(for event: NSEvent) -> Bool {
-        if #available(macOS 15.4, *) { return hostIfMade?.performCommand(for: event) ?? false }
-        return false
+        hostIfMade?.performCommand(for: event) ?? false
     }
 
     // MARK: The toolbar
@@ -161,8 +151,7 @@ package final class BrowserExtensions: ObservableObject {
     }
 
     package func actions(for page: BrowserSession?) -> [Action] {
-        if #available(macOS 15.4, *) { return hostIfMade?.actions(for: page) ?? [] }
-        return []
+        hostIfMade?.actions(for: page) ?? []
     }
 
     /// The button pressed: the site asked first when it needs one, then
@@ -177,7 +166,7 @@ package final class BrowserExtensions: ObservableObject {
             // Refused: the press did nothing, as in Safari.
             if choice == .deny { return }
         }
-        if #available(macOS 15.4, *) { host?.performAction(id, page: page, anchor: anchor) }
+        host?.performAction(id, page: page, anchor: anchor)
     }
 
     package func register(_ bar: BrowserExtensionBar) {
@@ -202,8 +191,7 @@ package final class BrowserExtensions: ObservableObject {
 
     /// What WebKit says of an extension: its errors, whether its background runs.
     package func diagnostics(_ id: String) -> String {
-        if #available(macOS 15.4, *), let host = hostIfMade { return host.diagnostics(id) }
-        return "no host"
+        hostIfMade?.diagnostics(id) ?? "no host"
     }
 
     /// The popup a scenario reads: the last one shown.
@@ -222,7 +210,6 @@ package final class BrowserExtensions: ObservableObject {
     /// folder; a folder is loaded where it is, as Safari's are.
     @discardableResult
     package func add(_ picked: URL, turnOn: Bool) async -> Result<BrowserExtensionRecord, BrowserExtensionError> {
-        guard Self.isAvailable else { return .failure(.unavailable) }
         let id = UUID().uuidString.lowercased()
         var folder = picked
         var archive: String?
@@ -248,7 +235,7 @@ package final class BrowserExtensions: ObservableObject {
         justAdded.insert(record.id)
         store.update(record)
         refreshEntries()
-        if turnOn, #available(macOS 15.4, *) { await host?.load(record, fresh: true) }
+        if turnOn { await host?.load(record, fresh: true) }
         refreshEntries()
         actionsChanged.send()
         return .success(record)
@@ -271,10 +258,8 @@ package final class BrowserExtensions: ObservableObject {
             }
         }
         store.update(record)
-        if #available(macOS 15.4, *) {
-            host?.unload(id)
-            if on { await host?.load(record, fresh: false) }
-        }
+        host?.unload(id)
+        if on { await host?.load(record, fresh: false) }
         refreshEntries()
         actionsChanged.send()
     }
@@ -291,7 +276,7 @@ package final class BrowserExtensions: ObservableObject {
         guard let record = store.record(id), !store.held.contains(id) else { return }
         let answered = BrowserExtensionSites.answering(BrowserExtensionSites.pruned(record), choice, for: url)
         store.update(answered)
-        if #available(macOS 15.4, *) { hostIfMade?.applyGrants(answered) }
+        hostIfMade?.applyGrants(answered)
         refreshEntries()
         actionsChanged.send()
     }
@@ -302,7 +287,7 @@ package final class BrowserExtensions: ObservableObject {
         record.grants.removeAll { $0.pattern == "<all_urls>" }
         record.grants.append(BrowserSiteGrant(pattern: "<all_urls>"))
         store.update(record)
-        if #available(macOS 15.4, *) { hostIfMade?.applyGrants(record) }
+        hostIfMade?.applyGrants(record)
         refreshEntries()
         actionsChanged.send()
     }
@@ -313,7 +298,7 @@ package final class BrowserExtensions: ObservableObject {
         record.grants.removeAll { $0.pattern == pattern }
         record.denied.removeAll { $0 == pattern }
         store.update(record)
-        if #available(macOS 15.4, *) { hostIfMade?.applyGrants(record) }
+        hostIfMade?.applyGrants(record)
         refreshEntries()
         actionsChanged.send()
     }
@@ -322,7 +307,7 @@ package final class BrowserExtensions: ObservableObject {
     /// opened copy deleted. The person's own folder is left alone.
     package func remove(_ id: String) async {
         guard let record = store.record(id) else { return }
-        if #available(macOS 15.4, *) { await host?.removeData(id) }
+        await host?.removeData(id)
         store.remove(id)
         if record.archive != nil {
             let copy = BrowserExtensionStore.folder.appendingPathComponent(id, isDirectory: true)
@@ -344,15 +329,13 @@ package final class BrowserExtensions: ObservableObject {
 
     /// Opens its options page in the browser showing.
     package func openOptions(_ id: String) {
-        if #available(macOS 15.4, *) { hostIfMade?.openOptions(id) }
+        hostIfMade?.openOptions(id)
     }
 
     private func reload(_ record: BrowserExtensionRecord) async {
         store.update(record)
-        if #available(macOS 15.4, *) {
-            host?.unload(record.id)
-            if record.enabled { await host?.load(record, fresh: false) }
-        }
+        host?.unload(record.id)
+        if record.enabled { await host?.load(record, fresh: false) }
         refreshEntries()
         actionsChanged.send()
     }
@@ -361,11 +344,9 @@ package final class BrowserExtensions: ObservableObject {
     /// the list loaded from the store. Pages made before keep the old
     /// controller; new pages get the new one.
     package func restartHost() async {
-        if #available(macOS 15.4, *) {
-            (hostObject as? BrowserExtensionHost)?.tearDown()
-            hostObject = nil
-            _ = await startHost()
-        }
+        hostIfMade?.tearDown()
+        hostIfMade = nil
+        _ = await startHost()
         refreshEntries()
         actionsChanged.send()
     }
@@ -373,7 +354,7 @@ package final class BrowserExtensions: ObservableObject {
     package func refreshEntries() {
         var problems: [String: String] = [:]
         var commands: [String: [String]] = [:]
-        if #available(macOS 15.4, *), let host = hostIfMade {
+        if let host = hostIfMade {
             problems = host.problems
             commands = host.commandLines
         }
@@ -389,21 +370,16 @@ package final class BrowserExtensions: ObservableObject {
 
     // MARK: The host
 
-    @available(macOS 15.4, *)
-    private var hostIfMade: BrowserExtensionHost? { hostObject as? BrowserExtensionHost }
-
     /// Made at first need; its extensions start loading at once.
-    @available(macOS 15.4, *)
     private var host: BrowserExtensionHost? {
         if let made = hostIfMade { return made }
         guard isOn else { return nil }
         let made = BrowserExtensionHost(owner: self)
-        hostObject = made
+        hostIfMade = made
         Task { await made.loadAll() }
         return made
     }
 
-    @available(macOS 15.4, *)
     private func startHost() async -> BrowserExtensionHost? {
         guard let made = host else { return nil }
         await made.loadAll()

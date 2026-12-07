@@ -3855,9 +3855,9 @@ for that one layout, and keeps the window's frame. Room is
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
-- **Web extensions** (`Browser/Extensions/`, Stage 10; macOS 15.4 and
-  later, `BrowserExtensions.isAvailable` — below that Settings says so and
-  no page carries a controller): `BrowserExtensionHost` owns one
+- **Web extensions** (`Browser/Extensions/`, Stage 10; WebKit's public
+  extension API, from macOS 15.4 — the oldest Overterm runs on, so nothing
+  here is behind an availability check): `BrowserExtensionHost` owns one
   `WKWebExtensionController` for the app, its default store the shared
   profile's. It is set on a page's configuration in `BrowserSession.init`
   before the web view is made, and only while the list holds an extension

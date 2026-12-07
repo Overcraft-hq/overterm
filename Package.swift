@@ -36,7 +36,7 @@ func feature(_ name: String, over below: [String], with own: [Target.Dependency]
 let package = Package(
     name: "Overterm",
     platforms: [
-        .macOS(.v15)
+        .macOS("15.4")
     ],
     products: [
         .executable(name: "Overterm", targets: ["OvertermApp"])
