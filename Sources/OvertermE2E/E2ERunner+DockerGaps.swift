@@ -89,9 +89,14 @@ extension E2ERunner {
         check("its inspect is read", await eventually(5) { page.session?.detail?.RestartCount == 4 }, "\(page.session?.detail?.RestartCount ?? -1)")
         if let view = app.pages.view(.docker) {
             Self.accessibilityTree(true)
-            let failed = await eventually(5) { Self.accessibilityElement("docker.health.failed", in: view) != nil }
+            // A failed check's row, by its identifier — or, where the block
+            // reads as one element, by the probe's own words in it.
+            let failed = await eventually(5) {
+                Self.accessibilityElement("docker.health.failed", in: view) != nil
+                    || Self.accessibilityElementTexts(view).contains { $0.contains("no response") }
+            }
             let texts = Self.accessibilityElementTexts(view)
-            check("the Health block lists the engine's checks", failed)
+            check("the Health block lists the engine's checks", failed, "\(texts.filter { $0.contains("response") || $0.contains("Health") })")
             check("with how many failed in a row", texts.contains { $0.contains("2 checks in a row failed") }, "\(texts.filter { $0.contains("check") })")
             check("and the restarts", texts.contains("Restarted 4 times"), "\(texts.filter { $0.contains("Restart") })")
             check("a check's output masked", !texts.contains { $0.contains("hunter2-secret") }, "\(texts.filter { $0.contains("hunter2") })")
