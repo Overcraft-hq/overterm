@@ -35,7 +35,7 @@ package final class APIWorkspace: ObservableObject {
     @Published package private(set) var sending: Set<URL> = []
     /// GraphQL schemas, by the endpoint they were read from: kept for the
     /// session, read again on Refresh.
-    @Published package private(set) var graphQLSchemas: [String: GraphQLSchemaState] = [:]
+    @Published package var graphQLSchemas: [String: GraphQLSchemaState] = [:]
     /// gRPC: each source's services and methods, each request's last call.
     @Published package var grpcSchemas: [String: GRPCSchemaState] = [:]
     @Published package var grpcResults: [URL: GRPCResult] = [:]
