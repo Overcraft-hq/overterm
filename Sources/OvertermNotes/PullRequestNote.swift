@@ -89,6 +89,16 @@ package enum PullRequestNote {
     }
 
     /// Two links name one pull request: compared without a trailing slash, case aside.
+    /// A pull request's link as `owner/repo#N`: what a post names, so the
+    /// question says which repository's pull request it goes to. Nil for
+    /// a link that isn't a pull request's. Pure.
+    package static func reference(_ link: String) -> String? {
+        guard let url = URL(string: link.trimmingCharacters(in: .whitespaces)), url.scheme == "https", url.host != nil else { return nil }
+        let parts = url.path.split(separator: "/").map(String.init)
+        guard parts.count >= 4, parts[2] == "pull", let number = Int(parts[3]), number > 0 else { return nil }
+        return "\(parts[0])/\(parts[1])#\(number)"
+    }
+
     package static func sameLink(_ a: String?, _ b: String?) -> Bool {
         guard let a, let b else { return false }
         func clean(_ link: String) -> String {

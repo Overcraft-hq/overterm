@@ -52,4 +52,12 @@ final class PullRequestNoteTests: XCTestCase {
         XCTAssertFalse(PullRequestNote.sameLink("https://github.com/acme/app/pull/42", "https://github.com/acme/other/pull/42"))
         XCTAssertFalse(PullRequestNote.sameLink(nil, "x"))
     }
+
+    func testAPostNamesTheRepositoryAndNumberItsLinkSays() {
+        XCTAssertEqual(PullRequestNote.reference("https://github.com/acme/app/pull/42"), "acme/app#42")
+        XCTAssertEqual(PullRequestNote.reference(" https://github.example.com/acme/app/pull/7/files "), "acme/app#7")
+        XCTAssertNil(PullRequestNote.reference("https://github.com/acme/app/issues/42"))
+        XCTAssertNil(PullRequestNote.reference("42"))
+        XCTAssertNil(PullRequestNote.reference("http://github.com/acme/app/pull/42"), "https only")
+    }
 }

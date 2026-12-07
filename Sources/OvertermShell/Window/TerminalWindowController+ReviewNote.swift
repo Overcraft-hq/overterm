@@ -61,6 +61,15 @@ extension TerminalWindowController {
         guard let pr = PullRequestNote.pullRequest(of: text) else {
             return sayNotes("This note names no pull request: a review note says which in its pr property.")
         }
+        // The link says which repository's pull request: a number alone
+        // would go to whichever repository the checkout's gh answers for.
+        guard let link = pr.url, let reference = PullRequestNote.reference(link) else {
+            return sayNotes(
+                "This note names pull request #\(pr.number) but not its link: a review note says which in its url property — Review Note for This Pull Request writes both.")
+        }
+        guard reference.hasSuffix("#\(pr.number)") else {
+            return sayNotes("This note's pr property says #\(pr.number), its url \(link): nothing was posted.")
+        }
         guard let body = PullRequestNote.comment(from: text) else { return sayNotes("The note says nothing to post yet.") }
         guard let root = editor.noteCheckout(of: buffer) ?? diff.root else {
             return sayNotes("Pull request #\(pr.number) is a repository's: open a tab in its checkout first.")
@@ -71,13 +80,13 @@ extension TerminalWindowController {
             let answer = try? await GitHub.run(["pr", "view", "\(number)", "--json", "url"], in: root, timeout: 30)
             let found = answer.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["url"] as? String
             guard let self else { return }
-            guard found != nil, pr.url == nil || PullRequestNote.sameLink(found, pr.url) else {
+            guard PullRequestNote.sameLink(found, link) else {
                 return self.sayNotes(
                     "Pull request #\(number) in \((root.path as NSString).abbreviatingWithTildeInPath) isn't the one this note was written for — nothing was posted.")
             }
             let confirmation = WriteConfirmation(
-                title: "Post this note as a comment on pull request #\(number)?",
-                scope: "GitHub · a comment everyone who can read the pull request sees",
+                title: "Post this note as a comment on \(reference)?",
+                scope: "GitHub · \(link) · a comment everyone who can read the pull request sees",
                 detail: "Posted as it reads here — the note without its properties:\n\n" + body, button: "Post")
             guard await confirmation.ask(on: self.window) != nil else { return }
             do {
