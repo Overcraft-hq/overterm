@@ -290,6 +290,15 @@ package final class E2ERunner {
     package var window: NSWindow { app.window! }
     private var terminal: TerminalView? { app.store.selected?.terminal }
 
+    /// The prompt drawn after what a command printed or a line typed:
+    /// the screen's last line with anything on it no longer has `text`.
+    @discardableResult package func promptDrawn(in pane: TerminalView, after text: String) async -> Bool {
+        await eventually(5) {
+            let last = (pane.visibleText ?? "").components(separatedBy: "\n").last { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            return last.map { !$0.contains(text) } ?? false
+        }
+    }
+
     /// Waits for the selected tab's shell to be at a prompt (shell
     /// integration reported it), so typed input isn't swallowed by startup.
     @discardableResult
@@ -2837,7 +2846,10 @@ package final class E2ERunner {
         // than name rows that are not there.
         check("short output has no rows to point at", !ok.isLocated, "\(ok.rows) rows (\(ok.startRow)…\(ok.endRow))")
 
-        // Read back off the screen, because it is not located.
+        // Read back off the screen, because it is not located — once the
+        // prompt after it is drawn, as a person sees it before pressing ⇧⌘C:
+        // until then the output's last line is taken for that prompt.
+        _ = await promptDrawn(in: pane, after: "line 5")
         app.copyOutput(of: pane)
         let copied = NSPasteboard.general.string(forType: .string) ?? ""
         check("⇧⌘C copies that block's output", copied.contains("line 1") && copied.contains("line 5"), copied.debugDescription)
@@ -2866,6 +2878,7 @@ package final class E2ERunner {
             blocks.ledger.blocks.allSatisfy { $0.command.contains("echo line") || $0.command.contains("seq 1 120") },
             blocks.ledger.blocks.map(\.command).joined(separator: " | "))
         check("the map can place it", blocks.ledger.position(of: big) != nil)
+        _ = await promptDrawn(in: pane, after: "filler 120")
         app.copyOutput(of: pane)
         let fromRows = NSPasteboard.general.string(forType: .string) ?? ""
         check(
@@ -2899,6 +2912,8 @@ package final class E2ERunner {
             "⌘R types the last command back", await eventually(5) { (pane.visibleText ?? "").contains("exit 3") },
             "")
         pane.pressControlC()
+        // The line typed back is given up and a prompt drawn below it.
+        _ = await promptDrawn(in: pane, after: "exit 3")
         await paneCommandsChecks(pane, ok: ok, big: big, bad: bad)
         await paneAccessibilityChecks(pane)
         await secureInputChecks(pane)
