@@ -117,11 +117,15 @@ extension E2ERunner {
         defer { Settings.shared.set("database.rowLimit", .int(limit)) }
         console.run(["WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 250) SELECT x FROM c"])
         check(
-            "a read is cut at the row limit", await eventually(5) { console.current?.result?.truncated == true && console.current?.result?.rows.count == 100 },
+            // Its run over too: Load More is refused while one runs.
+            "a read is cut at the row limit",
+            await eventually(5) { !console.isRunning && console.current?.result?.truncated == true && console.current?.result?.rows.count == 100 },
             "\(console.current?.result?.rows.count ?? -1)")
         guard let id = console.current?.id else { return }
         console.loadMore(id)
-        check("Load More runs it again for twice as many", await eventually(5) { !console.isRunning && console.current?.result?.rows.count == 200 })
+        check(
+            "Load More runs it again for twice as many", await eventually(5) { !console.isRunning && console.current?.result?.rows.count == 200 },
+            "\(console.current?.result?.rows.count ?? -1)")
         console.loadMore(id)
         check(
             "…until it isn't cut", await eventually(5) { !console.isRunning && console.current?.result?.truncated == false },
