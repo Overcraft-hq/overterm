@@ -327,15 +327,18 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     package private(set) var autocommitOff = false
 
     /// Read again after a console's run: SQLite and PostgreSQL asked, the
-    /// rest from the statements.
-    package func noteTransaction(after statements: [String]) async {
+    /// rest from the statements that ran — `statements`, those that
+    /// answered, and `uncertain`, the one that failed; what came after it
+    /// never ran, so it says nothing.
+    package func noteTransaction(after statements: [String], uncertain: String? = nil) async {
         let kind = connection.kind
         guard SQLTransactions.kinds.contains(kind), let driver else { return }
         if let sqlite = driver as? SQLiteDriver {
             transactionOpen = await sqlite.inTransaction()
             return
         }
-        let state = SQLTransactions.after(statements, from: .init(open: transactionOpen, autocommitOff: autocommitOff), kind: kind)
+        let state = SQLTransactions.after(
+            ran: statements, uncertain: uncertain, from: .init(open: transactionOpen, autocommitOff: autocommitOff), kind: kind)
         autocommitOff = state.autocommitOff
         let tracked = state.open
         if kind == .postgres {

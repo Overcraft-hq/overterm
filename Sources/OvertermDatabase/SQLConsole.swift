@@ -194,8 +194,13 @@ package final class SQLConsole: ObservableObject {
             let first = runs.count
             runs += statements.map { Run(sql: $0, running: true) }
             selected = runs[first].id
+            // What ran, for the transaction's state: those that answered,
+            // and the one that failed — whatever came after never ran.
+            var answered = 0
+            var failed: Int?
             // Old tabs go: the last ten runs are kept.
             await session.run(statements, limit: Settings.shared.databaseRowLimit) { [weak self] index, outcome in
+                if case .success = outcome { answered = max(answered, index + 1) } else { failed = index }
                 guard let self else { return }
                 let at = first + index
                 guard self.runs.indices.contains(at) else { return }
@@ -221,7 +226,7 @@ package final class SQLConsole: ObservableObject {
             // Statements not reached (one before failed): their tabs go.
             runs.removeAll { $0.running }
             // Whether they left a transaction open (DB-G8).
-            await session.noteTransaction(after: statements)
+            await session.noteTransaction(after: Array(statements.prefix(answered)), uncertain: failed.map { statements[$0] })
             // The oldest go past ten — never one with row edits not saved.
             while runs.count > 10, let old = runs.firstIndex(where: { unsavedEdits(in: $0) == 0 }) {
                 runs[old].tail?.stop()
