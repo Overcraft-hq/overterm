@@ -454,6 +454,16 @@ package enum KeyCommands {
         .init("notes.livePreview", "Live Preview", group: "Panels"),
         // NOTE-N4: no key by default; bindable.
         .init("notes.quickNote", "Quick Note…", group: "Panels"),
+        // NOTE-N8: no key by default; bindable.
+        .init("notes.revertLastChange", "Undo Overterm’s Last Note Change…", group: "Panels"),
+        .init("notes.gitHistory", "This Note’s Git History", group: "Panels"),
+        // NOTE-N7: no keys by default; bindable.
+        .init("notes.reviewNote", "Review Note for This Pull Request", group: "Panels"),
+        .init("notes.postReviewNote", "Post Review Note as a Comment…", group: "Panels"),
+        // NOTE-N9: no key by default; bindable.
+        .init("notes.drawCompose", "Draw This Compose Stack", group: "Panels"),
+        .init("notes.drawPlan", "Draw This Terraform Plan", group: "Panels"),
+        .init("notes.drawKubeTree", "Draw This Kubernetes Tree", group: "Panels"),
         // NOTE-G12: a drawing as a picture; no key by default (D-21), bindable.
         .init("notes.copyDrawingPNG", "Copy Drawing as PNG", group: "Panels"),
         .init("notes.copyDrawingSVG", "Copy Drawing as SVG", group: "Panels"),
@@ -614,6 +624,9 @@ package enum KeyCommands {
         .init("editor.nextChange", "Next Change", group: "Editor", editor: true),
         .init("editor.previousChange", "Previous Change", group: "Editor", editor: true),
         .init("editor.revertHunk", "Revert Hunk", group: "Editor", editor: true),
+        // NOTE-N6: code and notes, both ways; no default keys, bindable.
+        .init("editor.copyNoteLink", "Copy Link for Notes", group: "Editor", editor: true),
+        .init("editor.notesMentioning", "Notes Mentioning This File", group: "Editor", editor: true),
         // No default key (analysis 7: bindable); ⌥⌘E and ⌃⌘E are the panel's and the switcher's.
         .init("terraform.validate", "Validate Terraform", group: "Editor", editor: true),
         // A SQL console's (DB-U1): no default keys, bindable.

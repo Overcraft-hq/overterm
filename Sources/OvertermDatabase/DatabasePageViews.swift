@@ -174,6 +174,11 @@ package struct DatabaseServerView: View {
     private var overview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                // Is it getting worse: the numbers over time, above the facts (DB-N2).
+                if !model.trend.drawable.isEmpty {
+                    ServerTrendView(trend: model.trend, theme: theme)
+                    chrome.caption("Read every 5 s while this page shows — the last half hour of it, kept in memory only.")
+                }
                 if let overview = model.overview {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                         ForEach(Array(overview.facts.enumerated()), id: \.offset) { _, fact in chrome.stat(fact) }
@@ -303,11 +308,23 @@ package struct DatabaseServerView: View {
                                 if let connection = model.session?.connection, QueryPlan.kinds.contains(connection.kind) {
                                     Button("Explain in Console") { actions.toConsole(connection, QueryPlan.fromSlowQuery(query.statement)) }
                                 }
+                                // Why it is slow, to an agent (DB-N1): no row values go.
+                                if let session = model.session, DatabaseAgentBrief.present != nil {
+                                    Button("Ask an Agent About This Query…") { askAgent(.slow(query), session: session) }
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /// The brief gathered — the version, the tables' columns — then the window's sheet.
+    private func askAgent(_ about: DatabaseAgentBrief.Subject, session: DatabaseSession) {
+        Task { @MainActor in
+            let brief = await DatabaseAgentBrief.gather(about, session: session)
+            DatabaseAgentBrief.present?(brief)
         }
     }
 
@@ -346,6 +363,9 @@ package struct DatabaseServerView: View {
                                     !blocker.isOwn
                                 {
                                     ForEach(model.stops(for: blocker), id: \.menu) { stop in Button("The Blocker: " + stop.menu) { ask(stop, blocker) } }
+                                }
+                                if let session = model.session, DatabaseAgentBrief.present != nil {
+                                    Button("Ask an Agent About This Wait…") { askAgent(.lock(wait), session: session) }
                                 }
                             }
                         }

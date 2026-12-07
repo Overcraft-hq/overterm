@@ -43,6 +43,8 @@ package final class DatabaseServerModel: ObservableObject {
         didSet { if !paused, paused != oldValue { Task { await refresh() } } }
     }
     @Published package private(set) var overview: ServerOverview?
+    /// The Overview's numbers over the last half hour the page showed them (DB-N2).
+    @Published package private(set) var trend = ServerTrend()
     @Published package private(set) var activity: Monitored<[DatabaseActivity]>?
     @Published package private(set) var slowQueries: Monitored<[SlowQuery]>?
     @Published package private(set) var locks: Monitored<[LockWait]>?
@@ -99,6 +101,7 @@ package final class DatabaseServerModel: ObservableObject {
     package func show(_ session: DatabaseSession) {
         if self.session?.id != session.id {
             overview = nil
+            trend = ServerTrend()
             activity = nil
             slowQueries = nil
             locks = nil
@@ -142,7 +145,11 @@ package final class DatabaseServerModel: ObservableObject {
         defer { reading = false }
         do {
             switch part {
-            case .overview: overview = try await driver.overview()
+            case .overview:
+                let read = try await driver.overview()
+                overview = read
+                // Kept over time only while the page reads it (DB-N2).
+                trend.add(read, at: Date())
             case .activity: activity = try await driver.activity()
             case .slowQueries: slowQueries = try await driver.slowQueries()
             case .locks: locks = try await driver.locks()

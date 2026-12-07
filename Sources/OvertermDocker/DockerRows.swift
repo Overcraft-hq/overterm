@@ -107,8 +107,21 @@ package struct DockerPortPill: View {
             Button(action: press) { label }
                 .buttonStyle(.plain)
                 .help(help)
+                .contextMenu {
+                    if let url = port.url {
+                        Button("Open") { open(url) }
+                        // API-N4: a request to what it publishes, in the API client.
+                        if let newRequest = Self.newRequest, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                            Button("New API Request to :\(url.port.map(String.init) ?? port.label)" as String) { newRequest(url) }
+                        }
+                    }
+                }
         }
     }
+
+    /// A new API request to a published port (API-N4): the shell's, set
+    /// once; nil while the API client is off or out of reach.
+    @MainActor package static var newRequest: (@MainActor (URL) -> Void)?
 
     private var label: some View {
         Text(verbatim: port.label)

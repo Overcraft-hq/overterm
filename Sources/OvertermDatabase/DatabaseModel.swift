@@ -95,6 +95,13 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         opening = nil
     }
 
+    /// Asks whether a derived connection may connect with the password of
+    /// the saved one it came from (`DatabaseCheckouts.reuseQuestion`), set
+    /// by the shell; nil: never lent.
+    package static var askToLend: ((DatabaseConnection) async -> Bool)?
+    /// Derived connections whose saved password was lent this session.
+    package static var lent: Set<UUID> = []
+
     /// A failure to connect, as it can be acted on. A server that wants a
     /// password nobody gave says only `authMechanismRequiresPassword`; why
     /// there was none — none saved, or the keychain wouldn't hand it over —
@@ -110,11 +117,22 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     private func connect() async {
         state = .connecting
         let driver: any DatabaseDriver
-        let password = secrets.value(.password, for: connection.id)
+        let password = secrets.value(.password, for: connection.secretsOwner)
+        let derived = connection.derivedFrom != nil
+        // Another connection's password, lent to a moved port (DB-N5):
+        // asked once, naming where it goes.
+        if derived, password != nil, !Self.lent.contains(connection.id) {
+            guard let ask = Self.askToLend, await ask(connection) else {
+                state = .failed("Not connected: the saved connection's password wasn't sent to \(connection.host):\(connection.port.map(String.init) ?? "?").")
+                return
+            }
+            Self.lent.insert(connection.id)
+        }
         do {
             let opened = try await DatabaseDrivers.open(
                 connection, password: password,
-                serviceAccount: secrets.value(.serviceAccount, for: connection.id), sshSecret: secrets.value(.ssh, for: connection.id),
+                serviceAccount: derived ? nil : secrets.value(.serviceAccount, for: connection.secretsOwner),
+                sshSecret: derived ? nil : secrets.value(.ssh, for: connection.secretsOwner),
                 secrets: Self.otherSecrets(connection, secrets))
             driver = opened.driver
             tunnel = opened.tunnel
@@ -134,15 +152,16 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             tunnel?.close()
             tunnel = nil
             state = .failed(
-                Self.explain(error, passwordGiven: password != nil, readProblem: secrets.readProblem(.password, for: connection.id)))
+                Self.explain(error, passwordGiven: password != nil, readProblem: secrets.readProblem(.password, for: connection.secretsOwner)))
         }
     }
 
     /// A connection's secrets beyond its password, key and tunnel's: those its kind reads.
     package static func otherSecrets(_ connection: DatabaseConnection, _ secrets: DatabaseSecrets) -> [DatabaseSecretKind: String] {
-        guard connection.kind == .kafka else { return [:] }
+        // A derived connection (DB-N5) borrows its saved one's password only.
+        guard connection.kind == .kafka, connection.derivedFrom == nil else { return [:] }
         var out: [DatabaseSecretKind: String] = [:]
-        for kind in [DatabaseSecretKind.registry, .clientKey, .clientPassphrase] { out[kind] = secrets.value(kind, for: connection.id) }
+        for kind in [DatabaseSecretKind.registry, .clientKey, .clientPassphrase] { out[kind] = secrets.value(kind, for: connection.secretsOwner) }
         return out
     }
 
@@ -451,10 +470,46 @@ package final class DatabaseModel: ObservableObject {
         package var error: String?
         /// Who ran it, when an agent did: MCPAsker's line (DB-U9); nil — you.
         package var agent: String?
+        /// An agent's statement that was refused or declined, never sent
+        /// (DB-N9); nil in one that ran, and in an older file's.
+        package var refused: Bool?
     }
+
+    /// Whose statements a connection's history shows (DB-N9).
+    package enum HistoryWho: String, CaseIterable, Identifiable, Sendable {
+        case all, you, agents
+
+        package var id: String { rawValue }
+        package var title: String {
+            switch self {
+            case .all: "All"
+            case .you: "You"
+            case .agents: "Agents"
+            }
+        }
+
+        package func includes(_ item: HistoryItem) -> Bool {
+            switch self {
+            case .all: true
+            case .you: item.agent == nil
+            case .agents: item.agent != nil
+            }
+        }
+    }
+
+    /// The front window's checkout: its connections listed first, and
+    /// those derived for its compose stack's moved ports (DB-N5).
+    @Published package var checkout: String?
+    /// Connections bound to checkouts (DB-N5), kept in the support folder.
+    @Published package internal(set) var bindings: [UUID: [String]] = [:]
+    /// `DatabaseCheckouts.key` of each checkout asked about (`checkoutKey`).
+    var checkoutKeys: [String: String] = [:]
+    /// The checkout each derived connection seen was derived for (`anyConnection`).
+    var derivedCheckouts: [UUID: String] = [:]
 
     package init(store: DatabaseStore? = nil) {
         self.store = store ?? DatabaseStore.shared
+        bindings = DatabaseCheckouts.load()
         history = Self.loadHistory()
         saved = Self.loadSaved()
     }
@@ -469,7 +524,7 @@ package final class DatabaseModel: ObservableObject {
     }
 
     package func session(id: UUID?) -> DatabaseSession? {
-        store.connection(id).map(session)
+        (id.flatMap(anyConnection)).map(session)
     }
 
     package func disconnect(_ connection: DatabaseConnection) {
@@ -531,9 +586,12 @@ package final class DatabaseModel: ObservableObject {
     /// written to disk, the history included (DB-G1). The file is the
     /// user's alone.
     /// `by`: an agent's call, in MCPAsker's words; nil for the person.
-    package func record(_ sql: String, on connection: UUID, rows: Int?, error: String?, by agent: String? = nil) {
+    /// `refused`: an agent's statement refused or declined, kept as one (DB-N9).
+    package func record(_ sql: String, on connection: UUID, rows: Int?, error: String?, by agent: String? = nil, refused: Bool = false) {
         history.insert(
-            HistoryItem(connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error, agent: agent), at: 0)
+            HistoryItem(
+                connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error, agent: agent, refused: refused ? true : nil),
+            at: 0)
         history = Self.capped(history)
         Self.write(history, to: Self.historyFile)
     }
@@ -554,10 +612,10 @@ package final class DatabaseModel: ObservableObject {
 
     /// A connection's history, newest first, its statement or its error
     /// matching `search` — every word, case ignored. Pure over `history`.
-    package func history(for connection: UUID, matching search: String = "") -> [HistoryItem] {
+    package func history(for connection: UUID, matching search: String = "", who: HistoryWho = .all) -> [HistoryItem] {
         let words = search.split(whereSeparator: \.isWhitespace).map(String.init)
         return history.filter { item in
-            item.connection == connection
+            item.connection == connection && who.includes(item)
                 && words.allSatisfy { word in
                     item.sql.localizedCaseInsensitiveContains(word) || item.error?.localizedCaseInsensitiveContains(word) == true
                         || item.agent?.localizedCaseInsensitiveContains(word) == true
@@ -649,6 +707,6 @@ package final class DatabaseModel: ObservableObject {
 
     package func connection(for file: URL) -> DatabaseConnection? {
         let map = AppEnvironment.defaults.dictionary(forKey: Self.attachmentsKey) as? [String: String] ?? [:]
-        return map[file.standardizedFileURL.path].flatMap(UUID.init(uuidString:)).flatMap(store.connection)
+        return map[file.standardizedFileURL.path].flatMap(UUID.init(uuidString:)).flatMap(anyConnection)
     }
 }

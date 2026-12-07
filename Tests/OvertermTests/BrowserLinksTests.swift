@@ -212,6 +212,17 @@ final class BrowserRequestBruTests: XCTestCase {
         XCTAssertFalse(text.contains(cookie), "a credential not kept is still left out")
     }
 
+    /// API-N2: the environment's address is written as its variable.
+    func testTheEnvironmentsAddressBecomesItsVariable() throws {
+        let made = try BrowserRequestBru.make(request(), variables: ["baseUrl": "http://127.0.0.1:8080/", "other": "x"])
+        XCTAssertTrue(made.file.url.hasPrefix("{{baseUrl}}/api/orders"), made.file.url)
+        XCTAssertTrue(made.notes.contains { $0.contains("{{baseUrl}}") }, "\(made.notes)")
+        XCTAssertEqual(BrowserRequestBru.templated("http://127.0.0.1:80801/x", variables: ["baseUrl": "http://127.0.0.1:8080"]), nil, "a port isn't cut")
+        XCTAssertEqual(BrowserRequestBru.templated("https://api.test/v1/users", variables: ["api": "https://api.test/v1", "host": "https://api.test"]), "{{api}}/users")
+        XCTAssertNil(BrowserRequestBru.templated("https://api.test/v1", variables: ["token": "abc"]))
+        XCTAssertEqual(try BrowserRequestBru.make(request()).file.url.hasPrefix("http://127.0.0.1:8080"), true, "no environment, the address as it was")
+    }
+
     func testTheTabsSecretValuesAreTakenOut() throws {
         let made = try BrowserRequestBru.make(request(body: #"{"note":"shared-value-4242"}"#), secretValues: ["shared-value-4242"])
         XCTAssertFalse(made.file.text.contains("shared-value-4242"))

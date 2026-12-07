@@ -11,6 +11,14 @@ extension TerminalWindowController {
         BrowserBridge.shared.resolveAPI = { tag in Self.locate(pane: tag)?.0.agentAPI(forPane: tag) }
         apiWorkspace.askAgent = { [weak self] text, folder in self?.askAgentAboutAPI(text, folder: folder) }
         apiWorkspace.actions = makeAPIActions()
+        // A response's trace chip (API-N7): Tempo's and Loki's saved connections.
+        apiWorkspace.traceActions = APITraceActions(
+            hasTempo: { DatabaseModel.shared.store.connections.contains { $0.kind == .tempo } },
+            hasLoki: { DatabaseModel.shared.store.connections.contains { $0.kind == .loki } },
+            openTrace: { [weak self] id in self?.openTrace(id) },
+            searchLogs: { [weak self] id in self?.searchLoki(for: id) })
+        // A container's published port's New API Request (API-N4): the window in front's.
+        DockerPortPill.newRequest = { url in WindowList.front?.newAPIRequest(to: url) }
         // Where to look for an API being served: the selected tab's ports.
         // A checkout's API often runs in its compose stack: those ports too.
         apiWorkspace.ports = { [weak self] in self?.store.selected.map { ($0.ports + $0.containerPorts).map(\.port) } ?? [] }
@@ -191,6 +199,21 @@ extension TerminalWindowController {
                         self?.reportAPIError(error)
                     }
                 }, cancel: close)
+        }
+    }
+
+    /// New API Request to :N (API-N4) — a pane's port, a forward, a
+    /// container's published port, Activity's Listening: a draft in the
+    /// API client, its address the listener's, opened in the editor.
+    package func newAPIRequest(to url: URL) {
+        guard Settings.shared.apiEnabled else { return NSSound.beep() }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                self.openInEditor(try await self.apiWorkspace.newDraft(toListener: url))
+            } catch {
+                self.reportAPIError(error)
+            }
         }
     }
 

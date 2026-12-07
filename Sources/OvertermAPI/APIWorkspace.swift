@@ -28,11 +28,14 @@ package final class APIWorkspace: ObservableObject {
     /// Each request's responses this session, newest first (API-G3):
     /// memory only, `APIHistory.perRequest` a request, bodies cut.
     package private(set) var responseHistory: [URL: [APIHistoryEntry]] = [:]
+    /// Each request's baseline (API-N1): a response kept to compare the
+    /// later ones with — memory only, as the history it comes from.
+    @Published package var baselines: [URL: APIBaseline] = [:]
     /// Requests in flight, by file.
     @Published package private(set) var sending: Set<URL> = []
     /// GraphQL schemas, by the endpoint they were read from: kept for the
     /// session, read again on Refresh.
-    @Published package private(set) var graphQLSchemas: [String: GraphQLSchemaState] = [:]
+    @Published package var graphQLSchemas: [String: GraphQLSchemaState] = [:]
     /// gRPC: each source's services and methods, each request's last call.
     @Published package var grpcSchemas: [String: GRPCSchemaState] = [:]
     @Published package var grpcResults: [URL: GRPCResult] = [:]
@@ -88,6 +91,11 @@ package final class APIWorkspace: ObservableObject {
     package let personalRoot: URL?
     /// The environments marked production by hand: the app's (tests hand in their own).
     package var marks: APIEnvironmentMarks = .shared
+    /// Variables given another value in this checkout (API-N5): the app's
+    /// (tests hand in their own).
+    package var overrides: APIEnvironmentOverrides = .shared
+    /// A response's trace chip's ways out (API-N7) — the window's.
+    package var traceActions: APITraceActions?
 
     package init(
         secrets: APISecretStore = AppEnvironment.makeSecretStore(), scripts: APIScriptRuntime = .shared,
@@ -459,6 +467,12 @@ package final class APIWorkspace: ObservableObject {
         for secret in file.secretNames {
             values[secret] = includeSecrets ? secrets.value(collection: collection.root, environment: name, name: secret) ?? values[secret] ?? "" : nil
         }
+        // This checkout's own values (API-N5) — a plain variable's only,
+        // and one the file has: never a secret's, never a new name.
+        for (key, value) in overrides.values(collection: collection.root, environment: name)
+        where !file.secretNames.contains(key) && file.variables.contains(where: { $0.key == key && $0.enabled }) {
+            values[key] = value
+        }
         values.merge(session.environmentOverrides[collection.root.path + "|" + name] ?? [:]) { $1 }
         // After the overrides: a secret a script set with bru.setEnvVar is
         // still a secret, not to be filled into an agent's one-off request.
@@ -553,6 +567,19 @@ package final class APIWorkspace: ObservableObject {
     /// Hands a request and what came back to an agent — the window answers.
     package var askAgent: ((String, URL?) -> Void)?
 
+    /// Asks an agent to write the checkout's requests (API-N3): the API's
+    /// descriptions found here, the collection picked (never a personal
+    /// one: the checkout's, else where to make one), Bruno's format.
+    package func askAgentToWriteRequests() {
+        guard let root, let askAgent else { return }
+        let target = collection.flatMap { $0.isPersonal ? nil : $0 } ?? checkoutCollections.first
+        let sources = importable.filter { source in
+            if case .file(_, let kind) = source { return kind == .openAPI }
+            return true
+        }
+        askAgent(APIAgentPrompts.writeRequests(checkout: root, collection: target, sources: sources), target?.root ?? root)
+    }
+
     package func runtimeVariables(_ collection: BrunoCollection) -> [String: String] { session.runtime[collection.root] ?? [:] }
 
     /// Every secret value the checkout's collections could fill in — each
@@ -568,6 +595,31 @@ package final class APIWorkspace: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Every secret value one collection could have filled in or been
+    /// given — whichever checkout's workspace it is in now: each
+    /// environment's keychain secrets, a plain variable or this checkout's
+    /// own value (API-N5) under a secret-looking name, what scripts set on
+    /// an environment, and the runtime variables a script set that are
+    /// named like a secret or hold one.
+    package func secretValues(of collection: BrunoCollection) -> [String] {
+        var values: [String] = []
+        for ref in collection.environments {
+            guard let file = environmentFile(ref.name, in: collection) else { continue }
+            let set = session.environmentOverrides[collection.root.path + "|" + ref.name] ?? [:]
+            for name in file.secretNames {
+                values += [secrets.value(collection: collection.root, environment: ref.name, name: name), set[name]].compactMap { $0 }
+            }
+            values += file.variables.filter { Secrets.isSecret($0.key) }.map(\.value)
+            values += overrides.values(collection: collection.root, environment: ref.name).filter { Secrets.isSecret($0.key) }.map(\.value)
+            values += set.filter { Secrets.isSecret($0.key) }.map(\.value)
+        }
+        let known = values.filter { $0.count >= 4 }
+        for (name, value) in runtimeVariables(collection) where Secrets.isSecret(name) || known.contains(where: { value.contains($0) }) {
+            values.append(value)
+        }
+        return Array(Set(values.filter { !$0.isEmpty })).sorted()
     }
 
     package func clearRuntimeVariables() {
@@ -1014,11 +1066,38 @@ package final class APIWorkspace: ObservableObject {
             results[moved] = result
             // Its responses this session follow it too.
             if let kept = responseHistory.removeValue(forKey: url) { responseHistory[moved] = kept }
+            if let kept = baselines.removeValue(forKey: url) { baselines[moved] = kept }
         }
     }
 
     /// A request's responses this session, newest first.
     package func history(for url: URL) -> [APIHistoryEntry] { responseHistory[Self.key(url)] ?? [] }
+
+    /// The request's baseline, if one was kept (API-N1).
+    package func baseline(for url: URL) -> APIBaseline? { baselines[Self.key(url)] }
+
+    /// Keeps `entry` as the request's baseline — its ignored fields and
+    /// headers those of the one before, unless given.
+    package func keepBaseline(_ entry: APIHistoryEntry, for url: URL, ignored: [String]? = nil, headers: [String]? = nil) {
+        let before = baselines[Self.key(url)]
+        baselines[Self.key(url)] = APIBaseline(entry, ignored: ignored ?? before?.ignored ?? [], headers: headers ?? before?.headers ?? [])
+    }
+
+    /// What the request's baseline leaves out of a comparison.
+    package func setBaselineIgnored(_ ignored: [String], for url: URL) {
+        baselines[Self.key(url)]?.ignored = ignored
+    }
+
+    package func clearBaseline(for url: URL) { baselines[Self.key(url)] = nil }
+
+    /// Every response of a run as its request's baseline (the Runner's
+    /// Keep This Run as Baselines); a request run more than once keeps its last.
+    package func keepBaselines(of entries: [APIRunner.Entry]) {
+        for entry in entries {
+            guard let result = entry.result, !result.skipped else { continue }
+            keepBaseline(APIHistoryEntry(result), for: entry.url)
+        }
+    }
 
     /// A copy beside it, named "<name> copy".
     package func duplicate(_ item: APIItem) throws -> URL {
@@ -1092,8 +1171,8 @@ extension APIWorkspace {
 
     /// The request as Send would make it — its URL, headers and auth — with
     /// the introspection query for its body.
-    private func graphQLPlan(_ file: BruFile, at url: URL) throws -> APIRequestPlan {
-        let setup = setup(for: url, file: file)
+    func graphQLPlan(_ file: BruFile, at url: URL, environment: EnvironmentChoice = .panel) throws -> APIRequestPlan {
+        let setup = setup(for: url, file: file, environment: environment)
         var context = APIRequestPlan.Context()
         context.collectionRoot = setup.collectionRoot
         context.collectionFile = setup.collectionFile

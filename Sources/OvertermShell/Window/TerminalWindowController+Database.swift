@@ -42,6 +42,21 @@ extension TerminalWindowController {
         actions.report = { [weak self] in self?.reportDatabaseError($0) }
         actions.insert = { [weak self] connection, sql in self?.insertInDatabaseConsole(connection, sql) }
         actions.deleteSaved = { [weak self] in self?.deleteSavedQuery($0) }
+        actions.compareSchemas = { [weak self] connection in
+            guard let self, let theme = self.theme else { return }
+            self.presentSheet { close in SchemaCompareView(model: DatabaseModel.shared, left: connection, theme: theme, close: close) }
+        }
+        actions.migrations = { [weak self] connection, checkout in
+            guard let self, let theme = self.theme else { return }
+            // The checked connection's DATABASE_URL in the new tab's environment, no password.
+            let typeInTab: (String, String, [String: String]) -> Void = { [weak self] command, folder, environment in
+                _ = self?.newTab(in: URL(fileURLWithPath: folder), environment: environment, kubePin: nil, typing: command)
+            }
+            self.presentSheet { close in
+                MigrationsView(session: DatabaseModel.shared.session(connection), checkout: checkout, theme: theme, typeInTab: typeInTab, close: close)
+            }
+        }
+        actions.typeInTab = databaseActionsTypeInTab
         actions.copyLinkValid = { [weak self] session, bucket, key, seconds in self?.copyStorageLink(session, bucket, key, expires: seconds) }
         actions.importCSV = { [weak self] connection, table in
             guard let window = self?.window else { return }
@@ -54,12 +69,38 @@ extension TerminalWindowController {
         return actions
     }
 
+    /// A command typed into a new tab in the folder, never run (DB-N6's Run in a Tab).
+    package var databaseActionsTypeInTab: (String, String) -> Void {
+        { [weak self] command, folder in _ = self?.newTab(in: URL(fileURLWithPath: folder), environment: [:], kubePin: nil, typing: command) }
+    }
+
     package func wireDatabase() {
         // The window in front, not the one that set these last (TERM-G3).
         EditorViewController.onNewDatabaseConnection = { WindowList.front?.editDatabaseConnection(nil, kind: nil) }
         EditorViewController.onOpenTrace = { id in WindowList.front?.openTrace(id) }
+        // Ask an Agent on a failed or slow statement, a slow query, a lock (DB-N1).
+        DatabaseAgentBrief.present = { brief in WindowList.front?.presentDatabaseBrief(brief) }
         // A click on a Database row puts the keyboard there (DB-U1): the model is the app's.
         DatabaseModel.shared.takeKeyboard = { _ = WindowList.front?.focusColumn(.sidebar) }
+        // A saved connection's password lent to its checkout's moved port (DB-N5): asked once.
+        DatabaseSession.askToLend = { connection in
+            guard let window = WindowList.front?.window, let from = connection.derivedFrom, let saved = DatabaseModel.shared.store.connection(from) else {
+                return false
+            }
+            return await DatabaseCheckouts.reuseQuestion(connection, from: saved.name).ask(on: window) != nil
+        }
+    }
+
+    /// A database brief in Ask an Agent's sheet (DB-N1): the selected tab's
+    /// checkout's agents first, then the rest; a new one starts in its folder.
+    package func presentDatabaseBrief(_ brief: DatabaseAgentBrief) {
+        guard window?.attachedSheet == nil else { return NSSound.beep() }
+        let agents = store.tabs.filter { $0.askableAgent != nil }
+        let here = store.selected?.checkoutSource?.root.standardizedFileURL
+        let mine = agents.filter { tab in here != nil && tab.checkoutSource?.root.standardizedFileURL == here }
+        presentAskAgent(
+            text: brief.text, command: nil, folder: store.selected?.workingDirectory, targets: mine + agents.filter { tab in !mine.contains { $0 === tab } },
+            message: brief.message, subject: brief.subject, parts: brief.parts, diff: false, showsBrief: true)
     }
 
     /// View ▸ Database (⌥⌘B): the sidebar, on the database panel.
@@ -128,6 +169,12 @@ extension TerminalWindowController {
     /// A query from the panel (Select Top 100): written at the end of the
     /// console and run there, so it stays with what else was run.
     package func runInDatabaseConsole(_ connection: DatabaseConnection, _ sql: String) {
+        putInDatabaseConsole(connection, sql, run: true)
+    }
+
+    /// `sql` written at the end of `connection`'s console, the caret at it —
+    /// run there when `run`, else left for ⌘↩.
+    package func putInDatabaseConsole(_ connection: DatabaseConnection, _ sql: String, run: Bool, range: TimeRange? = nil) {
         openDatabaseConsole(connection) { editor in
             guard let buffer = editor.active, let console = buffer.sqlConsole else { return }
             let text = buffer.storage.string
@@ -139,6 +186,8 @@ extension TerminalWindowController {
             editor.textView.setSelectedRange(NSRange(location: start, length: 0))
             editor.textView.scrollRangeToVisible(NSRange(location: start, length: 0))
             editor.save(buffer, overwriting: false)
+            if let range { console.session?.range = range }
+            guard run else { return }
             // A Redis one may be two lines (SELECT, then VIEW): each its own command.
             let commands = connection.kind.statements(in: sql).map { (sql as NSString).substring(with: $0) }
             console.run(commands.isEmpty ? [sql] : commands)
@@ -290,6 +339,18 @@ extension TerminalWindowController {
             return
         }
         runInDatabaseConsole(tempo, id)
+    }
+
+    /// A response's request or trace id (API-N7): a search for the lines
+    /// that name it, put in the first Loki connection's console over the
+    /// last hour — not run: a filter over every stream is a scan of the
+    /// whole store, so ⌘↩ is the person's, the window theirs to narrow.
+    package func searchLoki(for id: String) {
+        guard let loki = DatabaseModel.shared.store.connections.first(where: { $0.kind == .loki }) else {
+            reportDatabaseError(DatabaseError.failed("\(id) — add a Loki connection (Database ▸ + ▸ Loki) to search its logs here."))
+            return
+        }
+        putInDatabaseConsole(loki, APITraceIDs.lokiQuery(id), run: false, range: .h1)
     }
 }
 

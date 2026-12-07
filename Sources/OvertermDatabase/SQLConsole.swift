@@ -129,8 +129,14 @@ package final class SQLConsole: ObservableObject {
 
     private func send(_ statements: [String]) {
         guard let session, !statements.isEmpty, !isRunning else { return }
+        // Running from the first question on — a count, a preview, what is
+        // asked —: Stop shows, and Run, Commit and Roll Back wait, so two
+        // never go at once.
+        isRunning = true
         task = Task { @MainActor in
+            defer { isRunning = false }
             for sql in statements {
+                guard !Task.isCancelled else { return }
                 // A write the connection refuses anyway isn't asked about.
                 if let preview = session.connection.kind.preview(of: sql), !session.connection.readOnly {
                     var answer: Result<QueryResult, Error>?
@@ -154,6 +160,14 @@ package final class SQLConsole: ObservableObject {
                     guard DatabaseProduction.accepts(await confirmNamed(question), for: question) else { return }
                     continue
                 }
+                // Its rows counted first and said (DB-N8) — one question, the danger's words in it too.
+                if Settings.shared.databaseCountBeforeWrite, !session.connection.readOnly, SQLRowCount.applies(to: sql, kind: session.connection.kind) {
+                    let outcome = await countRows(sql, session: session)
+                    let question = DatabaseProduction.guarded(
+                        SQLRowCount.question(sql, outcome: outcome, why: session.connection.kind.danger(of: sql), on: session.connection), on: session.connection)
+                    guard await confirmWrite(question), !Task.isCancelled else { return }
+                    continue
+                }
                 if let why = session.connection.kind.danger(of: sql) {
                     if session.connection.isProduction {
                         // Production: always asked, whatever Settings ▸
@@ -165,8 +179,7 @@ package final class SQLConsole: ObservableObject {
                     }
                 }
             }
-            isRunning = true
-            defer { isRunning = false }
+            guard !Task.isCancelled else { return }
             let first = runs.count
             runs += statements.map { Run(sql: $0, running: true) }
             selected = runs[first].id
@@ -205,6 +218,44 @@ package final class SQLConsole: ObservableObject {
                 runs.remove(at: old)
             }
             if !runs.contains(where: { $0.id == selected }) { selected = runs.last?.id }
+        }
+    }
+
+    /// An UPDATE's or a DELETE's rows, counted on its connection (DB-N8):
+    /// a plain read, kept out of the history.
+    private func countRows(_ sql: String, session: DatabaseSession) async -> SQLRowCount.Outcome {
+        switch SQLRowCount.count(for: sql, kind: session.connection.kind) {
+        case .failure(let refusal):
+            return .notCounted(refusal.words)
+        case .success(let count):
+            // Inside the console's transaction its own BEGIN and ROLLBACK
+            // would end it: not counted, said.
+            if session.transactionOpen { return .notCounted("a transaction is open in the console, and counting inside it could end it") }
+            // Read only, under a time limit, where the engine has them;
+            // the transaction ended whatever the count did.
+            let sending = SQLRowCount.sending(count, kind: session.connection.kind)
+            var answer: Result<QueryResult, Error>?
+            counting = true
+            if !sending.before.isEmpty { await session.run(sending.before, limit: 1) { _, outcome in if case .failure = outcome { answer = outcome } } }
+            if answer == nil { await session.run([sending.count], limit: 1) { _, outcome in answer = outcome } }
+            if !sending.after.isEmpty { await session.run(sending.after, limit: 1) { _, _ in } }
+            counting = false
+            switch answer {
+            case .success(let result)?:
+                guard let rows = SQLRowCount.rows(in: result) else { return .notCounted("the count gave no number") }
+                // A DELETE's rows may take others with them (ON DELETE CASCADE): said, from the catalog.
+                var cascades: [String] = []
+                if count.deletes, rows > 0, let query = SQLRowCount.cascadeQuery(kind: session.connection.kind, schema: count.schema ?? session.schema, table: count.name) {
+                    var found: Result<QueryResult, Error>?
+                    await session.run([query], limit: 50) { _, outcome in found = outcome }
+                    if case .success(let tables)? = found { cascades = SQLRowCount.cascades(in: tables) }
+                }
+                return .counted(rows, table: count.table, deletes: count.deletes, cascades: cascades)
+            case .failure(let error)?:
+                return .notCounted("the count failed — \(error.localizedDescription)")
+            case nil:
+                return .notCounted("the count didn't run")
+            }
         }
     }
 
@@ -278,6 +329,10 @@ package final class SQLConsole: ObservableObject {
         task?.cancel()
         task = nil
         isRunning = false
+        // A count going on: asked to stop on the server too.
+        if counting, let session {
+            stopping = Task { @MainActor in _ = await session.cancelOnServer() }
+        }
         var stoppedNow: [UUID] = []
         for index in runs.indices where runs[index].running {
             runs[index].running = false
@@ -295,6 +350,9 @@ package final class SQLConsole: ObservableObject {
             self?.say(DatabaseSession.stopped(outcome), in: stoppedNow)
         }
     }
+
+    /// A row count (DB-N8) on its way to the server.
+    private var counting = false
 
     /// Runs stopped by Stop: what their statements answer later is not shown.
     private var stopped: Set<UUID> = []

@@ -16,6 +16,8 @@ package struct SQLConsoleView: View {
     package var openTrace: (String) -> Void = { _ in }
     /// The statement at the caret, or the selection — what Save keeps.
     package var statement: () -> String? = { nil }
+    /// Format Statement (DB-N10): the statement at the caret laid out, one undoable edit.
+    package var format: () -> Void = {}
     @State private var saving = false
     @State private var savedName = ""
     @State private var showingHistory = false
@@ -23,6 +25,29 @@ package struct SQLConsoleView: View {
     @State private var search = ""
     @State private var selection: ResultSelection?
     @State private var inspecting = false
+    /// The shown result drawn as a chart instead of its grid (DB-N7).
+    @State private var charting = false
+    /// The shown result's foreign keys both ways, by its run (DB-N4).
+    @State private var relations: (run: UUID, relations: ResultRelations)?
+
+    private var relationsKey: String {
+        guard let run = console.current else { return "" }
+        return "\(run.id.uuidString)/\(run.result?.columns.count ?? -1)/\(run.running)"
+    }
+
+    private func loadRelations() async {
+        guard let run = console.current, !run.running, let result = run.result, result.hasRows, result.payload == nil, let session = console.session,
+            session.isOpen, ResultRelations.kinds.contains(session.connection.kind), relations?.run != run.id
+        else { return }
+        if let read = await ResultRelations.read(sql: run.sql, columns: result.columns, session: session), !read.isEmpty {
+            relations = (run.id, read)
+        }
+    }
+
+    /// The relations of a run, when read for it.
+    private func foreignKeys(of run: SQLConsole.Run) -> ResultRelations? {
+        relations?.run == run.id ? relations?.relations : nil
+    }
     @ObservedObject package var model = DatabaseModel.shared
 
     package var body: some View {
@@ -42,7 +67,10 @@ package struct SQLConsoleView: View {
         .onChange(of: console.current?.id) { _, _ in
             search = ""
             selection = nil
+            charting = false
         }
+        // Its table's foreign keys, read once its rows are in (DB-N4).
+        .task(id: relationsKey) { await loadRelations() }
         .background(theme.panelGround)
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
@@ -129,6 +157,16 @@ package struct SQLConsoleView: View {
                 .accessibilityIdentifier("consoleSave")
                 .popover(isPresented: $saving, arrowEdge: .bottom) { savePopover(connection) }
             }
+            if let kind = console.connection?.kind, SQLFormatter.dialect(kind) != nil {
+                Button(action: format) {
+                    Image(systemName: "text.alignleft").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text2)
+                .help("Format the statement at the caret, or the selection — a clause a line; only whitespace changes, and one Undo puts it back")
+                .accessibilityLabel("Format Statement")
+                .accessibilityIdentifier("consoleFormat")
+            }
             if console.isRunning {
                 ProgressView().controlSize(.mini)
                 Button("Stop", action: console.stop).controlSize(.small)
@@ -163,6 +201,14 @@ package struct SQLConsoleView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: ChromeMetrics.row(32))
+    }
+
+    /// The brief gathered — the version, the tables' columns — then the window's sheet (DB-N1).
+    private func askAgent(_ about: DatabaseAgentBrief.Subject, session: DatabaseSession, rows: QueryResult? = nil) {
+        Task { @MainActor in
+            let brief = await DatabaseAgentBrief.gather(about, session: session, rows: rows)
+            DatabaseAgentBrief.present?(brief)
+        }
     }
 
     private func explain(analyze: Bool) {
@@ -270,6 +316,13 @@ package struct SQLConsoleView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: error).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(DiffColors.removed)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    // Why it failed, to an agent (DB-N1): the engine, the statement masked, the error, its tables.
+                    if let session = console.session, DatabaseAgentBrief.present != nil, !run.sql.isEmpty, !error.hasPrefix("Stop") {
+                        Button("Ask Why") { askAgent(.failed(sql: run.sql, error: error), session: session) }
+                            .controlSize(.small)
+                            .help("The engine and its version, the statement with secrets masked, this error and its tables' columns — to an agent's prompt, each part yours to leave out")
+                            .accessibilityIdentifier("consoleAskAgent")
+                    }
                     // The connection went (DB-U7): open it again, then run the statement again.
                     if error.hasPrefix(DatabaseSession.lostPrefix), let session = console.session, session.lost {
                         HStack(spacing: 8) {
@@ -305,11 +358,15 @@ package struct SQLConsoleView: View {
                 status(result, sql: run.sql)
             } else if result.hasRows {
                 let table = SQLText.tables(in: run.sql).first?.name ?? "table_name"
-                if let editor = console.editor(for: run) {
+                if charting, ResultChart.chartable(result) {
+                    // The rows drawn (DB-N7); the grid a press away.
+                    ResultChartView(result: result, theme: theme).id(run.id)
+                    status(result, sql: run.sql, run: run)
+                } else if let editor = console.editor(for: run) {
                     HStack(spacing: 0) {
                         EditableGrid(
                             result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind, search: search,
-                            selectionChanged: { selection = $0 })
+                            selectionChanged: { selection = $0 }, relations: foreignKeys(of: run), open: { console.run([$0]) })
                         inspector
                     }
                     status(result, sql: run.sql, editor: editor, run: run)
@@ -317,7 +374,7 @@ package struct SQLConsoleView: View {
                     HStack(spacing: 0) {
                         ResultGrid(
                             result: result, theme: theme, table: table, kind: console.connection?.kind, search: search,
-                            selectionChanged: { selection = $0 })
+                            selectionChanged: { selection = $0 }, relations: foreignKeys(of: run), open: { console.run([$0]) })
                         inspector
                     }
                     status(result, sql: run.sql, run: run)
@@ -413,6 +470,18 @@ package struct SQLConsoleView: View {
                 TextField("Search fetched rows", text: $search).textFieldStyle(.roundedBorder).controlSize(.small).frame(width: 160)
                     .help("Shows only the fetched rows holding every word — the database isn't asked")
                     .accessibilityIdentifier("consoleSearch")
+                if ResultChart.chartable(result) {
+                    Button {
+                        charting.toggle()
+                    } label: {
+                        Image(systemName: charting ? "tablecells" : "chart.xyaxis.line").font(.system(size: ChromeMetrics.text(11)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(charting ? theme.accentText : theme.text2)
+                    .help(charting ? "Back to the rows" : "Draw the rows fetched: a time or text column along the bottom, the numbers as lines or bars")
+                    .accessibilityLabel(charting ? "Show Rows" : "Show Chart")
+                    .accessibilityIdentifier("consoleChart")
+                }
                 Button {
                     inspecting.toggle()
                 } label: {
@@ -423,6 +492,20 @@ package struct SQLConsoleView: View {
                 .help("The selected row's values, whole — JSON laid out")
                 .accessibilityLabel(inspecting ? "Hide Inspector" : "Show Inspector")
                 .accessibilityIdentifier("consoleInspect")
+                // Why it was slow, to an agent (DB-N1): the selected rows only when ticked in the sheet.
+                if let session = console.session, DatabaseAgentBrief.present != nil, SQLParameters.dialect(session.connection.kind) != nil {
+                    Button {
+                        let rows = selection.map { QueryResult(columns: $0.columns, rows: $0.rows) }
+                        askAgent(.ran(sql: sql, duration: result.duration, rows: result.rows.count), session: session, rows: rows)
+                    } label: {
+                        Image(systemName: "sparkles").font(.system(size: ChromeMetrics.text(11)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.text2)
+                    .help("Ask an agent about this statement — its plan, its speed; the selected rows go only if you tick them in the sheet")
+                    .accessibilityLabel("Ask an Agent About This Statement")
+                    .accessibilityIdentifier("consoleAskAgentResult")
+                }
             } else {
                 Spacer(minLength: 0)
             }
@@ -602,11 +685,13 @@ private struct EditableGrid: View {
     let kind: DatabaseKind?
     var search = ""
     var selectionChanged: ((ResultSelection) -> Void)? = nil
+    var relations: ResultRelations? = nil
+    var open: ((String) -> Void)? = nil
 
     var body: some View {
         ResultGrid(
             result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable, kind: kind, search: search,
-            selectionChanged: selectionChanged)
+            selectionChanged: selectionChanged, relations: relations, open: open)
     }
 }
 

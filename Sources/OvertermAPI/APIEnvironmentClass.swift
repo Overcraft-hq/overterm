@@ -54,6 +54,25 @@ package enum APIEnvironmentClass {
             button: "Send", typedName: environment, critical: true, destroys: true)
     }
 
+    /// A person's Repeat… on production (API-N6): asked whatever the
+    /// method, the environment's name typed — N requests at once is a load.
+    @MainActor package static func repeatQuestion(method: String, request: String, count: Int, environment: String, collection: String) -> WriteConfirmation {
+        WriteConfirmation(
+            title: "Send \(method.uppercased()) “\(request)” \(count) times to production?",
+            scope: scope(environment: environment, collection: collection), production: true,
+            detail: "“\(environment)” is a production environment, and a repeat is a load on it. Type “\(environment)” to send them.",
+            button: "Send", typedName: environment, critical: true, destroys: !reads(method))
+    }
+
+    /// A repeat of a request that may change something, off production:
+    /// asked, nothing typed.
+    @MainActor package static func repeatWriteQuestion(method: String, request: String, count: Int, url: URL) -> WriteConfirmation {
+        WriteConfirmation(
+            title: "Send \(method.uppercased()) “\(request)” \(count) times?", scope: url.host.map { "API · \($0)" },
+            detail: "A \(method.uppercased()) may change something each time it is sent: \(count) of them change \(count) things.",
+            button: "Send", destroys: true)
+    }
+
     /// A person's run of a folder (or of requests that change something)
     /// on production: asked, the environment's name typed.
     @MainActor package static func runQuestion(title: String, requests: [APIItem], environment: String, collection: String) -> WriteConfirmation {

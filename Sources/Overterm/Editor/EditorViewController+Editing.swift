@@ -175,6 +175,13 @@ extension EditorViewController: CodeTextViewHost {
             buffer.wrapOverride = !(textView.textContainer?.widthTracksTextView ?? false)
             applyWrap()
         case "editor.toggleZoom": onToggleZoom?()
+        // NOTE-N6: the file and the selection's lines, as a note names code.
+        case "editor.copyNoteLink":
+            guard let url = buffer.url else { return false }
+            copyNoteLink(of: url, selection: textView.selectedRange(), in: text)
+        case "editor.notesMentioning":
+            guard let url = buffer.url, let onNotesMentioning else { return false }
+            onNotesMentioning(NoteCodeReference.relativePath(of: url, in: workspaceRoot?()) ?? url.lastPathComponent)
         case "terraform.validate", "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults":
             return Self.hooks.command.firstAnswer({ $0(self, id, buffer) }) ?? false
         case "editor.markdownPreview":
@@ -242,9 +249,35 @@ extension EditorViewController: CodeTextViewHost {
             case "editor.nextFile", "editor.previousFile": return buffers.count > 1
             case "editor.nextProblem", "editor.previousProblem": return !buffer.diagnostics.isEmpty
             case "editor.parameterHints": return server(for: buffer)?.capabilities?.signatureHelp == true
+            case "editor.copyNoteLink": return buffer.url != nil && !buffer.isNote
+            case "editor.notesMentioning": return buffer.url != nil && !buffer.isNote && onNotesMentioning != nil && Settings.shared.notesEnabled
             default: return true
             }
         }
+    }
+
+    /// Copy Link for Notes (NOTE-N6): `` `Sources/a.swift:42` `` — the
+    /// file under the window's checkout and the selection's lines (one
+    /// line, or a range) — to paste into a note, where a click opens it.
+    private func copyNoteLink(of url: URL, selection: NSRange, in text: NSString) {
+        func line(at location: Int) -> Int {
+            var count = 1
+            var index = 0
+            let end = min(location, text.length)
+            while index < end {
+                let found = text.range(of: "\n", options: [], range: NSRange(location: index, length: end - index))
+                guard found.location != NSNotFound else { break }
+                count += 1
+                index = found.upperBound
+            }
+            return count
+        }
+        let first = line(at: selection.location)
+        // A selection ending at a line's start doesn't take that line.
+        let last = selection.length > 0 ? line(at: NSMaxRange(selection) - 1) : first
+        let link = NoteCodeReference.link(file: url, root: workspaceRoot?(), lines: first...max(first, last))
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link, forType: .string)
     }
 
     private func select(_ occurrences: OccurrenceSelection) {
@@ -353,6 +386,11 @@ extension EditorViewController: CodeTextViewHost {
             ("Toggle Line Comment", "editor.toggleComment"),
         ]
         if active?.terraformPart != nil { items.append(("Validate Terraform", "terraform.validate")) }
+        // NOTE-N6: code to a note, and the notes that name it.
+        if let buffer = active, buffer.url != nil, !buffer.isNote, Settings.shared.notesEnabled {
+            items.append(("Copy Link for Notes", "editor.copyNoteLink"))
+            if onNotesMentioning != nil { items.append(("Notes Mentioning This File", "editor.notesMentioning")) }
+        }
         if !conflictHunks.isEmpty {
             items.insert(contentsOf: ConflictHunk.Choice.allCases.map { ($0.title, $0.commandID) } + [("Three Panes", "editor.conflictPanes")], at: 0)
         } else if activeIsConflicted {

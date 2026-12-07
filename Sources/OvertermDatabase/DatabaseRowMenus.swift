@@ -54,6 +54,30 @@ package enum DatabaseRowMenus {
                     Task { await session.reconnect() }
                 })
         }
+        // The checkout's migrations against it (DB-N6): a connection of the window's checkout.
+        if let checkout = model.checkout, SQLParameters.dialect(connection.kind) != nil,
+            connection.derivedFrom != nil || model.isBound(connection, to: checkout)
+        {
+            entries.append(.item("Migrations…") { actions.migrations(connection, checkout) })
+        }
+        // Derived for a checkout's moved port (DB-N5): the saved one is edited, not this.
+        if let from = connection.derivedFrom {
+            let original = model.store.connection(from)
+            return entries + [
+                .divider,
+                .unavailable("On this checkout's port \(connection.port.map(String.init) ?? "?"), from “\(original?.name ?? "a saved connection")”"),
+            ] + (original.map { saved in [.item("Edit “\(saved.name)”…") { actions.edit(saved, nil) }] } ?? [])
+        }
+        // Two schemas side by side (DB-N3).
+        if SQLParameters.dialect(connection.kind) != nil { entries.append(.item("Compare Schema With…") { actions.compareSchemas(connection) }) }
+        // Bound to the window's checkout: listed first there, and first to its agents.
+        if let checkout = model.checkout {
+            let bound = model.isBound(connection, to: checkout)
+            entries += [
+                .divider,
+                .item(bound ? "Unbind from This Checkout" : "Bind to This Checkout") { model.bind(connection, to: checkout, !bound) },
+            ]
+        }
         entries +=
             [
                 .divider,
@@ -211,7 +235,38 @@ package enum DatabaseRowMenus {
             .item("Copy Name") { copy(table.name) },
             .item("Copy Qualified Name") { copy(qualified(table, on: connection)) },
             .item("Copy SELECT") { copy(select(table, limit: 100, on: connection)) },
-        ] + ddlEntry(table, connection: connection, session: session) + importEntry(table, connection: connection, actions: actions)
+        ] + templateEntries(table, connection: connection, session: session) + ddlEntry(table, connection: connection, session: session)
+            + importEntry(table, connection: connection, actions: actions)
+    }
+
+    /// Copy Statement (DB-N10): SELECT with every column named, and INSERT,
+    /// UPDATE and DELETE written with the table's real columns — its key
+    /// in the WHERE where the catalog says it. Its columns read when asked.
+    private static func templateEntries(_ table: CatalogTable, connection: DatabaseConnection, session: DatabaseSession?) -> [RowMenuEntry] {
+        guard let session, SQLParameters.dialect(connection.kind) != nil else { return [] }
+        let statements: [SQLTemplates.Statement] = table.isView ? [.select] : SQLTemplates.Statement.allCases
+        return [
+            .submenu(
+                "Copy Statement",
+                statements.map { statement in
+                    .item(statement.title) {
+                        Task { @MainActor in copy(await template(statement, table: table, connection: connection, session: session)) }
+                    }
+                })
+        ]
+    }
+
+    /// A table's statement, its columns and key read first.
+    package static func template(_ statement: SQLTemplates.Statement, table: CatalogTable, connection: DatabaseConnection, session: DatabaseSession) async -> String {
+        await session.loadColumns(table.schema)
+        let columns = session.columns(of: table.name, in: table.schema).map(\.name)
+        var key: [String] = []
+        if statement == .update || statement == .delete, TableStructure.kinds.contains(connection.kind),
+            let structure = await session.loadStructure(table.name, in: table.schema, isView: table.isView)
+        {
+            key = columns.filter { structure.columns[$0]?.primary == true }
+        }
+        return SQLTemplates.make(statement, table: qualified(table, on: connection), columns: columns, key: key) { quote($0, on: connection) }
     }
 
     /// Import CSV… (DB-G9): a table's, where rows are added — never a view's, nor on a read-only connection.

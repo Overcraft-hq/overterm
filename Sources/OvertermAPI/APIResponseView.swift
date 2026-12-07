@@ -35,8 +35,8 @@ package struct APIResponseView: View {
                 placeholder
             }
         }
-        .sheet(item: $model.comparing) { older in
-            APIHistoryDiffView(older: older, difference: model.difference(from: older), theme: theme) { model.comparing = nil }
+        .sheet(item: $model.comparing) { comparison in
+            APIHistoryDiffView(comparison: comparison, theme: theme) { model.comparing = nil }
         }
     }
 
@@ -110,15 +110,33 @@ package struct APIResponseView: View {
                     .onTapGesture { model.responseTab = .tests }
                     .accessibilityIdentifier("apiTestsSummary")
             }
+            if let response = result.response, let trace = APITraceIDs.find(response.headers).first {
+                traceChip(trace)
+            }
             if model.isSending { ProgressView().controlSize(.small).scaleEffect(0.7) }
             Spacer()
-            // The responses before this one, this session (API-G3).
+            // The responses before this one, this session (API-G3), and the
+            // baseline kept to compare with (API-N1).
             let earlier = Array(model.history.dropFirst())
-            if !earlier.isEmpty {
+            if !model.history.isEmpty {
                 Menu {
-                    Section("Compare the Latest With") {
-                        ForEach(earlier) { entry in
-                            Button(entry.title) { model.comparing = entry }
+                    if let baseline = model.baseline {
+                        Section("Baseline — kept at \(APIHistory.time(baseline.entry.sent))" as String) {
+                            Button("Compare the Latest with the Baseline") { model.compareWithBaseline() }
+                            Button(baseline.ignored.isEmpty ? "Ignore Fields…" : "Ignored: \(baseline.ignored.joined(separator: ", "))…" as String) {
+                                model.editBaselineIgnored()
+                            }
+                            Button("Keep the Latest as the Baseline") { model.keepLatestAsBaseline() }
+                            Button("Forget the Baseline") { model.clearBaseline() }
+                        }
+                    } else {
+                        Button("Keep the Latest as the Baseline") { model.keepLatestAsBaseline() }
+                    }
+                    if !earlier.isEmpty {
+                        Section("Compare the Latest With") {
+                            ForEach(earlier) { entry in
+                                Button(entry.title) { model.compare(with: entry) }
+                            }
                         }
                     }
                 } label: {
@@ -133,15 +151,37 @@ package struct APIResponseView: View {
                 .accessibilityIdentifier("apiHistory")
             }
             if model.workspace?.askAgent != nil {
-                Button {
-                    model.askAgent()
+                Menu {
+                    Button("Ask About This Response…") { model.askAgent() }
+                    Button("Write Tests for This Request…") { model.askAgentForTests() }
                 } label: {
                     Image(systemName: "sparkle").font(.system(size: ChromeMetrics.text(11)))
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .foregroundStyle(theme.text2)
+                .help("Ask an agent about this request and its response, or to write its tests")
+                .accessibilityLabel(Text("Ask an Agent"))
+                .accessibilityIdentifier("apiAskAgent")
+            }
+            if result.response != nil, !model.file.isGRPC {
+                // API-N6: N sends, so many at once, and their times.
+                Button {
+                    model.repeating = APIRepeatModel(request: model)
+                } label: {
+                    Image(systemName: "repeat").font(.system(size: ChromeMetrics.text(11)))
+                }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.text2)
-                .help("Ask an agent about this request and its response")
-                .accessibilityIdentifier("apiAskAgent")
+                .help("Repeat… — send it many times and see p50, p95 and max")
+                .accessibilityIdentifier("apiRepeat")
+                .sheet(item: $model.repeating) { repeating in
+                    APIRepeatView(model: repeating, theme: theme) {
+                        repeating.stop()
+                        model.repeating = nil
+                    }
+                }
             }
             if result.response != nil {
                 Button {
@@ -173,6 +213,36 @@ package struct APIResponseView: View {
         // Leading, and cut on the right in a narrow pane: the status first.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
+    }
+
+    /// The trace or request id the response carries (API-N7): copied, its
+    /// trace opened in Tempo, its lines searched for in Loki.
+    private func traceChip(_ trace: APITraceIDs.Found) -> some View {
+        let actions = model.workspace?.traceActions
+        return Menu {
+            Button("Copy \(trace.header) ID" as String) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(trace.id, forType: .string)
+            }
+            if let actions {
+                Divider()
+                if let traceID = trace.traceID {
+                    Button(actions.hasTempo() ? "Open Trace in Tempo" : "Open Trace in Tempo — add a Tempo connection first") { actions.openTrace(traceID) }
+                        .disabled(!actions.hasTempo())
+                }
+                Button(actions.hasLoki() ? "Search Loki for It" : "Search Loki for It — add a Loki connection first") { actions.searchLogs(trace.id) }
+                    .disabled(!actions.hasLoki())
+            }
+        } label: {
+            Label(APITraceIDs.short(trace.id), systemImage: trace.traceID == nil ? "number" : "point.3.connected.trianglepath.dotted")
+                .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(theme.text2)
+        .help("\(trace.header): \(trace.id) — open its trace or search the logs for it" as String)
+        .accessibilityIdentifier("apiTrace")
     }
 
     package static func statusColor(_ status: Int) -> Color {

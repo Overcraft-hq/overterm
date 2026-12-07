@@ -21,7 +21,7 @@ extension TerminalWindowController {
                 guard let self, let reviewView else { return }
                 window?.makeFirstResponder(reviewView)
             },
-            terraform: terraformReviewActions)
+            terraform: terraformReviewActions, api: apiReviewActions)
     }
 
     /// Opens a review tab — or the one already open for the same thing.

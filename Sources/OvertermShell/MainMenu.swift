@@ -268,12 +268,20 @@ package enum MainMenu {
         command(notes, "Ask an Agent About This Note…", #selector(TerminalWindowController.askAgentAboutNote(_:)), "notes.askAgent")
         command(notes, "Live Preview", #selector(TerminalWindowController.toggleNoteLivePreview(_:)), "notes.livePreview")
         command(notes, "Quick Note…", #selector(TerminalWindowController.showQuickNote(_:)), "notes.quickNote")
+        command(notes, "Review Note for This Pull Request", #selector(TerminalWindowController.openReviewNote(_:)), "notes.reviewNote")
+        command(notes, "Post Review Note as a Comment…", #selector(TerminalWindowController.postReviewNote(_:)), "notes.postReviewNote")
+        command(notes, "This Note’s Git History", #selector(TerminalWindowController.showNoteGitHistory(_:)), "notes.gitHistory")
+        command(
+            notes, "Undo Overterm’s Last Note Change…", #selector(TerminalWindowController.revertLastNoteChange(_:)), "notes.revertLastChange")
         notes.addItem(.separator())
         command(notes, "Print Note…", #selector(TerminalWindowController.printNote(_:)), "notes.print")
         command(notes, "Export Note as PDF…", #selector(TerminalWindowController.exportNoteAsPDF(_:)), "notes.exportPDF")
         command(notes, "Copy Drawing as PNG", #selector(TerminalWindowController.copyDrawingAsPNG(_:)), "notes.copyDrawingPNG")
         command(notes, "Copy Drawing as SVG", #selector(TerminalWindowController.copyDrawingAsSVG(_:)), "notes.copyDrawingSVG")
         command(notes, "Export Drawing…", #selector(TerminalWindowController.exportDrawing(_:)), "notes.exportDrawing")
+        command(notes, "Draw This Compose Stack", #selector(TerminalWindowController.drawComposeStack(_:)), "notes.drawCompose")
+        command(notes, "Draw This Terraform Plan", #selector(TerminalWindowController.drawTerraformPlan(_:)), "notes.drawPlan")
+        command(notes, "Draw This Kubernetes Tree", #selector(TerminalWindowController.drawKubernetesTree(_:)), "notes.drawKubeTree")
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
 

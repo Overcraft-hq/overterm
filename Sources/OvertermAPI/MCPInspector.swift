@@ -88,16 +88,24 @@ package final class MCPInspector: ObservableObject {
     @Published package private(set) var running = false
     @Published package private(set) var error: String?
 
+    /// The selected server's saved calls (API-N10), and the last smoke
+    /// check's results.
+    @Published package private(set) var savedCalls: [MCPSavedCall] = []
+    @Published package private(set) var smoke: [MCPSmokeResult] = []
+    @Published package private(set) var smokeRunning = false
+
     private var clients: [String: MCPClient] = [:]
     private let added: MCPAddedServers
+    private let calls: MCPSavedCalls
     private let home: URL
     private var checkout: URL?
     /// The log's lines kept at most.
     package static let logLimit = 1000
 
-    package init(added: MCPAddedServers, home: URL) {
+    package init(added: MCPAddedServers, home: URL, calls: MCPSavedCalls? = nil) {
         self.added = added
         self.home = home
+        self.calls = calls ?? MCPSavedCalls(file: nil, secrets: MemoryMCPSecrets())
     }
 
     package static func make() -> MCPInspector {
@@ -105,7 +113,69 @@ package final class MCPInspector: ObservableObject {
         let file = AppEnvironment.supportDirectory.appendingPathComponent("API/MCPServers.json")
         // An isolated run reads no agent of the user's: its home is its own.
         let home = AppEnvironment.isIsolated ? AppEnvironment.supportDirectory : FileManager.default.homeDirectoryForCurrentUser
-        return MCPInspector(added: MCPAddedServers(file: file, secrets: secrets), home: home)
+        return MCPInspector(
+            added: MCPAddedServers(file: file, secrets: secrets), home: home, calls: MCPSavedCalls(file: AppEnvironment.mcpCallsFile, secrets: secrets))
+    }
+
+    // MARK: Saved calls (API-N10)
+
+    /// The tool picked and its arguments as typed, kept as `name`.
+    package func saveCall(named name: String) {
+        guard let server = selected, let tool = pickedTool else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard let arguments = try? JSONDecoder().decode(JSONValue.self, from: Data(toolArguments.utf8)) else {
+            error = "The arguments aren't JSON: nothing was saved."
+            return
+        }
+        calls.save(name: trimmed, tool: tool, arguments: arguments, server: server.id)
+        savedCalls = calls.calls(server: server.id)
+    }
+
+    /// A saved call back in the form: its tool picked, its arguments — its
+    /// secrets from the keychain.
+    package func load(_ call: MCPSavedCall) {
+        guard let server = selected else { return }
+        tab = .tools
+        pickedTool = call.tool
+        toolArguments = calls.arguments(of: call, server: server.id).pretty
+        argumentProblems = []
+    }
+
+    package func removeCall(_ call: MCPSavedCall) {
+        guard let server = selected else { return }
+        calls.remove(call, server: server.id)
+        savedCalls = calls.calls(server: server.id)
+        smoke.removeAll { $0.id == call.id }
+    }
+
+    /// Calls `only`, or every saved call of the server, one after another:
+    /// a smoke check — each passed when its answer isn't an error.
+    package func runCalls(_ only: [MCPSavedCall]? = nil) {
+        guard let server = selected, let client = clients[server.id], !smokeRunning else { return }
+        let list = only ?? savedCalls
+        guard !list.isEmpty else { return }
+        let prepared = list.map { ($0, calls.arguments(of: $0, server: server.id)) }
+        smoke = list.map { MCPSmokeResult(id: $0.id, name: $0.name, tool: $0.tool) }
+        smokeRunning = true
+        Task {
+            for (call, arguments) in prepared {
+                let started = Date()
+                var result = MCPSmokeResult(id: call.id, name: call.name, tool: call.tool)
+                do {
+                    let value = try await client.callTool(call.tool, arguments: arguments)
+                    let judged = MCPSmokeResult.judged(value)
+                    result.passed = judged.passed
+                    result.detail = judged.detail
+                } catch {
+                    result.passed = false
+                    result.detail = error.localizedDescription
+                }
+                result.duration = Date().timeIntervalSince(started)
+                if let index = smoke.firstIndex(where: { $0.id == call.id }) { smoke[index] = result }
+            }
+            smokeRunning = false
+        }
     }
 
     package var state: State { selected.map { states[$0.id] ?? .idle } ?? .idle }
@@ -157,6 +227,8 @@ package final class MCPInspector: ObservableObject {
         pickedTool = nil
         pickedResource = nil
         pickedPrompt = nil
+        savedCalls = selected.map { calls.calls(server: $0.id) } ?? []
+        smoke = []
     }
 
     package func connect(_ server: MCPServerConfig) {

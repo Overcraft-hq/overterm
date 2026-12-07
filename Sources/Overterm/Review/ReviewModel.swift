@@ -30,6 +30,17 @@ package final class ReviewModel: ObservableObject, Identifiable {
     /// The roots it touches and their plans (Terraform, stage 2f).
     /// Terraform's section of the review (`ReviewModel.terraform`), made when first asked.
     package var terraformStorage: AnyObject?
+    /// The Runner's run of the requests this review changes (API-N9), for
+    /// Post Results: only that run's results are posted as this review's.
+    @Published package var apiRun: UUID?
+    /// The run's collection's secret values as the run started — what the
+    /// posted results are masked with, beside those its scripts set since.
+    package var apiRunSecrets: [String] = []
+    /// The checkout's HEAD as that run started, and whether the
+    /// collection's files differed from it (nil: git couldn't say) — a
+    /// pull request's results are only a run of its head commit's code.
+    package var apiRunHead: String?
+    package var apiRunChanged: Bool?
 
     @Published package private(set) var phase: Phase = .loading
     /// `?`'s sheet of the page's keys (`ReviewKey`): any key closes it.

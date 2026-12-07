@@ -107,6 +107,109 @@ package struct ServerOverview: Equatable, Sendable {
     package var facts: [ServerFact] = []
     /// What the engine wants said beside them (a privilege missing…).
     package var notes: [String] = []
+    /// The numbers the page draws over time while it shows (DB-N2).
+    package var measures: [ServerMeasure] = []
+}
+
+/// One of the Overview's numbers as a number (DB-N2): connections, a rate,
+/// a hit ratio, a lag — what `ServerTrend` keeps while the page shows.
+package struct ServerMeasure: Equatable, Sendable {
+    package enum Unit: Equatable, Sendable { case count, ratio, seconds, perSecond }
+
+    package var name: String
+    package var value: Double
+    package var unit: Unit
+    /// Its ceiling, drawn as a line: max_connections, maxclients.
+    package var limit: Double?
+    /// A counter since the server started: drawn as its rate a second.
+    package var cumulative = false
+
+    package init(_ name: String, _ value: Double, unit: Unit = .count, limit: Double? = nil, cumulative: Bool = false) {
+        self.name = name
+        self.value = value
+        self.unit = unit
+        self.limit = limit
+        self.cumulative = cumulative
+    }
+
+    /// A value as the chart's headline says it.
+    package static func format(_ value: Double, unit: Unit) -> String {
+        guard value.isFinite else { return "—" }
+        // Past what an Int holds exactly, a whole number is said in
+        // exponent form — never `Int(_:)` of a value it can't hold, a trap.
+        let whole: (Double) -> String = { $0.magnitude < 1e15 ? String(Int($0.rounded())) : String(format: "%.3g", $0) }
+        switch unit {
+        case .count: return value.rounded() == value ? whole(value) : String(format: "%.1f", value)
+        case .ratio: return OpsText.percent(value)
+        case .seconds: return OpsText.duration(value)
+        case .perSecond: return value >= 100 ? whole(value) + "/s" : String(format: "%.1f/s", value)
+        }
+    }
+}
+
+/// The Overview's numbers over time (DB-N2): a reading every few seconds
+/// while the Server page shows it, the last `keep` of each — about half an
+/// hour — in memory only; a counter's readings kept as their rate. Nothing
+/// is read for it: it keeps what the page read anyway. Pure.
+package struct ServerTrend: Equatable, Sendable {
+    package struct Sample: Equatable, Sendable {
+        package var time: Date
+        package var value: Double
+        /// Its stretch of line: a new one after a gap in the readings (the
+        /// page hidden, a read failed), never a line drawn across it.
+        package var segment = 0
+    }
+
+    /// The page's reading interval, and the gap past which a line breaks
+    /// and a counter's first rate isn't drawn: over it, an average.
+    package static let interval: TimeInterval = 5
+    package static let maxGap: TimeInterval = interval * 2.5
+
+    package struct Series: Equatable, Sendable, Identifiable {
+        package var name: String
+        package var unit: ServerMeasure.Unit
+        package var limit: Double?
+        package var samples: [Sample] = []
+        package var id: String { name }
+    }
+
+    /// Readings kept a series: 360 at the page's 5 s, half an hour.
+    package static let keep = 360
+
+    package private(set) var series: [Series] = []
+    /// A counter's last reading, its rate's start.
+    private var counters: [String: Sample] = [:]
+
+    package init() {}
+
+    package mutating func add(_ overview: ServerOverview, at time: Date) {
+        for measure in overview.measures where measure.value.isFinite {
+            var value = measure.value
+            var unit = measure.unit
+            if measure.cumulative {
+                let last = counters[measure.name]
+                counters[measure.name] = Sample(time: time, value: measure.value)
+                // The first reading, a counter that went back (a restart), or
+                // one after a gap — a rate over it would be an average: no rate yet.
+                guard let last, measure.value >= last.value, time.timeIntervalSince(last.time) > 0, time.timeIntervalSince(last.time) <= Self.maxGap
+                else { continue }
+                value = (measure.value - last.value) / time.timeIntervalSince(last.time)
+                unit = .perSecond
+            }
+            if let at = series.firstIndex(where: { $0.name == measure.name }) {
+                let previous = series[at].samples.last
+                let segment = (previous?.segment ?? 0) + ((previous.map { time.timeIntervalSince($0.time) > Self.maxGap } ?? false) ? 1 : 0)
+                series[at].samples.append(Sample(time: time, value: value, segment: segment))
+                series[at].limit = measure.limit
+                if series[at].samples.count > Self.keep { series[at].samples.removeFirst(series[at].samples.count - Self.keep) }
+            } else {
+                series.append(Series(name: measure.name, unit: unit, limit: measure.limit, samples: [Sample(time: time, value: value)]))
+            }
+        }
+    }
+
+    /// The series with enough readings to draw a line.
+    package var drawable: [Series] { series.filter { $0.samples.count >= 2 } }
 }
 
 /// A session or connection, as the engine lists it: who, from where, doing what.
@@ -499,6 +602,8 @@ package enum OpsText {
 
     /// 0.004 → "4 ms", 75 → "1 min 15 s", 90061 → "1 d 1 h".
     package static func duration(_ seconds: Double) -> String {
+        // A reading no Int holds — a counter gone wrong — said, never trapped on.
+        guard seconds.isFinite, seconds.magnitude < 1e12 else { return seconds.isFinite ? String(format: "%.3g s", seconds) : "—" }
         if seconds < 1 { return "\(Int((seconds * 1000).rounded())) ms" }
         if seconds < 60 { return String(format: "%.1f s", seconds) }
         let whole = Int(seconds)
