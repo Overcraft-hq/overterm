@@ -414,6 +414,8 @@ version is tagged `v<version>`.
 - API client: a response can be kept as a request's baseline and later ones compared with it, ids and timestamps ignored — in the response's history menu, the Runner's Baselines menu, and agents' api_compare
 - Notes: ⌘K finds notes by name or alias once you type, and offers Create Note “…” when no note has that name
 - Notes: resting the mouse on a link shows the first lines of the note it names (its section for #heading); a note's `path/file.swift:42` opens the checkout's file at that line — a click in Live Preview or the reading view, Go to Definition in the text — the editor's Copy Link for Notes writes one, and Notes Mentioning This File searches the vault for it
+- Notes: Undo Overterm’s Last Note Change… (View ▸ Notes) puts back what Overterm wrote into a note no tab had open — a task ticked from the Tasks list, a line added to today's note, the links a move wrote again, and the move — while the note still says what Overterm wrote; only with Settings ▸ Notes ▸ Keep a copy before Overterm changes a closed note, off by default (the copies are kept outside the vault, the last 20 for a week)
+CHANGELOG.md
 CHANGELOG.md
 
 ## 1.6.8 — 2026-11-26

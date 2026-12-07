@@ -597,6 +597,8 @@ package final class Settings: ObservableObject {
     /// The vault's note a branch note starts from (NOTE-G9); empty: Overterm's own.
     package var notesBranchTemplate: String { string("notes.branchTemplate").trimmingCharacters(in: .whitespaces) }
     package var notesRemoteImages: Bool { notesEnabled && bool("notes.remoteImages") }
+    /// NOTE-N8: a copy of a closed note's text before Overterm writes into it, to undo; off by default.
+    package var notesKeepChanges: Bool { notesEnabled && bool("notes.keepChanges") }
     package var notesAgentDrawings: Bool { notesAgentAccess && bool("notes.agentDrawings") }
     /// `notes_add` (NOTE-N2, D-14 (b)): a new note, asked every time; off by default.
     package var notesAgentWrites: Bool { notesAgentAccess && bool("notes.agentWrites") }

@@ -454,6 +454,8 @@ package enum KeyCommands {
         .init("notes.livePreview", "Live Preview", group: "Panels"),
         // NOTE-N4: no key by default; bindable.
         .init("notes.quickNote", "Quick Note…", group: "Panels"),
+        // NOTE-N8: no key by default; bindable.
+        .init("notes.revertLastChange", "Undo Overterm’s Last Note Change…", group: "Panels"),
         // NOTE-G12: a drawing as a picture; no key by default (D-21), bindable.
         .init("notes.copyDrawingPNG", "Copy Drawing as PNG", group: "Panels"),
         .init("notes.copyDrawingSVG", "Copy Drawing as SVG", group: "Panels"),

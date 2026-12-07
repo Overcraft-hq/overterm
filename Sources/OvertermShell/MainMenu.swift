@@ -268,6 +268,8 @@ package enum MainMenu {
         command(notes, "Ask an Agent About This Note…", #selector(TerminalWindowController.askAgentAboutNote(_:)), "notes.askAgent")
         command(notes, "Live Preview", #selector(TerminalWindowController.toggleNoteLivePreview(_:)), "notes.livePreview")
         command(notes, "Quick Note…", #selector(TerminalWindowController.showQuickNote(_:)), "notes.quickNote")
+        command(
+            notes, "Undo Overterm’s Last Note Change…", #selector(TerminalWindowController.revertLastNoteChange(_:)), "notes.revertLastChange")
         notes.addItem(.separator())
         command(notes, "Print Note…", #selector(TerminalWindowController.printNote(_:)), "notes.print")
         command(notes, "Export Note as PDF…", #selector(TerminalWindowController.exportNoteAsPDF(_:)), "notes.exportPDF")

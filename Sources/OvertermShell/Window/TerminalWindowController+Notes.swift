@@ -223,7 +223,11 @@ extension TerminalWindowController {
         do {
             let text = try NoteFiles.read(url)
             guard let edit = NoteEdits.toggleTask(in: text, line: line, text: task) else { return sayNotes(moved) }
-            try NoteFiles.write((text as NSString).replacingCharacters(in: edit.range, with: edit.replacement), to: url)
+            let changed = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+            try NoteFiles.write(changed, to: url)
+            keepNoteChange(
+                "Ticked a task in “\(url.deletingPathExtension().lastPathComponent)”", in: notesModel(for: url),
+                files: [NoteChange.File(path: url.path, before: text, after: changed)])
             notesModel(for: url).reload()
         } catch {
             reportNotesError(error)
@@ -254,6 +258,8 @@ extension TerminalWindowController {
         // The rail lists its icons from the setting: drawn again.
         sidebarPanel.objectWillChange.send()
         notes.settingsChanged()
+        // Copies kept no longer: none left outside the vault (NOTE-N8).
+        if !Settings.shared.notesKeepChanges { NoteChanges.shared.forgetAll() }
         updateNotesVisibility()
     }
 
@@ -604,7 +610,12 @@ extension TerminalWindowController {
             guard let self else { return }
             do {
                 guard arrived else { throw NoteFiles.Problem.notDownloaded(url.deletingPathExtension().lastPathComponent) }
-                try NoteFiles.write(change(try NoteFiles.read(url)), to: url)
+                let before = try NoteFiles.read(url)
+                let after = change(before)
+                try NoteFiles.write(after, to: url)
+                self.keepNoteChange(
+                    "Added to “\(url.deletingPathExtension().lastPathComponent)”", in: self.notesModel(for: url),
+                    files: [NoteChange.File(path: url.path, before: before, after: after)])
                 self.notes.reload()
             } catch {
                 self.reportNotesError(error)
@@ -687,6 +698,15 @@ extension TerminalWindowController {
                 for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {
                     controller.editor?.reloadIfChangedOnDisk()
                 }
+                // What the move wrote into closed notes, kept to undo (NOTE-N8).
+                let written = outcome.rewrites.compactMap { entry -> NoteChange.File? in
+                    let (path, text) = entry
+                    guard unsaved[path] == nil, let before = outcome.before[path] else { return nil }
+                    return NoteChange.File(path: root.appendingPathComponent(moves[path] ?? path).path, before: before, after: text)
+                }
+                self.keepNoteChange(
+                    "Moved “\(url.deletingPathExtension().lastPathComponent)” to \(new)", in: notes, files: written,
+                    move: NoteChange.Move(from: url.path, to: target.path))
                 if notes.current?.standardizedFileURL == url.standardizedFileURL { notes.current = target }
                 notes.expandFolders(of: target)
                 notes.reload()
@@ -698,6 +718,8 @@ extension TerminalWindowController {
 
     private struct MoveOutcome: @unchecked Sendable {
         var rewrites: [String: String] = [:]
+        /// Each rewritten note's text as read, before the move wrote it again.
+        var before: [String: String] = [:]
         var moveError: Error?
         var writeErrors: [Error] = []
     }
@@ -709,9 +731,13 @@ extension TerminalWindowController {
         unsaved: [String: String]
     ) -> MoveOutcome {
         var outcome = MoveOutcome()
+        var before: [String: String] = [:]
         outcome.rewrites = NoteRename.rewrites(index: index, moves: moves, settings: settings, unsaved: unsaved) { path in
-            try? NoteFiles.read(root.appendingPathComponent(path))
+            let text = try? NoteFiles.read(root.appendingPathComponent(path))
+            if let text { before[path] = text }
+            return text
         }
+        outcome.before = before
         do {
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try NoteFiles.move(url, to: target)
@@ -728,6 +754,71 @@ extension TerminalWindowController {
             }
         }
         return outcome
+    }
+
+    // MARK: Putting Overterm's own change back (NOTE-N8)
+
+    /// A change Overterm wrote into closed notes, kept to undo — only while
+    /// Settings ▸ Notes keeps them: each is a note's text outside the vault.
+    package func keepNoteChange(_ label: String, in notes: NotesModel, files: [NoteChange.File], move: NoteChange.Move? = nil) {
+        guard Settings.shared.notesKeepChanges else { return }
+        NoteChanges.shared.record(NoteChange(label: label, vault: notes.vault.root, files: files, move: move))
+    }
+
+    /// View ▸ Notes ▸ Undo Overterm’s Last Note Change…: the last change
+    /// Overterm wrote into closed notes, said and asked, then put back —
+    /// only while each note still says what Overterm wrote.
+    @objc package func revertLastNoteChange(_ sender: Any?) {
+        guard Settings.shared.notesEnabled, let window else { return }
+        guard Settings.shared.notesKeepChanges else {
+            return sayNotes("Overterm keeps no copy of what it writes into notes — Settings ▸ Notes ▸ Keep a copy before Overterm changes a closed note.")
+        }
+        guard let change = NoteChanges.shared.last() else { return sayNotes("Overterm hasn't changed a closed note lately — there is nothing to put back.") }
+        if let refusal = noteChangeRefusal(change) { return sayNotes(refusal) }
+        let alert = NSAlert()
+        alert.messageText = "Undo Overterm’s last change to your notes?"
+        alert.informativeText = change.question()
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Put Back")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self else { return }
+            self.putBack(change)
+        }
+    }
+
+    /// Why `change` can't be put back now: a note open with edits not
+    /// saved, changed since, gone — or nil.
+    private func noteChangeRefusal(_ change: NoteChange) -> String? {
+        let paths = change.files.map(\.path) + (change.move.map { [$0.to] } ?? [])
+        for path in paths where openNoteBuffers(URL(fileURLWithPath: path)).contains(where: { $0.1.document.isDirty }) {
+            return "“\(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)” is open with edits not saved — save or close it first."
+        }
+        return change.refusal(
+            read: { try? NoteFiles.read(URL(fileURLWithPath: $0)) }, exists: { FileManager.default.fileExists(atPath: $0) })
+    }
+
+    /// Read again at the button, then the move undone and each note's text put back.
+    private func putBack(_ change: NoteChange) {
+        if let refusal = noteChangeRefusal(change) { return sayNotes(refusal) }
+        do {
+            if let move = change.move {
+                let from = URL(fileURLWithPath: move.from)
+                let to = URL(fileURLWithPath: move.to)
+                try NoteFiles.move(to, to: from)
+                for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {
+                    controller.editor?.filesMoved(from: to, to: from)
+                }
+            }
+            for file in change.files { try NoteFiles.write(file.before, to: URL(fileURLWithPath: change.restoredPath(of: file))) }
+        } catch {
+            return reportNotesError(error)
+        }
+        NoteChanges.shared.forget(change)
+        for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {
+            controller.editor?.reloadIfChangedOnDisk()
+        }
+        for model in [notes] + NotesModel.openedDocs { model.reload() }
+        tree.reload()
     }
 
     package func reportNotesError(_ error: Error) {
