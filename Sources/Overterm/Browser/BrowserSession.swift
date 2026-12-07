@@ -135,7 +135,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: Self.trustHandler)
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        network.attach(to: webView)
+        network.attach(to: webView, scripts: controller)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         // Safari's Web Inspector, from the toolbar or a right-click.

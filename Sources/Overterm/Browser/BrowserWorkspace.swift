@@ -210,7 +210,9 @@ extension BrowserWorkspace: AgentBrowser {
         let page: BrowserSession?
         if let index { page = pages.indices.contains(index) ? pages[index] : nil } else { page = active }
         guard let page else { return nil }
-        return BrowserNetworkReading(log: page.network.log, available: page.network.isAvailable, url: page.webView.url ?? page.url)
+        return BrowserNetworkReading(
+            log: page.network.log, available: page.network.isAvailable, url: page.webView.url ?? page.url,
+            byScript: page.network.source == .script)
     }
 
     package func takeBlockedNavigation() -> BlockedNavigation? {
