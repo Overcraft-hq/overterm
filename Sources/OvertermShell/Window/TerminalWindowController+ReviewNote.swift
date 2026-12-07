@@ -35,10 +35,12 @@ extension TerminalWindowController {
             let url = notes.vault.root.appendingPathComponent(PullRequestNote.path(repo: repo, number: facts.number))
             do {
                 try notes.vault.checkWritable(url)
-                if !FileManager.default.fileExists(atPath: url.path), !NoteFiles.isEvicted(url) {
-                    try NoteFiles.write(PullRequestNote.text(facts, repo: repo, checkout: root.path, date: Date()), to: url)
+                // Added, never written over: a note there — made since, by
+                // Obsidian or iCloud — is the one opened.
+                do {
+                    try NoteFiles.add(PullRequestNote.text(facts, repo: repo, checkout: root.path, date: Date()), to: url)
                     notes.reload()
-                }
+                } catch let error as CocoaError where error.code == .fileWriteFileExists {}
                 self.openNote(url)
             } catch {
                 self.reportNotesError(error)
