@@ -359,10 +359,12 @@ package struct MCPPageView: View {
                     }
                     HStack {
                         if inspector.running { ProgressView().controlSize(.mini) }
+                        MCPSavedCallsMenu(inspector: inspector, theme: theme)
                         Spacer()
                         Button("Call Tool") { inspector.call() }.keyboardShortcut(.return, modifiers: .command).disabled(inspector.running)
                             .accessibilityIdentifier("mcpCall")
                     }
+                    if !inspector.smoke.isEmpty { MCPSmokeList(inspector: inspector, theme: theme) }
                     outcome
                 }
                 .padding(10)
