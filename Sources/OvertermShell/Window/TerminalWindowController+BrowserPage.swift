@@ -50,6 +50,8 @@ extension TerminalWindowController {
             workspace.onOpenExternally = { NSWorkspace.shared.open($0) }
             // The shared profile (decision 6): the page is no checkout's.
             workspace.dataStore = { BrowserDataStores.shared }
+            workspace.onVisited = { url, title in BrowserAddressStore.shared.visited(url, title: title) }
+            workspace.onPageClosed = { url, title in BrowserAddressStore.shared.closed(url, title: title, place: .browserPage) }
             // Its ✦ hands a page to the selected tab's agent: masked by that tab's secrets.
             workspace.secretValues = { [weak self] () -> [String] in
                 guard let tab = self?.store.selected else { return [] }

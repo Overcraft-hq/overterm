@@ -351,6 +351,11 @@ package enum AppEnvironment {
     /// isolated run's own.
     package static var layoutsFile: URL { supportDirectory.appendingPathComponent("layouts.json") }
 
+    /// `BrowserAddressStore`'s file: the browser's pinned addresses, the
+    /// ones visited lately and the pages closed lately (browser Stage 4) —
+    /// never a Private Page's. In the support directory, an isolated run's own.
+    package static var browserAddressesFile: URL { supportDirectory.appendingPathComponent("browser-addresses.json") }
+
     /// Whether the user configures Terraform's CLI themselves, so the
     /// plugin cache isn't offered: `~/.terraformrc` checked for existence,
     /// never opened. A guarded run never looks.

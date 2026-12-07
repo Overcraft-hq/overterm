@@ -208,6 +208,9 @@ package enum MainMenu {
         command(columns, "Focus the Inbox", #selector(TerminalWindowController.focusInboxColumn(_:)), "columns.inbox")
         // BROW-U3: from the terminal too, the column opened if it isn't.
         command(columns, "Focus the Browser's Address", #selector(TerminalWindowController.focusBrowserAddress(_:)), "browser.focusAddress")
+        // The sidebar on the rail's Browser panel (browser Stage 4); no key by
+        // default, here so View stays short.
+        command(columns, "Browser Panel", #selector(TerminalWindowController.showBrowserPanel(_:)), "browser.panel")
         command(columns, "Next Column", #selector(TerminalWindowController.focusNextColumn(_:)), "columns.next")
         command(columns, "Previous Column", #selector(TerminalWindowController.focusPreviousColumn(_:)), "columns.previous")
 

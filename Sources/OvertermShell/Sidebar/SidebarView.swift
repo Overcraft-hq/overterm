@@ -20,6 +20,8 @@ package struct SidebarView: View {
     @ObservedObject package var dockerPanel: DockerPanelModel
     @ObservedObject package var kubernetesPanel: KubernetesPanelModel
     @ObservedObject package var terraformPanel: TerraformPanelModel
+    /// The Browser panel's rows (browser Stage 4).
+    @ObservedObject package var browserPanel: BrowserPanelModel
     /// The tabs, for the island the panels are scoped to.
     @ObservedObject package var store: TabStore
     package let opener: ExternalOpener
@@ -34,6 +36,7 @@ package struct SidebarView: View {
     package let databaseActions: DatabaseActions
     package let dockerActions: DockerActions
     package let terraformActions: TerraformPanelActions
+    package let browserActions: BrowserPanelActions
     /// The Kubernetes page, from the panel's header.
     package let openKubernetesPage: () -> Void
     /// The buttons at the foot of the rail: Activity, the gear, Hide.
@@ -96,6 +99,8 @@ package struct SidebarView: View {
                     openPage: openKubernetesPage, openFolder: worktreeActions.openFolder)
             case .terraform:
                 TerraformPanelView(panel: terraformPanel, settings: .shared, theme: theme, group: group, actions: terraformActions)
+            case .browser:
+                BrowserPanelView(model: browserPanel, addresses: .shared, theme: theme, group: group, actions: browserActions)
             case .tabs: TabListView(store: store, worktrees: worktrees, theme: theme, open: openTab)
             }
         }

@@ -85,6 +85,9 @@ extension TerminalWindowController {
             return ScreenshotMask.secretValues(of: tab)
         }
         workspace.productionPinned = { [weak tab] in tab?.kubeBadge?.alert == true }
+        // The address book: visits, and pages closed here (never a private page's).
+        workspace.onVisited = { url, title in BrowserAddressStore.shared.visited(url, title: title) }
+        workspace.onPageClosed = { url, title in BrowserAddressStore.shared.closed(url, title: title, place: .tab) }
         wireBrowserLinks(workspace, of: tab)
         workspace.fileFolder = { [weak tab] () -> URL? in
             guard let tab else { return nil }
@@ -381,6 +384,7 @@ extension TerminalWindowController {
 
     package func browserSettingsChanged() {
         BrowserBridge.shared.update()
+        browserPanelSettingsChanged()
         browserButton.isEnabled = Settings.shared.browserEnabled
         browserButton.isSimulatorEnabled = Settings.shared.simulatorEnabled
         let open = browserItem?.isCollapsed == false

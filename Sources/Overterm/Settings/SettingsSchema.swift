@@ -863,6 +863,14 @@ package enum SettingsSchema {
                 .init(value: "all", label: "Here, always"), .init(value: "none", label: "In your browser, always"),
             ]), defaultValue: .string("local"), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.opensIn", section: .browser, group: "Browser", title: "Addresses from the Browser panel open",
+            help:
+                "A server, a pinned address or one typed in the rail's Browser panel. Each row's menu has the other place, and Open in Safari.",
+            kind: .choice([
+                .init(value: "column", label: "Beside the terminal, in the tab's browser"),
+                .init(value: "page", label: "On the Browser Page"),
+            ]), defaultValue: .string("column"), requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.reloadOnSave", section: .browser, group: "Browser", title: "Reload the page when a file is saved",
             help: "For a server without hot reload: a save in the editor, or an agent's edit in the checkout.", kind: .toggle,
             defaultValue: .bool(false), requires: "browser.enabled"),

@@ -113,7 +113,7 @@ final class StartTests: XCTestCase {
     func testAPanelsTickIsItsSetting() {
         let start = start()
         XCTAssertEqual(Set(start.panels.keys), Set(SidebarPanel.allCases.filter { $0.toggleKey != nil }))
-        XCTAssertEqual(start.panels.count, 9)
+        XCTAssertEqual(start.panels.count, 10)
         XCTAssertTrue(
             start.panels.filter { $0.key != .tabs }.values.allSatisfy { $0 }, "every panel on: none is unticked for the person (D-8)")
         XCTAssertEqual(start.panels[.tabs], false, "but the vertical tab list, an option off by default")

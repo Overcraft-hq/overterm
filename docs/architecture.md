@@ -3766,6 +3766,35 @@ for that one layout, and keeps the window's frame. Room is
   its web view re-parented; a web-extension host (Stage 10) hears of every
   workspace, a tab's or the window's, through `BrowserWorkspace.onMake`,
   and gives a Private Page none (`BrowserSession.isPrivate`).
+- **The rail's Browser panel** (browser Stage 4; docs/design/browser/
+  analysis.md, 4.3, 4.5): `SidebarPanel.browser`, the globe in the rail
+  (on with `browser.enabled`), View ▸ Browser Panel (`browser.panel`, no
+  key by default). One list of everything the window can show in a
+  browser, as `BrowserPanel.sections` (pure) makes it from
+  `BrowserPanel.Inputs`: Browser Page (`BrowserPageHost.workspace`, or its
+  pending addresses), This Tab, Other Tabs of This Checkout (tabs whose
+  `checkoutSource` root is the selected tab's; their workspaces or
+  `pendingBrowserPages`), Servers (the selected tab's `ports`,
+  `containerPorts` and `forwardPorts`, once an address, and the simulator's
+  row with the device the column already knows), Pinned and Recently
+  Closed. A page row opens its own place (`openBrowserPanelRow`); a server,
+  a pinned or a typed address opens beside the terminal, or on the Browser
+  Page with Settings ▸ Browser ▸ `browser.opensIn`; each has Open in the
+  Browser Page and Open in Safari (`BrowserOpenIn`, recorded in an isolated
+  run). `BrowserPanelModel` builds only while it is the panel on screen
+  (`updateBrowserPanelVisibility`): every workspace's `changed` reaches it
+  through `BrowserWorkspace.anyChanged`, the tabs and the selected tab's
+  ports through their own publishers, and while hidden each only finds it
+  hidden — nothing gathered, `builds` unchanged (the `sidebarPanels` and
+  `browser` scenarios check it); it asks git, `docker` or a cluster
+  nothing. The address book (`BrowserAddressBook`, pure, and
+  `BrowserAddressStore`) is the app's: pinned addresses, the last 200
+  visited (`BrowserWorkspace.onVisited`, the web's only) and the last 20
+  pages closed by a person or an agent with where they were
+  (`onPageClosed` — never by a tab or window going, `closeAll`), in
+  `AppEnvironment.browserAddressesFile` (0600; an isolated run's own), a
+  user and password dropped from every address, a Private Page never in
+  it. The header's address field suggests from it, pinned first.
 - **Private Page** (decision 6; View ▸ New Private Page,
   ⇧⌥⌘N, `browser.privatePage`): on the Browser Page while it shows, else in
   the tab's column. `BrowserSession(isPrivate:)` gets a store of its own,
