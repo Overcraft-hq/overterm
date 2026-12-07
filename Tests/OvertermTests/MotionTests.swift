@@ -96,4 +96,27 @@ final class MotionTests: XCTestCase {
             XCTAssertEqual(column.isCollapsed, open, "the later ask, \(open ? "collapsed" : "open"), holds")
         }
     }
+
+    /// Presentation Mode shuts the editor at once, just after a file opened
+    /// it with an animation: the open's end leaves it shut.
+    func testAColumnSetAtOnceMidOpenStaysAsSet() {
+        let motion = Motion(system: { false }, center: NotificationCenter())
+        let split = NSSplitViewController()
+        let body = NSSplitViewItem(viewController: NSViewController())
+        body.viewController.view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let column = NSSplitViewItem(viewController: NSViewController())
+        column.viewController.view = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+        column.canCollapse = true
+        column.isCollapsed = true
+        split.addSplitViewItem(body)
+        split.addSplitViewItem(column)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = split
+        defer { window.close() }
+        motion.setCollapsed(column, false)
+        column.isCollapsed = true
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(column.isCollapsed, "set at once after the ask: it stays shut")
+    }
 }
