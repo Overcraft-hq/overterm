@@ -117,6 +117,8 @@ extension E2ERunner {
             let shared = panel.roots.first(where: { $0.path == "envs/shared" })
         else { return check("the three roots", false) }
         check("globex-sandbox is local, prod production, shared remote", sandbox.rootClass == .local && prod.isProduction && shared.rootClass == .remote)
+        // A plan keeps the branch the chip says when it starts (N8's "Planned at"): the chip is read from the diff, after the roots.
+        check("the chip says the branch", await eventually(15) { panel.branchLabel?.isEmpty == false }, panel.branchLabel ?? "none")
         Self.accessibilityTree(true)
         defer { Self.accessibilityTree(false) }
         guard let root = app.window?.contentView else { return check("the window", false) }

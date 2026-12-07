@@ -352,8 +352,15 @@ extension E2ERunner {
         let actingBefore = session.agentActing()
         check("no agent's step holds the page before it asks for the camera", await eventually(10) { !session.agentActing() }, "acting before the wait \(actingBefore)")
         // WebKit hears of the window's state on its own time: visible first.
+        // Occlusion detection off changes nothing until WebKit looks at the
+        // view's state again: a page already counted hidden stays so, so the
+        // view is hidden and shown once — its state read again, occlusion left out.
         var visible = await visibility()
-        for _ in 0..<50 where visible != "visible" {
+        for attempt in 0..<50 where visible != "visible" {
+            if attempt % 10 == 0 {
+                webView.isHidden = true
+                webView.isHidden = false
+            }
             await pause(0.1)
             visible = await visibility()
         }

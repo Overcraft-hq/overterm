@@ -82,6 +82,10 @@ extension E2ERunner {
         await session.closeDriverUnderneath()
         let confirm = console.confirm
         console.confirm = { _, _ in true }
+        // The write sent at once: counted first (DB-N8), its count is a
+        // read, asked again on a new connection before the person answers.
+        Settings.shared.set("database.countBeforeWrite", .bool(false))
+        defer { Settings.shared.set("database.countBeforeWrite", nil) }
         console.run(["UPDATE orders SET note = note WHERE id = 1"])
         check(
             "a write is never sent again: the tab says the connection was lost",
