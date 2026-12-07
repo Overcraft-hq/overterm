@@ -51,6 +51,8 @@ package final class PullRequestModel: ObservableObject {
 
     package private(set) var root: URL?
     package private(set) var branch: String?
+    /// The pull request's review note in the vault, opened (NOTE-N7) — the window's.
+    package var onReviewNote: ((Int) -> Void)?
     /// A pull request picked in Overgit — not the checkout's branch's:
     /// shown by its number until the tab's branch changes or it is let go.
     @Published package private(set) var picked: Int?

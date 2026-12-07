@@ -8,7 +8,7 @@ extension EditorViewController {
     /// `checkout:` property (a branch note has one), else the window's.
     package func noteCheckout(of buffer: EditorBuffer) -> URL? {
         let properties = NoteParser.parse(buffer.storage.string).properties
-        return NoteCodeReference.checkout(fromProperty: properties["checkout"]?.strings.first) ?? workspaceRoot?()
+        return NoteCodeReference.checkout(fromProperty: properties["checkout"]?.display) ?? workspaceRoot?()
     }
 
     /// The code reference at `index` of the note, resolved to its file; nil
