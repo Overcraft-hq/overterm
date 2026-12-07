@@ -179,6 +179,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         await driver?.close()
         driver = nil
         transactionOpen = false
+        autocommitTouched = false
         tunnel?.close()
         tunnel = nil
         lost = false
@@ -320,17 +321,26 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// Whether the console's statements left a transaction open on this
     /// connection — the server's word where it says it (`SQLTransactions`).
     @Published package private(set) var transactionOpen = false
+    /// Whether the console ran a statement naming autocommit (MySQL,
+    /// MariaDB), whatever it set: a transaction may be open whatever ran
+    /// since, so nothing here starts one of its own until the connection opens again.
+    package private(set) var autocommitTouched = false
 
     /// Read again after a console's run: SQLite and PostgreSQL asked, the
-    /// rest from the statements.
-    package func noteTransaction(after statements: [String]) async {
+    /// rest from the statements that ran — `statements`, those that
+    /// answered, and `uncertain`, the one that failed; what came after it
+    /// never ran, so it says nothing.
+    package func noteTransaction(after statements: [String], uncertain: String? = nil) async {
         let kind = connection.kind
         guard SQLTransactions.kinds.contains(kind), let driver else { return }
         if let sqlite = driver as? SQLiteDriver {
             transactionOpen = await sqlite.inTransaction()
             return
         }
-        let tracked = SQLTransactions.after(statements, open: transactionOpen, kind: kind)
+        let state = SQLTransactions.after(
+            ran: statements, uncertain: uncertain, from: .init(open: transactionOpen, autocommitTouched: autocommitTouched), kind: kind)
+        autocommitTouched = state.autocommitTouched
+        let tracked = state.open
         if kind == .postgres {
             // An aborted transaction refuses the question: it is still open.
             if let result = try? await driver.execute(SQLTransactions.postgresProbe, limit: 1), let open = SQLTransactions.postgresAnswer(result) {
@@ -394,6 +404,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         driver = nil
         // A connection gone takes its transaction with it.
         transactionOpen = false
+        autocommitTouched = false
         await gone?.close()
         tunnel?.close()
         tunnel = nil

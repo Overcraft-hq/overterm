@@ -36,6 +36,19 @@ package enum SQLRowCount {
         return verb == "UPDATE" || verb == "DELETE"
     }
 
+    /// Whether a statement of a run comes after one that may change rows:
+    /// every question is asked before any statement runs, so its count would
+    /// read the rows as they were before the earlier one. Opening a
+    /// transaction or a savepoint changes none.
+    package static func changedEarlier(in statements: [String], before index: Int, kind: DatabaseKind) -> Bool {
+        statements.prefix(max(0, index)).contains { statement in
+            !kind.onlyReads(statement) && !["BEGIN", "START", "SAVEPOINT"].contains(SQLText.verb(of: statement))
+        }
+    }
+
+    /// Why a later write of a run isn't counted.
+    package static let earlierChange = "an earlier statement in this run changes rows first, and the count would read them as they are now"
+
     /// The count to run; else why it can't be.
     package static func count(for statement: String, kind: DatabaseKind) -> Result<Count, Refusal> {
         guard let dialect = SQLFormatter.dialect(kind) else { return .failure(.notSQL) }
@@ -87,7 +100,9 @@ package enum SQLRowCount {
         // An alias: `AS a`, or a name that isn't the next clause's word.
         var alias: [SQLFormatter.Token] = []
         if upper(at) == "AS" {
-            alias = Array(tokens[at...min(at + 1, tokens.count - 1)])
+            // `AS` with no name after it — the statement cut short — isn't read.
+            guard tokens.indices.contains(at + 1), tokens[at + 1].kind == .word || tokens[at + 1].kind == .quoted else { return .failure(.unreadable) }
+            alias = Array(tokens[at...(at + 1)])
             at += 2
         } else if tokens.indices.contains(at), tokens[at].kind == .word || tokens[at].kind == .quoted, !["SET", "WHERE", "USING", "RETURNING"].contains(upper(at)) {
             alias = [tokens[at]]
@@ -97,6 +112,7 @@ package enum SQLRowCount {
         var depth = 0
         var whereAt: Int?
         var end = tokens.count
+        guard at <= tokens.count else { return .failure(.unreadable) }
         for index in at..<tokens.count {
             let token = tokens[index]
             if token.text == "(" { depth += 1 }

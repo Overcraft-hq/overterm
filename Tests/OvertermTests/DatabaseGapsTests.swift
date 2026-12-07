@@ -364,6 +364,42 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertNil(SQLTransactions.postgresAnswer(QueryResult()))
     }
 
+    func testAutocommitNamedKeepsATransactionOpen() {
+        let touched = SQLTransactions.after(["SET autocommit=0", "INSERT INTO t VALUES (1)"], from: .init(open: false), kind: .mysql)
+        XCTAssertEqual(touched, .init(open: true, autocommitTouched: true), "the INSERT may wait for a COMMIT")
+        for statement in [
+            "SET autocommit = 1", "SET SESSION autocommit = OFF", "set @@session.autocommit := 'x'", "SET @autocommit = 0",
+            "SET GLOBAL autocommit = 0", "SET @@GLOBAL.autocommit = 0", "SET autocommit = 1 - 1", "SELECT @@autocommit",
+        ] {
+            XCTAssertTrue(
+                SQLTransactions.after([statement], from: .init(open: false), kind: .mariadb).autocommitTouched, "any form or value: \(statement)")
+        }
+        XCTAssertEqual(SQLTransactions.after(["COMMIT"], from: touched, kind: .mysql), .init(open: false, autocommitTouched: true), "never cleared")
+        XCTAssertTrue(SQLTransactions.after(["COMMIT", "SELECT 1"], from: touched, kind: .mysql).open, "a read may open one too")
+        XCTAssertTrue(SQLTransactions.after(["SET autocommit = 1"], from: touched, kind: .mysql).open, "a SET never closes one")
+        XCTAssertEqual(
+            SQLTransactions.after(["BEGIN", "INSERT INTO t VALUES (1)", "SET autocommit = 1"], from: .init(open: false), kind: .mysql),
+            .init(open: true, autocommitTouched: true))
+        XCTAssertEqual(
+            SQLTransactions.after(["SET autocommit=0", "INSERT INTO t VALUES (1)"], from: .init(open: false), kind: .postgres), .init(open: false),
+            "only MySQL's and MariaDB's")
+        XCTAssertFalse(SQLTransactions.namesAutocommit("SET NAMES UTF8MB4"))
+        XCTAssertFalse(SQLTransactions.namesAutocommit("SELECT AUTOCOMMIT_LOG FROM T"), "a longer name")
+        XCTAssertFalse(SQLTransactions.after(["SELECT 'autocommit'"], from: .init(open: false), kind: .mysql).autocommitTouched, "a word in a string")
+    }
+
+    func testOnlyWhatRanIsTracked() {
+        let before = SQLTransactions.State(open: false)
+        // BEGIN; INSERT; bad sql — the SET after it never ran.
+        let state = SQLTransactions.after(ran: ["BEGIN", "INSERT INTO t VALUES (1)"], uncertain: "bad sql", from: before, kind: .mysql)
+        XCTAssertEqual(state, .init(open: true))
+        let failedCommit = SQLTransactions.after(ran: ["BEGIN"], uncertain: "COMMIT", from: before, kind: .postgres)
+        XCTAssertTrue(failedCommit.open, "a COMMIT that failed may not have ended it")
+        let failedBegin = SQLTransactions.after(ran: [], uncertain: "BEGIN", from: before, kind: .mysql)
+        XCTAssertTrue(failedBegin.open, "a BEGIN whose answer was lost may have opened one")
+        XCTAssertEqual(SQLTransactions.after(ran: ["BEGIN", "COMMIT"], uncertain: nil, from: before, kind: .mysql), before)
+    }
+
     // MARK: DB-G9
 
     func testACSVIsPlannedAsInsertsByName() throws {

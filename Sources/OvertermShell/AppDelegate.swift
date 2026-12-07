@@ -130,6 +130,9 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         }
         // What Activity kept and stopped before the last quit or crash (D-29).
         ActivityPersistence.shared.start()
+        // Note copies past their week go now and hourly, not only at the
+        // next change; all of them when Settings no longer keeps them (NOTE-N8).
+        NoteChanges.shared.startSweeping(keeping: Settings.shared.notesKeepChanges)
         // …and, 10 s on, what an earlier Overterm left (D-14): never in an isolated run.
         if !AppEnvironment.isIsolated {
             Task { [weak controller] in
