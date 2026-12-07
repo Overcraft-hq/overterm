@@ -24,8 +24,15 @@ package enum DatabaseCheckouts {
     package static let sectionTitle = "This Checkout"
 
     /// A checkout as it is kept: its real path, standardized.
+    /// `/private/tmp` and `/tmp` one key, whether or not the folder is
+    /// there to resolve (Foundation drops `/private` only from a path it
+    /// resolved).
     package static func key(_ checkout: String) -> String {
-        URL(fileURLWithPath: checkout).resolvingSymlinksInPath().standardizedFileURL.path
+        var path = URL(fileURLWithPath: checkout).resolvingSymlinksInPath().standardizedFileURL.path
+        for short in ["/tmp", "/var", "/etc"] where path == "/private" + short || path.hasPrefix("/private" + short + "/") {
+            path.removeFirst("/private".count)
+        }
+        return path
     }
 
     /// Whether a connection reaches this Mac: what a compose stack's moved
