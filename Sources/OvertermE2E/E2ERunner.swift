@@ -6996,6 +6996,59 @@ package final class E2ERunner {
     }
 
     /// ⌘P shows, searches across kinds, and hides.
+    /// SET-N1: a plain toggle turned from ⌘K, the file saying so; a held
+    /// one only opening its row; a theme found and used.
+    private func paletteSettingsInPlaceChecks() async {
+        let settings = Settings.shared
+        app.palette.query = "vim"
+        let vim = app.palette.results.first
+        check("\"vim\" finds Vim mode first", vim?.id == "setting.editor.vimMode", "\(app.palette.results.prefix(3).map(\.id))")
+        if let vim {
+            let was = settings.bool("editor.vimMode")
+            check("its row says Return turns it", PaletteView.verb(vim) == (was ? "turn it off" : "turn it on") && vim.alternate != nil, PaletteView.verb(vim))
+            app.choosePaletteItem(vim, run: true)
+            check(
+                "Return turns Vim mode in place",
+                await eventually(2) { settings.bool("editor.vimMode") == !was && settings.fileText.contains("\"editor.vimMode\"") }, settings.fileText)
+            check("…without opening Settings", app.store.showingOverlay != .settings, "\(String(describing: app.store.showingOverlay))")
+            settings.set("editor.vimMode", was ? .bool(true) : nil)
+            app.showPalette(nil)
+        }
+        app.palette.query = "Agents can read Docker"
+        let held = app.palette.results.first { $0.id == "setting.docker.agentAccess" }
+        check("a held setting is a row", held != nil, "\(app.palette.results.prefix(3).map(\.id))")
+        if let held {
+            let before = settings.fileText
+            check("a held setting says it opens", PaletteView.verb(held) == "open it in Settings" && held.alternate == nil, PaletteView.verb(held))
+            app.choosePaletteItem(held, run: true)
+            check(
+                "Return on a held setting only opens its row",
+                await eventually(2) { self.app.store.showingOverlay == .settings && self.app.settingsPage.focus == "docker.agentAccess" }
+                    && settings.fileText == before,
+                "\(String(describing: app.store.showingOverlay)) \(app.settingsPage.focus ?? "nil")")
+            app.closeOverlay(.settings)
+            app.showPalette(nil)
+        }
+        // Themes come once the catalogue is read — the first ⌘K reads it.
+        app.palette.query = "Dracula"
+        check(
+            "⌘K finds a theme", await eventually(5) { self.app.palette.results.contains { $0.id == "theme.Dracula" } },
+            "\(app.palette.results.prefix(5).map(\.id))")
+        if let dracula = app.palette.results.first(where: { $0.id == "theme.Dracula" }) {
+            let dark = settings.value("appearance.theme")
+            let light = settings.value("appearance.themeLight")
+            app.choosePaletteItem(dracula, run: true)
+            check(
+                "Return uses the theme",
+                await eventually(2) { settings.string("appearance.theme") == "Dracula" || settings.string("appearance.themeLight") == "Dracula" },
+                "\(settings.string("appearance.theme")) / \(settings.string("appearance.themeLight"))")
+            settings.set("appearance.theme", dark)
+            settings.set("appearance.themeLight", light)
+            app.showPalette(nil)
+        }
+        app.palette.query = ""
+    }
+
     private func paletteScenario() async {
         // ⌘K is Ghostty's clear_screen; the palette only ever opens on it
         // if Overterm writes the unbind.
@@ -7057,6 +7110,7 @@ package final class E2ERunner {
             app.closeOverlay(.settings)
             app.showPalette(nil)
         }
+        await paletteSettingsInPlaceChecks()
         // History: what this pane has run, nearest folder first.
         app.palette.query = ""
         app.history.record(
