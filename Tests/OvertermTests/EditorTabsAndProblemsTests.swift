@@ -254,7 +254,7 @@ final class EditorTabsAndProblemsTests: XCTestCase {
             opener: ExternalOpener(apps: apps, defaults: defaults))
         _ = editor.view
 
-        let image = folder.appendingPathComponent("logo.png")
+        let image = folder.appendingPathComponent("archive.dat")
         try Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x01]).write(to: image)
         let opened = await withCheckedContinuation { done in editor.open(image) { done.resume(returning: $0) } }
         XCTAssertTrue(opened)

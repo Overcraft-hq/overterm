@@ -19,6 +19,9 @@ package struct EditorHooks {
     /// A buffer's preview of its own in the editor's place (a request's
     /// form); nil when it has none.
     package var requestView: [@MainActor (EditorViewController, EditorBuffer) -> AnyView?] = []
+    /// A data file's rows as a grid (the database client's `ResultGrid`,
+    /// EDIT-N4); nil, none — the rows are said as text.
+    package var fileTable: [@MainActor (EditorViewController, FileTable, _ name: String) -> AnyView?] = []
     /// A save of a buffer that is no file yet (a new request): true when the
     /// feature took it, then calling `done` (nil: none waits).
     package var draft: [@MainActor (EditorViewController, EditorBuffer, _ done: ((Bool) -> Void)?) -> Bool] = []

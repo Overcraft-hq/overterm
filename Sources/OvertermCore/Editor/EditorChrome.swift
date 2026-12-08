@@ -2,9 +2,9 @@ import AppKit
 
 /// What the header's eye shows over the text — each said in its own words
 /// (NOTE-U6): a Markdown file rendered, a note's reading view, a drawing's
-/// canvas, a Bruno request's form. Pure.
+/// canvas, a Bruno request's form, a data file's rows, an SVG drawn. Pure.
 package enum PreviewKind: Sendable, Equatable {
-    case markdown, note, drawing, request
+    case markdown, note, drawing, request, table, image
 
     /// The eye's tooltip: what a press shows.
     package func title(showing: Bool) -> String {
@@ -13,6 +13,8 @@ package enum PreviewKind: Sendable, Equatable {
         case .note: showing ? "Back to Editing the Note" : "Reading View"
         case .drawing: showing ? "The Drawing's Text" : "Show the Drawing"
         case .request: showing ? "The .bru file's text" : "Back to the request"
+        case .table: showing ? "The File's Text" : "Show as a Table"
+        case .image: showing ? "The File's Text" : "Show the Image"
         }
     }
 }
@@ -108,6 +110,8 @@ package final class EditorHeaderView: NSView {
     private var active = -1
     private var zoomed = false
     private var previewShown: (available: Bool, showing: Bool, kind: PreviewKind) = (false, false, .markdown)
+    /// Whether the eye shows, for checks.
+    package var previewAvailable: Bool { previewShown.available }
 
     /// A command's key as bound now ("editor.toggleZoom" → "⇧⎋"); nil
     /// while unbound. The keybindings are the app's, above this module:

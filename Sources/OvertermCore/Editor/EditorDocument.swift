@@ -49,6 +49,12 @@ package final class EditorDocument: ObservableObject {
 
     package init() {}
 
+    /// What an image's or a PDF's document says instead of text.
+    package static let previewOnly = "Shown as a preview — nothing here to edit."
+
+    /// An image or a PDF: only a preview, so nothing to save (EDIT-N4).
+    package var isPreviewOnly: Bool { unavailable == Self.previewOnly }
+
     package var name: String { url?.lastPathComponent ?? "" }
 
     /// The file was renamed (the sidebar's Rename…): the same file, so its
@@ -85,8 +91,18 @@ package final class EditorDocument: ObservableObject {
                 unavailable = "Not a regular file."
                 return
             }
+            // An image or a PDF is only ever a preview (EDIT-N4): its bytes
+            // are the preview's to read, off the main thread — never a text
+            // buffer, never saved. Its date kept: a rewrite reloads it.
+            if FileViewKind.of(url.lastPathComponent)?.isText == false {
+                unavailable = Self.previewOnly
+                loadedModification = attributes[.modificationDate] as? Date
+                return
+            }
             if let size = attributes[.size] as? Int, size > Self.maxBytes {
                 unavailable = "Too large to edit here (\(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)))."
+                // A data file's first part still shows as rows: followed as one.
+                if FileViewKind.of(url.lastPathComponent) != nil { loadedModification = attributes[.modificationDate] as? Date }
                 return
             }
             let data = try Data(contentsOf: url)

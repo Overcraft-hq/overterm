@@ -17,14 +17,10 @@ extension TerminalWindowController {
                 NSPasteboard.general.setString(text, forType: .string)
             },
             copySecret: { text in
-                // nspasteboard.org's markers: clipboard managers that honour
-                // them keep no history of it.
-                let item = NSPasteboardItem()
-                item.setString(text, forType: .string)
-                item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-                item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.writeObjects([item])
+                // nspasteboard.org's markers and Overterm's own: clipboard
+                // managers that honour them keep no history of it, and
+                // Overterm's never does, whatever its settings.
+                PasteboardMarks.writeSecret(text)
             },
             save: { [weak self] name, text in self?.saveKubernetesFile(name, text) },
             askAgent: { [weak self] text, about in self?.askAgent(aboutKubernetes: text, about) },

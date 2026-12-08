@@ -186,7 +186,7 @@ package final class GhosttyRuntime {
             write_clipboard_cb: { userdata, location, content, count, confirm in
                 nonisolated(unsafe) let (userdata, content) = (userdata, content)
                 guard confirm else {
-                    return MainActor.assumeIsolated { GhosttyRuntime.writeClipboard(location, content: content, count: count) }
+                    return MainActor.assumeIsolated { GhosttyRuntime.writeClipboard(userdata: userdata, location, content: content, count: count) }
                 }
                 // `confirm`: the config asks first (clipboard-write = ask). The
                 // text lives only for this call: read now, and the answer
@@ -706,10 +706,9 @@ package final class GhosttyRuntime {
         guard let text, let view = TerminalView.from(userdata: userdata),
             let window = view.window?.windowController as? TerminalWindowHost
         else { return }
-        window.confirmClipboard(ClipboardConfirmation(write: text), from: view) { allowed in
+        window.confirmClipboard(ClipboardConfirmation(write: text), from: view) { [weak view] allowed in
             guard allowed, let pasteboard = pasteboard(location) else { return }
-            pasteboard.clearContents()
-            pasteboard.setString(text, forType: .string)
+            PasteboardMarks.write(text, secret: view.map { window.copiesAreSensitive(from: $0) } ?? false, to: pasteboard)
         }
     }
 
@@ -747,15 +746,23 @@ package final class GhosttyRuntime {
         }
     }
 
-    private static func writeClipboard(_ location: ghostty_clipboard_e, content: UnsafePointer<ghostty_clipboard_content_s>?, count: Int) {
+    private static func writeClipboard(
+        userdata: UnsafeMutableRawPointer?, _ location: ghostty_clipboard_e, content: UnsafePointer<ghostty_clipboard_content_s>?, count: Int
+    ) {
         guard let content, count > 0, let pasteboard = pasteboard(location) else { return }
         for i in 0..<count where content[i].mime != nil && content[i].data != nil {
             guard String(cString: content[i].mime) == "text/plain" else { continue }
-            pasteboard.clearContents()
             // Its length is said (1.4): binary-safe, not NUL-terminated.
-            pasteboard.setString(
-                String(decoding: UnsafeRawBufferPointer(start: content[i].data, count: content[i].len), as: UTF8.self), forType: .string)
+            let text = String(decoding: UnsafeRawBufferPointer(start: content[i].data, count: content[i].len), as: UTF8.self)
+            PasteboardMarks.write(text, secret: copiesAreSensitive(userdata), to: pasteboard)
             return
         }
+    }
+
+    /// Whether a copy from the pane behind `userdata` is one of Overterm's
+    /// secrets, kept out of any clipboard history (`PasteboardMarks`).
+    private static func copiesAreSensitive(_ userdata: UnsafeMutableRawPointer?) -> Bool {
+        guard let view = TerminalView.from(userdata: userdata), let host = view.window?.windowController as? TerminalWindowHost else { return false }
+        return host.copiesAreSensitive(from: view)
     }
 }

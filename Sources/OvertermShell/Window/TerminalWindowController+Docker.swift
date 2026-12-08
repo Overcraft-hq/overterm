@@ -94,6 +94,7 @@ extension TerminalWindowController {
         actions.closePage = { [weak self] in self?.closeSelectedTab(nil) }
         actions.makeTerminal = { [weak self] command in self?.makeDockerTerminal(command) }
         actions.moveTerminalToTab = { [weak self] terminal in self?.adoptDockerTerminal(terminal) }
+        actions.copySecret = { PasteboardMarks.writeSecret($0) }
         return actions
     }
 

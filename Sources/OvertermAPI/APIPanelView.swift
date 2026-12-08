@@ -153,6 +153,7 @@ package struct APIPanelView: View {
                         Button("New Request…") { newRequest(in: workspace.collection?.root) }
                         Button("New GraphQL Request…") { newRequest(in: workspace.collection?.root, kind: .graphql) }
                         Button("New gRPC Request…") { newRequest(in: workspace.collection?.root, kind: .grpc) }
+                        Button("New WebSocket Request…") { newRequest(in: workspace.collection?.root, kind: .websocket) }
                         Button("New Folder…") { newFolder(in: workspace.collection?.root) }
                         Divider()
                         importItems
@@ -349,6 +350,7 @@ package struct APIPanelView: View {
         Button("New Request…") { newRequest(in: folder) }
         Button("New GraphQL Request…") { newRequest(in: folder, kind: .graphql) }
         Button("New gRPC Request…") { newRequest(in: folder, kind: .grpc) }
+        Button("New WebSocket Request…") { newRequest(in: folder, kind: .websocket) }
         Button("New Folder…") { newFolder(in: folder) }
         Divider()
         if item.hasDocs {
@@ -638,7 +640,7 @@ package struct APIPanelView: View {
             // Yours start blank, for a URL typed whole; a collection's
             // start from its environment's base.
             let personal = workspace.collection(containing: folder.appendingPathComponent("x"))?.isPersonal == true
-            actions.open(try workspace.newDraft(in: folder, url: kind == .grpc ? "" : (personal ? "" : "{{baseUrl}}/"), kind: kind))
+            actions.open(try workspace.newDraft(in: folder, url: kind == .grpc || kind == .websocket ? "" : (personal ? "" : "{{baseUrl}}/"), kind: kind))
         }
     }
 
@@ -697,8 +699,7 @@ package struct APIPanelView: View {
         context.variables.processEnv = setup.processEnv
         run {
             let plan = try APIRequestPlan.make(file, context: context)
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(plan.curl, forType: .string)
+            PasteboardMarks.write(plan.curl, secret: workspace.holdsSecret(plan.curl))
         }
     }
 }

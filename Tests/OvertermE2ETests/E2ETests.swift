@@ -329,6 +329,7 @@ final class E2ETests: XCTestCase {
     func testAPIGraphQL() throws { try run("apiGraphQL") }
     func testAPIMCP() throws { try run("apiMCP") }
     func testAPIGRPC() throws { try run("apiGRPC") }
+    func testAPIWebSocket() throws { try run("apiWebSocket") }
     // The whole Docker page, end to end: 80–110 s on a busy machine.
     func testDocker() throws { try run("docker", timeout: 300) }
     /// The Kubernetes page against the fake API server: the run's only
@@ -427,6 +428,7 @@ final class E2ETests: XCTestCase {
     /// Onboarding's Start card: its five steps, and the keyboard after each press.
     func testOnboarding() throws { try run("onboarding") }
     func testSnippets() throws { try run("snippets") }
+    func testRunOnFile() throws { try run("runOnFile") }
     func testAttention() throws { try run("attention") }
     func testMarks() throws { try run("marks") }
     /// The README's pictures, Kubernetes' against the fake: its
@@ -465,6 +467,7 @@ final class E2ETests: XCTestCase {
     /// Issue #31's editor beside an agent: Undo/Redo/Cut, a rewritten file
     /// reloaded or asked about, the tree's marks and following, Go to File, ⌘L.
     func testEditorBeside() throws { try run("editorBeside") }
+    func testFilePreview() throws { try run("filePreview") }
     func testMCPApprovals() throws { try run("mcpApprovals") }
     func testOverview() throws { try run("overview") }
     func testPeek() throws { try run("peek") }
@@ -479,6 +482,7 @@ final class E2ETests: XCTestCase {
     func testPerformance() throws { try run("performance") }
     func testBigFiles() throws { try run("bigFiles") }
     func testClipboard() throws { try run("clipboard") }
+    func testClipboardHistory() throws { try run("clipboardHistory") }
     func testOpenWith() throws { try run("openWith") }
     func testDropFiles() throws { try run("dropFiles") }
     func testGroups() throws { try run("groups") }
