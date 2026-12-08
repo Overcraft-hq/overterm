@@ -74,6 +74,14 @@ package protocol AgentBrowser: AnyObject {
     func storage(values: Bool) async throws -> [BrowserAgentTools.Storage]
     /// Sets a key, or removes it for a nil value.
     func setStorage(_ kind: BrowserAgentTools.StorageKind, key: String, value: String?) async throws
+
+    // BROW-N5: what agents did, a page at a time. Defaults record nothing.
+
+    /// The page whose Agent tab records a call's action: the one the tools act on now.
+    var agentActionLog: BrowserAgentActionLog? { get }
+    /// The element `ref` names, as the action's row says it, with the ring
+    /// over it when `ring`; nil when the page didn't say.
+    func markAgentTarget(ref: String, ring: Bool) async -> BrowserAgentActions.Target?
 }
 
 /// One page's network log as `browser_network` reads it.
@@ -95,6 +103,8 @@ package struct BrowserNetworkReading {
 
 extension AgentBrowser {
     package func networkLog(ofTab index: Int?) -> BrowserNetworkReading? { nil }
+    package var agentActionLog: BrowserAgentActionLog? { nil }
+    package func markAgentTarget(ref: String, ring: Bool) async -> BrowserAgentActions.Target? { nil }
 }
 
 /// The Model Context Protocol, as Overterm's browser server speaks it:
@@ -223,14 +233,41 @@ package enum BrowserMCP {
         guard settings.browserAgentControl, let browser = browser() else {
             return reply(errorResult(BrowserError.noBrowser.localizedDescription))
         }
+        // BROW-N5: every browser call an agent makes passes here, so each
+        // is a row of its page's Agent tab — the page it began on, else the
+        // one it opened. Who asked is read before the call: the pane may close.
+        let log = browser.agentActionLog
+        let asker = await MCPAsker.actor(ofPane: pane)
+        let draft = BrowserAgentActions.Draft(ring: settings.browserShowAgentActions)
+        nonisolated(unsafe) let given = arguments
+        let answer: [String: Any]
+        var refused: String?
         do {
-            return reply(
-                try await call(name, arguments, browser, hosts: settings.browserAgentHosts, maskScreenshots: settings.browserAgentScreenshotMasking))
+            answer = reply(
+                try await BrowserAgentActions.$draft.withValue(draft) {
+                    try await call(name, given, browser, hosts: settings.browserAgentHosts, maskScreenshots: settings.browserAgentScreenshotMasking)
+                })
         } catch let error as ToolError {
-            return replying(to: error, reply: reply, failure: failure)
+            // A declined or unanswered question reads as refused below; "not found" stays a failure.
+            answer = replying(to: error, reply: reply, failure: failure)
+        } catch let error as AgentHostRefused {
+            answer = reply(errorResult(error.message))
+            refused = error.message
         } catch {
-            return reply(errorResult(error.localizedDescription))
+            answer = reply(errorResult(error.localizedDescription))
         }
+        let outcome = BrowserAgentActions.outcome(of: answer, refusal: refused, asked: MCPCallLog.current.flatMap { MCPCallLog.shared.outcome(pane: $0.pane, id: $0.id) })
+        (log ?? browser.agentActionLog)?.recordAgentAction(
+            tool: name, action: BrowserAgentActions.describe(tool: name, arguments: arguments, target: draft.target), asker: asker, outcome: outcome)
+        return answer
+    }
+
+    /// BROW-N5: the element a call acts on, read for its row — and ringed
+    /// when `ring` and `browser.showAgentActions` say so. Nothing outside
+    /// an agent's call.
+    static func markTarget(_ ref: String, _ browser: AgentBrowser, ring: Bool = true) async {
+        guard let draft = BrowserAgentActions.draft else { return }
+        draft.target = await browser.markAgentTarget(ref: ref, ring: ring && draft.ring)
     }
 
     /// A call that ends without the tool's answer. Two kinds, one rule
@@ -344,12 +381,14 @@ package enum BrowserMCP {
         case "browser_click":
             let ref = try string("ref")
             try await onAllowedHost("click on the page")
+            await markTarget(ref, browser)
             return try await settledSnapshot { try await browser.click(ref: ref) }
         case "browser_type":
             let submit = arguments["submit"] as? Bool ?? false
             guard let text = arguments["text"] as? String else { throw ToolError(message: "browser_type needs “text”.") }
             let ref = try string("ref")
             try await onAllowedHost(submit ? "type into the page and submit it" : "type into the page")
+            await markTarget(ref, browser)
             return try await settledSnapshot { try await browser.type(ref: ref, text: text, submit: submit) }
         case "browser_screenshot":
             try await onAllowedHost("take a screenshot of the page")

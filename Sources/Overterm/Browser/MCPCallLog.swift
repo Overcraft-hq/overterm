@@ -99,6 +99,9 @@ package final class MCPCallLog: ObservableObject {
         panes.flatMap { calls[$0] ?? [] }.sorted { $0.at > $1.at }
     }
 
+    /// Where one call stands now: asked, declined, unanswered, done.
+    package func outcome(pane: String, id: UUID) -> Outcome? { calls[pane]?.first { $0.id == id }?.outcome }
+
     /// A closed pane's calls go with it.
     package func forget(pane: String) { calls[pane] = nil }
 

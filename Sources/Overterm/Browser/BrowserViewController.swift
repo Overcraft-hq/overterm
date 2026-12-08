@@ -103,6 +103,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private var siteDataRead = 0
     private var siteDataObserver: AnyCancellable?
     private let consoleClear = NSButton()
+    /// The console area's Agent tab (BROW-N5): what agents did on the
+    /// showing page, `BrowserSession.agentActions`.
+    private let agentButton = NSButton()
+    package private(set) lazy var agentActionsPanel = BrowserAgentActionsPanel(theme: theme)
+    package private(set) var showsAgent = false
     private let consolePanel = NSScrollView()
     private let consoleText = NSTextView()
     private var consoleHeight: NSLayoutConstraint!
@@ -246,6 +251,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         storageButton.identifier = NSUserInterfaceItemIdentifier("browserStorageButton")
         storageButton.toolTip = "The page's cookies, localStorage and sessionStorage — values masked until shown"
         siteDataPanel.isHidden = true
+        agentButton.isBordered = false
+        agentButton.target = self
+        agentButton.action = #selector(toggleAgentActions)
+        agentButton.identifier = NSUserInterfaceItemIdentifier("browserAgentButton")
+        agentButton.toolTip = "What agents did on this page: navigate, click, type, evaluate… — who asked, and whether it was done"
+        agentActionsPanel.isHidden = true
         siteDataPanel.onRefresh = { [weak self] in self?.readSiteData() }
         siteDataPanel.onDelete = { [weak self] row in Task { await self?.deleteSiteData(row) } }
         siteDataPanel.onClear = { [weak self] in Task { await self?.clearShownSiteData() } }
@@ -309,7 +320,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         consoleHandle.isHidden = true
         consoleHandle.setAccessibilityElement(false)
-        for view in [consoleButton, networkButton, storageButton, consoleControls, askWhyButton, clear] as [NSView] {
+        for view in [consoleButton, networkButton, storageButton, agentButton, consoleControls, askWhyButton, clear] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             strip.addSubview(view)
         }
@@ -369,7 +380,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         deviceBar.isHidden = true
         pageContainer.backdrop = chrome.stripNS.blended(withFraction: 0.35, of: .black) ?? chrome.stripNS
         pageContainer.onLayout = { [weak self] scale in self?.deviceBar.showScale(scale) }
-        for view in [toolbar, self.strip, findBar, deviceBar, page, empty, consolePanel, networkPanel, siteDataPanel, strip, consoleHandle, noteBox] as [NSView] {
+        for view in [toolbar, self.strip, findBar, deviceBar, page, empty, consolePanel, networkPanel, siteDataPanel, agentActionsPanel, strip, consoleHandle, noteBox] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -475,7 +486,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             siteDataPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
             siteDataPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
             siteDataPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
-            consoleControls.leadingAnchor.constraint(equalTo: storageButton.trailingAnchor, constant: 12),
+            agentButton.leadingAnchor.constraint(equalTo: storageButton.trailingAnchor, constant: 14),
+            agentButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            agentActionsPanel.topAnchor.constraint(equalTo: consolePanel.topAnchor),
+            agentActionsPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
+            agentActionsPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
+            agentActionsPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
+            consoleControls.leadingAnchor.constraint(equalTo: agentButton.trailingAnchor, constant: 12),
             consoleControls.trailingAnchor.constraint(lessThanOrEqualTo: askWhyButton.leadingAnchor, constant: -8),
             askWhyButton.trailingAnchor.constraint(equalTo: clear.leadingAnchor, constant: -10),
             askWhyButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
@@ -593,12 +610,16 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             session.network.$log.receive(on: DispatchQueue.main)
                 .sink { [weak self] log in self?.updateNetwork(log, available: available) }
                 .store(in: &observers)
+            session.$agentActions.receive(on: DispatchQueue.main)
+                .sink { [weak self] actions in self?.updateAgentActions(actions) }
+                .store(in: &observers)
         } else {
             updateToolbar(url: nil, loading: false, back: false, forward: false)
             consoleSession = nil
             resetConsoleText()
             updateConsole([])
             updateNetwork(BrowserNetworkLog(), available: true)
+            updateAgentActions(BrowserAgentActions())
         }
         if changed {
             // The Storage tab follows the page: read again when a load ends.
@@ -1058,7 +1079,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let title = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
-        add(isConsoleOpen && !showsNetwork && !showsStorage ? "▾ Console" : "▸ Console", theme.text.withAlphaComponent(0.6))
+        add(isConsoleOpen && !showsNetwork && !showsStorage && !showsAgent ? "▾ Console" : "▸ Console", theme.text.withAlphaComponent(0.6))
         if errors > 0 { add("   ✕ \(errors)", theme.error) }
         if warnings > 0 { add("   ⚠ \(warnings)", theme.warning) }
         if errors == 0, warnings == 0 { add("   \(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
@@ -1597,7 +1618,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     /// The console: opened on its tab, closed when it already shows.
     @objc package func toggleConsole() {
-        showConsoleArea(isConsoleOpen && !showsNetwork && !showsStorage ? nil : .console)
+        showConsoleArea(isConsoleOpen && !showsNetwork && !showsStorage && !showsAgent ? nil : .console)
+    }
+
+    /// The Agent tab: opened on it, closed when it already shows.
+    @objc package func toggleAgentActions() {
+        showConsoleArea(isConsoleOpen && showsAgent ? nil : .agent)
     }
 
     /// The Storage tab: opened on it, closed when it already shows.
@@ -1610,7 +1636,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         showConsoleArea(isConsoleOpen && showsNetwork ? nil : .network)
     }
 
-    package enum ConsoleTab { case console, network, storage }
+    package enum ConsoleTab { case console, network, storage, agent }
 
     /// The console area open on `tab`, or closed for nil.
     package func showConsoleArea(_ tab: ConsoleTab?) {
@@ -1618,9 +1644,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         showsNetwork = tab == .network
         consoleHeight.constant = isConsoleOpen ? openConsoleHeight : 0
         showsStorage = tab == .storage
-        consoleControls.isHidden = !isConsoleOpen || showsNetwork || showsStorage
+        showsAgent = tab == .agent
+        consoleControls.isHidden = !isConsoleOpen || showsNetwork || showsStorage || showsAgent
         consoleHandle.isHidden = !isConsoleOpen
-        consolePanel.isHidden = showsNetwork || showsStorage
+        consolePanel.isHidden = showsNetwork || showsStorage || showsAgent
+        agentActionsPanel.isHidden = !(isConsoleOpen && showsAgent)
         siteDataPanel.isHidden = !showsStorage
         consoleClear.isHidden = showsStorage
         updateStorageButton()
@@ -1631,7 +1659,29 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         resetConsoleText()
         updateConsole(session?.console ?? [])
         updateNetwork(session?.network.log ?? BrowserNetworkLog(), available: session?.network.isAvailable ?? true)
+        updateAgentActions(session?.agentActions ?? BrowserAgentActions())
     }
+
+    /// The Agent button's title — the page's actions counted, refusals and
+    /// failures apart — and, while it shows, the tab's list.
+    private func updateAgentActions(_ actions: BrowserAgentActions) {
+        let title = NSMutableAttributedString()
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
+        add(isConsoleOpen && showsAgent ? "▾ Agent" : "▸ Agent", theme.text.withAlphaComponent(0.6))
+        let refused = actions.rows.count { if case .refused = $0.outcome { true } else { false } }
+        let failed = actions.rows.count { if case .failed = $0.outcome { true } else { false } }
+        let count = actions.rows.count + actions.dropped
+        if refused > 0 { add("   ⊘ \(refused)", theme.warning) }
+        if failed > 0 { add("   ✕ \(failed)", theme.error) }
+        if refused == 0, failed == 0 { add("   \(count)", theme.text.withAlphaComponent(0.45)) }
+        agentButton.attributedTitle = title
+        agentButton.setAccessibilityLabel("Agent: \(count) actions, \(refused) refused, \(failed) failed")
+        if isConsoleOpen && showsAgent { agentActionsPanel.show(actions) }
+    }
+
+    /// The Agent button's words now — the scenario's.
+    package var agentButtonTitle: String { agentButton.attributedTitle.string }
 
     /// The Network button's title — its failed requests counted, as the
     /// console's errors are — and the tab's table.
@@ -1663,6 +1713,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     @objc private func clearConsole() {
         if showsStorage { return }
+        if showsAgent { return session?.clearAgentActions() ?? () }
         if showsNetwork { session?.network.clear() } else { session?.clearConsole() }
     }
 
