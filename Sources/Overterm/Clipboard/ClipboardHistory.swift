@@ -92,6 +92,8 @@ package final class ClipboardHistory: ObservableObject {
     @Published package var needsAccessibility = false
     @Published package private(set) var images: [Int64: Data] = [:]
     @Published package private(set) var storedCount = 0
+    /// Its file is there, on or off: Delete History… has something to delete.
+    @Published package private(set) var historyExists = false
     /// An isolated run's questions and notices, unanswered.
     @Published package private(set) var questions: [ClipboardQuestion] = []
     /// What an isolated run's paste into another app would have posted to:
@@ -151,6 +153,7 @@ package final class ClipboardHistory: ObservableObject {
             guard let self, let settings else { return }
             MainActor.assumeIsolated { self.apply(ClipboardOptions(settings: settings)) }
         }
+        refreshCount()
     }
 
     /// The settings as they are now: started, stopped, the key taken again,
@@ -207,7 +210,7 @@ package final class ClipboardHistory: ObservableObject {
         onQueue({ box in
             box.store = nil
             return 0
-        }) { _ in }
+        }) { [weak self] _ in self?.refreshCount() }
     }
 
     private func registerHotKey() {
@@ -281,8 +284,18 @@ package final class ClipboardHistory: ObservableObject {
         }
     }
 
+    /// How many items are kept — read from the file while the history is
+    /// off too, so what was kept stays to be seen and deleted.
     package func refreshCount() {
-        onQueue({ box in box.store?.count() ?? 0 }) { [weak self] count in self?.storedCount = count }
+        let url = storeURL
+        onQueue({ box in
+            if let store = box.store { return store.count() }
+            guard FileManager.default.fileExists(atPath: url.path) else { return 0 }
+            return ClipboardStore(url: url).count()
+        }) { [weak self] count in
+            self?.storedCount = count
+            self?.historyExists = FileManager.default.fileExists(atPath: url.path)
+        }
     }
 
     /// An image item's PNG: nil the first time, then published once read.
@@ -346,7 +359,7 @@ package final class ClipboardHistory: ObservableObject {
             WriteConfirmation(
                 title: "Delete the clipboard history?",
                 detail:
-                    "Overterm has stopped watching the clipboard. What it kept — pinned items too — stays in a file of its own, readable by you alone, until it is deleted.",
+                    "Overterm has stopped watching the clipboard. What it kept — pinned items too — stays in its file in Overterm's folder until you delete it, now or later with Delete History… in Settings ▸ Clipboard.",
                 button: "Delete History", cancel: "Keep It", destroys: true), { [weak self] in self?.deleteHistory() })
     }
 

@@ -384,6 +384,22 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertTrue(gone, "the file is deleted")
     }
 
+    /// Off, and the history kept ("Keep It"): still counted from its file,
+    /// still there to delete.
+    func testAHistoryKeptWhileOffCanStillBeDeleted() async {
+        let history = history()
+        let store = ClipboardStore(url: history.storeURL)
+        store.insertText("kept", kind: .text, app: "", appName: "", secret: false)
+        history.refreshCount()
+        let counted = await eventually { history.storedCount == 1 && history.historyExists }
+        XCTAssertTrue(counted, "counted while off: \(history.storedCount)")
+        XCTAssertFalse(history.active)
+        history.deleteHistory()
+        let gone = await eventually { !history.historyExists && history.storedCount == 0 }
+        XCTAssertTrue(gone)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: history.storeURL.path))
+    }
+
     func testATakenKeyIsSaidOnceAndInSettings() {
         let history = history()
         let keys = history.hotKeys as! RecordedHotKey

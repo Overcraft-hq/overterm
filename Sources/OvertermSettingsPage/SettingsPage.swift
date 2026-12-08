@@ -1329,7 +1329,7 @@ private struct ClipboardSettingsStatus: View {
                         title: "Delete the clipboard history?", detail: "Every item kept — pinned ones too — and the file that holds them.",
                         button: "Delete History", destroys: true), { history.deleteHistory() })
             }
-            .disabled(history.storedCount == 0)
+            .disabled(!history.historyExists)
         }
     }
 
