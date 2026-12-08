@@ -129,8 +129,8 @@ package struct ActivityPageView: View {
     /// of it — the rows' values, the detail — doesn't lay it out again (7.7).
     private var sidebar: some View {
         ActivitySidebar(
-            section: page.section, hasRead: page.hasRead, shown: summary.shown, listening: summary.listening, leftBehind: summary.leftBehind,
-            busiest: summary.busiest, meters: summary.meters, processes: summary.processes, threads: summary.threads, history: summary.history,
+            section: page.section, hasRead: page.hasRead, shown: summary.shown, listening: summary.listening, exposed: summary.exposed,
+            leftBehind: summary.leftBehind, busiest: summary.busiest, meters: summary.meters, processes: summary.processes, threads: summary.threads, history: summary.history,
             energy: page.columns(.processes).contains { $0.id == "energy" } ? summary.energy : nil, page: page, theme: theme, copy: copy,
             themeID: ObjectIdentifier(theme)
         )
@@ -213,6 +213,7 @@ package struct ActivityPageView: View {
             .help("Your processes only, or every user's (u)")
             .accessibilityIdentifier("activity.everyone")
             filterField
+            ActivitySavedFilterMenu(page: page, theme: theme)
             Button {
                 page.paused.toggle()
             } label: {
@@ -497,6 +498,8 @@ package struct ActivitySidebar: View, Equatable {
     package let hasRead: Bool
     package let shown: Int
     package let listening: Int
+    /// Listeners another machine can reach (ACT-N10).
+    package let exposed: Int
     package let leftBehind: Int
     package let busiest: [ActivitySummary.Busy]
     package let meters: SystemMeters?
@@ -513,7 +516,7 @@ package struct ActivitySidebar: View, Equatable {
     package let themeID: ObjectIdentifier
 
     package nonisolated static func == (a: ActivitySidebar, b: ActivitySidebar) -> Bool {
-        a.section == b.section && a.hasRead == b.hasRead && a.shown == b.shown && a.listening == b.listening && a.leftBehind == b.leftBehind
+        a.section == b.section && a.hasRead == b.hasRead && a.shown == b.shown && a.listening == b.listening && a.exposed == b.exposed && a.leftBehind == b.leftBehind
             && a.busiest == b.busiest && a.meters == b.meters && a.processes == b.processes && a.threads == b.threads && a.history == b.history
             && a.energy == b.energy && a.page === b.page && a.themeID == b.themeID
     }
@@ -542,6 +545,9 @@ package struct ActivitySidebar: View, Equatable {
                 .buttonStyle(.plain)
                 .help("\(section.title) (\(section.key))" as String)
                 .accessibilityIdentifier("activity.section.\(section.rawValue)")
+                if section == .listening, hasRead, exposed > 0 {
+                    exposedRow
+                }
             }
             if !busiest.isEmpty {
                 caption("Busiest").padding(.top, 14)
@@ -570,6 +576,29 @@ package struct ActivitySidebar: View, Equatable {
                 meters: meters, processes: processes, threads: threads, history: history, energy: energy, copy: { copy([$0]) }, theme: theme)
         }
         .padding(12)
+    }
+
+    /// Under Listening (ACT-N10): how many listeners another machine can
+    /// reach, Listening filtered to them on a press.
+    private var exposedRow: some View {
+        Button {
+            page.applySavedFilter(.exposed)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "network").frame(width: 18)
+                Text("Reachable from the network")
+                Spacer(minLength: 4)
+                Text(verbatim: "\(exposed)").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+            }
+            .font(.system(size: ChromeMetrics.text(11.5)))
+            .foregroundStyle(theme.orangeText)
+            .padding(.leading, 18).padding(.trailing, 10)
+            .frame(height: ChromeMetrics.row(22))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Listeners bound past loopback, or published by a tunnel client or an ssh -R: Listening filtered to them (is:exposed). The firewall isn't read.")
+        .accessibilityIdentifier("activity.exposed")
     }
 
     private func caption(_ text: String) -> some View {
@@ -704,5 +733,47 @@ package struct ActivityPortBlocksNote: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("activity.portBlocks")
         }
+    }
+}
+
+/// Beside the filter field (ACT-N8): Save This Filter…, each saved
+/// filter — Overterm's own first — applied with one press, the person's
+/// removed. Also in ⌘K.
+package struct ActivitySavedFilterMenu: View {
+    @ObservedObject package var page: ActivityPageModel
+    @ObservedObject package var theme: ChromeTheme
+    /// The keys it names, as bound now.
+    @ObservedObject var keys = Keybindings.shared
+    @ObservedObject package var store: ActivitySavedFilters = .shared
+
+    package init(page: ActivityPageModel, theme: ChromeTheme) {
+        self._page = ObservedObject(wrappedValue: page)
+        self._theme = ObservedObject(wrappedValue: theme)
+    }
+
+    package var body: some View {
+        let text = page.filter(page.section).trimmingCharacters(in: .whitespaces)
+        let own = store.saved
+        Menu {
+            Button("Save This Filter…") { page.actions.nameFilter(text, page.section) }
+                .disabled(text.isEmpty)
+            Divider()
+            ForEach(store.all) { saved in
+                Button(saved.name + " — " + saved.said) { page.applySavedFilter(saved) }
+            }
+            if !own.isEmpty {
+                Divider()
+                Menu("Remove") {
+                    ForEach(own) { saved in Button(saved.name) { store.remove(saved.id) } }
+                }
+            }
+        } label: {
+            Image(systemName: own.isEmpty ? "bookmark" : "bookmark.fill").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(KeyHints.help("Saved filters, Overterm's and yours — also in the palette", command: "palette.show", keys: keys))
+        .accessibilityIdentifier("activity.savedFilters")
     }
 }

@@ -460,6 +460,7 @@ version is tagged `v<version>`.
 - Activity: a Listening row held by a container, a Kubernetes forward or a database tunnel offers Show on the Docker Page, Show in Kubernetes ▸ Forwards or Show in Database — it only goes there
 - Logs: a `file:line` in a container's, a compose project's or a pod's log opens in the editor on ⌘-click or from the line's menu — a container's path mapped through its bound folders, else looked for in the project's or the pod's bound checkout, bounded, never outside it
 - Tasks: File ▸ Remember This Checkout's Working Set keeps its browser pages (addresses without their query), API environment, database connection and compose project in Overterm's folder; Restore… (⌘K too) shows them first, then opens and picks them — an environment's local addresses following the stack's moved ports as this checkout's own values, the .bru untouched; nothing is started or connected
+- Activity: a filter can be saved by name and applied again from the bookmark beside the filter field or ⌘K — Dev Servers, Strays, Under Rosetta, Preventing Sleep and Reachable from the Network come with it — and the sidebar counts the listeners another machine can reach, Listening filtered to them on a press
 
 ## 1.6.8 — 2026-11-26
 

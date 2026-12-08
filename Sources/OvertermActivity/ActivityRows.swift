@@ -461,6 +461,8 @@ package struct ActivitySummary: Equatable, Sendable {
     /// Left Behind's rows in scope (6.9).
     package var leftBehind = 0
     package var listening = 0
+    /// Of those, the ones another machine can reach (ACT-N10, `isExposed`).
+    package var exposed = 0
     /// The rows the filter matched, its dimmed ancestors left out: `shown`
     /// when there is no filter.
     package var matched = 0
@@ -1031,6 +1033,7 @@ package enum ActivityRows {
         summary.matched = matched
         // Every listener in scope, folded or filtered away too.
         summary.listening = made.listeners.count
+        summary.exposed = made.listeners.count { $0.isExposed }
         summary.threads = threads
         summary.energy = energy
         summary.busiest = Array(
