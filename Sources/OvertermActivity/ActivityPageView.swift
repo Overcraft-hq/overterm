@@ -577,7 +577,7 @@ package struct ActivitySidebar: View, Equatable {
                         Text(section.title)
                         Spacer()
                         if section == .disk {
-                            // Free space, as Finder says it: orange under the threshold.
+                            // Available space, as macOS counts it: orange under the threshold.
                             if let disk {
                                 Text(verbatim: DiskBytes.text(disk.free))
                                     .foregroundStyle(diskLevel == .ok ? theme.text3 : theme.orangeText).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
@@ -712,8 +712,10 @@ package struct ActivityMetersView: View {
                 if meters.lowPower { line("Low Power Mode", "on") }
             }
             if let disk {
-                line("Disk free", "\(DiskBytes.text(disk.free)) of \(DiskBytes.text(disk.total))", diskLow ? TabStatusStyle.signal : nil)
-                    .help("The home's volume, as Finder counts it: purgeable space is free. Low under Settings ▸ Activity ▸ Disk's threshold — Disk (4) shows what could go")
+                line("Disk available", "\(DiskBytes.text(disk.free)) of \(DiskBytes.text(disk.total))", diskLow ? TabStatusStyle.signal : nil)
+                    .help(
+                        "The home's volume, as macOS counts what is available for important use: purgeable space counted in. Low under Settings ▸ Activity ▸ Disk's threshold — Disk (4) shows what could go"
+                    )
             }
             if processes > 0 { line("Tasks", "\(processes) · \(threads) threads yours") }
             if let energy {

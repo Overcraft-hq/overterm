@@ -3,7 +3,9 @@ import Foundation
 /// What a cache's Clean does (Activity ▸ Disk ▸ Caches). Nothing is ever
 /// cleaned on its own, nor without being asked (`WriteConfirmation`).
 package enum DiskCacheClean: Equatable, Sendable {
-    /// The tool's own command, run in a new tab exactly as shown.
+    /// The tool's own command, typed into a new tab exactly as shown and
+    /// left for the person's Return (D-7) — its dry run first, where the
+    /// tool has one (`DiskCacheEntry.dryRun`).
     case command(String)
     /// These files and folders moved to the Trash — never `rm`: put back
     /// from there until the Trash is emptied.
@@ -14,6 +16,9 @@ package enum DiskCacheClean: Equatable, Sendable {
     case docker
     /// Nothing Overterm does: why.
     case none(String)
+    /// Not read until the person asks (D-9): a protected folder, whose
+    /// first listing is macOS's question.
+    case look(String)
 
     /// What the row's Clean column says. Pure.
     package func said(home: String) -> String {
@@ -22,13 +27,15 @@ package enum DiskCacheClean: Equatable, Sendable {
         case .trash(let paths):
             paths.count == 1 ? "Move \(DiskBytes.tilde(paths[0], home: home)) to the Trash" : "Move \(paths.count) items to the Trash"
         case .docker: "Clean Up on the Docker page"
-        case .none(let why): why
+        case .none(let why), .look(let why): why
         }
     }
 
     package var cleans: Bool {
-        if case .none = self { return false }
-        return true
+        switch self {
+        case .none, .look: false
+        default: true
+        }
     }
 }
 
@@ -43,14 +50,24 @@ package struct DiskCacheEntry: Identifiable, Equatable, Sendable {
     package var note: String
     /// Cleaning it costs more than time: asked in stronger words.
     package var strong: Bool
+    /// The tool's own dry run, typed first: it lists what would go.
+    package var dryRun: String?
+    /// Its Clean removes everything measured: "could go" counts it whole.
+    /// False where the command keeps part (`pnpm store prune`, `brew
+    /// cleanup`): said "up to".
+    package var removesWhole: Bool
 
-    package init(id: String, name: String, paths: [String], clean: DiskCacheClean, note: String = "", strong: Bool = false) {
+    package init(
+        id: String, name: String, paths: [String], clean: DiskCacheClean, note: String = "", strong: Bool = false, dryRun: String? = nil, removesWhole: Bool = true
+    ) {
         self.id = id
         self.name = name
         self.paths = paths
         self.clean = clean
         self.note = note
         self.strong = strong
+        self.dryRun = dryRun
+        self.removesWhole = removesWhole
     }
 }
 
@@ -70,12 +87,17 @@ package struct DiskCacheRow: Identifiable, Equatable, Sendable {
     /// The walk stopped at its bound: `bytes` is at least this much.
     package var partial = false
     package var state: State = .measuring
+    /// Folders under it macOS didn't let the walk list.
+    package var unreadable = 0
+    /// Its dry run was typed: Clean types the command itself next.
+    package var dryRunTyped = false
 
-    package init(entry: DiskCacheEntry, bytes: Int64? = nil, partial: Bool = false, state: State = .measuring) {
+    package init(entry: DiskCacheEntry, bytes: Int64? = nil, partial: Bool = false, state: State = .measuring, unreadable: Int = 0) {
         self.entry = entry
         self.bytes = bytes
         self.partial = partial
         self.state = state
+        self.unreadable = unreadable
     }
 
     package var id: String { entry.id }
@@ -87,14 +109,22 @@ package struct DiskCacheRow: Identifiable, Equatable, Sendable {
         case .unreadable(let why): return why
         case .measured, .ranInTab:
             guard let bytes else { return "—" }
-            return (partial ? "≥ " : "") + DiskBytes.text(bytes)
+            var words = (partial || unreadable > 0 ? "≥ " : "") + DiskBytes.text(bytes)
+            if unreadable > 0 { words += " (\(unreadable) folder\(unreadable == 1 ? "" : "s") not readable)" }
+            return words
         }
     }
 
-    /// What its Clean would free, when there is anything to.
+    /// What its Clean would free at most, when there is anything to: the
+    /// whole only where the command removes the whole (`removesWhole`).
     package var reclaimable: Int64? {
         guard entry.clean.cleans, state == .measured, let bytes, bytes > 0 else { return nil }
         return bytes
+    }
+
+    /// What its Clean frees as said: "up to" where the tool keeps part.
+    package var reclaimableText: String? {
+        reclaimable.map { (entry.removesWhole ? "" : "up to ") + DiskBytes.text($0) }
     }
 }
 
@@ -129,7 +159,13 @@ package enum DiskCaches {
 
     /// Each cache under `home` (the person's, or a test run's own folder):
     /// those present on disk, and Docker's four when `docker` is on.
-    package static func catalog(home: URL, docker: Bool, now: Date = Date(), fileManager: FileManager = .default) -> [DiskCacheEntry] {
+    /// Downloads is protected by macOS (design 3.5): it is listed only when
+    /// `downloads` — the person pressed its row (D-9) —, else its row is
+    /// there unread and nothing so much as looks whether it exists. mise's
+    /// versions that `pinned` names are kept (`MisePins`).
+    package static func catalog(
+        home: URL, docker: Bool, now: Date = Date(), downloads: Bool = false, pinned: MisePins = MisePins(), fileManager: FileManager = .default
+    ) -> [DiskCacheEntry] {
         let root = home.standardizedFileURL.path
         func at(_ relative: String) -> String { (root as NSString).appendingPathComponent(relative) }
         func exists(_ path: String) -> Bool { fileManager.fileExists(atPath: path) }
@@ -143,18 +179,11 @@ package enum DiskCaches {
                     id: "docker-volumes", name: "Docker volumes", paths: [], clean: .docker, note: "a volume's data is gone for good", strong: true),
             ]
         }
-        let commands: [(id: String, name: String, path: String, command: String, note: String, strong: Bool)] = [
-            ("pnpm", "pnpm store", "Library/pnpm/store", "pnpm store prune", "", false),
-            ("npm", "npm cache", ".npm/_cacache", "npm cache clean --force", "", false),
-            ("yarn", "Yarn cache", "Library/Caches/Yarn", "yarn cache clean", "", false),
-            ("uv", "uv cache", ".cache/uv", "uv cache clean", "", false),
-            ("pip", "pip cache", "Library/Caches/pip", "pip3 cache purge", "", false),
-            ("go-build", "Go build cache", "Library/Caches/go-build", "go clean -cache", "", false),
-            ("go-mod", "Go module cache", "go/pkg/mod", "go clean -modcache", "modules download again on the next build", true),
-            ("brew", "Homebrew cache", "Library/Caches/Homebrew", "brew cleanup -s", "", false),
-        ]
         for item in commands where exists(at(item.path)) {
-            entries.append(DiskCacheEntry(id: item.id, name: item.name, paths: [at(item.path)], clean: .command(item.command), note: item.note, strong: item.strong))
+            entries.append(
+                DiskCacheEntry(
+                    id: item.id, name: item.name, paths: [at(item.path)], clean: .command(item.command), note: item.note, strong: item.strong, dryRun: item.dryRun,
+                    removesWhole: item.whole))
         }
         let cargo = at(".cargo/registry")
         if exists(cargo) {
@@ -183,12 +212,13 @@ package enum DiskCaches {
         }
         let mise = at(".local/share/mise/installs")
         if exists(mise) {
-            let old = miseOldVersions(root: mise, fileManager: fileManager)
+            let old = miseOldVersions(root: mise, pinned: pinned, fileManager: fileManager)
             entries.append(
                 DiskCacheEntry(
                     id: "mise-old", name: "Old mise tool versions", paths: old.map(\.path),
-                    clean: old.isEmpty ? .none("only the newest of each tool") : .command(miseUninstall(old)),
-                    note: old.isEmpty ? "" : "keeps the newest of each tool; a project pinning an older one installs it again"))
+                    clean: old.isEmpty ? .none("only the newest of each tool and what your checkouts pin") : .command(miseUninstall(old)),
+                    note: old.isEmpty ? "" : "keeps each tool's newest and every version a known checkout's mise.toml or .tool-versions pins",
+                    dryRun: old.isEmpty ? nil : miseUninstall(old, dryRun: true)))
         }
         let caches = at("Library/Caches")
         if exists(caches) {
@@ -201,17 +231,40 @@ package enum DiskCaches {
         if exists(trash) {
             entries.append(DiskCacheEntry(id: "trash", name: "Trash", paths: [trash], clean: .none("emptied in Finder"), note: "what was moved there stays on disk until it is emptied"))
         }
-        let downloads = at("Downloads")
-        if exists(downloads) {
-            let old = oldInstallers(in: downloads, now: now, fileManager: fileManager)
+        if downloads {
+            let folder = at("Downloads")
+            let old = exists(folder) ? oldInstallers(in: folder, now: now, fileManager: fileManager) : []
             entries.append(
                 DiskCacheEntry(
-                    id: "downloads-installers", name: "Old installers in Downloads", paths: old,
+                    id: downloadsID, name: "Old installers in Downloads", paths: old,
                     clean: old.isEmpty ? .none("none older than \(installerAgeDays) days") : .trash(old),
-                    note: ".dmg .pkg .zip .iso .xip older than \(installerAgeDays) days", strong: true))
+                    note: ".dmg .pkg .zip .iso .xip older than \(installerAgeDays) days — yours: a .zip is as often work as an installer", strong: true))
+        } else {
+            entries.append(
+                DiskCacheEntry(
+                    id: downloadsID, name: "Old installers in Downloads", paths: [], clean: .look("not read until you press Look in Downloads"),
+                    note: "macOS may ask first: Downloads is one of the folders it protects"))
         }
         return entries
     }
+
+    package static let downloadsID = "downloads-installers"
+
+    /// The tools' own commands: what each removes, its dry run where it has
+    /// one, and whether it takes everything measured.
+    package static let commands: [(id: String, name: String, path: String, command: String, note: String, strong: Bool, dryRun: String?, whole: Bool)] = [
+        ("pnpm", "pnpm store", "Library/pnpm/store", "pnpm store prune", "only what no project references goes", false, nil, false),
+        ("npm", "npm cache", ".npm/_cacache", "npm cache clean --force", "npm heals its cache itself: clearing it only costs downloads", false, nil, true),
+        ("yarn", "Yarn cache", "Library/Caches/Yarn", "yarn cache clean", "", false, nil, true),
+        ("uv", "uv cache", ".cache/uv", "uv cache clean", "", false, nil, true),
+        ("pip", "pip cache", "Library/Caches/pip", "pip3 cache purge", "", false, nil, true),
+        ("go-build", "Go build cache", "Library/Caches/go-build", "go clean -cache", "", false, "go clean -n -cache", true),
+        ("go-mod", "Go module cache", "go/pkg/mod", "go clean -modcache", "modules download again on the next build", true, "go clean -n -modcache", true),
+        (
+            "brew", "Homebrew cache", "Library/Caches/Homebrew", "brew cleanup -s",
+            "also removes old installed versions of every formula and cask — not counted here", true, "brew cleanup -n -s", false
+        ),
+    ]
 
     /// A folder's direct entries, hidden ones too, sorted.
     package static func children(of folder: String, fileManager: FileManager = .default) -> [String] {
@@ -225,9 +278,10 @@ package enum DiskCaches {
         package var path: String
     }
 
-    /// Every installed version but each tool's newest, by numeric order;
-    /// mise's own aliases ("latest", "1.26") are links, left out.
-    package static func miseOldVersions(root: String, fileManager: FileManager = .default) -> [MiseVersion] {
+    /// Every installed version but each tool's newest, by numeric order,
+    /// and but what `pinned` keeps; mise's own aliases ("latest", "1.26")
+    /// are links, left out.
+    package static func miseOldVersions(root: String, pinned: MisePins = MisePins(), fileManager: FileManager = .default) -> [MiseVersion] {
         var old: [MiseVersion] = []
         for tool in ((try? fileManager.contentsOfDirectory(atPath: root)) ?? []).sorted() where !tool.hasPrefix(".") {
             let folder = (root as NSString).appendingPathComponent(tool)
@@ -238,7 +292,7 @@ package enum DiskCaches {
                     return attributes?[.type] as? FileAttributeType == .typeDirectory
                 }
                 .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
-            for version in versions.dropLast() {
+            for version in versions.dropLast() where !pinned.keeps(tool: tool, version: version) {
                 old.append(MiseVersion(tool: tool, version: version, path: (folder as NSString).appendingPathComponent(version)))
             }
         }
@@ -246,8 +300,8 @@ package enum DiskCaches {
     }
 
     /// `mise uninstall node@18.0.0 …`, each argument quoted where it must be.
-    package static func miseUninstall(_ versions: [MiseVersion]) -> String {
-        "mise uninstall " + versions.map { quoted("\($0.tool)@\($0.version)") }.joined(separator: " ")
+    package static func miseUninstall(_ versions: [MiseVersion], dryRun: Bool = false) -> String {
+        "mise uninstall " + (dryRun ? "--dry-run " : "") + versions.map { quoted("\($0.tool)@\($0.version)") }.joined(separator: " ")
     }
 
     /// Installers at the top of `folder` older than the cutoff, by their
@@ -293,12 +347,20 @@ package enum DiskSizer {
         package var files: Int
         /// The walk stopped at a bound: at least this much.
         package var partial: Bool
+        /// Folders it couldn't list (macOS's privacy protection, mostly):
+        /// at least this much too.
+        package var unreadable = 0
     }
 
     /// The allocated bytes under `paths` (a file's own), or nil when none
     /// of them is there. `deadline` and `maxEntries` bound the walk.
     package static func measure(_ paths: [String], deadline: Date, maxEntries: Int = 2_000_000, isCancelled: () -> Bool = { false }) -> Size? {
+        DiskWalkThread.withoutMaterialising { walk(paths, deadline: deadline, maxEntries: maxEntries, isCancelled: isCancelled) }
+    }
+
+    private static func walk(_ paths: [String], deadline: Date, maxEntries: Int, isCancelled: () -> Bool) -> Size? {
         let fileManager = FileManager.default
+        let errors = DiskErrorCount()
         let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
         var size = Size(bytes: 0, files: 0, partial: false)
         var found = false
@@ -314,7 +376,8 @@ package enum DiskSizer {
                 size.files += 1
                 continue
             }
-            guard let walk = fileManager.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else { continue }
+            // An error is a folder not listed: counted, the walk goes on.
+            guard let walk = fileManager.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in errors.add() }) else { continue }
             for case let item as URL in walk {
                 entries += 1
                 if entries % 2_048 == 0, Date() >= deadline || isCancelled() {
@@ -330,6 +393,99 @@ package enum DiskSizer {
                 size.files += 1
             }
         }
+        size.unreadable = errors.count
         return found ? size : nil
+    }
+}
+
+/// The folders a `FileManager` walk couldn't list, from its error handler.
+private final class DiskErrorCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counted = 0
+
+    var count: Int { lock.withLock { counted } }
+
+    func add() -> Bool {
+        lock.withLock { counted += 1 }
+        return true
+    }
+}
+
+/// The versions of each tool that a known checkout pins (`mise.toml`,
+/// `.mise.toml`, `.tool-versions`): mise's old-versions row leaves them
+/// out (D-9). A pin is matched as mise resolves a prefix — "20" keeps
+/// every 20.x —, and one it can't read (`lts`, `ref:`, `path:`) keeps
+/// every version of its tool. Pure but `read`.
+package struct MisePins: Equatable, Sendable {
+    /// By tool: the versions or prefixes pinned; nil keeps every version.
+    package var byTool: [String: Set<String>?] = [:]
+
+    package init(byTool: [String: Set<String>?] = [:]) { self.byTool = byTool }
+
+    package func keeps(tool: String, version: String) -> Bool {
+        guard let pins = byTool[tool] else { return false }
+        guard let pins else { return true }
+        return pins.contains { version == $0 || version.hasPrefix($0 + ".") }
+    }
+
+    mutating func add(tool: String, _ value: String) {
+        let pin = value.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
+        guard !tool.isEmpty, !pin.isEmpty, pin != "latest" else { return }
+        if byTool[tool] == .some(nil) { return }
+        let plain = pin.hasPrefix("v") ? String(pin.dropFirst()) : pin
+        guard plain.first?.isNumber == true, plain.allSatisfy({ $0.isNumber || $0 == "." || $0.isLetter || $0 == "-" }) else {
+            byTool[tool] = .some(nil)
+            return
+        }
+        var set = byTool[tool].flatMap { $0 } ?? []
+        set.insert(plain)
+        byTool[tool] = .some(set)
+    }
+
+    /// `.tool-versions`: "node 20.1.0 18.0.0" a line.
+    package mutating func addToolVersions(_ text: String) {
+        for line in text.split(whereSeparator: \.isNewline) {
+            let words = line.split(separator: "#", maxSplits: 1).first.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) } ?? []
+            guard words.count >= 2 else { continue }
+            for version in words.dropFirst() { add(tool: words[0], version) }
+        }
+    }
+
+    /// `mise.toml`'s `[tools]`: `node = "20"`, `python = ["3.12", "3.11"]`,
+    /// `go = { version = "1.22" }`; the rest of the file is not read.
+    package mutating func addMiseToml(_ text: String) {
+        var inTools = false
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.split(separator: "#", maxSplits: 1).first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+            if line.hasPrefix("[") {
+                inTools = line == "[tools]"
+                continue
+            }
+            guard inTools, let equals = line.firstIndex(of: "=") else { continue }
+            let tool = line[..<equals].trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
+            var value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+            if value.hasPrefix("{") {
+                // `{ version = "1.22", … }`
+                guard let range = value.range(of: #"version\s*=\s*"([^"]*)""#, options: .regularExpression) else {
+                    byTool[tool] = .some(nil)
+                    continue
+                }
+                value = String(value[range]).components(separatedBy: "\"").dropFirst().first ?? ""
+            }
+            for item in value.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).split(separator: ",") { add(tool: tool, String(item)) }
+        }
+    }
+
+    /// The pins of `checkouts`' own files, at their top: two small files
+    /// each, nothing walked.
+    package static func read(checkouts: [String]) -> MisePins {
+        var pins = MisePins()
+        for checkout in checkouts {
+            for name in ["mise.toml", ".mise.toml", ".config/mise.toml"] {
+                if let text = try? String(contentsOfFile: (checkout as NSString).appendingPathComponent(name), encoding: .utf8) { pins.addMiseToml(text) }
+            }
+            if let text = try? String(contentsOfFile: (checkout as NSString).appendingPathComponent(".tool-versions"), encoding: .utf8) { pins.addToolVersions(text) }
+        }
+        return pins
     }
 }
