@@ -360,6 +360,25 @@ final class ActivityRowsTests: XCTestCase {
         }
     }
 
+    /// ACT-N5: a group's tabs' processes summed from the latest snapshot
+    /// for its chip's tooltip; nothing for tabs no pane of which was read.
+    func testAGroupsProcessesSummed() throws {
+        let context = mac()
+        let snapshot = try full(ActivitySampler(kernel: kernel), context)
+        let summary = try XCTUnwrap(ActivityCheckoutSummary.of(tabs: [tab], in: snapshot))
+        XCTAssertEqual(summary.servers, 1, "acme-server listens; zsh doesn't")
+        XCTAssertEqual(summary.ports, [5173], "a bound UDP port isn't a server's")
+        XCTAssertEqual(summary.memory, UInt64(summary.processes) * (8 << 20))
+        XCTAssertNil(summary.peakCPU, "a first sample has no rate")
+        XCTAssertTrue(ActivityCheckoutSummary.text(summary).hasSuffix("1 server, \(summary.processes * 8) MB, :5173"), ActivityCheckoutSummary.text(summary))
+        XCTAssertNil(ActivityCheckoutSummary.of(tabs: [UUID()], in: snapshot))
+        var many = summary
+        many.ports = [3000, 3001, 3002, 3003, 3004, 3005, 3006]
+        many.memory = 1_288_490_189
+        many.peakCPU = 40.4
+        XCTAssertTrue(ActivityCheckoutSummary.text(many).contains("1.2 GB, :3000 :3001 :3002 :3003 :3004 +2 — CPU at most 40% in 15 min"))
+    }
+
     /// ACT-N2: an end, a port listening and a port let go, each said once
     /// it comes true and then dropped; the same one never twice.
     func testAWatchComesTrueOnceAndGoes() throws {

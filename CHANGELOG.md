@@ -450,6 +450,7 @@ version is tagged `v<version>`.
 - Activity: Ask an Agent About This List… (the header's sparkles, or ⌘L with no one row selected) hands an agent the rows shown or selected as a masked summary — the busiest by CPU and memory, what listens, Left Behind, Overterm's notes — names, pids and usage only
 - Activity: Processes' Ended button lists your tabs' processes that ended in the last 15 minutes while the page read — how long each lived, its most CPU and memory — in memory only
 - Activity: Notify When It Ends on a process, Tell Me When :N Is Free on a listener, and ⌘K's Tell Me When a Port Listens… (or Open a Port When It Listens…) mark the tab, the Inbox and a notification once it comes true — checked every 5 s, page shown or not
+- Tab groups: a group chip's tooltip says what its tabs' processes come to — processes, servers, memory, listening ports and the most CPU in 15 minutes — from Activity's last read
 
 ## 1.6.8 — 2026-11-26
 
