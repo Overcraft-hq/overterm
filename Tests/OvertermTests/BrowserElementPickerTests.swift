@@ -121,7 +121,7 @@ final class BrowserElementPickerTests: XCTestCase {
         let brief = BrowserAgentBrief.picked(pick, page: URL(string: "http://localhost:3000/login?token=abc"), title: "Sign in", picture: "/tmp/e.png", secretValues: [secret])
         XCTAssertTrue(brief.text.contains("Selector: #login"), brief.text)
         XCTAssertTrue(brief.text.contains("Role: form, named “Login”"), brief.text)
-        XCTAssertTrue(brief.text.contains("Box: x 10, y 20, 300 × 120"), brief.text)
+        XCTAssertTrue(brief.text.contains("Box: x 11, y 20, 300 × 120"), brief.text)
         XCTAssertTrue(brief.text.contains("Source (a guess, from `data-insp-path` on the element; check it): src/Login.tsx:12:5"), brief.text)
         XCTAssertTrue(brief.text.contains(#"<input name="email">"#), brief.text)
         XCTAssertFalse(brief.text.contains("ada@example.com"))

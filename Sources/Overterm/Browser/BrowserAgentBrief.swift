@@ -155,7 +155,9 @@ package enum BrowserAgentBrief {
         if role != nil || name != nil {
             lines.append("Role: \(role ?? "(none)")" + (name.map { ", named “\($0)”" } ?? ""))
         }
-        lines.append("Box: x \(Int(pick.x)), y \(Int(pick.y)), \(Int(pick.width)) × \(Int(pick.height)) (CSS pixels, in the viewport)")
+        // Rounded: a scaled view's 19.99 is 20.
+        func whole(_ value: Double) -> Int { value.isFinite ? Int(value.rounded()) : 0 }
+        lines.append("Box: x \(whole(pick.x)), y \(whole(pick.y)), \(whole(pick.width)) × \(whole(pick.height)) (CSS pixels, in the viewport)")
         if let source = BrowserElementPicker.source(hints: pick.hints) {
             let place = source.depth == 0 ? "the element" : "a parent \(source.depth) up"
             lines.append("Source (a guess, from `\(source.attribute)` on \(place); check it): \(capped(source.text, 400))")
