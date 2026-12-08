@@ -187,6 +187,8 @@ package final class E2ERunner {
                     MainActor.assumeIsolated { NSApp.deactivate() }
                 }
             }
+            // The agent tools that ask (AgentToolGate) answered as a person would, unless a check pauses it.
+            E2EToolQuestions.start()
             if let scenario = scenarios[name] {
                 await scenario(runner)
             } else {
@@ -1403,6 +1405,8 @@ package final class E2ERunner {
         Settings.shared.set(apiKey, apiWasSet ? apiWas : nil)
         // MCP-N10: the GET stream tells the agent instead (E2ERunner+MCPListChanged).
         await mcpListChangedChecks(tab: tab, port: port)
+        // The acting tools ask first: Deny, Allow for This Session, Always Allow (AgentToolGate).
+        await agentToolQuestionChecks(tab: tab, workspace: workspace, session: session)
         let snapshot = text(await tool("browser_snapshot"))
         check("browser_snapshot reads the page and its controls", snapshot.contains("Hello") && snapshot.contains("“Click me”"), snapshot)
         let ref =

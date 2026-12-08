@@ -129,7 +129,7 @@ private final class ActionsBrowser: AgentBrowser, BrowserAgentActionLog {
     var rows: [(action: String, outcome: BrowserAgentActions.Outcome, asker: String)] = []
     var marked: [String] = []
     var agentActionLog: BrowserAgentActionLog? { self }
-    func recordAgentAction(tool: String, action: String, asker: String, outcome: BrowserAgentActions.Outcome) {
+    func recordAgentAction(tool: String, action: String, asker: String, outcome: BrowserAgentActions.Outcome, permission: String?) {
         rows.append((action, outcome, asker))
     }
     func markAgentTarget(ref: String, ring: Bool) async -> BrowserAgentActions.Target? {
