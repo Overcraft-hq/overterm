@@ -472,6 +472,7 @@ version is tagged `v<version>`.
 - Editor: Go to File (⌘P) with nothing typed lists the checkout's files used last first, kept across relaunches (a typed name still ranks by its match, recency only breaking ties), and ⌃` goes through the open files in the order last used — held, further back; let go, the file it stopped on is the latest
 - Browser: a page's tab can be renamed — Rename Tab… in its menu or a double-click; Use the Page's Title goes back — kept in the session (never a Private Page's) and carried when the page moves
 - Browser: Pin Tab keeps a page first in the strip, drawn as its initial with the title in its tooltip; a pinned tab isn't closed — Close says to unpin it, Close Other Tabs leaves it — and stays pinned in the session
+- Browser: Suspend Tab and Suspend Other Tabs let a page go to free memory, keeping its address, title and name — dimmed with a moon, it loads again when it shows; never a Private Page, the page showing, one an agent acts on, or one with something typed in it; Settings ▸ Browser can suspend the Browser Page's background pages after a while (off by default)
 
 ## 1.6.8 — 2026-11-26
 

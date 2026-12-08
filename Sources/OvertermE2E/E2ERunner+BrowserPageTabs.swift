@@ -14,7 +14,61 @@ extension E2ERunner {
         _ = await eventually(5) { !page.isLoading && page.url != nil }
         await browserPageRenameChecks(controller: controller, workspace: workspace, page: page)
         await browserPagePinChecks(controller: controller, workspace: workspace, page: page, base: base)
-        if let index = workspace.pages.firstIndex(where: { $0 === page }) { workspace.close(index) }
+        await browserPageSuspendChecks(controller: controller, workspace: workspace, page: page, base: base)
+        // Every page these checks opened (a suspended one is another object): closed.
+        for index in workspace.pages.indices.reversed() where workspace.pages[index].url?.query?.hasPrefix("tabs=") == true {
+            workspace.close(index)
+        }
+    }
+
+    /// Suspend Tab: the page let go — another object in its place, its web
+    /// view gone, dimmed with a moon, saved suspended — and loaded again
+    /// when it shows; a page with something typed kept, and said; a
+    /// Private Page and the page showing greyed with why.
+    private func browserPageSuspendChecks(controller: BrowserViewController, workspace: BrowserWorkspace, page: BrowserSession, base: String) async {
+        let front = workspace.newPage(URL(string: base + "/cookie/get?tabs=front")!)
+        _ = await eventually(5) { !front.isLoading && front.url != nil }
+        guard let index = workspace.pages.firstIndex(where: { $0 === page }), let address = page.url else { return check("the page to suspend", false) }
+        let showing = controller.tabMenu(for: workspace.activeIndex)?.items.first { $0.identifier?.rawValue == "browserTabSuspend" }
+        check("the page showing can't be suspended, and says why", showing?.isEnabled == false && showing?.toolTip == "It is the page showing.")
+        let web = page.webView
+        check("Suspend Tab is chosen", chooseInPageTabMenu(controller, at: index, "browserTabSuspend"))
+        await controller.suspending?.value
+        let held = workspace.pages.indices.contains(index) ? workspace.pages[index] : nil
+        check("suspended: another page in its place, nothing loaded", held !== page && held?.isSuspended == true, "\(String(describing: held?.isSuspended))")
+        check("…its address and name kept", held?.url == address && held?.shownTitle == page.shownTitle)
+        check("…its web view let go", !web.isDescendant(of: controller.view) && !BrowserParking.shared.holds(web))
+        check("…dimmed with a moon in the strip", await eventually(3) { controller.strip.suspended.indices.contains(index) && controller.strip.suspended[index] })
+        app.saveSession(to: SessionState.defaultURL)
+        let saved = SessionState.load()?.browserPage
+        let savedIndex = saved?.pages.firstIndex(of: address.absoluteString)
+        let savedMark = savedIndex.flatMap { at in saved?.marks.flatMap { $0.indices.contains(at) ? $0[at] : nil } }
+        check("…kept suspended in the session", savedMark?.isSuspended == true, "\(String(describing: saved))")
+        guard let held else { return }
+
+        // Shown: loaded again from its address.
+        workspace.select(index)
+        check("shown, it loads again", await eventually(5) { !held.isSuspended && held.url == address && !held.isLoading })
+        check("…in the page", await eventually(3) { held.webView.isDescendant(of: controller.view) })
+
+        // Something typed: kept, and said.
+        _ = try? await held.evaluate(
+            "const field = document.createElement('input'); document.body.appendChild(field); field.value = 'typed'; 'ok'")
+        workspace.select(workspace.pages.firstIndex { $0 === front } ?? 0)
+        guard let typedIndex = workspace.pages.firstIndex(where: { $0 === held }) else { return check("the typed page", false) }
+        check("Suspend Tab is chosen on a page with something typed", chooseInPageTabMenu(controller, at: typedIndex, "browserTabSuspend"))
+        await controller.suspending?.value
+        check("…which keeps it", workspace.pages.contains { $0 === held } && !held.isSuspended)
+        check("…and says why", controller.saying == BrowserPageSuspension.keptSaying(1), controller.saying)
+
+        // A Private Page: greyed, saying why.
+        let secret = workspace.newPrivatePage(URL(string: base + "/cookie/get?tabs=private")!)
+        workspace.select(workspace.pages.firstIndex { $0 === front } ?? 0)
+        if let secretIndex = workspace.pages.firstIndex(where: { $0 === secret }) {
+            let item = controller.tabMenu(for: secretIndex)?.items.first { $0.identifier?.rawValue == "browserTabSuspend" }
+            check("a Private Page can't be suspended, and says why", item?.isEnabled == false && item?.toolTip?.hasPrefix("A Private Page") == true)
+            workspace.close(secretIndex)
+        }
     }
 
     /// Pin Tab: first in the strip, its mark alone; Close refused and said;

@@ -168,4 +168,94 @@ final class BrowserPageTabsTests: XCTestCase {
         XCTAssertEqual(BrowserTabStrip.monogram("8080 admin"), "8")
         XCTAssertNil(BrowserTabStrip.monogram("—"), "nothing to show: a globe")
     }
+
+    // MARK: Suspend
+
+    func testWhichPagesMaySuspendAndWhyNot() {
+        typealias Facts = BrowserPageSuspension.Facts
+        XCTAssertNil(BrowserPageSuspension.refusal(Facts()))
+        XCTAssertEqual(BrowserPageSuspension.refusal(Facts(isPrivate: true))?.hasPrefix("A Private Page can't be suspended"), true)
+        XCTAssertEqual(BrowserPageSuspension.refusal(Facts(agentActing: true)), "An agent's call is running on it.")
+        XCTAssertEqual(BrowserPageSuspension.refusal(Facts(isShowing: true)), "It is the page showing.")
+        XCTAssertEqual(BrowserPageSuspension.refusal(Facts(hasAddress: false)), "Nothing is loaded in it.")
+        XCTAssertNotNil(BrowserPageSuspension.refusal(Facts(waitsOnPerson: true)))
+        XCTAssertNotNil(BrowserPageSuspension.refusal(Facts(isSuspended: true)))
+        // A private page says so first, whatever else it is.
+        XCTAssertEqual(
+            BrowserPageSuspension.refusal(Facts(isPrivate: true, isShowing: true)), BrowserPageSuspension.refusal(Facts(isPrivate: true)))
+    }
+
+    func testOnlyAPageSureOfNothingTypedIsLetGo() {
+        XCTAssertFalse(BrowserPageSuspension.losesInput("clean"))
+        XCTAssertTrue(BrowserPageSuspension.losesInput("edited"))
+        XCTAssertTrue(BrowserPageSuspension.losesInput("asks"))
+        XCTAssertTrue(BrowserPageSuspension.losesInput(nil), "no answer: unsure, kept")
+        XCTAssertTrue(BrowserPageSuspension.inputScript.contains("onbeforeunload"))
+    }
+
+    func testAPageIsIdleOnlyAfterTheSettingsMinutes() {
+        let now = Date()
+        XCTAssertFalse(BrowserPageSuspension.isIdle(lastShown: now.addingTimeInterval(-3600), now: now, after: 0), "0: never")
+        XCTAssertTrue(BrowserPageSuspension.isIdle(lastShown: now.addingTimeInterval(-600), now: now, after: 10))
+        XCTAssertFalse(BrowserPageSuspension.isIdle(lastShown: now.addingTimeInterval(-599), now: now, after: 10))
+        XCTAssertEqual(SettingsSchema.byKey["browser.suspendAfter"]?.defaultValue, .int(0), "off by default")
+    }
+
+    func testASuspendedPageKeepsWhatItSaysAndLoadsAgainWhenItShows() throws {
+        let workspace = BrowserWorkspace()
+        let a = workspace.newPage(url("https://a.example/"))
+        a.customTitle = "Docs"
+        workspace.setPinned(0, true)
+        workspace.newPage(url("https://b.example/"))
+        let secret = workspace.newPrivatePage(url("https://secret.example/"))
+        XCTAssertNotNil(workspace.suspensionRefusal(workspace.pages.firstIndex { $0 === secret }!), "a Private Page is never let go")
+        XCTAssertFalse(workspace.suspend(secret))
+        XCTAssertNotNil(workspace.suspensionRefusal(workspace.activeIndex), "the page showing")
+        XCTAssertTrue(workspace.suspend(a))
+        let held = workspace.pages[0]
+        XCTAssertFalse(held === a, "its page let go: another in its place")
+        XCTAssertTrue(held.isSuspended)
+        XCTAssertEqual(held.url, url("https://a.example/"))
+        XCTAssertEqual(held.customTitle, "Docs")
+        XCTAssertTrue(held.isPinned)
+        XCTAssertFalse(workspace.closedPages.contains(url("https://a.example/")), "suspended, not closed")
+        XCTAssertNotNil(workspace.suspensionRefusal(0), "already suspended")
+        // Kept suspended in the session.
+        let saved = try XCTUnwrap(workspace.savedPages)
+        XCTAssertEqual(saved.mark(at: 0), BrowserPageMark(title: "Docs", pinned: true, suspended: true))
+        // Shown: loaded again from its address.
+        workspace.select(0)
+        XCTAssertFalse(held.isSuspended)
+        XCTAssertEqual(held.url, url("https://a.example/"))
+        workspace.closeAll()
+    }
+
+    func testASuspendedPageComesBackSuspendedButTheOneShowingLoads() {
+        let pages = [url("https://a.example/"), url("https://b.example/")]
+        let workspace = BrowserWorkspace()
+        workspace.restore(pages, active: 1, marks: [BrowserPageMark(suspended: true), BrowserPageMark(suspended: true)])
+        XCTAssertTrue(workspace.pages[0].isSuspended, "nothing loaded until it shows")
+        XCTAssertEqual(workspace.pages[0].url, pages[0])
+        XCTAssertFalse(workspace.pages[1].isSuspended, "the page showing loads")
+        XCTAssertEqual(workspace.activeIndex, 1)
+        // Its neighbour closed, it shows: loaded.
+        workspace.close(1)
+        XCTAssertFalse(workspace.pages[0].isSuspended)
+        workspace.closeAll()
+        // The showing page is never saved suspended.
+        let kept = BrowserPageSession.kept([.init(url: pages[0], isPrivate: false, mark: BrowserPageMark(suspended: true))], active: 0)
+        XCTAssertEqual(kept?.marks, [])
+    }
+
+    func testIdlePagesAreTheBackgroundOnesUnseenLongEnough() {
+        let workspace = BrowserWorkspace()
+        let old = workspace.newPage(url("https://a.example/"))
+        let recent = workspace.newPage(url("https://b.example/"))
+        workspace.newPage(url("https://c.example/"))
+        old.lastShown = Date().addingTimeInterval(-3600)
+        recent.lastShown = Date()
+        XCTAssertEqual(workspace.idlePages(after: 30).map(\.url), [old.url])
+        XCTAssertTrue(workspace.idlePages(after: 0).isEmpty)
+        workspace.closeAll()
+    }
 }

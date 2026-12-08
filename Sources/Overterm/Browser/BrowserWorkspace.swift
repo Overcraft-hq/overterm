@@ -65,6 +65,7 @@ package final class BrowserWorkspace: ObservableObject {
         // opens (`holdAgentGuard`) — never the person's other pages.
         if guardHolds > 0, configuration != nil { guardedPages.insert(ObjectIdentifier(page)) }
         insert(page, select: select)
+        if select { wakeActive() }
         if let url { page.load(url) }
         changed.send()
         return page
@@ -90,14 +91,16 @@ package final class BrowserWorkspace: ObservableObject {
             .sink { [weak self, weak page] title, url, loading in
                 self?.changed.send()
                 // The emitted values: the page's own aren't set yet.
-                guard let self, let page, !page.isPrivate, !loading, let url else { return }
+                // A suspended page's kept address is no visit.
+                guard let self, let page, !page.isPrivate, !page.isSuspended, !loading, let url else { return }
                 let key = "\(url.absoluteString)\u{0}\(title)"
                 guard self.lastVisit[ObjectIdentifier(page)] != key else { return }
                 self.lastVisit[ObjectIdentifier(page)] = key
                 self.onVisited?(url, title)
             }
         // The name given: the strip redraws and the session is saved.
-        let marks = page.$customTitle.map { _ in () }.merge(with: page.$isPinned.map { _ in () }).dropFirst(2)
+        let marks = page.$customTitle.map { _ in () }.merge(with: page.$isPinned.map { _ in () }, page.$isSuspended.map { _ in () })
+            .dropFirst(3)
             .sink { [weak self] in self?.changed.send() }
         pageObservers[ObjectIdentifier(page)] = [visits, marks]
     }
@@ -159,6 +162,7 @@ package final class BrowserWorkspace: ObservableObject {
         if let error { page.endCalls(error) }
         BrowserExtensions.shared.pageClosed(page, in: self)
         if activeIndex >= pages.count { activeIndex = max(0, pages.count - 1) } else if index < activeIndex { activeIndex -= 1 }
+        wakeActive()
         BrowserExtensions.shared.pageSelected(in: self)
         changed.send()
         return true
@@ -169,6 +173,7 @@ package final class BrowserWorkspace: ObservableObject {
     package func adopt(_ page: BrowserSession) {
         guard !pages.contains(where: { $0 === page }) else { return select(pages.firstIndex { $0 === page } ?? activeIndex) }
         insert(page, select: true)
+        wakeActive()
         BrowserExtensions.shared.pageSelected(in: self)
         changed.send()
     }
@@ -176,9 +181,22 @@ package final class BrowserWorkspace: ObservableObject {
     package func select(_ index: Int) {
         guard pages.indices.contains(index), index != activeIndex else { return }
         activeIndex = index
+        wakeActive()
         BrowserExtensions.shared.pageSelected(in: self)
         changed.send()
     }
+
+    /// The page showing loads again if it was suspended — whichever way it
+    /// came to show (picked, its neighbour closed, moved in, restored).
+    private func wakeActive() {
+        if let shown = shownPage, shown !== active { shown.lastShown = Date() }
+        shownPage = active
+        active?.wake()
+    }
+
+    /// The page showing when `wakeActive` last looked: the one whose
+    /// `lastShown` is set as another takes its place.
+    private weak var shownPage: BrowserSession?
 
     /// The addresses of the pages closed last, newest last — ⇧⌘T opens
     /// them again (BROW-U7). Memory only, ten at most.
@@ -203,6 +221,8 @@ package final class BrowserWorkspace: ObservableObject {
         BrowserExtensions.shared.pageClosed(page, in: self)
         page.close()
         if activeIndex >= pages.count { activeIndex = max(0, pages.count - 1) } else if index < activeIndex { activeIndex -= 1 }
+        // Its neighbour shows — loaded again if suspended, unless all are going.
+        if told { wakeActive() }
         BrowserExtensions.shared.pageSelected(in: self)
         changed.send()
     }
@@ -301,7 +321,58 @@ package final class BrowserWorkspace: ObservableObject {
 
     /// What the session keeps of what the person gave a page.
     package static func mark(of page: BrowserSession) -> BrowserPageMark {
-        BrowserPageMark(title: page.customTitle, pinned: page.isPinned)
+        BrowserPageMark(title: page.customTitle, pinned: page.isPinned, suspended: page.isSuspended)
+    }
+
+    // MARK: Suspending a page
+
+    /// Why the page at `index` can't be suspended now, in the menu's words;
+    /// nil when it can (`BrowserPageSuspension.refusal`).
+    package func suspensionRefusal(_ index: Int) -> String? {
+        guard pages.indices.contains(index) else { return "It is closed." }
+        let page = pages[index]
+        return BrowserPageSuspension.refusal(
+            .init(
+                isPrivate: page.isPrivate, isSuspended: page.isSuspended, isShowing: index == activeIndex, agentActing: page.agentActing(),
+                hasAddress: page.url != nil, waitsOnPerson: !page.dialogs.isEmpty))
+    }
+
+    /// Suspend Tab, once the page said nothing typed would be lost
+    /// (`BrowserSession.mayLoseInput`): a page made in its place with
+    /// nothing loaded — its address, title, name and pin kept, its store
+    /// the same — and the page itself closed, its web view, process and
+    /// inspector with it. Nothing goes to Recently Closed. False when it
+    /// may not be suspended now.
+    @discardableResult
+    package func suspend(_ page: BrowserSession) -> Bool {
+        guard let index = pages.firstIndex(where: { $0 === page }), suspensionRefusal(index) == nil, let url = page.url else { return false }
+        let held = BrowserSession(dataStore: page.webView.configuration.websiteDataStore)
+        held.holdSuspended(url: url, title: page.title)
+        held.customTitle = page.customTitle
+        held.isPinned = page.isPinned
+        held.reloadsOnSave = page.reloadsOnSave
+        held.lastShown = page.lastShown
+        let id = ObjectIdentifier(page)
+        lastVisit[id] = nil
+        pageObservers[id] = nil
+        guardedPages.remove(id)
+        blocked[id] = nil
+        BrowserExtensions.shared.pageClosed(page, in: self)
+        page.close()
+        wire(held)
+        pages[index] = held
+        observe(held)
+        BrowserExtensions.shared.pageOpened(held, in: self)
+        changed.send()
+        return true
+    }
+
+    /// The pages `browser.suspendAfter` lets go now: each in the background
+    /// unseen for `minutes`, and suspendable (`suspensionRefusal`).
+    package func idlePages(after minutes: Int, now: Date = Date()) -> [BrowserSession] {
+        pages.indices.filter { index in
+            suspensionRefusal(index) == nil && BrowserPageSuspension.isIdle(lastShown: pages[index].lastShown, now: now, after: minutes)
+        }.map { pages[$0] }
     }
 
     /// A Private Page, after the one showing: a store of its own, in memory.
@@ -312,17 +383,25 @@ package final class BrowserWorkspace: ObservableObject {
     /// Each made the showing one in turn, so the next goes after it: in order.
     package func restore(_ urls: [URL], active: Int, marks: [BrowserPageMark] = []) {
         var restored: [BrowserSession] = []
+        let showing = urls.isEmpty ? 0 : min(max(active, 0), urls.count - 1)
         for (index, url) in urls.enumerated() {
-            let page = newPage(url)
-            if marks.indices.contains(index) {
-                page.customTitle = marks[index].title
-                page.isPinned = marks[index].isPinned
+            let mark = marks.indices.contains(index) ? marks[index] : BrowserPageMark()
+            // A page suspended when it was saved comes back suspended —
+            // nothing loaded until it shows — but the one showing.
+            let page: BrowserSession
+            if mark.isSuspended, index != showing {
+                page = newPage()
+                page.holdSuspended(url: url, title: "")
+            } else {
+                page = newPage(url)
             }
+            page.customTitle = mark.title
+            page.isPinned = mark.isPinned
             restored.append(page)
         }
         settlePins()
-        let shown = restored.isEmpty ? nil : restored[min(max(active, 0), restored.count - 1)]
-        if let shown, let index = pages.firstIndex(where: { $0 === shown }) { activeIndex = index }
+        if restored.indices.contains(showing), let index = pages.firstIndex(where: { $0 === restored[showing] }) { activeIndex = index }
+        wakeActive()
         changed.send()
     }
 

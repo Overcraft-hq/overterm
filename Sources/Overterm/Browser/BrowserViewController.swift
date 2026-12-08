@@ -705,6 +705,14 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         } else {
             item("Pin Tab", #selector(pinTab(_:)), id: "browserTabPin")
         }
+        // Suspend: greyed with why when it can't (a Private Page, the page
+        // showing, an agent's call on it…).
+        let refusal = workspace.suspensionRefusal(index)
+        item("Suspend Tab", #selector(suspendTab(_:)), enabled: refusal == nil, id: "browserTabSuspend")
+        menu.items.last?.toolTip = refusal
+        let others = workspace.pages.indices.contains { $0 != index && workspace.suspensionRefusal($0) == nil }
+        item("Suspend Other Tabs", #selector(suspendOtherTabs(_:)), enabled: others, id: "browserTabSuspendOthers")
+        menu.items.last?.toolTip = others ? nil : "No other tab can be suspended now."
         menu.addItem(.separator())
         // A pinned page stays open: greyed, the item saying why.
         item("Close Tab", #selector(closeTab(_:)), enabled: !page.isPinned, id: "browserTabClose")
@@ -725,6 +733,36 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     @objc private func reloadTab(_ sender: NSMenuItem) { page(sender)?.reload() }
     @objc private func renameTab(_ sender: NSMenuItem) { page(sender).map(rename) }
     @objc private func useThePagesTitle(_ sender: NSMenuItem) { page(sender)?.customTitle = nil }
+    @objc private func suspendTab(_ sender: NSMenuItem) { page(sender).map { suspend([$0]) } }
+    @objc private func suspendOtherTabs(_ sender: NSMenuItem) {
+        guard let workspace, let kept = page(sender) else { return }
+        suspend(workspace.pages.filter { $0 !== kept })
+    }
+
+    /// Suspends each of `pages` that may be, once its page says nothing
+    /// typed would be lost — a page that can't say is kept, and so said
+    /// unless `quietly` (`browser.suspendAfter`'s, which nobody asked for).
+    /// What it did is `suspending`'s, for the scenario.
+    package func suspend(_ pages: [BrowserSession], quietly: Bool = false) {
+        guard let workspace else { return }
+        suspending = Task { @MainActor [weak self, weak workspace] in
+            var kept = 0
+            for page in pages {
+                guard let workspace, let index = workspace.pages.firstIndex(where: { $0 === page }), workspace.suspensionRefusal(index) == nil
+                else { continue }
+                if await page.mayLoseInput() {
+                    kept += 1
+                } else {
+                    workspace.suspend(page)
+                }
+            }
+            if kept > 0, !quietly { self?.say(BrowserPageSuspension.keptSaying(kept)) }
+        }
+    }
+
+    /// The last Suspend Tab's work, while it asks the pages.
+    package private(set) var suspending: Task<Void, Never>?
+
     @objc private func pinTab(_ sender: NSMenuItem) { workspace?.setPinned(sender.tag, true) }
     @objc private func unpinTab(_ sender: NSMenuItem) { workspace?.setPinned(sender.tag, false) }
 
@@ -1684,13 +1722,14 @@ package final class BrowserTabStrip: NSView {
         let active = workspace?.activeIndex ?? -1
         titles = pages.map { Self.title(of: $0) }
         pinned = pages.map(\.isPinned)
+        suspended = pages.map(\.isSuspended)
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         // The unpinned tabs share the width equally; a pinned one is its mark alone.
         var firstWide: NSView?
         for (index, page) in pages.enumerated() {
             let tip = Self.tip(of: page, title: titles[index])
             let tab = BrowserTabView(
-                title: titles[index], tip: tip, loading: page.isLoading, isActive: index == active, pinned: page.isPinned,
+                title: titles[index], tip: tip, loading: page.isLoading, isActive: index == active, pinned: page.isPinned, suspended: page.isSuspended,
                 theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
                 menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
@@ -1707,6 +1746,8 @@ package final class BrowserTabStrip: NSView {
 
     /// Each tab pinned or not, in order — the scenario's.
     package private(set) var pinned: [Bool] = []
+    /// Each tab suspended or not, in order — the scenario's.
+    package private(set) var suspended: [Bool] = []
     /// A pinned tab's width: its mark alone.
     package static let pinnedWidth: CGFloat = 34
 
@@ -1715,6 +1756,7 @@ package final class BrowserTabStrip: NSView {
     private static func tip(of page: BrowserSession, title: String) -> String {
         var tip = page.isPrivate ? "Private Page — nothing of it is kept. " : ""
         if page.isPinned { tip += "\(title) — pinned. " }
+        if page.isSuspended { tip += "Suspended — it loads again when it shows. " }
         return tip + (page.url?.absoluteString ?? "")
     }
 
@@ -1763,6 +1805,7 @@ private final class BrowserTabView: NSView {
     private let rename: () -> Void
     private let isActive: Bool
     private let isPinned: Bool
+    private let isSuspended: Bool
     private let theme: EditorTheme
     private let closeButton = NSButton()
     private var hovering = false {
@@ -1771,8 +1814,8 @@ private final class BrowserTabView: NSView {
     }
 
     init(
-        title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, theme: EditorTheme, select: @escaping () -> Void,
-        close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void
+        title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, suspended: Bool, theme: EditorTheme,
+        select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void
     ) {
         self.select = select
         self.close = close
@@ -1780,34 +1823,43 @@ private final class BrowserTabView: NSView {
         self.rename = rename
         self.isActive = isActive
         self.isPinned = pinned
+        self.isSuspended = suspended
         self.theme = theme
         super.init(frame: .zero)
         toolTip = tip
         setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(pinned ? "\(title), pinned" : title)
+        setAccessibilityLabel(title + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : ""))
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
         if pinned { return layOutPinned(title: title) }
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 11.5, weight: isActive ? .medium : .regular)
-        label.textColor = theme.text.withAlphaComponent(isActive ? 0.95 : 0.6)
+        label.textColor = theme.text.withAlphaComponent(textAlpha)
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .mini
-        spinner.isHidden = !loading
-        if loading { spinner.startAnimation(nil) }
+        // In front of the title: the spinner while loading, a moon while suspended.
+        let lead: NSView
+        if suspended {
+            lead = moonView()
+        } else {
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .mini
+            spinner.isHidden = !loading
+            if loading { spinner.startAnimation(nil) }
+            lead = spinner
+        }
+        let leads = suspended || loading
         EditorHeaderView.style(closeButton, "xmark", tip: "Close Tab — ⌘W", color: theme.text, target: self, action: #selector(closeTab), size: 8)
         closeButton.isHidden = !isActive
-        for view in [spinner, label, closeButton] as [NSView] {
+        for view in [lead, label, closeButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            spinner.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            spinner.centerYAnchor.constraint(equalTo: centerYAnchor),
-            spinner.widthAnchor.constraint(equalToConstant: loading ? 12 : 0),
-            label.leadingAnchor.constraint(equalTo: spinner.trailingAnchor, constant: loading ? 5 : 0),
+            lead.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            lead.centerYAnchor.constraint(equalTo: centerYAnchor),
+            lead.widthAnchor.constraint(equalToConstant: leads ? 12 : 0),
+            label.leadingAnchor.constraint(equalTo: lead.trailingAnchor, constant: leads ? 5 : 0),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             closeButton.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 4),
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
@@ -1817,18 +1869,30 @@ private final class BrowserTabView: NSView {
         ])
     }
 
+    /// How strongly its words show: the page showing, the rest, a
+    /// suspended one dimmed.
+    private var textAlpha: CGFloat { isSuspended ? 0.35 : isActive ? 0.95 : 0.6 }
+
+    /// A suspended page's moon.
+    private func moonView() -> NSImageView {
+        let moon = NSImageView(image: NSImage(systemSymbolName: "moon.zzz", accessibilityDescription: "Suspended") ?? NSImage())
+        moon.symbolConfiguration = .init(pointSize: 10, weight: .regular)
+        moon.contentTintColor = theme.text.withAlphaComponent(0.5)
+        return moon
+    }
+
     /// A pinned tab: its mark alone, centred — no title, no ✕ (the
-    /// title is its tooltip).
+    /// title is its tooltip); a suspended one's mark dimmed, its moon in a corner.
     private func layOutPinned(title: String) {
         let mark: NSView
         if let letter = BrowserTabStrip.monogram(title) {
             let label = NSTextField(labelWithString: letter)
             label.font = .systemFont(ofSize: 11.5, weight: .semibold)
-            label.textColor = theme.text.withAlphaComponent(isActive ? 0.95 : 0.6)
+            label.textColor = theme.text.withAlphaComponent(textAlpha)
             mark = label
         } else {
             let image = NSImageView(image: NSImage(systemSymbolName: "globe", accessibilityDescription: nil) ?? NSImage())
-            image.contentTintColor = theme.text.withAlphaComponent(isActive ? 0.95 : 0.6)
+            image.contentTintColor = theme.text.withAlphaComponent(textAlpha)
             mark = image
         }
         mark.translatesAutoresizingMaskIntoConstraints = false
@@ -1836,6 +1900,15 @@ private final class BrowserTabView: NSView {
         NSLayoutConstraint.activate([
             mark.centerXAnchor.constraint(equalTo: centerXAnchor),
             mark.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        guard isSuspended else { return }
+        let moon = moonView()
+        moon.symbolConfiguration = .init(pointSize: 7, weight: .regular)
+        moon.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(moon)
+        NSLayoutConstraint.activate([
+            moon.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+            moon.topAnchor.constraint(equalTo: topAnchor, constant: 3),
         ])
     }
 
