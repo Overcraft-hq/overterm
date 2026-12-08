@@ -8,6 +8,9 @@ import XCTest
 final class WorkingSetTests: XCTestCase {
     func testPagesAreKeptWithoutTheirQueryOrUser() {
         XCTAssertEqual(WorkingSet.kept(URL(string: "http://me:pw@localhost:3000/orders?token=abc#top")!), "http://localhost:3000/orders")
+        XCTAssertEqual(WorkingSet.kept(URL(string: "https://app.example.com/orders/42/token-abc")!), "https://app.example.com/orders")
+        XCTAssertEqual(WorkingSet.kept(URL(string: "http://localhost:3000/")!), "http://localhost:3000")
+        XCTAssertEqual(WorkingSet.kept(URL(string: "http://localhost:3000")!), "http://localhost:3000")
         XCTAssertNil(WorkingSet.kept(URL(string: "file:///etc/hosts")!))
         XCTAssertNil(WorkingSet.kept(URL(string: "about:blank")!))
         let pages = (0..<12).map { URL(string: "http://localhost:3000/p\($0 % 10)")! }

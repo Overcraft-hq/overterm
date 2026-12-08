@@ -10,8 +10,8 @@ package struct WorkingSet: Codable, Equatable, Sendable {
     package static let maxPages = 8
 
     package var checkout: String
-    /// The pages' addresses without their query, fragment or user — a
-    /// token in an address is never written to disk.
+    /// The pages' addresses cut to their scheme, host, port and first path
+    /// segment — a token in an address is never written to disk.
     package var pages: [String] = []
     package var apiEnvironment: String?
     package var database: UUID?
@@ -33,16 +33,21 @@ package struct WorkingSet: Codable, Equatable, Sendable {
         self.saved = saved
     }
 
-    /// An address as it is kept: http(s) only, its query, fragment and
-    /// user taken off. Pure.
+    /// An address as it is kept: http(s) only, its scheme, host, port and
+    /// first path segment — `http://localhost:3000/orders/42?token=…` is
+    /// kept as `http://localhost:3000/orders`: an id, a token or a name
+    /// further down the path is never written to disk. Pure.
     package static func kept(_ url: URL) -> String? {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
-            parts.host?.isEmpty == false
+        guard let given = URLComponents(url: url, resolvingAgainstBaseURL: false), let scheme = given.scheme?.lowercased(),
+            ["http", "https"].contains(scheme), let host = given.percentEncodedHost, !host.isEmpty
         else { return nil }
-        parts.user = nil
-        parts.password = nil
-        parts.query = nil
-        parts.fragment = nil
+        var parts = URLComponents()
+        parts.scheme = scheme
+        parts.percentEncodedHost = host
+        parts.port = given.port
+        if let first = given.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: true).first {
+            parts.percentEncodedPath = "/" + first
+        }
         return parts.string
     }
 
