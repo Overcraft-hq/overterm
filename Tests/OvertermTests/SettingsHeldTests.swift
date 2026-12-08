@@ -54,6 +54,8 @@ final class SettingsHeldTests: XCTestCase {
                 "kubernetes.helmPath", "terraform.roots", "terraform.productionPattern", "terraform.productionAccounts", "terraform.path",
                 "terraform.enabled", "terraform.agentWriteGuard", "terraform.agentAccess", "activity.enabled",
                 "activity.agentAccess",
+                // ACT-N4 (D-19): agents' proc_stop.
+                "activity.agentWrites",
                 // P01 (MCP-G6): every feature's agent switches.
                 "browser.agentControl", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",

@@ -82,8 +82,9 @@ package enum MCPToolAnnotations {
             ["tf_roots", "tf_fmt_check", "tf_validate", "tf_plan_summary", "tf_run_status", "tf_plan_resource", "tf_why", "tf_plan_diff", "tf_state_list", "tf_state_show", "tf_outputs"])
         set(.readsOutside, ["tf_plan", "tf_drift"])
         set(.actsOutside, ["tf_test"])
-        // Activity: read only.
+        // Activity: reads, and an agent's own process stopped, asked (ACT-N4).
         set(.reads, ["port_holder", "port_list", "proc_mine", "proc_left_behind", "proc_list"])
+        set(.destroys, ["proc_stop"])
         // Git and GitHub: what people wrote on GitHub comes as data.
         set(.reads, ["git_worktrees"])
         set(.readsOutside, ["git_task_status", "pr_threads", "ci_failed_log"])

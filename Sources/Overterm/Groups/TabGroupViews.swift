@@ -122,6 +122,15 @@ private struct GroupChip: View {
 
     private var isRenaming: Bool { store.renamingGroupID == group.id }
     private var needing: Int { tabs.filter(\.activity.needsAttention).count }
+
+    /// What its processes come to, from the census's latest snapshot
+    /// (ACT-N5): a line under the tooltip, none while nothing was read.
+    private var processesLine: String {
+        guard Settings.shared.activityEnabled, let snapshot = ActivityMonitor.shared.snapshot,
+            let summary = ActivityCheckoutSummary.of(tabs: tabs.map(\.id), in: snapshot)
+        else { return "" }
+        return "\n" + ActivityCheckoutSummary.text(summary)
+    }
     private var working: Int { tabs.filter(\.activity.isWorking).count }
 
     /// Filled with the group's colour while you are in it, a wash of it
@@ -213,7 +222,7 @@ private struct GroupChip: View {
             // Only a collapsed island peeks: an open one is already there.
             actions.peek(inside && group.isCollapsed ? group : nil)
         }
-        .help(group.isCollapsed ? "Expand \(group.name) — hover to peek inside" : "Collapse \(group.name)")
+        .help((group.isCollapsed ? "Expand \(group.name) — hover to peek inside" : "Collapse \(group.name)") + processesLine)
         // No .contextMenu: the strip is in the title bar, which takes
         // right-clicks before SwiftUI sees them. The window's monitor finds
         // the chip by this frame instead (TerminalWindowController).

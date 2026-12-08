@@ -17,7 +17,7 @@ package enum AgentToolsSummary {
     /// already running doesn't see change (MCP-U4, `MCPToolListings`).
     package static let keys: Set<String> = [
         "browser.agentControl", "browser.simulatorAgentAccess", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentWrites", "database.agentAccess", "database.agentWrites",
-        "docker.agentAccess", "docker.agentWrites", "kubernetes.agentAccess", "kubernetes.agentWrites", "activity.agentAccess", "terraform.agentAccess",
+        "docker.agentAccess", "docker.agentWrites", "kubernetes.agentAccess", "kubernetes.agentWrites", "activity.agentAccess", "activity.agentWrites", "terraform.agentAccess",
         "agents.gitAccess", "agents.coordination", "agents.openInFront",
     ]
 
@@ -45,7 +45,7 @@ package enum AgentToolsSummary {
             Row(feature: "Database", state: access("database.agentAccess", "database.agentWrites"), section: "Database"),
             Row(feature: "Docker", state: access("docker.agentAccess", "docker.agentWrites", writesSay: "asks to act"), section: "Docker"),
             Row(feature: "Kubernetes", state: kubernetes, section: "Kubernetes"),
-            Row(feature: "Activity", state: access("activity.agentAccess"), section: "Activity"),
+            Row(feature: "Activity", state: access("activity.agentAccess", "activity.agentWrites", writesSay: "asks to stop its own processes"), section: "Activity"),
             Row(feature: "Terraform", state: access("terraform.agentAccess"), section: "Terraform"),
             Row(feature: "Git and GitHub", state: access("agents.gitAccess"), section: "Agents"),
             Row(feature: "Status and questions", state: on("agents.coordination") ? "on" : "off", section: "Agents"),

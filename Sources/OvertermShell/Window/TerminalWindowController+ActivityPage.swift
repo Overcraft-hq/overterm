@@ -84,6 +84,10 @@ extension TerminalWindowController {
             guard Settings.shared.apiEnabled else { return NSSound.beep() }
             self?.newAPIRequest(to: url)
         }
+        // FLOW-U7: a port's owner on its own page — only shown.
+        activityPage.actions.showOwner = { [weak self] owner in self?.showActivityPortOwner(owner) }
+        // Save This Filter… (ACT-N8): its name asked.
+        activityPage.actions.nameFilter = { [weak self] filter, section in self?.activityNameFilter(filter, section: section) }
         activityPage.actions.save = { [weak self] name, text in
             self?.saveListFile(name, text) { [weak self] problem in self?.activityPage.exportProblem = problem }
         }
@@ -123,6 +127,14 @@ extension TerminalWindowController {
         activityPage.$focusList
             .dropFirst()
             .sink { [weak self] _ in self?.focusPageList(.activity) }
+            .store(in: &cancellables)
+        // The watches poll faster while an Activity page shows.
+        ActivityWatches.shared.pageShown = {
+            NSApp.windows.contains { ($0.windowController as? TerminalWindowController)?.activityPage.isShown == true }
+        }
+        // A watch came true (ACT-N2): the window holding its tab says so.
+        ActivityWatches.shared.fired
+            .sink { [weak self] watch, said in self?.activityWatchFired(watch, said) }
             .store(in: &cancellables)
     }
 
@@ -349,6 +361,27 @@ extension TerminalWindowController {
         activityPage.reveal(row.id, in: section)
     }
 
+    /// A switcher row's Free… or Stop… (ACT-N7): the same sheet `f` and
+    /// `k` ask on the page, its holder or process read again from a fresh
+    /// census as it opens — the page itself never opened.
+    package func actOnActivityRow(_ row: ActivitySwitcher.Row) {
+        if let port = row.port {
+            // The switcher's rows know less than the page's (no forwards,
+            // containers or bridge): the row read again as the page reads
+            // it, so its Free is the page's `f`.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard let now = await self.activityPage.portRowNow(port: port.port, proto: port.proto, holder: port.holder) else {
+                    return self.tell("Not freed", ":\(port.port) isn't held as it was listed: nothing was asked, nothing done.")
+                }
+                self.activityFree(now)
+            }
+            return
+        }
+        if let process = row.process { return activityStop(process) }
+        NSSound.beep()
+    }
+
     /// ↩ on a row: its tab, in whichever window holds it, the page put
     /// away in this one, and the pane whose tag placed it given the
     /// keyboard (6.3, "its tab and pane").
@@ -422,11 +455,23 @@ extension TerminalWindowController {
     /// while the switcher holds the census, its rows.
     package func activityPaletteItems() -> [PaletteItem] {
         guard Settings.shared.activityEnabled else { return [] }
-        let rows = (activitySwitcher.rows ?? []).map { row in
-            PaletteItem(
-                id: "activity.\(row.id)", group: .activity, title: row.title, subtitle: row.subtitle,
-                symbol: { if case .port = row.target { return "dot.radiowaves.left.and.right" } else { return "cpu" } }()
-            ) { [weak self] run, _ in self?.pickActivityRow(row, run: run) }
+        let rows = (activitySwitcher.rows ?? []).flatMap { row -> [PaletteItem] in
+            var items = [
+                PaletteItem(
+                    id: "activity.\(row.id)", group: .activity, title: row.title, subtitle: row.subtitle,
+                    symbol: { if case .port = row.target { return "dot.radiowaves.left.and.right" } else { return "cpu" } }()
+                ) { [weak self] run, _ in self?.pickActivityRow(row, run: run) }
+            ]
+            // Its Free… or Stop… (ACT-N7): the page's own sheet, the page
+            // left closed.
+            if let second = ActivitySwitcher.secondary(row) {
+                items.append(
+                    PaletteItem(
+                        id: "activity.act.\(row.id)", group: .activity, title: second.title, subtitle: second.subtitle,
+                        symbol: row.port != nil ? "xmark.circle" : "stop.circle"
+                    ) { [weak self] _, _ in self?.actOnActivityRow(row) })
+            }
+            return items
         }
         var tab: [PaletteItem] = []
         if let selected = store.selected {
@@ -436,7 +481,7 @@ extension TerminalWindowController {
                     symbol: "gauge.with.dots.needle.33percent"
                 ) { [weak self, weak selected] _, _ in if let selected { self?.showInActivity(.tab(selected.id)) } })
         }
-        return rows + tab + [
+        return rows + tab + activitySavedFilterItems() + activityWatchItems() + [
             PaletteItem(id: "a.activity", group: .action, title: "Activity", subtitle: "Every process and port on this Mac", symbol: "cpu", command: "activity.page") {
                 [weak self] _, _ in self?.showActivityPage(.processes)
             },
@@ -449,6 +494,121 @@ extension TerminalWindowController {
                 symbol: "xmark.circle", placeholders: ["port"]
             ) { [weak self] _, values in self?.activityFreePort(typed: values["port"]) },
         ]
+    }
+}
+
+// MARK: Watches (ACT-N2)
+
+extension TerminalWindowController {
+    /// A watch came true: its tab marked done — in the window holding it;
+    /// a tab closed since, or none, the front window's selected one —
+    /// the Inbox and a notification with it, and a listening port's
+    /// address opened when that was asked.
+    package func activityWatchFired(_ watch: ActivityWatch, _ said: String) {
+        let own = watch.tab.flatMap { id in store.tabs.first { $0.id == id } }
+        let held = own != nil || Self.windowHolding(tab: watch.tab) != nil
+        let front =
+            (NSApp.keyWindow?.windowController as? TerminalWindowController)
+            ?? NSApp.windows.lazy.compactMap { $0.windowController as? TerminalWindowController }.first
+        guard let tab = own ?? (!held && front === self ? store.selected : nil) else { return }
+        tab.activity.watchCameTrue(said, visible: isVisible(tab))
+        notifyUnlessHeld(tab, note: said, mark: .done)
+        updateAttentionBadge()
+        if let url = watch.opens { openLink(url, for: tab) }
+    }
+
+    /// ⌘K's watches: a port typed, and each watch waiting, stopped.
+    package func activityWatchItems() -> [PaletteItem] {
+        func typed(_ value: String?, _ make: (Int, String) -> ActivityWatch.Kind) {
+            guard let value, let (port, proto) = ActivityPageModel.typedPort(value) else {
+                return tell("Not watched", "“\(DockerMCP.displayed(value ?? ""))” isn't a port: type a number from 1 to 65535, or one like 5353/udp.")
+            }
+            if let refused = ActivityWatches.shared.add(make(port, proto), tab: store.selected?.id) { tell("Not watched", refused) }
+        }
+        var items = [
+            PaletteItem(
+                id: "a.activity.watchListens", group: .action, title: "Tell Me When a Port Listens…",
+                subtitle: "Your own processes' ports only — said on this tab, the Inbox and a notification once it does", symbol: "bell",
+                placeholders: ["port"]
+            ) { _, values in typed(values["port"]) { .listens(port: $0, proto: $1, open: false) } },
+            PaletteItem(
+                id: "a.activity.watchOpens", group: .action, title: "Open a Port When It Listens…",
+                subtitle: "Its address opened in this tab's browser once a process of yours listens, and said", symbol: "safari", placeholders: ["port"]
+            ) { _, values in typed(values["port"]) { .listens(port: $0, proto: $1, open: true) } },
+            PaletteItem(
+                id: "a.activity.watchFrees", group: .action, title: "Tell Me When a Port Is Free…",
+                subtitle: "A port a process of yours holds: said once it lets it go — watched, never bound", symbol: "bell", placeholders: ["port"]
+            ) { [weak self] _, values in
+                guard let value = values["port"], let (port, proto) = ActivityPageModel.typedPort(value) else {
+                    return typed(values["port"]) { .frees(port: $0, proto: $1) }
+                }
+                let tab = self?.store.selected?.id
+                Task { @MainActor [weak self] in
+                    if let refused = await ActivityWatches.shared.addFree(port: port, proto: proto, tab: tab) { self?.tell("Not watched", refused) }
+                }
+            },
+        ]
+        for watch in ActivityWatches.shared.watches {
+            items.append(
+                PaletteItem(
+                    id: "a.activity.unwatch.\(watch.id)", group: .action, title: "Stop Waiting for \(watch.said)",
+                    subtitle: "Asked at \(ActivityRows.clock(watch.since))", symbol: "bell.slash"
+                ) { _, _ in ActivityWatches.shared.cancel(watch.id) })
+        }
+        return items
+    }
+}
+
+// MARK: Saved filters (ACT-N8)
+
+extension TerminalWindowController {
+    /// Each saved filter, Overterm's and the person's: the page on its
+    /// section, its text the filter; the person's removable too.
+    package func activitySavedFilterItems() -> [PaletteItem] {
+        ActivitySavedFilters.shared.all.flatMap { saved -> [PaletteItem] in
+            var items = [
+                PaletteItem(
+                    id: "a.activity.filter.\(saved.id)", group: .action, title: "Activity Filter: \(saved.name)", subtitle: saved.said,
+                    symbol: "line.3.horizontal.decrease.circle"
+                ) { [weak self] _, _ in
+                    guard let self else { return }
+                    self.showActivityPage(saved.pageSection)
+                    self.activityPage.applySavedFilter(saved)
+                }
+            ]
+            if !saved.builtIn {
+                items.append(
+                    PaletteItem(
+                        id: "a.activity.filter.remove.\(saved.id)", group: .action, title: "Activity: Remove Saved Filter \(saved.name)",
+                        subtitle: saved.said, symbol: "bookmark.slash"
+                    ) { _, _ in ActivitySavedFilters.shared.remove(saved.id) })
+            }
+            return items
+        }
+    }
+
+    /// Save This Filter…: its name asked, the filter's text offered.
+    package func activityNameFilter(_ filter: String, section: ActivityPageModel.Section) {
+        guard let window, window.attachedSheet == nil else { return NSSound.beep() }
+        let alert = NSAlert()
+        alert.messageText = "Save this filter"
+        alert.informativeText = "“\(filter)” on \(section.title), kept by name: the bookmark beside the filter field and the palette offer it again."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = filter
+        field.placeholderString = "Name"
+        field.setAccessibilityIdentifier("activity.filterName")
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            MainActor.assumeIsolated {
+                if ActivitySavedFilters.shared.save(name: field.stringValue, section: section, filter: filter) == nil {
+                    self?.tell("Not saved", "A saved filter needs a name, and not one of Overterm's own.")
+                }
+            }
+        }
     }
 }
 

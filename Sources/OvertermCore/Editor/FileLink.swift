@@ -4,7 +4,7 @@ import Foundation
 /// what it matched (`src/main.swift:12`, `./a.go:3:7`, `~/x.md`, an absolute
 /// path it already resolved), and this decides whether it is a file to open
 /// in the editor, and at which line.
-package struct FileLink: Equatable {
+package struct FileLink: Equatable, Sendable {
     package let url: URL
     package let line: Int?
 

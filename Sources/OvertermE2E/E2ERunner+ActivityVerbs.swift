@@ -116,6 +116,18 @@ extension E2ERunner {
             answerActivitySheet(.alertFirstButtonReturn)
             check("its Disconnect, recorded", await eventually(5) { steps.last == .disconnect(name: "fake-staging", pid: parent) })
         }
+        // FLOW-U7: each owner's own page, offered on its row — only shown.
+        let showOwner = page.actions.showOwner
+        var shown: [ActivityPortOwner] = []
+        page.actions.showOwner = { shown.append($0) }
+        for (port, holder, title) in [(shared, child, "Show in Kubernetes ▸ Forwards"), (split, parent, "Show in Database")] {
+            guard let row = listener(port, holder: holder) else { continue }
+            let verb = page.verbs(for: [row.id], copy: { _ in }).first { $0.title == title }
+            check("\(title) is offered on its row", verb != nil && verb?.unavailable == nil)
+            verb?.perform()
+        }
+        check("…each its owner's page", shown == [.forward(target: "svc/fake-api:80"), .tunnel(name: "fake-staging")], "\(shown)")
+        page.actions.showOwner = showOwner
         page.contextFacts = facts
         _ = await eventually(10) { listener(split, holder: parent)?.portOwner == .pane }
         check("the run's processes are still running", LiveActivityKernel().process(child) != nil && LiveActivityKernel().process(parent) != nil)

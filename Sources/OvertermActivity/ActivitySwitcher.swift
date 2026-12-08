@@ -24,6 +24,11 @@ package final class ActivitySwitcher {
         package let subtitle: String
         package let target: Target
         package let tab: UUID?
+        /// A port's row as the page lists it: its Free… asked from here
+        /// (ACT-N7), the holder read again as the sheet opens.
+        package var port: ActivityPortRow? = nil
+        /// A process's identity: its Stop… asked from here, read again.
+        package var process: ActivityProcessID? = nil
     }
 
     package let monitor: ActivityMonitor
@@ -112,15 +117,28 @@ package final class ActivitySwitcher {
             .map { port in
                 Row(
                     id: port.id, title: ":\(port.port) \(port.process)", subtitle: "\(port.proto) · \(port.reach)\(place(port.tabTitle))",
-                    target: .port(url: port.url), tab: port.tab)
+                    target: .port(url: port.url), tab: port.tab, port: port)
             }
         let busiest = content.processes.filter { $0.cpu != nil }.sorted { ($0.cpu ?? 0) > ($1.cpu ?? 0) }.prefix(10)
             .map { process in
                 Row(
                     id: process.id, title: process.name,
                     subtitle: "\(ActivityRows.percent(process.cpu ?? 0))% CPU · pid \(process.identity.pid)\(place(process.tabTitle))",
-                    target: .process, tab: process.tab)
+                    target: .process, tab: process.tab, process: process.identity)
             }
         return ports + busiest
+    }
+
+    /// A row's second item (ACT-N7): Free… for a port Overterm knows a
+    /// way to free, Stop… for a process — the page's own sheets, asked
+    /// without opening the page, the holder or process read again first.
+    /// Nil where there is none. Pure.
+    package nonisolated static func secondary(_ row: Row) -> (title: String, subtitle: String)? {
+        if let port = row.port {
+            guard ActivityPortHolder.step(for: port) != nil else { return nil }
+            return ("Free :\(port.port)…", "Its holder's own way to let it go, asked first — without opening the page")
+        }
+        guard row.process != nil else { return nil }
+        return ("Stop \(row.title)…", "As its kind asks — an Interrupt typed into its pane, or a Stop asked first")
     }
 }
