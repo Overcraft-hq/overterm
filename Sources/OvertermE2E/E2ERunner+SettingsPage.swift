@@ -13,6 +13,32 @@ extension E2ERunner {
         await jsonEditorChecks()
         await sectionResetChecks()
         await pageKeysChecks()
+        await helpKeyChecks()
+    }
+
+    /// SET-N4: a setting's help that names a command says the key bound
+    /// now — rebound, the help follows; unbound, the command's name alone.
+    private func helpKeyChecks() async {
+        let keys = Keybindings.shared
+        let page = app.settingsPage
+        guard let zoom = KeyCommands.byID["editor.toggleZoom"] else { return check("Zoom Editor's command", false) }
+        app.openSettings(.editor)
+        page.mode = .ui
+        page.search = "open files zoomed"
+        defer {
+            keys.reset(zoom)
+            page.search = ""
+        }
+        guard let view = app.settingsView else { return check("the settings view", false) }
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+        func says(_ words: String) -> Bool { Self.accessibilityElementTexts(view).contains { $0.contains(words) } }
+        let now = KeyHints.help("Zoom Editor", command: "editor.toggleZoom")
+        check("Open files zoomed's help says Zoom Editor's key", await eventually(3) { says("and \(now) or the header") }, now)
+        keys.set(zoom, to: KeyCombo("ctrl+alt+cmd+z"))
+        check("rebound, the help follows", await eventually(3) { says("and Zoom Editor (⌃⌥⌘Z) or the header") })
+        keys.set(zoom, to: nil)
+        check("unbound, it names the command alone", await eventually(3) { says("and Zoom Editor or the header") })
     }
 
     /// SET-G4: Keyboard Shortcuts lists the pages' own keys, read only,

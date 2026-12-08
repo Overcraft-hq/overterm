@@ -494,6 +494,7 @@ version is tagged `v<version>`.
 - Browser: a page in a tab you aren't looking at marks its tab only for an error nobody caught, an unhandled rejection, a failed request or a load that fails outright — no longer for every console.error — once a page load for each, the tab's note and the page's row in the rail's Browser panel saying how many; Ask Why names the uncaught ones first; Settings ▸ Browser turns it off
 - Editor: while a file scrolls, the first line of each block the top of the editor is inside stays pinned over the text — a YAML key, an HCL block, a Swift type or function — up to five, numbered as in the gutter; a click on one goes to it (Settings ▸ Editor ▸ Keep block headers in view)
 - Simulator: the toolbar's Device menu changes the device's settings — content size and Increase Contrast with the current value ticked, a tidy 9:41 status bar and Clear, Push Notification… from a .apns file in the tab's checkout, Set Location… and Clear, Privacy… (grant, revoke or reset a service for an app), Shut Down… and Erase All Content and Settings…, both asked, Erase with the device's name typed; what each did, or simctl's refusal, is said in the pane's note line
+- Keys: a setting's help that names a key says the one bound now, as ⌘K's rows and the tooltips do — rebound in keybindings.json, it follows; unbound, the command's name alone
 
 ## 1.6.8 — 2026-11-26
 
