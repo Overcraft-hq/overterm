@@ -584,6 +584,8 @@ package final class Settings: ObservableObject {
     package var browserAgentControl: Bool { browserEnabled && bool("browser.agentControl") }
     /// Agents' screenshots masked (`ScreenshotMask`): on unless turned off.
     package var browserAgentScreenshotMasking: Bool { bool("browser.agentScreenshotMasking") }
+    /// A background tab's page's uncaught errors mark the tab (BROW-N3).
+    package var browserErrorAttention: Bool { browserEnabled && bool("browser.errorAttention") }
     /// Where an agent's browser goes without asking (P11): names, `*.name`,
     /// `*` everything. Empty, every host is asked.
     package var browserAgentHosts: [String] {

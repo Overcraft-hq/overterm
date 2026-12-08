@@ -4237,6 +4237,19 @@ for that one layout, and keeps the window's frame. Room is
   masked as `browser_screenshot`'s go to the Ask Agent sheet. The Web
   Inspector's selection will reach the same path through
   `askAboutElement(of:selector:)`.
+- **A background tab's page errors** (BROW-N3, `BrowserErrorAttention`,
+  pure): what marks the tab in (c) is narrow — an error nobody caught or an
+  unhandled rejection (the console script's `uncaught`, kept on the
+  `ConsoleEntry`), never a plain `console.error`, and a failed request —
+  each said once a page load (an address's query left out of an error's
+  signature, a request by method, path and status; 100 a load), behind
+  `browser.errorAttention` (on). The window counts what it marked for
+  (`BrowserSession.unseenProblems`): the tab's note says the newest and
+  how many (`TabActivity.pageFailed` updates a mark that is still the
+  page's, `fromPage`, without raising it again), the rail's Browser panel
+  shows the count on the page's row, and both go when the tab is looked at
+  (`markSelectedSeen`) or the page loads again. Ask Why's brief keeps the
+  uncaught errors first and says which they are.
 - **Agents' tools at Safari's level** (Stage 9, `BrowserAgentTools`, pure;
   `BrowserMCP+AgentTools`, `BrowserSession+AgentTools`,
   `BrowserWorkspace+AgentTools`): Safari's `safaridriver --mcp` is the
