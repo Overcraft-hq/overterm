@@ -234,8 +234,20 @@ package struct SettingSpec: Identifiable, Sendable {
     /// in an agent's checkout would run outside any sandbox, with the
     /// user's kubeconfig).
     package var heldWhenEditedOutside = false
+    /// The command `help`'s `%@` names: its title, and its key as bound now
+    /// (`helpText`) — never a key written into the help, which went wrong
+    /// the moment the command was rebound (SET-N4).
+    package var helpCommand: (title: String, id: String)? = nil
 
     package var id: String { key }
+
+    /// `help` as the page shows it: `%@` is the command it names with its
+    /// key as bound now ("Zoom Editor (⇧⎋)"), its name alone while unbound.
+    @MainActor
+    package func helpText(keys: Keybindings = .shared) -> String? {
+        guard let help, let command = helpCommand else { return help }
+        return help.replacingOccurrences(of: "%@", with: KeyHints.help(command.title, command: command.id, keys: keys))
+    }
 
     /// Whether `value` is one this setting can hold; nil when it can, else why not.
     package func problem(with value: SettingValue) -> String? {
@@ -330,7 +342,9 @@ package struct SettingSpec: Identifiable, Sendable {
     package func matches(_ query: String) -> Bool {
         let query = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return true }
-        return [title, help ?? "", key, group, section.title].contains { $0.lowercased().contains(query) }
+        // The help as written, `%@` its command's name: never a key that may be rebound.
+        let words = helpCommand.map { (help ?? "").replacingOccurrences(of: "%@", with: $0.title) } ?? help ?? ""
+        return [title, words, key, group, section.title].contains { $0.lowercased().contains(query) }
     }
 }
 
@@ -837,8 +851,8 @@ package enum SettingsSchema {
             kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
             key: "editor.openZoomed", section: .editor, group: "Window", title: "Open files zoomed",
-            help: "Off: a file opens beside the terminal, and ⇧⎋ or the header's ⤢ zooms it. On: the editor takes the terminal's place (the sidebar stays).",
-            kind: .toggle, defaultValue: .bool(false)),
+            help: "Off: a file opens beside the terminal, and %@ or the header's ⤢ zooms it. On: the editor takes the terminal's place (the sidebar stays).",
+            kind: .toggle, defaultValue: .bool(false), helpCommand: ("Zoom Editor", "editor.toggleZoom")),
         SettingSpec(
             key: "editor.gitGutter", section: .editor, group: "Window", title: "Mark lines changed since the last commit",
             kind: .toggle, defaultValue: .bool(true)),
@@ -926,6 +940,11 @@ package enum SettingsSchema {
             help:
                 "An agent's browser_screenshot has password and secret fields, token-shaped text (JWTs, GitHub, AWS, Slack, sk- keys, private keys) and the tab's secret env values boxed out, and its reply says how many regions. Masking may miss some. Off: the page as it shows. A tab pinned to production asks before every agent screenshot either way.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.agentControl", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "browser.showAgentActions", section: .browser, group: "Agents", title: "Show where an agent clicks and types",
+            help:
+                "A brief ring over the element an agent's browser clicks, types into, chooses in or presses a key in — drawn by Overterm over the page, never part of it, gone in a second. The console area's Agent tab lists what agents did on each page either way.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.agentControl"),
         SettingSpec(
             key: "browser.agentHosts", section: .browser, group: "Agents", title: "Hosts an agent's browser uses without asking",
             help:

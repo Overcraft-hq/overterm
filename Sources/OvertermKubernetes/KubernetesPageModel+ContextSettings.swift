@@ -58,8 +58,8 @@ extension KubernetesPageModel {
         case .failure(let refused):
             contextSettingsDraft?.problem = refused.reason
         case .success(let (contexts, agentWrites)):
-            settingsStore.set(contextsKey, contexts)
-            if agentWrites != names { settingsStore.set(agentWritesKey, .list(agentWrites)) }
+            settingsStore.set(contextsKey, contexts, by: .kubernetesContexts)
+            if agentWrites != names { settingsStore.set(agentWritesKey, .list(agentWrites), by: .kubernetesContexts) }
             // A file that doesn't parse is the user's to fix: Settings writes nothing then.
             guard settingsStore.fileValue(contextsKey) == contexts, settingsStore.fileValue(agentWritesKey)?.list ?? [] == agentWrites else {
                 contextSettingsDraft?.problem = "settings.json doesn't parse, so nothing was written: fix it in Settings ▸ Kubernetes first."
@@ -133,7 +133,7 @@ extension KubernetesPageModel {
             return
         }
         objectWillChange.send()
-        settingsStore.set(key, value)
+        settingsStore.set(key, value, by: .kubernetesContexts)
     }
 
     /// Settings ▸ Kubernetes, for what the sheet doesn't hold.

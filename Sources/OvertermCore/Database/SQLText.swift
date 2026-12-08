@@ -68,7 +68,7 @@ package enum SQLText {
         return NSRange(location: start, length: end - start)
     }
 
-    private static func skipQuoted(_ ns: NSString, from i: Int, quote: unichar) -> Int {
+    static func skipQuoted(_ ns: NSString, from i: Int, quote: unichar) -> Int {
         var j = i + 1
         while j < ns.length {
             let c = ns.character(at: j)
@@ -89,12 +89,12 @@ package enum SQLText {
         return ns.length
     }
 
-    private static func skipLine(_ ns: NSString, from i: Int) -> Int {
+    static func skipLine(_ ns: NSString, from i: Int) -> Int {
         let newline = ns.range(of: "\n", options: [], range: NSRange(location: i, length: ns.length - i))
         return newline.location == NSNotFound ? ns.length : newline.location
     }
 
-    private static func skipDollarQuoted(_ ns: NSString, from i: Int) -> Int? {
+    static func skipDollarQuoted(_ ns: NSString, from i: Int) -> Int? {
         var j = i + 1
         while j < ns.length {
             let c = ns.character(at: j)

@@ -26,6 +26,17 @@ package enum MCPAsker {
         return "Asked through MCP by \(agent ?? "an agent") in the tab “\(shown(tab))”\(folder)"
     }
 
+    /// Who did an agent's browser action, as its row in the Agent tab
+    /// says it (BROW-N5): the agent and the tab the pane is in — the
+    /// confirmation's own lookups, without its checkout.
+    @MainActor package static func actor(ofPane pane: String?) async -> String {
+        guard let pane else { return "an agent" }
+        guard let tab = tab(ofPane: pane) else { return "an agent in a pane that is no longer open" }
+        let agent = await agentName(ofPane: pane) ?? "an agent"
+        let title = VisibleText.displayed(String(tab.title.map { $0.isNewline || $0 == "\t" ? " " : $0 }))
+        return "\(agent) in the tab “\(title)”"
+    }
+
     /// Where a pane's agent works now (`TerminalWindowController.paneCheckout`):
     /// set at install.
     package static var paneCheckout: (@MainActor (String) async -> URL?)? {

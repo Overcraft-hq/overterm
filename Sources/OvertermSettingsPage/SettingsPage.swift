@@ -736,6 +736,7 @@ package struct SettingsPageView: View {
             if model.section == .appearance || model.section == .terminal { GhosttyNote(model: model, theme: theme) }
             if model.section == .browser { BrowserExtensionsSettings(extensions: .shared, settings: settings, theme: theme) }
             if model.section == .clipboard { ClipboardSettingsStatus(history: .shared, theme: theme) }
+            if model.section == .general { SecuritySettingsHistoryView(settings: settings, theme: theme) }
             if model.section == .agents {
                 AgentCapabilitiesTable(settings: settings, theme: theme)
                 AgentToolsOverview(settings: settings, theme: theme)
@@ -898,6 +899,8 @@ private struct SettingRow: View {
     @ObservedObject var model: SettingsPageModel
     @ObservedObject var settings: Settings
     @ObservedObject var theme: ChromeTheme
+    /// A help that names a command says its key as bound now (`SettingSpec.helpText`).
+    @ObservedObject var keys: Keybindings = .shared
 
     private var enabled: Bool { spec.requires.map { settings.isInEffect($0) } ?? true }
 
@@ -931,8 +934,8 @@ private struct SettingRow: View {
     private var description: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(spec.title).foregroundStyle(theme.text)
-            if let help = spec.help {
-                Text(help).font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
+            if let help = spec.helpText(keys: keys) {
+                Text(verbatim: help).font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
             }
             if spec.heldWhenEditedOutside {
                 Text("Changed in settings.json outside this page, it waits for your Keep in a banner first.")
@@ -985,7 +988,7 @@ private struct SettingRow: View {
                 .labelsHidden()
                 .fixedSize()
             } else {
-                Toggle("", isOn: Binding(get: { settings.bool(spec.key) }, set: { settings.set(spec.key, .bool($0)) }))
+                Toggle("", isOn: Binding(get: { settings.bool(spec.key) }, set: { settings.set(spec.key, .bool($0), by: .settingsPage) }))
                     .toggleStyle(.switch)
                     .labelsHidden()
             }
@@ -1015,8 +1018,8 @@ private struct SettingRow: View {
             let current = known ?? Double(range.lowerBound)
             // A value typed, checked against the range (SET-U10).
             HStack(spacing: 8) {
-                SettingIntegerField(value: known.map { Int($0) }, range: range, theme: theme) { settings.set(spec.key, .int($0)) }
-                Stepper(value: Binding(get: { Int(current) }, set: { settings.set(spec.key, .int($0)) }), in: range, step: step) {
+                SettingIntegerField(value: known.map { Int($0) }, range: range, theme: theme) { settings.set(spec.key, .int($0), by: .settingsPage) }
+                Stepper(value: Binding(get: { Int(current) }, set: { settings.set(spec.key, .int($0), by: .settingsPage) }), in: range, step: step) {
                     Group {
                         if let known {
                             Text(verbatim: settings.isSet(spec.key) || spec.defaultValue != nil ? "\(Int(known)) \(unit)" : "\(Int(known)) \(unit) (Ghostty)")
@@ -1031,10 +1034,10 @@ private struct SettingRow: View {
             }
         case .number(let range, let step):
             SettingSlider(value: settings.number(spec.key) ?? range.lowerBound, range: range, step: step, theme: theme) {
-                settings.set(spec.key, .double($0))
+                settings.set(spec.key, .double($0), by: .settingsPage)
             }
         case .text(let placeholder, let monospaced):
-            SettingTextField(text: settings.string(spec.key), placeholder: placeholder, monospaced: monospaced) { settings.set(spec.key, .string($0)) }
+            SettingTextField(text: settings.string(spec.key), placeholder: placeholder, monospaced: monospaced) { settings.set(spec.key, .string($0), by: .settingsPage) }
                 .frame(width: 260)
         case .lines(let placeholder):
             SettingLines(spec: spec, settings: settings, theme: theme, placeholder: placeholder)
@@ -1106,7 +1109,7 @@ private struct SettingOrderList: View {
                 HStack(spacing: 10) {
                     Image(systemName: "line.3.horizontal").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
                     if let toggle = option.toggle {
-                        Toggle("", isOn: Binding(get: { settings.bool(toggle) }, set: { settings.set(toggle, .bool($0)) }))
+                        Toggle("", isOn: Binding(get: { settings.bool(toggle) }, set: { settings.set(toggle, .bool($0), by: .settingsPage) }))
                             .toggleStyle(.checkbox)
                             .labelsHidden()
                             .help(Text(verbatim: toggle))
@@ -1122,7 +1125,7 @@ private struct SettingOrderList: View {
             .onMove { from, to in
                 var moved = rows
                 moved.move(fromOffsets: from, toOffset: to)
-                settings.set(spec.key, .list(moved.map(\.value)))
+                settings.set(spec.key, .list(moved.map(\.value)), by: .settingsPage)
             }
         }
         .listStyle(.plain)
@@ -1153,7 +1156,7 @@ private struct SettingListEditor: View {
                     Button {
                         var list = items
                         list.remove(at: index)
-                        settings.set(spec.key, .list(list))
+                        settings.set(spec.key, .list(list), by: .settingsPage)
                     } label: {
                         Image(systemName: "minus.circle")
                     }
@@ -1177,7 +1180,7 @@ private struct SettingListEditor: View {
         let item = draft.trimmingCharacters(in: .whitespaces)
         draft = ""
         guard !item.isEmpty, !items.contains(item) else { return }
-        settings.set(spec.key, .list(items + [item]))
+        settings.set(spec.key, .list(items + [item]), by: .settingsPage)
     }
 }
 
@@ -1233,11 +1236,11 @@ private struct SettingShortcutField: View {
                 onKey: { combo in
                     guard combo.command || combo.control || combo.option, combo.virtualKeyCode != nil, !ClipboardOptions.refusesHotKey(combo) else { return NSSound.beep() }
                     recording = false
-                    settings.set(spec.key, .string(combo.text))
+                    settings.set(spec.key, .string(combo.text), by: .settingsPage)
                 },
                 onClear: {
                     recording = false
-                    settings.set(spec.key, nil)
+                    settings.set(spec.key, nil, by: .settingsPage)
                 }, onCancel: { recording = false }
             )
             .frame(width: 150, height: 24)
@@ -1367,7 +1370,7 @@ private struct SettingColorWell: View {
             set: { new in
                 guard let rgb = NSColor(new).usingColorSpace(.sRGB) else { return }
                 settings.set(
-                    spec.key, .string(SettingsColor.format(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent)))
+                    spec.key, .string(SettingsColor.format(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent)), by: .settingsPage)
             })
     }
 
@@ -1409,7 +1412,7 @@ private struct SettingLines: View {
             .onChange(of: focused) { _, focused in
                 guard !focused, draft != current else { return }
                 let lines = draft.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                settings.set(spec.key, lines.isEmpty ? nil : .list(lines))
+                settings.set(spec.key, lines.isEmpty ? nil : .list(lines), by: .settingsPage)
             }
     }
 }
@@ -1433,7 +1436,7 @@ private struct SettingFilePicker: View {
                 panel.canChooseDirectories = false
                 panel.allowsMultipleSelection = false
                 guard panel.runModal() == .OK, let url = panel.url else { return }
-                settings.set(spec.key, .string(url.path))
+                settings.set(spec.key, .string(url.path), by: .settingsPage)
             }
         }
     }
@@ -1609,14 +1612,14 @@ private struct SettingFontField: View {
         guard name != current else { return problem = nil }
         if name.isEmpty {
             problem = nil
-            settings.set(spec.key, nil)
+            settings.set(spec.key, nil, by: .settingsPage)
             return
         }
         switch SettingsPageModel.fontFamily(name, installed: NSFontManager.shared.availableFontFamilies) {
         case .success(let family):
             problem = nil
             draft = family
-            settings.set(spec.key, .string(family))
+            settings.set(spec.key, .string(family), by: .settingsPage)
         case .failure(let refused):
             problem = refused.message
         }

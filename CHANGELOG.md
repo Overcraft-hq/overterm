@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Requires macOS 15.4 or later.
+- Browser: an Agent tab beside the console lists what agents did on each page — navigate, click with the element's name, type into a field (a password field's text masked), evaluate and every other browser tool — who asked and whether it was done, refused or failed; a brief ring shows where an agent clicks or types (Settings ▸ Browser ▸ Agents)
 - API client: gRPC server, client and bidi streams stay open in the editor — replies listed as they arrive, each message sent with its own Send, then Finish Sending or Cancel; and a grpcs:// call presents the client certificate bruno.json's clientCertificates names for its host (PEM or PKCS#12, its passphrase an environment secret by {{name}})
 - Browser: View ▸ Develop ▸ Appearance shows a page light or dark (its prefers-color-scheme) or as Overterm is, per page; Capture All Sizes for an Agent (Develop, Device Mode's bar, ⌘K) pictures the page off screen at a phone's, a tablet's, a laptop's and a desktop's size, light and dark, masked, and offers the pictures to an agent; Device Mode gains Laptop and Desktop
 - Browser: a Storage tab beside the console and Network — the page's cookies (HttpOnly ones too), localStorage and sessionStorage, each value masked until its Show; a row's Delete and the site's Clear ask first; read only while the tab shows
@@ -42,6 +43,7 @@ version is tagged `v<version>`.
 - Window: a column opened again while it is still closing (⇧⌘B twice, quickly) stays open instead of shutting a moment later with its button still lit
 - Kubernetes: a follow stopped while its context's connection was still opening (the rail moving to a binding's namespace) no longer starts its watch anyway
 - Settings: what you type in the JSON view right after picking a section is kept, and Discard leaves no draft behind
+- Settings ▸ General: a Security settings history — every change to a setting held when settings.json is edited outside Overterm, kept or reverted from the banner or changed in Overterm (the page, its JSON view, Kubernetes' Context Settings, Terraform's Root Settings), with when, from and to; what a list or a set of entries added, removed or changed by name, masked
 - Notes: Export as PDF no longer quits the app
 - Window: Presentation Mode keeps the editor shut when it was still opening — a column shut at once mid-animation stays shut
 - Docker: an emulated container's box offers its arm64 rebuild or pull again, not Kill, and VoiceOver reaches the box's button
@@ -493,6 +495,8 @@ version is tagged `v<version>`.
 - Browser: a page in a tab you aren't looking at marks its tab only for an error nobody caught, an unhandled rejection, a failed request or a load that fails outright — no longer for every console.error — once a page load for each, the tab's note and the page's row in the rail's Browser panel saying how many; Ask Why names the uncaught ones first; Settings ▸ Browser turns it off
 - Editor: while a file scrolls, the first line of each block the top of the editor is inside stays pinned over the text — a YAML key, an HCL block, a Swift type or function — up to five, numbered as in the gutter; a click on one goes to it (Settings ▸ Editor ▸ Keep block headers in view)
 - Simulator: the toolbar's Device menu changes the device's settings — content size and Increase Contrast with the current value ticked, a tidy 9:41 status bar and Clear, Push Notification… from a .apns file in the tab's checkout, Set Location… and Clear, Privacy… (grant, revoke or reset a service for an app), Shut Down… and Erase All Content and Settings…, both asked, Erase with the device's name typed; what each did, or simctl's refusal, is said in the pane's note line
+- Keys: a setting's help that names a key says the one bound now, as ⌘K's rows and the tooltips do — rebound in keybindings.json, it follows; unbound, the command's name alone
+- Database: after a statement that changes the schema — yours or an agent's, a CREATE, ALTER, DROP, RENAME or a migration's hundreds — the panel's tables and columns and the console's completion follow without a refresh: only what it touched is read again, once the statements stop, and only what the panel shows; a row written no longer drops the catalog
 
 ## 1.6.8 — 2026-11-26
 

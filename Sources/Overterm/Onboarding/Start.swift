@@ -170,7 +170,7 @@ package final class Start: ObservableObject {
     /// Themes writes them.
     package func chooseTheme(_ choice: Welcome.ThemeChoice) {
         guard active else { return }
-        for (key, value) in choice.settings { settings.set(key, value) }
+        for (key, value) in choice.settings { settings.set(key, value, by: .setup) }
     }
 
     /// When a fresh install first launched; nil for an update's.
@@ -197,7 +197,7 @@ package final class Start: ObservableObject {
     /// Turn Off Tips: `general.tips` off — the card and every tip go.
     package func turnOffTips() {
         guard active else { return }
-        settings.set("general.tips", .bool(false))
+        settings.set("general.tips", .bool(false), by: .setup)
         update(state.withTips(false))
     }
 
@@ -205,7 +205,7 @@ package final class Start: ObservableObject {
     /// Settings ▸ Agents writes it.
     package func chooseAgent(_ value: String) {
         guard active else { return }
-        settings.set("agents.newTaskAgent", .string(value))
+        settings.set("agents.newTaskAgent", .string(value), by: .setup)
         taskAgent = settings.taskAgent
         note(.agentChosen)
     }
@@ -214,7 +214,7 @@ package final class Start: ObservableObject {
     /// unticked for the person.
     package func setPanel(_ panel: SidebarPanel, _ on: Bool) {
         guard active, let key = panel.toggleKey else { return }
-        settings.set(key, .bool(on))
+        settings.set(key, .bool(on), by: .setup)
         panels = Self.panels(of: settings)
     }
 
@@ -236,7 +236,7 @@ package final class Start: ObservableObject {
     package func showHidden() {
         guard active else { return }
         for panel in stillHidden {
-            if let key = panel.toggleKey { settings.set(key, nil) }
+            if let key = panel.toggleKey { settings.set(key, nil, by: .setup) }
         }
         panels = Self.panels(of: settings)
     }
