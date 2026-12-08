@@ -27,12 +27,14 @@ extension BrowserMCP {
         case "browser_scroll":
             let checked = try BrowserAgentTools.scrollArguments(arguments)
             try await call.onAllowedHost("scroll the page")
+            if let ref = checked["ref"] as? String, !ref.isEmpty { await markTarget(ref, browser, ring: false) }
             var place: BrowserAgentTools.ScrollPlace?
             let snapshot = try await call.settled { place = try await browser.scroll(checked) }
             return prefixed(place?.described, snapshot)
         case "browser_hover":
             let ref = try string("ref")
             try await call.onAllowedHost("move the pointer over the page")
+            await markTarget(ref, browser, ring: false)
             return try await call.settled { try await browser.hover(ref: ref) }
         case "browser_press":
             let typed = try string("key")
@@ -41,6 +43,7 @@ extension BrowserMCP {
             }
             let ref = (arguments["ref"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             try await call.onAllowedHost("press a key in the page")
+            if let ref { await markTarget(ref, browser) }
             var did = ""
             let snapshot = try await call.settled { did = try await browser.pressKey(key, ref: ref) }
             return prefixed("Pressed \(typed)\(did.isEmpty ? "" : " (\(did))").", snapshot)
@@ -49,6 +52,7 @@ extension BrowserMCP {
             let values = (arguments["values"] as? [String]) ?? (arguments["value"] as? String).map { [$0] } ?? []
             guard !values.isEmpty else { throw ToolError(message: "browser_select needs “values”: the options' values or labels.") }
             try await call.onAllowedHost("choose an option on the page")
+            await markTarget(ref, browser)
             var chosen: [String] = []
             let snapshot = try await call.settled { chosen = try await browser.select(ref: ref, values: values) }
             return prefixed("Chose " + chosen.map { "“\($0)”" }.joined(separator: ", ") + ".", snapshot)

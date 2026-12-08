@@ -44,4 +44,10 @@ extension BrowserWorkspace {
     package func setStorage(_ kind: BrowserAgentTools.StorageKind, key: String, value: String?) async throws {
         try await shownPage().setStorage(kind, key: key, value: value)
     }
+
+    package var agentActionLog: BrowserAgentActionLog? { active }
+
+    package func markAgentTarget(ref: String, ring: Bool) async -> BrowserAgentActions.Target? {
+        await active?.markAgentTarget(ref: ref, ring: ring)
+    }
 }

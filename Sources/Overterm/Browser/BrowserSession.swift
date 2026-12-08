@@ -94,6 +94,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// Pick mode (`BrowserElementPicker`): on while the page waits for a
     /// click on an element; the toolbar's button is lit by it.
     @Published package internal(set) var isPickingElement = false
+    /// What agents did on this page (BROW-N5): the console area's Agent
+    /// tab. Memory only, bounded (`BrowserAgentActions.limit`).
+    @Published package internal(set) var agentActions = BrowserAgentActions()
+    /// How many rings were drawn over an element an agent acted on — the scenario's.
+    package internal(set) var agentRingsDrawn = 0
     /// What this pick mode's messages must carry; nil while it is off.
     var pickToken: String?
     /// An element picked in pick mode.

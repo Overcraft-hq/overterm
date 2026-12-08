@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Requires macOS 15.4 or later.
+- Browser: an Agent tab beside the console lists what agents did on each page — navigate, click with the element's name, type into a field (a password field's text masked), evaluate and every other browser tool — who asked and whether it was done, refused or failed; a brief ring shows where an agent clicks or types (Settings ▸ Browser ▸ Agents)
 - Browser: a Storage tab beside the console and Network — the page's cookies (HttpOnly ones too), localStorage and sessionStorage, each value masked until its Show; a row's Delete and the site's Clear ask first; read only while the tab shows
 - Changes: single lines of a hunk can be staged, unstaged or discarded — click a changed line's numbers to pick it, ⇧-click for a range, then Stage Lines, Unstage Lines or Discard Lines…; an untracked file's lines can be staged too
 - Changes: Since Checkpoint — the checkout is checkpointed when an agent's turn ends and before Overterm types into its tab (untracked files too, in Overterm's own folder, never your repository), the pane lists what changed since any checkpoint, and Restore… puts it back after asking, keeping how it was first
