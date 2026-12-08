@@ -49,6 +49,11 @@ package final class SimulatorViewController: NSViewController {
     /// still carries them to the guest. The Home button and the cursor
     /// follow this, and so does the note that says why there are no taps.
     package var takesInput: Bool { mirror.input?.hasButtons == true && SimulatorHost.acceptsInput }
+    /// Where an agent's taps and keys go (`SimulatorMCP`), while live.
+    package var mirrorInput: SimulatorInput? { mirror.input }
+    /// The toolbar's ✦: the device and its screen to an agent (`askAboutSimulator`).
+    package var onAskAgent: (() -> Void)?
+    package private(set) var askButton = NSButton()
     private var observers: Set<AnyCancellable> = []
     private var poll: Timer?
 
@@ -79,6 +84,8 @@ package final class SimulatorViewController: NSViewController {
             cameraButton, "camera", "Take a Screenshot — text that looks secret boxed out, read by OCR; ⌥-click for it unmasked. Copied, and kept to drag out", #selector(takeScreenshot as () -> Void),
             id: "simulatorScreenshot")
         cameraButton.isEnabled = false
+        button(askButton, "sparkles", "Ask an Agent About This Simulator — its device, OS and screen, masked", #selector(askAgent), id: "simulatorAskAgent")
+        askButton.isEnabled = false
         let again = NSButton()
         button(again, "arrow.clockwise", "Look Again", #selector(lookAgain), id: "simulatorReconnect")
         button(openButton, "arrow.up.forward.app", Self.openTip(takesInput: false), #selector(openSimulator), id: "simulatorOpen")
@@ -122,7 +129,7 @@ package final class SimulatorViewController: NSViewController {
 
         display.onOpenSimulator = { [weak self] in self?.openSimulator() }
 
-        for view in [deviceButton, homeButton, deviceMenuButton, cameraButton, again, openButton, zoomButton, close] as [NSView] {
+        for view in [deviceButton, homeButton, deviceMenuButton, cameraButton, askButton, again, openButton, zoomButton, close] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
         }
@@ -145,7 +152,8 @@ package final class SimulatorViewController: NSViewController {
             deviceButton.trailingAnchor.constraint(lessThanOrEqualTo: homeButton.leadingAnchor, constant: -6),
             homeButton.trailingAnchor.constraint(equalTo: deviceMenuButton.leadingAnchor, constant: -2),
             deviceMenuButton.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
-            cameraButton.trailingAnchor.constraint(equalTo: again.leadingAnchor, constant: -2),
+            cameraButton.trailingAnchor.constraint(equalTo: askButton.leadingAnchor, constant: -2),
+            askButton.trailingAnchor.constraint(equalTo: again.leadingAnchor, constant: -2),
             again.trailingAnchor.constraint(equalTo: openButton.leadingAnchor, constant: -2),
             openButton.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
             zoomButton.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -2),
@@ -167,7 +175,7 @@ package final class SimulatorViewController: NSViewController {
             noteAction.trailingAnchor.constraint(equalTo: noteBar.trailingAnchor, constant: -10),
             noteAction.centerYAnchor.constraint(equalTo: noteBar.centerYAnchor),
         ])
-        for view in [homeButton, deviceMenuButton, cameraButton, again, openButton, zoomButton, close] {
+        for view in [homeButton, deviceMenuButton, cameraButton, askButton, again, openButton, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -400,6 +408,7 @@ package final class SimulatorViewController: NSViewController {
         homeButton.isEnabled = takesInput
         // A picture to take only while there is one.
         cameraButton.isEnabled = status == .live || status == .polling
+        askButton.isEnabled = cameraButton.isEnabled
         deviceMenuButton.isEnabled = selected?.isBooted == true
         openButton.toolTip = Self.openTip(takesInput: takesInput)
         describeScreen()
@@ -641,6 +650,8 @@ package final class SimulatorViewController: NSViewController {
         mirror.reconnect()
         reloadDevices()
     }
+
+    @objc private func askAgent() { onAskAgent?() }
 
     @objc private func toggleZoom() { onToggleZoom?() }
     @objc private func closeColumn() { onClose?() }

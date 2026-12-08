@@ -3700,6 +3700,12 @@ like Zed needs a GPU renderer.
   base, steps ‹ › (Next/Previous Change), and Revert Hunk — asked, then
   `InlineDiff.revert` through `apply(TextEdit)`, one undo group, unsaved.
   A clean file rewritten on disk offers it in the same bar.
+- **Recent files (EDIT-N3).** `RecentFiles` keeps each checkout's files
+  in the order they were last shown — 50 a checkout, 100 checkouts — in
+  `recent-files.json` (`AppEnvironment.recentFilesFile`, 0600). ⌘P with
+  nothing typed lists them first, the file showing left out; `⌃\``
+  (`editor.recentFile`) steps back through them while ⌃ is held, the file
+  opened when it is let go.
 
 ## Browser
 
@@ -4193,8 +4199,8 @@ for that one layout, and keeps the window's frame. Room is
   may miss some" (a captioned thumbnail is never narrower than 120 pt, so
   the words wrap under a phone's portrait picture). When recognition
   fails, no picture leaves and why is said; ⌥-click takes it unmasked.
-  No agent tool takes the simulator's picture yet; one would go through
-  `ScreenshotOCR.masked` under `browser.agentScreenshotMasking`. The
+  An agent's `sim_screenshot` goes through the same `ScreenshotOCR.masked`
+  under `browser.agentScreenshotMasking` (Simulator, Agents). The
   `simulator` scenario feeds a rendered picture to the camera's own
   `keepScreenshot`, since no device need be booted; CI's virtual Macs
   can't recognize text, so `ScreenshotOCRTests`' rendered picture skips
@@ -14556,6 +14562,39 @@ clicks, drags, the wheel and the keyboard go to it.
   is collapsed or the browser takes it back — the rule the inbox and the
   usage pane keep. The device list is re-read every 3 s while it is up, so
   a simulator booted elsewhere appears.
+- **Agents** (BROW-N1, `SimulatorMCP`, a `BrowserMCP.Provider` set by
+  `OvertermFeatures.install`): behind `browser.simulatorAgentAccess` (on,
+  under `browser.simulator`, held when edited outside), the bridge carries
+  `sim_devices` (UDID, name, OS, booted; `*` the default device),
+  `sim_screenshot` (`simctl io … screenshot --type png`, masked by
+  `ScreenshotOCR` with the pane's tab's secret values under
+  `browser.agentScreenshotMasking`; a picture masking can't read never
+  leaves), `sim_open_url` (`openurl`: http(s) or an app's scheme — never
+  `file:`, `javascript:`, `data:`…, `SimulatorAgentInput.url`),
+  `sim_launch`/`sim_terminate` (a reverse-DNS bundle identifier, never one
+  that reads as an option) and `sim_appearance` (`simctl ui … appearance`),
+  each `SimulatorControl`'s own line. `sim_tap` (a ratio of the screen, 0…1
+  from the top left) and `sim_type` (a US keyboard's keys, AppKit's key
+  codes, Shift for capitals and symbols — `SimulatorAgentInput.strokes`,
+  500 at a time) are listed only while some window's simulator is shown and
+  takes input (`takesInput`, the provider's `listed`) and refused at the
+  call unless the pane's own window shows it live: they go through the
+  pane's `SimulatorInput`, so the person watches what is tapped. A tool
+  acts on the device the pane's window shows, else the first booted; a
+  `device` argument must be a UUID among `simctl list`'s and booted. Agents
+  never boot, erase or install. Asking follows the browser: nothing is
+  asked but a screenshot on a tab pinned to production (`MCPApprovals`,
+  like `browser_screenshot`) — the device is the Mac's own sandbox, in
+  view, as a page's clicks are. The calling pane's window is
+  `TerminalWindowController.simulatorAgentScene(pane:)`; tests hand in
+  `FakeSimulatorControl` and `FakeSimulatorScreen` (`SimulatorMCP.control`,
+  `sceneStandIn`), so no simctl runs and no device is touched — unit tests
+  `SimulatorMCPTests`, scenario `simulatorAgent`.
+- **Ask an Agent** (the toolbar's ✦, `askAboutSimulator`): the device, its
+  OS and UDID, whether it takes taps here, and its screenshot — masked as
+  `sim_screenshot` masks, kept as a file in the temporary folder's
+  `overterm-simulator` — to the Ask Agent sheet (`SimulatorMCP.brief`),
+  the selected tab's agent first. Grey while no device's screen shows.
 
 ## Opening files in another app
 

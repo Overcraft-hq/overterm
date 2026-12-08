@@ -817,7 +817,7 @@ final class TerraformBridgeTests: XCTestCase {
         let settings = Settings(url: dir.appendingPathComponent("settings.json"), watch: false)
         for spec in SettingsSchema.all
         where spec.key.hasSuffix("agentControl") || spec.key.hasSuffix("agentAccess") || spec.key == "agents.gitAccess" || spec.key == "agents.coordination"
-            || spec.key == "agents.openInFront"
+            || spec.key == "agents.openInFront" || spec.key == "browser.simulatorAgentAccess"
         {
             settings.set(spec.key, .bool(false))
         }

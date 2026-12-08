@@ -643,6 +643,10 @@ package enum KeyCommands {
         .init("editor.closeFile", "Close File", group: "Editor", key: "cmd+w", editor: true),
         .init("editor.nextFile", "Next File", group: "Editor", key: "alt+cmd+right", editor: true),
         .init("editor.previousFile", "Previous File", group: "Editor", key: "alt+cmd+left", editor: true),
+        // EDIT-N3: the open files in the order last used, held as ⌃Tab is
+        // elsewhere — ⌃Tab is Ghostty's next_tab (the terminal tabs') and
+        // AppKit's way out of a text view; ⌃` is neither's.
+        .init("editor.recentFile", "Recent File (Last Used Order)", group: "Editor", key: "ctrl+`", editor: true),
     ]
 
     package static let byID: [String: KeyCommand] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
