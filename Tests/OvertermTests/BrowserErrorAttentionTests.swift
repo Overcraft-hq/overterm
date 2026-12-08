@@ -47,6 +47,20 @@ final class BrowserErrorAttentionTests: XCTestCase {
         XCTAssertNotNil(attention.uncaught("request GET /api/items 500"))
     }
 
+    func testALoadThatFailsOutrightIsSaidOnceALoad() {
+        var attention = BrowserErrorAttention()
+        let address = URL(string: "http://ada:hunter2secret@localhost:5173/app?session_token=tok-123456789")!
+        let note = attention.loadFailed(address: address, reason: "Could not connect to the server.")
+        XCTAssertEqual(note, "Page didn't load: localhost:5173/app — Could not connect to the server.")
+        XCTAssertNil(attention.loadFailed(address: address, reason: "Could not connect to the server."), "the same load again")
+        XCTAssertNotNil(attention.loadFailed(address: URL(string: "http://localhost:5173/other")!, reason: "x"))
+        attention.pageLoaded()
+        XCTAssertNotNil(attention.loadFailed(address: address, reason: "Could not connect to the server."), "a new load: news again")
+        XCTAssertEqual(attention.loadFailed(address: nil, reason: "gone"), "Page didn't load: the page — gone")
+        XCTAssertEqual(BrowserErrorAttention.place(URL(string: "http://localhost:3000/")!), "localhost:3000")
+        XCTAssertEqual(BrowserErrorAttention.place(URL(fileURLWithPath: "/tmp/site/index.html")), "index.html")
+    }
+
     func testPastTheLimitNothingMoreIsNews() {
         var attention = BrowserErrorAttention()
         for index in 0..<BrowserErrorAttention.limit { XCTAssertNotNil(attention.uncaught("Error \(index)")) }

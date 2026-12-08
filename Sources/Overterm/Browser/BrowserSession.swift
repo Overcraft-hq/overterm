@@ -76,6 +76,13 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     package var onProblem: ((String) -> Void)?
     /// Which problems this load already said.
     private var attention = BrowserErrorAttention()
+    /// The address of the load that failed outright, while Overterm's own
+    /// page stands in its place: whose page the problem is (the page's
+    /// `url` is the stand-in's, or the page before).
+    package private(set) var failedLoad: URL?
+    /// Overterm's own page — the error's, the certificate's — is about to
+    /// load in a failed load's place.
+    private var ownPageLoading = false
     /// Problems said while its tab wasn't looked at (`problemUnseen`, the
     /// window's): the count beside the page in the rail's Browser panel
     /// and in the tab's note; gone when the tab is looked at or the page
@@ -371,8 +378,15 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         // A new page: its console is the one that matters — kept under a
         // line naming the new page when Preserve Log is on.
         errorCount = 0
-        attention.pageLoaded()
-        if unseenProblems != 0 { unseenProblems = 0 }
+        // The page Overterm shows in a failed load's place is that load
+        // still: what it said and counted stays.
+        if ownPageLoading {
+            ownPageLoading = false
+        } else {
+            attention.pageLoaded()
+            failedLoad = nil
+            if unseenProblems != 0 { unseenProblems = 0 }
+        }
         // The certificate page's buttons are for that page only: set as
         // its own load starts, gone at the next.
         trustPage = pendingTrustPage
@@ -401,6 +415,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
 
     package func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         log("error", "Load failed: \(error.localizedDescription)")
+        loadFailed(error as NSError, own: false)
         finishLoads()
     }
 
@@ -411,9 +426,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         // navigation, a download): nothing to show either.
         if BrowserTrust.isCertificateError(nsError), showTrustPage(for: nsError) {
             log("error", "Couldn't load \(nsError.userInfo[NSURLErrorFailingURLStringErrorKey] ?? ""): its certificate isn't trusted")
+            loadFailed(nsError, own: true)
         } else if nsError.code != NSURLErrorCancelled, !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) {
             log("error", "Couldn't load \(nsError.userInfo[NSURLErrorFailingURLStringErrorKey] ?? ""): \(error.localizedDescription)")
             webView.loadHTMLString(Self.errorPage(error.localizedDescription), baseURL: nil)
+            loadFailed(nsError, own: true)
         }
         finishLoads()
     }
@@ -487,6 +504,16 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         }
     }
 
+    /// The page's own load failed outright — a dev server that died
+    /// behind a background tab: news for its tab as an uncaught error is,
+    /// once a load. `own`: a page of Overterm's loads in its place.
+    private func loadFailed(_ error: NSError, own: Bool) {
+        let address = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? webView.url
+        if own { ownPageLoading = true }
+        failedLoad = address ?? failedLoad
+        if let note = attention.loadFailed(address: address, reason: error.localizedDescription) { onProblem?(note) }
+    }
+
     /// The window marked the page's tab for a problem nobody was looking at.
     package func problemUnseen() { unseenProblems += 1 }
 
@@ -498,6 +525,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         let failed = log.failedCount
         defer { failedSeen = failed }
         guard failed > failedSeen, let request = log.requests.last(where: \.isFailed) else { return }
+        // The page's own document never answered: that is the load failing, said by `loadFailed`.
+        if request.mainFrame, request.kind == .document, request.status == nil { return }
         if let note = attention.failed(method: request.method, path: request.url.path, status: BrowserNetworkText.status(request)) { onProblem?(note) }
     }
 

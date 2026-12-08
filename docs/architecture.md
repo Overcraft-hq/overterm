@@ -4240,9 +4240,12 @@ for that one layout, and keeps the window's frame. Room is
 - **A background tab's page errors** (BROW-N3, `BrowserErrorAttention`,
   pure): what marks the tab in (c) is narrow — an error nobody caught or an
   unhandled rejection (the console script's `uncaught`, kept on the
-  `ConsoleEntry`), never a plain `console.error`, and a failed request —
-  each said once a page load (an address's query left out of an error's
-  signature, a request by method, path and status; 100 a load), behind
+  `ConsoleEntry`), never a plain `console.error`, a failed request, and
+  the page's own load failing outright (a dev server gone; judged by the
+  address that failed, `BrowserSession.failedLoad`, Overterm's error page
+  in its place being that load still) — each said once a page load (an
+  address's query left out of an error's signature, a request by method,
+  path and status, a load by its address; 100 a load), behind
   `browser.errorAttention` (on). The window counts what it marked for
   (`BrowserSession.unseenProblems`): the tab's note says the newest and
   how many (`TabActivity.pageFailed` updates a mark that is still the

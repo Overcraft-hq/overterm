@@ -10,6 +10,7 @@ import AppKit
 ///   beside it, in the tab's note and on the page's row in the rail;
 /// - Ask Why hands the uncaught error and the page's address over;
 /// - looked at, the count goes; a new load says the same error again;
+/// - a load that fails outright (its server gone) marks the tab too;
 /// - off in Settings ▸ Browser, nothing is marked.
 extension E2ERunner {
     func browserErrorAttentionChecks(tab: Tab) async {
@@ -128,6 +129,32 @@ extension E2ERunner {
             "after a reload the same error marks the tab again",
             await eventually(5) { tab.activity.mark == .failed && session.unseenProblems == 1 && tab.activity.note?.contains("attention broke") == true },
             "\(tab.activity.mark) \(session.unseenProblems) \(tab.activity.note ?? "")")
+
+        // The page's own load failing outright: its server gone behind the tab.
+        let gone = E2EEchoServer()
+        do { try gone.start() } catch { return check("a server to stop", false, "\(error)") }
+        let dead = URL(string: "\(gone.baseURL)/gone.html?session_token=attention-token-7719")!
+        gone.stop()
+        tab.activity = TabActivity()
+        session.problemsSeen()
+        session.load(dead)
+        check(
+            "a load that fails outright marks the tab",
+            await eventually(8) { tab.activity.mark == .failed && tab.activity.note?.hasPrefix("Page didn't load: 127.0.0.1") == true },
+            "\(tab.activity.mark) \(tab.activity.note ?? "")")
+        check("…its note without the address's token", tab.activity.note?.contains("attention-token-7719") == false, tab.activity.note ?? "")
+        // Overterm's error page loads in its place: the count stays.
+        _ = await eventually(5) { !session.isLoading }
+        await pause(0.5)
+        check("…counted once, Overterm's error page in its place", session.unseenProblems == 1 && tab.activity.fromPage, "\(session.unseenProblems) \(tab.activity.note ?? "")")
+        Settings.shared.set("browser.errorAttention", .bool(false))
+        tab.activity = TabActivity()
+        session.problemsSeen()
+        session.load(dead)
+        _ = await eventually(8) { session.failedLoad == dead && !session.isLoading }
+        await pause(0.5)
+        check("off in Settings, a failed load marks nothing", tab.activity.mark == .none && session.unseenProblems == 0, "\(tab.activity.mark)")
+        Settings.shared.set("browser.errorAttention", nil)
     }
 }
 #endif

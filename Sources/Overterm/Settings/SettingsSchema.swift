@@ -909,7 +909,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "browser.errorAttention", section: .browser, group: "Attention", title: "Mark a tab when its page has an uncaught error",
             help:
-                "A page of this Mac's (localhost, a file) in a tab you aren't looking at that throws an error nobody catches, leaves a promise's rejection unhandled or has a request fail marks its tab as a failed command does, once a page load for each distinct problem and with no notification; the console's Ask Why hands it to an agent. A plain console.error doesn't mark.",
+                "A page of this Mac's (localhost, a file) in a tab you aren't looking at that throws an error nobody catches, leaves a promise's rejection unhandled, has a request fail or doesn't load at all (its server gone) marks its tab as a failed command does, once a page load for each distinct problem and with no notification; the console's Ask Why hands it to an agent. A plain console.error doesn't mark.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
         SettingSpec(
             key: "browser.agentControl", section: .browser, group: "Agents", title: "Agents can use the browser",

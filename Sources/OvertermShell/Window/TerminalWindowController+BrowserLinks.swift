@@ -99,15 +99,15 @@ extension TerminalWindowController {
 
     // MARK: (c) Errors → the tab's attention, and Ask Why
 
-    /// A page of `tab`'s browser threw an error nobody caught or a request
-    /// of its failed (BROW-N3; `BrowserErrorAttention` says each once a
+    /// A page of `tab`'s browser threw an error nobody caught, a request of
+    /// its failed or its own load did (BROW-N3; `BrowserErrorAttention` says each once a
     /// load): the tab marked failed while you are elsewhere — a page on
     /// this machine only (a site's own noise isn't news), behind Settings
     /// ▸ Browser, and no notification: the mark and its note say it, with
     /// how many since the tab was looked at; Ask Why is in the console
     /// strip. The count goes when the tab is looked at (`markSelectedSeen`).
     package func markPageFailure(_ note: String, of page: BrowserSession, on tab: Tab) {
-        guard Settings.shared.browserErrorAttention, let url = page.url, url.isFileURL || BrowserLinks.isLocal(url) else { return }
+        guard Settings.shared.browserErrorAttention, let url = page.failedLoad ?? page.url, url.isFileURL || BrowserLinks.isLocal(url) else { return }
         guard !isVisible(tab) else { return }
         page.problemUnseen()
         let unseen = pageProblems(of: tab)

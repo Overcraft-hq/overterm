@@ -3,8 +3,8 @@ import OvertermCore
 
 /// Which of a page's problems are news for its tab (BROW-N3), pure: an
 /// uncaught error or an unhandled rejection — never a plain
-/// `console.error`, which a dev page writes all day — and a failed
-/// request, each said once a page load however often it comes back (a
+/// `console.error`, which a dev page writes all day —, a failed request,
+/// and the page's own load failing outright, each said once a page load however often it comes back (a
 /// timer's throw, a poll's 500). A new document starts over.
 package struct BrowserErrorAttention: Equatable, Sendable {
     /// Distinct problems remembered for a load; past it nothing more is news.
@@ -32,6 +32,22 @@ package struct BrowserErrorAttention: Equatable, Sendable {
         let path = path.isEmpty ? "/" : path
         guard isNews("request \(method) \(path) \(status)") else { return nil }
         return "Request failed: \(method) \(path) \(status)"
+    }
+
+    /// The page's own load failed outright (its server is gone, its
+    /// certificate refused): what to say of it, nil when this load already
+    /// said it.
+    package mutating func loadFailed(address: URL?, reason: String) -> String? {
+        let place = address.map(Self.place) ?? "the page"
+        guard isNews("load " + place) else { return nil }
+        return "Page didn't load: \(place) — " + Self.said(Self.firstLine(reason))
+    }
+
+    /// An address as a note names it: host, port and path — no scheme's
+    /// credentials, no query.
+    static func place(_ url: URL) -> String {
+        guard let host = url.host else { return url.isFileURL ? url.lastPathComponent : "the page" }
+        return host + (url.port.map { ":\($0)" } ?? "") + (url.path == "/" ? "" : url.path)
     }
 
     private mutating func isNews(_ key: String) -> Bool {
