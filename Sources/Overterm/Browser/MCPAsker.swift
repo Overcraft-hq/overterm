@@ -12,18 +12,24 @@ package enum MCPAsker {
     /// the length of the call, so every confirmation the call asks knows it.
     @TaskLocal package static var pane: String?
 
+    /// The call came from the `overterm` command (its `params._meta`,
+    /// `BrowserMCP.callerKey`), not an MCP client: said in the asks and the
+    /// browser's Agent tab, so a script's call reads as one.
+    @TaskLocal package static var viaCLI = false
+
     /// What a confirmation says of who asks (pure). `tab`: its title, nil
     /// when the pane has closed since; `checkout`: the folder it works in,
     /// when it says more than the title.
-    @MainActor package static func line(tab: String?, checkout: String? = nil, agent: String?) -> String {
-        guard let tab else { return "Asked through MCP by a pane that is no longer open" }
+    @MainActor package static func line(tab: String?, checkout: String? = nil, agent: String?, viaCLI: Bool = false) -> String {
+        let through = viaCLI ? "the overterm command" : "MCP"
+        guard let tab else { return "Asked through \(through) by a pane that is no longer open" }
         // A shell sets its own title: one line, every character visible,
         // so a title can't draw a second asker under the first.
         func shown(_ text: String) -> String {
             VisibleText.displayed(String(text.map { $0.isNewline || $0 == "\t" ? " " : $0 }))
         }
         let folder = checkout.flatMap { $0 == tab ? nil : " (\(shown($0)))" } ?? ""
-        return "Asked through MCP by \(agent ?? "an agent") in the tab “\(shown(tab))”\(folder)"
+        return "Asked through \(through) by \(agent ?? "an agent") in the tab “\(shown(tab))”\(folder)"
     }
 
     /// Who did an agent's browser action, as its row in the Agent tab
@@ -32,7 +38,8 @@ package enum MCPAsker {
     @MainActor package static func actor(ofPane pane: String?) async -> String {
         guard let pane else { return "an agent" }
         guard let tab = tab(ofPane: pane) else { return "an agent in a pane that is no longer open" }
-        let agent = await agentName(ofPane: pane) ?? "an agent"
+        var agent = await agentName(ofPane: pane) ?? "an agent"
+        if viaCLI { agent += " through the overterm command" }
         let title = VisibleText.displayed(String(tab.title.map { $0.isNewline || $0 == "\t" ? " " : $0 }))
         return "\(agent) in the tab “\(title)”"
     }
@@ -48,7 +55,7 @@ package enum MCPAsker {
     /// The line for the call running now; nil when this isn't an agent's call.
     @MainActor package static func current() async -> String? {
         guard let pane else { return nil }
-        guard let (tab, terminal) = locate(pane) else { return line(tab: nil, agent: nil) }
+        guard let (tab, terminal) = locate(pane) else { return line(tab: nil, agent: nil, viaCLI: viaCLI) }
         var agent = tab.agent?.name
         if agent == nil {
             // An agent typed into a plain tab: the census says which.
@@ -56,7 +63,7 @@ package enum MCPAsker {
         }
         // Where its agent works now, read again first while its window is off screen.
         let checkout = await paneCheckout?(pane) ?? tab.checkoutSource?.root
-        return line(tab: tab.title, checkout: checkout?.lastPathComponent, agent: agent)
+        return line(tab: tab.title, checkout: checkout?.lastPathComponent, agent: agent, viaCLI: viaCLI)
     }
 
     /// The window the pane is in, else the main one, else any terminal

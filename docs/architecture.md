@@ -2734,6 +2734,36 @@ on what to do with it. Dismissed for that run (by its identity) only.
 Overterm never restarts the agent: that would end its session and type
 into the pane.
 
+**The `overterm` command** (MCP-U5's other half, issue-tracker#62):
+`Sources/OvertermCLIKit` (Foundation and URLSession only, no module of the
+app's) and its executable `Sources/OvertermCommand`, bundled by
+`Scripts/make-app.sh` as `Contents/Helpers/overterm` — a folder of its own,
+since `overterm` beside `Overterm` is the app on a case-insensitive volume —
+signed before the app's own seal, and given `@executable_path/../Frameworks`
+by `bundle-swift-libs.sh` as the app's binary is. `OvertermCLIPath` puts
+that folder first on each pane's PATH (`TerminalView`'s environment, the
+caller's PATH else the app's): Overterm's panes only — the app's own
+environment and what it starts outside a pane never have it, and nothing
+is installed elsewhere. The command reads `OVERTERM_MCP_URL` and
+`OVERTERM_MCP_TOKEN` from its environment and nothing else; without them it
+says to run it in an Overterm pane and exits 2, and it sends the token only
+to a loopback `http` address's `/mcp/` path, in the Authorization header —
+never printed (anything that carried it is redacted), never in argv. Every
+command is a JSON-RPC message to the pane's own path, no session
+(`tools/list`, `tools/call`), so a call passes every check an agent's
+does. `params._meta`'s `overterm/caller: cli` (`BrowserMCP.isFromCLI`) sets
+`MCPAsker.viaCLI` for the call: an ask says "Asked through the overterm
+command by <agent> in the tab …", a browser action's row "<agent> through
+the overterm command", Tab Info's calls "overterm command"
+(`MCPCallLog.Call.viaCLI`); its `tools/list` isn't counted as an agent's
+(`MCPToolListings`). `call`'s `key=value` is typed by the tool's schema,
+`key:=` is JSON, `--json '{…}'` (or `--json -`, from standard input) the
+whole object, a bare `--json` prints the answer as JSON; `note search|read`
+and `browser open|snapshot` are shortcuts. Exit 0 done, 1 the tool's own
+error result (refused, declined, failed — its sentence on stderr), 2 a wrong
+call or no pane, 3 Overterm didn't answer. `OvertermCLITests` (against the
+real bridge on its own port, and the built binary), scenario `overtermCLI`.
+
 **Kept awake during a turn** (ERA-N7, `AgentTurnAwake`): while any tab's
 agent works — its progress (OSC 9;4, `TabActivity.isWorking`) in a tab
 with an agent (`askableAgent`), not marked waiting — Overterm holds one

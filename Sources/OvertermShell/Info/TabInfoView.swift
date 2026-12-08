@@ -520,6 +520,7 @@ private struct AgentCallsSection: View {
                         HStack(spacing: 8) {
                             Text(verbatim: Self.time.string(from: call.at)).foregroundStyle(theme.dimText).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                             Text(verbatim: call.tool).font(.system(size: ChromeMetrics.text(12), weight: .semibold, design: .monospaced))
+                            if call.viaCLI { Text(verbatim: "overterm command").foregroundStyle(theme.dimText) }
                             Spacer()
                             Text(verbatim: (call.allowed ? "allowed · " : "") + call.outcome.words)
                                 .foregroundStyle(call.outcome == .declined || call.outcome == .timedOut || call.outcome == .done(error: true) ? TabStatusStyle.failed : theme.dimText)

@@ -123,16 +123,28 @@ package enum BrowserMCP {
     /// The server's title, as a client shows it (MCP-U8).
     package static let serverTitle = "Overterm"
 
+    /// Where a call says it came from the `overterm` command: `params._meta`'s
+    /// `overterm/caller`, `cli` (the command's `CLIBridge.callerKey`).
+    package nonisolated static let callerKey = "overterm/caller"
+
+    /// Whether `message` is the `overterm` command's (pure).
+    package nonisolated static func isFromCLI(_ message: [String: Any]) -> Bool {
+        (((message["params"] as? [String: Any])?["_meta"] as? [String: Any])?[callerKey] as? String) == "cli"
+    }
+
     /// The answer to one JSON-RPC message; nil for a notification. A
     /// pane's call runs with `MCPAsker.pane` set: every confirmation it
-    /// asks names that pane's tab and agent.
+    /// asks names that pane's tab and agent — and, for the `overterm`
+    /// command's call, says so (`MCPAsker.viaCLI`).
     package static func handle(
         _ message: [String: Any], browser: () -> AgentBrowser?, api: () -> AnyObject? = { nil }, pane: String? = nil, settings: Settings = .shared,
         kubernetes: (any Sendable)? = nil
     ) async -> [String: Any]? {
         guard let pane else { return await answer(message, browser: browser, api: api, pane: nil, settings: settings, kubernetes: kubernetes) }
         return await MCPAsker.$pane.withValue(pane) {
-            await answer(message, browser: browser, api: api, pane: pane, settings: settings, kubernetes: kubernetes)
+            await MCPAsker.$viaCLI.withValue(isFromCLI(message)) {
+                await answer(message, browser: browser, api: api, pane: pane, settings: settings, kubernetes: kubernetes)
+            }
         }
     }
 
@@ -167,7 +179,8 @@ package enum BrowserMCP {
         case "tools/list":
             let tools = await listedTools(pane: pane, settings: settings, kubernetes: kubernetes)
             // What this pane's agent was given, as of now (MCP-U4): a setting changed after it says so.
-            if let pane { MCPToolListings.shared.listed(pane: pane) }
+            // The overterm command reads the list at every call: it says nothing of an agent's.
+            if let pane, !MCPAsker.viaCLI { MCPToolListings.shared.listed(pane: pane) }
             return reply(["tools": tools])
         case "tools/call":
             guard let name = params["name"] as? String else { return failure(-32602, "No tool name.") }
@@ -183,7 +196,7 @@ package enum BrowserMCP {
                 return AgentText.scrubbing(
                     reply: await callTool(name, arguments, reply: reply, failure: failure, browser: browser, api: api, pane: nil, settings: settings, kubernetes: kubernetes))
             }
-            let logged = MCPCallLog.shared.begin(pane: pane, tool: name, arguments: arguments)
+            let logged = MCPCallLog.shared.begin(pane: pane, tool: name, arguments: arguments, viaCLI: MCPAsker.viaCLI)
             nonisolated(unsafe) let given = arguments
             let answered = AgentText.scrubbing(
                 reply: await MCPCallLog.$current.withValue((pane, logged)) {
