@@ -12,14 +12,14 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     package let connection: DatabaseConnection
     package nonisolated var id: UUID { connection.id }
-    private var driver: (any DatabaseDriver)?
+    private(set) var driver: (any DatabaseDriver)?
     private var tunnel: SSHTunnel?
     private let secrets: DatabaseSecrets
 
     @Published package private(set) var state = State.closed
-    @Published package private(set) var schemas: [String] = []
-    @Published package private(set) var tables: [String: [CatalogTable]] = [:]
-    @Published package private(set) var columns: [String: [CatalogColumn]] = [:]
+    @Published package internal(set) var schemas: [String] = []
+    @Published package internal(set) var tables: [String: [CatalogTable]] = [:]
+    @Published package internal(set) var columns: [String: [CatalogColumn]] = [:]
     /// The schema completion and unqualified names are about.
     @Published package var schema: String?
     @Published package private(set) var isRunning = false
@@ -32,6 +32,25 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     private var catalog: ObservabilityCatalog?
     private var opening: Task<Void, Never>?
     private var running: Task<Void, Never>?
+
+    // MARK: The catalog after a statement changed it
+
+    /// Whether the panel shows a schema's tables (`schema`), a table's
+    /// columns (`schema`, `table`), or, both nil, the connection's schemas
+    /// — set by the model, which knows the tree and whether a window shows it.
+    package var shownInPanel: (_ schema: String?, _ table: String?) -> Bool = { _, _ in false }
+    /// Moved by every drop: a read that began before one isn't kept.
+    var catalogGeneration = 0
+    /// The schemas listed before a statement made or dropped one: read
+    /// again when the connection's row shows.
+    package internal(set) var schemasStale = false
+    /// The read again of what the panel shows, once statements stop coming.
+    var rereading: Task<Void, Never>?
+    /// The catalog's reads asked of the driver — the tests count them.
+    package internal(set) var catalogReads = 0
+    /// How long the catalog waits after a change for the next one before it
+    /// reads what the panel shows: a migration's 200 statements, read once.
+    package static var rereadDelay: Duration = .milliseconds(300)
 
     package init(_ connection: DatabaseConnection, secrets: DatabaseSecrets) {
         self.connection = connection
@@ -88,7 +107,11 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             await opening.value
             return
         }
-        guard state != .open else { return }
+        guard state != .open else {
+            // Its row opened again: a schema made or dropped since is listed.
+            if schemasStale { await readSchemas() }
+            return
+        }
         let task = Task { await connect() }
         opening = task
         await task.value
@@ -146,6 +169,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             lost = false
             state = .open
             schemas = (try? await driver.schemas()) ?? []
+            schemasStale = false
             schema = schema ?? Self.startingSchema(connection, schemas: schemas)
         } catch {
             await driver.close()
@@ -189,19 +213,35 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         schemas = []
         tables = [:]
         columns = [:]
+        structures = [:]
+        catalogGeneration += 1
+        rereading?.cancel()
+        rereading = nil
+        schemasStale = false
     }
 
+    /// The panel's Refresh: everything read dropped, the schemas read now,
+    /// and what the panel shows read again at once.
     package func reloadCatalog() async {
-        guard let driver else { return }
-        tables = [:]
-        columns = [:]
-        structures = [:]
-        schemas = (try? await driver.schemas()) ?? schemas
+        guard driver != nil else { return }
+        dropCatalog(.all)
+        await readSchemas()
+        await rereadShown()
     }
 
     package func loadTables(_ schema: String) async {
         guard let driver, tables[schema] == nil else { return }
-        tables[schema] = (try? await driver.tables(in: schema)) ?? []
+        // A change that lands while this reads makes what it read old: read again.
+        for _ in 0..<3 {
+            let generation = catalogGeneration
+            catalogReads += 1
+            let read = (try? await driver.tables(in: schema)) ?? []
+            guard tables[schema] == nil else { return }
+            if generation == catalogGeneration {
+                tables[schema] = read
+                return
+            }
+        }
     }
 
     /// Every column of a schema, once: the tree's and completion's.
@@ -209,7 +249,15 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         guard let driver, columns[schema] == nil, !loadingColumns.contains(schema) else { return }
         loadingColumns.insert(schema)
         defer { loadingColumns.remove(schema) }
-        columns[schema] = (try? await driver.columns(in: schema)) ?? []
+        for _ in 0..<3 {
+            let generation = catalogGeneration
+            catalogReads += 1
+            let read = (try? await driver.columns(in: schema)) ?? []
+            if generation == catalogGeneration {
+                columns[schema] = read
+                return
+            }
+        }
     }
 
     package func columns(of table: String, in schema: String) -> [CatalogColumn] {
@@ -218,7 +266,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     /// Tables' keys, indexes and definitions (DB-G4), by `schema.table`:
     /// read only when one opens, Copy DDL asks, or an agent names it.
-    @Published package private(set) var structures: [String: TableStructure] = [:]
+    @Published package internal(set) var structures: [String: TableStructure] = [:]
     private var loadingStructures: Set<String> = []
 
     package static func structureKey(_ table: String, in schema: String) -> String { "\(schema).\(table)" }
@@ -234,16 +282,18 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         guard let driver, !loadingStructures.contains(key) else { return structures[key] }
         loadingStructures.insert(key)
         defer { loadingStructures.remove(key) }
+        let generation = catalogGeneration
         var results: [QueryResult] = []
         do {
             for query in queries { results.append(try await driver.execute(query, limit: 10_000)) }
         } catch {
             let failed = TableStructure(failure: error.localizedDescription)
-            structures[key] = failed
+            if generation == catalogGeneration { structures[key] = failed }
             return failed
         }
         let structure = TableStructure.parse(kind: connection.kind, schema: schema, table: table, isView: isView, results: results)
-        structures[key] = structure
+        // The table changed while it was read: what was read is not kept.
+        if generation == catalogGeneration { structures[key] = structure }
         return structure
     }
 
@@ -294,6 +344,9 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         }
         isRunning = true
         defer { isRunning = false }
+        var succeeded: [String] = []
+        // Whatever stops the run, what ran is told to the catalog.
+        defer { schemaChanged(after: succeeded) }
         for (index, sql) in statements.enumerated() {
             if Task.isCancelled { break }
             if connection.readOnly, !connection.kind.onlyReads(sql) {
@@ -302,17 +355,12 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             }
             do {
                 let result = try await execute(sql, limit: limit)
+                succeeded.append(sql)
                 onResult(index, .success(result))
             } catch {
                 onResult(index, .failure(error))
                 break
             }
-        }
-        // A statement may have made or dropped a table: the catalog is read again.
-        if statements.contains(where: { !connection.kind.onlyReads($0) }) {
-            tables = [:]
-            columns = [:]
-            structures = [:]
         }
     }
 
@@ -415,8 +463,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// Reconnect: the connection opened again, its catalog read again.
     package func reconnect() async {
         guard state != .open else { return }
-        tables = [:]
-        columns = [:]
+        dropCatalog(.all)
         await open()
     }
 
@@ -530,8 +577,39 @@ package final class DatabaseModel: ObservableObject {
         // A connection edited since: the old session goes.
         if let stale = sessions[connection.id] { Task { await stale.close() } }
         let session = DatabaseSession(connection, secrets: store.secrets)
+        let id = connection.id
+        session.shownInPanel = { [weak self] schema, table in self?.shows(id, schema: schema, table: table) ?? false }
         sessions[connection.id] = session
         return session
+    }
+
+    // MARK: On screen
+
+    /// The windows whose sidebar shows the panel now.
+    private var showing: Set<ObjectIdentifier> = []
+
+    /// Whether any window shows the panel.
+    package var panelVisible: Bool { !showing.isEmpty }
+
+    /// Said by each window as its sidebar shows the panel or stops: shown
+    /// again, what changed while nobody looked is read.
+    package func setPanelVisible(_ visible: Bool, for owner: AnyObject) {
+        let was = panelVisible
+        if visible { showing.insert(ObjectIdentifier(owner)) } else { showing.remove(ObjectIdentifier(owner)) }
+        guard panelVisible, !was else { return }
+        for session in sessions.values where session.isOpen { Task { await session.rereadShown() } }
+    }
+
+    /// Whether the panel shows a connection's schemas (both nil), a
+    /// schema's tables, or a table's columns — its folders open, in a
+    /// window that shows it.
+    package func shows(_ connection: UUID, schema: String?, table: String?) -> Bool {
+        let key = connection.uuidString
+        guard panelVisible, isOpen(key) else { return false }
+        guard let schema else { return true }
+        guard isOpen("\(key)/\(schema)") else { return false }
+        guard let table else { return true }
+        return isOpen("\(key)/\(schema)/\(table)")
     }
 
     package func session(id: UUID?) -> DatabaseSession? {
