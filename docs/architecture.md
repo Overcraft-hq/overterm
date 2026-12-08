@@ -4077,6 +4077,26 @@ for that one layout, and keeps the window's frame. Room is
   are in memory, their identifiers from `AppEnvironment.browserDataStoreNamespace`
   — this run's alone, never the user's. A checkout's store stays on disk
   after its worktree goes (WebKit's `remove(forIdentifier:)` isn't called yet).
+- **The Storage tab** (BROW-N7; `BrowserSiteData`, pure;
+  `BrowserSession+SiteData`, `BrowserSiteDataPanel`): a third tab of the
+  console area (`BrowserViewController.ConsoleTab.storage`, beside Console
+  and Network — no column, no pane) for the showing page: the cookies its
+  own data store's `WKHTTPCookieStore` holds for its host (a parent
+  domain's too, any path, HttpOnly ones listed and saying so), and its
+  origin's localStorage and sessionStorage, read by script in a content
+  world of the tab's own (`BrowserSiteDataWorld`), so what the page did to
+  `Storage.prototype` or `localStorage` in its world changes nothing. Read
+  only while it is the tab shown — when it opens, when the page shown
+  changes or a load ends, and on its Read Again —, and dropped when the
+  area closes or shows another tab (`forget`); no badge on its button,
+  since nothing is read to count. Each value is drawn masked
+  (`Secrets.mask`) until its row's Show, another origin's rows masked
+  again; no value is logged, written, or put in a question. A row's Delete
+  and Clear (the host's cookies and both storages of the origin) are
+  `WriteConfirmation`s (`destroys`), asked on the browser's window
+  (`confirmSiteData`), and do nothing when the page left the origin while
+  the question was open. Agents get nothing new by it: theirs are Stage
+  9's `browser_cookies` and `browser_storage`, gated as below.
 - **Web extensions** (`Browser/Extensions/`, Stage 10; WebKit's public
   extension API, from macOS 15.4 — the oldest Overterm runs on, so nothing
   here is behind an availability check): `BrowserExtensionHost` owns one

@@ -125,7 +125,12 @@ extension BrowserSession {
     package func storage(values: Bool) async throws -> [BrowserAgentTools.Storage] {
         let answer = try await agentObject(
             BrowserAgentScripts.storage, ["values": values, "limit": BrowserAgentTools.storageKeys, "valueLimit": 20_000])
-        return BrowserAgentTools.StorageKind.allCases.map { kind in
+        return Self.storages(from: answer)
+    }
+
+    /// `BrowserAgentScripts.storage`'s answer, read.
+    static func storages(from answer: [String: Any]) -> [BrowserAgentTools.Storage] {
+        BrowserAgentTools.StorageKind.allCases.map { kind in
             let part = answer[kind.rawValue] as? [String: Any] ?? [:]
             let items = (part["items"] as? [[Any]] ?? []).compactMap { item -> BrowserAgentTools.Storage.Item? in
                 guard item.count == 3, let key = item[0] as? String else { return nil }
