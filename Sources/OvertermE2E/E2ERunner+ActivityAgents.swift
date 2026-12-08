@@ -85,16 +85,21 @@ extension E2ERunner {
         // Activity's access alone keeps the bridge serving: with every other
         // group's off, turning it off stops the server and on starts it.
         // Agents' hooks keep it listening too (`agents.hooks`): off here.
-        let others = [
-            "browser.agentControl", "api.agentControl", "notes.agentAccess", "database.agentAccess", "docker.agentAccess",
-            "kubernetes.agentAccess", "terraform.agentAccess", "agents.gitAccess", "agents.coordination",
-            "agents.openInFront", "agents.hooks",
-        ]
+        // Every group's switch from the schema, as `BrowserBridge.wanted`
+        // reads them — a list by hand missed the simulator's when it came.
+        let others =
+            SettingsSchema.all.map(\.key).filter { key in
+                key != "activity.agentAccess"
+                    && (key.lowercased().hasSuffix("agentcontrol") || key.lowercased().hasSuffix("agentaccess")
+                        || ["agents.gitAccess", "agents.coordination", "agents.openInFront"].contains(key))
+            } + ["agents.hooks"]
         let before = others.map { Settings.shared.fileValue($0) }
         for key in others { Settings.shared.set(key, .bool(false)) }
         check("Activity's access alone keeps the bridge serving", await eventually(5) { BrowserBridge.shared.port != nil })
         Settings.shared.set("activity.agentAccess", .bool(false))
-        check("turned off, with nothing else on, the bridge stops", await eventually(5) { BrowserBridge.shared.port == nil })
+        check(
+            "turned off, with nothing else on, the bridge stops", await eventually(5) { BrowserBridge.shared.port == nil },
+            "still wanted: \(BrowserBridge.wanted(in: .shared)), switched off: \(others.count)")
         Settings.shared.set("activity.agentAccess", nil)
         check("turned on again, it serves for Activity alone", await eventually(5) { BrowserBridge.shared.isServing })
         for (key, value) in zip(others, before) { Settings.shared.set(key, value) }
