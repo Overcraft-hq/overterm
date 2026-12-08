@@ -23,6 +23,9 @@ package struct ComposeFacts: Equatable, Sendable {
     package var built: [String]? = nil
     /// Every profile the files name, sorted (`config --profiles`).
     package var profiles: [String] = []
+    /// The folder each built service is built from, absolute, on this Mac
+    /// (a git URL's left out): what DOCK-N2 compares its image with.
+    package var contexts: [String: String] = [:]
     /// What Compose said when it couldn't read them, its first line.
     package var problem: String?
     /// When the problem isn't the files' — Compose didn't answer in time
@@ -95,6 +98,9 @@ package struct ComposeFacts: Equatable, Sendable {
             if let config = try? ComposeConfig.parse(json) {
                 facts.watched = config.services.filter(\.watched).map(\.name)
                 facts.built = config.services.filter { $0.buildContext != nil }.map(\.name)
+                for service in config.services {
+                    if let context = service.buildContext, context.hasPrefix("/") { facts.contexts[service.name] = context }
+                }
             } else {
                 problems.append("Compose's config wasn't JSON.")
             }

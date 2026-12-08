@@ -59,12 +59,16 @@ package struct ActivityPageView: View {
     @ObservedObject package var theme: ChromeTheme
     /// What Activity stopped: the header's "2 stopped here — Resume All".
     @ObservedObject package var held = ActivityHeld.shared
+    /// What is watched (ACT-N2): "watching 2" under the list.
+    @ObservedObject package var watches = ActivityWatches.shared
     /// ⌘C: the selection, as the window copies it.
     package let copy: ([String]) -> Void
     /// The list given the keyboard back (the filter's ↩ and Esc).
     package var focusList: () -> Void = {}
 
     @FocusState private var filterFocused: Bool
+    /// The Ended list's popover (ACT-N6).
+    @State private var showsEnded = false
 
     package init(page: ActivityPageModel, theme: ChromeTheme, held: ActivityHeld = ActivityHeld.shared, copy: @escaping ([String]) -> Void, focusList: @escaping () -> Void = {}) {
         self._page = ObservedObject(wrappedValue: page)
@@ -129,8 +133,8 @@ package struct ActivityPageView: View {
     /// of it — the rows' values, the detail — doesn't lay it out again (7.7).
     private var sidebar: some View {
         ActivitySidebar(
-            section: page.section, hasRead: page.hasRead, shown: summary.shown, listening: summary.listening, leftBehind: summary.leftBehind,
-            busiest: summary.busiest, meters: summary.meters, processes: summary.processes, threads: summary.threads, history: summary.history,
+            section: page.section, hasRead: page.hasRead, shown: summary.shown, listening: summary.listening, exposed: summary.exposed,
+            leftBehind: summary.leftBehind, busiest: summary.busiest, meters: summary.meters, processes: summary.processes, threads: summary.threads, history: summary.history,
             energy: page.columns(.processes).contains { $0.id == "energy" } ? summary.energy : nil, page: page, theme: theme, copy: copy,
             themeID: ObjectIdentifier(theme)
         )
@@ -204,6 +208,22 @@ package struct ActivityPageView: View {
                 }
                 .buttonStyle(.plain)
                 .help("A tree of parents and children, or flat and sorted (t)")
+                if !page.ended.isEmpty {
+                    Button {
+                        showsEnded.toggle()
+                    } label: {
+                        Text(verbatim: "Ended \(page.ended.count)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Your tabs' processes that ended in the last 15 minutes while the page read: how long each lived, its most CPU and memory. Kept in memory only")
+                    .accessibilityIdentifier("activity.endedButton")
+                    .popover(isPresented: $showsEnded, arrowEdge: .bottom) {
+                        ActivityEndedList(ended: page.ended, theme: theme) { tab in
+                            showsEnded = false
+                            page.actions.goTo(tab, nil)
+                        }
+                    }
+                }
             }
             Picker("", selection: Binding(get: { page.everyone ?? Settings.shared.activityEveryone }, set: { page.everyone = $0 })) {
                 Text("Yours").tag(false)
@@ -213,6 +233,7 @@ package struct ActivityPageView: View {
             .help("Your processes only, or every user's (u)")
             .accessibilityIdentifier("activity.everyone")
             filterField
+            ActivitySavedFilterMenu(page: page, theme: theme)
             Button {
                 page.paused.toggle()
             } label: {
@@ -225,6 +246,15 @@ package struct ActivityPageView: View {
             .buttonStyle(.plain)
             .help(page.paused ? "Paused: nothing is read. Resume (Z)" : "How often the page reads the Mac while it shows: Settings ▸ Activity. Pause (Z)")
             .accessibilityIdentifier("activity.pause")
+            Button {
+                if !page.askAboutList() { page.actions.beep() }
+            } label: {
+                Image(systemName: "sparkles").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+            }
+            .buttonStyle(.plain)
+            .disabled(!page.hasRead)
+            .help("Ask an Agent About This List… — the rows shown or selected as a masked summary: the busiest, what listens, Left Behind, Overterm's notes")
+            .accessibilityIdentifier("activity.askList")
             Button {
                 page.cheatSheet.toggle()
             } label: {
@@ -244,7 +274,7 @@ package struct ActivityPageView: View {
     private var hasStatus: Bool {
         Self.reading(hasRead: page.hasRead, summary) || (page.orderHeld && !page.paused) || page.freeing != nil || held.stoppedCount > 0
             || (page.hasRead && Self.stoppedElsewhere(summary.stopped, here: held.stopped) != nil) || (page.hasRead && summary.processLimitText != nil)
-            || page.linkSaid != nil || page.keySaid != nil || page.following
+            || page.linkSaid != nil || page.keySaid != nil || page.following || !watches.watches.isEmpty
     }
 
     /// What the page says of itself — reading, the held order, a verb's
@@ -302,6 +332,11 @@ package struct ActivityPageView: View {
                 Text(verbatim: said).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
                     .help("What the key would have done can't be done now: the reason its menu item is greyed with")
                     .accessibilityIdentifier("activity.keySaid")
+            }
+            if !watches.watches.isEmpty {
+                Text(verbatim: "watching \(watches.watches.count)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    .help("Waiting for " + watches.watches.map(\.said).joined(separator: "; ") + " — checked every 5 s while Activity shows, 15 s while not; each stopped from the palette")
+                    .accessibilityIdentifier("activity.watching")
             }
             if page.following {
                 Text("following").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
@@ -497,6 +532,8 @@ package struct ActivitySidebar: View, Equatable {
     package let hasRead: Bool
     package let shown: Int
     package let listening: Int
+    /// Listeners another machine can reach (ACT-N10).
+    package let exposed: Int
     package let leftBehind: Int
     package let busiest: [ActivitySummary.Busy]
     package let meters: SystemMeters?
@@ -513,7 +550,7 @@ package struct ActivitySidebar: View, Equatable {
     package let themeID: ObjectIdentifier
 
     package nonisolated static func == (a: ActivitySidebar, b: ActivitySidebar) -> Bool {
-        a.section == b.section && a.hasRead == b.hasRead && a.shown == b.shown && a.listening == b.listening && a.leftBehind == b.leftBehind
+        a.section == b.section && a.hasRead == b.hasRead && a.shown == b.shown && a.listening == b.listening && a.exposed == b.exposed && a.leftBehind == b.leftBehind
             && a.busiest == b.busiest && a.meters == b.meters && a.processes == b.processes && a.threads == b.threads && a.history == b.history
             && a.energy == b.energy && a.page === b.page && a.themeID == b.themeID
     }
@@ -542,6 +579,9 @@ package struct ActivitySidebar: View, Equatable {
                 .buttonStyle(.plain)
                 .help("\(section.title) (\(section.key))" as String)
                 .accessibilityIdentifier("activity.section.\(section.rawValue)")
+                if section == .listening, hasRead, exposed > 0 {
+                    exposedRow
+                }
             }
             if !busiest.isEmpty {
                 caption("Busiest").padding(.top, 14)
@@ -570,6 +610,29 @@ package struct ActivitySidebar: View, Equatable {
                 meters: meters, processes: processes, threads: threads, history: history, energy: energy, copy: { copy([$0]) }, theme: theme)
         }
         .padding(12)
+    }
+
+    /// Under Listening (ACT-N10): how many listeners another machine can
+    /// reach, Listening filtered to them on a press.
+    private var exposedRow: some View {
+        Button {
+            page.applySavedFilter(.exposed)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "network").frame(width: 18)
+                Text("Reachable from the network")
+                Spacer(minLength: 4)
+                Text(verbatim: "\(exposed)").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+            }
+            .font(.system(size: ChromeMetrics.text(11.5)))
+            .foregroundStyle(theme.orangeText)
+            .padding(.leading, 18).padding(.trailing, 10)
+            .frame(height: ChromeMetrics.row(22))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Listeners bound past loopback, or published by a tunnel client or an ssh -R: Listening filtered to them (is:exposed). The firewall isn't read.")
+        .accessibilityIdentifier("activity.exposed")
     }
 
     private func caption(_ text: String) -> some View {
@@ -704,5 +767,101 @@ package struct ActivityPortBlocksNote: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("activity.portBlocks")
         }
+    }
+}
+
+/// The tabs' processes that ended in the last 15 minutes (ACT-N6): name,
+/// tab, how long it lived, its most CPU and memory; a press goes to its
+/// tab while the tab is still open.
+package struct ActivityEndedList: View {
+    package let ended: [ActivityEndedProcess]
+    @ObservedObject package var theme: ChromeTheme
+    package let goTo: (UUID) -> Void
+
+    package init(ended: [ActivityEndedProcess], theme: ChromeTheme, goTo: @escaping (UUID) -> Void) {
+        self.ended = ended
+        self._theme = ObservedObject(wrappedValue: theme)
+        self.goTo = goTo
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Ended in the last 15 minutes").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+            Rectangle().fill(theme.border).frame(height: 1)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(ended) { item in
+                        Button {
+                            if let tab = item.process.tab { goTo(tab) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(verbatim: item.process.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
+                                    Text(verbatim: "pid \(item.process.identity.pid)").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                                        .foregroundStyle(theme.text3)
+                                    if let title = item.process.tabTitle {
+                                        Text(verbatim: "“\(title)”").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
+                                    }
+                                }
+                                Text(verbatim: item.summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("activity.ended.\(item.id)")
+                    }
+                }
+            }
+            .frame(maxHeight: 360)
+        }
+        .frame(width: 420)
+        .background(theme.panelGround)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("activity.ended")
+    }
+}
+
+/// Beside the filter field (ACT-N8): Save This Filter…, each saved
+/// filter — Overterm's own first — applied with one press, the person's
+/// removed. Also in ⌘K.
+package struct ActivitySavedFilterMenu: View {
+    @ObservedObject package var page: ActivityPageModel
+    @ObservedObject package var theme: ChromeTheme
+    /// The keys it names, as bound now.
+    @ObservedObject var keys = Keybindings.shared
+    @ObservedObject package var store: ActivitySavedFilters = .shared
+
+    package init(page: ActivityPageModel, theme: ChromeTheme) {
+        self._page = ObservedObject(wrappedValue: page)
+        self._theme = ObservedObject(wrappedValue: theme)
+    }
+
+    package var body: some View {
+        let text = page.filter(page.section).trimmingCharacters(in: .whitespaces)
+        let own = store.saved
+        Menu {
+            Button("Save This Filter…") { page.actions.nameFilter(text, page.section) }
+                .disabled(text.isEmpty)
+            Divider()
+            ForEach(store.all) { saved in
+                Button(saved.name + " — " + saved.said) { page.applySavedFilter(saved) }
+            }
+            if !own.isEmpty {
+                Divider()
+                Menu("Remove") {
+                    ForEach(own) { saved in Button(saved.name) { store.remove(saved.id) } }
+                }
+            }
+        } label: {
+            Image(systemName: own.isEmpty ? "bookmark" : "bookmark.fill").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(KeyHints.help("Saved filters, Overterm's and yours — also in the palette", command: "palette.show", keys: keys))
+        .accessibilityIdentifier("activity.savedFilters")
     }
 }

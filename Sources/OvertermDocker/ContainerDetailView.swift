@@ -48,6 +48,9 @@ package struct ContainerDetailView: View {
                                 theme: theme)
                         }
                         overview
+                        if container.state == .running {
+                            ContainerRunField(container: container, model: session.runner, docker: docker, theme: theme, actions: actions)
+                        }
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,7 +60,7 @@ package struct ContainerDetailView: View {
                     feed: session.feed, theme: theme, identifier: "docker", runInTerminal: { [actions] in actions.run($0, nil) },
                     ask: { [container, actions] in actions.askAgent(.logLines($0, container)) }, options: logs.options,
                     save: logs.save.map { save -> (String) -> Void in { [session] text in save(session.logFileName, text) } },
-                    older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter)
+                    older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter, links: container.logLinks)
             case .files: DockerFilesPane(container: container, session: session, theme: theme, actions: actions)
             case .inspect: DockerInspectPane(session: session, theme: theme, actions: actions)
             case .stats: DockerStatsPane(container: container, session: session, theme: theme)

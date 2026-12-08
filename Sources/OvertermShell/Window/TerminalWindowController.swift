@@ -1607,7 +1607,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             stopMirror: { [weak self] in self?.stopKeyMirror() },
             copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
             showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
-            newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } })
+            newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } },
+            askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.

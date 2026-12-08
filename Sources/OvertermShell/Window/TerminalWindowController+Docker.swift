@@ -171,6 +171,13 @@ extension TerminalWindowController {
         sidebarPanel.$panel
             .sink { [weak self] panel in DispatchQueue.main.async { self?.updateDockerVisibility(panel: panel) } }
             .store(in: &cancellables)
+        // The repository's worktrees, for their stacks side by side (DOCK-N1): the emitted list.
+        worktrees.$worktrees
+            .sink { [weak self] list in
+                let shown = list.filter { !$0.isBare && !$0.isPrunable }.map { DockerWorktree(path: $0.path, name: $0.branch ?? $0.path.lastPathComponent) }
+                if self?.dockerPanel.worktrees != shown { self?.dockerPanel.worktrees = shown }
+            }
+            .store(in: &cancellables)
         // The checkout's compose project before it runs: the panel's and the page's.
         dockerPage.checkoutCompose = dockerPanel.checkoutCompose
         DockerModel.shared.$connection
@@ -627,6 +634,9 @@ extension TerminalWindowController {
     package func wireDockerPage() {
         // Where it was left (DOCK-U8): an isolated run's defaults are its own.
         dockerPage.remember(in: AppEnvironment.defaults)
+        // A Dockerfile's Build in a Tab (DOCK-N5): the window in front's.
+        DockerfileEditor.runInTab = { command, folder in WindowList.front?.runDockerCommand(command, in: folder) }
+        DockerfileEditor.typeInTab = { command, folder in WindowList.front?.newTab(in: folder, typing: command) }
         declarePage(dockerWorkspacePage())
         dockerPage.$focusList
             .dropFirst()

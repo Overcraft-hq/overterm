@@ -464,6 +464,7 @@ extension DockerPageModel {
     package func verbs(for volume: VolumeSummary) -> [ResourceVerb] {
         let users = docker.containers(mounting: volume)
         let endpoint = docker.endpoint
+        let snapshots = DockerVolumeSnapshots.snapshots(of: volume.Name, among: docker.volumes)
         return readOnly([
             // Its files on the page, its detail's Files tab; a shell on it
             // in a tab is behind More.
@@ -478,6 +479,14 @@ extension DockerPageModel {
                     self?.cloneVolume(volume, as: $0)
                 }
             },
+            // A dated copy, and the copies put back (DOCK-N3).
+            ResourceVerb(title: "Snapshot…", symbol: "camera.on.rectangle", place: .button) { [weak self] in self?.snapshotVolumeAsking(volume) },
+            ResourceVerb(
+                title: "Restore from Snapshot", symbol: "clock.arrow.circlepath",
+                unavailable: snapshots.isEmpty ? "No snapshot of it yet: Snapshot… takes one." : nil,
+                children: snapshots.map { snapshot in
+                    ResourceVerb(title: snapshot.title() + "…", symbol: "externaldrive") { [weak self] in self?.restoreVolumeAsking(volume, from: snapshot) }
+                }),
             ResourceVerb(title: "Shell in a Tab", label: "Shell", symbol: "terminal") { [weak self] in
                 self?.actions?.run(
                     DockerCommands.prefix(for: endpoint) + "docker run --rm -it -v \(DockerCommands.quote(volume.Name)):/volume -w /volume alpine sh", nil)
@@ -619,6 +628,18 @@ extension DockerPageModel {
         let session = buildSession.flatMap { $0.ref == build.shortRef ? $0 : nil }
         let detail = session?.detail
         var verbs: [ResourceVerb] = []
+        // One that failed: an agent told which step, its output, the
+        // Dockerfile's lines (DOCK-N4) — once the build args are known.
+        if let session, DockerBuildBrief.failed(build, progress: session.progress, detail: detail) {
+            verbs.append(
+                ResourceVerb(
+                    title: "Ask Why", label: "Ask Why", symbol: "sparkles", place: .button, key: DockerKey.askAgent.key,
+                    unavailable: session.secretsKnown ? nil : "Its build args aren't read yet, so a secret one can't be taken out."
+                ) { [weak self, weak session] in
+                    guard let session else { return }
+                    self?.askWhy(build, session: session)
+                })
+        }
         if let file = detail?.dockerfileURL {
             verbs.append(
                 ResourceVerb(title: "Open Dockerfile", label: "Dockerfile", symbol: "doc.text", place: .button) { [weak self] in
@@ -651,6 +672,19 @@ extension DockerPageModel {
                 unavailable: build.running ? "It's still running." : nil
             ) { [weak self] in self?.confirmRemove(builds: [build]) })
         return readOnly(verbs)
+    }
+
+    /// Ask Why on a failed build: the Dockerfile read here only when
+    /// BuildKit's own excerpt is missing.
+    package func askWhy(_ build: DockerBuildRecord, session: DockerBuildSession) {
+        let detail = session.detail
+        let file = detail?.errorSource == nil ? detail?.dockerfileURL : nil
+        let text = file.flatMap { url -> String? in
+            guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int, size < 1 << 20 else { return nil }
+            return try? String(contentsOf: url, encoding: .utf8)
+        }
+        guard let brief = DockerBuildBrief.brief(build, progress: session.progress, detail: detail, dockerfile: text) else { return }
+        actions?.askAgent(.build(brief))
     }
 
     // MARK: Models

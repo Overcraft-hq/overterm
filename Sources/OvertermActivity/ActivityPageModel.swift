@@ -110,6 +110,27 @@ package struct ActivityPageActions {
     /// New API Request to :N (API-N4): a draft in the API client, its
     /// address the listener's; nil while the API client is off.
     package var newRequest: (@MainActor (URL) -> Void)?
+    /// FLOW-U7: the port's owner on its own page — a container on the
+    /// Docker page, a forward in Kubernetes ▸ Forwards, a tunnel's
+    /// connection in Database. Only shows; asks and changes nothing.
+    package var showOwner: @MainActor (ActivityPortOwner) -> Void = { _ in }
+
+    /// The owner's page a port's row offers (FLOW-U7): its verb's title
+    /// and symbol, none for an owner with no page of its own.
+    package static func ownerPage(_ owner: ActivityPortOwner) -> (title: String, symbol: String)? {
+        switch owner {
+        case .container: return (title: "Show on the Docker Page", symbol: "shippingbox")
+        case .forward: return (title: "Show in Kubernetes ▸ Forwards", symbol: "arrow.left.arrow.right.circle")
+        case .tunnel: return (title: "Show in Database", symbol: "cylinder")
+        default: return nil
+        }
+    }
+
+    /// Save This Filter… (ACT-N8): the name asked, then kept; here, kept
+    /// under its own text.
+    package var nameFilter: @MainActor (_ filter: String, _ section: ActivityPageModel.Section) -> Void = { filter, section in
+        _ = ActivitySavedFilters.shared.save(name: filter, section: section, filter: filter)
+    }
 
     package init(
         goTo: @escaping @MainActor (UUID, String?) -> Void = { _, _ in }, open: @escaping @MainActor (URL, UUID?, Bool) -> Void = { _, _, _ in },
@@ -217,6 +238,11 @@ package final class ActivityPageModel: ObservableObject {
     @Published package private(set) var filters: [Section: String] = [:] {
         didSet { syncList() }
     }
+    /// The tabs' processes that ended in the last 15 minutes while the
+    /// page read, newest first (ACT-N6): in memory only.
+    @Published package private(set) var ended: [ActivityEndedProcess] = []
+    /// What the last rows remembered of the tabs' processes.
+    private var tabProcesses: [ActivityTabProcess] = []
     /// Asks the filter field for the keyboard (`/`).
     @Published package var focusFilter = 0
     /// The keys' sheet (`?`).
@@ -568,6 +594,39 @@ package final class ActivityPageModel: ObservableObject {
         rebuild(asked: true)
     }
 
+    // MARK: Watches (ACT-N2)
+
+    /// `kind` watched, said on `tab` — else the tab selected now. Why
+    /// not, said as a key's refusal is.
+    @discardableResult
+    package func watch(_ kind: ActivityWatch.Kind, tab: UUID?, seenHeld: Bool = false, in watches: ActivityWatches = .shared) -> Bool {
+        if let refused = watches.add(kind, tab: tab ?? currentTab(), seenHeld: seenHeld) { return !refuse(refused) }
+        return true
+    }
+
+    // MARK: Ended (ACT-N6)
+
+    /// A build's rows made: the tabs' processes remembered for the next,
+    /// and those that ended added to the last 15 minutes' — memory only.
+    private func noteEnded(_ made: ActivityPageContent) {
+        tabProcesses = made.tabProcesses
+        let kept = ActivityEndedProcess.kept(ended, adding: made.ended, now: Date())
+        if kept != ended { ended = kept }
+    }
+
+    /// A saved filter (ACT-N8): its section shown, its text the filter.
+    package func applySavedFilter(_ saved: ActivitySavedFilter) {
+        let target = saved.pageSection
+        section = target
+        setFilter(saved.filter, for: target)
+    }
+
+    /// The filter shown now, kept by `name`; nil when there is no text.
+    @discardableResult
+    package func saveFilter(named name: String, in store: ActivitySavedFilters = .shared) -> ActivitySavedFilter? {
+        store.save(name: name, section: section, filter: filter(section))
+    }
+
     // MARK: The command bar
 
     /// The sections `:` names: `leftbehind`, or `left`.
@@ -694,6 +753,8 @@ package final class ActivityPageModel: ObservableObject {
     private func forget() {
         generation += 1
         latest = nil
+        // Hidden, nothing is read: what ends meanwhile isn't seen ending.
+        tabProcesses = []
         waiting = nil
         content = ActivityPageContent()
         hasRead = false
@@ -838,6 +899,7 @@ package final class ActivityPageModel: ObservableObject {
             options.previous = content.processes
             options.shownAt = content.madeAt
             options.repeatsEnded = asked
+            options.tabProcesses = tabProcesses
         }
         lastOptions = options
         // Held now: the rows shown go along, and the merge of the new values
@@ -853,6 +915,7 @@ package final class ActivityPageModel: ObservableObject {
             self.builds += 1
             let first = !self.hasRead
             self.hasRead = true
+            self.noteEnded(made.content)
             if !asked, !first, self.hold.holds(at: .now, voiceOver: self.voiceOverInList()) {
                 // Values in the order shown; the rest once it lets go. The
                 // merge made with the rows when they are still the ones shown.
@@ -1174,12 +1237,44 @@ package final class ActivityPageModel: ObservableObject {
 
     /// Ask an Agent About It (`a`, ⌘L; 8.6): the selected process's brief,
     /// from its detail, to the window's Ask Agent sheet. False when no one
-    /// process is selected.
+    /// process is selected: then the list's (ACT-N9) — the rows selected,
+    /// else every row shown.
     @discardableResult
     package func askAboutSelection() -> Bool {
-        guard selection.count == 1, let detail else { return false }
+        guard selection.count == 1, let detail else { return askAboutList() }
         actions.ask(ActivityBrief.make(detail), detail.row.tab)
         return true
+    }
+
+    /// Ask an Agent About This List… (ACT-N9): the shown list — or the
+    /// rows selected, when several are — as a masked summary any agent may
+    /// read (`ActivityListBrief`). False when nothing is listed.
+    @discardableResult
+    package func askAboutList() -> Bool {
+        guard let brief = listBrief() else { return false }
+        actions.ask(brief, nil)
+        return true
+    }
+
+    /// The list's brief as it shows now; nil before a read or when empty.
+    package func listBrief(now: Date = Date()) -> ActivityBrief? {
+        guard hasRead else { return nil }
+        let picked = selection.count > 1 ? selection : nil
+        var processes = content.processes.filter { !$0.dimmed && !$0.ended }
+        if section == .leftBehind { processes = processes.filter { $0.owner?.place == .leftBehind } }
+        var ports = content.ports.filter { $0.kind != .folded }
+        if let picked {
+            processes = processes.filter { picked.contains($0.id) }
+            ports = ports.filter { picked.contains($0.id) }
+        }
+        if section != .listening {
+            let shown = Set(processes.map(\.identity))
+            ports = content.listeners.filter { $0.holder.map(shown.contains) ?? false }
+        }
+        guard section == .listening ? !ports.isEmpty : !processes.isEmpty else { return nil }
+        return ActivityListBrief.make(
+            section: section, filter: filter(section), processes: processes, ports: ports, leftBehind: section == .leftBehind ? 0 : content.summary.leftBehind,
+            selected: picked != nil, now: now)
     }
 
     /// The selected process's working folder, once the focus level read it.
@@ -1267,6 +1362,12 @@ package final class ActivityPageModel: ObservableObject {
                     title: "Show Its Process", label: "Process", symbol: "list.bullet.indent", key: ActivityKey.goTo.key,
                     perform: { [weak self] in self?.reveal(holder.id, in: .processes) }))
         }
+        if let port, let page = ActivityPageActions.ownerPage(port.portOwner) {
+            verbs.append(
+                ResourceVerb(
+                    title: page.title, symbol: page.symbol,
+                    perform: { [weak self] in self?.actions.showOwner(port.portOwner) }))
+        }
         if let row {
             verbs.append(
                 ResourceVerb(
@@ -1313,6 +1414,14 @@ package final class ActivityPageModel: ObservableObject {
                     title: step.map { ActivityPortHolder.title($0, port: port.port) } ?? "Free :\(port.port)…", label: "Free", symbol: "xmark.circle",
                     place: .button, key: "f", unavailable: ActivityPortHolder.unavailable(port),
                     perform: { [weak self] in self?.actions.free(port) }))
+            // ACT-N2: said on the tab, the Inbox and a notification — only
+            // a port a process of the user's holds: the census sees no other.
+            if ActivityWatch.watchesFree(port) {
+                verbs.append(
+                    ResourceVerb(
+                        title: "Tell Me When :\(port.port) Is Free", symbol: "bell",
+                        perform: { [weak self] in _ = self?.watch(.frees(port: port.port, proto: port.proto), tab: port.tab, seenHeld: true) }))
+            }
         }
         guard let row else { return verbs + [copyVerb] }
         verbs.append(
@@ -1354,6 +1463,11 @@ package final class ActivityPageModel: ObservableObject {
                 title: "Ask an Agent About This Process…", label: "Ask an Agent", symbol: "sparkles", place: .button, key: "a",
                 unavailable: detail?.row.identity == row.identity ? nil : "Select it alone: the brief is made from its detail",
                 perform: { [weak self] in self?.askAboutSelection() }))
+        // ACT-N2: its end said on its tab, the Inbox and a notification.
+        verbs.append(
+            ResourceVerb(
+                title: "Notify When It Ends", symbol: "bell",
+                perform: { [weak self] in _ = self?.watch(.ends(row.identity, name: row.name), tab: row.tab) }))
         verbs += signalVerbs(for: row)
         verbs += leftBehindVerbs(for: row)
         verbs.append(ResourceVerb(title: "Copy PID", symbol: "number", group: 1, perform: { copy([String(row.identity.pid)]) }))
@@ -1416,6 +1530,39 @@ package final class ActivityPageModel: ObservableObject {
     /// selected and its Free asked as `f` asks it — the holder read again
     /// from a fresh census as the sheet opens. A port no row lists says so
     /// as a link's does.
+    /// A port's row as the page's `f` sees it, read now: a fresh census
+    /// made into rows with everything the page's own build has — the
+    /// panes' context and what the window adds to it (forwards, the
+    /// containers' published ports, the bridge), the containers, the
+    /// tabs and checkouts, the running apps — so its Free's step is the
+    /// page's. The switcher's Free… asks this at the press (ACT-N7); nil
+    /// when that holder no longer holds it.
+    package func portRowNow(port: Int, proto: String, holder: ActivityProcessID?) async -> ActivityPortRow? {
+        guard let snapshot = await monitor.census() else { return nil }
+        var options = ActivityRows.Options(everyone: everyone ?? Settings.shared.activityEveryone, isolated: isolated)
+        if let facts = tabFacts() {
+            options.tabs = facts.tabs
+            options.checkouts = facts.checkouts
+        } else {
+            options.titles = tabTitles()
+        }
+        options.context = monitor.context
+        contextFacts(&options.context)
+        options.runningApps = runningApps()
+        options.grouping = nil
+        options.containers = containers()
+        options.known = known()
+        options.known.runningApps = options.runningApps
+        let made = await Self.make(snapshot, options)
+        return Self.portRow(in: made.content.ports, port: port, proto: proto, holder: holder)
+    }
+
+    /// The listener on `port`/`proto` held by `holder` (nil: a container's
+    /// published port nobody is seen holding). Pure.
+    package nonisolated static func portRow(in rows: [ActivityPortRow], port: Int, proto: String, holder: ActivityProcessID?) -> ActivityPortRow? {
+        rows.first { $0.kind == .listener && $0.port == port && $0.proto == proto && $0.holder == holder }
+    }
+
     package func free(port: Int, proto: String = "tcp") {
         show(.port(port, proto: proto, pid: nil, tab: nil))
         if pendingPort != nil {
