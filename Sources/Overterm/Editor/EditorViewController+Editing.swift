@@ -177,6 +177,15 @@ extension EditorViewController: CodeTextViewHost {
             buffer.wrapOverride = !(textView.textContainer?.widthTracksTextView ?? false)
             applyWrap()
         case "editor.toggleZoom": onToggleZoom?()
+        case "editor.fold", "editor.unfold", "editor.foldAll", "editor.unfoldAll", "editor.foldLevel1", "editor.foldLevel2", "editor.foldLevel3":
+            guard foldingApplies(to: buffer) else { return false }
+            switch id {
+            case "editor.fold": foldAtCarets()
+            case "editor.unfold": unfoldAtCarets()
+            case "editor.foldAll": foldAll()
+            case "editor.unfoldAll": unfoldAll()
+            default: foldAll(level: Int(id.suffix(1)))
+            }
         // NOTE-N6: the file and the selection's lines, as a note names code.
         case "editor.copyNoteLink":
             guard let url = buffer.url else { return false }
@@ -256,6 +265,8 @@ extension EditorViewController: CodeTextViewHost {
             case "editor.problems": return buffers.contains { !$0.diagnostics.isEmpty }
             case "editor.fixProblems": return onAskAgent != nil && buffers.contains { !$0.diagnostics.isEmpty }
             case "editor.parameterHints": return server(for: buffer)?.capabilities?.signatureHelp == true
+            case "editor.fold", "editor.foldAll", "editor.foldLevel1", "editor.foldLevel2", "editor.foldLevel3": return foldingApplies(to: buffer)
+            case "editor.unfold", "editor.unfoldAll": return foldingApplies(to: buffer) && !buffer.folds.isEmpty
             case "editor.copyNoteLink": return buffer.url != nil && !buffer.isNote
             case "editor.notesMentioning": return buffer.url != nil && !buffer.isNote && onNotesMentioning != nil && Settings.shared.notesEnabled
             default: return true
@@ -411,6 +422,26 @@ extension EditorViewController: CodeTextViewHost {
             if let command = KeyCommands.byID[id], let key = Keybindings.shared.key(for: command) {
                 (item.keyEquivalent, item.keyEquivalentModifierMask) = key.menuKey
             }
+            menu.insertItem(item, at: index)
+            index += 1
+        }
+        // EDIT-N10: the folds, in a submenu of their own.
+        if let buffer = active, foldingApplies(to: buffer) {
+            let folding = NSMenu(title: "Folding")
+            for (title, id) in [
+                ("Fold", "editor.fold"), ("Unfold", "editor.unfold"), ("Fold All", "editor.foldAll"), ("Unfold All", "editor.unfoldAll"),
+                ("Fold Level 1", "editor.foldLevel1"), ("Fold Level 2", "editor.foldLevel2"), ("Fold Level 3", "editor.foldLevel3"),
+            ] {
+                let item = NSMenuItem(title: title, action: #selector(runMenuCommand(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = id
+                if let command = KeyCommands.byID[id], let key = Keybindings.shared.key(for: command) {
+                    (item.keyEquivalent, item.keyEquivalentModifierMask) = key.menuKey
+                }
+                folding.addItem(item)
+            }
+            let item = NSMenuItem(title: "Folding", action: nil, keyEquivalent: "")
+            item.submenu = folding
             menu.insertItem(item, at: index)
             index += 1
         }

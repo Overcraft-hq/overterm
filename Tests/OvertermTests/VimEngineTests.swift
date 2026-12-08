@@ -36,6 +36,8 @@ final class FakeVimBuffer: VimBuffer {
     var text: NSString { storage }
     var visibleCharacterRange: NSRange { visible ?? NSRange(location: 0, length: storage.length) }
     func scroll(_ request: VimScroll) { scrolls.append(request) }
+    var folds: [VimFold] = []
+    func fold(_ request: VimFold) { folds.append(request) }
     func indentUnit() -> String { "    " }
 
     func replace(_ range: NSRange, with string: String) {
@@ -235,6 +237,22 @@ final class VimEngineTests: XCTestCase {
         press("zz", buffer, engine)
         press("zt", buffer, engine)
         XCTAssertEqual(buffer.scrolls, [.cursorToCenter, .cursorToTop])
+    }
+
+    /// EDIT-N10: za zc zo zM zR ask the editor to fold; the text, the
+    /// cursor and the mode stay, and `zz` still scrolls.
+    func testFoldCommands() {
+        let (buffer, engine) = make("func a() {\n    |one\n}\n")
+        press("zazczozMzR", buffer, engine)
+        XCTAssertEqual(buffer.folds, [.toggle, .close, .open, .closeAll, .openAll])
+        XCTAssertEqual(render(buffer, engine), "func a() {\n    |one\n}\n")
+        XCTAssertEqual(engine.mode, .normal)
+        press("zz", buffer, engine)
+        XCTAssertEqual(buffer.scrolls, [.cursorToCenter])
+        XCTAssertEqual(buffer.folds.count, 5, "zz is no fold")
+        // An unknown z command folds nothing.
+        press("zq", buffer, engine)
+        XCTAssertEqual(buffer.folds.count, 5)
     }
 
     // MARK: Operators

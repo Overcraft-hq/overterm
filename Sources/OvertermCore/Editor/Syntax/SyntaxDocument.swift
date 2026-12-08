@@ -355,6 +355,121 @@ package final class SyntaxDocument: @unchecked Sendable {
         }
     }
 
+    // MARK: Folds
+
+    /// The ranges the tree can fold (EDIT-N10, `CodeFolding`), for the
+    /// text of `version`; nil when the language has neither a folds nor a
+    /// text objects query, or the file is past `maxLength` — the
+    /// indentation folds then. `done` runs on the main queue.
+    package func foldRanges(done: @escaping @Sendable (_ version: Int, _ ranges: [FoldRange]?) -> Void) {
+        queue.async { [self] in
+            let ranges = collectFolds()
+            let version = self.version
+            DispatchQueue.main.async { done(version, ranges) }
+        }
+    }
+
+    /// The same, synchronously — for tests.
+    package func foldRangesNow() -> [FoldRange]? { queue.sync { collectFolds() } }
+
+    /// Captures of the queries that fold what they span.
+    private static let foldCaptures: Set<String> = ["fold", "function.around", "class.around", "test.around", "comment.around"]
+    private static let openers: Set<String> = ["{", "[", "("]
+    private static let closers: Set<String> = ["}", "]", ")"]
+
+    private func collectFolds() -> [FoldRange]? {
+        let queries = [language.folds, language.textobjects].compactMap { $0 }
+        guard !queries.isEmpty, let tree else { return nil }
+        let root = ts_tree_root_node(tree)
+        var ranges: [FoldRange] = []
+        // A node's last line: one ending at a line's first column ends on the line before.
+        func rows(_ start: TSNode, _ end: TSNode) -> (Int, Int) {
+            let from = Int(ts_node_start_point(start).row)
+            let point = ts_node_end_point(end)
+            let to = point.column == 0 && Int(point.row) > from ? Int(point.row) - 1 : Int(point.row)
+            return (from, to)
+        }
+        // The queries: each capture that folds, its nodes in one match together (`(comment)+`).
+        for query in queries {
+            let cursor = ts_query_cursor_new()
+            ts_query_cursor_set_match_limit(cursor, 4096)
+            ts_query_cursor_exec(cursor, query.query, root)
+            var match = TSQueryMatch()
+            while ts_query_cursor_next_match(cursor, &match) {
+                guard let list = match.captures else { continue }
+                let count = Int(match.capture_count)
+                guard query.accepts(pattern: UInt32(match.pattern_index), captures: list, count: count, text: nodeText) else { continue }
+                var spans: [String: (Int, Int)] = [:]
+                for i in 0..<count {
+                    let name = query.captureNames[Int(list[i].index)]
+                    guard Self.foldCaptures.contains(name) else { continue }
+                    let (from, to) = rows(list[i].node, list[i].node)
+                    if let span = spans[name] { spans[name] = (min(span.0, from), max(span.1, to)) } else { spans[name] = (from, to) }
+                }
+                for span in spans.values where span.1 > span.0 { ranges.append(FoldRange(start: span.0, end: span.1)) }
+            }
+            ts_query_cursor_delete(cursor)
+        }
+        // The nodes: what brackets hold, and a block or body under its parent's line.
+        let rootStart = ts_node_start_byte(root)
+        let rootEnd = ts_node_end_byte(root)
+        var walk = ts_tree_cursor_new(root)
+        defer { ts_tree_cursor_delete(&walk) }
+        var visited = 0
+        while visited < 2_000_000 {
+            visited += 1
+            let node = ts_tree_cursor_current_node(&walk)
+            let kind = ts_node_is_named(node) ? String(cString: ts_node_type(node)) : ""
+            if ts_node_is_named(node), ts_node_end_point(node).row > ts_node_start_point(node).row {
+                let (from, to) = rows(node, node)
+                let children = ts_node_child_count(node)
+                if children >= 2 {
+                    let first = ts_node_child(node, 0)
+                    let last = ts_node_child(node, children - 1)
+                    if !ts_node_is_named(first), !ts_node_is_named(last), Self.openers.contains(String(cString: ts_node_type(first))),
+                        Self.closers.contains(String(cString: ts_node_type(last)))
+                    {
+                        ranges.append(FoldRange(start: from, end: to))
+                    }
+                }
+                if kind.hasSuffix("_statement") || kind.hasSuffix("_clause") {
+                    ranges.append(FoldRange(start: from, end: to))
+                }
+            }
+            if kind.contains("block") || kind.hasSuffix("body") {
+                // A body, even of one line, that starts under its parent's
+                // line (Python's `block`, a YAML key's value, HCL's `body`)
+                // folds from the parent's line: a body on the header's own
+                // line is folded by its brackets or its parent.
+                let (from, to) = rows(node, node)
+                let parent = ts_node_parent(node)
+                // The document itself (YAML's top block) folds nothing: its first line would hide the file.
+                let whole = ts_node_start_byte(node) <= rootStart && ts_node_end_byte(node) >= rootEnd
+                let parentWhole = ts_node_is_null(parent) || (ts_node_start_byte(parent) <= rootStart && ts_node_end_byte(parent) >= rootEnd)
+                if !whole, !parentWhole, Int(ts_node_start_point(parent).row) < from {
+                    // A closing token after the body (HCL's `block_end`, a `}`) folds with it.
+                    var end = to
+                    let next = ts_node_next_sibling(node)
+                    if !ts_node_is_null(next) {
+                        let nextKind = String(cString: ts_node_type(next))
+                        if Self.closers.contains(nextKind) || nextKind.hasSuffix("_end") { end = rows(next, next).1 }
+                    }
+                    ranges.append(FoldRange(start: Int(ts_node_start_point(parent).row), end: end))
+                }
+            }
+            if ts_tree_cursor_goto_first_child(&walk) { continue }
+            var moved = false
+            while !moved {
+                if ts_tree_cursor_goto_next_sibling(&walk) {
+                    moved = true
+                } else if !ts_tree_cursor_goto_parent(&walk) {
+                    return CodeFolding.normalize(ranges)
+                }
+            }
+        }
+        return CodeFolding.normalize(ranges)
+    }
+
     /// Waits for every edit sent so far to be parsed — for tests.
     package func settle() { queue.sync {} }
 }
