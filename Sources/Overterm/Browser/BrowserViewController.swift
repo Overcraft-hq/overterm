@@ -1830,7 +1830,10 @@ private final class BrowserTabView: NSView {
         setAccessibilityRole(.radioButton)
         setAccessibilityLabel(title + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : ""))
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-        if pinned { return layOutPinned(title: title) }
+        if pinned {
+            layOutPinned(title: title)
+            return
+        }
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 11.5, weight: isActive ? .medium : .regular)
         label.textColor = theme.text.withAlphaComponent(textAlpha)
