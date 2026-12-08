@@ -1496,6 +1496,7 @@ package final class E2ERunner {
         await browserExtensionChecks(agentTools: listedTools.compactMap { $0["name"] as? String })
         await browserDevelopChecks(tab: tab)
         await browserDeviceModeChecks(tab: tab)
+        await browserSizeCaptureChecks(tab: tab)
         await browserElementPickerChecks(tab: tab)
         await browserErrorAttentionChecks(tab: tab)
         await browserPanelChecks(tab: tab)

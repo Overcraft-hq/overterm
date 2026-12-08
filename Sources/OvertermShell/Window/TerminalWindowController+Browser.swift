@@ -31,6 +31,7 @@ extension TerminalWindowController {
         }
         browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
+        browser.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
         // Move to the Browser Page (Stage 5): the tab menu's and the toolbar's.
         browser.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
