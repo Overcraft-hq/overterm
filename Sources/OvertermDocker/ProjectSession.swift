@@ -158,7 +158,7 @@ package struct ProjectDetailView: View {
     /// project before it runs.
     package var planError: String? = nil
 
-    package enum Tab: String, CaseIterable { case logs, services, events }
+    package enum Tab: String, CaseIterable { case logs, services, graph, events }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -279,6 +279,7 @@ package struct ProjectDetailView: View {
                     save: logs.save.map { save -> (String) -> Void in { [session] text in save(session.logFileName, text) } },
                     older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter)
             case .services: services
+            case .graph: ComposeGraphView(project: project, graph: ComposeGraph.of(project, remoteHost: docker.publishedHost), theme: theme, pick: pick)
             case .events: DockerEventsPane(log: docker.eventLog, scope: .project(project.name), theme: theme)
             }
         }
