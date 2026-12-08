@@ -71,6 +71,10 @@ package struct BrowserAgentActions: Equatable, Sendable {
         /// What was done, masked: `click e3 “Save”`.
         package let action: String
         package let outcome: Outcome
+        /// An asked tool's question (`AgentToolGate`): "allowed once", "allowed
+        /// for this session", "always allowed", a grant made earlier, "denied"
+        /// or "unanswered"; nil for a tool that isn't asked.
+        package var permission: String? = nil
     }
 
     /// Oldest first.
@@ -81,9 +85,9 @@ package struct BrowserAgentActions: Equatable, Sendable {
 
     package init() {}
 
-    package mutating func append(tool: String, action: String, asker: String, outcome: Outcome, at: Date = Date()) {
+    package mutating func append(tool: String, action: String, asker: String, outcome: Outcome, permission: String? = nil, at: Date = Date()) {
         next += 1
-        rows.append(Row(id: next, at: at, asker: asker, tool: tool, action: action, outcome: outcome))
+        rows.append(Row(id: next, at: at, asker: asker, tool: tool, action: action, outcome: outcome, permission: permission))
         if rows.count > Self.limit {
             let over = rows.count - Self.limit
             rows.removeFirst(over)
@@ -206,6 +210,7 @@ package struct BrowserAgentActions: Equatable, Sendable {
     package static func line(_ row: Row) -> String {
         var line = "\(time.string(from: row.at))  \(row.action)  — \(row.outcome.words)"
         if let reason = row.outcome.reason { line += ": \(reason)" }
+        if let permission = row.permission { line += " (\(permission))" }
         return line + " · \(row.asker)"
     }
 
@@ -257,5 +262,5 @@ package struct BrowserAgentActions: Equatable, Sendable {
 /// A page that keeps what agents did on it (`BrowserSession`; a test's fake).
 @MainActor
 package protocol BrowserAgentActionLog: AnyObject {
-    func recordAgentAction(tool: String, action: String, asker: String, outcome: BrowserAgentActions.Outcome)
+    func recordAgentAction(tool: String, action: String, asker: String, outcome: BrowserAgentActions.Outcome, permission: String?)
 }

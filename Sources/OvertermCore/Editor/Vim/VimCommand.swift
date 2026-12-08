@@ -62,6 +62,7 @@ package enum VimAction: Equatable, Sendable {
     case swapEnds
     case scroll(VimScroll, firstNonBlank: Bool)
     case scrollLines(Int)
+    case fold(VimFold)
     case setMark(Character)
     case commandLine(Character)
     case cancel
@@ -212,6 +213,12 @@ package enum VimParser {
         case "zz", "z.": return done(.action(.scroll(.cursorToCenter, firstNonBlank: key == "z.")), c1)
         case "zt", "z<cr>": return done(.action(.scroll(.cursorToTop, firstNonBlank: key == "z<cr>")), c1)
         case "zb", "z-": return done(.action(.scroll(.cursorToBottom, firstNonBlank: key == "z-")), c1)
+        // Folds (EDIT-N10): the editor's, by the line at the cursor.
+        case "za": return done(.action(.fold(.toggle)), c1)
+        case "zc": return done(.action(.fold(.close)), c1)
+        case "zo": return done(.action(.fold(.open)), c1)
+        case "zM": return done(.action(.fold(.closeAll)), c1)
+        case "zR": return done(.action(.fold(.openAll)), c1)
         case "<c-e>": return done(.action(.scrollLines(1)), c1)
         case "<c-y>": return done(.action(.scrollLines(-1)), c1)
         case ":", "/", "?": return done(.action(.commandLine(key.first!)), c1)

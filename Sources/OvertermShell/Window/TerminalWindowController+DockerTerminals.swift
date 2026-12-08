@@ -55,6 +55,7 @@ extension TerminalWindowController {
         let tag = entry.terminal.processTag
         MCPCallLog.shared.forget(pane: tag)
         MCPToolListings.shared.forget(pane: tag)
+        AgentToolGate.shared.forget(pane: tag)
         LeftBehindLedger.shared.retire(
             ActivityContext.Pane(tag: tag, tab: entry.id, window: window?.windowNumber, title: ActivityText.title(Self.dockerTerminalTitle(entry.name))))
     }

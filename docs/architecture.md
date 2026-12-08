@@ -123,6 +123,19 @@ keeps its lines as they were.
 - Colours come from `ChromeTheme`, one object per window built from libghostty's background and foreground and held by every SwiftUI root. Three grounds a step apart — `win` (between the cards), `card` (a panel), `term` (the terminal) — then text in three weights, fills, and the status colours. A theme picked in Settings ▸ Themes reloads the config, and `TerminalWindowController.applyTerminalColors` recomputes the object: the views observe it, and the layers nobody binds (the window's background, the cards' fills, the pane dividers) are repainted by hand.
 - **The sidebar's panels are a rail down its left edge** (`SidebarRail`, 44 pt): Files, Overgit, Sessions and Snippets, the open one marked by a bar on the edge the way VS Code's activity bar marks it, and Settings and Hide Sidebar at its foot. They were a row of icons across the top, which cost the panel a band of its height and read as part of whichever panel was open; the foot is somewhere for what belongs to no panel. The rail is chrome of a fixed width at every sidebar width, so the **column's minimum is the rail plus a panel that can still be read** (`SidebarRail.minimumSidebarWidth` = 44 + 176), not the old panel minimum with the rail taken out of it — that truncated every file name at the narrowest width. The `layout` scenario checks it.
 - **Run… on a file** (EDIT-N5, `TerminalWindowController+RunOnFile`): a file's row in Files, the editor header's menu and ⌘K's row for the editor's file open one sheet (`RunOnFileView`/`RunOnFileModel`) of the checkout's own entry points and the snippets about a file. The entry points are read when the sheet opens, off the main thread, from the checkout's files alone (`RepoTasks`, `Sources/OvertermCore/Snippets/`, pure parsers): GNU make's first Makefile — its runnable targets, not special targets, pattern rules, names made of variables, files in folders or a dotted file unless `.PHONY` names it, and never an included file —, package.json's scripts run by the manager its lockfile names (pnpm, yarn, bun, npm; else `packageManager`), and a justfile's public recipes with their parameters; each file opened `O_NOFOLLOW`, 512 KB at most, and nothing is run to list them (no `make -p`, no `just --list`). A snippet is about a file when it has `{{file}}`, `{{line}}` or `{{selection}}` (`FileSnippets`): the path relative to the checkout, the cursor's line and the selection fill them, each quoted as `ShellPaths` quotes a path, in one pass; any other placeholder is still asked in `SnippetFillView` (Insert only). The line chosen is typed into the selected tab the sheet names, in a subshell that goes to the checkout when its shell is elsewhere, and never run — Return is the person's; a tab at a Terraform ask (`terraformAsking`) is not typed into and the sheet says why instead; a window with no tab opens one in the checkout through `newTab(in:typing:)`. Scenario `runOnFile`.
+- **A repository's own snippets** (EDIT-N6): the selected tab's checkout's `.overterm/snippets.json` (`RepoSnippetFile`, `Sources/OvertermCore/Snippets/`, pure but for its one read and one write), committed and shared by the team. Strict JSON, one object, its list in the order shown:
+
+  ```json
+  {
+    "snippets": [
+      { "name": "Test one case", "command": "swift test --filter {{test}}",
+        "description": "Runs a single XCTest case", "group": "Tests" },
+      { "name": "Lint", "command": "make lint" }
+    ]
+  }
+  ```
+
+  `name` and `command` are required, `description` and `group` not; any other key is ignored. The command takes the global snippets' placeholders: `{{name}}` asked when used, `{{file}}`, `{{line}}` and `{{selection}}` filled by Run… on a file. Listed in the file's order under their groups — those with no group first, each group where it first appears (`RepoSnippetFile.grouped`). An entry without a name or a command is left out and said; a file whose JSON doesn't read is said in the panel at its line and column (the parser's byte offset, `RepoSnippetFile.Problem`), never blocking your own list. Read without following a link, 256 KB at most. `RepoSnippets` (one a window) follows `DiffModel.root` and the selected tab — a tab in no checkout has none —, reads and watches the checkout (`DirectoryWatcher`, only `.overterm/` acted on) only while the Snippets list is on screen (`updateRepoSnippetsVisibility`), and reads once when ⌘K (`repoSnippetPaletteItems`, rows `rs.…` labelled "<repository> · <command>") or Run… (the same file, its snippets about a file under "<repository>'s Snippets") asks. The panel lists them above My Snippets, the filter and the keyboard over both (`keySnippetList`). Writes are Save to This Repository… and Move to This Repository… on your snippet's menu and Add Snippet… in the repository's section (`TerminalWindowController+RepoSnippets`): a broken or linked file is said and nothing asked; else asked first (`RepoSnippets.question`, a `WriteConfirmation` naming the file, that it is committed and shared, and that it is made when it isn't there), then `RepoSnippetFile.add` — the new entry inserted after the last one in place, every other byte kept (the team's indentation, key order and other members), its own keys in a fixed order (name, command, description, group), and read back before it is written; a new file is `newFile`'s layout. Not `SettingsJSON`: that edits a key's value on its line, and this file only ever gains an entry, so inserting text keeps the commit's diff to that entry. It writes only `<root>/.overterm/snippets.json` — the folder and file must be a plain folder and file inside the checkout, never a link —, through a temporary file beside it renamed over it, and makes `.overterm/` only after that question. A Move takes the snippet out of yours only once it is written. Agents have no tool for the file. *Tested:* `RepoSnippetsTests`; the `snippets` scenario's `repoSnippetsChecks`.
 - Sidebar, diff panel, tab strip, pane headers, palette: SwiftUI in `NSHostingView`/`NSHostingController`. Terminal, editor text, editor header: AppKit.
 
 ## Windows
@@ -3865,7 +3878,34 @@ like Zed needs a GPU renderer.
   for. A press scrolls to the line and never takes the keyboard; a caret the
   text view moves under the pinned lines is scrolled clear
   (`keepCaretClearOfSticky`). Off for Markdown and notes, for what shows in
-  the text's place, and in an embedded editor. Folding is not built.
+  the text's place, and in an embedded editor. A folded block is one row:
+  `FoldedRows` maps the scopes' lines to rows, so a folded header is pinned
+  as any other and nothing inside a fold is.
+- **Folding** (EDIT-N10's second half, Zed's way): a range collapses to its
+  first line and a "⋯" (with its closing bracket when that is all its last
+  line holds); the buffer's text never changes. What folds is
+  `CodeFolding.merge` (pure, Core), one range per header line, the first
+  source that has one winning: tree-sitter (`SyntaxDocument.foldRanges`, on
+  its queue) — Helix's `folds.scm` where its pin ships one (HCL, Kotlin,
+  Lua), its `textobjects.scm` `function`/`class`/`test`/`comment` captures,
+  then the tree's nodes: what brackets open and close, a `_statement` or
+  `_clause`, a block or body under its parent's line —, then a language
+  server's `textDocument/foldingRange` (asked once a version, where offered;
+  a range is extended to a closing line), then the indentation (VS Code's
+  fallback), only where the language has neither query or the file is too
+  big for a tree. Folds are character ranges (`EditorFolds`, the buffer's),
+  not an attribute — the syntax painter and a theme change reset every
+  attribute; `EditorBuffer.noteEdit` moves them with each edit and drops one
+  an edit touches, which unfolds it. `EditorLineHeight` lays a hidden line
+  out as nothing (null glyphs, a zero-height fragment), as `.noteFolded`
+  does. The selection moving into a fold — a key, find, Go to Definition, a
+  problem, a search's jump — unfolds it (`revealFoldsAtSelection`).
+  `EditorGutter` draws a chevron on the foldable lines while the pointer is
+  over it, and always on a folded header; a press toggles. The commands are
+  `KeyCommands` (`editor.fold` ⌥⌘[, `editor.unfold` ⌥⌘], Fold All, Unfold
+  All, Fold Level 1–3) in ⌘K and the text view's Folding menu; vim's `za`
+  `zc` `zo` `zM` `zR` are `VimAction.fold`. Folds last while the buffer is
+  open; nothing is saved.
 - **Keys**: the editor's commands are `KeyCommands` with `editor: true` —
   Zed's (VS Code keymap) defaults, a scope of their own. `CodeTextView` takes
   them in `performKeyEquivalent` (⌘ keys, before the menu: ⌘D is Add Next
@@ -4809,6 +4849,29 @@ for that one layout, and keeps the window's frame. Room is
   A tool not in the table gets MCP's defaults, and
   `MCPToolAnnotationsTests` fails until it is classed. The answers keep
   their shapes (plain text; the database's tables; Activity's JSON).
+- **The acting tools ask first** (MCP-N10's follow-up; `AgentToolGate`):
+  the browser's page actions — navigate, click, type, press, evaluate,
+  back, reload, a new tab, scroll, hover, select, a dialog's answer —,
+  `browser_tab_close`, and the simulator's `sim_open_url`,
+  `sim_terminate`, `sim_tap` and `sim_type` ask before each call, in
+  `BrowserMCP.callTool` before the browser or the provider is reached and
+  on top of the hosts' guard below. The question is `MCPApprovals`' (the
+  sheet or the Inbox card, naming the tab and agent) with
+  `WriteConfirmation.choices`: Allow (the call), Allow for This Session
+  (the tool for that pane until quit or the pane closes — memory only,
+  `sessionGrants`), Always Allow (the tool for every agent, written to
+  `agents.alwaysAllowedTools` — a security setting: held when edited
+  outside, in the history, only the 17 names taken, any other ignored and
+  said on the page; its list in Settings ▸ Agents, each removable), Deny
+  (a tool result: "The person declined …: nothing was done", not a
+  protocol error). One question a tool a pane: a second call of the same
+  tool while it is open waits on its answer (Deny and the timeout end it
+  too; Allow alone asks it next); other tools don't wait — each has its
+  own question. Unanswered for `MCPApprovals.timeout` the call ends as any
+  asked write's does, nothing remembered. A call with no pane — never the
+  bridge's — isn't asked. The page's Agent tab says how an asked call got
+  through, or "denied"/"unanswered" (`BrowserAgentActions.Row.permission`);
+  `MCPToolAnnotations.unasked` is empty.
 - **Where an agent's browser goes** (P11, D-4 (b); `AgentHosts`,
   `AgentHostGate`): the column shares one cookie store with the person, so
   an agent able to open anything could act wherever they are signed in.
@@ -15132,10 +15195,10 @@ clicks, drags, the wheel and the keyboard go to it.
   pane's `SimulatorInput`, so the person watches what is tapped. A tool
   acts on the device the pane's window shows, else the first booted; a
   `device` argument must be a UUID among `simctl list`'s and booted. Agents
-  never boot, erase or install. Asking follows the browser: nothing is
-  asked but a screenshot on a tab pinned to production (`MCPApprovals`,
-  like `browser_screenshot`) — the device is the Mac's own sandbox, in
-  view, as a page's clicks are. The calling pane's window is
+  never boot, erase or install. Asking follows the browser: `sim_open_url`,
+  `sim_terminate`, `sim_tap` and `sim_type` are asked first unless granted
+  (`AgentToolGate`, above), and a screenshot on a tab pinned to production
+  every time (`MCPApprovals`, like `browser_screenshot`). The calling pane's window is
   `TerminalWindowController.simulatorAgentScene(pane:)`; tests hand in
   `FakeSimulatorControl` and `FakeSimulatorScreen` (`SimulatorMCP.control`,
   `sceneStandIn`), so no simctl runs and no device is touched — unit tests
