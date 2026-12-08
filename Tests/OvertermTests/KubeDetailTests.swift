@@ -741,7 +741,7 @@ final class KubeDetailTests: XCTestCase {
         var asked: (String, AskAgentModel.Part)?
         var saved: (String, String)?
         page.actions = KubernetesActions(
-            run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in }, save: { saved = ($0, $1) }, askAgent: { asked = ($0, $1) })
+            run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in }, save: { saved = ($0, $1) }, askAgent: { asked = ($0, $1) })
         model.show()
         defer { model.hide() }
         try await until(5, "pods listed") { model.rows.count == 2 }

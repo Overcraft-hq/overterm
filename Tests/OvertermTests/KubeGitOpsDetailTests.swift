@@ -285,7 +285,7 @@ final class KubeGitOpsAskWhyPageTests: XCTestCase {
         model.access.run = { _, _, _ in .yes }
         let page = KubernetesPageModel(model: model)
         let box = Box()
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.askWhy = { brief in box.briefs.append(brief) }
         page.actions = actions
         model.show()

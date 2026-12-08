@@ -9,8 +9,9 @@ package enum TipAction: Equatable, Sendable {
     case openInbox
     /// T1: macOS's notification question, put now — by this click (D-6).
     case allowNotifications
-    /// T2, T4: the Settings page that decides what the tip names.
-    case settings(SettingsSection)
+    /// T2, T4: the Settings page that decides what the tip names — at the
+    /// row that decides it, when one does.
+    case settings(SettingsSection, key: String? = nil)
     /// ×: gone for good.
     case dismiss
     /// `general.tips` off: the card and every tip (D-11).

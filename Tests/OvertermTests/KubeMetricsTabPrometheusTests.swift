@@ -219,7 +219,7 @@ final class KubeMetricsTabPrometheusTests: XCTestCase {
         defer { model.hide() }
         var copied: [String] = []
         var expandedTo: [KubeExpandedChart] = []
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { copied.append($0) }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { copied.append($0) }, copySecret: { _ in })
         actions.expandChart = { expandedTo.append($0) }
         page.actions = actions
         try await openPod(model, page)
@@ -285,7 +285,7 @@ final class KubeMetricsTabPrometheusTests: XCTestCase {
         let (model, page) = try pageOverFake()
         defer { model.hide() }
         var copied: [String] = []
-        page.actions = KubernetesActions(run: { _ in }, settings: {}, copy: { copied.append($0) }, copySecret: { _ in })
+        page.actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { copied.append($0) }, copySecret: { _ in })
         api.setPrometheusMatrix(
             "container_cpu_cfs_throttled_periods_total{", failure: FakePromFixture.Failure(status: 400, errorType: "bad_data", error: "1:9: parse error: unexpected"))
         try await openPod(model, page)
@@ -323,7 +323,7 @@ final class KubeMetricsTabPrometheusTests: XCTestCase {
     func testAnExpandedChartReadsNothingOccludedOrClosed() async throws {
         let (model, page) = try pageOverFake()
         defer { model.hide() }
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.expandChart = { _ in }
         page.actions = actions
         try await openPod(model, page)

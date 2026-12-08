@@ -450,7 +450,7 @@ final class KubernetesPageTests: XCTestCase {
             "\(writes.map(\.unavailable))")
         var pinned: [String] = []
         page.actions = KubernetesActions(
-            run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in },
+            run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in },
             openTerminal: { context, namespace in pinned.append("\(context.name)/\(namespace ?? "-")") })
         verbs.first { $0.title == "Terminal in This Context" }?.perform()
         page.openTerminal()

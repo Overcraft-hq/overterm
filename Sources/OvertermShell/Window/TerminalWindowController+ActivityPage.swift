@@ -241,7 +241,7 @@ extension TerminalWindowController {
     /// View ▸ Activity (⌥⌘A): the page, or back to the terminal from it.
     /// With Activity off, its settings.
     @objc package func toggleActivityPage(_ sender: Any?) {
-        guard Settings.shared.activityEnabled else { return openSettings(.activity) }
+        guard Settings.shared.activityEnabled else { return openSettings(.activity, focus: "activity.enabled") }
         togglePage(.activity)
     }
 
@@ -258,7 +258,7 @@ extension TerminalWindowController {
 
     /// The page, shown (a link's, the switcher's), on `section`.
     package func showActivityPage(_ section: ActivityPageModel.Section? = nil) {
-        guard Settings.shared.activityEnabled else { return openSettings(.activity) }
+        guard Settings.shared.activityEnabled else { return openSettings(.activity, focus: "activity.enabled") }
         if let section { activityPage.section = section }
         if store.showingOverlay != .activity { togglePage(.activity) }
     }
@@ -267,7 +267,7 @@ extension TerminalWindowController {
     /// — a tab's scope, a process or a port selected and followed. With
     /// Activity off, its settings.
     package func showInActivity(_ link: ActivityLink) {
-        guard Settings.shared.activityEnabled else { return openSettings(.activity) }
+        guard Settings.shared.activityEnabled else { return openSettings(.activity, focus: "activity.enabled") }
         infoPopover?.close()
         if overviewView?.isHidden == false { hideAgentOverview() }
         showActivityPage()
@@ -304,7 +304,7 @@ extension TerminalWindowController {
     /// AirPlay's listener with no page showing. With Activity off, its
     /// settings.
     @objc package func showActivitySwitcher(_ sender: Any?) {
-        guard Settings.shared.activityEnabled else { return openSettings(.activity) }
+        guard Settings.shared.activityEnabled else { return openSettings(.activity, focus: "activity.enabled") }
         togglePalette(scope: .activity)
         guard paletteView?.isHidden == false, palette.scope == .activity else { return }
         activitySwitcher.open()
@@ -401,7 +401,7 @@ extension TerminalWindowController {
     /// Free a Port… (`activity.freePort`, no key by default; 6.3): ⌘K on
     /// its item, the port typed into its field.
     @objc package func showActivityFreePort(_ sender: Any?) {
-        guard Settings.shared.activityEnabled else { return openSettings(.activity) }
+        guard Settings.shared.activityEnabled else { return openSettings(.activity, focus: "activity.enabled") }
         if paletteView?.isHidden != false { openPalette(countingTip: false) }
         palette.scope = .action
         palette.query = "Free a Port"

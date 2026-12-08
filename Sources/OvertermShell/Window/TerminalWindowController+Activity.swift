@@ -543,7 +543,7 @@ extension TerminalWindowController {
     /// The Inbox's Show on a Left Behind note: Activity's Left Behind, the
     /// tab's (6.9).
     package func showLeftBehind(of id: UUID) {
-        guard Settings.shared.activityEnabled else { return openSettings(.activity) }
+        guard Settings.shared.activityEnabled else { return openSettings(.activity, focus: "activity.enabled") }
         if let (controller, _) = Self.activityWindow(of: id), controller !== self { return controller.showLeftBehind(of: id) }
         showActivityPage(.leftBehind)
         activityPage.setScope(.tab(id), for: .leftBehind)

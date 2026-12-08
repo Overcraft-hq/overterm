@@ -639,7 +639,7 @@ final class KubeTimelineTests: XCTestCase {
         model.statusOverride = { _ in .open }
         let page = KubernetesPageModel(model: model)
         var shown: [KubeChangeDiff] = []
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.showChange = { shown.append($0) }
         page.actions = actions
         model.show()
@@ -698,7 +698,7 @@ final class KubeTimelineTests: XCTestCase {
         let page = KubernetesPageModel(model: model)
         var confirms: [(String, () -> Void)] = []
         var shown: [KubeChangeDiff] = []
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.confirm = { _, detail, _, then in confirms.append((detail, then)) }
         actions.showChange = { shown.append($0) }
         page.actions = actions
