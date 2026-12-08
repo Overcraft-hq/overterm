@@ -49,8 +49,11 @@ extension TerminalWindowController {
                 "No working set for this checkout",
                 "File ▸ Remember This Checkout's Working Set keeps its pages, API environment, database connection and compose project.")
         }
-        let restore = { [weak self] in self?.restore(set, checkout: checkout) }
-        if let answer = Self.workingSetAnswer { return answer(set.lines) ? restore() : () }
+        let restore: () -> Void = { [weak self] in self?.restore(set, checkout: checkout) }
+        if let answer = Self.workingSetAnswer {
+            if answer(set.lines) { restore() }
+            return
+        }
         guard let window else { return }
         let alert = NSAlert()
         alert.messageText = "Restore \(checkout.lastPathComponent)'s working set?"
