@@ -147,6 +147,14 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertNil(read.text, "its text isn't even read")
     }
 
+    func testAPlainCopyCarriesNoMark() {
+        let board = board()
+        PasteboardMarks.write("kubectl get pods", secret: false, to: board)
+        XCTAssertTrue(Set((board.types ?? []).map(\.rawValue)).isDisjoint(with: PasteboardMarks.standard.union([PasteboardMarks.overtermSecret])))
+        PasteboardMarks.write("a presigned link", secret: true, to: board)
+        XCTAssertTrue(Set((board.types ?? []).map(\.rawValue)).contains(PasteboardMarks.overtermSecret))
+    }
+
     // MARK: Settings
 
     func testTheSettings() throws {
