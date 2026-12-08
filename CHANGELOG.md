@@ -446,6 +446,7 @@ version is tagged `v<version>`.
 - API client: a review touching requests has an API section — the requests it changes, run in the Runner, and the run posted to the pull request, masked, only when it ran the pull request's head commit
 - API client: the MCP inspector's tool calls can be saved by name — secret arguments in the keychain — loaded back, called again, or all run as a smoke check
 - Terminal: a failed command's pane header has Ask Why — the command, its exit code and its output's last 200 lines to an agent, scrubbed as ⌘L scrubs, shown before it is sent
+- Terraform: an apply that went through offers Show State beside Plan Again, and a Verify row that reads the state there on a press — what it holds, and the outputs that open an address, a database or a cluster (Open in Kubernetes for one with a kubeconfig context)
 
 ## 1.6.8 — 2026-11-26
 
