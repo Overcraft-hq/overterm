@@ -133,11 +133,24 @@ package struct SnippetActions {
     package var edit: (Snippet?) -> Void
     /// Delete…: asked first, naming it (EDIT-U10).
     package var delete: (Snippet) -> Void
+    /// The repository's own (EDIT-N6): Save to This Repository… (`move`
+    /// false) and Move to This Repository… of a global snippet, asked first.
+    package var toRepository: (Snippet, _ move: Bool) -> Void = { _, _ in }
+    /// Add Snippet… into the repository's file, asked first.
+    package var addToRepository: () -> Void = {}
+    /// The repository's file in the editor.
+    package var openRepositoryFile: () -> Void = {}
 
     package init(use: @escaping (Snippet, _ run: Bool) -> Void, edit: @escaping (Snippet?) -> Void, delete: @escaping (Snippet) -> Void = { _ in }) {
         self.use = use
         self.edit = edit
         self.delete = delete
+    }
+
+    package func with(_ change: (inout SnippetActions) -> Void) -> SnippetActions {
+        var copy = self
+        change(&copy)
+        return copy
     }
 }
 

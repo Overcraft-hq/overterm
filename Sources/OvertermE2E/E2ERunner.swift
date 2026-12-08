@@ -3304,6 +3304,10 @@ package final class E2ERunner {
         app.useSnippet(Snippet(name: "p", command: "echo {{thing}}"), run: true)
         check("a placeholder asks first", await eventually(2) { self.window.attachedSheet != nil })
         clickSheetButton("Cancel")
+        // The fill sheet is SwiftUI's: put away whether or not the button was found.
+        if !(await eventually(3) { self.window.attachedSheet == nil }), let sheet = window.attachedSheet { window.endSheet(sheet) }
+        _ = await eventually(3) { self.window.attachedSheet == nil }
+        await repoSnippetsChecks()
     }
 
     /// Sends a terminal escape sequence from a tab's own shell, as an agent
