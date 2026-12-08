@@ -276,7 +276,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Each tab's browser (its pages), made when first used.
     package var browserWorkspaces: [UUID: BrowserWorkspace] = [:]
     /// A restored tab's pages, loaded when its browser is first shown.
-    package var pendingBrowserPages: [UUID: (urls: [URL], active: Int)] = [:]
+    package var pendingBrowserPages: [UUID: BrowserSavedPages] = [:]
     /// What a restored pane's agent would have been started with, in an
     /// isolated run — recorded there, never typed: a session file of a
     /// scenario must not start the real `claude` or `codex` on this Mac.
@@ -2199,7 +2199,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     paneAgents: Self.savedPaneAgents(tab),
                     fontSize: Self.savedFontSize(tab),
                     zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil,
-                    paneQueues: savedPaneQueues(tab))
+                    paneQueues: savedPaneQueues(tab),
+                    browserMarks: browserPages(of: tab)?.savedMarks)
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -2487,8 +2488,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         if saved.isPinned { store.setPinned(tab, true) }
         // Every page; a file from before the browser had tabs, its one.
-        let pages = (saved.browserPages ?? saved.browserURL.map { [$0] } ?? []).compactMap(URL.init(string:))
-        if !pages.isEmpty { pendingBrowserPages[tab.id] = (pages, min(saved.browserPage ?? 0, pages.count - 1)) }
+        // Each with its marks (a name given, pinned, suspended).
+        let pages = saved.browserPages ?? saved.browserURL.map { [$0] } ?? []
+        if let kept = BrowserSavedPages(pages: pages, active: saved.browserPage, marks: saved.browserMarks) { pendingBrowserPages[tab.id] = kept }
         return tab
     }
 
@@ -3478,9 +3480,28 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             NSMenu.popUpContextMenu(menu(for: group), with: event, for: strip)
             return true
         }
+        if let overlay = store.overlay(at: point) {
+            NSMenu.popUpContextMenu(menu(for: overlay), with: event, for: strip)
+            return true
+        }
         guard let tab = store.tab(at: point) else { return false }
         NSMenu.popUpContextMenu(menu(for: tab), with: event, for: strip)
         return true
+    }
+
+    /// A page's tab right-clicked (Settings, Docker, the Browser Page…):
+    /// what the page offers (`WorkspacePage.chipMenuItems`), then Close —
+    /// its ✕'s, asked where the page asks (`closeOverlay`).
+    package func menu(for overlay: WorkspaceOverlay) -> NSMenu {
+        let menu = NSMenu()
+        let items = pages[overlay]?.chipMenuItems?() ?? []
+        for item in items { menu.addItem(item) }
+        if !items.isEmpty { menu.addItem(.separator()) }
+        let name = pages[overlay]?.closeName ?? overlay.title
+        let close = ClosureMenuItem("Close \(name)") { [weak self] in self?.closeOverlay(overlay) }
+        close.identifier = NSUserInterfaceItemIdentifier("overlayChipClose")
+        menu.addItem(close)
+        return menu
     }
 
     /// The strip point (top-left origin) under a window event, if the event

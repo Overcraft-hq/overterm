@@ -177,6 +177,9 @@ package struct TabBarView: View {
         .onPreferenceChange(GroupChipFramesKey.self) { frames in
             MainActor.assumeIsolated { store.groupChipFrames = frames }
         }
+        .onPreferenceChange(OverlayChipFramesKey.self) { frames in
+            MainActor.assumeIsolated { store.overlayFrames = frames }
+        }
     }
 
     /// The dragged tab's copy where the pointer has it, over its empty place.
@@ -321,6 +324,15 @@ package struct GroupChipFramesKey: PreferenceKey {
     package static let defaultValue: [TabGroup.ID: CGRect] = [:]
 
     package static func reduce(value: inout [TabGroup.ID: CGRect], nextValue: () -> [TabGroup.ID: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+/// The same for the pages' tabs (Settings, Docker, the Browser Page…).
+package struct OverlayChipFramesKey: PreferenceKey {
+    package static let defaultValue: [WorkspaceOverlay: CGRect] = [:]
+
+    package static func reduce(value: inout [WorkspaceOverlay: CGRect], nextValue: () -> [WorkspaceOverlay: CGRect]) {
         value.merge(nextValue()) { $1 }
     }
 }
@@ -717,6 +729,13 @@ private struct OverlayTabItem: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
+        // No .contextMenu: the title bar takes right-clicks first. The
+        // window's monitor finds the page's tab by this frame (`overlay(at:)`).
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: OverlayChipFramesKey.self, value: [overlay: proxy.frame(in: .named(TabFramesKey.space))])
+            }
+        }
         .padding(.horizontal, 2)
         .accessibilityIdentifier("\(overlay.rawValue).tab")
     }
