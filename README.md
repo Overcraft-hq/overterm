@@ -233,7 +233,7 @@ System Settings, once:
 3. macOS asks for your login password (or Touch ID) and once more whether to
    open it: choose **Open Anyway**. From then on Overterm opens like any other
    app.
-   <!-- SCREENSHOT PLACEHOLDER (owner): docs/assets/first-open-3-confirm.png — the last dialog with Open Anyway. -->
+   <p><img alt="Open &quot;Overterm&quot;?, with Move to Trash, Open Anyway and Done" src="docs/assets/first-open-3-confirm.png" width="300"></p>
 
 Or skip all of it in a terminal — it removes the quarantine mark the download
 put on the app:
