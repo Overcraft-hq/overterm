@@ -627,6 +627,9 @@ extension TerminalWindowController {
     package func wireDockerPage() {
         // Where it was left (DOCK-U8): an isolated run's defaults are its own.
         dockerPage.remember(in: AppEnvironment.defaults)
+        // A Dockerfile's Build in a Tab (DOCK-N5): the window in front's.
+        DockerfileEditor.runInTab = { command, folder in WindowList.front?.runDockerCommand(command, in: folder) }
+        DockerfileEditor.typeInTab = { command, folder in WindowList.front?.newTab(in: folder, typing: command) }
         declarePage(dockerWorkspacePage())
         dockerPage.$focusList
             .dropFirst()
