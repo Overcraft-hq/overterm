@@ -15,6 +15,7 @@ extension E2ERunner {
         await browserPageRenameChecks(controller: controller, workspace: workspace, page: page)
         await browserPagePinChecks(controller: controller, workspace: workspace, page: page, base: base)
         await browserPageSuspendChecks(controller: controller, workspace: workspace, page: page, base: base)
+        await browserPageChipMenuChecks(controller: controller, workspace: workspace)
         // Every page these checks opened (a suspended one is another object): closed.
         for index in workspace.pages.indices.reversed() where workspace.pages[index].url?.query?.hasPrefix("tabs=") == true {
             workspace.close(index)
@@ -60,6 +61,8 @@ extension E2ERunner {
         await controller.suspending?.value
         check("…which keeps it", workspace.pages.contains { $0 === held } && !held.isSuspended)
         check("…and says why", controller.saying == BrowserPageSuspension.keptSaying(1), controller.saying)
+        // Done with it: what it holds typed would keep it from any later suspension.
+        if let typed = workspace.pages.firstIndex(where: { $0 === held }) { workspace.close(typed) }
 
         // A Private Page: greyed, saying why.
         let secret = workspace.newPrivatePage(URL(string: base + "/cookie/get?tabs=private")!)
@@ -104,6 +107,52 @@ extension E2ERunner {
         check("Unpin Tab is chosen", chooseInPageTabMenu(controller, at: 0, "browserTabUnpin"))
         check("…and the page is a plain tab again", !page.isPinned && workspace.pinnedCount == 0)
         if let at = workspace.pages.firstIndex(where: { $0 === other }) { workspace.close(at) }
+    }
+
+    /// The Browser Page's own tab in the strip, right-clicked: found by its
+    /// frame, its menu's New Page, Reopen Closed Tab and Suspend Background
+    /// Pages through their own actions, Close Browser Page offered; another
+    /// page's tab offers Close alone.
+    private func browserPageChipMenuChecks(controller: BrowserViewController, workspace: BrowserWorkspace) async {
+        let found = await eventually(3) {
+            guard let frame = self.app.store.overlayFrames[.browser] else { return false }
+            return self.app.store.overlay(at: CGPoint(x: frame.midX, y: frame.midY)) == .browser
+        }
+        check("the Browser Page's tab is found where it is drawn", found, "\(app.store.overlayFrames)")
+        func choose(_ id: String) -> Bool {
+            guard let item = app.menu(for: .browser).items.first(where: { $0.identifier?.rawValue == id }), item.isEnabled, let action = item.action
+            else { return false }
+            return NSApp.sendAction(action, to: item.target, from: item)
+        }
+        let titles = app.menu(for: .browser).items.map(\.title)
+        let offered = ["New Page", "New Private Page", "Reopen Closed Tab", "Suspend Background Pages", "Close Browser Page"]
+        check("its menu offers the pages' verbs and Close Browser Page", offered.allSatisfy(titles.contains), "\(titles)")
+
+        let before = workspace.pages.count
+        check("New Page is chosen", choose("browserChipNewPage"))
+        let made = await eventually(3) { workspace.pages.count == before + 1 && workspace.active?.url == nil }
+        check("…and opens an empty page on the Browser Page", made && app.store.showingOverlay == .browser)
+        if made, let fresh = workspace.active { workspace.close(workspace.pages.firstIndex { $0 === fresh } ?? workspace.activeIndex) }
+
+        // Reopen Closed Tab: the page closed last — one of these checks'.
+        if let closedIndex = workspace.pages.firstIndex(where: { $0.url?.query?.hasPrefix("tabs=") == true }) {
+            let address = workspace.pages[closedIndex].url
+            workspace.close(closedIndex)
+            check("Reopen Closed Tab is chosen", choose("browserChipReopen"))
+            check("…and opens it again", await eventually(3) { workspace.active?.url == address })
+        }
+
+        // Suspend Background Pages: the scenario's own page showing, so kept.
+        if let main = workspace.pages.firstIndex(where: { $0.url?.query == "page=docs" }) { workspace.select(main) }
+        let shown = workspace.active
+        let background = workspace.pages.filter { $0 !== shown && !$0.isPrivate }
+        check("Suspend Background Pages is chosen", choose("browserChipSuspend"))
+        await controller.suspending?.value
+        let suspended = workspace.pages.filter { $0 !== shown && !$0.isPrivate }.allSatisfy(\.isSuspended)
+        check("…and suspends every page but the one showing", !background.isEmpty && suspended && workspace.active === shown)
+
+        let other = app.menu(for: .settings).items.map(\.title)
+        check("another page's tab offers Close alone", other == ["Close Settings"], "\(other)")
     }
 
     /// The item `id` of the page tab's menu at `index`, chosen through its own action.

@@ -11,6 +11,17 @@ import XCTest
 final class BrowserPageTabsTests: XCTestCase {
     private func url(_ text: String) -> URL { URL(string: text)! }
 
+    // MARK: The Browser Page's own tab
+
+    func testAPagesTabIsFoundWhereItIsDrawnWhileItIsOpen() {
+        let store = TabStore()
+        store.addOverlay(.browser)
+        store.overlayFrames = [.browser: CGRect(x: 200, y: 4, width: 120, height: 28), .settings: CGRect(x: 330, y: 4, width: 120, height: 28)]
+        XCTAssertEqual(store.overlay(at: CGPoint(x: 250, y: 15)), .browser)
+        XCTAssertNil(store.overlay(at: CGPoint(x: 350, y: 15)), "a page not open is no tab, whatever frame is left")
+        XCTAssertNil(store.overlay(at: CGPoint(x: 10, y: 15)))
+    }
+
     // MARK: Rename
 
     func testANameTypedIsKeptUnlessEmptyOrThePagesOwnTitle() {

@@ -3467,9 +3467,28 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             NSMenu.popUpContextMenu(menu(for: group), with: event, for: strip)
             return true
         }
+        if let overlay = store.overlay(at: point) {
+            NSMenu.popUpContextMenu(menu(for: overlay), with: event, for: strip)
+            return true
+        }
         guard let tab = store.tab(at: point) else { return false }
         NSMenu.popUpContextMenu(menu(for: tab), with: event, for: strip)
         return true
+    }
+
+    /// A page's tab right-clicked (Settings, Docker, the Browser Page…):
+    /// what the page offers (`WorkspacePage.chipMenuItems`), then Close —
+    /// its ✕'s, asked where the page asks (`closeOverlay`).
+    package func menu(for overlay: WorkspaceOverlay) -> NSMenu {
+        let menu = NSMenu()
+        let items = pages[overlay]?.chipMenuItems?() ?? []
+        for item in items { menu.addItem(item) }
+        if !items.isEmpty { menu.addItem(.separator()) }
+        let name = pages[overlay]?.closeName ?? overlay.title
+        let close = ClosureMenuItem("Close \(name)") { [weak self] in self?.closeOverlay(overlay) }
+        close.identifier = NSUserInterfaceItemIdentifier("overlayChipClose")
+        menu.addItem(close)
+        return menu
     }
 
     /// The strip point (top-left origin) under a window event, if the event
