@@ -43,6 +43,8 @@ extension TerminalWindowController {
                 return ScreenshotMask.secretValues(of: tab)
             }
             simulator.onAskAgent = { [weak self] in self?.askAboutSimulator() }
+            // Push…'s `.apns` files are the selected tab's checkout's.
+            simulator.checkout = { [weak self] () -> URL? in self?.store.selected?.checkoutSource?.root }
             simulator.onToggleZoom = { [weak self] in
                 guard let self else { return }
                 self.setZoomed(self.zoomedColumn == .browser ? nil : .browser)

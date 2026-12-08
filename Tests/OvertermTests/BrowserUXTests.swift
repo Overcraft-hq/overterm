@@ -136,9 +136,11 @@ final class BrowserUXTests: XCTestCase {
         XCTAssertEqual(
             titles,
             [
-                "Home", "Lock", "App Switcher", "Light Appearance", "Dark Appearance",
-                "Open URL…", "Install App…", "Launch App…", "Terminate App",
-            ], "BROW-G11's apps after the device's own buttons")
+                "Home", "Lock", "App Switcher", "Light Appearance", "Dark Appearance", "Content Size", "Increase Contrast",
+                "Override Status Bar — 9:41, Full Bars", "Clear Status Bar Overrides",
+                "Open URL…", "Push Notification…", "Install App…", "Launch App…", "Terminate App",
+                "Set Location…", "Clear Location", "Privacy…", "Shut Down…", "Erase All Content and Settings…",
+            ], "BROW-G11's apps after the device's own buttons, BROW-N6's settings among them")
         XCTAssertTrue(menu.items.allSatisfy { !$0.isEnabled || $0.isSeparatorItem }, "no device: nothing to do")
         XCTAssertFalse(titles.contains { $0.contains("Rotate") || $0.contains("Shake") })
         XCTAssertTrue(simulator.display.isAccessibilityElement())

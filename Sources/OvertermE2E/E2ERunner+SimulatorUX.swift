@@ -82,6 +82,111 @@ extension E2ERunner {
             await eventually(3) { simulator.noteText == "Couldn't terminate com.example.shop: No such app" }, simulator.noteText)
     }
 
+    /// BROW-N6: Device ▸'s settings — content size, Increase Contrast, the
+    /// status bar, a push, the location, privacy, Shut Down and Erase — are
+    /// simctl lines on a device that doesn't exist, recorded here and never
+    /// run; Erase only once the device's name is typed.
+    func simulatorSettingChecks(_ simulator: SimulatorViewController) async {
+        var ran: [[String]] = []
+        var refuse: String?
+        SimulatorControl.verbStandIn = { arguments in
+            ran.append(arguments)
+            return refuse
+        }
+        defer { SimulatorControl.verbStandIn = nil }
+        let menu = simulator.deviceMenu()
+        let ids = Set(menu.items.compactMap { $0.identifier?.rawValue })
+        let wanted: Set<String> = [
+            "simulatorMenuContentSize", "simulatorMenuContrast", "simulatorMenuStatusBarOverride", "simulatorMenuStatusBarClear", "simulatorMenuPush",
+            "simulatorMenuLocation", "simulatorMenuLocationClear", "simulatorMenuPrivacy", "simulatorMenuShutdown", "simulatorMenuErase",
+        ]
+        check("Device ▸ has the device's settings", ids.isSuperset(of: wanted), "\(wanted.subtracting(ids))")
+        let sizes = menu.items.first { $0.identifier?.rawValue == "simulatorMenuContentSize" }?.submenu?.items.count
+        check("…Content Size with simctl's twelve sizes", sizes == 12, "\(sizes ?? 0)")
+        let erase = menu.items.first { $0.identifier?.rawValue == "simulatorMenuErase" }
+        if let shown = simulator.selected {
+            check(
+                "Erase is offered only for a device that is shut down, and says why otherwise",
+                erase?.isEnabled == !shown.isBooted && (erase?.toolTip != nil) == shown.isBooted, erase?.toolTip ?? "no tip")
+        }
+
+        let device = SimulatorDevice(udid: "OVERTERM-E2E-RECORDED", name: "Recorded Phone", runtime: "iOS 26.2", isBooted: false)
+        let udid = device.udid
+        simulator.apply(.contentSize(.extraLarge), to: device)
+        simulator.apply(.increaseContrast(true), to: device)
+        simulator.apply(.statusBarOverride, to: device)
+        simulator.apply(.statusBarClear, to: device)
+        if let place = SimulatorSetting.coordinate("41.0082, 28.9784") {
+            simulator.apply(.location(latitude: place.latitude, longitude: place.longitude), to: device)
+        }
+        simulator.apply(.locationClear, to: device)
+        simulator.privacy(.grant, .photos, bundleTyped: "com.example.shop", to: device)
+        simulator.privacy(.reset, .all, bundleTyped: "", to: device)
+        simulator.apply(.shutdown, to: device)
+        let lines: [[String]] = [
+            ["simctl", "ui", udid, "content_size", "extra-large"],
+            ["simctl", "ui", udid, "increase_contrast", "enabled"],
+            ["simctl", "status_bar", udid, "override"] + SimulatorSetting.tidyStatusBar,
+            ["simctl", "status_bar", udid, "clear"],
+            ["simctl", "location", udid, "set", "41.0082,28.9784"],
+            ["simctl", "location", udid, "clear"],
+            ["simctl", "privacy", udid, "grant", "photos", "com.example.shop"],
+            ["simctl", "privacy", udid, "reset", "all"],
+            ["simctl", "shutdown", udid],
+        ]
+        check("each setting is one simctl line on the device", await eventually(3) { ran == lines }, "\(ran)")
+        check("…and what it did is said in the note line", await eventually(3) { simulator.noteText == "Recorded Phone shut down" }, simulator.noteText)
+
+        // Push: a .apns file of a checkout, found by the bounded search.
+        let checkout = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-e2e-apns-\(UUID().uuidString)").resolvingSymlinksInPath()
+        defer { try? FileManager.default.removeItem(at: checkout) }
+        try? FileManager.default.createDirectory(at: checkout.appendingPathComponent("push"), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: checkout.appendingPathComponent("node_modules/x"), withIntermediateDirectories: true)
+        try? Data(#"{"aps":{"alert":"hi"}}"#.utf8).write(to: checkout.appendingPathComponent("push/bare.apns"))
+        try? Data(#"{"aps":{"alert":"hi"},"Simulator Target Bundle":"com.example.shop"}"#.utf8).write(to: checkout.appendingPathComponent("push/aimed.apns"))
+        try? Data(#"{"aps":{}}"#.utf8).write(to: checkout.appendingPathComponent("node_modules/x/dep.apns"))
+        let found = await SimulatorViewController.apnsFiles(in: checkout)
+        check(
+            "Push… finds the checkout's .apns files, not its dependencies'", found.map(\.lastPathComponent) == ["aimed.apns", "bare.apns"],
+            "\(found.map(\.path))")
+        ran = []
+        if found.count == 2 {
+            simulator.push(found[1], bundleTyped: "", to: device)
+            check(
+                "a payload naming no app asks for the bundle identifier, and nothing is pushed",
+                simulator.noteText.contains("Simulator Target Bundle") && ran.isEmpty, simulator.noteText)
+            simulator.push(found[1], bundleTyped: "com.example.shop", to: device)
+            simulator.push(found[0], bundleTyped: "", to: device)
+            check(
+                "a push is one simctl line, the app named only where the file doesn't",
+                await eventually(3) { ran == [["simctl", "push", udid, "com.example.shop", found[1].path], ["simctl", "push", udid, found[0].path]] }, "\(ran)")
+        }
+
+        // Erase: asked with the device's name typed.
+        ran = []
+        let question = SimulatorViewController.eraseQuestion(device)
+        check("Erase asks for the device's name typed, and Return is Cancel's", question.typedName == device.name && question.destroys)
+        check("Shut Down is asked, nothing typed", SimulatorViewController.shutdownQuestion(device).typedName == nil)
+        check("a wrong name erases nothing", !simulator.erase(device, typed: "Recorded") && !simulator.erase(device, typed: ""))
+        await pause(0.3)
+        check("…no line at all", ran.isEmpty, "\(ran)")
+        check("the name typed erases", simulator.erase(device, typed: device.name))
+        check("…with one simctl line", await eventually(3) { ran == [["simctl", "erase", udid]] }, "\(ran)")
+
+        refuse = "Invalid device: \(udid)\nmore"
+        simulator.apply(.statusBarClear, to: device)
+        check(
+            "a refusal is said in the note line, simctl's first line",
+            await eventually(3) { simulator.noteText == "Couldn't clear the status bar: Invalid device: \(udid)" }, simulator.noteText)
+
+        // The ticks: what simctl ui prints, answered here by a stand-in.
+        var state = SimulatorSetting.UIState()
+        state.set(.appearance, "dark\n")
+        state.set(.contentSize, "extra-large\n")
+        state.set(.increaseContrast, "enabled\n")
+        check("what simctl ui prints is what the menu ticks", state.isDark == true && state.size == .extraLarge && state.contrast == true)
+    }
+
     /// BROW-U2: presenting shuts the column even on the simulator — and
     /// with the browser switched off — and brings the simulator back after.
     func simulatorPresentationChecks(_ column: BrowserColumnController) async {
