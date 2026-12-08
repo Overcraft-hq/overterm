@@ -278,7 +278,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Each tab's browser (its pages), made when first used.
     package var browserWorkspaces: [UUID: BrowserWorkspace] = [:]
     /// A restored tab's pages, loaded when its browser is first shown.
-    package var pendingBrowserPages: [UUID: (urls: [URL], active: Int)] = [:]
+    package var pendingBrowserPages: [UUID: BrowserSavedPages] = [:]
     /// What a restored pane's agent would have been started with, in an
     /// isolated run — recorded there, never typed: a session file of a
     /// scenario must not start the real `claude` or `codex` on this Mac.
@@ -662,6 +662,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 overgit: overgit,
                 diff: diff,
                 snippets: snippets,
+                history: history,
                 sessions: sessions,
                 api: apiWorkspace,
                 notesVaults: notesVaults,
@@ -701,6 +702,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 },
                 overgitActions: overgitActions,
                 snippetActions: snippetActions,
+                historyActions: historyActions,
                 sessionActions: sessionActions,
                 apiActions: makeAPIActions(),
                 notesActions: notesActions,
@@ -1495,10 +1497,18 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     // MARK: Splits
 
+    /// The tab a split command acts on: `source`'s, else — none named —
+    /// the selected one. A pane in no tab (a Docker page's container
+    /// shell) has none: Ghostty's ⌘D there splits nothing.
+    private func splitTab(_ source: TerminalView?) -> Tab? {
+        guard let source else { return store.selected }
+        return tab(containing: source)
+    }
+
     /// Splits `source` (else the selected tab's focused pane): a new pane
     /// on `direction`'s side, in the same directory, with the keyboard.
     package func split(_ source: TerminalView?, _ direction: SplitTree<TerminalView>.Direction) {
-        guard let tab = tab(containing: source) ?? store.selected else { return }
+        guard let tab = splitTab(source) else { return }
         let from = source.flatMap { tab.splits.contains($0) ? $0 : nil } ?? tab.terminal
         let inherited = from.inheritedSettings()
         // A pane of a Terminal in this context is pinned as its sibling is.
@@ -1518,7 +1528,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Moves the keyboard to the pane beside `source`'s. Unzooms.
     @discardableResult
     package func focusSplit(from source: TerminalView?, _ focus: SplitTree<TerminalView>.Focus) -> Bool {
-        guard let tab = tab(containing: source) ?? store.selected,
+        guard let tab = splitTab(source),
             let next = tab.splits.neighbor(of: source.flatMap { tab.splits.contains($0) ? $0 : nil } ?? tab.terminal, focus)
         else { return false }
         tab.zoomed = nil
@@ -1529,7 +1539,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// Ghostty's resize_split: `points` toward `direction`.
     package func resizeSplit(_ source: TerminalView?, toward direction: SplitTree<TerminalView>.Direction, points: Double) {
-        guard let tab = tab(containing: source) ?? store.selected, let host = hosts[tab.id] else { return }
+        guard let tab = splitTab(source), let host = hosts[tab.id] else { return }
         let size = direction.axis == .horizontal ? host.bounds.width : host.bounds.height
         guard size > 0 else { return }
         tab.setSplits(tab.splits.resizing(source ?? tab.terminal, toward: direction, by: points / Double(size)))
@@ -1537,14 +1547,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func equalizeSplits(_ source: TerminalView?) {
-        guard let tab = tab(containing: source) ?? store.selected else { return }
+        guard let tab = splitTab(source) else { return }
         tab.setSplits(tab.splits.equalized())
         refreshHost(tab)
     }
 
     /// The focused pane alone, filling the tab — or back to all of them.
     package func toggleSplitZoom(_ source: TerminalView?) {
-        guard let tab = tab(containing: source) ?? store.selected, tab.isSplit else { return }
+        guard let tab = splitTab(source), tab.isSplit else { return }
         let pane = source.flatMap { tab.splits.contains($0) ? $0 : nil } ?? tab.terminal
         tab.zoomed = tab.zoomed == nil ? pane : nil
         refreshHost(tab)
@@ -2008,7 +2018,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// its pane's header and on its tab, and asked when you look; refused
     /// if nobody does within `clipboardHoldLimit`. Never answered silently.
     package func confirmClipboard(_ confirmation: ClipboardConfirmation, from terminal: TerminalView, answer: @escaping @MainActor (Bool) -> Void) {
-        let fromSelectedTab = store.selected?.terminals.contains { $0 === terminal } == true && window != nil
+        // A pane in no tab (a Docker page's container shell) on screen here
+        // is in front of the person as the selected tab's is: asked now.
+        let shownOutsideTabs = tab(containing: terminal) == nil && terminal.window === window && !terminal.isHiddenOrHasHiddenAncestor
+        let fromSelectedTab = (store.selected?.terminals.contains { $0 === terminal } == true || shownOutsideTabs) && window != nil
         let decision = ClipboardConfirmation.decide(
             fromSelectedTab: fromSelectedTab, alreadyAsking: askingClipboard,
             alreadyHolding: heldClipboard.contains { $0.pane === terminal }, kind: confirmation.kind)
@@ -2189,7 +2202,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     paneAgents: Self.savedPaneAgents(tab),
                     fontSize: Self.savedFontSize(tab),
                     zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil,
-                    paneQueues: savedPaneQueues(tab))
+                    paneQueues: savedPaneQueues(tab),
+                    browserMarks: browserPages(of: tab)?.savedMarks)
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -2477,8 +2491,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         if saved.isPinned { store.setPinned(tab, true) }
         // Every page; a file from before the browser had tabs, its one.
-        let pages = (saved.browserPages ?? saved.browserURL.map { [$0] } ?? []).compactMap(URL.init(string:))
-        if !pages.isEmpty { pendingBrowserPages[tab.id] = (pages, min(saved.browserPage ?? 0, pages.count - 1)) }
+        // Each with its marks (a name given, pinned, suspended).
+        let pages = saved.browserPages ?? saved.browserURL.map { [$0] } ?? []
+        if let kept = BrowserSavedPages(pages: pages, active: saved.browserPage, marks: saved.browserMarks) { pendingBrowserPages[tab.id] = kept }
         return tab
     }
 
@@ -3468,9 +3483,28 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             NSMenu.popUpContextMenu(menu(for: group), with: event, for: strip)
             return true
         }
+        if let overlay = store.overlay(at: point) {
+            NSMenu.popUpContextMenu(menu(for: overlay), with: event, for: strip)
+            return true
+        }
         guard let tab = store.tab(at: point) else { return false }
         NSMenu.popUpContextMenu(menu(for: tab), with: event, for: strip)
         return true
+    }
+
+    /// A page's tab right-clicked (Settings, Docker, the Browser Page…):
+    /// what the page offers (`WorkspacePage.chipMenuItems`), then Close —
+    /// its ✕'s, asked where the page asks (`closeOverlay`).
+    package func menu(for overlay: WorkspaceOverlay) -> NSMenu {
+        let menu = NSMenu()
+        let items = pages[overlay]?.chipMenuItems?() ?? []
+        for item in items { menu.addItem(item) }
+        if !items.isEmpty { menu.addItem(.separator()) }
+        let name = pages[overlay]?.closeName ?? overlay.title
+        let close = ClosureMenuItem("Close \(name)") { [weak self] in self?.closeOverlay(overlay) }
+        close.identifier = NSUserInterfaceItemIdentifier("overlayChipClose")
+        menu.addItem(close)
+        return menu
     }
 
     /// The strip point (top-left origin) under a window event, if the event
@@ -4824,6 +4858,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             PaletteItem(id: "a.snippet", group: .action, title: "New Snippet…", subtitle: nil, symbol: "text.badge.plus") { [weak self] _, _ in
                 self?.editSnippet(nil)
             },
+            PaletteItem(
+                id: "a.commandHistory", group: .action, title: "Command History",
+                subtitle: "What this folder has run: how it went, how long, how often", symbol: "clock.arrow.circlepath"
+            ) { [weak self] _, _ in self?.showCommandHistory() },
             PaletteItem(id: "a.snippetsFile", group: .action, title: "Open Snippets File", subtitle: snippets.url.path, symbol: "doc.text") {
                 [weak self] _, _ in
                 // In Overterm's editor; the store follows what is saved there.
@@ -5144,11 +5182,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         focusSelectedTerminal()
     }
 
-    package func editSnippet(_ snippet: Snippet?) {
+    package func editSnippet(_ snippet: Snippet?) { editSnippet(snippet ?? Snippet(name: "", command: ""), isNew: snippet == nil) }
+
+    /// History's Save as Snippet… (EDIT-N7): the editor, as New Snippet
+    /// opens it, with the command already in.
+    package func saveHistoryAsSnippet(_ entry: HistoryEntry) {
+        editSnippet(Snippet(name: "", command: entry.command), isNew: true)
+    }
+
+    private func editSnippet(_ snippet: Snippet, isNew: Bool) {
         presentSheet { close in
             SnippetEditorView(
-                snippet: snippet ?? Snippet(name: "", command: ""),
-                isNew: snippet == nil,
+                snippet: snippet,
+                isNew: isNew,
                 onSave: { [weak self] edited in
                     guard let self else { return close() }
                     if self.snippets.upsert(edited) { return close() }
@@ -5770,7 +5816,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // The editor's unsaved changes keep the window: a fresh tab takes the
         // last one's place instead of the window closing — window.close()
         // skips windowShouldClose, which is where they are asked about.
-        if unsavedEditorFile != nil {
+        // So do the Docker page's live container shells: the window's own
+        // close asks about them.
+        if unsavedEditorFile != nil || !dockerPage.terminals.live.isEmpty {
             newTab(from: nil)
         } else {
             window?.close()
@@ -6219,7 +6267,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if guarded { return false }
         // The last window's close quits, which stops every forward.
         let last = !NSApp.windows.contains { $0 !== sender && $0.isVisible && $0.windowController is TerminalWindowController }
-        if !Self.needsCloseConfirmation(store.tabs, quitting: last) {
+        // The Docker page's live container shells go with it, and ask too.
+        let shells = DockerTerminals.closeSentence(dockerPage.terminals.live.count)
+        if !Self.needsCloseConfirmation(store.tabs, quitting: last), shells == nil {
             closeConfirmed = true
             return true
         }
@@ -6228,7 +6278,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // What goes on running is named: under "only when something is running" it may be why this asks (D-16);
         // a checkbox each, by tab (ACT-G1).
         let groups = Self.survivorsByTab(store.tabs)
-        alert.informativeText = [Self.closeWarning(for: store.tabs, quitting: last), Self.survivorsSaid(groups)]
+        alert.informativeText = [Self.closeWarning(for: store.tabs, quitting: last), shells ?? "", Self.survivorsSaid(groups)]
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
         alert.addButton(withTitle: "Close Window")
         alert.addButton(withTitle: "Cancel")

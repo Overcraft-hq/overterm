@@ -82,6 +82,8 @@ extension E2ERunner {
 
         // The Snippets panel and its file.
         await snippetsPanelChecks()
+        // …and its History (EDIT-N7).
+        await commandHistoryPanelChecks()
 
         // Onboarding stage 1: the rail's keys, and the panels outside a repository.
         await onboardingSidebarChecks()

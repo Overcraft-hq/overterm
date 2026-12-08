@@ -61,6 +61,8 @@ package struct ActivityPageView: View {
     @ObservedObject package var held = ActivityHeld.shared
     /// What is watched (ACT-N2): "watching 2" under the list.
     @ObservedObject package var watches = ActivityWatches.shared
+    /// The home's volume's free space: the sidebar's Disk and the meters.
+    @ObservedObject package var space = DiskSpaceGuard.shared
     /// ⌘C: the selection, as the window copies it.
     package let copy: ([String]) -> Void
     /// The list given the keyboard back (the filter's ↩ and Esc).
@@ -82,18 +84,22 @@ package struct ActivityPageView: View {
         HStack(spacing: 0) {
             sidebar.frame(width: 210).background(theme.panelGround)
             Rectangle().fill(theme.border).frame(width: 1)
-            // The header across the whole page, its controls never pushed
-            // aside by the detail; the detail beside the list under it.
-            VStack(spacing: 0) {
-                header
-                Rectangle().fill(theme.border).frame(height: 1)
-                ResourceDetailSplit(page: "activity") {
-                    list
-                    // After the list, so the list keeps its place in the view tree
-                    // — the keyboard and the scroll with it — as it comes and goes.
-                    if page.showsDetail, let detail = page.detail {
-                        ResourceDetailPane(theme: theme) {
-                            ActivityDetailView(detail: detail, theme: theme, page: page, verbs: page.verbs(for: page.selection, copy: copy), copy: { copy([$0]) })
+            if page.section == .disk {
+                ActivityDiskView(page: page, disk: page.disk, theme: theme, copy: copy, focusList: focusList)
+            } else {
+                // The header across the whole page, its controls never pushed
+                // aside by the detail; the detail beside the list under it.
+                VStack(spacing: 0) {
+                    header
+                    Rectangle().fill(theme.border).frame(height: 1)
+                    ResourceDetailSplit(page: "activity") {
+                        list
+                        // After the list, so the list keeps its place in the view tree
+                        // — the keyboard and the scroll with it — as it comes and goes.
+                        if page.showsDetail, let detail = page.detail {
+                            ResourceDetailPane(theme: theme) {
+                                ActivityDetailView(detail: detail, theme: theme, page: page, verbs: page.verbs(for: page.selection, copy: copy), copy: { copy([$0]) })
+                            }
                         }
                     }
                 }
@@ -135,8 +141,8 @@ package struct ActivityPageView: View {
         ActivitySidebar(
             section: page.section, hasRead: page.hasRead, shown: summary.shown, listening: summary.listening, exposed: summary.exposed,
             leftBehind: summary.leftBehind, busiest: summary.busiest, meters: summary.meters, processes: summary.processes, threads: summary.threads, history: summary.history,
-            energy: page.columns(.processes).contains { $0.id == "energy" } ? summary.energy : nil, page: page, theme: theme, copy: copy,
-            themeID: ObjectIdentifier(theme)
+            energy: page.columns(.processes).contains { $0.id == "energy" } ? summary.energy : nil, disk: space.space, diskLevel: space.level, page: page,
+            theme: theme, copy: copy, themeID: ObjectIdentifier(theme)
         )
         .equatable()
     }
@@ -458,6 +464,8 @@ package struct ActivityPageView: View {
                 return othersShown ? "Nothing listens on a port, yours or other users'." : "Nothing of yours listens on a port."
             case .reading, .unavailable, .blind, .failed: return "Nothing of yours listens on a port."
             }
+        case .disk:
+            return "Nothing to list."
         case .leftBehind:
             // ACT-G7: an orphan whose terminal closed and group leader died
             // is placed by its folder, read only for agents and the selection.
@@ -541,6 +549,9 @@ package struct ActivitySidebar: View, Equatable {
     package let threads: Int
     package let history: [TimeChartData]
     package let energy: Double?
+    /// The home's volume's free space, and how low it is.
+    package let disk: DiskSpace?
+    package let diskLevel: DiskLevel
     /// Read for its actions, never observed.
     package let page: ActivityPageModel
     @ObservedObject package var theme: ChromeTheme
@@ -552,7 +563,7 @@ package struct ActivitySidebar: View, Equatable {
     package nonisolated static func == (a: ActivitySidebar, b: ActivitySidebar) -> Bool {
         a.section == b.section && a.hasRead == b.hasRead && a.shown == b.shown && a.listening == b.listening && a.exposed == b.exposed && a.leftBehind == b.leftBehind
             && a.busiest == b.busiest && a.meters == b.meters && a.processes == b.processes && a.threads == b.threads && a.history == b.history
-            && a.energy == b.energy && a.page === b.page && a.themeID == b.themeID
+            && a.energy == b.energy && a.disk == b.disk && a.diskLevel == b.diskLevel && a.page === b.page && a.themeID == b.themeID
     }
 
     package var body: some View {
@@ -565,7 +576,14 @@ package struct ActivitySidebar: View, Equatable {
                         Image(systemName: section.symbol).frame(width: 18)
                         Text(section.title)
                         Spacer()
-                        if hasRead {
+                        if section == .disk {
+                            // Free space, as Finder says it: orange under the threshold.
+                            if let disk {
+                                Text(verbatim: DiskBytes.text(disk.free))
+                                    .foregroundStyle(diskLevel == .ok ? theme.text3 : theme.orangeText).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                                    .accessibilityIdentifier("activity.section.disk.free")
+                            }
+                        } else if hasRead {
                             Text(verbatim: "\(section == .processes ? shown : section == .listening ? listening : leftBehind)")
                                 .foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                         }
@@ -607,7 +625,8 @@ package struct ActivitySidebar: View, Equatable {
             }
             Spacer()
             ActivityMetersView(
-                meters: meters, processes: processes, threads: threads, history: history, energy: energy, copy: { copy([$0]) }, theme: theme)
+                meters: meters, processes: processes, threads: threads, history: history, energy: energy, copy: { copy([$0]) }, theme: theme, disk: disk,
+                diskLow: diskLevel != .ok)
         }
         .padding(12)
     }
@@ -656,6 +675,9 @@ package struct ActivityMetersView: View {
     /// Copy Values as CSV, the charts' menu.
     package var copy: ((String) -> Void)? = nil
     @ObservedObject package var theme: ChromeTheme
+    /// The home's volume's free space (Activity ▸ Disk), orange when low.
+    package var disk: DiskSpace? = nil
+    package var diskLow = false
     @StateObject private var cursor = TimeChartCursor()
 
     package var body: some View {
@@ -688,6 +710,10 @@ package struct ActivityMetersView: View {
                 line("Up", Self.uptime(meters.uptime))
                 line("Thermal", meters.thermal.rawValue, meters.thermal == .nominal ? nil : TabStatusStyle.signal)
                 if meters.lowPower { line("Low Power Mode", "on") }
+            }
+            if let disk {
+                line("Disk free", "\(DiskBytes.text(disk.free)) of \(DiskBytes.text(disk.total))", diskLow ? TabStatusStyle.signal : nil)
+                    .help("The home's volume, as Finder counts it: purgeable space is free. Low under Settings ▸ Activity ▸ Disk's threshold — Disk (4) shows what could go")
             }
             if processes > 0 { line("Tasks", "\(processes) · \(threads) threads yours") }
             if let energy {

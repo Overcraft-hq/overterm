@@ -154,6 +154,11 @@ extension TerminalWindowController {
         if sidebarPanel.panel == .terraform, let key = TerraformPanelKey(keyCode: event.keyCode, characters: event.characters) {
             return terraformPanelKey(key)
         }
+        // History's own (EDIT-N7): r runs the one stood on again, s saves
+        // it as a snippet, ⌫ forgets it; the arrows, ↩ and m below.
+        if sidebarPanel.panel == .snippets, sidebarPanel.snippetsSection == .history {
+            return historyKey(event)
+        }
         // Snippets' own letters: r runs the one stood on, e edits it.
         if sidebarPanel.panel == .snippets, let letter = event.characters, ["r", "e"].contains(letter) {
             guard let snippet = keySnippet else {
@@ -341,6 +346,65 @@ extension TerminalWindowController {
             edit: { [weak self] in self?.editSnippet($0) },
             delete: { [weak self] snippet in Task { _ = await self?.deleteSnippet(snippet) } }
         )
+    }
+
+    package var historyActions: HistoryActions {
+        HistoryActions(
+            use: { [weak self] entry, run in self?.type(entry.command, run: run) },
+            saveAsSnippet: { [weak self] in self?.saveHistoryAsSnippet($0) },
+            forget: { [weak self] in self?.forgetHistory($0.command) }
+        )
+    }
+
+    /// What History's "This Checkout" means: the selected tab's checkout,
+    /// else the folder its terminal is in — as the panel's own list says.
+    package var historyCheckout: String? {
+        guard let tab = store.selected else { return nil }
+        return tab.checkoutSource?.root.path ?? tab.terminal.workingDirectory ?? tab.workingDirectory
+    }
+
+    /// History's rows as the panel lists them now (EDIT-N7), for the keyboard.
+    package var shownHistory: [HistoryEntry] {
+        CommandHistory.browse(history.entries, filter: sidebarPanel.historyFilter, checkout: historyCheckout)
+    }
+
+    /// The History row the keyboard stands on, while it is listed.
+    package var keyHistory: HistoryEntry? {
+        guard let key = sidebarPanel.historyKey else { return nil }
+        return shownHistory.first { $0.id == key }
+    }
+
+    /// History's keys while the sidebar has the keyboard (A11Y-U2).
+    private func historyKey(_ event: NSEvent) -> Bool {
+        let actions = historyActions
+        if let letter = event.characters, ["r", "s"].contains(letter) || event.keyCode == 51 {
+            guard let entry = keyHistory else {
+                NSSound.beep()
+                return true
+            }
+            if event.keyCode == 51 {
+                actions.forget(entry)
+            } else if letter == "r" {
+                actions.use(entry, true)
+            } else {
+                actions.saveAsSnippet(entry)
+            }
+            return true
+        }
+        guard let key = SidebarKey(event) else { return false }
+        switch key {
+        case .escape: focusSelectedTerminal()
+        case .down, .up:
+            sidebarPanel.historyKey = SidebarKeyList.move(from: keyHistory?.id, by: key == .down ? 1 : -1, in: shownHistory.map(\.id))
+        case .open:
+            // As a click: typed in, not run — Return stays yours.
+            guard let entry = keyHistory else { return false }
+            actions.use(entry, false)
+        case .menu:
+            return sidebarRowMenu(keyHistory.map { SidebarRowMenus.history($0, actions: actions) })
+        default: return false
+        }
+        return true
     }
 
     package var sessionActions: SessionActions {

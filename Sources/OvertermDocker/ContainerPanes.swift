@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// The detail's tabs.
+/// The detail's tabs. Terminal, a shell in the container, only on the
+/// page (`DockerTerminals.tabs(withTerminal:)`).
 package enum ContainerTab: String, CaseIterable, Identifiable {
-    case overview, logs, files, inspect, stats, events
+    case overview, logs, terminal, files, inspect, stats, events
 
     package var id: String { rawValue }
     package var title: String { rawValue.capitalized }

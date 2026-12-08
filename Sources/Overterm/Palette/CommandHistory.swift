@@ -23,6 +23,32 @@ package struct HistoryEntry: Codable, Identifiable, Equatable {
         if let seconds { parts.append(seconds < 10 ? String(format: "%.1f s", seconds) : "\(Int(seconds.rounded())) s") }
         return parts.joined(separator: " · ")
     }
+
+    /// "1.2 s", "48 s", "3 min", "2 h" — how long it ran, for the History
+    /// list (EDIT-N7); nil when nobody timed it (the shell's own file).
+    package var duration: String? {
+        guard let seconds, seconds >= 0 else { return nil }
+        if seconds < 10 { return String(format: "%.1f s", seconds) }
+        if seconds < 60 { return "\(Int(seconds.rounded())) s" }
+        if seconds < 3600 { return "\(Int((seconds / 60).rounded())) min" }
+        return "\(Int((seconds / 3600).rounded())) h"
+    }
+}
+
+/// What the History list (EDIT-N7) narrows to: words in the command, only
+/// those that failed, only those run in this checkout.
+package struct HistoryFilter: Equatable, Sendable {
+    package var text = ""
+    package var failedOnly = false
+    /// On by default: the same command means something else in another
+    /// checkout, and the list is "what I ran here".
+    package var thisCheckout = true
+
+    package init(text: String = "", failedOnly: Bool = false, thisCheckout: Bool = true) {
+        self.text = text
+        self.failedOnly = failedOnly
+        self.thisCheckout = thisCheckout
+    }
 }
 
 /// What this machine has run, newest and nearest first.
@@ -133,6 +159,30 @@ package final class CommandHistory: ObservableObject {
             return (entry, score)
         }
         return scored.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
+    }
+
+    /// The History list (EDIT-N7): every entry `filter` lets through,
+    /// newest first — ties (the shell's own file, all seeded at once) in
+    /// the order they were kept. `checkout` is the folder "this checkout"
+    /// means; with none, that filter lets everything through. Pure.
+    package nonisolated static func browse(_ entries: [HistoryEntry], filter: HistoryFilter, checkout: String?) -> [HistoryEntry] {
+        let words = filter.text.lowercased().split(separator: " ").map(String.init)
+        let kept = entries.enumerated().filter { _, entry in
+            if filter.failedOnly, !entry.failed { return false }
+            if filter.thisCheckout, let checkout, !isInside(entry.folder, checkout) { return false }
+            let command = entry.command.lowercased()
+            return words.allSatisfy { command.contains($0) }
+        }
+        return kept.sorted { a, b in a.element.lastRun != b.element.lastRun ? a.element.lastRun > b.element.lastRun : a.offset < b.offset }
+            .map(\.element)
+    }
+
+    /// Whether `folder` is `checkout` or below it — by whole components,
+    /// so `/a/app-2` is not inside `/a/app`. No folder is inside nothing.
+    package nonisolated static func isInside(_ folder: String?, _ checkout: String) -> Bool {
+        guard let folder else { return false }
+        let root = checkout.hasSuffix("/") && checkout.count > 1 ? String(checkout.dropLast()) : checkout
+        return folder == root || folder.hasPrefix(root == "/" ? "/" : root + "/")
     }
 
     package func ranked(query: String, folder: String?, limit: Int = 12) -> [HistoryEntry] {

@@ -56,6 +56,12 @@ package struct WorkspacePage {
     package var occlusionChanged: (@MainActor () -> Void)?
     /// The window is closing: what it holds goes with it.
     package var windowClosing: (@MainActor () -> Void)?
+    /// Its tab in the strip, right-clicked: what it offers above the Close
+    /// every page's tab has (`TerminalWindowController.menu(for:)`). Nil:
+    /// Close alone.
+    package var chipMenuItems: (@MainActor () -> [NSMenuItem])?
+    /// The page's name in its tab's Close ("Close Browser Page"); nil, its title.
+    package var closeName: String?
 
     package init(_ overlay: WorkspaceOverlay) { self.overlay = overlay }
 

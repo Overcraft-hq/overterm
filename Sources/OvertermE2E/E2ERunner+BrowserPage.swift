@@ -66,6 +66,7 @@ extension E2ERunner {
         await browserPageAgentChecks(tab: tab, pageURL: first)
         await browserPagePrivateChecks(base: base)
         await browserPageMoveChecks(tab: tab, base: base)
+        await browserPageTabsChecks(base: base)
 
         // Its ✕: nothing asked, the pages kept behind it.
         check("its ✕ asks nothing", app.pages[.browser]?.mayClose == nil)
