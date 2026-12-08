@@ -81,10 +81,13 @@ package struct DockerBuildDetail: Equatable, Sendable {
     /// The secret build args' values, to take out of step names and output:
     /// in memory only, and no part of `==`.
     package var secrets: [String] = []
+    /// What it was built for: `linux/arm64`, several for a multi-platform
+    /// build. Empty when buildx didn't say.
+    package var platforms: [String] = []
 
     package static func == (a: DockerBuildDetail, b: DockerBuildDetail) -> Bool {
         a.context == b.context && a.dockerfile == b.dockerfile && a.repository == b.repository && a.revision == b.revision && a.error == b.error
-            && a.status == b.status && a.errorStep == b.errorStep && a.errorSource == b.errorSource
+            && a.status == b.status && a.errorStep == b.errorStep && a.errorSource == b.errorSource && a.platforms == b.platforms
             && a.buildArgs.map { "\($0.key)=\($0.value)" } == b.buildArgs.map { "\($0.key)=\($0.value)" }
     }
 
@@ -102,7 +105,8 @@ package struct DockerBuildDetail: Equatable, Sendable {
             context: json["Context"] as? String, dockerfile: json["Dockerfile"] as? String,
             buildArgs: raw.map { ($0.key, DockerSecrets.masked($0.key, $0.value)) }, repository: json["VCSRepository"] as? String,
             revision: json["VCSRevision"] as? String, error: shown(failure?["Message"] as? String ?? json["Error"] as? String),
-            status: json["Status"] as? String, errorStep: shown(failure?["Name"] as? String), errorSource: shown(sources), secrets: secrets)
+            status: json["Status"] as? String, errorStep: shown(failure?["Name"] as? String), errorSource: shown(sources), secrets: secrets,
+            platforms: (json["Platform"] as? [String]) ?? (json["Platform"] as? String).map { [$0] } ?? [])
     }
 
     /// What buildx 0.20's `history inspect` prints, which has no
@@ -141,7 +145,8 @@ package struct DockerBuildDetail: Equatable, Sendable {
         return DockerBuildDetail(
             context: fields["Context"], dockerfile: fields["Dockerfile"], buildArgs: raw.map { ($0.key, DockerSecrets.masked($0.key, $0.value)) },
             repository: fields["VCS Repository"], revision: fields["VCS Revision"], error: error.map { DockerSecrets.redact($0, values: secrets) },
-            status: status, secrets: secrets)
+            status: status, secrets: secrets,
+            platforms: fields["Platform"].map { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } } ?? [])
     }
 
     /// `buildx history inspect <ref> --format json`, read; buildx 0.20

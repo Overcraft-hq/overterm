@@ -157,8 +157,10 @@ package struct ProjectDetailView: View {
     /// What Compose said when it last couldn't read the files, for a
     /// project before it runs.
     package var planError: String? = nil
+    /// Which services' images are older than their code (DOCK-N2).
+    @ObservedObject package var stale = ComposeStaleImages.shared
 
-    package enum Tab: String, CaseIterable { case logs, services, events }
+    package enum Tab: String, CaseIterable { case logs, services, graph, events }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -277,8 +279,9 @@ package struct ProjectDetailView: View {
                     sources: project.services.map(\.name), source: $session.service,
                     ask: { [project, actions] in actions.askAgent(.projectLogLines($0, project)) }, options: logs.options,
                     save: logs.save.map { save -> (String) -> Void in { [session] text in save(session.logFileName, text) } },
-                    older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter)
+                    older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter, links: project.logLinks)
             case .services: services
+            case .graph: ComposeGraphView(project: project, graph: ComposeGraph.of(project, remoteHost: docker.publishedHost), theme: theme, pick: pick)
             case .events: DockerEventsPane(log: docker.eventLog, scope: .project(project.name), theme: theme)
             }
         }
@@ -308,6 +311,10 @@ package struct ProjectDetailView: View {
                         .contentShape(Rectangle())
                         .contextMenu { ResourceVerbMenu(verbs: verbs) }
                         .accessibilityIdentifier("docker.service." + service.name)
+                        // Its image older than the code it is built from (DOCK-N2).
+                        if let said = ComposeStaleImage.said(service: service.name, changes: stale.found(service, in: project)) {
+                            ComposeStaleImageLine(text: said, rebuild: verbs.first { $0.title.hasPrefix("Rebuild") }, theme: theme)
+                        }
                         ForEach(service.containers) { container in
                             Button {
                                 pick(container)
@@ -318,6 +325,11 @@ package struct ProjectDetailView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                    }
+                    // Read while the row shows, again as its image or its
+                    // build folder changes.
+                    .task(id: (service.containers.first { !$0.isOneOff }?.ImageID ?? "") + "|" + (facts?.contexts[service.name] ?? "")) {
+                        await stale.check(service, in: project, facts: facts, docker: docker)
                     }
                 }
                 if let problem = facts?.problem {

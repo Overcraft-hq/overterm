@@ -432,6 +432,9 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
     @Published package private(set) var diagnostics: [TerraformDiagnostic] = []
     @Published package private(set) var lastHeard = Date()
     @Published package private(set) var finished: Date?
+    /// The Verify row's state read (FLOW-N4): started only by the
+    /// person's press once it applied, memory only.
+    @Published package var verify: TerraformStateRead?
     /// The apply's `change_summary`.
     package private(set) var summary: (add: Int, change: Int, remove: Int)?
     /// What the window does when it ends: the state written, the turn given back.

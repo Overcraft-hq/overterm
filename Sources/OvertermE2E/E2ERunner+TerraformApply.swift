@@ -163,6 +163,21 @@ extension E2ERunner {
             await eventually(5) { Self.accessibilityElement("terraform.apply.status", in: root)?.text.contains("Apply complete") == true },
             Self.accessibilityElement("terraform.apply.status", in: root)?.text ?? "none")
         check("not in a terminal: no apply typed anywhere", !recorder.calls().contains { $0.arguments.contains("-auto-approve") })
+        // FLOW-U6, FLOW-N4: Show State beside Plan Again, and the Verify row —
+        // nothing read until pressed, then the state beside the apply.
+        check("Show State is offered once it applied", await eventually(5) { Self.accessibilityElement("terraform.apply.showState", in: root) != nil })
+        let shows = recorder.calls().filter { $0.subcommand == "show" }.count
+        check("the state isn't read by itself", apply.verify == nil && recorder.calls().filter { $0.subcommand == "show" }.count == shows)
+        app.verifyTerraformApply(apply)
+        check(
+            "Verify reads the state beside the apply",
+            await eventually(30) { apply.verify?.phase == .read && apply.verify?.addresses.contains("terraform_data.globex") == true },
+            "\(String(describing: apply.verify?.phase))")
+        check(
+            "…and says what it holds",
+            await eventually(5) { Self.accessibilityElement("terraform.apply.verify.summary", in: root)?.text.contains("1 resource in workspace default") == true },
+            Self.accessibilityElement("terraform.apply.verify.summary", in: root)?.text ?? "none")
+        check("the slot still shows the apply", app.terraformPlanPane.apply === apply && app.terraformPlanPane.state == nil)
         await terraformApplyPostChecks(apply, plan: local, root: root, asked: asked, sentinel: sentinel)
         // TF-U8: the log is a log view — every line kept, filterable, none cut silently.
         func logView() -> NSTextView? { Self.find(NSTextView.self, in: root) { $0.accessibilityIdentifier() == "terraform.apply.log" } }

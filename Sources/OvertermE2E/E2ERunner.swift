@@ -2900,6 +2900,16 @@ package final class E2ERunner {
         guard let bad = blocks.ledger.locatedFailures.last else { return }
         check("with its exit code in its detail", bad.detail.hasPrefix("exit 3"), bad.detail)
         check("and ⌥⌘↓ finds it", blocks.ledger.nextFailure(after: 0)?.id == bad.id)
+        // FLOW-U4: the failed header's Ask Why — the command and its exit
+        // code to an agent, the question shown first.
+        if blocks.ledger.lastFinished?.id == bad.id {
+            app.askWhyFailed(in: pane)
+            check("the failed header's Ask Why opens the Ask Agent sheet", await eventually(3) { self.app.askAgent.isOpen })
+            check("…asking why it failed, with its exit code", app.askAgent.message == PaneCommandList.question(bad), app.askAgent.message)
+            app.askAgent.stop()
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            _ = await eventually(2) { self.window.attachedSheet == nil }
+        }
         // A11Y-G6: the map says what it draws to VoiceOver.
         let said = blocks.ledger.accessibilitySummary
         check(

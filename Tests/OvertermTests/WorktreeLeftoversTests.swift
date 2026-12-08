@@ -105,4 +105,59 @@ final class WorktreeLeftoversTests: XCTestCase {
         XCTAssertEqual(
             store.arguments(project, ["up", "-d"]), ["compose", "-p", "shop wt", "-f", "/w/shop/compose.yaml", "up", "-d"], "a verb that reads files passes them")
     }
+
+    /// DOCK-N9: a container of no stack mounting the checkout's folder is
+    /// listed, offered for removal, removed before the folder goes, and
+    /// keeps the worktree in Clean Up.
+    @MainActor
+    func testContainersMountingItsFoldersAreOfferedAndRemovedFirst() async throws {
+        let leftovers = WorktreeLeftovers(containers: [.init(id: "c1", name: "scratch-api", running: true)])
+        XCTAssertFalse(leftovers.isEmpty)
+        XCTAssertEqual(leftovers.boxes.map(\.box), [.containers])
+        XCTAssertTrue(leftovers.lines.first?.contains("scratch-api") == true)
+        XCTAssertEqual(leftovers.keptReason, "its container “scratch-api” mounts a folder in it")
+        XCTAssertEqual(leftovers.choice(ticked: [.containers]).removeContainers.map(\.id), ["c1"])
+        XCTAssertTrue(leftovers.choice(ticked: []).isEmpty)
+
+        var steps: [String] = []
+        try await WorktreeRemoval.run(
+            .init(takeDown: ["a"], removeContainers: [.init(id: "c1", name: "scratch-api", running: true)]),
+            down: { name, _ in steps.append("down \(name)") }, remove: { steps.append("remove") }, forget: { _ in }, unbind: {},
+            removeContainer: { steps.append("rm \($0.id)") })
+        XCTAssertEqual(steps, ["down a", "rm c1", "remove"])
+    }
+
+    /// A container's failure is said as a container's, not a stack's.
+    @MainActor
+    func testAContainersFailureIsAContainers() async {
+        do {
+            try await WorktreeRemoval.run(
+                .init(removeContainers: [.init(id: "c1", name: "scratch-api", running: true)]), down: { _, _ in }, remove: {},
+                forget: { _ in }, unbind: {}, removeContainer: { _ in throw CocoaError(.fileNoSuchFile) })
+            XCTFail("removed")
+        } catch {
+            if case .container(let name, _) = error { XCTAssertEqual(name, "scratch-api") } else { XCTFail("\(error)") }
+        }
+    }
+
+    /// Its containers are removed only on the engine they were listed on,
+    /// while it still asks nothing more.
+    func testContainersRemovedOnlyOnTheEngineTheyWereListedOn() {
+        let leftovers = WorktreeLeftovers(containers: [.init(id: "c1", name: "scratch-api", running: true)], engine: "unix:///a.sock#")
+        let choice = leftovers.choice(ticked: [.containers])
+        XCTAssertEqual(choice.engine, "unix:///a.sock#")
+        XCTAssertNil(choice.containerRefusal(engineNow: "unix:///a.sock#", asksNothing: true))
+        XCTAssertNotNil(choice.containerRefusal(engineNow: "unix:///b.sock#", asksNothing: true))
+        XCTAssertNotNil(choice.containerRefusal(engineNow: nil, asksNothing: true))
+        XCTAssertNotNil(choice.containerRefusal(engineNow: "unix:///a.sock#", asksNothing: false))
+        XCTAssertNil(leftovers.choice(ticked: []).containerRefusal(engineNow: nil, asksNothing: false), "no containers, nothing refused")
+    }
+
+    func testABindMountInsideTheCheckout() {
+        let paths = ["/Users/me/w/shop", "/private/w/shop"]
+        XCTAssertTrue(WorktreeLeftovers.mounts("/Users/me/w/shop/api", in: paths))
+        XCTAssertTrue(WorktreeLeftovers.mounts("/host_mnt/Users/me/w/shop", in: paths))
+        XCTAssertFalse(WorktreeLeftovers.mounts("/Users/me/w/shop-2", in: paths))
+        XCTAssertFalse(WorktreeLeftovers.mounts("/var/run/docker.sock", in: paths))
+    }
 }

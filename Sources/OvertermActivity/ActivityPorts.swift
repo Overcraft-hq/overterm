@@ -771,6 +771,14 @@ package enum ActivityPorts {
     }
 }
 
+extension ActivityPortRow {
+    /// A listener another machine can reach (ACT-N10): bound past
+    /// loopback, or a loopback one a tunnel client or an `ssh -R`
+    /// publishes (`forwardedBy`). Whether the firewall lets it through
+    /// isn't read.
+    package var isExposed: Bool { kind == .listener && (scope != .thisMac || forwardedBy != nil) }
+}
+
 /// What the Activity page holds of Docker's (6.5, 6.8): nothing; its
 /// model shown — the running containers' published ports, Listening's
 /// owners —; or that and their usage, while Processes lists them.
