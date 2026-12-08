@@ -200,6 +200,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var pendingKubeMarks: DispatchWorkItem?
     /// The innermost symbol around the caret, from the language server.
     package var currentSymbols: [EditorSymbol] = []
+    /// The header lines pinned over the text (EDIT-N10, EditorViewController+Sticky).
+    package private(set) var stickyHeader: EditorStickyHeaderView!
+    package var sticky = EditorStickyState()
+    private var pendingStickyCaret = false
 
     package init(theme chrome: ChromeTheme, background: NSColor, foreground: NSColor, opener: ExternalOpener, embedded: Bool = false) {
         self.embedded = embedded
@@ -327,6 +331,25 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         NotificationCenter.default.publisher(for: NSView.frameDidChangeNotification, object: scrollView)
             .sink { [weak self] _ in self?.didScroll() }
             .store(in: &cancellables)
+        // The find bar takes the clip view's top: the pinned lines go under it.
+        scrollView.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.publisher(for: NSView.frameDidChangeNotification, object: scrollView.contentView)
+            .sink { [weak self] _ in self?.updateSticky() }
+            .store(in: &cancellables)
+        // …as a content inset, which moves nothing the editor hears of.
+        scrollView.publisher(for: \.isFindBarVisible)
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.updateSticky()
+                DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.updateSticky() } }
+            }
+            .store(in: &cancellables)
+        // Placed by hand over the clip view's top (`updateSticky`).
+        let stickyHeader = EditorStickyHeaderView(frame: .zero)
+        stickyHeader.isHidden = true
+        stickyHeader.theme = theme
+        stickyHeader.scrolled = scrollView
+        stickyHeader.onPress = { [weak self] in self?.stickyPressed(line: $0) }
 
         let breadcrumb = EditorBreadcrumbView(background: theme.background, text: theme.text)
         breadcrumb.onClick = { [weak self] in self?.goToSymbol() }
@@ -416,6 +439,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         for view in [header, breadcrumb, diskBar, conflictBar, inlineDiffBar, scrollView, oursPane, theirsPane, preview, requestHost, fileHost, consoleHost, statusBar, unshown] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
+            // Over the text, under what may show in its place.
+            if view === scrollView { root.addSubview(stickyHeader) }
         }
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: root.topAnchor),
@@ -473,6 +498,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         self.textView = textView
         self.gutter = gutter
         self.scrollView = scrollView
+        self.stickyHeader = stickyHeader
         self.header = header
         self.diskBar = diskBar
         diskBarHeight = diskBar.heightAnchor.constraint(equalToConstant: 0)
@@ -1104,6 +1130,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         if keys?.contains("editor.languageServers") == true { languageServersSettingChanged() }
         if keys?.contains("editor.gitGutter") == true { buffers.forEach { refreshGitBase($0) } }
         gutter.needsDisplay = true
+        updateSticky(force: true)
     }
 
     /// The size changed in Settings (the window's old entry point).
@@ -1146,6 +1173,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.typingAttributes = attributes
         paintVisible()
         gutter.needsDisplay = true
+        updateSticky(force: true)
     }
 
     /// Wraps long lines at the pane's edge, or lets code scroll sideways.
@@ -1194,6 +1222,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
                     self.gutter.textDidChange()
                 }
                 self.paintVisible()
+                self.updateSticky()
             }
         }
     }
@@ -1227,6 +1256,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package func didScroll() {
         gutter.needsDisplay = true
         paintVisible()
+        updateSticky()
     }
 
     /// Asks for the colours of what is on screen, unless it has them.
@@ -1243,6 +1273,11 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
                 self.paint(spans, over: range, in: buffer)
             }
         }
+    }
+
+    /// A pinned line's colours, asked for by the sticky headers.
+    func paintSpans(_ spans: [SyntaxDocument.Span], over range: NSRange, in buffer: EditorBuffer) {
+        paint(spans, over: range, in: buffer)
     }
 
     private func paint(_ spans: [SyntaxDocument.Span], over range: NSRange, in buffer: EditorBuffer) {
@@ -1292,6 +1327,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             // A note's text is typed in the note's own font: typed in the
             // code font, a character showed so until the restyle caught up.
             textView.typingAttributes = buffer.livePreview ? Self.notes?.liveTypingAttributes(in: self) ?? base : base
+            // The pinned lines are drawn from the storage's colours.
+            updateSticky(force: true)
         }
     }
 
@@ -1320,6 +1357,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// the header's eye on every markdown file.
     package func updatePreview() {
         guard isViewLoaded else { return }
+        // What shows in the text's place takes the pinned lines with it.
+        defer { updateSticky(force: true) }
         let buffer = active
         if let buffer, buffer.drawingPart != nil, buffer.document.unavailable == nil {
             requestHost.isHidden = true
@@ -1385,6 +1424,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         updateDiskBar()
         updateConflicts()
         updateInlineDiffBar()
+        updateSticky(force: true)
         onActiveChanged?(active?.url)
     }
 
@@ -1495,6 +1535,18 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         if !settingSelection, vim?.isSettingSelection == false { vim?.selectionDidChange() }
         occurrenceWholeWord = occurrenceWholeWord && textView.selectedRanges.count > 1
         selectionDidChange()
+        // After the text view has scrolled the caret into view: not under
+        // the pinned lines (EDIT-N10).
+        if !settingSelection, !pendingStickyCaret, stickyHeader?.isHidden == false {
+            pendingStickyCaret = true
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.pendingStickyCaret = false
+                    self.keepCaretClearOfSticky()
+                }
+            }
+        }
     }
 
     package func selectionDidChange() {

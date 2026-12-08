@@ -3768,6 +3768,22 @@ like Zed needs a GPU renderer.
   the terminal's background; a capture takes its nearest named ancestor.
 - **Line height** is a layout-manager delegate (`EditorLineHeight`), not a
   paragraph style, so the extra space is shared above and below the text.
+- **Sticky headers** (EDIT-N10, Settings ▸ Editor, `editor.stickyScroll`):
+  while the text scrolls, the header line of each block the top of the
+  viewport is inside stays pinned over it, outermost first, at most five and
+  never more than a quarter of the pane; the last is pushed up by its
+  block's end. `StickyScroll` (pure, Core) reads the blocks off the
+  indentation — VS Code's fallback model: the grammars have no tags for
+  YAML, HCL or Swift, and a server's outline is there only while one runs —
+  once per edit (`EditorStickyState`), a closing line (`) {`, `} else {`)
+  continuing its opener's block and a YAML `- ` half a level deeper than its
+  column. `EditorStickyHeaderView` is placed by hand over the clip view's
+  top (under a find bar), drawn from the storage's own attributes with the
+  gutter's numbers, clipped; a header never on screen has its colours asked
+  for. A press scrolls to the line and never takes the keyboard; a caret the
+  text view moves under the pinned lines is scrolled clear
+  (`keepCaretClearOfSticky`). Off for Markdown and notes, for what shows in
+  the text's place, and in an embedded editor. Folding is not built.
 - **Keys**: the editor's commands are `KeyCommands` with `editor: true` —
   Zed's (VS Code keymap) defaults, a scope of their own. `CodeTextView` takes
   them in `performKeyEquivalent` (⌘ keys, before the menu: ⌘D is Add Next

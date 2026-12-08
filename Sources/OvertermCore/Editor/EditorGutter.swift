@@ -20,6 +20,9 @@ package struct GitGutterMark: Equatable {
 package final class EditorGutter: NSRulerView {
     private weak var codeView: CodeTextView?
     package private(set) var lineStarts: [Int] = [0]
+    /// How many times the lines were counted: what is derived from
+    /// `lineStarts` (the sticky headers' blocks) is stale once it moves.
+    package private(set) var lineCounts = 0
     package var theme = EditorTheme(dark: true, background: .black) {
         didSet { needsDisplay = true }
     }
@@ -56,6 +59,7 @@ package final class EditorGutter: NSRulerView {
     package func textDidChange() {
         guard let codeView else { return }
         lineStarts = LineIndex.starts(of: codeView.string as NSString)
+        lineCounts += 1
         updateThickness()
         needsDisplay = true
     }
@@ -66,7 +70,9 @@ package final class EditorGutter: NSRulerView {
         if abs(ruleThickness - width) > 0.5 { ruleThickness = width }
     }
 
-    private var numberFont: NSFont {
+    /// The numbers' font: the lines pinned over the text (EDIT-N10) are
+    /// numbered in it too.
+    package var numberFont: NSFont {
         let size = max(9, (codeView?.font?.pointSize ?? 13) - 1)
         return NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular)
     }

@@ -534,6 +534,7 @@ package final class Settings: ObservableObject {
     package var editorSoftWrap: String { string("editor.softWrap") }
     package var editorTabSize: Int { Int(number("editor.tabSize") ?? 4) }
     package var editorIndentGuides: Bool { bool("editor.indentGuides") }
+    package var editorStickyScroll: Bool { bool("editor.stickyScroll") }
     package var editorOpenZoomed: Bool { bool("editor.openZoomed") }
     package var editorGitGutter: Bool { bool("editor.gitGutter") }
     package var editorLanguageServers: Bool { bool("editor.languageServers") }
