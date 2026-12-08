@@ -38,7 +38,7 @@ package final class BrowserPageHost {
         configure(workspace)
         self.workspace = workspace
         workspaceObserver = workspace.changed.sink { [weak self] in self?.changed.send() }
-        if let saved = pending?.restorable { workspace.restore(saved.urls, active: saved.active) }
+        if let saved = pending?.restorable { workspace.restore(saved.urls, active: saved.active, marks: saved.marks) }
         pending = nil
         return workspace
     }

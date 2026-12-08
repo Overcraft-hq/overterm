@@ -143,6 +143,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         strip.onClose = { [weak self] in self?.closePage($0) }
         strip.onNew = { [weak self] in self?.newPage() }
         strip.onMenu = { [weak self] in self?.tabMenu(for: $0) }
+        strip.onRename = { [weak self] index in
+            guard let self, let workspace = self.workspace, workspace.pages.indices.contains(index) else { return }
+            self.rename(workspace.pages[index])
+        }
         let toolbar = BrowserBackground(color: chrome.stripNS)
         let text = theme.text
 
@@ -679,6 +683,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         // This page's own reload on save (BROW-G10), over Settings ▸ Browser's.
         item("Reload When Files Are Saved", #selector(toggleReloadOnSave(_:)), id: "browserTabReloadOnSave")
         menu.items.last?.state = BrowserReload.reloads(page: page.reloadsOnSave, setting: Settings.shared.browserReloadOnSave) ? .on : .off
+        item("Rename Tab…", #selector(renameTab(_:)), id: "browserTabRename")
+        if page.customTitle != nil {
+            item("Use the Page's Title", #selector(useThePagesTitle(_:)), id: "browserTabUsePageTitle")
+        }
         item("Duplicate", #selector(duplicateTab(_:)), enabled: hasAddress, id: "browserTabDuplicate")
         item("Copy Address", #selector(copyTabAddress(_:)), enabled: hasAddress, id: "browserTabCopy")
         item("Open in Your Browser", #selector(openTabExternally(_:)), enabled: page.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false, id: "browserTabExternal")
@@ -700,6 +708,36 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     }
 
     @objc private func reloadTab(_ sender: NSMenuItem) { page(sender)?.reload() }
+    @objc private func renameTab(_ sender: NSMenuItem) { page(sender).map(rename) }
+    @objc private func useThePagesTitle(_ sender: NSMenuItem) { page(sender)?.customTitle = nil }
+
+    /// The rename sheet's field while it is up — the scenario's.
+    package private(set) var renameField: NSTextField?
+
+    /// Rename Tab… (or a double-click on the tab): a name shown instead of
+    /// the page's title, asked on the browser's window; empty, the page's
+    /// title again. A Private Page's name is kept only while it is open.
+    package func rename(_ page: BrowserSession) {
+        guard let window = view.window, window.attachedSheet == nil else { return NSSound.beep() }
+        let alert = NSAlert()
+        alert.messageText = "Rename Tab"
+        alert.informativeText = "The tab shows this name instead of the page's title. Leave it empty to use the page's title."
+        let field = NSTextField(string: page.shownTitle)
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        field.setAccessibilityIdentifier("browserTabRenameField")
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        renameField = field
+        alert.beginSheetModal(for: window) { [weak self, weak page] response in
+            MainActor.assumeIsolated {
+                self?.renameField = nil
+                guard response == .alertFirstButtonReturn, let page else { return }
+                page.customTitle = BrowserTabStrip.customTitle(field.stringValue, pageTitle: page.title)
+            }
+        }
+    }
     @objc private func moveTab(_ sender: NSMenuItem) { page(sender).map { onMovePage?($0) } }
 
     /// The toolbar's Move: the page showing, to the other place.
@@ -1577,6 +1615,8 @@ package final class BrowserTabStrip: NSView {
     package var onNew: (() -> Void)?
     /// A tab right-clicked: its menu (BROW-U7).
     package var onMenu: ((Int) -> NSMenu?)?
+    /// A tab double-clicked: Rename Tab….
+    package var onRename: ((Int) -> Void)?
     private let stack = NSStackView()
     private let plus = NSButton()
     private let theme: EditorTheme
@@ -1630,7 +1670,7 @@ package final class BrowserTabStrip: NSView {
             let tab = BrowserTabView(
                 title: titles[index], tip: (page.isPrivate ? "Private Page — nothing of it is kept. " : "") + (page.url?.absoluteString ?? ""), loading: page.isLoading, isActive: index == active,
                 theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
-                menu: { [weak self] in self?.onMenu?(index) })
+                menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
             stack.addArrangedSubview(tab)
             tab.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
@@ -1638,7 +1678,14 @@ package final class BrowserTabStrip: NSView {
         }
     }
 
-    package static func title(of page: BrowserSession) -> String { title(page.title, url: page.url, isPrivate: page.isPrivate) }
+    package static func title(of page: BrowserSession) -> String { title(page.shownTitle, url: page.url, isPrivate: page.isPrivate) }
+
+    /// A name typed in Rename Tab…, as the page keeps it: nil — the
+    /// page's own title again — when it is empty or is that title.
+    package nonisolated static func customTitle(_ typed: String, pageTitle: String) -> String? {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty || name == pageTitle ? nil : name
+    }
 
     /// A tab's words: its title, else its address, else New Tab — a
     /// Private Page's said plainly in front of them.
@@ -1666,6 +1713,7 @@ private final class BrowserTabView: NSView {
     private let select: () -> Void
     private let close: () -> Void
     private let tabMenu: () -> NSMenu?
+    private let rename: () -> Void
     private let isActive: Bool
     private let theme: EditorTheme
     private let closeButton = NSButton()
@@ -1675,11 +1723,12 @@ private final class BrowserTabView: NSView {
 
     init(
         title: String, tip: String, loading: Bool, isActive: Bool, theme: EditorTheme, select: @escaping () -> Void,
-        close: @escaping () -> Void, menu: @escaping () -> NSMenu?
+        close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void
     ) {
         self.select = select
         self.close = close
         self.tabMenu = menu
+        self.rename = rename
         self.isActive = isActive
         self.theme = theme
         super.init(frame: .zero)
@@ -1737,7 +1786,11 @@ private final class BrowserTabView: NSView {
         needsDisplay = true
     }
 
-    override func mouseDown(with event: NSEvent) { select() }
+    /// A click selects; the second of a double-click renames (the first
+    /// has selected it already). The strip drags nothing, so no press is taken.
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { rename() } else { select() }
+    }
     /// Right-click (or ⌃-click): the page's menu.
     override func menu(for event: NSEvent) -> NSMenu? { tabMenu() }
     override func otherMouseUp(with event: NSEvent) { if event.buttonNumber == 2 { close() } }

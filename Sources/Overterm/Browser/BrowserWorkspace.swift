@@ -53,7 +53,7 @@ package final class BrowserWorkspace: ObservableObject {
     package var fileFolder: () -> URL? = { nil }
     /// A page, its title or its address changed: the strip redraws.
     package let changed = PassthroughSubject<Void, Never>()
-    private var pageObservers: [ObjectIdentifier: AnyCancellable] = [:]
+    private var pageObservers: [ObjectIdentifier: [AnyCancellable]] = [:]
 
     package var active: BrowserSession? { pages.indices.contains(activeIndex) ? pages[activeIndex] : nil }
 
@@ -76,7 +76,15 @@ package final class BrowserWorkspace: ObservableObject {
         wire(page)
         let index = pages.isEmpty ? 0 : min(activeIndex + 1, pages.count)
         pages.insert(page, at: index)
-        pageObservers[ObjectIdentifier(page)] = page.$title.combineLatest(page.$url, page.$isLoading)
+        observe(page)
+        if select { activeIndex = index }
+        BrowserExtensions.shared.pageOpened(page, in: self)
+    }
+
+    /// What the page tells this workspace: a visit (never a private page's),
+    /// and every change to what its tab says.
+    private func observe(_ page: BrowserSession) {
+        let visits = page.$title.combineLatest(page.$url, page.$isLoading)
             .sink { [weak self, weak page] title, url, loading in
                 self?.changed.send()
                 // The emitted values: the page's own aren't set yet.
@@ -86,8 +94,9 @@ package final class BrowserWorkspace: ObservableObject {
                 self.lastVisit[ObjectIdentifier(page)] = key
                 self.onVisited?(url, title)
             }
-        if select { activeIndex = index }
-        BrowserExtensions.shared.pageOpened(page, in: self)
+        // The name given: the strip redraws and the session is saved.
+        let marks = page.$customTitle.dropFirst().sink { [weak self] _ in self?.changed.send() }
+        pageObservers[ObjectIdentifier(page)] = [visits, marks]
     }
 
     /// The page's hooks, each to this workspace — set again when a page
@@ -252,8 +261,13 @@ package final class BrowserWorkspace: ObservableObject {
 
     /// What the session file keeps: each page's address and which shows.
     /// Never a private page's (`BrowserPageSession.kept`).
-    package var savedPages: (urls: [URL], active: Int)? {
-        BrowserPageSession.kept(pages.map { .init(url: $0.url, isPrivate: $0.isPrivate) }, active: activeIndex)
+    package var savedPages: BrowserSavedPages? {
+        BrowserPageSession.kept(pages.map { .init(url: $0.url, isPrivate: $0.isPrivate, mark: Self.mark(of: $0)) }, active: activeIndex)
+    }
+
+    /// What the session keeps of what the person gave a page.
+    package static func mark(of page: BrowserSession) -> BrowserPageMark {
+        BrowserPageMark(title: page.customTitle)
     }
 
     /// A Private Page, after the one showing: a store of its own, in memory.
@@ -262,9 +276,12 @@ package final class BrowserWorkspace: ObservableObject {
 
     /// A session's pages back, none loaded twice: each address a page, `active` showing.
     /// Each made the showing one in turn, so the next goes after it: in order.
-    package func restore(_ urls: [URL], active: Int) {
+    package func restore(_ urls: [URL], active: Int, marks: [BrowserPageMark] = []) {
         let first = pages.count
-        for url in urls { newPage(url) }
+        for (index, url) in urls.enumerated() {
+            let page = newPage(url)
+            if marks.indices.contains(index) { page.customTitle = marks[index].title }
+        }
         let restoredActive = first + min(max(active, 0), max(urls.count - 1, 0))
         if pages.indices.contains(restoredActive) { activeIndex = restoredActive }
         changed.send()

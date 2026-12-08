@@ -276,7 +276,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Each tab's browser (its pages), made when first used.
     package var browserWorkspaces: [UUID: BrowserWorkspace] = [:]
     /// A restored tab's pages, loaded when its browser is first shown.
-    package var pendingBrowserPages: [UUID: (urls: [URL], active: Int)] = [:]
+    package var pendingBrowserPages: [UUID: BrowserSavedPages] = [:]
     /// What a restored pane's agent would have been started with, in an
     /// isolated run — recorded there, never typed: a session file of a
     /// scenario must not start the real `claude` or `codex` on this Mac.
@@ -2186,7 +2186,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     paneAgents: Self.savedPaneAgents(tab),
                     fontSize: Self.savedFontSize(tab),
                     zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil,
-                    paneQueues: savedPaneQueues(tab))
+                    paneQueues: savedPaneQueues(tab),
+                    browserMarks: browserPages(of: tab)?.savedMarks)
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -2474,8 +2475,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         if saved.isPinned { store.setPinned(tab, true) }
         // Every page; a file from before the browser had tabs, its one.
-        let pages = (saved.browserPages ?? saved.browserURL.map { [$0] } ?? []).compactMap(URL.init(string:))
-        if !pages.isEmpty { pendingBrowserPages[tab.id] = (pages, min(saved.browserPage ?? 0, pages.count - 1)) }
+        // Each with its marks (a name given, pinned, suspended).
+        let pages = saved.browserPages ?? saved.browserURL.map { [$0] } ?? []
+        if let kept = BrowserSavedPages(pages: pages, active: saved.browserPage, marks: saved.browserMarks) { pendingBrowserPages[tab.id] = kept }
         return tab
     }
 

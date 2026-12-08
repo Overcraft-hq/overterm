@@ -29,6 +29,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     @Published package private(set) var errorCount = 0
     /// A link opening another window, or a download — handed to the window.
     package var onOpenExternally: ((URL) -> Void)?
+    /// The name the person gave its tab (Rename Tab…), shown instead of
+    /// the page's title; nil follows the page. Kept in the session with
+    /// the page — never a Private Page's — and carried by a move.
+    @Published package var customTitle: String?
+    /// What its tab says: the name given, else the page's title.
+    package var shownTitle: String { customTitle ?? title }
     /// Reload on save for this page alone (BROW-G10): nil follows
     /// Settings ▸ Browser, else the page's tab menu set it.
     package var reloadsOnSave: Bool?
