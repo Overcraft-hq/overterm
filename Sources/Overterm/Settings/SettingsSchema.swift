@@ -1213,7 +1213,7 @@ package enum SettingsSchema {
                 "Agents started from Overterm can ask who holds a port, which of their checkout's servers are theirs and what was left running, through MCP (port_holder, port_list, proc_mine, proc_left_behind, proc_list) — read only, masked; outside their own checkout, only a folder's name and processes' names, pids, owners and ports, other apps as totals.",
             kind: .toggle, defaultValue: .bool(true), requires: "activity.enabled", heldWhenEditedOutside: true),
         SettingSpec(
-            key: "activity.agentWrites", section: .activity, group: "Agents", title: "Agents can ask to stop their own processes",
+            key: "activity.agentWrites", section: .activity, group: "Agents", title: "Agents can ask to change their own processes — stop them",
             help:
                 "An agent may ask to stop a process it started — its own, under it in its pane — through MCP (proc_stop): each asked in its window, Cancel the default, naming the agent and the process; KILL only after a TERM, the pid typed. Never another tab's, a container, Overterm's own or macOS's. Off by default.",
             kind: .toggle, defaultValue: .bool(false), requires: "activity.agentAccess", heldWhenEditedOutside: true),
