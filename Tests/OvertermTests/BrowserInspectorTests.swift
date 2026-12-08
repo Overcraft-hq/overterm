@@ -40,6 +40,44 @@ final class BrowserInspectorTests: XCTestCase {
         XCTAssertEqual(Place.after(.window, isWide: false, mayWiden: true), .keep, "WebKit's window takes nothing of the page")
     }
 
+    /// A docked inspector's size, read off the container: its height docked
+    /// below, its width to a side, nothing for WebKit's window.
+    func testADockedInspectorsSizeIsReadFromTheContainer() {
+        let place = CGSize(width: 571, height: 716)
+        XCTAssertEqual(BrowserInspectorSize(.below(page: CGSize(width: 571, height: 416)), place: place), .init(axis: .height, depth: 300))
+        XCTAssertEqual(BrowserInspectorSize(.side(page: CGSize(width: 321, height: 716)), place: place), .init(axis: .width, depth: 250))
+        XCTAssertNil(BrowserInspectorSize(.window, place: place))
+    }
+
+    /// The page's own size given back: both frames as WebKit lays them out,
+    /// the page keeping 320 × 160 at least; nothing when docked the other
+    /// way or already that size.
+    func testAPagesSizeIsGivenBackAsWebKitLaysItOut() {
+        let place = CGRect(x: 0, y: 0, width: 571, height: 716)
+        // Below, unflipped: the inspector from the bottom, 250 tall.
+        let page = CGRect(x: 0, y: 250, width: 571, height: 466)
+        let inspector = CGRect(x: 0, y: 0, width: 571, height: 250)
+        let taller = BrowserInspectorSize(axis: .height, depth: 400).frames(place: place, page: page, inspector: inspector)
+        XCTAssertEqual(taller?.inspector, CGRect(x: 0, y: 0, width: 571, height: 400))
+        XCTAssertEqual(taller?.page, CGRect(x: 0, y: 400, width: 571, height: 316))
+        let tooTall = BrowserInspectorSize(axis: .height, depth: 700).frames(place: place, page: page, inspector: inspector)
+        XCTAssertEqual(tooTall?.page.height, Place.pageHeight, "the page keeps its least")
+        XCTAssertNil(BrowserInspectorSize(axis: .height, depth: 250).frames(place: place, page: page, inspector: inspector), "already so")
+        XCTAssertNil(BrowserInspectorSize(axis: .width, depth: 300).frames(place: place, page: page, inspector: inspector), "docked the other way")
+        // To the right side.
+        let left = CGRect(x: 0, y: 0, width: 321, height: 716)
+        let right = CGRect(x: 321, y: 0, width: 250, height: 716)
+        let wider = BrowserInspectorSize(axis: .width, depth: 200).frames(place: place, page: left, inspector: right)
+        XCTAssertEqual(wider?.inspector, CGRect(x: 371, y: 0, width: 200, height: 716))
+        XCTAssertEqual(wider?.page, CGRect(x: 0, y: 0, width: 371, height: 716))
+        // And to the left.
+        let onLeft = BrowserInspectorSize(axis: .width, depth: 200).frames(
+            place: place, page: CGRect(x: 250, y: 0, width: 321, height: 716), inspector: CGRect(x: 0, y: 0, width: 250, height: 716))
+        XCTAssertEqual(onLeft?.inspector, CGRect(x: 0, y: 0, width: 200, height: 716))
+        XCTAssertEqual(onLeft?.page, CGRect(x: 200, y: 0, width: 371, height: 716))
+        XCTAssertNil(BrowserInspectorSize(axis: .width, depth: 200).frames(place: place, page: place, inspector: .zero), "not docked")
+    }
+
     /// Open or shut is remembered per page, from the inspector itself: open
     /// when parked comes back; shut by its own × doesn't; shut by Overterm
     /// (no room, parked before) is still wanted.

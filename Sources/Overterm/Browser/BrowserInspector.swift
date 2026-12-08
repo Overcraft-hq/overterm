@@ -66,6 +66,82 @@ package enum BrowserInspectorPlace {
     }
 }
 
+/// How big a docked inspector is, remembered per page in memory (the box's
+/// "open or shut, and its size"): WebKit keeps one size for the app — and
+/// writes it to the app's defaults when the person drags the divider —, so
+/// a page shown again would take the last page's size. Read off the frames
+/// when the page leaves the screen; given back once WebKit has docked it
+/// again, by setting the two frames the way WebKit itself lays them out
+/// (it reads the inspector's own frame the next time the page area moves).
+/// Nothing written anywhere. Pure.
+package struct BrowserInspectorSize: Equatable {
+    package enum Axis: Equatable {
+        /// Docked below (or above): its height.
+        case height
+        /// Docked to a side: its width.
+        case width
+    }
+
+    package let axis: Axis
+    package let depth: CGFloat
+
+    package init(axis: Axis, depth: CGFloat) {
+        self.axis = axis
+        self.depth = depth
+    }
+
+    /// What `docked` takes of `place`; nil for WebKit's own window.
+    package init?(_ docked: BrowserInspectorPlace.Docked, place: CGSize) {
+        switch docked {
+        case .window: return nil
+        case .below(let page): self.init(axis: .height, depth: (place.height - page.height).rounded())
+        case .side(let page): self.init(axis: .width, depth: (place.width - page.width).rounded())
+        }
+    }
+
+    /// The page's and the inspector's frames in `place` that give the
+    /// inspector this size again — the page keeping at least
+    /// `BrowserInspectorPlace.pageWidth` × `pageHeight` —, or nil when it is
+    /// docked the other way, or already that size.
+    package func frames(place: CGRect, page: CGRect, inspector: CGRect) -> (page: CGRect, inspector: CGRect)? {
+        switch axis {
+        case .height:
+            guard page.height < place.height - 0.5, inspector.width >= place.width - 0.5 else { return nil }
+            let depth = max(1, min(self.depth, place.height - BrowserInspectorPlace.pageHeight)).rounded()
+            guard abs(depth - inspector.height) > 0.5 else { return nil }
+            if inspector.midY <= page.midY {
+                // Below, the views unflipped: the inspector from the bottom.
+                let bottom = place.minY + depth
+                return (
+                    CGRect(x: page.minX, y: bottom, width: page.width, height: max(0, page.maxY - bottom)),
+                    CGRect(x: inspector.minX, y: place.minY, width: inspector.width, height: depth)
+                )
+            }
+            let top = place.maxY - depth
+            return (
+                CGRect(x: page.minX, y: page.minY, width: page.width, height: max(0, top - page.minY)),
+                CGRect(x: inspector.minX, y: top, width: inspector.width, height: depth)
+            )
+        case .width:
+            guard page.width < place.width - 0.5, inspector.height >= place.height - 0.5 else { return nil }
+            let depth = max(1, min(self.depth, place.width - BrowserInspectorPlace.pageWidth)).rounded()
+            guard abs(depth - inspector.width) > 0.5 else { return nil }
+            if inspector.midX >= page.midX {
+                let left = place.maxX - depth
+                return (
+                    CGRect(x: page.minX, y: page.minY, width: max(0, left - page.minX), height: page.height),
+                    CGRect(x: left, y: inspector.minY, width: depth, height: inspector.height)
+                )
+            }
+            let right = place.minX + depth
+            return (
+                CGRect(x: right, y: page.minY, width: max(0, page.maxX - right), height: page.height),
+                CGRect(x: place.minX, y: inspector.minY, width: depth, height: inspector.height)
+            )
+        }
+    }
+}
+
 /// Whether a page's inspector is open, remembered per page: read from the
 /// inspector itself whenever the page leaves the screen (parked, the column
 /// shut or narrowed), so a close by its own × is remembered too. Pure.

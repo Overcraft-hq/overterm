@@ -28,6 +28,192 @@ extension E2ERunner {
         }
     }
 
+    /// A key as AppKit routes a ⌘-key, through the window's views and then
+    /// the menu — a call into the app, never typed into the system.
+    private func pressKey(_ key: String, keyCode: UInt16, _ flags: NSEvent.ModifierFlags) -> String {
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode)!
+        if window.performKeyEquivalent(with: event) { return "a view" }
+        if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return "the menu" }
+        return "nobody"
+    }
+
+    /// What the docked inspector's own page shows: its selected tab's type
+    /// ("console", "elements"…), asked of Web Inspector's frontend.
+    private func inspectorTab(in pageArea: NSView?) async -> String {
+        guard let frontend = pageArea?.subviews.first(where: { $0 is WKWebView }) as? WKWebView
+        else { return "no inspector view" }
+        let script = "(function(){ var v = WI.tabBrowser && WI.tabBrowser.selectedTabContentView; return String(v && (v.type || (v.constructor && v.constructor.Type))); })()"
+        return await withCheckedContinuation { continuation in
+            frontend.evaluateJavaScript(script) { value, error in
+                continuation.resume(returning: (value as? String) ?? "error: \(error.map { "\($0)" } ?? "nothing")")
+            }
+        }
+    }
+
+    /// Browser Stage 1's size box: a docked inspector's size is the page's
+    /// own — given one, parked and shown again, it has it again, and a
+    /// second page in the same tab keeps its own.
+    private func inspectorSizeChecks(tab: Tab, session: BrowserSession, browser: BrowserViewController) async {
+        let inspector = BrowserInspector(session.webView)
+        let pageArea = browser.pageContainer.superview
+        guard await eventually(5, { inspector.isOpen && browser.dockedInspectorSize != nil }), let docked = browser.dockedInspectorSize,
+            let place = pageArea?.bounds.size
+        else { return check("a docked inspector, its size read", false, "open \(inspector.isOpen), \(browser.inspectorDocked.map { "\($0)" } ?? "nothing read")") }
+        // Two sizes WebKit allows (250 pt at least, three quarters at most
+        // below; the page keeps 320 pt beside), each away from where it is.
+        let total = docked.axis == .height ? place.height : place.width
+        func size(_ share: CGFloat) -> BrowserInspectorSize {
+            var depth = (total * share).rounded()
+            if abs(depth - docked.depth) < 20 { depth += 40 }
+            return BrowserInspectorSize(axis: docked.axis, depth: depth)
+        }
+        let wantedA = docked.axis == .height ? size(0.45) : size(0.5)
+        func near(_ a: BrowserInspectorSize?, _ b: BrowserInspectorSize?) -> Bool {
+            guard let a, let b else { return false }
+            return a.axis == b.axis && abs(a.depth - b.depth) < 2
+        }
+        browser.resizeDockedInspector(to: wantedA)
+        await pause(1)
+        let sizeA = browser.dockedInspectorSize
+        check(
+            "the inspector given a size of its own keeps it", near(sizeA, wantedA),
+            "wanted \(wantedA), has \(sizeA.map { "\($0)" } ?? "none"), WebKit's was \(docked)")
+
+        // Parked and shown again: that size, not WebKit's.
+        app.newTab(nil)
+        guard let other = app.store.selected, other !== tab else { return check("another tab", false) }
+        check("parked: its size kept for the page", await eventually(3) { !inspector.isOpen } && near(session.inspectorSize, sizeA), "\(session.inspectorSize.map { "\($0)" } ?? "none")")
+        app.store.select(tab)
+        check(
+            "back on the tab, the inspector opens again at the page's own size",
+            await eventually(5) { inspector.isOpen && near(browser.dockedInspectorSize, sizeA) },
+            "has \(browser.dockedInspectorSize.map { "\($0)" } ?? "none"), kept \(sizeA.map { "\($0)" } ?? "none")")
+        app.closeTabsWithoutAsking([other])
+        _ = await columnsSettled()
+
+        // A second page in the tab: its own size, each page's given back.
+        guard let workspace = app.browserWorkspaces[tab.id] else { return check("the tab's browser", false) }
+        let second = workspace.newPage(session.url)
+        let secondInspector = BrowserInspector(second.webView)
+        _ = await eventually(3) { browser.session === second && second.webView.superview === browser.pageContainer }
+        check("…the first page's inspector closed as the second shows", await eventually(3) { !inspector.isOpen } && session.inspectorWanted)
+        browser.showInspector()
+        check("a second page's inspector opens", await eventually(5) { secondInspector.isOpen && browser.dockedInspectorSize != nil })
+        let wantedB = docked.axis == .height ? size(0.6) : size(0.35)
+        browser.resizeDockedInspector(to: wantedB)
+        await pause(1)
+        let sizeB = browser.dockedInspectorSize
+        check("…given another size, it keeps it", near(sizeB, wantedB) && !near(sizeB, sizeA), "\(sizeB.map { "\($0)" } ?? "none")")
+        guard let firstIndex = workspace.pages.firstIndex(where: { $0 === session }), let secondIndex = workspace.pages.firstIndex(where: { $0 === second })
+        else { return check("both pages in the tab", false) }
+        workspace.select(firstIndex)
+        check(
+            "the first page again: its inspector at its own size, not the second's",
+            await eventually(5) { browser.session === session && inspector.isOpen && near(browser.dockedInspectorSize, sizeA) },
+            "has \(browser.dockedInspectorSize.map { "\($0)" } ?? "none"), its own \(sizeA.map { "\($0)" } ?? "none")")
+        check("…the second's closed, its size kept", !secondInspector.isOpen && near(second.inspectorSize, sizeB))
+        workspace.select(secondIndex)
+        check(
+            "the second page again: its own size",
+            await eventually(5) { browser.session === second && secondInspector.isOpen && near(browser.dockedInspectorSize, sizeB) },
+            "has \(browser.dockedInspectorSize.map { "\($0)" } ?? "none"), its own \(sizeB.map { "\($0)" } ?? "none")")
+        browser.performBrowserCommand("browser.inspector")
+        _ = await eventually(3) { !secondInspector.isOpen }
+        if let index = workspace.pages.firstIndex(where: { $0 === second }) { workspace.close(index) }
+        check("the second page closed, the first's inspector back", await eventually(5) { browser.session === session && inspector.isOpen })
+        _ = await columnsSettled()
+    }
+
+    /// Browser Stage 1's keys box: ⌥⌘I, ⌥⌘C and ⇧⌘C pressed with the page
+    /// focused, View ▸ Develop's rows, and ⌥⌘I in a terminal pane — Ghostty's
+    /// binding, which says its inspector isn't part of Overterm, and the
+    /// page's inspector left shut.
+    private func inspectorKeyChecks(tab: Tab, session: BrowserSession, browser: BrowserViewController) async {
+        let inspector = BrowserInspector(session.webView)
+        let pageArea = browser.pageContainer.superview
+        func items(_ menu: NSMenu?) -> [NSMenuItem] { (menu?.items ?? []).flatMap { [$0] + items($0.submenu) } }
+        let all = items(NSApp.mainMenu)
+        let rows: [(id: String, title: String, key: String)] = [
+            ("browser.inspector", "Show Web Inspector", "⌥⌘I"), ("browser.console", "Show JavaScript Console", "⌥⌘C"),
+            ("browser.selectElement", "Start Element Selection", "⇧⌘C"),
+        ]
+        window.makeFirstResponder(session.webView)
+        for row in rows {
+            let item = all.first { $0.identifier?.rawValue == row.id }
+            check("View ▸ Develop has \(row.title)", item?.title == row.title && item?.parent?.title == "Develop", item?.title ?? "missing")
+            // Their keys act only while a browser has the keyboard
+            // (`KeyCommand.browser`): elsewhere ⌥⌘I is Ghostty's, ⌥⌘C New
+            // Claude Tab, ⇧⌘C Copy Output — so the rows carry none, and
+            // their tooltips name the key.
+            check(
+                "…carrying no key of its own, its tooltip naming \(row.key)",
+                item?.keyEquivalent == "" && item?.toolTip?.hasPrefix(row.key) == true, "\(item?.keyEquivalent ?? "-") \(item?.toolTip ?? "no tooltip")")
+            check("…enabled with the page focused", item.map { app.validateMenuItem($0) } == true)
+        }
+        if inspector.isOpen { browser.performBrowserCommand("browser.inspector") }
+        _ = await eventually(3) { !inspector.isOpen }
+
+        // ⌥⌘I: the inspector, open and shut.
+        var by = pressKey("i", keyCode: 34, [.command, .option])
+        check("⌥⌘I with the page focused opens the Web Inspector", await eventually(5) { inspector.isOpen }, "taken by \(by)")
+        by = pressKey("i", keyCode: 34, [.command, .option])
+        check("…and again shuts it", await eventually(3) { !inspector.isOpen }, "taken by \(by)")
+        window.makeFirstResponder(session.webView)
+
+        // ⌥⌘C: the Console, from another of its tabs.
+        browser.performBrowserCommand("browser.pageSource")
+        _ = await eventually(5) { inspector.isOpen }
+        var shown = ""
+        _ = await eventuallyAsync(5) {
+            shown = await self.inspectorTab(in: pageArea)
+            return shown != "console" && !shown.hasPrefix("error") && shown != "undefined"
+        }
+        let before = shown
+        window.makeFirstResponder(session.webView)
+        by = pressKey("c", keyCode: 8, [.command, .option])
+        let console = await eventuallyAsync(5) {
+            shown = await self.inspectorTab(in: pageArea)
+            return shown == "console"
+        }
+        check("⌥⌘C with the page focused shows the inspector's Console", console && inspector.isOpen, "taken by \(by), \(before) then \(shown)")
+
+        // ⇧⌘C: picking an element in the page.
+        window.makeFirstResponder(session.webView)
+        by = pressKey("c", keyCode: 8, [.command, .shift])
+        check("⇧⌘C with the page focused starts picking an element", await eventually(5) { inspector.isOpen && inspector.isSelectingElement }, "taken by \(by)")
+        if inspector.isSelectingElement { inspector.toggleElementSelection() }
+
+        // The menu's rows do the same, the page focused or not.
+        browser.performBrowserCommand("browser.inspector")
+        _ = await eventually(3) { !inspector.isOpen }
+        app.toggleWebInspector(nil)
+        check("Show Web Inspector's row opens it", await eventually(5) { inspector.isOpen })
+        browser.performBrowserCommand("browser.pageSource")
+        _ = await eventuallyAsync(2) { await self.inspectorTab(in: pageArea) != "console" }
+        app.showWebConsole(nil)
+        check("Show JavaScript Console's row shows the Console", await eventuallyAsync(5) { await self.inspectorTab(in: pageArea) == "console" })
+        app.startElementSelection(nil)
+        check("Start Element Selection's row starts picking", await eventually(5) { inspector.isSelectingElement })
+        if inspector.isSelectingElement { inspector.toggleElementSelection() }
+        browser.performBrowserCommand("browser.inspector")
+        check("…and shut again", await eventually(3) { !inspector.isOpen })
+
+        // ⌥⌘I in a terminal pane: Ghostty's binding, as before Overterm had
+        // a browser — its answer is that the terminal inspector isn't part
+        // of Overterm (`GhosttyDefaultKeys`) — never the page's inspector.
+        let pane = tab.terminal
+        window.makeFirstResponder(pane)
+        let blocks = app.blocks(of: pane)
+        by = pressKey("i", keyCode: 34, [.command, .option])
+        check(
+            "⌥⌘I in a terminal pane is Ghostty's: its header says the terminal inspector isn't part of Overterm",
+            await eventually(3) { blocks.notice?.text == GhosttyDefaultKeys.unavailable("inspector") }, "taken by \(by), \(blocks.notice?.text ?? "nothing said")")
+        _ = await eventually(1) { inspector.isOpen }
+        check("…and the browser's inspector stays shut", !inspector.isOpen && !session.inspectorWanted)
+    }
+
     func browserInspectorChecks(tab: Tab, session: BrowserSession) async {
         guard let browser = app.browser else { return check("a browser", false) }
         let keysBefore = inspectorDefaultsKeys()
@@ -98,6 +284,8 @@ extension E2ERunner {
         app.closeTabsWithoutAsking([other])
         _ = await columnsSettled()
 
+        await inspectorSizeChecks(tab: tab, session: session, browser: browser)
+
         // The column shut and opened again: the same.
         app.closeBrowser()
         check("the column shut: its inspector closed", await eventually(3) { !inspector.isOpen })
@@ -117,6 +305,7 @@ extension E2ERunner {
         browser.performBrowserCommand("browser.inspector")
         check("⌥⌘I again closes it", await eventually(3) { !inspector.isOpen })
         check("…and it is not wanted back", !session.inspectorWanted)
+        await inspectorKeyChecks(tab: tab, session: session, browser: browser)
         app.newTab(nil)
         if let other = app.store.selected, other !== tab {
             _ = await eventually(3) { browser.session !== session }
