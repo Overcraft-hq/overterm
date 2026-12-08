@@ -128,6 +128,8 @@ extension EditorViewController: CodeTextViewHost {
         case "editor.goForward": goForward()
         case "editor.nextProblem": goToProblem(forward: true)
         case "editor.previousProblem": goToProblem(forward: false)
+        case "editor.problems": showProblems(.openFiles)
+        case "editor.fixProblems": askToFixProblems()
         case "editor.nextConflict", "editor.previousConflict":
             guard !conflictHunks.isEmpty else { return false }
             stepConflict(forward: id == "editor.nextConflict")
@@ -251,6 +253,8 @@ extension EditorViewController: CodeTextViewHost {
             case "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults": return buffer.consolePart != nil
             case "editor.nextFile", "editor.previousFile", "editor.recentFile": return buffers.count > 1
             case "editor.nextProblem", "editor.previousProblem": return !buffer.diagnostics.isEmpty
+            case "editor.problems": return buffers.contains { !$0.diagnostics.isEmpty }
+            case "editor.fixProblems": return onAskAgent != nil && buffers.contains { !$0.diagnostics.isEmpty }
             case "editor.parameterHints": return server(for: buffer)?.capabilities?.signatureHelp == true
             case "editor.copyNoteLink": return buffer.url != nil && !buffer.isNote
             case "editor.notesMentioning": return buffer.url != nil && !buffer.isNote && onNotesMentioning != nil && Settings.shared.notesEnabled

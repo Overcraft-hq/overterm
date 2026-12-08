@@ -97,6 +97,13 @@ package final class SpotlightModel: ObservableObject {
         return trimmed
     }
 
+    /// The overlay's button and ⇧⌘↩ (EDIT-N8).
+    package nonisolated static let openResultsTitle = "Open Results in a Tab"
+
+    /// Whether the file results can be kept open: a checkout, and a query
+    /// the contents are searched for.
+    package var canOpenResults: Bool { root != nil && query.count >= 2 }
+
     /// The longest selection taken as a query.
     package nonisolated static let needleLimit = 200
 

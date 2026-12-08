@@ -606,6 +606,9 @@ package enum KeyCommands {
         .init("editor.goForward", "Go Forward", group: "Editor", key: "ctrl+shift+-", editor: true),
         .init("editor.nextProblem", "Next Problem", group: "Editor", key: "f8", editor: true),
         .init("editor.previousProblem", "Previous Problem", group: "Editor", key: "shift+f8", editor: true),
+        // EDIT-N9: every open file's problems in one list — ⇧⌘M, Zed's and VS Code's.
+        .init("editor.problems", "Problems in Open Files", group: "Editor", key: "shift+cmd+m", editor: true),
+        .init("editor.fixProblems", "Ask an Agent to Fix Problems…", group: "Editor", editor: true),
         // GIT-N5: a merge's conflicts in the file; accepting has no key by default (bindable).
         .init("editor.nextConflict", "Next Conflict", group: "Editor", key: "alt+f8", editor: true),
         .init("editor.previousConflict", "Previous Conflict", group: "Editor", key: "shift+alt+f8", editor: true),

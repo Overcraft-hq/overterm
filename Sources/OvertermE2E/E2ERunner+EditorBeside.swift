@@ -242,6 +242,7 @@ extension E2ERunner {
         await editorPaletteChecks(editor, main: main)
         await editorRecentFilesChecks(editor, repo: repo)
         await editorProblemsChecks(editor, main: main)
+        await editorOpenFilesProblemsChecks(editor, main: main, repo: repo)
         await editorUnshownChecks(editor, repo: repo)
         await editorEncodingChecks(editor, repo: repo)
         await editorSavingChecks(editor, repo: repo)

@@ -78,15 +78,21 @@ package final class EditorBuffer {
         get { serverDiagnostics + kubeDiagnostics + terraformDiagnostics + dockerfileDiagnostics }
         set { serverDiagnostics = newValue }
     }
-    package var serverDiagnostics: [EditorDiagnostic] = []
-    package var kubeDiagnostics: [EditorDiagnostic] = []
+    package var serverDiagnostics: [EditorDiagnostic] = [] { didSet { problemsChanged(from: oldValue, to: serverDiagnostics) } }
+    package var kubeDiagnostics: [EditorDiagnostic] = [] { didSet { problemsChanged(from: oldValue, to: kubeDiagnostics) } }
     /// The last validate's, laid over the text it was saved as — never over
     /// one edited since that validate started (`TerraformFolder.describes`):
     /// dropped at the next edit, which they no longer describe.
-    package var terraformDiagnostics: [EditorDiagnostic] = []
+    package var terraformDiagnostics: [EditorDiagnostic] = [] { didSet { problemsChanged(from: oldValue, to: terraformDiagnostics) } }
     /// A Dockerfile's: BuildKit's check, asked by its bar's button
     /// (DOCK-N5); dropped at the next edit, which they no longer describe.
-    package var dockerfileDiagnostics: [EditorDiagnostic] = []
+    package var dockerfileDiagnostics: [EditorDiagnostic] = [] { didSet { problemsChanged(from: oldValue, to: dockerfileDiagnostics) } }
+
+    /// Whoever set them: an open problems list hears and lists them again (EDIT-N9).
+    private func problemsChanged(from old: [EditorDiagnostic], to new: [EditorDiagnostic]) {
+        guard old != new else { return }
+        NotificationCenter.default.post(name: .editorProblemsChanged, object: self)
+    }
     /// A Dockerfile: its bar's state (`DockerfileSession`).
     package var dockerfilePart: AnyObject?
     /// The file as the last commit has it; nil outside git or when new.

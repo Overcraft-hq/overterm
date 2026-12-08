@@ -35,13 +35,16 @@ package final class EditorPicker: NSView, NSTextFieldDelegate, NSTableViewDataSo
     private let choose: (Int, String) -> Void
     private let preview: ((Int) -> Void)?
     package var onDismiss: (() -> Void)?
+    /// ⇥ in the field: the problems list's other scope.
+    package var onTab: (() -> Void)?
     private static let rowHeight: CGFloat = 26
 
     /// `provider` ranks rows for the query (nil list: a field only, as Go to
     /// Line); `choose` gets the row (or -1 with the field's text).
     package init(
         placeholder: String, hint: String = "", theme: EditorTheme, showsList: Bool, initial: String = "",
-        provider: @escaping (String) -> [EditorListItem], choose: @escaping (Int, String) -> Void, preview: ((Int) -> Void)? = nil
+        provider: @escaping (String) -> [EditorListItem], choose: @escaping (Int, String) -> Void, preview: ((Int) -> Void)? = nil,
+        footer: NSView? = nil
     ) {
         self.theme = theme
         self.provider = provider
@@ -122,9 +125,21 @@ package final class EditorPicker: NSView, NSTextFieldDelegate, NSTableViewDataSo
             scroll.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 6),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: showsList ? -6 : -12),
             heightConstraint,
         ])
+        // A row under the list (the problems list's scope and its Ask).
+        if let footer {
+            footer.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(footer)
+            NSLayoutConstraint.activate([
+                footer.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
+                footer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+                footer.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+                footer.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            ])
+        } else {
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: showsList ? -6 : -12).isActive = true
+        }
         refresh()
     }
 
@@ -189,6 +204,22 @@ package final class EditorPicker: NSView, NSTextFieldDelegate, NSTableViewDataSo
     /// Rows that arrived later (a language server's symbols).
     package func reload() { refresh() }
 
+    /// Rows that changed under the list (problems arriving): the row
+    /// stood on kept, by its place.
+    package func reloadKeepingSelection() {
+        let row = table.selectedRow
+        refresh()
+        guard row > 0, !items.isEmpty else { return }
+        select(row: min(row, items.count - 1))
+    }
+
+    /// The row ↑↓ would stand on: a scenario's way to it, never a synthetic key.
+    package func select(row: Int) {
+        guard items.indices.contains(row) else { return }
+        table.selectRowIndexes([row], byExtendingSelection: false)
+        table.scrollRowToVisible(row)
+    }
+
     package func controlTextDidChange(_ obj: Notification) { refresh() }
 
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -197,6 +228,7 @@ package final class EditorPicker: NSView, NSTextFieldDelegate, NSTableViewDataSo
         case #selector(NSResponder.moveUp(_:)): move(-1)
         case #selector(NSResponder.insertNewline(_:)): chooseSelected()
         case #selector(NSResponder.cancelOperation(_:)): dismiss()
+        case #selector(NSResponder.insertTab(_:)) where onTab != nil: onTab?()
         default: return false
         }
         return true

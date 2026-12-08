@@ -4,6 +4,9 @@ import AppKit
 /// of windows. Each takes the ones for files it has open.
 extension Notification.Name {
     package static let editorDiagnostics = Notification.Name("OvertermEditorDiagnostics")
+    /// A buffer's problems changed, whoever set them — a server, Terraform's
+    /// validate, a manifest's check: an open problems list lists them again.
+    package static let editorProblemsChanged = Notification.Name("OvertermEditorProblemsChanged")
 }
 
 extension EditorViewController {
@@ -51,6 +54,9 @@ extension EditorViewController {
         NotificationCenter.default.addObserver(forName: .editorDiagnostics, object: nil, queue: .main) { [weak self] note in
             guard let url = note.userInfo?["url"] as? URL, let diagnostics = note.userInfo?["diagnostics"] as? [LSP.Diagnostic] else { return }
             MainActor.assumeIsolated { self?.receive(diagnostics, for: url) }
+        }
+        NotificationCenter.default.addObserver(forName: .editorProblemsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.problemsListNeedsRefresh() }
         }
     }
 
