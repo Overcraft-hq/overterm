@@ -528,7 +528,7 @@ final class KubeGitOpsPageTests: XCTestCase {
         let at = self.at
         page.clock = { at }
         let box = Box()
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.confirmWrite = { confirmation, then in box.confirmations.append((confirmation, then)) }
         actions.confirm = { _, detail, button, then in box.confirms.append((detail, button, then)) }
         actions.runInTab = { command, context, namespace in box.commands.append((command, context.name, namespace)) }

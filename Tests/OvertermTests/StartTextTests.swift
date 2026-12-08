@@ -223,7 +223,7 @@ final class StartTextTests: XCTestCase {
             XCTAssertEqual(StartText.tipButtons(t1, permission: permission).map(\.action), [.openInbox], "\(String(describing: permission))")
             XCTAssertNil(StartText.tipOffer(t1, permission: permission))
         }
-        XCTAssertEqual(StartText.tipButtons(.production(.kubernetes(context: "p")), permission: .notAsked).map(\.action), [.settings(.kubernetes)])
+        XCTAssertEqual(StartText.tipButtons(.production(.kubernetes(context: "p")), permission: .notAsked).map(\.action), [.settings(.kubernetes, key: "kubernetes.contexts")])
         XCTAssertEqual(StartText.tipButtons(.production(.terraform(root: "r")), permission: nil).map(\.title), ["Settings ▸ Terraform"])
         XCTAssertEqual(StartText.tipButtons(.agentTools, permission: .notAsked).map(\.action), [.settings(.agents)])
         XCTAssertNil(StartText.tipOffer(.agentTools, permission: .notAsked))

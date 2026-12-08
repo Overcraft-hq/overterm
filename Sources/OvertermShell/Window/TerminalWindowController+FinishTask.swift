@@ -126,7 +126,7 @@ extension TerminalWindowController {
     /// Compose Down for `worktree`'s projects that are up, asked first as
     /// Compose Down asks.
     private func takeWorktreeStackDown(_ worktree: Worktree) {
-        guard Settings.shared.dockerEnabled else { return openSettings(.docker) }
+        guard Settings.shared.dockerEnabled else { return openSettings(.docker, focus: "docker.enabled") }
         let stack = DockerModel.shared.projects(in: worktree.path).filter { $0.running > 0 }
         guard !stack.isEmpty else { return NSSound.beep() }
         let endpoint = DockerModel.shared.endpoint

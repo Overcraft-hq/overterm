@@ -9,7 +9,7 @@ package enum ActivityFeature {
             BrowserMCP.Provider(
                 handles: { ActivityMCP.handles($0) }, enabled: { $0.activityAgentAccess },
                 unavailable: "Processes and ports aren't available to agents — Settings ▸ Activity.",
-                tools: { ActivityMCP.tools }, instructions: { _ in ActivityMCP.instructions },
+                tools: { ActivityMCP.tools }, instructions: { _ in ActivityMCP.instructionsNow },
                 call: { name, arguments, context in try await ActivityMCP.call(name, arguments, pane: context.pane) },
                 said: { ActivityMCP.scrubbed($0.localizedDescription) }))
     }

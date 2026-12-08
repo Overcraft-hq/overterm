@@ -325,8 +325,8 @@ extension TerminalWindowController {
         case .openInbox:
             if inboxItem?.isCollapsed == true { toggleInbox(nil) }
             return
-        case .settings(let section):
-            openSettings(section)
+        case .settings(let section, let key):
+            openSettings(section, focus: key)
             return
         case .allowNotifications:
             // The system's question, by this click, its reason beside it (D-6).

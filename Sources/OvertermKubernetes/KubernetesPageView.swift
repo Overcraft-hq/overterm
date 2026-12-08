@@ -380,11 +380,11 @@ package struct KubernetesPageView: View {
                 empty(
                     "Kubernetes is off", "Settings ▸ Kubernetes turns it on. Nothing reads a kubeconfig or reaches a cluster while it is off.",
                     button: "Kubernetes Settings…", id: "kubernetes.off"
-                ) { page.actions?.settings() }
+                ) { page.actions?.settings("kubernetes.enabled") }
             } else if !model.contextsRead {
                 VStack { ProgressView().controlSize(.small) }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.contexts.contexts.isEmpty {
-                empty("No kubeconfig", noKubeconfigDetail, button: "Kubernetes Settings…", id: "kubernetes.noKubeconfig") { page.actions?.settings() }
+                empty("No kubeconfig", noKubeconfigDetail, button: "Kubernetes Settings…", id: "kubernetes.noKubeconfig") { page.actions?.settings("kubernetes.kubeconfigs") }
             } else {
                 header
                 metricsNoteBar

@@ -47,6 +47,10 @@ package struct DockerEndpoint: Equatable, Sendable {
         }
     }
 
+    /// Which engine this is, for a write decided earlier and done later
+    /// (a worktree removal's containers): its address and its context.
+    package var identity: String { host + "#" + (context ?? "") }
+
     /// The host a remote engine runs on — where its published ports are —
     /// or nil for one on this Mac (its own socket, a VM's forwarded to
     /// localhost). For `ssh://`, the name as written; ~/.ssh/config may

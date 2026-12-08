@@ -171,6 +171,13 @@ extension TerminalWindowController {
         sidebarPanel.$panel
             .sink { [weak self] panel in DispatchQueue.main.async { self?.updateDockerVisibility(panel: panel) } }
             .store(in: &cancellables)
+        // The repository's worktrees, for their stacks side by side (DOCK-N1): the emitted list.
+        worktrees.$worktrees
+            .sink { [weak self] list in
+                let shown = list.filter { !$0.isBare && !$0.isPrunable }.map { DockerWorktree(path: $0.path, name: $0.branch ?? $0.path.lastPathComponent) }
+                if self?.dockerPanel.worktrees != shown { self?.dockerPanel.worktrees = shown }
+            }
+            .store(in: &cancellables)
         // The checkout's compose project before it runs: the panel's and the page's.
         dockerPage.checkoutCompose = dockerPanel.checkoutCompose
         DockerModel.shared.$connection
@@ -206,7 +213,7 @@ extension TerminalWindowController {
     /// forward — in the form, filled in. The page steps aside for the
     /// Database panel once it is saved.
     package func newDatabaseConnection(from guess: DockerDatabaseGuess.Guess) {
-        guard Settings.shared.databaseEnabled else { return openSettings(.database) }
+        guard Settings.shared.databaseEnabled else { return openSettings(.database, focus: "database.enabled") }
         // What the scenarios read: the password only in an isolated run,
         // and only while the form shows — it is the form's, then the
         // keychain's, never kept here (rule 9).
@@ -627,6 +634,9 @@ extension TerminalWindowController {
     package func wireDockerPage() {
         // Where it was left (DOCK-U8): an isolated run's defaults are its own.
         dockerPage.remember(in: AppEnvironment.defaults)
+        // A Dockerfile's Build in a Tab (DOCK-N5): the window in front's.
+        DockerfileEditor.runInTab = { command, folder in WindowList.front?.runDockerCommand(command, in: folder) }
+        DockerfileEditor.typeInTab = { command, folder in WindowList.front?.newTab(in: folder, typing: command) }
         declarePage(dockerWorkspacePage())
         dockerPage.$focusList
             .dropFirst()
@@ -636,7 +646,7 @@ extension TerminalWindowController {
 
     /// View ▸ Docker (⌥⌘P): the page, or back to the terminal from it.
     @objc package func toggleDockerPage(_ sender: Any?) {
-        guard Settings.shared.dockerEnabled else { return openSettings(.docker) }
+        guard Settings.shared.dockerEnabled else { return openSettings(.docker, focus: "docker.enabled") }
         togglePage(.docker)
     }
 
@@ -797,7 +807,7 @@ extension TerminalWindowController {
     /// ⌃⌘P: the palette, on containers and compose projects. Docker is
     /// started if it wasn't; what it lists comes in as it answers.
     @objc package func showDockerSwitcher(_ sender: Any?) {
-        guard Settings.shared.dockerEnabled else { return openSettings(.docker) }
+        guard Settings.shared.dockerEnabled else { return openSettings(.docker, focus: "docker.enabled") }
         DockerModel.shared.start()
         togglePalette(scope: .container)
     }
@@ -928,7 +938,7 @@ extension TerminalWindowController {
     /// ports first (`DockerPageModel.startUp`).
     @objc package func composeUp(_ sender: Any?) {
         // Off in Settings ▸ Docker, nothing is read or run.
-        guard Settings.shared.dockerEnabled else { return openSettings(.docker) }
+        guard Settings.shared.dockerEnabled else { return openSettings(.docker, focus: "docker.enabled") }
         let stack = dockerPanelStack()
         if stack.isEmpty {
             guard let checkout = dockerPanel.checkout, dockerPanel.composeFile != nil else { return NSSound.beep() }
@@ -944,7 +954,7 @@ extension TerminalWindowController {
 
     @objc package func composeDown(_ sender: Any?) {
         // Off in Settings ▸ Docker, nothing is read or run.
-        guard Settings.shared.dockerEnabled else { return openSettings(.docker) }
+        guard Settings.shared.dockerEnabled else { return openSettings(.docker, focus: "docker.enabled") }
         let stack = dockerPanelStack()
         guard !stack.isEmpty else { return NSSound.beep() }
         let endpoint = DockerModel.shared.endpoint
@@ -962,7 +972,7 @@ extension TerminalWindowController {
     /// Restarted here, through the engine: nothing for a tab to show.
     @objc package func composeRestart(_ sender: Any?) {
         // Off in Settings ▸ Docker, nothing is read or run.
-        guard Settings.shared.dockerEnabled else { return openSettings(.docker) }
+        guard Settings.shared.dockerEnabled else { return openSettings(.docker, focus: "docker.enabled") }
         let stack = dockerPanelStack()
         guard !stack.isEmpty else { return NSSound.beep() }
         dockerPage.act(.restart, on: stack.flatMap(\.containers).filter { !$0.isOneOff })
@@ -974,7 +984,7 @@ extension TerminalWindowController {
     /// has one.
     @objc package func composeWatch(_ sender: Any?) {
         // Off in Settings ▸ Docker, nothing is read or run.
-        guard Settings.shared.dockerEnabled else { return openSettings(.docker) }
+        guard Settings.shared.dockerEnabled else { return openSettings(.docker, focus: "docker.enabled") }
         let projects = composeWatchable(dockerPanelStack())
         guard !projects.isEmpty else { return NSSound.beep() }
         Task {

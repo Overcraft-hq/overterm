@@ -86,6 +86,9 @@ extension TerminalWindowController {
         actions.lint = { [weak self] run in self?.lintTerraformRoot(run.card, checkout: run.checkout) }
         actions.applyPullRequest = { [weak self] apply in self?.terraformApplyPullRequest(apply)?.number }
         actions.postApplyResult = { [weak self] apply in self?.postTerraformApply(apply) }
+        actions.stateAfterApply = { [weak self] apply in self?.showTerraformState(after: apply) }
+        actions.verifyApply = { [weak self] apply in self?.verifyTerraformApply(apply) }
+        actions.verifyOffer = { [weak self] offer, output, read in self?.openTerraformOutput(offer, output: output, read: read) }
         return actions
     }
 
@@ -581,12 +584,11 @@ extension TerminalWindowController {
     /// one's from the panel's cards, when the panel shows its checkout.
     package func planAgain(after apply: TerraformApplyRun) {
         if let run = apply.planRun { return planTerraformRoot(run.card, checkout: run.checkout, mode: .normal) }
-        let checkout = URL(fileURLWithPath: apply.marker.checkout).standardizedFileURL
-        guard terraformPanel.checkout?.standardizedFileURL == checkout, let card = terraformPanel.roots.first(where: { $0.path == apply.marker.root }) else {
+        guard let root = terraformRoot(of: apply) else {
             return presentTerraformRefusal(
                 "Plan \(apply.marker.name) from the " + KeyHints.help("Terraform panel of \(apply.worktree)" as String, command: "terraform.show") + ".")
         }
-        planTerraformRoot(card, checkout: checkout)
+        planTerraformRoot(root.card, checkout: root.checkout)
     }
 
     /// Ask Why on a failed plan or init, or a held lock (5.10).
@@ -610,7 +612,7 @@ extension TerminalWindowController {
 
     /// Plan Terraform Root: the panel's selected root, else its only one, else the switcher.
     @objc package func planSelectedTerraformRoot(_ sender: Any?) {
-        guard Settings.shared.terraformEnabled else { return openSettings(.terraform) }
+        guard Settings.shared.terraformEnabled else { return openSettings(.terraform, focus: "terraform.enabled") }
         let roots = terraformPanel.roots
         if let card = roots.first(where: { $0.path == terraformPanel.selectedPath }) ?? (roots.count == 1 ? roots.first : nil) {
             return planTerraformRoot(card)

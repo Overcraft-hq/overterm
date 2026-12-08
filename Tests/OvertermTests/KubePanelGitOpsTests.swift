@@ -461,7 +461,7 @@ final class KubePanelGitOpsTests: XCTestCase {
         model.statusOverride = { _ in .open }
         let page = KubernetesPageModel(model: model)
         var briefs: [KubeAgentBrief] = []
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.askWhy = { briefs.append($0) }
         page.actions = actions
         model.show()
@@ -1203,7 +1203,7 @@ final class KubePanelGitOpsTests: XCTestCase {
         model.access.run = { _, _, _ in .yes }
         let page = KubernetesPageModel(model: model)
         let sheets = Sheets()
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         // Every sheet cancelled: its `then` is kept, never called — until the one confirmed below.
         actions.confirmWrite = { confirmation, then in sheets.confirmations.append((confirmation, then)) }
         actions.confirm = { title, _, _, then in sheets.confirms.append((title, then)) }

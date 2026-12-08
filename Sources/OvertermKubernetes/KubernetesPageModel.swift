@@ -7,8 +7,8 @@ package struct KubernetesActions {
     /// A command typed into a new terminal tab (`aws sso login`): never a
     /// kubectl that changes a cluster.
     package var run: (String) -> Void
-    /// Settings ▸ Kubernetes.
-    package var settings: () -> Void
+    /// Settings ▸ Kubernetes, at a setting's row when one is meant.
+    package var settings: (_ focus: String?) -> Void
     package var copy: (String) -> Void
     /// One Secret value, Copy pressed for it: marked concealed, so
     /// clipboard managers that honour the marker keep no history of it.
@@ -103,7 +103,7 @@ package struct KubernetesActions {
     package var openReview: (ReviewSource, URL) -> Void = { _, _ in }
 
     package init(
-        run: @escaping (String) -> Void, settings: @escaping () -> Void, copy: @escaping (String) -> Void, copySecret: @escaping (String) -> Void,
+        run: @escaping (String) -> Void, settings: @escaping (_ focus: String?) -> Void, copy: @escaping (String) -> Void, copySecret: @escaping (String) -> Void,
         save: @escaping (_ name: String, _ text: String) -> Void = { _, _ in }, askAgent: @escaping (_ text: String, _ about: AskAgentModel.Part) -> Void = { _, _ in },
         openTerminal: @escaping (_ context: KubeContext, _ namespace: String?) -> Void = { _, _ in },
         runInTab: @escaping (_ command: String, _ context: KubeContext, _ namespace: String) -> Void = { _, _, _ in },

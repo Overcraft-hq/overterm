@@ -295,9 +295,9 @@ package struct StartText: Sendable {
             }
             return buttons
         case .production(.kubernetes):
-            return [TipButton(title: settingsName(.kubernetes), action: .settings(.kubernetes), id: "tip.settings")]
+            return [TipButton(title: settingsName(.kubernetes), action: .settings(.kubernetes, key: "kubernetes.contexts"), id: "tip.settings")]
         case .production(.terraform):
-            return [TipButton(title: settingsName(.terraform), action: .settings(.terraform), id: "tip.settings")]
+            return [TipButton(title: settingsName(.terraform), action: .settings(.terraform, key: "terraform.productionPattern"), id: "tip.settings")]
         case .agentTools:
             return [TipButton(title: settingsName(.agents), action: .settings(.agents), id: "tip.settings")]
         }

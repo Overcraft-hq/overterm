@@ -414,7 +414,7 @@ final class KubeMCPGitOpsMarksTests: XCTestCase {
         page.gitOps.marked.flushInterval = .milliseconds(20)
         // The section's own GETs again only on a row's move: none comes, so any read of the marks' kinds below is the agent's.
         page.gitOps.marked.tickInterval = .seconds(3600)
-        page.actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        page.actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         page.visible = true
         model.flushInterval = .milliseconds(20)
         model.show()

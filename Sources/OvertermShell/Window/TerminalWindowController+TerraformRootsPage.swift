@@ -96,13 +96,13 @@ extension TerminalWindowController {
     /// View ▸ Terraform ▸ Every Checkout's Roots: the page, or back to the
     /// terminal from it. With Terraform off, its settings.
     @objc package func toggleTerraformPage(_ sender: Any?) {
-        guard Settings.shared.terraformEnabled else { return openSettings(.terraform) }
+        guard Settings.shared.terraformEnabled else { return openSettings(.terraform, focus: "terraform.enabled") }
         togglePage(.terraform)
     }
 
     /// The page, shown (the panel's link, a scenario).
     package func showTerraformPage() {
-        guard Settings.shared.terraformEnabled else { return openSettings(.terraform) }
+        guard Settings.shared.terraformEnabled else { return openSettings(.terraform, focus: "terraform.enabled") }
         if store.showingOverlay != .terraform { togglePage(.terraform) }
     }
 

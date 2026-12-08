@@ -74,7 +74,7 @@ extension TerminalWindowController {
 
     /// ⌥⌘E: the sidebar, on the Terraform panel.
     @objc package func showTerraformPanel(_ sender: Any?) {
-        guard Settings.shared.terraformEnabled else { return openSettings(.terraform) }
+        guard Settings.shared.terraformEnabled else { return openSettings(.terraform, focus: "terraform.enabled") }
         if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
         sidebarPanel.panel = .terraform
         updateTerraformPanelVisibility(panel: .terraform)
@@ -83,7 +83,7 @@ extension TerminalWindowController {
     /// ⌃⌘E: the palette on the roots — the selected checkout's, then the
     /// other checkouts' the rail has read.
     @objc package func showTerraformSwitcher(_ sender: Any?) {
-        guard Settings.shared.terraformEnabled else { return openSettings(.terraform) }
+        guard Settings.shared.terraformEnabled else { return openSettings(.terraform, focus: "terraform.enabled") }
         // The roots are listed by the panel's read; asked for here when none was.
         if terraformPanel.roots.isEmpty, terraformPanel.checkout != nil { terraformPanel.readNow() }
         togglePalette(scope: .terraform)

@@ -72,7 +72,7 @@ final class KubeFindTests: XCTestCase {
         let page = KubernetesPageModel(model: model)
         page.selectorDelay = .milliseconds(20)
         page.actions = KubernetesActions(
-            run: { _ in }, settings: {}, copy: { [weak self] in self?.copied.append($0) }, copySecret: { _ in },
+            run: { _ in }, settings: { _ in }, copy: { [weak self] in self?.copied.append($0) }, copySecret: { _ in },
             save: { [weak self] in self?.saved.append(($0, $1)) })
         return page
     }

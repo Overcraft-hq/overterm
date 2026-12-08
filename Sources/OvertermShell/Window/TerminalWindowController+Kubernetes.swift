@@ -11,7 +11,7 @@ extension TerminalWindowController {
     package var kubernetesActions: KubernetesActions {
         var actions = KubernetesActions(
             run: { [weak self] command in self?.runDockerCommand(command, in: nil) },
-            settings: { [weak self] in self?.openSettings(.kubernetes) },
+            settings: { [weak self] focus in self?.openSettings(.kubernetes, focus: focus) },
             copy: { text in
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
@@ -193,7 +193,7 @@ extension TerminalWindowController {
     /// Run Locally (3.12): the Docker page over the body, its Run window
     /// filled in from the pod — Run in a Tab is the user's press.
     package func runOnDockerPage(_ spec: DockerRunSpec) {
-        guard Settings.shared.dockerEnabled else { return openSettings(.docker) }
+        guard Settings.shared.dockerEnabled else { return openSettings(.docker, focus: "docker.enabled") }
         if store.showingOverlay != .docker { showOverlay(.docker) }
         dockerPage.runSpec = spec
     }
@@ -201,7 +201,7 @@ extension TerminalWindowController {
     /// Scan (3.12): the Docker page's Images, the image's Vulnerabilities
     /// tab, scanned — asked first when the engine hasn't got it.
     package func scanOnDockerPage(_ image: KubeRunLocally.Image, from origin: String) {
-        guard Settings.shared.dockerEnabled else { return openSettings(.docker) }
+        guard Settings.shared.dockerEnabled else { return openSettings(.docker, focus: "docker.enabled") }
         if store.showingOverlay != .docker { showOverlay(.docker) }
         dockerPage.scanImage(named: image.name, digest: image.digest, from: origin)
         focusDockerList()
@@ -589,7 +589,7 @@ extension TerminalWindowController {
     /// it lists comes in as the cluster answers. With Kubernetes off, its
     /// settings.
     @objc package func showKubernetesSwitcher(_ sender: Any?) {
-        guard Settings.shared.kubernetesEnabled else { return openSettings(.kubernetes) }
+        guard Settings.shared.kubernetesEnabled else { return openSettings(.kubernetes, focus: "kubernetes.enabled") }
         togglePalette(scope: .kubernetes)
         guard paletteView?.isHidden == false, palette.scope == .kubernetes, !kubernetesSwitcherHeld else { return }
         kubernetesSwitcherHeld = true
@@ -837,7 +837,7 @@ extension TerminalWindowController {
     /// View ▸ Terminal in Kubernetes Context…: the switcher on its
     /// Terminal in items — the kubeconfig read, if it wasn't.
     @objc package func openKubernetesTerminalPicker(_ sender: Any?) {
-        guard Settings.shared.kubernetesEnabled else { return openSettings(.kubernetes) }
+        guard Settings.shared.kubernetesEnabled else { return openSettings(.kubernetes, focus: "kubernetes.enabled") }
         if paletteView?.isHidden != false || palette.scope != .kubernetes { showKubernetesSwitcher(sender) }
         palette.query = "Terminal in "
     }

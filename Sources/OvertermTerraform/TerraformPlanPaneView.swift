@@ -16,6 +16,13 @@ package struct TerraformPlanActions {
     package var postApplyResult: (TerraformApplyRun) -> Void = { _ in }
     /// Plan Again after an apply, a reattached one's too.
     package var planAfterApply: (TerraformApplyRun) -> Void = { _ in }
+    /// Show State after an apply went through (FLOW-U6): the root's state
+    /// in the slot — read on the press, never by itself.
+    package var stateAfterApply: (TerraformApplyRun) -> Void = { _ in }
+    /// Verify (FLOW-N4): the state read beside the apply, its outputs'
+    /// offers there; an offer pressed opens as the State view's does.
+    package var verifyApply: (TerraformApplyRun) -> Void = { _ in }
+    package var verifyOffer: (TerraformOutputLinks.Offer, TerraformState.Output, TerraformStateRead) -> Void = { _, _, _ in }
     /// An apply shown in the slot: its progress and Stop (4.7).
     package var showApply: (TerraformApplyRun) -> Void = { _ in }
     /// The root's var files chosen for its plans (Missing variables, 2.2).

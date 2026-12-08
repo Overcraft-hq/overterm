@@ -271,7 +271,7 @@ final class KubeResizePageTests: XCTestCase {
         model.access.run = { _, _, _ in .yes }
         let page = KubernetesPageModel(model: model)
         let box = Box()
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.confirmWrite = { confirmation, then in box.confirmations.append((confirmation, then)) }
         page.actions = actions
         model.show()

@@ -249,7 +249,7 @@ final class ActivityKeyTests: XCTestCase {
             verbs.map(\.title),
             [
                 "Go to Tab", "Open in Browser", "Open in Default Browser", "Reveal in Finder", "Reveal Its Folder in Finder", "Terminal in Its Folder",
-                "Tab Info", "Sample for 5 Seconds in a Tab", "Open Files in a Tab", "Ask an Agent About This Process…", "Interrupt…", "Stop…", "Force Quit…", "Send a Signal",
+                "Tab Info", "Sample for 5 Seconds in a Tab", "Open Files in a Tab", "Ask an Agent About This Process…", "Notify When It Ends", "Interrupt…", "Stop…", "Force Quit…", "Send a Signal",
                 "Stop Its Tree…", "Stop Its Group…", "Stop Its Parent…", "Suspend", "Run in Background", "Lower Priority", "Copy PID",
                 "Copy Command", "Copy",
             ])

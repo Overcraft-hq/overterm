@@ -80,7 +80,7 @@ final class KubeGitOpsMarksPageTests: XCTestCase {
         page.gitOps.flushInterval = .milliseconds(20)
         page.gitOps.marked.flushInterval = .milliseconds(20)
         let box = Box()
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { box.copied.append($0) }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { box.copied.append($0) }, copySecret: { _ in })
         actions.confirmWrite = { confirmation, then in box.confirmations.append((confirmation, then)) }
         actions.confirm = { _, detail, _, _ in box.confirms.append(detail) }
         actions.runInTab = { command, _, _ in box.commands.append(command) }

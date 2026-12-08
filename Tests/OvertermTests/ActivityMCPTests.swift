@@ -517,6 +517,66 @@ final class ActivityMCPTests: XCTestCase {
         XCTAssertFalse(Settings.shared.activityAgentAccess, "Activity off: no agents' reads")
     }
 
+    /// ACT-N4 (D-19): proc_stop off until the person turns it on; then the
+    /// agent's own subtree only, every call asked with Cancel the default,
+    /// the command masked; KILL only after a TERM, the pid typed; a
+    /// decline sends nothing; a reused pid fails.
+    func testProcStopIsOffByDefaultAndKeepsToTheAgentsOwn() async throws {
+        _ = serve()
+        Settings.shared.set("activity.agentAccess", .bool(true))
+        let before = await listed()
+        XCTAssertFalse(before.contains("proc_stop"), "off by default")
+        let off = await call("proc_stop", ["pid": 1103])
+        XCTAssertTrue(off.isError && off.text.contains("Settings ▸ Activity"), off.text)
+        Settings.shared.set("activity.agentWrites", .bool(true))
+        let sent = SentSignals()
+        var asked: [WriteConfirmation] = []
+        defer {
+            Settings.shared.set("activity.agentWrites", nil)
+            ActivityMCP.stopAnswer = nil
+            ActivityMCP.stopSend = nil
+        }
+        let on = await listed()
+        XCTAssertTrue(on.contains("proc_stop"))
+        XCTAssertTrue(BrowserMCP.instructions.contains("proc_stop"))
+        ActivityMCP.stopSend = { signal, target in
+            sent.add("\(signal.rawValue) \(target.identity.pid)")
+            return .sent(pinned: true)
+        }
+        ActivityMCP.stopAnswer = { question in
+            asked.append(question)
+            return ""
+        }
+        for (pid, words) in [(1102, "That's you"), (1202, "Not yours"), (1101, "Not yours"), (99_999, "isn't running")] {
+            let refused = await call("proc_stop", ["pid": pid])
+            XCTAssertTrue(refused.isError && refused.text.contains(words), "\(pid): \(refused.text)")
+        }
+        XCTAssertTrue(asked.isEmpty, "nothing asked for what isn't its own")
+        let early = await call("proc_stop", ["pid": 1103, "signal": "KILL"])
+        XCTAssertTrue(early.isError && early.text.contains("KILL only after a TERM"), early.text)
+        let term = await call("proc_stop", ["pid": 1103, "start": 1_103_000])
+        XCTAssertFalse(term.isError, term.text)
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(asked.first?.destroys, true, "Cancel takes Return")
+        XCTAssertNil(asked.first?.typedName)
+        XCTAssertFalse(asked.first?.detail.contains("acme-s3cr3t-token") ?? true, "its command masked")
+        XCTAssertEqual(sent.all, ["TERM 1103"])
+        ActivityMCP.stopAnswer = { question in
+            asked.append(question)
+            return "1103"
+        }
+        let kill = await call("proc_stop", ["pid": 1103, "signal": "KILL"])
+        XCTAssertFalse(kill.isError, kill.text)
+        XCTAssertEqual(asked.last?.typedName, "1103", "KILL typed")
+        XCTAssertEqual(sent.all, ["TERM 1103", "KILL 1103"])
+        ActivityMCP.stopAnswer = { _ in nil }
+        let declined = await call("proc_stop", ["pid": 1103])
+        XCTAssertTrue(declined.isError && declined.text.contains("declined"), declined.text)
+        XCTAssertEqual(sent.all.count, 2, "a decline sends nothing")
+        let reused = await call("proc_stop", ["pid": 1103, "start": 5])
+        XCTAssertTrue(reused.isError && reused.text.contains("another process"), reused.text)
+    }
+
     func testAPaneNoWindowHasGetsNothing() async throws {
         _ = serve()
         for name in ActivityMCP.names {
@@ -612,4 +672,14 @@ final class ActivityMCPTests: XCTestCase {
         XCTAssertFalse(advice.contains("aren't read here"), advice)
         XCTAssertTrue(KubeProcessRun.livePIDs.isEmpty, "the stand-ins ended and reaped")
     }
+}
+
+/// What proc_stop's stand-in send was given, from its detached task.
+private final class SentSignals: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [String] = []
+
+    func add(_ said: String) { lock.withLock { list.append(said) } }
+
+    var all: [String] { lock.withLock { list } }
 }

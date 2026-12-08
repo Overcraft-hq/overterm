@@ -63,6 +63,12 @@ package enum DockerCommands {
         prefix(for: endpoint) + "docker exec -it \(quote(container.name)) sh -c 'command -v bash >/dev/null 2>&1 && exec bash || exec sh'"
     }
 
+    /// A line run in a container in a terminal tab, for what wants one
+    /// (Run in It's Open in a Tab).
+    package static func exec(_ line: String, in container: ContainerSummary, endpoint: DockerEndpoint? = nil) -> String {
+        prefix(for: endpoint) + "docker exec -it \(quote(container.name)) sh -c \(quote(line))"
+    }
+
     /// A shell with tools beside a container — for an image with none of
     /// its own (distroless, scratch): a toolbox container sharing its
     /// processes and network, its volumes mounted; its own files are at

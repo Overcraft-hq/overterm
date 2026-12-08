@@ -53,11 +53,12 @@ final class SettingsTests: XCTestCase {
             SettingsSchema.specs(in: .activity).map(\.key),
             [
                 "activity.enabled", "activity.interval", "activity.everyone", "activity.appServices", "activity.otherListeners", "activity.unixSockets", "activity.leftBehindNotice",
-                "activity.agentAccess",
+                "activity.agentAccess", "activity.agentWrites",
             ])
         XCTAssertTrue(
             settings.activityEnabled && settings.activityEveryone && settings.activityAppServices && settings.activityLeftBehindNotice
                 && settings.activityAgentAccess)
+        XCTAssertFalse(settings.activityAgentWrites, "agents' proc_stop: off until the person turns it on (D-19)")
         XCTAssertEqual(settings.activityInterval, .seconds(2))
         settings.set("activity.interval", .string("1"))
         XCTAssertEqual(settings.activityInterval, .seconds(1))

@@ -440,7 +440,7 @@ final class KubeHelmTests: XCTestCase {
         model.connectOverride = { context in KubeSocketConnection(socket: socket, context: context.name) }
         model.statusOverride = { _ in .open }
         let page = KubernetesPageModel(model: model)
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { [weak self] in self?.copied.append($0) }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { [weak self] in self?.copied.append($0) }, copySecret: { _ in })
         actions.openTerminal = { [weak self] context, namespace in self?.terminals.append((context.name, namespace)) }
         page.actions = actions
         page.visible = true

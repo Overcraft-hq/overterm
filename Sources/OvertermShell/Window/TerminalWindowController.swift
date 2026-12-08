@@ -1158,6 +1158,18 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 onChoose: { [weak self] item, run in self?.choosePaletteItem(item, run: run) },
                 onDismiss: { [weak self] in self?.hidePalette() }
             ))
+        // The themes, read once a launch when ⌘K first opens: their rows
+        // join the palette showing when they arrive.
+        ThemeCatalog.shared.$isLoaded
+            .dropFirst()
+            .filter { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.paletteView?.isHidden == false else { return }
+                self.paletteFixedRows = nil
+                self.restockPalette()
+            }
+            .store(in: &cancellables)
         // History is ranked against what has been typed, so its rows have
         // to be rebuilt as you type — the rest of the sources are fixed.
         palette.$query
@@ -1595,7 +1607,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             stopMirror: { [weak self] in self?.stopKeyMirror() },
             copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
             showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
-            newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } })
+            newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } },
+            askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.
@@ -4932,14 +4945,32 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// Every setting: its title, where it is and its value now; Return opens
-    /// Settings on its row. Values change there, not from ⌘K.
+    /// Settings on its row — or turns a plain on/off one, never a security
+    /// one (`PaletteSettings`). Then every theme the catalogue has read:
+    /// Return uses it, as the gallery's pick; ⌥Return shows it there.
     private func settingsPaletteItems() -> [PaletteItem] {
-        SettingsSchema.all.map { spec in
-            PaletteItem(
-                id: "setting.\(spec.key)", group: .setting, title: spec.title,
-                subtitle: "\(spec.section.title) ▸ \(spec.group) — \(PaletteCommands.describe(Settings.shared.value(spec.key)))", symbol: "gearshape"
-            ) { [weak self] _, _ in self?.openSettings(spec.section, focus: spec.key) }
-        }
+        let settings = PaletteSettings.items { [weak self] spec in self?.openSettings(spec.section, focus: spec.key) }
+        // Read once a launch, off the main thread; the rows come when it has.
+        let catalog = ThemeCatalog.shared
+        catalog.load()
+        let slot = paletteThemeSlot
+        let themes = PaletteSettings.themeItems(
+            catalog.entries, current: Settings.shared.string(slot.key),
+            apply: { [weak self] name in self?.settingsPage.setTheme(name, in: self?.paletteThemeSlot ?? .dark, settings: .shared) },
+            open: { [weak self] name in
+                guard let self else { return }
+                self.settingsPage.themeShowing = .all
+                self.settingsPage.themeSearch = name
+                self.openSettings(.themes, focus: self.paletteThemeSlot.key)
+            })
+        return settings + themes
+    }
+
+    /// The theme ⌘K sets: the one in force now — the light half while
+    /// following macOS in light mode — as the gallery's slot would be.
+    private var paletteThemeSlot: ThemeSlot {
+        guard Settings.shared.followsSystemAppearance else { return .dark }
+        return window?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? .light : .dark
     }
 
     /// The history rows for a query. Rebuilt as you type, because ranking
