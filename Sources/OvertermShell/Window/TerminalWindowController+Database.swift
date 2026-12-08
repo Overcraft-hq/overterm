@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// The database client: the sidebar's panel over the saved connections, a
@@ -75,6 +76,12 @@ extension TerminalWindowController {
     }
 
     package func wireDatabase() {
+        // The catalog read again after a statement changed it only where the panel shows.
+        sidebarPanel.$panel
+            // @Published fires before the value lands: the emitted one.
+            .sink { [weak self] panel in DispatchQueue.main.async { self?.updateDatabaseVisibility(panel: panel) } }
+            .store(in: &cancellables)
+        updateDatabaseVisibility()
         // The window in front, not the one that set these last (TERM-G3).
         EditorViewController.onNewDatabaseConnection = { WindowList.front?.editDatabaseConnection(nil, kind: nil) }
         EditorViewController.onOpenTrace = { id in WindowList.front?.openTrace(id) }
@@ -108,12 +115,22 @@ extension TerminalWindowController {
         guard Settings.shared.databaseEnabled else { return }
         if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
         sidebarPanel.panel = .database
+        updateDatabaseVisibility(panel: .database)
+    }
+
+    /// Whether this window's sidebar shows the database panel, said to the
+    /// app's model (CLAUDE.md: a panel reads nothing while it isn't on screen).
+    package func updateDatabaseVisibility(panel: SidebarPanel? = nil) {
+        let shown = sidebarItem?.isCollapsed == false && window?.isVisible != false
+        let visible = shown && (panel ?? sidebarPanel.panel) == .database && Settings.shared.databaseEnabled
+        DatabaseModel.shared.setPanelVisible(visible, for: self)
     }
 
     package func databaseSettingsChanged() {
         // Agents' database tools come and go with the setting.
         BrowserBridge.shared.update()
         if !Settings.shared.databaseEnabled, sidebarPanel.panel == .database { sidebarPanel.panel = .files }
+        updateDatabaseVisibility()
         // The rail lists its icons from the setting: drawn again.
         sidebarPanel.objectWillChange.send()
     }

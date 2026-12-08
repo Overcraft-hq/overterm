@@ -52,6 +52,8 @@ extension E2ERunner {
         // ⌘↩: the statement at the caret.
         editor.replaceText(of: editor.active!, with: "SELECT count(*) AS n FROM orders;\n\nSELECT note FROM orders WHERE id = 3;\n")
         editor.textView.setSelectedRange(NSRange(location: 40, length: 0))
+        // The first run over: one asked while it runs is ignored.
+        _ = await eventually(5) { !console.isRunning }
         _ = editor.runConsoleStatement()
         check("⌘↩ runs the statement at the caret", await eventually(5) { console.current?.result?.rows == [["third"]] }, "\(String(describing: console.current?.result))")
 
@@ -142,6 +144,7 @@ extension E2ERunner {
         await databaseFilterChecks(connection)
         await databaseHistoryChecks(connection)
         await databaseGapChecks(connection, console: console, editor: editor)
+        await databaseSchemaChangeChecks(connection)
         await duckdbChecks()
         await kafkaRESTChecks()
         await kafkaChecks()

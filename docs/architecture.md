@@ -5235,6 +5235,26 @@ destroying statement are there too).
   0600. A statement that destroys is asked with the connection's name and
   where it is, every character shown (`SQLConsole.destructiveQuestion`), as
   an agent's write is.
+- **The catalog after DDL** (`SQLSchemaChange`, pure, over
+  `SQLText.tokens`; `DatabaseSession+SchemaChange`): every run — the
+  person's console, an agent's `db_query` — tells the session what its
+  statements that answered changed, read per engine (PostgreSQL and
+  Redshift, MySQL and MariaDB, SQLite, ClickHouse, DuckDB, Oracle,
+  BigQuery; a keyword in a comment or a string is none): a table (its
+  schema's tables and columns, its structure), a schema's every structure
+  (an index dropped by its own name, a type), the schema list (a schema or
+  database made, dropped, attached), or everything (a block or procedure,
+  PostgreSQL's ROLLBACK, a verb it doesn't know). Rows written change
+  nothing. What it touched is dropped at once, so completion and an
+  agent's next `db_schema` read it afresh; a read that began before the
+  drop isn't kept (`catalogGeneration`). What the panel shows — its
+  folders open, in a window whose sidebar shows it
+  (`DatabaseModel.setPanelVisible`, `shows`) — is read again once no change
+  has come for `rereadDelay`: a migration of 200 statements, read once at
+  its end; the rest when it opens, or when a window shows the panel again.
+  A kind whose statements aren't SQL drops everything on a write, as
+  before. The history already says which statements an agent ran, and
+  who (DB-U9, `HistoryItem.agent`, MCPAsker's words).
 - **What agents may do, a connection at a time** (DB-G3,
   `DatabaseAgentAccess`): off (never listed nor named), schema only (the
   catalog and a bucket's listing), read, or ask every time (each query,
