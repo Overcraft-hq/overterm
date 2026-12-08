@@ -84,6 +84,8 @@ extension TerminalWindowController {
             guard Settings.shared.apiEnabled else { return NSSound.beep() }
             self?.newAPIRequest(to: url)
         }
+        // Save This Filter… (ACT-N8): its name asked.
+        activityPage.actions.nameFilter = { [weak self] filter, section in self?.activityNameFilter(filter, section: section) }
         activityPage.actions.save = { [weak self] name, text in
             self?.saveListFile(name, text) { [weak self] problem in self?.activityPage.exportProblem = problem }
         }
@@ -436,7 +438,7 @@ extension TerminalWindowController {
                     symbol: "gauge.with.dots.needle.33percent"
                 ) { [weak self, weak selected] _, _ in if let selected { self?.showInActivity(.tab(selected.id)) } })
         }
-        return rows + tab + [
+        return rows + tab + activitySavedFilterItems() + [
             PaletteItem(id: "a.activity", group: .action, title: "Activity", subtitle: "Every process and port on this Mac", symbol: "cpu", command: "activity.page") {
                 [weak self] _, _ in self?.showActivityPage(.processes)
             },
@@ -449,6 +451,59 @@ extension TerminalWindowController {
                 symbol: "xmark.circle", placeholders: ["port"]
             ) { [weak self] _, values in self?.activityFreePort(typed: values["port"]) },
         ]
+    }
+}
+
+// MARK: Saved filters (ACT-N8)
+
+extension TerminalWindowController {
+    /// Each saved filter, Overterm's and the person's: the page on its
+    /// section, its text the filter; the person's removable too.
+    package func activitySavedFilterItems() -> [PaletteItem] {
+        ActivitySavedFilters.shared.all.flatMap { saved -> [PaletteItem] in
+            var items = [
+                PaletteItem(
+                    id: "a.activity.filter.\(saved.id)", group: .action, title: "Activity Filter: \(saved.name)", subtitle: saved.said,
+                    symbol: "line.3.horizontal.decrease.circle"
+                ) { [weak self] _, _ in
+                    guard let self else { return }
+                    self.showActivityPage(saved.pageSection)
+                    self.activityPage.applySavedFilter(saved)
+                }
+            ]
+            if !saved.builtIn {
+                items.append(
+                    PaletteItem(
+                        id: "a.activity.filter.remove.\(saved.id)", group: .action, title: "Activity: Remove Saved Filter \(saved.name)",
+                        subtitle: saved.said, symbol: "bookmark.slash"
+                    ) { _, _ in ActivitySavedFilters.shared.remove(saved.id) })
+            }
+            return items
+        }
+    }
+
+    /// Save This Filter…: its name asked, the filter's text offered.
+    package func activityNameFilter(_ filter: String, section: ActivityPageModel.Section) {
+        guard let window, window.attachedSheet == nil else { return NSSound.beep() }
+        let alert = NSAlert()
+        alert.messageText = "Save this filter"
+        alert.informativeText = "“\(filter)” on \(section.title), kept by name: the bookmark beside the filter field and the palette offer it again."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = filter
+        field.placeholderString = "Name"
+        field.setAccessibilityIdentifier("activity.filterName")
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            MainActor.assumeIsolated {
+                if ActivitySavedFilters.shared.save(name: field.stringValue, section: section, filter: filter) == nil {
+                    self?.tell("Not saved", "A saved filter needs a name, and not one of Overterm's own.")
+                }
+            }
+        }
     }
 }
 

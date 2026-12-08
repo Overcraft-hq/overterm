@@ -110,6 +110,11 @@ package struct ActivityPageActions {
     /// New API Request to :N (API-N4): a draft in the API client, its
     /// address the listener's; nil while the API client is off.
     package var newRequest: (@MainActor (URL) -> Void)?
+    /// Save This Filter… (ACT-N8): the name asked, then kept; here, kept
+    /// under its own text.
+    package var nameFilter: @MainActor (_ filter: String, _ section: ActivityPageModel.Section) -> Void = { filter, section in
+        _ = ActivitySavedFilters.shared.save(name: filter, section: section, filter: filter)
+    }
 
     package init(
         goTo: @escaping @MainActor (UUID, String?) -> Void = { _, _ in }, open: @escaping @MainActor (URL, UUID?, Bool) -> Void = { _, _, _ in },
@@ -566,6 +571,19 @@ package final class ActivityPageModel: ObservableObject {
         guard filter(section) != text else { return }
         filters[section] = text
         rebuild(asked: true)
+    }
+
+    /// A saved filter (ACT-N8): its section shown, its text the filter.
+    package func applySavedFilter(_ saved: ActivitySavedFilter) {
+        let target = saved.pageSection
+        section = target
+        setFilter(saved.filter, for: target)
+    }
+
+    /// The filter shown now, kept by `name`; nil when there is no text.
+    @discardableResult
+    package func saveFilter(named name: String, in store: ActivitySavedFilters = .shared) -> ActivitySavedFilter? {
+        store.save(name: name, section: section, filter: filter(section))
     }
 
     // MARK: The command bar

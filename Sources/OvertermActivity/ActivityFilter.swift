@@ -39,7 +39,8 @@ package enum ActivityFilterKey: String, ResourceFilterKey {
             word(.state, "status", "running, sleeping, stopped, zombie (r s t z); in Listening listen, established"),
             word(
                 .flag, "is",
-                "mine, system, agent, tab, app, macos, overterm, listening, connected, new, stopped, zombie, nohup, detached, rosetta, probably; in Listening lan, local, collision, forwarded"),
+                "mine, system, agent, tab, app, macos, overterm, listening, connected, new, stopped, zombie, nohup, detached, rosetta, awake, probably; in Listening lan, local, collision, forwarded, exposed"
+            ),
             word(.cmd, "cmd", "its command line, masked"),
             word(.user, "user", "its user; me"),
             word(.pid, "pid", "a number compared: pid:>1000"),
@@ -170,6 +171,8 @@ extension ResourceFilter.Term where Key == ActivityFilterKey {
         case "stopped": return row.state == .stopped
         case "zombie": return row.state == .zombie
         case "rosetta": return row.translated
+        // Holds the Mac or its display awake (read at the full level).
+        case "awake", "sleep": return row.sleepHold.map { !$0.isEmpty } ?? false
         // Left Behind (stage 3) and what Activity put in the background
         // (stage 2) aren't made yet: nothing is either.
         case "left", "background": return false
@@ -203,6 +206,8 @@ extension ResourceFilter.Term where Key == ActivityFilterKey {
             case "connected", "connection": return row.kind == .connection
             case "collision", "collides": return !row.collisions.isEmpty
             case "forwarded": return row.forwardedBy != nil
+            // Another machine can reach it (ACT-N10).
+            case "exposed", "reachable": return row.isExposed
             default: return false
             }
         case .state:
