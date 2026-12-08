@@ -224,12 +224,12 @@ System Settings, once:
 1. Open **Overterm** from Applications. macOS says *"Overterm" Not Opened* —
    Apple could not verify it is free of malware. Choose **Done** (not **Move to
    Trash**).
-   <!-- SCREENSHOT PLACEHOLDER (owner): docs/assets/first-open-1-not-opened.png — the "Overterm" Not Opened dialog with Done and Move to Trash. -->
+   <p><img alt="&quot;Overterm&quot; Not Opened, with Move to Trash and Done" src="docs/assets/first-open-1-not-opened.png" width="300"></p>
 2. Open **System Settings → Privacy & Security** and scroll down to
    **Security**. It says *"Overterm" was blocked to protect your Mac.* Choose
    **Open Anyway**. The line is there for about an hour after step 1; if it is
    gone, do step 1 again.
-   <!-- SCREENSHOT PLACEHOLDER (owner): docs/assets/first-open-2-open-anyway.png — Privacy & Security, the Security section with the Open Anyway button. -->
+   <p><img alt="Privacy &amp; Security: &quot;Overterm&quot; was blocked to protect your Mac, with Open Anyway" src="docs/assets/first-open-2-open-anyway.png" width="480"></p>
 3. macOS asks for your login password (or Touch ID) and once more whether to
    open it: choose **Open Anyway**. From then on Overterm opens like any other
    app.
