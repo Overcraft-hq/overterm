@@ -1491,6 +1491,7 @@ package final class E2ERunner {
         await browserExtensionChecks(agentTools: listedTools.compactMap { $0["name"] as? String })
         await browserDevelopChecks(tab: tab)
         await browserDeviceModeChecks(tab: tab)
+        await browserElementPickerChecks(tab: tab)
         await browserPanelChecks(tab: tab)
 
         // Off in Settings: no column, no pages, links go to your browser.

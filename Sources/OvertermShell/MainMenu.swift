@@ -366,6 +366,9 @@ package enum MainMenu {
         // Safari's Responsive Design Mode can't take another app's page.
         command(develop, "Device Mode", #selector(TerminalWindowController.toggleBrowserDeviceMode(_:)), "browser.deviceMode")
             .toolTip = "The page at a phone's or tablet's size, pixel ratio and user agent, signed in"
+        // Point at an element instead of describing it (BROW-N2).
+        command(develop, "Pick an Element for an Agent", #selector(TerminalWindowController.pickBrowserElement(_:)), "browser.pickElement")
+            .toolTip = "Click an element on the page to ask an agent about it; Esc cancels"
         develop.addItem(.separator())
         command(develop, "Disable JavaScript", #selector(TerminalWindowController.toggleBrowserJavaScript(_:)), "browser.disableJavaScript")
         command(develop, "Disable Images", #selector(TerminalWindowController.toggleBrowserImages(_:)), "browser.disableImages")

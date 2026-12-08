@@ -49,14 +49,13 @@ package enum BrowserElementPick {
 
     /// `png` (a picture of the whole viewport, `viewport` wide in CSS
     /// pixels) cut to `box` and a margin around it; nil when the box is off
-    /// the picture.
+    /// the picture (`BrowserElementPicker.cropRect`).
     package static func crop(_ png: Data, to box: CGRect, viewport: CGSize, margin: CGFloat = 8) -> Data? {
-        guard viewport.width > 0, let bitmap = NSBitmapImageRep(data: png), let image = bitmap.cgImage else { return nil }
-        let scale = CGFloat(image.width) / viewport.width
-        let wanted = box.insetBy(dx: -margin, dy: -margin)
-        let pixels = CGRect(x: wanted.minX * scale, y: wanted.minY * scale, width: wanted.width * scale, height: wanted.height * scale)
-            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height)).integral
-        guard !pixels.isNull, pixels.width >= 1, pixels.height >= 1, let cut = image.cropping(to: pixels) else { return nil }
+        guard let bitmap = NSBitmapImageRep(data: png), let image = bitmap.cgImage,
+            let pixels = BrowserElementPicker.cropRect(
+                box: box, padding: margin, viewport: viewport, image: CGSize(width: image.width, height: image.height)),
+            let cut = image.cropping(to: pixels)
+        else { return nil }
         return NSBitmapImageRep(cgImage: cut).representation(using: .png, properties: [:])
     }
 }

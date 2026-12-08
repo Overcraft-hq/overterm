@@ -55,6 +55,7 @@ extension TerminalWindowController {
     package func windowBrowserWorkspace() -> BrowserWorkspace {
         browserPageHost.makeWorkspace { workspace in
             workspace.onOpenExternally = { NSWorkspace.shared.open($0) }
+            self.wireElementPicker(workspace)
             // The shared profile (decision 6): the page is no checkout's.
             workspace.dataStore = { BrowserDataStores.shared }
             workspace.onVisited = { url, title in BrowserAddressStore.shared.visited(url, title: title) }

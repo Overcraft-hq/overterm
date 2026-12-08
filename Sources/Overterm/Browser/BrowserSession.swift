@@ -65,6 +65,16 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// Ask an Agent About This Element… chosen in the page's right-click
     /// menu (Stage 8 (d)).
     package var onAskAboutElement: ((BrowserSession) -> Void)?
+    /// Pick mode (`BrowserElementPicker`): on while the page waits for a
+    /// click on an element; the toolbar's button is lit by it.
+    @Published package internal(set) var isPickingElement = false
+    /// What this pick mode's messages must carry; nil while it is off.
+    var pickToken: String?
+    /// An element picked in pick mode.
+    package var onElementPicked: ((BrowserSession, BrowserElementPicker.Pick) -> Void)?
+    /// Messages on the picker's handler that were dropped: pick mode off,
+    /// another token, a frame's — the scenario's.
+    package internal(set) var pickMessagesIgnored = 0
     private var failedSeen = 0
     private var networkWatch: AnyCancellable?
     /// Its Web Inspector was open when the page last left the screen: it
@@ -186,6 +196,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         }
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: "overterm")
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: Self.trustHandler)
+        // The picker's answers: its own world's only, never the page's.
+        controller.add(WeakMessageHandler(self), contentWorld: BrowserElementPick.world, name: BrowserElementPicker.handler)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         network.attach(to: webView, scripts: controller)
@@ -247,6 +259,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         webView.stopLoading()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "overterm", contentWorld: .page)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: Self.trustHandler, contentWorld: .page)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserElementPicker.handler, contentWorld: BrowserElementPick.world)
+        onElementPicked = nil
         webView.removeFromSuperview()
         failLoads(CancellationError())
         // WebKit waits on every one: each is answered, as cancelled.
@@ -352,6 +366,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     package func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         committed = webView.url
         stoppedAt = nil
+        // A new document: the picker's layer went with the old one.
+        endElementPick()
         syncState()
         // The site's zoom, as it was left (BROW-U12).
         if let site = BrowserZoom.site(of: webView.url) {
@@ -433,6 +449,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     package func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
         if message.name == Self.trustHandler { return trustMessage(body, mainFrame: message.frameInfo.isMainFrame) }
+        if message.name == BrowserElementPicker.handler {
+            return pickMessage(body, mainFrame: message.frameInfo.isMainFrame, world: message.world)
+        }
         log(body["level"] as? String ?? "log", body["message"] as? String ?? "")
     }
 

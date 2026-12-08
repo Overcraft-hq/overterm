@@ -4271,6 +4271,39 @@ for that one layout, and keeps the window's frame. Room is
   simulator is the way. The `browser` scenario reads `innerWidth`,
   `devicePixelRatio` and `matchMedia` from a local page, with the
   inspector docked too.
+- **The element picker** (`BrowserElementPicker.swift`,
+  `BrowserSession+ElementPicker.swift`; BROW-N2, issue-tracker#110): the
+  toolbar's scope, View ▸ Develop ▸ Pick an Element for an Agent
+  (`browser.pickElement`, no key, ⌘K) — pick mode for the page showing,
+  per page (`BrowserSession.isPickingElement`), ended by a pick, Esc, the
+  button again, another page showing or a new document. Its script runs
+  in `BrowserElementPick.world` and answers on a handler registered in
+  that world alone (`overtermPick`), so the page's scripts can reach
+  neither; a message counts only while pick mode is on, from the main
+  frame, with the token that pick mode's start made
+  (`pickMessage`; anything else is dropped and counted). A transparent
+  layer over the viewport takes the pointer — the page's elements get no
+  press — and the element under it is found through the layer
+  (`elementsFromPoint`), into a same-origin frame's document; another
+  origin's frame is picked as the frame element and said. Only trusted
+  events pick. The script reads the DOM and attributes and calls nothing
+  of the page's; what it hands over is decided in pure functions:
+  `selector(path:)` (the nearest unique, hand-written id or test
+  attribute, else tags with `:nth-of-type`), `strippedHTML` (every
+  input's `value` and textarea's text out, a tag cut mid-way read to the
+  cut) and `boundedHTML`, `role`/`name`, `source(hints:)` (a dev build's
+  `data-` attributes — react-dev-inspector's, code-inspector's, Vue's,
+  Astro's, `data-source`… — the nearest first, labelled a guess; React's
+  `__source` lives on page-world objects and is not read), and
+  `cropRect` — the picture's pixels per CSS pixel measured from the
+  picture's width over the viewport the script read, so Device Mode's
+  view scale and a page zoom are in it. `askAboutPicked` takes the
+  page's screenshot masked as an agent's is
+  (`browser.agentScreenshotMasking`), cuts it, and opens Ask an Agent
+  with `BrowserAgentBrief.picked`, every word through `cleaned`
+  (`Secrets`). `window.__overtermPicker` in that world is how the app
+  stops it and how the `browser` scenario hovers and picks without a
+  pointer (`E2ERunner+BrowserElementPicker`).
 - **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
   blur, drawn in Swift over the captured picture — the page is never
   changed. In order: the sensitive places are read by a script in a
