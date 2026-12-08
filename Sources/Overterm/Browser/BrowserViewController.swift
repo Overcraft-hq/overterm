@@ -1183,6 +1183,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         if inspector.isOpen {
             session.inspectorWanted = BrowserInspectorMemory.toggled(isOpen: true)
             session.inspectorHeld = false
+            rememberInspectorSize(of: session)
             inspector.close()
         } else {
             openInspector(mayWiden: true)
@@ -1276,7 +1277,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             let docked = BrowserInspectorPlace.docked(place: self.page.bounds.size, page: self.pageContainer.frame.size)
             self.inspectorDocked = docked
             switch BrowserInspectorPlace.after(docked, isWide: self.isZoomed, mayWiden: mayWiden) {
-            case .keep: break
+            case .keep:
+                // Docked the way it was: the page's own size again.
+                if let size = session.inspectorSize { self.resizeDockedInspector(to: size) }
             case .widen: self.onWiden?()
             case .close:
                 session.inspectorHeld = true
@@ -1292,7 +1295,44 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         session.inspectorWanted = wanted
         session.inspectorHeld = wanted
         if session === self.session { inspectorSettle?.cancel() }
-        if close { inspector.close() }
+        if close {
+            rememberInspectorSize(of: session)
+            inspector.close()
+        }
+    }
+
+    /// The view WebKit docked beside the page's container, in the page area.
+    private var dockedInspectorView: NSView? { page.subviews.first { $0 !== pageContainer && $0 is WKWebView } }
+
+    /// The showing page's docked inspector's size now, read off the frames;
+    /// nil when it isn't docked here.
+    package var dockedInspectorSize: BrowserInspectorSize? {
+        guard let session, BrowserInspector(session.webView).isOpen, dockedInspectorView != nil else { return nil }
+        let place = page.bounds.size
+        return BrowserInspectorSize(BrowserInspectorPlace.docked(place: place, page: pageContainer.frame.size), place: place)
+    }
+
+    /// The size its docked inspector has, kept for the page: before
+    /// Overterm closes it, while it still shows.
+    private func rememberInspectorSize(of session: BrowserSession) {
+        guard session === self.session, let size = dockedInspectorSize else { return }
+        session.inspectorSize = size
+    }
+
+    /// The showing page's docked inspector given `size` — what the person's
+    /// drag of its divider does, and the page's own size given back. Both
+    /// frames set as WebKit lays them out, the inspector's first: WebKit
+    /// reads it when the container moves. False when it isn't docked that
+    /// way here (or is that size already).
+    @discardableResult
+    package func resizeDockedInspector(to size: BrowserInspectorSize) -> Bool {
+        guard let inspectorView = dockedInspectorView,
+            let frames = size.frames(place: page.bounds, page: pageContainer.frame, inspector: inspectorView.frame)
+        else { return false }
+        inspectorView.frame = frames.inspector
+        pageContainer.frame = frames.page
+        inspectorDocked = BrowserInspectorPlace.docked(place: page.bounds.size, page: pageContainer.frame.size)
+        return true
     }
 
     /// The column is about to narrow, shut or show the simulator: the

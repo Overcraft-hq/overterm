@@ -52,8 +52,13 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     private var networkWatch: AnyCancellable?
     /// Its Web Inspector was open when the page last left the screen: it
     /// opens again when the page shows (`BrowserInspectorMemory`). Whether
-    /// it docks below or to a side, and how big, is WebKit's, for the app.
+    /// it docks below or to a side is WebKit's, for the app; how big is the
+    /// page's own (`inspectorSize`).
     package var inspectorWanted = false
+    /// How big its docked inspector was when Overterm last closed it, given
+    /// back when it docks the same way again (`BrowserInspectorSize`). In
+    /// memory only: WebKit's own size is the app's, in its defaults.
+    package var inspectorSize: BrowserInspectorSize?
     /// Wanted, but closed by Overterm, not by the person: the page went off
     /// screen, or its place had no room for it.
     package var inspectorHeld = false
