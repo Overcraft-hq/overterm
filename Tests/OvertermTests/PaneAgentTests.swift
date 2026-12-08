@@ -181,6 +181,15 @@ final class PaneAgentTests: XCTestCase {
         XCTAssertNil(usage.cpu, "no rate before a second sample, never 0")
         XCTAssertEqual(usage.footprint, 48 << 20, "it and what it started")
         XCTAssertEqual(usage.servers.map(\.port), [5179])
+        // ACT-G3: its subtree's strips, the census ring's — never a read of
+        // its own; rated, so from a second sample.
+        XCTAssertNil(usage.memoryStrip, "no rate yet: nothing in the ring")
+        kernel.advance(1_000_000_000)
+        let rated = try XCTUnwrap(sampler.tickNow(ActivityDemand(.light(tabs: [tab])), context: sampler.appContext))
+        let later = try XCTUnwrap(AgentOverviewModel.usage(of: agent, in: rated))
+        XCTAssertEqual(later.strip, rated.history.cpuStrip(.agent(agent), now: rated.historyNow))
+        XCTAssertEqual(later.memoryStrip, rated.history.memoryStrip(.agent(agent), now: rated.historyNow))
+        XCTAssertEqual(later.memoryStrip?.last ?? nil, Double(48 << 20), "its footprint and what it started, summed")
         XCTAssertNil(AgentOverviewModel.usage(of: ActivityProcessID(pid: 4999, start: 1), in: snapshot), "gone: nothing said")
         let card = AgentOverviewModel.card(
             for: AgentOverviewModel.Snapshot(

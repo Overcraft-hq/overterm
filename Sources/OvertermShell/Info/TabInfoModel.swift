@@ -56,6 +56,8 @@ package final class TabInfoModel: ObservableObject {
     /// The tab's CPU over the last 15 minutes, from Activity's ring (ACT-G3):
     /// nil until the ring has a strip for it; a cell nothing sampled nil.
     @Published package private(set) var cpuStrip: [Double?]?
+    /// Its processes' footprint over the same cells (ACT-G3), the ring's.
+    @Published package private(set) var memoryStrip: [Double?]?
     /// The agent whose session the section is about (ACT-G4): the first
     /// running in its panes, else the tab's own. Nil: no section.
     @Published package private(set) var sessionAgent: Agent?
@@ -194,6 +196,8 @@ package final class TabInfoModel: ObservableObject {
         if found != ports { ports = found }
         let strip = snapshot.history.cpuStrip(.tab(tab.id), now: snapshot.historyNow)
         if strip != cpuStrip { cpuStrip = strip }
+        let memory = snapshot.history.memoryStrip(.tab(tab.id), now: snapshot.historyNow)
+        if memory != memoryStrip { memoryStrip = memory }
         let wanted = Set(processes.flatMap(\.flattened).prefix(Self.focusLimit).map(\.identity))
         if wanted != focus {
             focus = wanted
