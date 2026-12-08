@@ -68,7 +68,7 @@ package final class EditorBuffer {
     /// The language server's problems, the fields a Kubernetes manifest's
     /// cluster doesn't know (3.15), and `terraform validate`'s: shown together.
     package var diagnostics: [EditorDiagnostic] {
-        get { serverDiagnostics + kubeDiagnostics + terraformDiagnostics }
+        get { serverDiagnostics + kubeDiagnostics + terraformDiagnostics + dockerfileDiagnostics }
         set { serverDiagnostics = newValue }
     }
     package var serverDiagnostics: [EditorDiagnostic] = []
@@ -77,6 +77,11 @@ package final class EditorBuffer {
     /// one edited since that validate started (`TerraformFolder.describes`):
     /// dropped at the next edit, which they no longer describe.
     package var terraformDiagnostics: [EditorDiagnostic] = []
+    /// A Dockerfile's: BuildKit's check, asked by its bar's button
+    /// (DOCK-N5); dropped at the next edit, which they no longer describe.
+    package var dockerfileDiagnostics: [EditorDiagnostic] = []
+    /// A Dockerfile: its bar's state (`DockerfileSession`).
+    package var dockerfilePart: AnyObject?
     /// The file as the last commit has it; nil outside git or when new.
     /// The disk's version Keep Mine was pressed for: its bar stays away
     /// until the file changes again.
