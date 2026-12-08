@@ -964,8 +964,8 @@ package enum ActivityRows {
         let inScope = rows
         // The tabs' processes remembered, and those remembered last time
         // that this census no longer lists: ended (ACT-N6).
-        let before = Dictionary(options.tabProcesses.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
-        let tabProcesses = inScope.filter { $0.tab != nil && $0.isOwn }.map { ActivityTabProcess.remembered($0, before: before[$0.identity]) }
+        let remembered = Dictionary(options.tabProcesses.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
+        let tabProcesses = inScope.filter { $0.tab != nil && $0.isOwn }.map { ActivityTabProcess.remembered($0, before: remembered[$0.identity]) }
         let ended = options.tabProcesses.filter { snapshot.table.process($0.identity) == nil }.map { process in
             ActivityEndedProcess(
                 process: process.raised(by: snapshot.history.cellPoints(.process(process.identity), now: snapshot.historyNow)), ended: snapshot.date)
