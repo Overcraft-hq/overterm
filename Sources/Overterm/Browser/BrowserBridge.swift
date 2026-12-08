@@ -56,7 +56,7 @@ package final class BrowserBridge {
     package var hookReceivers: [ObjectIdentifier: (String, AgentHooks.Event) -> Bool] = [:]
 
     package static func wanted(in settings: Settings) -> Bool {
-        settings.browserAgentControl || settings.apiAgentControl || settings.notesAgentAccess || settings.databaseAgentAccess
+        settings.browserAgentControl || settings.simulatorAgentAccess || settings.apiAgentControl || settings.notesAgentAccess || settings.databaseAgentAccess
             || settings.dockerAgentAccess || settings.kubernetesAgentAccess || settings.terraformAgentAccess || settings.activityAgentAccess
             || settings.gitAgentAccess || settings.agentCoordination || settings.agentOpensInFront
     }

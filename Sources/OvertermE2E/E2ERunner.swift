@@ -115,6 +115,7 @@ package final class E2ERunner {
         "gitCommands": { await $0.gitCommandsScenario() },
         "gitConflicts": { await $0.gitConflictsScenario() },
         "simulator": { await $0.simulatorScenario() },
+        "simulatorAgent": { await $0.simulatorAgentScenario() },
         "docker": { await $0.dockerScenario() },
         "kubernetes": { await $0.kubernetesScenario() },
         "kubernetesCharts": { await $0.kubernetesChartsScenario() },

@@ -557,6 +557,8 @@ package final class Settings: ObservableObject {
     package var editorRelativeLineNumbers: Bool { bool("editor.relativeLineNumbers") }
     package var browserEnabled: Bool { bool("browser.enabled") }
     package var simulatorEnabled: Bool { bool("browser.simulator") }
+    /// Agents' `sim_` tools (BROW-N1).
+    package var simulatorAgentAccess: Bool { simulatorEnabled && bool("browser.simulatorAgentAccess") }
     /// Secure Keyboard Entry held for every pane, not only at a password prompt.
     package var secureKeyboardEntry: Bool { bool("terminal.secureKeyboardEntry") }
     /// How long a command must run for its end to mark the tab.

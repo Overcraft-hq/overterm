@@ -47,6 +47,11 @@ package enum MCPToolAnnotations {
         // Stage 9: waiting and reading change nothing; input runs the page's own handlers; storage writes are asked.
         set(.readsOutside, ["browser_wait", "browser_cookies", "browser_storage", "browser_network_request"])
         set(.actsOutside, ["browser_scroll", "browser_hover", "browser_select", "browser_dialog", "browser_storage_set"])
+        // The iOS simulator: a device of the Mac's own; an address or a tap may reach the web from it.
+        set(.reads, ["sim_devices", "sim_screenshot"])
+        set(.changes, ["sim_launch", "sim_appearance"])
+        set(.destroys, ["sim_terminate"])
+        set(.actsOutside, ["sim_open_url", "sim_tap", "sim_type"])
         // The API client: a request goes wherever its URL says, any method.
         set(.reads, ["api_collections"])
         set(.readsOutside, ["api_schema"])
