@@ -2536,6 +2536,33 @@ walks the closing panes' trees itself, on the main thread, at the close
   (`3000`, `:3000`, `5353/udp` — `ActivityPageModel.typedPort`): the page
   on Listening at the Mac's scope, the port's row selected and its Free
   asked as `f` asks it, the holder read again as the sheet opens.
+- **Disk** (`4`; Signalbox's disk manager, ported). `ActivityDiskModel`
+  reads only while Disk is the section on screen (`updateDisk`): shown,
+  Caches measures each cache (`DiskCaches`' catalog of the tools' folders
+  under `AppEnvironment.diskHome` — an isolated run's or a test's own
+  folder, never the user's home —, `DiskSizer`, four walks at a time, 30 s
+  each) and wants Docker's `/system/df` for its four rows; hidden, every
+  walk and scan stops. Big Files scans when asked (`DiskScanner`: eight
+  folders listed at once, depth-first, a folder settled once everything
+  under it is listed, the small folded into one row; bounded by 3 minutes,
+  8 million entries and depth 48, said as "at least"; never a link,
+  another volume or the apps' sandboxes unless the scan starts inside
+  one), compares with an earlier scan a day old or more (`DiskHistory`:
+  sizes by relative path, five levels deep, eight scans kept in
+  `AppEnvironment.diskScansDirectory`) and names the folder that grew
+  where it grew. Nothing changes but by a verb, asked on
+  `WriteConfirmation` with exactly what runs or goes and its size
+  (`TerminalWindowController+ActivityDisk`): a tool's own command run in
+  a new tab (`activityTerminal`), folders and files to the Trash
+  (`FileManager.trashItem`, never `rm`; the scan follows without
+  scanning again), Docker's caches through the Docker page's Clean Up —
+  what nothing uses listed, a read-only engine refused, production's name
+  typed. `DiskSpaceGuard` reads the home's volume's free space once a
+  minute while Activity is on (no walk): beside Disk in the sidebar, in
+  the meters, and under `activity.lowDiskGB` (10 GB) a dot on the rail's
+  Activity button, which then opens Disk, the banner naming the largest
+  caches that could go. Not yet ported: Signalbox's Projects (build
+  artifacts in idle projects, worktrees safe to remove).
 
 ## Agents
 
