@@ -593,10 +593,10 @@ What that means:
   **[read]**, and Safari's inspector on an Overterm page is a remote
   one, with the controls Section 2 marks "remote" (the whole Device
   Settings menu, Download Web Archive), on the page as it is in
-  Overterm, signed in. Whether Safari's Responsive Design Mode can be
-  entered for another app's page from there is **[unverified]** (Spike
-  P2); the device settings of its inspector can. Worth a line in the
-  documentation either way.
+  Overterm, signed in. Safari's Responsive Design Mode cannot be
+  entered for another app's page from there **[run]** (Spike P2, by
+  hand); the device settings of its inspector can. The documentation
+  says so.
 - Today's toolbar has Open in Your Browser (the default browser). The
   plan adds Safari by name, since the tools being matched are Safari's.
 
@@ -1200,7 +1200,7 @@ synthetic input, nothing downloaded.
 |---|---|---|
 | R12 | P1: the inspector in Overterm's real layout | **[run]** The hammer docks it below inside the column (571 pt: inspector 500 pt high, page 216) and wide, as the page is pinned today and in a frame-based container named with `_setInspectorAttachmentView:`; no layout conflict. Under 500 pt of width WebKit opens its own window. Leaving wide while docked grew the window from 1400 to 2140 pt; a parked page's inspector is left behind (plain) or stays over an empty container (container) |
 | R13 | P1: does the dock choice survive a relaunch? | **[run]** Yes. WebKit keeps side, height, width and attached-or-window in the app's defaults (`__WebInspectorPageGroupLevel1__.WebKit2Inspector…`), one value for the app, read once per launch. Docked to a side the inspector keeps at least 500 pt: a 700 pt place leaves the page 200. `attach` docks below and stores below. The click on the inspector's own dock button is by hand |
-| R14 | P2: which inspector features answer | **[run]** `show`, `close`, `showConsole`, `showResources`, element selection and a Timelines recording (`togglePageProfiling`, `isProfilingPage`) answer; the page is offered to Safari (`_allowsRemoteInspection`). By hand **[run]**: heap snapshots (Timelines ▸ Memory, JavaScript Allocations), local overrides (Sources ▸ + ▸ Local Override… opens its form), Audit (under », the Accessibility audit runs) work; Device Settings for a local target holds only Core Features (images, CSS, JavaScript) and Media; a service worker shows nowhere — no Cache Storage in Storage, no worker in the console's context picker. Safari's Develop menu (Responsive Design Mode for another app's page) still needs a person: **[unverified]**, the checklist and the results are `spikes.md`, Section 4 |
+| R14 | P2: which inspector features answer | **[run]** `show`, `close`, `showConsole`, `showResources`, element selection and a Timelines recording (`togglePageProfiling`, `isProfilingPage`) answer; the page is offered to Safari (`_allowsRemoteInspection`). By hand **[run]**: heap snapshots (Timelines ▸ Memory, JavaScript Allocations), local overrides (Sources ▸ + ▸ Local Override… opens its form), Audit (under », the Accessibility audit runs) work; Device Settings for a local target holds only Core Features (images, CSS, JavaScript) and Media; a service worker shows nowhere — no Cache Storage in Storage, no worker in the console's context picker. Safari's Responsive Design Mode cannot be entered for another app's page **[run]**; the checklist and the results are `spikes.md`, Section 4 |
 | R15 | P4: a proper web-extension host | **[run]** Works: content script at `document_start`, background service worker, action with badge and popup, command, `scripting`, `tabs`, `cookies`, `storage` kept across launches, `declarativeNetRequest`, native messaging, options page, `devtools_page` and its panel; with a non-persistent and a persistent store. `runtime.onInstalled` did not fire. All headers `API_AVAILABLE(macos(15.4))` **[read]** |
 
 ## 11. Decided on 2026-12-06 by the owner
@@ -1258,9 +1258,9 @@ the answer differs.
    Overterm's inspectable pages. Recommended had been Overterm's own.
    The first route is certain, on the address only, signed out. On the
    second, Safari's inspector opens on the page as it is in Overterm
-   with its Device Settings **[read]**; whether Responsive Design Mode
-   itself can be entered for another app's page is **[unverified]**
-   (Spike P2), and the documentation's line will say what P2 finds.
+   with its Device Settings **[read]**; Responsive Design Mode itself
+   cannot be entered for another app's page **[run]** (Spike P2, by
+   hand), and the documentation's line says so.
    *Follows:* no Responsive Design Mode stage, no `browser_emulate`, no
    pixel-ratio private call, no camera at a preset's size; #94's G5 is
    not built. **Kept: Develop ▸ User Agent**, alone. It is one public
