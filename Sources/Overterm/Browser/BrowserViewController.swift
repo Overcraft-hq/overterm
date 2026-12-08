@@ -35,6 +35,14 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// page can't move. The window decides; this only offers it.
     package var moveVerb: ((BrowserSession) -> String?)?
     package var onMovePage: ((BrowserSession) -> Void)?
+    /// BROW-N8, Keep While Switching Tabs: whether `page` is kept, nil where
+    /// it can't be (the Browser Page's pages are the window's already).
+    package var keepState: ((BrowserSession) -> Bool?)?
+    package var onToggleKeep: ((BrowserSession) -> Void)?
+    /// Move to Tab ▸: the window's other terminal tabs, each by its title;
+    /// nil where a page can't go to one.
+    package var moveTargets: ((BrowserSession) -> [(id: UUID, title: String)]?)?
+    package var onMoveToTab: ((BrowserSession, UUID) -> Void)?
     /// The selected tab's browser, made if it has none (the empty state's
     /// buttons, the address bar, ⌘T).
     package var makeWorkspace: (() -> BrowserWorkspace?)?
@@ -792,9 +800,38 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         item("Duplicate", #selector(duplicateTab(_:)), enabled: hasAddress, id: "browserTabDuplicate")
         item("Copy Address", #selector(copyTabAddress(_:)), enabled: hasAddress, id: "browserTabCopy")
         item("Open in Your Browser", #selector(openTabExternally(_:)), enabled: page.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false, id: "browserTabExternal")
+        let keep = keepState?(page)
+        let targets = moveTargets?(page)
         if let move = moveVerb?(page) {
             menu.addItem(.separator())
             item(move, #selector(moveTab(_:)), id: "browserTabMove")
+        } else if keep != nil || targets != nil {
+            menu.addItem(.separator())
+        }
+        // BROW-N8: kept across tabs, or sent to another tab's browser.
+        if let keep {
+            item(BrowserKeptPage.keepTitle, #selector(toggleKeep(_:)), id: "browserTabKeep")
+            menu.items.last?.state = keep ? .on : .off
+            menu.items.last?.toolTip = BrowserKeptPage.keepTip(kept: keep)
+        }
+        if let targets {
+            let submenu = NSMenu(title: BrowserKeptPage.moveToTabTitle)
+            submenu.autoenablesItems = false
+            for target in targets {
+                let row = NSMenuItem(title: target.title, action: #selector(moveToTab(_:)), keyEquivalent: "")
+                row.target = self
+                row.tag = index
+                row.representedObject = target.id
+                row.toolTip = BrowserKeptPage.moveToTabTip
+                row.identifier = NSUserInterfaceItemIdentifier("browserTabMoveTo-\(target.id.uuidString)")
+                submenu.addItem(row)
+            }
+            let parent = NSMenuItem(title: BrowserKeptPage.moveToTabTitle, action: nil, keyEquivalent: "")
+            parent.identifier = NSUserInterfaceItemIdentifier("browserTabMoveToTab")
+            parent.isEnabled = !targets.isEmpty
+            if targets.isEmpty { parent.toolTip = BrowserKeptPage.noOtherTab }
+            parent.submenu = submenu
+            menu.addItem(parent)
         }
         menu.addItem(.separator())
         if page.isPinned {
@@ -891,6 +928,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
     }
     @objc private func moveTab(_ sender: NSMenuItem) { page(sender).map { onMovePage?($0) } }
+    @objc private func toggleKeep(_ sender: NSMenuItem) { page(sender).map { onToggleKeep?($0) } }
+    @objc private func moveToTab(_ sender: NSMenuItem) {
+        guard let page = page(sender), let id = sender.representedObject as? UUID else { return }
+        onMoveToTab?(page, id)
+    }
 
     /// The toolbar's Move: the page showing, to the other place.
     @objc private func movePagePressed() { session.map { onMovePage?($0) } }
@@ -1916,6 +1958,7 @@ package final class BrowserTabStrip: NSView {
         let active = workspace?.activeIndex ?? -1
         titles = pages.map { Self.title(of: $0) }
         pinned = pages.map(\.isPinned)
+        kept = pages.map(\.isKept)
         suspended = pages.map(\.isSuspended)
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         // The unpinned tabs share the width equally; a pinned one is its mark alone.
@@ -1924,7 +1967,7 @@ package final class BrowserTabStrip: NSView {
             let tip = Self.tip(of: page, title: titles[index])
             let tab = BrowserTabView(
                 title: titles[index], tip: tip, loading: page.isLoading, isActive: index == active, pinned: page.isPinned, suspended: page.isSuspended,
-                theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
+                kept: page.isKept, theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
                 menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
             stack.addArrangedSubview(tab)
@@ -1940,6 +1983,8 @@ package final class BrowserTabStrip: NSView {
 
     /// Each tab pinned or not, in order — the scenario's.
     package private(set) var pinned: [Bool] = []
+    /// Each tab kept across tabs or not, in order — the scenario's (BROW-N8).
+    package private(set) var kept: [Bool] = []
     /// Each tab suspended or not, in order — the scenario's.
     package private(set) var suspended: [Bool] = []
     /// A pinned tab's width: its mark alone.
@@ -1949,6 +1994,7 @@ package final class BrowserTabStrip: NSView {
     /// only its mark), a Private Page said so, then its address.
     private static func tip(of page: BrowserSession, title: String) -> String {
         var tip = page.isPrivate ? "Private Page — nothing of it is kept. " : ""
+        if page.isKept { tip += BrowserKeptPage.stripTip }
         if page.isPinned { tip += "\(title) — pinned. " }
         if page.isSuspended { tip += "Suspended — it loads again when it shows. " }
         return tip + (page.url?.absoluteString ?? "")
@@ -2008,7 +2054,7 @@ private final class BrowserTabView: NSView {
     }
 
     init(
-        title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, suspended: Bool, theme: EditorTheme,
+        title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, suspended: Bool, kept: Bool = false, theme: EditorTheme,
         select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void
     ) {
         self.select = select
@@ -2022,7 +2068,7 @@ private final class BrowserTabView: NSView {
         super.init(frame: .zero)
         toolTip = tip
         setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(title + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : ""))
+        setAccessibilityLabel(title + (kept ? ", kept across tabs" : "") + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : ""))
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
         if pinned {
             layOutPinned(title: title)
@@ -2033,10 +2079,13 @@ private final class BrowserTabView: NSView {
         label.textColor = theme.text.withAlphaComponent(textAlpha)
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        // In front of the title: the spinner while loading, a moon while suspended.
+        // In front of the title: the spinner while loading, a moon while
+        // suspended, the kept mark while kept (BROW-N8).
         let lead: NSView
         if suspended {
             lead = moonView()
+        } else if kept, !loading {
+            lead = keptView()
         } else {
             let spinner = NSProgressIndicator()
             spinner.style = .spinning
@@ -2045,7 +2094,7 @@ private final class BrowserTabView: NSView {
             if loading { spinner.startAnimation(nil) }
             lead = spinner
         }
-        let leads = suspended || loading
+        let leads = suspended || loading || kept
         EditorHeaderView.style(closeButton, "xmark", tip: "Close Tab — ⌘W", color: theme.text, target: self, action: #selector(closeTab), size: 8)
         closeButton.isHidden = !isActive
         for view in [lead, label, closeButton] as [NSView] {
@@ -2076,6 +2125,14 @@ private final class BrowserTabView: NSView {
         moon.symbolConfiguration = .init(pointSize: 10, weight: .regular)
         moon.contentTintColor = theme.text.withAlphaComponent(0.5)
         return moon
+    }
+
+    /// A kept page's mark: shown whichever tab is selected (BROW-N8).
+    private func keptView() -> NSImageView {
+        let mark = NSImageView(image: NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "Kept across tabs") ?? NSImage())
+        mark.symbolConfiguration = .init(pointSize: 9, weight: .regular)
+        mark.contentTintColor = theme.text.withAlphaComponent(0.6)
+        return mark
     }
 
     /// A pinned tab: its mark alone, centred — no title, no ✕ (the

@@ -249,6 +249,16 @@ package enum AppEnvironment {
     /// processes during `make e2e` or `make test`.
     package static var guardsSignals: Bool { isIsolated || isUnitTest }
 
+    /// Whether Activity ▸ Disk's Move to Trash keeps to this run's own
+    /// folders (docs/design/disk/analysis.md, 6.8, `DiskGate`): an isolated
+    /// run or a unit test moves only what is under `diskHome` or the
+    /// support directory, and into `diskTrashDirectory`, never the person's
+    /// Trash.
+    package static var guardsDisk: Bool { isIsolated || isUnitTest }
+
+    /// The Trash of a guarded run (`guardsDisk`): a folder of its own.
+    package static var diskTrashDirectory: URL { supportDirectory.appendingPathComponent("DiskTrash", isDirectory: true) }
+
     /// The user's LaunchAgents folder, whose plists name a launchd job by
     /// the program it runs (docs/design/activity/analysis.md, 6.8 rule 8;
     /// `LaunchdJobs`): none in an isolated run or a unit test (9.9) — a
@@ -390,7 +400,9 @@ package enum AppEnvironment {
     }
 
     /// Where Big Files keeps its earlier scans — sizes and relative paths
-    /// only — to say what grew. In the support directory, an isolated run's own.
+    /// only — to say what grew, for a folder inside a known checkout only
+    /// (D-14; any other is compared in memory, for the session). In the
+    /// support directory, an isolated run's own.
     package static var diskScansDirectory: URL { supportDirectory.appendingPathComponent("Disk", isDirectory: true) }
 
     /// Whether the user configures Terraform's CLI themselves, so the

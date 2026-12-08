@@ -200,12 +200,19 @@ package struct SessionState: Codable, Equatable {
     /// older session files and for a window that never opened it; an older
     /// version ignores it.
     package var browserPage: BrowserPageSession? = nil
+    /// The window's pages kept across tabs (BROW-N8): their addresses —
+    /// never a Private Page's —, which of them showed, and in `open`
+    /// whether one of them was the page showing in the column. Absent in
+    /// older session files and when none is kept; an older version ignores
+    /// it (the pages are then lost, never put in a tab).
+    package var keptBrowserPages: BrowserPageSession? = nil
 
     package init(
         tabs: [TabState], selectedIndex: Int? = nil, groups: [GroupState]? = nil, scrollbackSavedAt: Date? = nil, editor: EditorSession? = nil,
-        otherWindows: [SessionState]? = nil, browserPage: BrowserPageSession? = nil
+        otherWindows: [SessionState]? = nil, browserPage: BrowserPageSession? = nil, keptBrowserPages: BrowserPageSession? = nil
     ) {
         self.browserPage = browserPage
+        self.keptBrowserPages = keptBrowserPages
         self.tabs = tabs
         self.selectedIndex = selectedIndex
         self.groups = groups
