@@ -5000,16 +5000,74 @@ Gemini CLI's `~/.gemini/settings.json` (`mcpServers`: `httpUrl`, `url`,
 `command`; `$VAR` and `${VAR}`, an unset one left as written).
 Servers added here are Overterm's (`MCPAddedServers`, `API/MCPServers.json`
 in its folder), their headers' and env's values in the keychain — and
-nothing goes into a Bruno collection, which has no MCP request. The
-client offers roots when there is a checkout and answers `roots/list`
-with it; a server's `notifications/*/list_changed` reads the inspected
-server's lists again (API-G14). Sampling and elicitation, answered by
-hand, and OAuth are later steps; any other request is refused.
+nothing goes into a Bruno collection, which has no MCP request. A
+server's `notifications/*/list_changed` reads the inspected server's lists
+again (API-G14).
+
+**What a server asks of the client** (API-G14; MCP 2025-06-18 and
+2025-11-25 — the client asks for 2025-11-25 and speaks what the server
+answers). `initialize` advertises only what is answered
+(`MCPClient.Answers`, `capabilities`): roots with `listChanged`, sampling
+without `tools` or `context`, elicitation's form mode. `MCPClient` answers
+`ping` and `roots/list` itself — the roots the person keeps in the From
+Server tab (`MCPClient.Root`, memory only, empty by default and never the
+home folder; Add Checkout is a press, and a change sends
+`notifications/roots/list_changed`) — and refuses the rest: an unknown
+method -32601, elicitation's URL mode and sampling with tools -32602.
+`sampling/createMessage` and `elicitation/create` wait for the person
+(`MCPClient.Event`, `answer`/`refuse`): until `incomingTimeout` (5 min),
+answered then as elicitation's `cancel` or a -32001 error, or until the
+server's `notifications/cancelled` names it. While one waits, or progress
+comes, a request of ours isn't timed out (`expire`, at most 30 min).
+`MCPInspector` keeps each server's requests (`ServerRequest`: params,
+status, the answer sent) and its `notifications/message` and
+`notifications/progress` (`ServerNotice`; a tool call carries a
+`progressToken`), and `MCPServerRequestsView` shows them as one
+timeline: a sampling request's messages with a reply written by hand —
+model (from the server's first hint), role, text; no model is ever called
+(`MCPSamplingRequest`, pure; Decline is the spec's -1) — and an
+elicitation's `requestedSchema` as a form (`MCPElicitationForm`, pure:
+strings with format, lengths and pattern, numbers and integers with
+bounds, booleans, `enum`/`oneOf`/`enumNames` choices and multi-select
+arrays, defaults; Accept checks it first, Decline and Cancel send none).
+`logging/setLevel` is offered where the server has `logging`.
+
+**Signing in** (MCP authorization, 2025-11-25; the 2026-07-28 revision's
+client rules that fit a handshake client too). An HTTP or SSE server whose
+headers carry no `Authorization` gets an `MCPOAuthSession`; a 401's
+`WWW-Authenticate` (`MCPAuthChallenge`) turns the server's state to
+`signIn`, and Sign In… runs `MCPOAuthFlow`: the protected resource
+metadata (RFC 9728) from the challenge's `resource_metadata`, else the
+well-known URI with the path, then at the root; the first authorization
+server's metadata (RFC 8414, then OpenID Connect Discovery, in the spec's
+order), its issuer checked, `S256` required in
+`code_challenge_methods_supported`, every endpoint HTTPS but for the
+loopback; a client — one kept for that issuer, one typed by the person
+(the redirect `http://127.0.0.1:33418/callback`), or registered by RFC 7591
+(public, `application_type: native`, the loopback redirect); PKCE, `state`
+and `resource` (RFC 8707, the server's canonical URI) on the authorization
+request, opened in an `ASWebAuthenticationSession` (`MCPWebAuthenticationBrowser`:
+the system's sign-in sheet; the person's default browser if it can't
+start) and answered at `MCPLoopbackRedirect` (a listener on 127.0.0.1),
+which cancels the sheet once it has the answer; `state` and RFC 9207's
+`iss` checked before the code goes anywhere; the code exchanged with the
+verifier and `resource`. Tokens and clients are `MCPOAuthStore`'s: the
+keychain only (`MCPSecrets`, `oauth.tokens` and `oauth.client|<issuer>`),
+never a file, the log or the history — the log says what was done, never
+a token. A token within a minute of expiring is refreshed before it is
+sent; a 401 with one is refreshed once and sent again; a refused refresh
+forgets the tokens. Sign Out forgets them. An isolated run's browser is
+`MCPFetchBrowser`: the address fetched, its redirects followed, for the
+scenario's authorization server, which approves without a page
+(`E2EMCPServer.oauth`). A static bearer token or any header is the added
+server's headers (values in the keychain), as before.
 
 `MCPClient` (an actor) is JSON-RPC 2.0 over stdio (a process run with the
 user's shell environment, ended at quit), Streamable HTTP (its
 `Mcp-Session-Id`, answers as JSON or an event stream) or the 2024 SSE
-transport; `initialize`, then what `capabilities` says the server has. An
+transport; `initialize`, then what `capabilities` says the server has
+(no GET stream is opened: a server's requests come on a request's own
+stream, or stdio's). An
 event stream is read by `SSELines`, which keeps the empty lines that end
 events — `AsyncBytes.lines` drops them. A request unanswered in 60 s fails.
 `MCPInspector` (the API workspace's) lists tools, resources (and templates)

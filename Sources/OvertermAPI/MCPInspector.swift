@@ -8,11 +8,58 @@ package final class MCPInspector: ObservableObject {
     package enum State: Equatable {
         case idle, connecting, connected
         case failed(String)
+        /// Refused with a 401: a sign-in (MCP authorization) is wanted;
+        /// `issuer` when its authorization server needs a client ID typed.
+        case signIn(String, issuer: String?)
     }
 
     package enum Tab: String, CaseIterable, Identifiable {
-        case tools = "Tools", resources = "Resources", prompts = "Prompts", log = "Log"
+        case tools = "Tools", resources = "Resources", prompts = "Prompts", server = "From Server", log = "Log"
         package var id: String { rawValue }
+    }
+
+    /// A request the server sent the client (API-G14): sampling,
+    /// elicitation, roots, a ping — its params, and how it ended.
+    package struct ServerRequest: Identifiable, Equatable {
+        package enum Status: Equatable {
+            /// Waiting for the person.
+            case waiting
+            /// Answered: the result or the error sent.
+            case answered(JSONValue)
+            /// Cancelled by the server, or timed out.
+            case ended(String)
+        }
+
+        package let id = UUID()
+        package let requestID: JSONValue
+        package let method: String
+        package let params: JSONValue
+        package var date = Date()
+        package var status: Status
+    }
+
+    /// A notification the server sent: a log message
+    /// (`notifications/message`) or progress (`notifications/progress`).
+    package struct ServerNotice: Identifiable, Equatable {
+        package let id = UUID()
+        package var date = Date()
+        package let method: String
+        package let params: JSONValue
+
+        /// What the timeline says of it.
+        package var summary: String {
+            switch method {
+            case "notifications/message":
+                let data = params["data"].string ?? params["data"].pretty
+                return "[\(params["level"].string ?? "info")]" + (params["logger"].string.map { " \($0):" } ?? "") + " " + data
+            case "notifications/progress":
+                let progress = MCPElicitationForm.display(params["progress"])
+                let total = params["total"] == .null ? "" : " of " + MCPElicitationForm.display(params["total"])
+                return "progress \(progress)\(total)" + (params["message"].string.map { " — \($0)" } ?? "")
+            default:
+                return method
+            }
+        }
     }
 
     package struct Tool: Equatable, Identifiable {
@@ -88,6 +135,28 @@ package final class MCPInspector: ObservableObject {
     @Published package private(set) var running = false
     @Published package private(set) var error: String?
 
+    /// The server's requests and notifications, by server: memory only.
+    @Published package private(set) var requestsByServer: [String: [ServerRequest]] = [:]
+    @Published package private(set) var noticesByServer: [String: [ServerNotice]] = [:]
+    @Published package var pickedRequest: UUID?
+    /// The hand-written sampling reply.
+    @Published package var samplingModel = ""
+    @Published package var samplingRole = "assistant"
+    @Published package var samplingText = ""
+    /// The elicitation form's values, and what Accept found wrong.
+    @Published package var elicitationValues: [String: JSONValue] = [:]
+    @Published package private(set) var elicitationProblems: [String] = []
+    /// The roots each server is offered: the person's list, empty to start
+    /// with, memory only (Overterm keeps nothing of a collection on disk).
+    @Published package private(set) var rootsByServer: [String: [MCPClient.Root]] = [:]
+    /// The selected server says it takes `logging/setLevel`.
+    @Published package private(set) var logsOffered = false
+    /// A sign-in's typed client ID (an issuer that registers no clients).
+    @Published package var typedClientID = ""
+    @Published package private(set) var signingIn = false
+    /// "Signed in …" for a server holding OAuth tokens.
+    @Published package private(set) var authSummary: [String: String] = [:]
+
     /// The selected server's saved calls (API-N10), and the last smoke
     /// check's results.
     @Published package private(set) var savedCalls: [MCPSavedCall] = []
@@ -99,13 +168,27 @@ package final class MCPInspector: ObservableObject {
     private let calls: MCPSavedCalls
     private let home: URL
     private var checkout: URL?
+    /// OAuth tokens and clients: the keychain (a store that forgets in an
+    /// isolated run).
+    package let oauth: MCPOAuthStore
+    private let browser: MCPOAuthBrowser
+    /// The 401 a server answered, kept for its sign-in.
+    private var challenges: [String: MCPAuthChallenge] = [:]
+    /// How long a request of the server's waits for the person.
+    package var incomingTimeout: TimeInterval = 300
     /// The log's lines kept at most.
     package static let logLimit = 1000
+    /// The server's requests and notifications kept at most, a server.
+    package static let timelineLimit = 500
 
-    package init(added: MCPAddedServers, home: URL, calls: MCPSavedCalls? = nil) {
+    package init(
+        added: MCPAddedServers, home: URL, calls: MCPSavedCalls? = nil, secrets: MCPSecrets = MemoryMCPSecrets(), browser: MCPOAuthBrowser = MCPFetchBrowser()
+    ) {
         self.added = added
         self.home = home
         self.calls = calls ?? MCPSavedCalls(file: nil, secrets: MemoryMCPSecrets())
+        oauth = MCPOAuthStore(secrets: secrets)
+        self.browser = browser
     }
 
     package static func make() -> MCPInspector {
@@ -113,8 +196,12 @@ package final class MCPInspector: ObservableObject {
         let file = AppEnvironment.supportDirectory.appendingPathComponent("API/MCPServers.json")
         // An isolated run reads no agent of the user's: its home is its own.
         let home = AppEnvironment.isIsolated ? AppEnvironment.supportDirectory : FileManager.default.homeDirectoryForCurrentUser
+        // The sign-in's browser: the system's sheet; an isolated run's fetches
+        // the address, its authorization server being the scenario's own.
+        let browser: MCPOAuthBrowser = AppEnvironment.isIsolated ? MCPFetchBrowser() : MCPWebAuthenticationBrowser()
         return MCPInspector(
-            added: MCPAddedServers(file: file, secrets: secrets), home: home, calls: MCPSavedCalls(file: AppEnvironment.mcpCallsFile, secrets: secrets))
+            added: MCPAddedServers(file: file, secrets: secrets), home: home, calls: MCPSavedCalls(file: AppEnvironment.mcpCallsFile, secrets: secrets),
+            secrets: secrets, browser: browser)
     }
 
     // MARK: Saved calls (API-N10)
@@ -180,6 +267,9 @@ package final class MCPInspector: ObservableObject {
 
     package var state: State { selected.map { states[$0.id] ?? .idle } ?? .idle }
 
+    /// The checkout, offered as a root with one press (never added by itself).
+    package var checkoutFolder: URL? { checkout }
+
     // MARK: The servers
 
     /// Reads them again: the checkout's, the agents', the ones added here.
@@ -227,6 +317,8 @@ package final class MCPInspector: ObservableObject {
         pickedTool = nil
         pickedResource = nil
         pickedPrompt = nil
+        pickedRequest = nil
+        logsOffered = false
         savedCalls = selected.map { calls.calls(server: $0.id) } ?? []
         smoke = []
     }
@@ -236,10 +328,17 @@ package final class MCPInspector: ObservableObject {
         states[server.id] = .connecting
         let id = server.id
         let environment = ShellEnvironment.environment()
-        // The checkout as its root, and its lists read again when it says
-        // they changed (API-G14).
+        let note: @Sendable (String) -> Void = { [weak self] text in
+            Task { @MainActor in self?.logged(.note, text, server: id) }
+        }
+        // An HTTP server signs in with OAuth when it asks to (a 401), unless
+        // its headers carry an Authorization of their own.
+        let auth = server.transport.kind == "stdio" ? nil : MCPOAuthSession(server: id, store: oauth, note: note)
+        // The person's roots, its lists read again when it says they
+        // changed, and what it asks of the client shown (API-G14).
         let client = MCPClient(
-            server, environment: environment, roots: checkout.map { [$0] } ?? [],
+            server, environment: environment, answers: [.roots, .sampling, .elicitation], roots: rootsByServer[id] ?? [], auth: auth,
+            incomingTimeout: incomingTimeout,
             onTraffic: { [weak self] direction, text in
                 Task { @MainActor in self?.logged(direction, text, server: id) }
             },
@@ -248,6 +347,9 @@ package final class MCPInspector: ObservableObject {
                     guard let self, self.selected?.id == id, self.states[id] == .connected else { return }
                     await self.refresh()
                 }
+            },
+            onEvent: { [weak self] event in
+                Task { @MainActor in self?.received(event, server: id) }
             })
         clients[id] = client
         Task {
@@ -255,13 +357,210 @@ package final class MCPInspector: ObservableObject {
                 try await client.connect()
                 guard clients[id] === client else { return }
                 states[id] = .connected
+                summarizeAuth(id)
                 if selected?.id == id { await refresh() }
             } catch {
                 guard clients[id] === client else { return }
-                states[id] = .failed(error.localizedDescription)
+                if let challenge = (error as? MCPClient.Failure)?.challenge, auth != nil, error.localizedDescription.contains("401") {
+                    challenges[id] = challenge
+                    states[id] = .signIn(error.localizedDescription, issuer: nil)
+                } else {
+                    states[id] = .failed(error.localizedDescription)
+                }
                 await client.close()
             }
         }
+    }
+
+    // MARK: Signing in (MCP authorization)
+
+    private func summarizeAuth(_ id: String) {
+        guard let tokens = oauth.tokens(server: id) else {
+            authSummary[id] = nil
+            return
+        }
+        var said = "Signed in with OAuth at \(tokens.issuer)"
+        if let expiry = tokens.expiresAt { said += " · the token expires " + expiry.formatted(date: .omitted, time: .shortened) }
+        if tokens.refreshToken != nil { said += " · refreshed when it does" }
+        authSummary[id] = said
+    }
+
+    /// The server's address, for a sign-in.
+    private static func url(of server: MCPServerConfig) -> URL? {
+        switch server.transport {
+        case .http(let url, _), .sse(let url, _): URL(string: url)
+        case .stdio: nil
+        }
+    }
+
+    /// The sign-in: the browser, then connected again with the token.
+    package func signIn(_ server: MCPServerConfig) {
+        guard !signingIn, let url = Self.url(of: server) else { return }
+        let id = server.id
+        signingIn = true
+        let flow = MCPOAuthFlow(
+            server: id, store: oauth, browser: browser,
+            note: { [weak self] text in
+                Task { @MainActor in self?.logged(.note, text, server: id) }
+            })
+        let typed = typedClientID
+        let challenge = challenges[id]
+        Task {
+            defer { signingIn = false }
+            do {
+                _ = try await flow.signIn(serverURL: url, challenge: challenge, typedClientID: typed.isEmpty ? nil : typed)
+                typedClientID = ""
+                connect(server)
+            } catch let needs as MCPOAuthFlow.NeedsClientID {
+                states[id] = .signIn(needs.localizedDescription, issuer: needs.issuer)
+            } catch {
+                states[id] = .signIn(error.localizedDescription, issuer: nil)
+            }
+        }
+    }
+
+    /// The tokens forgotten (the keychain's item removed), and disconnected.
+    package func signOut(_ server: MCPServerConfig) {
+        oauth.setTokens(nil, server: server.id)
+        authSummary[server.id] = nil
+        disconnect(server)
+    }
+
+    // MARK: What the server asks (API-G14)
+
+    package var serverRequests: [ServerRequest] { selected.map { requestsByServer[$0.id] ?? [] } ?? [] }
+    package var serverNotices: [ServerNotice] { selected.map { noticesByServer[$0.id] ?? [] } ?? [] }
+    package var waitingCount: Int { serverRequests.filter { $0.status == .waiting }.count }
+    package var roots: [MCPClient.Root] { selected.map { rootsByServer[$0.id] ?? [] } ?? [] }
+    package var request: ServerRequest? { serverRequests.first { $0.id == pickedRequest } }
+
+    private func received(_ event: MCPClient.Event, server id: String) {
+        var requests = requestsByServer[id] ?? []
+        switch event {
+        case .request(let requestID, let method, let params, let answered):
+            let request = ServerRequest(requestID: requestID, method: method, params: params, status: answered.map { .answered($0) } ?? .waiting)
+            requests.append(request)
+            // The first one waiting is shown, ready to answer.
+            if answered == nil, selected?.id == id, request.method != "ping" {
+                if pickedRequest == nil || self.request?.status != .waiting { pick(request: request) }
+                tab = .server
+            }
+        case .ended(let requestID, let reason):
+            if let index = requests.lastIndex(where: { $0.requestID == requestID && $0.status == .waiting }) { requests[index].status = .ended(reason) }
+        case .notification(let method, let params):
+            guard method == "notifications/message" || method == "notifications/progress" else { return }
+            var notices = noticesByServer[id] ?? []
+            notices.append(ServerNotice(method: method, params: params))
+            if notices.count > Self.timelineLimit { notices.removeFirst(notices.count - Self.timelineLimit) }
+            noticesByServer[id] = notices
+            return
+        }
+        if requests.count > Self.timelineLimit {
+            let drop = requests.prefix(requests.count - Self.timelineLimit).filter { $0.status != .waiting }.map(\.id)
+            requests.removeAll { drop.contains($0.id) }
+        }
+        requestsByServer[id] = requests
+    }
+
+    /// A request shown: its answer's draft started.
+    package func pick(request: ServerRequest) {
+        pickedRequest = request.id
+        elicitationProblems = []
+        switch request.method {
+        case "sampling/createMessage":
+            samplingModel = MCPSamplingRequest.make(request.params).suggestedModel
+            samplingRole = "assistant"
+            samplingText = ""
+        case "elicitation/create":
+            elicitationValues = MCPElicitationForm.make(request.params).initialValues
+        default: break
+        }
+    }
+
+    private func settle(_ request: ServerRequest, _ result: JSONValue, error: (Int, String)? = nil) {
+        guard let server = selected, let client = clients[server.id] else { return }
+        let id = server.id
+        Task {
+            let sent: Bool
+            let said: JSONValue
+            if let error {
+                sent = await client.refuse(request.requestID, code: error.0, message: error.1)
+                said = ["error": ["code": .int(error.0), "message": .string(error.1)]]
+            } else {
+                sent = await client.answer(request.requestID, result: result)
+                said = result
+            }
+            guard var requests = requestsByServer[id], let index = requests.firstIndex(where: { $0.id == request.id }) else { return }
+            if sent {
+                requests[index].status = .answered(said)
+            } else if requests[index].status == .waiting {
+                requests[index].status = .ended("It no longer waits for an answer.")
+            }
+            requestsByServer[id] = requests
+        }
+    }
+
+    /// Sampling: the reply written by hand — no model is called.
+    package func sendSampling() {
+        guard let request, request.method == "sampling/createMessage", request.status == .waiting else { return }
+        settle(request, MCPSamplingRequest.result(model: samplingModel, role: samplingRole, text: samplingText))
+    }
+
+    package func declineSampling() {
+        guard let request, request.method == "sampling/createMessage", request.status == .waiting else { return }
+        settle(request, .null, error: (MCPSamplingRequest.rejectedCode, "The person declined the sampling request."))
+    }
+
+    package var elicitationForm: MCPElicitationForm? {
+        guard let request, request.method == "elicitation/create" else { return nil }
+        return MCPElicitationForm.make(request.params)
+    }
+
+    /// Elicitation's three answers; Accept checks the schema first.
+    package func answerElicitation(_ action: String) {
+        guard let request, let form = elicitationForm, request.status == .waiting else { return }
+        if action == "accept" {
+            elicitationProblems = form.problems(elicitationValues)
+            guard elicitationProblems.isEmpty else { return }
+            settle(request, MCPElicitationForm.result("accept", content: form.content(elicitationValues)))
+        } else {
+            elicitationProblems = []
+            settle(request, MCPElicitationForm.result(action))
+        }
+    }
+
+    /// A root added or removed: the server told the list changed.
+    package func addRoot(folder: URL) { setRoots(roots + [MCPClient.Root(folder: folder)]) }
+
+    package func addRoot(uri: String) {
+        let trimmed = uri.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        let url = trimmed.contains("://") ? URL(string: trimmed) : URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath)
+        guard let url else { return }
+        setRoots(roots + [url.isFileURL ? MCPClient.Root(folder: url) : MCPClient.Root(uri: url.absoluteString)])
+    }
+
+    package func removeRoot(_ root: MCPClient.Root) { setRoots(roots.filter { $0 != root }) }
+
+    private func setRoots(_ list: [MCPClient.Root]) {
+        guard let server = selected else { return }
+        var unique: [MCPClient.Root] = []
+        for root in list where !unique.contains(where: { $0.uri == root.uri }) { unique.append(root) }
+        rootsByServer[server.id] = unique
+        guard let client = clients[server.id] else { return }
+        Task { await client.setRoots(unique) }
+    }
+
+    /// `logging/setLevel`, where the server offers logging.
+    package func setLogLevel(_ level: String) {
+        guard let server = selected, let client = clients[server.id], logsOffered else { return }
+        Task { _ = try? await client.request("logging/setLevel", ["level": .string(level)]) }
+    }
+
+    package func clearTimeline() {
+        guard let server = selected else { return }
+        requestsByServer[server.id] = requestsByServer[server.id]?.filter { $0.status == .waiting }
+        noticesByServer[server.id] = []
     }
 
     package func disconnect(_ server: MCPServerConfig) {
@@ -289,6 +588,7 @@ package final class MCPInspector: ObservableObject {
         serverInfo = await client.serverInfo
         instructions = await client.instructions
         let capabilities = await client.capabilities
+        logsOffered = capabilities["logging"] != .null
         do {
             // Read whole, then shown at once: a list half there read as "none".
             let tools = capabilities["tools"] == .null ? [] : try await client.list("tools/list", key: "tools").map(Self.tool)
