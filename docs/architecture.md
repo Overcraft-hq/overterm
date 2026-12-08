@@ -4985,10 +4985,38 @@ triple quotes, as Bruno writes it). No gRPC library:
   collection's and folders' headers become metadata, and the auth
   (inherited too) a header. **`GRPCRequestView`**: the method picker, the
   messages, metadata, auth, docs; the status, every reply, headers and
-  trailers. One message for a unary call or a server stream, all of them
-  for a client or bidi stream (sent, then the stream half-closed).
+  trailers. The one-shot path (`callGRPC`: the Runner, `api_send`,
+  `APIMCP`) sends one message for a unary call or a server stream, all of
+  them for a client or bidi stream, then half-closes.
+- **Open streams** (API-G13): in the editor a server, client or bidi
+  stream is held open — `GRPCConnection.open` gives a `GRPCCall` (its
+  HEADERS with no `grpc-timeout`, messages sent one at a time, `finish` the
+  half-close, `cancel` the reset, what comes back in order on `events`,
+  read by the same `GRPCFrameReader` as a one-shot call) — and
+  `GRPCStreamSession` (one a request, `APIWorkspace.grpcStreams`) lists it
+  as the WebSocket's transcript does: memory only, the last 1,000 lines,
+  the rest counted and said. A server stream gets the plan's first message
+  and is half-closed at once; a client or bidi stream waits for each
+  message's Send, then Finish Sending. Calling the request again, Cancel
+  (⌘↩) or closing its tab closes the connection.
+- **Client certificates** (mTLS): bruno.json's `clientCertificates`
+  (`{"enabled", "certs": [{domain, type: cert|pfx, certFilePath,
+  keyFilePath, pfxFilePath, passphrase}]}`, Bruno's) is read into
+  `BrunoCollection.clientCertificates` and never written. A `grpcs://`
+  call presents the first entry whose domain — `*` a wildcard — is the
+  whole host or host:port (`GRPCClientIdentity`): the files read at
+  connect, relative to the collection, held in memory for that connection.
+  The passphrase is the entry's own text with variables filled, so
+  `{{certPassphrase}}` takes an environment's secret from the keychain; an
+  unfilled one is said, never tried. HTTP requests (URLSession) don't
+  present one yet: a PEM key would need importing into the keychain as an
+  identity. gRPC follows Settings ▸ API Client's certificate check and the
+  collection's TLS exceptions (`GRPCPlan.verifyTLS`).
 - **Tested** against `E2EGRPCServer` (h2c, `Fixtures/grpc/shop.proto`'s
-  service with its descriptors embedded, reflection v1 and v1alpha) and
+  service with its descriptors embedded, reflection v1 and v1alpha; `Chat`
+  answering each message as it comes; `tls`, a listener that requires a
+  client certificate — `GRPCStreamTests`, `GRPCClientCertificateTests`,
+  openssl's throwaway CA in a temp folder) and
   `E2EMCPServer` (a stdio script, a Streamable HTTP server) — the
   `apiGraphQL`, `apiMCP` and `apiGRPC` scenarios.
 
@@ -5333,6 +5361,26 @@ destroying statement are there too).
   0600. A statement that destroys is asked with the connection's name and
   where it is, every character shown (`SQLConsole.destructiveQuestion`), as
   an agent's write is.
+- **The catalog after DDL** (`SQLSchemaChange`, pure, over
+  `SQLText.tokens`; `DatabaseSession+SchemaChange`): every run — the
+  person's console, an agent's `db_query` — tells the session what its
+  statements that answered changed, read per engine (PostgreSQL and
+  Redshift, MySQL and MariaDB, SQLite, ClickHouse, DuckDB, Oracle,
+  BigQuery; a keyword in a comment or a string is none): a table (its
+  schema's tables and columns, its structure), a schema's every structure
+  (an index dropped by its own name, a type), the schema list (a schema or
+  database made, dropped, attached), or everything (a block or procedure,
+  PostgreSQL's ROLLBACK, a verb it doesn't know). Rows written change
+  nothing. What it touched is dropped at once, so completion and an
+  agent's next `db_schema` read it afresh; a read that began before the
+  drop isn't kept (`catalogGeneration`). What the panel shows — its
+  folders open, in a window whose sidebar shows it
+  (`DatabaseModel.setPanelVisible`, `shows`) — is read again once no change
+  has come for `rereadDelay`: a migration of 200 statements, read once at
+  its end; the rest when it opens, or when a window shows the panel again.
+  A kind whose statements aren't SQL drops everything on a write, as
+  before. The history already says which statements an agent ran, and
+  who (DB-U9, `HistoryItem.agent`, MCPAsker's words).
 - **What agents may do, a connection at a time** (DB-G3,
   `DatabaseAgentAccess`): off (never listed nor named), schema only (the
   catalog and a bucket's listing), read, or ask every time (each query,

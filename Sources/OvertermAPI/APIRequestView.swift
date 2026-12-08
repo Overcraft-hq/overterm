@@ -12,7 +12,7 @@ package struct APIRequestView: View {
         if model.kind != .request {
             settingsForm
         } else if model.file.isGRPC, let workspace = model.workspace {
-            GRPCRequestView(model: model, workspace: workspace, theme: theme)
+            GRPCRequestView(model: model, workspace: workspace, stream: workspace.grpcStream(for: model.url), theme: theme)
         } else if model.file.isWebSocket, let workspace = model.workspace {
             WebSocketRequestView(model: model, workspace: workspace, session: workspace.webSocket(for: model.url), theme: theme)
         } else {

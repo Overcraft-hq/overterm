@@ -6162,6 +6162,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         updateKubernetesPanelVisibility()
         updateTerraformPanelVisibility()
         updateBrowserPanelVisibility()
+        updateDatabaseVisibility()
         // Collapsing can strand keyboard focus in the hidden panel — it goes
         // to the editor while that fills the window, not to the terminal
         // (which would end the zoom).
@@ -6387,6 +6388,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         overviewPoll?.invalidate()
         inboxPoll?.invalidate()
         NotesModel.shared.setVisible(false, for: self)
+        DatabaseModel.shared.setPanelVisible(false, for: self)
         for docs in NotesModel.openedDocs { docs.setVisible(false, for: self) }
         forgetKubernetesCheckouts()
         for page in pages.all { page.windowClosing?() }
