@@ -63,6 +63,18 @@ package enum DockerCommands {
         prefix(for: endpoint) + "docker exec -it \(quote(container.name)) sh -c 'command -v bash >/dev/null 2>&1 && exec bash || exec sh'"
     }
 
+    /// The same shell for the detail's Terminal tab (`DockerTerminals`):
+    /// typed into the pane's own shell, which `exec` replaces — so the
+    /// pane's process ends when the container's shell does, and the tab
+    /// says so rather than leaving a shell of the Mac's on the Docker
+    /// page. The engine's variables go through `env`, which `exec` takes
+    /// in every shell.
+    package static func embeddedShell(in container: ContainerSummary, endpoint: DockerEndpoint? = nil) -> String {
+        let prefix = prefix(for: endpoint)
+        let shell = "docker exec -it \(quote(container.name)) sh -c 'command -v bash >/dev/null 2>&1 && exec bash || exec sh'"
+        return prefix.isEmpty ? "exec " + shell : "exec env " + prefix + shell
+    }
+
     /// A line run in a container in a terminal tab, for what wants one
     /// (Run in It's Open in a Tab).
     package static func exec(_ line: String, in container: ContainerSummary, endpoint: DockerEndpoint? = nil) -> String {

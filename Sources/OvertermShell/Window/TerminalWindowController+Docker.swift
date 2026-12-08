@@ -91,6 +91,9 @@ extension TerminalWindowController {
             self.revealInFiles(url)
         }
         actions.showVolume = { [weak self] name in self?.showDockerVolume(name) }
+        actions.closePage = { [weak self] in self?.closeSelectedTab(nil) }
+        actions.makeTerminal = { [weak self] command in self?.makeDockerTerminal(command) }
+        actions.moveTerminalToTab = { [weak self] terminal in self?.adoptDockerTerminal(terminal) }
         return actions
     }
 
@@ -638,6 +641,7 @@ extension TerminalWindowController {
         DockerfileEditor.runInTab = { command, folder in WindowList.front?.runDockerCommand(command, in: folder) }
         DockerfileEditor.typeInTab = { command, folder in WindowList.front?.newTab(in: folder, typing: command) }
         declarePage(dockerWorkspacePage())
+        wireDockerTerminals()
         dockerPage.$focusList
             .dropFirst()
             .sink { [weak self] _ in self?.focusDockerList() }
@@ -675,6 +679,8 @@ extension TerminalWindowController {
         }
         dockerPage.close()
         dockerPanel.close()
+        // Its container shells end with it: its close asked about them.
+        dockerPage.terminals.closeAll()
         removeDockerReadCopies()
     }
 
