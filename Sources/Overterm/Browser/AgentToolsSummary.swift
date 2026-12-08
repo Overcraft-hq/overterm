@@ -16,7 +16,7 @@ package enum AgentToolsSummary {
     /// Every setting the rows read: what agents are given, which an agent
     /// already running doesn't see change (MCP-U4, `MCPToolListings`).
     package static let keys: Set<String> = [
-        "browser.agentControl", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentWrites", "database.agentAccess", "database.agentWrites",
+        "browser.agentControl", "browser.simulatorAgentAccess", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentWrites", "database.agentAccess", "database.agentWrites",
         "docker.agentAccess", "docker.agentWrites", "kubernetes.agentAccess", "kubernetes.agentWrites", "activity.agentAccess", "activity.agentWrites", "terraform.agentAccess",
         "agents.gitAccess", "agents.coordination", "agents.openInFront",
     ]
@@ -35,6 +35,7 @@ package enum AgentToolsSummary {
             ? "off" : contexts.isEmpty ? "reads only" : "reads; asks to change \(contexts.joined(separator: ", ")), each asked"
         return [
             Row(feature: "Browser", state: on("browser.agentControl") ? "on" : "off", section: "Browser"),
+            Row(feature: "iOS Simulator", state: on("browser.simulatorAgentAccess") ? "on" : "off", section: "Browser"),
             Row(
                 feature: "API client",
                 state: !on("api.agentControl")

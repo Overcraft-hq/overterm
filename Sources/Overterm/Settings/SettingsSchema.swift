@@ -913,6 +913,11 @@ package enum SettingsSchema {
                 "The phone in the title bar: a simulator in the browser's column — live, and clickable where this Xcode lets other apps send taps (Xcode 27's simulators take taps only in Simulator.app; the Device menu's URL and app commands work either way). Off: the phone goes from the title bar.",
             kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
+            key: "browser.simulatorAgentAccess", section: .browser, group: "Simulator", title: "Agents can use the simulator",
+            help:
+                "Agents started from Overterm get MCP tools for the iOS simulator: sim_devices, sim_screenshot (the device's screen, masked as the browser's screenshots are; asked first on a production-pinned tab), sim_open_url, sim_launch and sim_terminate (a bundle identifier), sim_appearance — and, while the simulator shows beside the terminal and takes taps from Overterm, sim_tap and sim_type. Only a booted device: agents never boot, erase or install.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.simulator", heldWhenEditedOutside: true),
+        SettingSpec(
             key: "browser.extensions", section: .browser, group: "Extensions", title: "Web extensions run in the browser's pages",
             help:
                 "Extensions you add below: a folder or a .zip, as Safari's unsigned ones. Each asks before it reads a site, in every tab's browser that shares the profile; none runs in a Private Page unless you allow it. Agents can't add, turn on or grant one. Off: no page runs any.",

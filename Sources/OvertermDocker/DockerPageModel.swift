@@ -33,6 +33,15 @@ package struct DockerActions {
     package var settings: () -> Void
     /// The page (⌥⌘P), from the panel.
     package var openPage: () -> Void = {}
+    /// The page closed, as ⌘W closes it: ⌘W in its Terminal tab.
+    package var closePage: () -> Void = {}
+    /// A terminal for the detail's Terminal tab, `command` typed into its
+    /// shell: the window's surface, a pane's in all but its tab. Nil where
+    /// none can be made (a unit test): the page says so.
+    package var makeTerminal: (_ command: String) -> TerminalView? = { _ in nil }
+    /// A page's live terminal handed to the strip as a tab of its own
+    /// (Move to a Tab).
+    package var moveTerminalToTab: (TerminalView) -> Void = { _ in }
     /// A container in the right-hand pane, from the panel.
     package var showContainer: (ContainerSummary) -> Void = { _ in }
     /// A compose project in the right-hand pane, from the panel (DOCK-U5).
@@ -342,6 +351,11 @@ package final class DockerPageModel: ObservableObject {
     /// What its Vulnerabilities tab lists, kept from one image to the next.
     @Published package var scoutFilter = DockerScoutFilter()
 
+    /// The containers' shells in their detail's Terminal tab: this
+    /// window's, kept while it lives (`DockerTerminals`).
+    package let terminals = DockerTerminals()
+    private var terminalPruning: AnyCancellable?
+
     private var streams: AnyCancellable?
     private var volumeStreams: AnyCancellable?
     private var wanting: AnyCancellable?
@@ -437,6 +451,11 @@ package final class DockerPageModel: ObservableObject {
             let (collapsed, seen) = Self.folding(self.collapsed, seen: self.seenSessions, sessions: sessions)
             self.seenSessions = seen
             if collapsed != self.collapsed { self.collapsed = collapsed }
+        }
+        // An ended shell whose container is gone has nothing to open again.
+        // The emitted list: @Published fires before it lands.
+        terminalPruning = docker.$containers.sink { [weak self] containers in
+            self?.terminals.prune(listed: Set(containers.map(\.Id)))
         }
     }
 
@@ -1005,10 +1024,11 @@ package final class DockerPageModel: ObservableObject {
         case .followLogs:
             for container in selected.prefix(4) { actions?.run(DockerCommands.followLogs(of: container, endpoint: endpoint), nil) }
         case .shell:
-            guard selected.contains(where: { $0.state == .running }) else { return refuse(key, among: selected) }
-            for container in selected.prefix(4) where container.state == .running {
-                guardedExec(container, "Open a shell") { [weak self] in self?.actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil) }
-            }
+            // In the detail's Terminal tab: the first running one's, or a
+            // shell still open there.
+            let open = selected.first { terminals.terminal(for: $0.Id)?.ended == false }
+            guard let container = open ?? selected.first(where: { $0.state == .running }) else { return refuse(key, among: selected) }
+            openShellHere(container)
         case .debugShell:
             guard let container = selected.first(where: { $0.state == .running }) else { return refuse(key, among: selected) }
             guardedExec(container, "Open a debug shell") { [weak self] in
