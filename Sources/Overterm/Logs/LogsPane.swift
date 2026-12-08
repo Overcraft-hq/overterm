@@ -131,6 +131,10 @@ package struct LogsPane: View {
     @State private var filter = LogFilter()
     @FocusState private var filterFocused: Bool
     @State private var ownOptions = LogViewOptions()
+    /// The Errors strip open (DOCK-N7), and the lines pinned above the log:
+    /// this pane's, memory only.
+    @State private var errorsOpen = false
+    @State private var pins: [LogErrors.Pin] = []
 
     package init(
         feed: LogFeed, theme: ChromeTheme, identifier: String, runInTerminal: @escaping (String) -> Void, sources: [String] = [], source: Binding<String?>? = nil, noun: String = "service",
@@ -169,6 +173,8 @@ package struct LogsPane: View {
         VStack(spacing: 0) {
             toolbar
             Rectangle().fill(theme.border).frame(height: 1)
+            if errorsOpen { errorsStrip }
+            if !pins.isEmpty { pinned }
             let filter = effective
             let options = view.wrappedValue
             let matcher = filter.matcher()
@@ -190,9 +196,99 @@ package struct LogsPane: View {
                         shown[range].map { LogStyle.line($0, text: text, dim: text.withAlphaComponent(0.45), timestamps: stamps, highlight: marked) }
                     },
                     wrap: options.wrap, follow: true, ask: ask, identifier: identifier + ".text", newestFirst: options.newestFirst,
-                    prepended: feed.prepended, onOldest: older, lineActions: lineActions)
+                    prepended: feed.prepended, onOldest: older, lineActions: withPin)
             }
         }
+    }
+
+    /// The lines picked (or the one clicked) offer Pin besides the caller's.
+    private var withPin: (String) -> [LogLineAction] {
+        { [lineActions] text in
+            (lineActions?(text) ?? []) + [
+                LogLineAction(title: "Pin Above the Log") {
+                    if let pin = LogErrors.pin(text: text) { pins = LogErrors.adding(pin, to: pins) }
+                }
+            ]
+        }
+    }
+
+    /// The newest errors, by source and time: one pressed is pinned with
+    /// the lines around it, held while the log scrolls on.
+    private var errorsStrip: some View {
+        let errors = LogErrors.recent(feed.lines)
+        return VStack(spacing: 0) {
+            if errors.isEmpty {
+                Text("No error-level lines in what is kept of the log.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(errors.enumerated()), id: \.offset) { _, entry in
+                            Button {
+                                if let pin = LogErrors.pin(entry, in: feed.lines) { pins = LogErrors.adding(pin, to: pins) }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    if !entry.label.isEmpty {
+                                        Text(verbatim: entry.label).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(TabStatusStyle.failed)
+                                    }
+                                    Text(verbatim: entry.line.message).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text)
+                                        .lineLimit(1).truncationMode(.tail)
+                                }
+                                .frame(maxWidth: 260, alignment: .leading)
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(TabStatusStyle.failed.opacity(0.10)))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Pin it above the log, with the lines around it")
+                        }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                }
+            }
+            Rectangle().fill(theme.border).frame(height: 1)
+        }
+        .accessibilityIdentifier(identifier + ".logs.errors")
+    }
+
+    /// The pinned lines, each with its ×: kept as they were when pinned.
+    private var pinned: some View {
+        VStack(spacing: 0) {
+            ForEach(pins) { pin in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "pin.fill").font(.system(size: ChromeMetrics.text(9.5))).foregroundStyle(theme.accentText).accessibilityHidden(true)
+                        Text(verbatim: pin.title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text2)
+                        Spacer(minLength: 0)
+                        Button {
+                            pins.removeAll { $0.id == pin.id }
+                        } label: {
+                            Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9.5)))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(theme.text3)
+                        .help("Unpin")
+                        .accessibilityLabel(Text("Unpin"))
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(pin.lines.enumerated()), id: \.offset) { index, line in
+                                Text(verbatim: line).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                                    .foregroundStyle(index == pin.marked ? theme.text : theme.text2)
+                                    .fontWeight(index == pin.marked ? .semibold : .regular)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(index == pin.marked ? TabStatusStyle.failed.opacity(0.10) : .clear)
+                            }
+                        }
+                        .textSelection(.enabled)
+                    }
+                    .frame(maxHeight: 120)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                Rectangle().fill(theme.border).frame(height: 1)
+            }
+        }
+        .accessibilityIdentifier(identifier + ".logs.pins")
     }
 
     /// What the pane says in place of its lines: none at all, or none
@@ -257,6 +353,16 @@ package struct LogsPane: View {
                 .help("One \(noun)'s lines, or all of them merged" as String)
                 .accessibilityIdentifier(identifier + ".logs.service")
             }
+            Button {
+                errorsOpen.toggle()
+            } label: {
+                Image(systemName: "exclamationmark.octagon").font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(errorsOpen ? theme.accentText : theme.text3)
+            }
+            .buttonStyle(.plain)
+            .help(errorsOpen ? "Hide the newest errors" : "The newest errors, by source and time — press one to pin it with the lines around it")
+            .accessibilityLabel(Text("Errors"))
+            .accessibilityIdentifier(identifier + ".logs.errorsButton")
             HStack(spacing: 4) {
                 StatusDot(feed.following ? .good : .idle, color: feed.following ? TabStatusStyle.done : theme.text3)
                     .accessibilityHidden(true)
