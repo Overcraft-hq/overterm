@@ -40,6 +40,9 @@ package final class APIWorkspace: ObservableObject {
     @Published package var grpcSchemas: [String: GRPCSchemaState] = [:]
     @Published package var grpcResults: [URL: GRPCResult] = [:]
     package var grpcTasks: [URL: Task<Void, Never>] = [:]
+    /// gRPC streams the editor holds open, a request's while its tab is
+    /// open (`GRPCStream.swift`).
+    package var grpcStreams: [URL: GRPCStreamSession] = [:]
     /// WebSocket requests: each one's socket and transcript while its tab
     /// is open (`APIWorkspace+WebSocket`).
     package var webSockets: [URL: APIWebSocketSession] = [:]

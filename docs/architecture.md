@@ -4887,10 +4887,38 @@ triple quotes, as Bruno writes it). No gRPC library:
   collection's and folders' headers become metadata, and the auth
   (inherited too) a header. **`GRPCRequestView`**: the method picker, the
   messages, metadata, auth, docs; the status, every reply, headers and
-  trailers. One message for a unary call or a server stream, all of them
-  for a client or bidi stream (sent, then the stream half-closed).
+  trailers. The one-shot path (`callGRPC`: the Runner, `api_send`,
+  `APIMCP`) sends one message for a unary call or a server stream, all of
+  them for a client or bidi stream, then half-closes.
+- **Open streams** (API-G13): in the editor a server, client or bidi
+  stream is held open — `GRPCConnection.open` gives a `GRPCCall` (its
+  HEADERS with no `grpc-timeout`, messages sent one at a time, `finish` the
+  half-close, `cancel` the reset, what comes back in order on `events`,
+  read by the same `GRPCFrameReader` as a one-shot call) — and
+  `GRPCStreamSession` (one a request, `APIWorkspace.grpcStreams`) lists it
+  as the WebSocket's transcript does: memory only, the last 1,000 lines,
+  the rest counted and said. A server stream gets the plan's first message
+  and is half-closed at once; a client or bidi stream waits for each
+  message's Send, then Finish Sending. Calling the request again, Cancel
+  (⌘↩) or closing its tab closes the connection.
+- **Client certificates** (mTLS): bruno.json's `clientCertificates`
+  (`{"enabled", "certs": [{domain, type: cert|pfx, certFilePath,
+  keyFilePath, pfxFilePath, passphrase}]}`, Bruno's) is read into
+  `BrunoCollection.clientCertificates` and never written. A `grpcs://`
+  call presents the first entry whose domain — `*` a wildcard — is the
+  whole host or host:port (`GRPCClientIdentity`): the files read at
+  connect, relative to the collection, held in memory for that connection.
+  The passphrase is the entry's own text with variables filled, so
+  `{{certPassphrase}}` takes an environment's secret from the keychain; an
+  unfilled one is said, never tried. HTTP requests (URLSession) don't
+  present one yet: a PEM key would need importing into the keychain as an
+  identity. gRPC follows Settings ▸ API Client's certificate check and the
+  collection's TLS exceptions (`GRPCPlan.verifyTLS`).
 - **Tested** against `E2EGRPCServer` (h2c, `Fixtures/grpc/shop.proto`'s
-  service with its descriptors embedded, reflection v1 and v1alpha) and
+  service with its descriptors embedded, reflection v1 and v1alpha; `Chat`
+  answering each message as it comes; `tls`, a listener that requires a
+  client certificate — `GRPCStreamTests`, `GRPCClientCertificateTests`,
+  openssl's throwaway CA in a temp folder) and
   `E2EMCPServer` (a stdio script, a Streamable HTTP server) — the
   `apiGraphQL`, `apiMCP` and `apiGRPC` scenarios.
 

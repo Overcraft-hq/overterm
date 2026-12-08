@@ -10,10 +10,30 @@ package struct GRPCPlan: Equatable, Sendable {
     package var messages: [JSONValue]
     package var protoFiles: [URL]
     package var importPaths: [URL]
+    /// mTLS: the identity bruno.json's `clientCertificates` names for the
+    /// address's host, if any (`GRPCClientIdentity`).
+    package var clientCertificate: GRPCClientIdentity.Source?
+    /// Whether the server's certificate is checked: as Settings ▸ API
+    /// Client and the collection's TLS exceptions say for its host.
+    package var verifyTLS = true
+
+    package init(
+        address: String, method: String, metadata: [(String, String)], messages: [JSONValue], protoFiles: [URL] = [], importPaths: [URL] = [],
+        clientCertificate: GRPCClientIdentity.Source? = nil, verifyTLS: Bool = true
+    ) {
+        self.address = address
+        self.method = method
+        self.metadata = metadata
+        self.messages = messages
+        self.protoFiles = protoFiles
+        self.importPaths = importPaths
+        self.clientCertificate = clientCertificate
+        self.verifyTLS = verifyTLS
+    }
 
     package static func == (a: GRPCPlan, b: GRPCPlan) -> Bool {
         a.address == b.address && a.method == b.method && a.metadata.map { "\($0.0)=\($0.1)" } == b.metadata.map { "\($0.0)=\($0.1)" }
-            && a.messages == b.messages && a.protoFiles == b.protoFiles
+            && a.messages == b.messages && a.protoFiles == b.protoFiles && a.clientCertificate == b.clientCertificate && a.verifyTLS == b.verifyTLS
     }
 
     package struct Problem: LocalizedError, Equatable {
@@ -83,9 +103,16 @@ package struct GRPCPlan: Equatable, Sendable {
             protoFiles = named.map { root.appendingPathComponent($0).standardizedFileURL }
             importPaths = (collection?.protoImportPaths ?? []).map { root.appendingPathComponent($0).standardizedFileURL }
         }
+        let address = fill(file.grpcURL).trimmingCharacters(in: .whitespaces)
+        // A client certificate only over TLS, as Bruno presents one.
+        var identity: GRPCClientIdentity.Source?
+        if let endpoint = GRPCConnection.endpoint(address), endpoint.tls, let collection, !collection.clientCertificates.isEmpty {
+            identity = GRPCClientIdentity.source(
+                for: endpoint.host, port: endpoint.port, in: collection.clientCertificates, root: collection.root, fill: fill)
+        }
         return GRPCPlan(
-            address: fill(file.grpcURL).trimmingCharacters(in: .whitespaces), method: file.grpcMethod, metadata: metadata, messages: messages,
-            protoFiles: protoFiles, importPaths: importPaths)
+            address: address, method: file.grpcMethod, metadata: metadata, messages: messages, protoFiles: protoFiles, importPaths: importPaths,
+            clientCertificate: identity)
     }
 }
 
@@ -128,7 +155,11 @@ extension APIWorkspace {
 
     package func grpcPlan(_ file: BruFile, at url: URL, environment: EnvironmentChoice = .panel) throws -> GRPCPlan {
         let (context, collection) = grpcContext(file, at: url, environment: environment)
-        return try GRPCPlan.make(file, context: context, collection: collection)
+        var plan = try GRPCPlan.make(file, context: context, collection: collection)
+        if let host = GRPCConnection.endpoint(plan.address)?.host {
+            plan.verifyTLS = !requestOptions(for: file, collection: collection?.root).trusts(host)
+        }
+        return plan
     }
 
     /// Where a request's methods come from: its .proto files, else its server.
@@ -166,10 +197,19 @@ extension APIWorkspace {
             let imports = plan.importPaths
             return try await Task.detached { try GRPCProtoc.registry(files: files, importPaths: imports) }.value
         }
-        guard let endpoint = GRPCConnection.endpoint(plan.address) else { throw GRPCPlan.Problem(message: "The URL isn't an address: “\(plan.address)”.") }
-        let connection = try await GRPCConnection.connect(host: endpoint.host, port: endpoint.port, tls: endpoint.tls)
+        let (connection, prefix) = try await connect(plan)
         defer { connection.close() }
-        return try await GRPCReflection.registry(connection, metadata: plan.metadata, prefix: endpoint.prefix)
+        return try await GRPCReflection.registry(connection, metadata: plan.metadata, prefix: prefix)
+    }
+
+    /// A connection to `plan`'s server, its client certificate presented
+    /// if it has one; and the path prefix its address gives the methods.
+    package nonisolated static func connect(_ plan: GRPCPlan) async throws -> (GRPCConnection, prefix: String) {
+        guard let endpoint = GRPCConnection.endpoint(plan.address) else { throw GRPCPlan.Problem(message: "The URL isn't an address: “\(plan.address)”.") }
+        let identity = try plan.clientCertificate.map(GRPCClientIdentity.load)
+        let connection = try await GRPCConnection.connect(
+            host: endpoint.host, port: endpoint.port, tls: endpoint.tls, verify: plan.verifyTLS, identity: identity)
+        return (connection, endpoint.prefix)
     }
 
     package func grpcResult(for url: URL) -> GRPCResult? { grpcResults[Self.key(url)] }
@@ -196,12 +236,11 @@ extension APIWorkspace {
         let encoded = try (messages.isEmpty ? [JSONValue.object([:])] : messages).map {
             try Protobuf.encode($0, as: method.input, registry: registry)
         }
-        guard let endpoint = GRPCConnection.endpoint(plan.address) else { throw GRPCPlan.Problem(message: "The URL isn't an address: “\(plan.address)”.") }
-        let connection = try await GRPCConnection.connect(host: endpoint.host, port: endpoint.port, tls: endpoint.tls)
+        let (connection, prefix) = try await connect(plan)
         defer { connection.close() }
         began(method.kind, messages)
         let output = method.output
-        let reply = try await connection.call(endpoint.prefix + plan.method, metadata: plan.metadata, messages: encoded, timeout: timeout) { data in
+        let reply = try await connection.call(prefix + plan.method, metadata: plan.metadata, messages: encoded, timeout: timeout) { data in
             received((try? Protobuf.decode(data, as: output, registry: registry)) ?? .string(data.base64EncodedString()))
         }
         let replies = try reply.messages.map { try Protobuf.decode($0, as: output, registry: registry) }
@@ -224,6 +263,8 @@ extension APIWorkspace {
     func dispatchGRPC(_ file: BruFile, at url: URL, environment: EnvironmentChoice = .panel) {
         let key = Self.key(url)
         grpcTasks[key]?.cancel()
+        // Another call of the request ends the stream it had open.
+        grpcStreams[key]?.close()
         var result = GRPCResult(method: file.grpcMethod, running: true)
         let plan: GRPCPlan
         do {
@@ -231,12 +272,23 @@ extension APIWorkspace {
         } catch {
             result.running = false
             result.error = error.localizedDescription
-            grpcResults[key] = result
+            if Self.isStreaming(file.grpcMethodType) {
+                grpcStream(for: url).fail(error.localizedDescription)
+            } else {
+                grpcResults[key] = result
+            }
+            return
+        }
+        // A stream — server, client or both — is held open (API-G13):
+        // replies listed as they come, messages sent one at a time.
+        let known = knownRegistry(plan)
+        if Self.isStreaming(known?.method(path: plan.method)?.1.kind ?? file.grpcMethodType) {
+            let schemaKey = Self.grpcSchemaKey(plan)
+            grpcStream(for: url).start(plan, registry: known) { [weak self] registry in self?.grpcSchemas[schemaKey] = .loaded(registry) }
             return
         }
         grpcResults[key] = result
         let schemaKey = Self.grpcSchemaKey(plan)
-        let known = knownRegistry(plan)
         let timeout = options.timeout
         grpcTasks[key] = Task { [weak self] in
             let started = Date()
@@ -285,6 +337,7 @@ extension APIWorkspace {
 
     package func cancelGRPC(_ url: URL) {
         let key = Self.key(url)
+        if let stream = grpcStreams[key], stream.isActive { return stream.cancel() }
         grpcTasks[key]?.cancel()
         grpcTasks[key] = nil
         grpcResults[key]?.running = false
