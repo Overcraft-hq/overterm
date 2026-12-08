@@ -699,8 +699,7 @@ package struct APIPanelView: View {
         context.variables.processEnv = setup.processEnv
         run {
             let plan = try APIRequestPlan.make(file, context: context)
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(plan.curl, forType: .string)
+            PasteboardMarks.write(plan.curl, secret: workspace.holdsSecret(plan.curl))
         }
     }
 }

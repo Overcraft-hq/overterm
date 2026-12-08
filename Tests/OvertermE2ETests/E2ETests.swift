@@ -479,6 +479,7 @@ final class E2ETests: XCTestCase {
     func testPerformance() throws { try run("performance") }
     func testBigFiles() throws { try run("bigFiles") }
     func testClipboard() throws { try run("clipboard") }
+    func testClipboardHistory() throws { try run("clipboardHistory") }
     func testOpenWith() throws { try run("openWith") }
     func testDropFiles() throws { try run("dropFiles") }
     func testGroups() throws { try run("groups") }

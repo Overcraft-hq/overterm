@@ -735,6 +735,7 @@ package struct SettingsPageView: View {
             SpecRows(section: model.section, model: model, settings: settings, theme: theme)
             if model.section == .appearance || model.section == .terminal { GhosttyNote(model: model, theme: theme) }
             if model.section == .browser { BrowserExtensionsSettings(extensions: .shared, settings: settings, theme: theme) }
+            if model.section == .clipboard { ClipboardSettingsStatus(history: .shared, theme: theme) }
             if model.section == .agents {
                 AgentCapabilitiesTable(settings: settings, theme: theme)
                 AgentToolsOverview(settings: settings, theme: theme)
@@ -1039,6 +1040,8 @@ private struct SettingRow: View {
             SettingLines(spec: spec, settings: settings, theme: theme, placeholder: placeholder)
         case .color:
             SettingColorWell(spec: spec, settings: settings, theme: theme, unset: "From the theme")
+        case .shortcut:
+            SettingShortcutField(spec: spec, settings: settings, theme: theme)
         case .file(let types):
             SettingFilePicker(spec: spec, settings: settings, theme: theme, types: types)
         case .order, .list, .entries, .records:
@@ -1215,6 +1218,140 @@ private struct SettingEntriesSummary: View {
 /// A text setting, saved when editing ends (Return, or leaving the field)
 /// — not at each keystroke, which would rewrite the file each time.
 /// A colour setting: a well, and what it is when unset.
+/// A key setting (`SettingKind.shortcut`): the key as menus show it, and
+/// the recorder Keyboard Shortcuts uses once clicked. A key with no ⌘, ⌃
+/// or ⌥ isn't taken: it would type nothing anywhere else.
+private struct SettingShortcutField: View {
+    let spec: SettingSpec
+    @ObservedObject var settings: Settings
+    @ObservedObject var theme: ChromeTheme
+    @State private var recording = false
+
+    var body: some View {
+        if recording {
+            KeyRecorder(
+                onKey: { combo in
+                    guard combo.command || combo.control || combo.option, combo.virtualKeyCode != nil, !ClipboardOptions.refusesHotKey(combo) else { return NSSound.beep() }
+                    recording = false
+                    settings.set(spec.key, .string(combo.text))
+                },
+                onClear: {
+                    recording = false
+                    settings.set(spec.key, nil)
+                }, onCancel: { recording = false }
+            )
+            .frame(width: 150, height: 24)
+        } else {
+            Button {
+                recording = true
+            } label: {
+                Text(verbatim: KeyCombo(settings.string(spec.key))?.display ?? "—")
+                    .font(.system(.body, design: .rounded).weight(.medium))
+                    .foregroundStyle(theme.text)
+                    .padding(.horizontal, 9)
+                    .frame(minWidth: 70, minHeight: 24)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(theme.selected))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(theme.dimText.opacity(0.3)))
+            }
+            .buttonStyle(.plain)
+            .help("Click, then press the new keys")
+            .accessibilityIdentifier("settings.shortcutField.\(spec.key)")
+        }
+    }
+}
+
+/// Settings ▸ Clipboard's state: whether its key is taken — and that it
+/// isn't, said for as long as another app holds it —, whether Return can
+/// paste into another app, and what is kept.
+private struct ClipboardSettingsStatus: View {
+    @ObservedObject var history: ClipboardHistory
+    @ObservedObject var theme: ChromeTheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Now").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText)
+            hotKey
+            accessibility
+            kept
+        }
+        .padding(.vertical, 10)
+        .onAppear {
+            history.refreshCount()
+            history.refreshAccessibility()
+            history.retryHotKey()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.clipboard.status")
+    }
+
+    @ViewBuilder private var hotKey: some View {
+        let display = history.options.hotKey?.display ?? "—"
+        switch history.hotKeyState {
+        case .off:
+            line("keyboard", "Off: no key is taken, nothing is watched.", warn: false, id: "off")
+        case .registered:
+            line("keyboard", "\(display) opens the history over any app.", warn: false, id: "registered")
+        case .taken:
+            HStack(spacing: 10) {
+                line(
+                    "exclamationmark.triangle.fill",
+                    "\(display) is taken by another app, so it does nothing — Raycast, Alfred and Signalbox use it by default. Pick another key above, or free it in that app.",
+                    warn: true, id: "taken")
+                Spacer()
+                Button("Try Again") { history.retryHotKey() }
+                    .help("Ask for the key again, once the other app has let it go")
+                    .accessibilityIdentifier("settings.clipboard.tryAgain")
+            }
+        case .unusable:
+            line("exclamationmark.triangle.fill", "That key can't be taken in every app. Pick another above.", warn: true, id: "unusable")
+        }
+    }
+
+    private var accessibility: some View {
+        HStack(spacing: 10) {
+            if history.accessibility.isTrusted() {
+                line("checkmark.circle", "Accessibility allowed: Return pastes into the app you were in.", warn: false, id: "accessibility")
+            } else {
+                line(
+                    "hand.raised", "Without Accessibility, Return copies and you paste. In Overterm's own terminal it pastes either way.", warn: false,
+                    id: "accessibility")
+                Spacer()
+                Button("Enable…") { history.requestAccessibility() }
+                    .help("Asks macOS, then opens Privacy & Security ▸ Accessibility")
+            }
+        }
+    }
+
+    private var kept: some View {
+        HStack(spacing: 10) {
+            line("tray.full", history.storedCount == 1 ? "1 item kept." : "\(history.storedCount) items kept.", warn: false, id: "kept")
+            Spacer()
+            Button("Open Clipboard History") { history.panel()?.show() }
+                .disabled(!history.active)
+            Button("Clear History…") { history.clearUnpinned() }
+                .disabled(!history.active || history.storedCount == 0)
+            Button("Delete History…") {
+                history.ask(
+                    WriteConfirmation(
+                        title: "Delete the clipboard history?", detail: "Every item kept — pinned ones too — and the file that holds them.",
+                        button: "Delete History", destroys: true), { history.deleteHistory() })
+            }
+            .disabled(!history.historyExists)
+        }
+    }
+
+    private func line(_ symbol: String, _ text: String, warn: Bool, id: String) -> some View {
+        Label {
+            Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: symbol)
+        }
+        .font(.callout)
+        .foregroundStyle(warn ? Color.orange : theme.text)
+        .accessibilityIdentifier("settings.clipboard.\(id)")
+    }
+}
+
 private struct SettingColorWell: View {
     let spec: SettingSpec
     @ObservedObject var settings: Settings

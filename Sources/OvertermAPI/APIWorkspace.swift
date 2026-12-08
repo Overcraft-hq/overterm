@@ -585,6 +585,14 @@ package final class APIWorkspace: ObservableObject {
 
     package func runtimeVariables(_ collection: BrunoCollection) -> [String: String] { session.runtime[collection.root] ?? [:] }
 
+    /// Whether `text` — a request as curl — holds a secret this workspace
+    /// fills in, or a credential written into it: then it is copied as one
+    /// of Overterm's secrets (`PasteboardMarks`), kept by no clipboard history.
+    package func holdsSecret(_ text: String) -> Bool {
+        let values = allSecretValues() + collections.flatMap { secretValues(of: $0) }
+        return values.contains { $0.count >= 4 && text.contains($0) } || ClipboardPrivacy.looksLikeSecret(text)
+    }
+
     /// Every secret value the checkout's collections could fill in — each
     /// environment's, from the keychain and as scripts set them — to keep
     /// out of what agents are told, whichever environment a run used.

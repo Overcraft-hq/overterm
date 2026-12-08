@@ -117,6 +117,10 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // After an update, the strip's What's New chip (onboarding 7.9):
         // never by itself in an isolated run — a scenario hands it a launch.
         if !AppEnvironment.isIsolated { UpdateChecker.shared.noteLaunch(Self.launch) }
+        // The clipboard history: nothing watched and no key taken until
+        // Settings ▸ Clipboard turns it on (an isolated run's key and
+        // clipboard are its own).
+        TerminalWindowController.wireClipboardHistory()
         controller.dumpLayoutIfRequested()
         if let scenario = AppEnvironment.e2eScenario {
             if let start = Self.e2eStart {
