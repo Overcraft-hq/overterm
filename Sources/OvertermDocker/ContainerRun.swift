@@ -176,7 +176,8 @@ package final class ContainerRunModel: ObservableObject {
             } catch {
                 said = ("couldn't run it", error.localizedDescription)
             }
-            guard let self else { return }
+            // Stopped: what Stop said stays, not the cancellation's error.
+            guard let self, !Task.isCancelled else { return }
             self.running = false
             self.status = said.status
             self.output = said.output
@@ -185,9 +186,11 @@ package final class ContainerRunModel: ObservableObject {
     }
 
     package func cancel() {
-        task?.cancel()
-        task = nil
+        guard let task else { return }
+        task.cancel()
+        self.task = nil
         running = false
+        status = "stopped"
     }
 }
 
