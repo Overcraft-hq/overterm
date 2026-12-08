@@ -71,10 +71,12 @@ package final class BrowserWorkspace: ObservableObject {
     }
 
     /// `page` made one of this workspace's: what it tells goes to this
-    /// workspace, it goes after the one showing.
+    /// workspace, it goes after the one showing — after the pinned ones,
+    /// or last of them if it is pinned itself.
     private func insert(_ page: BrowserSession, select: Bool) {
         wire(page)
-        let index = pages.isEmpty ? 0 : min(activeIndex + 1, pages.count)
+        let after = pages.isEmpty ? 0 : min(activeIndex + 1, pages.count)
+        let index = BrowserPageOrder.insertion(after: after, pinned: pinnedCount, isPinned: page.isPinned)
         pages.insert(page, at: index)
         observe(page)
         if select { activeIndex = index }
@@ -95,7 +97,8 @@ package final class BrowserWorkspace: ObservableObject {
                 self.onVisited?(url, title)
             }
         // The name given: the strip redraws and the session is saved.
-        let marks = page.$customTitle.dropFirst().sink { [weak self] _ in self?.changed.send() }
+        let marks = page.$customTitle.map { _ in () }.merge(with: page.$isPinned.map { _ in () }).dropFirst(2)
+            .sink { [weak self] in self?.changed.send() }
         pageObservers[ObjectIdentifier(page)] = [visits, marks]
     }
 
@@ -210,12 +213,43 @@ package final class BrowserWorkspace: ObservableObject {
         while !pages.isEmpty { remove(pages.count - 1, told: false) }
     }
 
-    /// Every page but `index`'s closes (each remembered to reopen).
+    /// Every page but `index`'s and the pinned ones closes (each
+    /// remembered to reopen).
     package func closeOthers(_ index: Int) {
         guard pages.indices.contains(index) else { return }
         let kept = pages[index]
-        for other in pages.indices.reversed() where pages[other] !== kept { close(other) }
+        for other in pages.indices.reversed() where pages[other] !== kept && !pages[other].isPinned { close(other) }
         select(pages.firstIndex { $0 === kept } ?? 0)
+    }
+
+    /// What a pinned page's Close says (Safari keeps a pinned tab open on
+    /// ⌘W too): it is refused, never asked — unpinned first, it closes.
+    package static let pinnedStays = "A pinned tab stays open — unpin it to close it."
+
+    /// How many pages are pinned: always the first ones.
+    package var pinnedCount: Int { pages.prefix { $0.isPinned }.count }
+
+    /// Pin Tab or Unpin Tab: the page goes last of the pinned ones, or
+    /// first of the rest; the one showing keeps showing.
+    package func setPinned(_ index: Int, _ pinned: Bool) {
+        guard pages.indices.contains(index), pages[index].isPinned != pinned else { return }
+        let shown = active
+        let place = BrowserPageOrder.place(of: index, pinning: pinned, pinned: pinnedCount)
+        let page = pages.remove(at: index)
+        page.isPinned = pinned
+        pages.insert(page, at: place)
+        if let shown, let now = pages.firstIndex(where: { $0 === shown }) { activeIndex = now }
+        changed.send()
+    }
+
+    /// The pinned pages first, each side in its order (a session's, say,
+    /// written by hand); the one showing keeps showing.
+    private func settlePins() {
+        let order = BrowserPageOrder.settled(pages.map(\.isPinned))
+        guard order != Array(pages.indices) else { return }
+        let shown = active
+        pages = order.map { pages[$0] }
+        if let shown, let now = pages.firstIndex(where: { $0 === shown }) { activeIndex = now }
     }
 
     /// The page at `index` again, beside it, showing.
@@ -267,7 +301,7 @@ package final class BrowserWorkspace: ObservableObject {
 
     /// What the session keeps of what the person gave a page.
     package static func mark(of page: BrowserSession) -> BrowserPageMark {
-        BrowserPageMark(title: page.customTitle)
+        BrowserPageMark(title: page.customTitle, pinned: page.isPinned)
     }
 
     /// A Private Page, after the one showing: a store of its own, in memory.
@@ -277,13 +311,18 @@ package final class BrowserWorkspace: ObservableObject {
     /// A session's pages back, none loaded twice: each address a page, `active` showing.
     /// Each made the showing one in turn, so the next goes after it: in order.
     package func restore(_ urls: [URL], active: Int, marks: [BrowserPageMark] = []) {
-        let first = pages.count
+        var restored: [BrowserSession] = []
         for (index, url) in urls.enumerated() {
             let page = newPage(url)
-            if marks.indices.contains(index) { page.customTitle = marks[index].title }
+            if marks.indices.contains(index) {
+                page.customTitle = marks[index].title
+                page.isPinned = marks[index].isPinned
+            }
+            restored.append(page)
         }
-        let restoredActive = first + min(max(active, 0), max(urls.count - 1, 0))
-        if pages.indices.contains(restoredActive) { activeIndex = restoredActive }
+        settlePins()
+        let shown = restored.isEmpty ? nil : restored[min(max(active, 0), restored.count - 1)]
+        if let shown, let index = pages.firstIndex(where: { $0 === shown }) { activeIndex = index }
         changed.send()
     }
 
@@ -338,6 +377,8 @@ extension BrowserWorkspace: AgentBrowser {
 
     package func closeTab(_ index: Int) throws {
         guard pages.indices.contains(index) else { throw BrowserError.noTab(index) }
+        // The person pinned it to keep it: it stays, as it does for them.
+        guard !pages[index].isPinned else { throw BrowserError.script(BrowserWorkspace.pinnedStays) }
         close(index)
     }
 

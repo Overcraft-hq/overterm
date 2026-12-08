@@ -91,4 +91,81 @@ final class BrowserPageTabsTests: XCTestCase {
         workspace.closeAll()
         again.closeAll()
     }
+
+    // MARK: Pin
+
+    func testPinnedPagesGoFirstAndNewOnesAfterThem() {
+        XCTAssertEqual(BrowserPageOrder.insertion(after: 1, pinned: 2, isPinned: false), 2, "never among the pinned")
+        XCTAssertEqual(BrowserPageOrder.insertion(after: 4, pinned: 2, isPinned: false), 4)
+        XCTAssertEqual(BrowserPageOrder.insertion(after: 4, pinned: 2, isPinned: true), 2, "a pinned one moved in: last of them")
+        XCTAssertEqual(BrowserPageOrder.place(of: 3, pinning: true, pinned: 1), 1)
+        XCTAssertEqual(BrowserPageOrder.place(of: 0, pinning: false, pinned: 2), 1, "first of the rest")
+        XCTAssertEqual(BrowserPageOrder.settled([false, true, false, true]), [1, 3, 0, 2])
+        XCTAssertEqual(BrowserPageOrder.settled([true, false]), [0, 1])
+    }
+
+    func testPinningMovesThePageFirstAndTheOneShowingKeepsShowing() {
+        let workspace = BrowserWorkspace()
+        let a = workspace.newPage(url("https://a.example/"))
+        let b = workspace.newPage(url("https://b.example/"))
+        let c = workspace.newPage(url("https://c.example/"))
+        XCTAssertTrue(workspace.active === c)
+        workspace.setPinned(2, true)
+        XCTAssertEqual(workspace.pages.map(\.url), [c, a, b].map(\.url))
+        XCTAssertTrue(workspace.active === c && c.isPinned)
+        XCTAssertEqual(workspace.pinnedCount, 1)
+        workspace.setPinned(2, true)
+        XCTAssertEqual(workspace.pages.map(\.url), [c, b, a].map(\.url), "after the first pinned")
+        // A new page goes after the pinned ones, even from a pinned one.
+        workspace.select(0)
+        let d = workspace.newPage(url("https://d.example/"))
+        XCTAssertEqual(workspace.pages.firstIndex { $0 === d }, 2)
+        // Unpinned: first of the rest.
+        workspace.setPinned(0, false)
+        XCTAssertEqual(workspace.pages.map(\.url), [b, c, d, a].map(\.url))
+        workspace.closeAll()
+    }
+
+    func testCloseOtherTabsLeavesThePinnedOnesAndAnAgentCantCloseOne() {
+        let workspace = BrowserWorkspace()
+        let pinned = workspace.newPage(url("https://a.example/"))
+        workspace.setPinned(0, true)
+        let kept = workspace.newPage(url("https://b.example/"))
+        workspace.newPage(url("https://c.example/"))
+        workspace.closeOthers(workspace.pages.firstIndex { $0 === kept }!)
+        XCTAssertEqual(workspace.pages.map(\.url), [pinned.url, kept.url])
+        XCTAssertThrowsError(try workspace.closeTab(0)) { error in
+            XCTAssertEqual(error.localizedDescription, BrowserWorkspace.pinnedStays)
+        }
+        XCTAssertEqual(workspace.pages.count, 2)
+        workspace.closeAll()
+        XCTAssertTrue(workspace.pages.isEmpty, "the tab or window going closes them all")
+    }
+
+    func testThePinsAreSavedAndComeBackFirst() throws {
+        let workspace = BrowserWorkspace()
+        workspace.newPage(url("https://a.example/"))
+        workspace.newPage(url("https://b.example/"))
+        workspace.setPinned(1, true)
+        let saved = try XCTUnwrap(workspace.savedPages)
+        XCTAssertEqual(saved.urls, [url("https://b.example/"), url("https://a.example/")])
+        XCTAssertEqual(saved.marks.map(\.isPinned), [true, false])
+        let page = try XCTUnwrap(BrowserPageSession(saved: saved, open: true))
+        let decoded = try JSONDecoder().decode(BrowserPageSession.self, from: try JSONEncoder().encode(page))
+        XCTAssertEqual(decoded.restorable, saved)
+        // A file with a pin after an unpinned page: the pinned one first, the one shown still shown.
+        let again = BrowserWorkspace()
+        again.restore([url("https://x.example/"), url("https://y.example/")], active: 0, marks: [BrowserPageMark(), BrowserPageMark(pinned: true)])
+        XCTAssertEqual(again.pages.map(\.url), [url("https://y.example/"), url("https://x.example/")])
+        XCTAssertEqual(again.active?.url, url("https://x.example/"))
+        workspace.closeAll()
+        again.closeAll()
+    }
+
+    func testAPinnedTabShowsItsMark() {
+        XCTAssertEqual(BrowserTabStrip.monogram("docs.example"), "D")
+        XCTAssertEqual(BrowserTabStrip.monogram("Private · grafana"), "G")
+        XCTAssertEqual(BrowserTabStrip.monogram("8080 admin"), "8")
+        XCTAssertNil(BrowserTabStrip.monogram("—"), "nothing to show: a globe")
+    }
 }

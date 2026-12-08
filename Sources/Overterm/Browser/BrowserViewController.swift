@@ -599,7 +599,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         if url == nil { focusAddress() }
     }
 
+    /// Closes the page — refused for a pinned one (⌘W, its menu, a
+    /// middle-click), said in the page's foot: unpinned, it closes.
     package func closePage(_ index: Int) {
+        if let workspace, workspace.pages.indices.contains(index), workspace.pages[index].isPinned {
+            return say(BrowserWorkspace.pinnedStays)
+        }
         workspace?.close(index)
         if workspace?.pages.isEmpty == true { focusAddress() }
     }
@@ -695,8 +700,18 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             item(move, #selector(moveTab(_:)), id: "browserTabMove")
         }
         menu.addItem(.separator())
-        item("Close Tab", #selector(closeTab(_:)), id: "browserTabClose")
-        item("Close Other Tabs", #selector(closeOtherTabs(_:)), enabled: workspace.pages.count > 1, id: "browserTabCloseOthers")
+        if page.isPinned {
+            item("Unpin Tab", #selector(unpinTab(_:)), id: "browserTabUnpin")
+        } else {
+            item("Pin Tab", #selector(pinTab(_:)), id: "browserTabPin")
+        }
+        menu.addItem(.separator())
+        // A pinned page stays open: greyed, the item saying why.
+        item("Close Tab", #selector(closeTab(_:)), enabled: !page.isPinned, id: "browserTabClose")
+        if page.isPinned { menu.items.last?.toolTip = BrowserWorkspace.pinnedStays }
+        let closable = workspace.pages.contains { $0 !== page && !$0.isPinned }
+        item("Close Other Tabs", #selector(closeOtherTabs(_:)), enabled: closable, id: "browserTabCloseOthers")
+        menu.items.last?.toolTip = "Pinned tabs stay open."
         menu.addItem(.separator())
         item("Reopen Closed Tab", #selector(reopenClosedPage), enabled: !workspace.closedPages.isEmpty, id: "browserTabReopen")
         return menu
@@ -710,6 +725,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     @objc private func reloadTab(_ sender: NSMenuItem) { page(sender)?.reload() }
     @objc private func renameTab(_ sender: NSMenuItem) { page(sender).map(rename) }
     @objc private func useThePagesTitle(_ sender: NSMenuItem) { page(sender)?.customTitle = nil }
+    @objc private func pinTab(_ sender: NSMenuItem) { workspace?.setPinned(sender.tag, true) }
+    @objc private func unpinTab(_ sender: NSMenuItem) { workspace?.setPinned(sender.tag, false) }
 
     /// The rename sheet's field while it is up — the scenario's.
     package private(set) var renameField: NSTextField?
@@ -1631,7 +1648,8 @@ package final class BrowserTabStrip: NSView {
         clipsToBounds = true
         stack.orientation = .horizontal
         stack.spacing = 2
-        stack.distribution = .fillEqually
+        // Equal widths are the unpinned tabs' own constraints (`update`).
+        stack.distribution = .fill
         EditorHeaderView.style(plus, "plus", tip: "New Tab — ⌘T", color: theme.text, target: self, action: #selector(newTab), size: 11)
         plus.identifier = NSUserInterfaceItemIdentifier("browserNewTab")
         for view in [stack, plus] as [NSView] {
@@ -1665,17 +1683,46 @@ package final class BrowserTabStrip: NSView {
         let pages = workspace?.pages ?? []
         let active = workspace?.activeIndex ?? -1
         titles = pages.map { Self.title(of: $0) }
+        pinned = pages.map(\.isPinned)
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        // The unpinned tabs share the width equally; a pinned one is its mark alone.
+        var firstWide: NSView?
         for (index, page) in pages.enumerated() {
+            let tip = Self.tip(of: page, title: titles[index])
             let tab = BrowserTabView(
-                title: titles[index], tip: (page.isPrivate ? "Private Page — nothing of it is kept. " : "") + (page.url?.absoluteString ?? ""), loading: page.isLoading, isActive: index == active,
+                title: titles[index], tip: tip, loading: page.isLoading, isActive: index == active, pinned: page.isPinned,
                 theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
                 menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
             stack.addArrangedSubview(tab)
             tab.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
-            tab.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+            if page.isPinned {
+                tab.widthAnchor.constraint(equalToConstant: Self.pinnedWidth).isActive = true
+            } else {
+                tab.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+                if let firstWide { tab.widthAnchor.constraint(equalTo: firstWide.widthAnchor).isActive = true } else { firstWide = tab }
+            }
         }
+    }
+
+    /// Each tab pinned or not, in order — the scenario's.
+    package private(set) var pinned: [Bool] = []
+    /// A pinned tab's width: its mark alone.
+    package static let pinnedWidth: CGFloat = 34
+
+    /// A tab's tooltip: a pinned one's whole title first (its tab shows
+    /// only its mark), a Private Page said so, then its address.
+    private static func tip(of page: BrowserSession, title: String) -> String {
+        var tip = page.isPrivate ? "Private Page — nothing of it is kept. " : ""
+        if page.isPinned { tip += "\(title) — pinned. " }
+        return tip + (page.url?.absoluteString ?? "")
+    }
+
+    /// What a pinned tab shows: its title's first letter or digit, as
+    /// Safari does for a site without an icon — a globe when it has none.
+    package nonisolated static func monogram(_ title: String) -> String? {
+        let words = title.hasPrefix(privateMark) ? String(title.dropFirst(privateMark.count)) : title
+        return words.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() }
     }
 
     package static func title(of page: BrowserSession) -> String { title(page.shownTitle, url: page.url, isPrivate: page.isPrivate) }
@@ -1715,14 +1762,16 @@ private final class BrowserTabView: NSView {
     private let tabMenu: () -> NSMenu?
     private let rename: () -> Void
     private let isActive: Bool
+    private let isPinned: Bool
     private let theme: EditorTheme
     private let closeButton = NSButton()
     private var hovering = false {
-        didSet { closeButton.isHidden = !(hovering || isActive) }
+        // A pinned tab has no ✕: it stays open until unpinned.
+        didSet { closeButton.isHidden = isPinned || !(hovering || isActive) }
     }
 
     init(
-        title: String, tip: String, loading: Bool, isActive: Bool, theme: EditorTheme, select: @escaping () -> Void,
+        title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, theme: EditorTheme, select: @escaping () -> Void,
         close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void
     ) {
         self.select = select
@@ -1730,9 +1779,14 @@ private final class BrowserTabView: NSView {
         self.tabMenu = menu
         self.rename = rename
         self.isActive = isActive
+        self.isPinned = pinned
         self.theme = theme
         super.init(frame: .zero)
         toolTip = tip
+        setAccessibilityRole(.radioButton)
+        setAccessibilityLabel(pinned ? "\(title), pinned" : title)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        if pinned { return layOutPinned(title: title) }
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 11.5, weight: isActive ? .medium : .regular)
         label.textColor = theme.text.withAlphaComponent(isActive ? 0.95 : 0.6)
@@ -1761,9 +1815,28 @@ private final class BrowserTabView: NSView {
             closeButton.widthAnchor.constraint(equalToConstant: 16),
             widthAnchor.constraint(greaterThanOrEqualToConstant: 90),
         ])
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-        setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(title)
+    }
+
+    /// A pinned tab: its mark alone, centred — no title, no ✕ (the
+    /// title is its tooltip).
+    private func layOutPinned(title: String) {
+        let mark: NSView
+        if let letter = BrowserTabStrip.monogram(title) {
+            let label = NSTextField(labelWithString: letter)
+            label.font = .systemFont(ofSize: 11.5, weight: .semibold)
+            label.textColor = theme.text.withAlphaComponent(isActive ? 0.95 : 0.6)
+            mark = label
+        } else {
+            let image = NSImageView(image: NSImage(systemSymbolName: "globe", accessibilityDescription: nil) ?? NSImage())
+            image.contentTintColor = theme.text.withAlphaComponent(isActive ? 0.95 : 0.6)
+            mark = image
+        }
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(mark)
+        NSLayoutConstraint.activate([
+            mark.centerXAnchor.constraint(equalTo: centerXAnchor),
+            mark.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
     }
 
     required init?(coder: NSCoder) {

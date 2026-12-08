@@ -471,6 +471,7 @@ version is tagged `v<version>`.
 - Activity: with Settings ▸ Activity ▸ Agents can ask to change their own processes (off by default), an agent may ask through proc_stop to stop a process it started — asked in its window every time, Cancel the default; KILL only after a TERM, the pid typed
 - Editor: Go to File (⌘P) with nothing typed lists the checkout's files used last first, kept across relaunches (a typed name still ranks by its match, recency only breaking ties), and ⌃` goes through the open files in the order last used — held, further back; let go, the file it stopped on is the latest
 - Browser: a page's tab can be renamed — Rename Tab… in its menu or a double-click; Use the Page's Title goes back — kept in the session (never a Private Page's) and carried when the page moves
+- Browser: Pin Tab keeps a page first in the strip, drawn as its initial with the title in its tooltip; a pinned tab isn't closed — Close says to unpin it, Close Other Tabs leaves it — and stays pinned in the session
 
 ## 1.6.8 — 2026-11-26
 

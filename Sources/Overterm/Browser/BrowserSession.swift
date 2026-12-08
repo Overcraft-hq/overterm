@@ -33,6 +33,10 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// the page's title; nil follows the page. Kept in the session with
     /// the page — never a Private Page's — and carried by a move.
     @Published package var customTitle: String?
+    /// Pinned: first in the strip, compact, left by Close Other Tabs and
+    /// closed only once unpinned — set by `BrowserWorkspace.setPinned`,
+    /// which keeps the pinned ones first.
+    @Published package internal(set) var isPinned = false
     /// What its tab says: the name given, else the page's title.
     package var shownTitle: String { customTitle ?? title }
     /// Reload on save for this page alone (BROW-G10): nil follows

@@ -13,7 +13,43 @@ extension E2ERunner {
         let page = workspace.newPage(URL(string: base + "/cookie/get?tabs=renamed")!)
         _ = await eventually(5) { !page.isLoading && page.url != nil }
         await browserPageRenameChecks(controller: controller, workspace: workspace, page: page)
+        await browserPagePinChecks(controller: controller, workspace: workspace, page: page, base: base)
         if let index = workspace.pages.firstIndex(where: { $0 === page }) { workspace.close(index) }
+    }
+
+    /// Pin Tab: first in the strip, its mark alone; Close refused and said;
+    /// saved; Unpin Tab gives it back.
+    private func browserPagePinChecks(controller: BrowserViewController, workspace: BrowserWorkspace, page: BrowserSession, base: String) async {
+        let other = workspace.newPage(URL(string: base + "/cookie/get?tabs=other")!)
+        _ = await eventually(5) { !other.isLoading && other.url != nil }
+        guard let index = workspace.pages.firstIndex(where: { $0 === page }) else { return check("the page to pin", false) }
+        check("Pin Tab is chosen", chooseInPageTabMenu(controller, at: index, "browserTabPin"))
+        check("a pinned page goes first", workspace.pages.first === page && page.isPinned, "\(workspace.pages.map { $0.url?.query ?? "-" })")
+        check("…the one showing still showing", workspace.active === other)
+        let compact = await eventually(3) {
+            controller.strip.pinned.first == true && controller.strip.pinned.dropFirst().allSatisfy { !$0 }
+                && controller.strip.subviews.contains { stack in
+                    stack.subviews.contains { $0.identifier?.rawValue == "browserTab-0" && abs($0.frame.width - BrowserTabStrip.pinnedWidth) < 1 }
+                }
+        }
+        check("…drawn compact, its mark alone", compact, "\(controller.strip.pinned)")
+        let menu = controller.tabMenu(for: 0)
+        let close = menu?.items.first { $0.identifier?.rawValue == "browserTabClose" }
+        check("its Close Tab is greyed, saying why", close?.isEnabled == false && close?.toolTip == BrowserWorkspace.pinnedStays)
+        check("…and Unpin Tab offered", menu?.items.contains { $0.identifier?.rawValue == "browserTabUnpin" } == true)
+        controller.closePage(0)
+        check("closing it is refused and said", workspace.pages.first === page && controller.saying == BrowserWorkspace.pinnedStays, controller.saying)
+        // Close Other Tabs itself would close the scenario's own page: its
+        // rule is `BrowserPageTabsTests`'; here, what the pinned tab offers.
+        let closeOthers = menu?.items.first { $0.identifier?.rawValue == "browserTabCloseOthers" }
+        check("…and Close Other Tabs, for the unpinned ones", closeOthers?.isEnabled == true)
+        app.saveSession(to: SessionState.defaultURL)
+        let saved = SessionState.load()?.browserPage
+        let pinnedSaved = saved?.marks?.first?.isPinned == true && saved?.pages.first == page.url?.absoluteString
+        check("the pin is kept in the session, the page first", pinnedSaved, "\(String(describing: saved))")
+        check("Unpin Tab is chosen", chooseInPageTabMenu(controller, at: 0, "browserTabUnpin"))
+        check("…and the page is a plain tab again", !page.isPinned && workspace.pinnedCount == 0)
+        if let at = workspace.pages.firstIndex(where: { $0 === other }) { workspace.close(at) }
     }
 
     /// The item `id` of the page tab's menu at `index`, chosen through its own action.
