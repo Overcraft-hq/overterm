@@ -20,7 +20,7 @@ package struct KubeMergedLogsView: View {
                 source: $logs.picked, noun: "container", ask: { [weak page] in page?.askAboutLogLines($0) }, options: $page.logOptions,
                 save: { [weak page] in page?.saveLogs($0) },
                 stoppedHelp: "Not followed now: shown again, each container is read from its last line", focusFilter: page.focusLogFilter,
-                lineActions: { [weak page] in page?.traceActions($0) ?? [] })
+                lineActions: { [weak page] in page?.traceActions($0) ?? [] }, links: page.logLinks(namespace: logs.namespace))
         }
         .accessibilityIdentifier("kubernetes.logs.merged")
     }

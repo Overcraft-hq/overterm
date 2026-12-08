@@ -35,12 +35,17 @@ package struct LogTextView: NSViewRepresentable {
     /// What the lines picked offer in the right-click menu, besides asking
     /// an agent (a trace id's Open in Tempo).
     package var lineActions: ((String) -> [LogLineAction])? = nil
+    /// ⌘-click on a line's `file:line` (FLOW-G9): the line clicked and the
+    /// UTF-16 offset in it; true when it was a link taken.
+    package var openLink: ((String, Int) -> Bool)? = nil
 
     package init(
         count: Int, revision: Int, render: @escaping (Range<Int>) -> [NSAttributedString], wrap: Bool = true, follow: Bool = true, ask: ((String) -> Void)? = nil, identifier: String = "log.text",
-        newestFirst: Bool = false, prepended: Int = 0, onOldest: (() -> Void)? = nil, lineActions: ((String) -> [LogLineAction])? = nil
+        newestFirst: Bool = false, prepended: Int = 0, onOldest: (() -> Void)? = nil, lineActions: ((String) -> [LogLineAction])? = nil,
+        openLink: ((String, Int) -> Bool)? = nil
     ) {
         self.lineActions = lineActions
+        self.openLink = openLink
         self.count = count
         self.revision = revision
         self.render = render
@@ -123,6 +128,7 @@ package struct LogTextView: NSViewRepresentable {
         package func update(_ scroll: NSScrollView, _ view: LogTextView) {
             (scroll.documentView as? LogLinesTextView)?.ask = view.ask
             (scroll.documentView as? LogLinesTextView)?.lineActions = view.lineActions
+            (scroll.documentView as? LogLinesTextView)?.openLink = view.openLink
             (scroll.documentView as? LogLinesTextView)?.coordinator = self
             guard let text = scroll.documentView as? NSTextView, let storage = text.textStorage else { return }
             view.setWrap(view.wrap, scroll, text)
@@ -335,6 +341,7 @@ package struct LogTextView: NSViewRepresentable {
 package final class LogLinesTextView: NSTextView {
     package var ask: ((String) -> Void)?
     package var lineActions: ((String) -> [LogLineAction])?
+    package var openLink: ((String, Int) -> Bool)?
     /// Told of a person's scrolls by keys and presses (a selection dragged
     /// past the edge scrolls inside `mouseDown`'s tracking). The wheel and
     /// the trackpad are the scroll view's live-scroll notifications: an
@@ -342,6 +349,17 @@ package final class LogLinesTextView: NSTextView {
     package weak var coordinator: LogTextView.Coordinator?
 
     package override func mouseDown(with event: NSEvent) {
+        // ⌘-click on a `file:line` (FLOW-G9): the line under the pointer and
+        // the offset in it; a link taken never starts a selection.
+        if event.modifierFlags.contains(.command), let openLink {
+            let text = string as NSString
+            let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+            if index <= text.length {
+                let lineRange = text.lineRange(for: NSRange(location: min(index, max(text.length - 1, 0)), length: 0))
+                let line = text.substring(with: lineRange).trimmingCharacters(in: .newlines)
+                if openLink(line, index - lineRange.location) { return }
+            }
+        }
         guard let coordinator else { return super.mouseDown(with: event) }
         coordinator.byPerson { super.mouseDown(with: event) }
     }

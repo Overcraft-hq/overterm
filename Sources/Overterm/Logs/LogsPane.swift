@@ -128,6 +128,9 @@ package struct LogsPane: View {
     package var stoppedHelp = "Nothing runs: its log is followed again when it starts"
     /// Bumped by the page to give the filter field the keyboard (⌘F).
     package var focusFilter = 0
+    /// Where its `file:line`s are looked for (FLOW-G9): ⌘-click one, or
+    /// its line's menu, opens it in the editor. Nil: no link.
+    package var links: LogLinkPlace? = nil
     @State private var filter = LogFilter()
     @FocusState private var filterFocused: Bool
     @State private var ownOptions = LogViewOptions()
@@ -135,9 +138,11 @@ package struct LogsPane: View {
     package init(
         feed: LogFeed, theme: ChromeTheme, identifier: String, runInTerminal: @escaping (String) -> Void, sources: [String] = [], source: Binding<String?>? = nil, noun: String = "service",
         ask: ((String) -> Void)? = nil, options: Binding<LogViewOptions>? = nil, save: ((String) -> Void)? = nil, older: (() -> Void)? = nil,
-        stoppedHelp: String = "Nothing runs: its log is followed again when it starts", focusFilter: Int = 0, lineActions: ((String) -> [LogLineAction])? = nil
+        stoppedHelp: String = "Nothing runs: its log is followed again when it starts", focusFilter: Int = 0, lineActions: ((String) -> [LogLineAction])? = nil,
+        links: LogLinkPlace? = nil
     ) {
         self.lineActions = lineActions
+        self.links = links
         self._feed = ObservedObject(wrappedValue: feed)
         self._theme = ObservedObject(wrappedValue: theme)
         self.identifier = identifier
@@ -154,6 +159,46 @@ package struct LogsPane: View {
     }
 
     private var view: Binding<LogViewOptions> { options ?? $ownOptions }
+
+    /// The window's way to open a log's file at a line (FLOW-G9), and to
+    /// say one wasn't found: set by the shell, the front window's.
+    @MainActor package static var openFile: @MainActor (URL, Int?) -> Void = { _, _ in }
+    @MainActor package static var notFound: @MainActor (String, String) -> Void = { _, _ in NSSound.beep() }
+
+    /// The page's line actions, and each `file:line` the line names as
+    /// Open — resolved when picked, never while the menu is drawn.
+    private var actions: ((String) -> [LogLineAction])? {
+        guard let links, !links.isEmpty else { return lineActions }
+        let base = lineActions
+        return { lines in
+            let line = lines.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? lines
+            let opens = LogFileLinks.tokens(in: line).map { token in
+                LogLineAction(title: "Open \(token)") { Self.open(token, place: links) }
+            }
+            return opens + (base?(lines) ?? [])
+        }
+    }
+
+    /// ⌘-click: the token under the pointer, if any, opened.
+    private var openLink: ((String, Int) -> Bool)? {
+        guard let links, !links.isEmpty else { return nil }
+        return { line, offset in
+            guard let token = LogFileLinks.token(at: offset, in: line) else { return false }
+            Task { @MainActor in Self.open(token, place: links) }
+            return true
+        }
+    }
+
+    /// `token` found off the main thread — mapped, tried, walked down the
+    /// checkout bounded — then opened in the editor, or said not found.
+    @MainActor
+    package static func open(_ token: String, place: LogLinkPlace) {
+        Task { @MainActor in
+            let found = await Task.detached(priority: .userInitiated) { LogFileLinks.resolve(token, place: place) }.value
+            if let found { return openFile(found.url, found.line) }
+            notFound(token, place.checkout.map { ($0 as NSString).lastPathComponent } ?? "the container's folders")
+        }
+    }
 
     /// The field's and the level's filter, narrowed to the source picked,
     /// as a regular expression or marking matches as the options say.
@@ -190,7 +235,7 @@ package struct LogsPane: View {
                         shown[range].map { LogStyle.line($0, text: text, dim: text.withAlphaComponent(0.45), timestamps: stamps, highlight: marked) }
                     },
                     wrap: options.wrap, follow: true, ask: ask, identifier: identifier + ".text", newestFirst: options.newestFirst,
-                    prepended: feed.prepended, onOldest: older, lineActions: lineActions)
+                    prepended: feed.prepended, onOldest: older, lineActions: actions, openLink: openLink)
             }
         }
     }
