@@ -24,6 +24,9 @@ package struct BrunoCollection: Equatable, Sendable {
     /// folders their imports are found in — relative to the root.
     package var protoFiles: [String] = []
     package var protoImportPaths: [String] = []
+    /// bruno.json's `clientCertificates`, when `enabled`: mTLS identities by
+    /// domain, as Bruno keeps them — paths only; Overterm never writes them.
+    package var clientCertificates: [BrunoClientCertificate] = []
 
     /// Reads the collection at `root`; nil when it has no bruno.json.
     package static func load(_ root: URL) -> BrunoCollection? {
@@ -40,6 +43,7 @@ package struct BrunoCollection: Equatable, Sendable {
         collection.protoFiles = (protobuf["protoFiles"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String }
         collection.protoImportPaths = (protobuf["importPaths"] as? [[String: Any]] ?? []).filter { $0["enabled"] as? Bool != false }
             .compactMap { $0["path"] as? String }
+        collection.clientCertificates = BrunoClientCertificate.list(json["clientCertificates"])
         return collection
     }
 
@@ -162,6 +166,56 @@ package struct BrunoCollection: Equatable, Sendable {
     /// The `.env` beside bruno.json, which `{{process.env.NAME}}` reads first.
     package var dotEnv: [String: String] {
         (try? String(contentsOf: root.appendingPathComponent(".env"), encoding: .utf8)).map(DotEnv.parse) ?? [:]
+    }
+}
+
+/// One of bruno.json's `clientCertificates.certs`: the identity a request
+/// to `domain` presents — a PEM certificate and key (`type: cert`) or a
+/// PKCS#12 bundle (`pfx`), by paths relative to the collection's root.
+/// `passphrase` is as written, usually `{{a secret}}`: the value is the
+/// environment's secret, in the keychain, never in the file.
+package struct BrunoClientCertificate: Equatable, Sendable {
+    package var domain: String
+    package var type: String
+    package var certFilePath = ""
+    package var keyFilePath = ""
+    package var pfxFilePath = ""
+    package var passphrase = ""
+
+    package init(domain: String, type: String, certFilePath: String = "", keyFilePath: String = "", pfxFilePath: String = "", passphrase: String = "") {
+        self.domain = domain
+        self.type = type
+        self.certFilePath = certFilePath
+        self.keyFilePath = keyFilePath
+        self.pfxFilePath = pfxFilePath
+        self.passphrase = passphrase
+    }
+
+    package var isPKCS12: Bool { type.lowercased() == "pfx" }
+
+    /// `{"enabled": true, "certs": [...]}` read as Bruno reads it; none when
+    /// switched off or not there.
+    package static func list(_ value: Any?) -> [BrunoClientCertificate] {
+        guard let config = value as? [String: Any], config["enabled"] as? Bool != false else { return [] }
+        return (config["certs"] as? [[String: Any]] ?? []).compactMap { entry in
+            guard let domain = entry["domain"] as? String, !domain.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            return BrunoClientCertificate(
+                domain: domain, type: entry["type"] as? String ?? "cert", certFilePath: entry["certFilePath"] as? String ?? "",
+                keyFilePath: entry["keyFilePath"] as? String ?? "", pfxFilePath: entry["pfxFilePath"] as? String ?? "",
+                passphrase: entry["passphrase"] as? String ?? "")
+        }
+    }
+
+    /// Whether it is for `host` (with `port`): Bruno's domain, `*` any run
+    /// of characters, against the host or host:port — the whole of it.
+    package func matches(host: String, port: Int, domain written: String? = nil) -> Bool {
+        let pattern = (written ?? domain).trimmingCharacters(in: .whitespaces).lowercased()
+        guard !pattern.isEmpty else { return false }
+        let expression = "^" + NSRegularExpression.escapedPattern(for: pattern).replacingOccurrences(of: "\\*", with: ".*") + "$"
+        guard let regex = try? NSRegularExpression(pattern: expression) else { return false }
+        return [host.lowercased(), "\(host.lowercased()):\(port)"].contains { candidate in
+            regex.firstMatch(in: candidate, range: NSRange(candidate.startIndex..., in: candidate)) != nil
+        }
     }
 }
 

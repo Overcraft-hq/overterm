@@ -296,7 +296,8 @@ package final class APIRequestModel: ObservableObject {
     package func send() {
         guard let workspace, kind == .request else { return }
         if file.isGRPC {
-            if workspace.grpcResult(for: url)?.running == true { workspace.cancelGRPC(url) } else { workspace.sendGRPC(file, at: url) }
+            let streaming = workspace.grpcStreams[APIWorkspace.key(url)]?.isActive == true
+            if workspace.grpcResult(for: url)?.running == true || streaming { workspace.cancelGRPC(url) } else { workspace.sendGRPC(file, at: url) }
             return
         }
         if file.isWebSocket {

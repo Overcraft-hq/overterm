@@ -10,6 +10,7 @@ version is tagged `v<version>`.
 
 - Requires macOS 15.4 or later.
 - Browser: an Agent tab beside the console lists what agents did on each page — navigate, click with the element's name, type into a field (a password field's text masked), evaluate and every other browser tool — who asked and whether it was done, refused or failed; a brief ring shows where an agent clicks or types (Settings ▸ Browser ▸ Agents)
+- API client: gRPC server, client and bidi streams stay open in the editor — replies listed as they arrive, each message sent with its own Send, then Finish Sending or Cancel; and a grpcs:// call presents the client certificate bruno.json's clientCertificates names for its host (PEM or PKCS#12, its passphrase an environment secret by {{name}})
 - Browser: View ▸ Develop ▸ Appearance shows a page light or dark (its prefers-color-scheme) or as Overterm is, per page; Capture All Sizes for an Agent (Develop, Device Mode's bar, ⌘K) pictures the page off screen at a phone's, a tablet's, a laptop's and a desktop's size, light and dark, masked, and offers the pictures to an agent; Device Mode gains Laptop and Desktop
 - Browser: a Storage tab beside the console and Network — the page's cookies (HttpOnly ones too), localStorage and sessionStorage, each value masked until its Show; a row's Delete and the site's Clear ask first; read only while the tab shows
 - Browser: a page's tab menu has Keep While Switching Tabs — the page stays first in the browser of whichever tab is selected, the same page with its history, and no agent of any tab can see or drive it — and Move to Tab ▸, which sends the page as it is to another tab's browser, where that tab's agents see it
@@ -496,6 +497,7 @@ version is tagged `v<version>`.
 - Editor: while a file scrolls, the first line of each block the top of the editor is inside stays pinned over the text — a YAML key, an HCL block, a Swift type or function — up to five, numbered as in the gutter; a click on one goes to it (Settings ▸ Editor ▸ Keep block headers in view)
 - Simulator: the toolbar's Device menu changes the device's settings — content size and Increase Contrast with the current value ticked, a tidy 9:41 status bar and Clear, Push Notification… from a .apns file in the tab's checkout, Set Location… and Clear, Privacy… (grant, revoke or reset a service for an app), Shut Down… and Erase All Content and Settings…, both asked, Erase with the device's name typed; what each did, or simctl's refusal, is said in the pane's note line
 - Keys: a setting's help that names a key says the one bound now, as ⌘K's rows and the tooltips do — rebound in keybindings.json, it follows; unbound, the command's name alone
+- Database: after a statement that changes the schema — yours or an agent's, a CREATE, ALTER, DROP, RENAME or a migration's hundreds — the panel's tables and columns and the console's completion follow without a refresh: only what it touched is read again, once the statements stop, and only what the panel shows; a row written no longer drops the catalog
 
 ## 1.6.8 — 2026-11-26
 

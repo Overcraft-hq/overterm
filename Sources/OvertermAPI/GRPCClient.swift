@@ -66,12 +66,24 @@ package final class GRPCConnection: @unchecked Sendable {
         return (host, components.port ?? (secure ? 443 : 80), secure, prefix)
     }
 
-    package static func connect(host: String, port: Int, tls: Bool, verify: Bool = true, serverName: String? = nil) async throws -> GRPCConnection {
+    /// - Parameters:
+    ///   - identity: mTLS's certificate and key, presented when the server asks.
+    ///   - trustRoots: the roots a server's certificate is checked against
+    ///     instead of the system's (the tests' throwaway CA).
+    package static func connect(
+        host: String, port: Int, tls: Bool, verify: Bool = true, serverName: String? = nil, identity: GRPCClientIdentity.Loaded? = nil,
+        trustRoots: [NIOSSLCertificate] = []
+    ) async throws -> GRPCConnection {
         let sslContext: NIOSSLContext?
         if tls {
             var configuration = TLSConfiguration.makeClientConfiguration()
             configuration.applicationProtocols = ["h2"]
             if !verify { configuration.certificateVerification = .none }
+            if !trustRoots.isEmpty { configuration.trustRoots = .certificates(trustRoots) }
+            if let identity {
+                configuration.certificateChain = identity.chain.map { .certificate($0) }
+                configuration.privateKey = .privateKey(identity.key)
+            }
             sslContext = try NIOSSLContext(configuration: configuration)
         } else {
             sslContext = nil
@@ -104,6 +116,39 @@ package final class GRPCConnection: @unchecked Sendable {
         channel.close(promise: nil)
     }
 
+    /// The HEADERS a call opens with; no `grpc-timeout` for one left open.
+    private func requestHeaders(_ path: String, metadata: [(String, String)], timeout: TimeInterval?) -> HPACKHeaders {
+        var headers: HPACKHeaders = [
+            ":method": "POST", ":scheme": scheme, ":path": path, ":authority": authority, "content-type": "application/grpc",
+            "te": "trailers", "user-agent": "overterm-grpc/\(MCPClient.appVersion)",
+        ]
+        if let timeout { headers.add(name: "grpc-timeout", value: "\(max(1, Int(timeout)))S") }
+        headers.add(name: "grpc-accept-encoding", value: GRPCCompression.accepted)
+        for (name, value) in metadata { headers.add(name: name.lowercased(), value: value) }
+        return headers
+    }
+
+    /// One message with gRPC's five-byte prefix, uncompressed.
+    package static func frame(_ message: Data) -> ByteBuffer {
+        var buffer = ByteBuffer()
+        buffer.writeInteger(UInt8(0))
+        buffer.writeInteger(UInt32(message.count))
+        buffer.writeBytes(message)
+        return buffer
+    }
+
+    private func openStream() async throws -> NIOAsyncChannel<HTTP2Frame.FramePayload, HTTP2Frame.FramePayload> {
+        do {
+            return try await multiplexer.openStream { channel in
+                channel.eventLoop.makeCompletedFuture {
+                    try NIOAsyncChannel<HTTP2Frame.FramePayload, HTTP2Frame.FramePayload>(wrappingChannelSynchronously: channel)
+                }
+            }
+        } catch {
+            throw Failure(message: "The call couldn't be opened — \(error.localizedDescription)")
+        }
+    }
+
     /// One call: the messages sent (then the stream half-closed), every
     /// message that came back and the status. `onMessage` hears each as it
     /// arrives — a server stream's, shown as they come.
@@ -111,84 +156,27 @@ package final class GRPCConnection: @unchecked Sendable {
         _ path: String, metadata: [(String, String)] = [], messages: [Data], timeout: TimeInterval = 30,
         onMessage: (@Sendable (Data) -> Void)? = nil
     ) async throws -> Reply {
-        let stream = try await multiplexer.openStream { channel in
-            channel.eventLoop.makeCompletedFuture {
-                try NIOAsyncChannel<HTTP2Frame.FramePayload, HTTP2Frame.FramePayload>(wrappingChannelSynchronously: channel)
-            }
-        }
-        let authority = authority
-        let scheme = scheme
+        let stream = try await openStream()
+        let headers = requestHeaders(path, metadata: metadata, timeout: timeout)
         return try await withThrowingTaskGroup(of: Reply?.self) { group in
             group.addTask {
                 try await stream.executeThenClose { inbound, outbound in
-                    var headers: HPACKHeaders = [
-                        ":method": "POST", ":scheme": scheme, ":path": path, ":authority": authority, "content-type": "application/grpc",
-                        "te": "trailers", "user-agent": "overterm-grpc/\(MCPClient.appVersion)",
-                        "grpc-timeout": "\(max(1, Int(timeout)))S", "grpc-accept-encoding": GRPCCompression.accepted,
-                    ]
-                    for (name, value) in metadata { headers.add(name: name.lowercased(), value: value) }
                     try await outbound.write(.headers(.init(headers: headers, endStream: messages.isEmpty)))
                     for (index, message) in messages.enumerated() {
-                        var buffer = ByteBuffer()
-                        buffer.writeInteger(UInt8(0))
-                        buffer.writeInteger(UInt32(message.count))
-                        buffer.writeBytes(message)
-                        try await outbound.write(.data(.init(data: .byteBuffer(buffer), endStream: index == messages.count - 1)))
+                        try await outbound.write(.data(.init(data: .byteBuffer(Self.frame(message)), endStream: index == messages.count - 1)))
                     }
-                    var reply = Reply()
-                    var sawHeaders = false
-                    var pending = ByteBuffer()
-                    func finish(_ fields: HPACKHeaders) {
-                        reply.trailers = fields.map { ($0.name, $0.value) }
-                        reply.status = fields.first(name: "grpc-status").flatMap(Int.init) ?? 2
-                        reply.statusMessage = (fields.first(name: "grpc-message") ?? "").removingPercentEncoding ?? ""
-                    }
+                    var reader = GRPCFrameReader()
                     for try await frame in inbound {
-                        switch frame {
-                        case .headers(let payload):
-                            if !sawHeaders {
-                                sawHeaders = true
-                                let status = payload.headers.first(name: ":status") ?? ""
-                                reply.headers = payload.headers.map { ($0.name, $0.value) }.filter { !$0.0.hasPrefix(":") }
-                                if status != "200" && payload.headers.first(name: "grpc-status") == nil {
-                                    throw Failure(message: "Not a gRPC answer: HTTP \(status)" + (payload.headers.first(name: "content-type").map { " (\($0))" } ?? "") + ".")
-                                }
-                                // Trailers-only: the status in the headers.
-                                if payload.endStream || payload.headers.first(name: "grpc-status") != nil { finish(payload.headers) }
-                            } else {
-                                finish(payload.headers)
+                        for step in try reader.read(frame) {
+                            switch step {
+                            case .headers: break
+                            case .message(let bytes): onMessage?(bytes)
+                            case .end: return reader.reply
                             }
-                            if payload.endStream { return reply }
-                        case .data(let payload):
-                            if case .byteBuffer(var chunk) = payload.data { pending.writeBuffer(&chunk) }
-                            while pending.readableBytes >= 5 {
-                                guard let compressed = pending.getInteger(at: pending.readerIndex, as: UInt8.self),
-                                    let length = pending.getInteger(at: pending.readerIndex + 1, as: UInt32.self),
-                                    pending.readableBytes >= 5 + Int(length)
-                                else { break }
-                                pending.moveReaderIndex(forwardBy: 5)
-                                var bytes = Data(pending.readBytes(length: Int(length)) ?? [])
-                                // Compressed as its grpc-encoding says: gzip is read (API-G10).
-                                if compressed != 0 {
-                                    let encoding = reply.headers.first { $0.0 == "grpc-encoding" }?.1
-                                    do {
-                                        bytes = try GRPCCompression.decompress(bytes, encoding: encoding)
-                                    } catch {
-                                        throw Failure(message: error.localizedDescription)
-                                    }
-                                }
-                                reply.messages.append(bytes)
-                                onMessage?(bytes)
-                            }
-                            if payload.endStream { return reply }
-                        case .rstStream(let code):
-                            throw Failure(message: "The server reset the stream (\(code)).")
-                        default:
-                            break
                         }
                     }
-                    if !sawHeaders { throw Failure(message: "The server closed the stream without answering.") }
-                    return reply
+                    if !reader.answered { throw Failure(message: "The server closed the stream without answering.") }
+                    return reader.reply
                 }
             }
             group.addTask {
@@ -203,6 +191,15 @@ package final class GRPCConnection: @unchecked Sendable {
         }
     }
 
+    /// A call left open (API-G13): its HEADERS sent, then each message
+    /// as the caller sends it, until it finishes sending (half-close) or
+    /// cancels — what comes back told by `GRPCCall.events` as it arrives.
+    /// No deadline: the person ends it.
+    package func open(_ path: String, metadata: [(String, String)] = []) async throws -> GRPCCall {
+        let stream = try await openStream()
+        return GRPCCall(stream: stream, headers: requestHeaders(path, metadata: metadata, timeout: nil))
+    }
+
     /// gRPC's status codes, as the spec names them.
     package static func statusName(_ code: Int) -> String {
         let names = [
@@ -211,6 +208,174 @@ package final class GRPCConnection: @unchecked Sendable {
             "UNAUTHENTICATED",
         ]
         return names.indices.contains(code) ? names[code] : "STATUS \(code)"
+    }
+}
+
+/// What came back on a call's stream, frame by frame: the headers, each
+/// message as its five-byte prefix says (gzip read — API-G10), and the
+/// status in the trailers, or in the headers alone ("trailers-only").
+package struct GRPCFrameReader {
+    package enum Step: Equatable {
+        case headers
+        case message(Data)
+        /// The stream ended: `reply` has the status.
+        case end
+    }
+
+    package private(set) var reply = GRPCConnection.Reply()
+    /// Whether `reply.messages` keeps each message: an open call's don't —
+    /// it may run for hours.
+    private let keepsMessages: Bool
+    package private(set) var answered = false
+    private var pending = ByteBuffer()
+
+    package init(keepsMessages: Bool = true) {
+        self.keepsMessages = keepsMessages
+    }
+
+    package mutating func read(_ frame: HTTP2Frame.FramePayload) throws -> [Step] {
+        var steps: [Step] = []
+        func finish(_ fields: HPACKHeaders) {
+            reply.trailers = fields.map { ($0.name, $0.value) }
+            reply.status = fields.first(name: "grpc-status").flatMap(Int.init) ?? 2
+            reply.statusMessage = (fields.first(name: "grpc-message") ?? "").removingPercentEncoding ?? ""
+        }
+        switch frame {
+        case .headers(let payload):
+            if !answered {
+                answered = true
+                let status = payload.headers.first(name: ":status") ?? ""
+                reply.headers = payload.headers.map { ($0.name, $0.value) }.filter { !$0.0.hasPrefix(":") }
+                if status != "200" && payload.headers.first(name: "grpc-status") == nil {
+                    throw GRPCConnection.Failure(
+                        message: "Not a gRPC answer: HTTP \(status)" + (payload.headers.first(name: "content-type").map { " (\($0))" } ?? "") + ".")
+                }
+                steps.append(.headers)
+                // Trailers-only: the status in the headers.
+                if payload.endStream || payload.headers.first(name: "grpc-status") != nil { finish(payload.headers) }
+            } else {
+                finish(payload.headers)
+            }
+            if payload.endStream { steps.append(.end) }
+        case .data(let payload):
+            if case .byteBuffer(var chunk) = payload.data { pending.writeBuffer(&chunk) }
+            while pending.readableBytes >= 5 {
+                guard let compressed = pending.getInteger(at: pending.readerIndex, as: UInt8.self),
+                    let length = pending.getInteger(at: pending.readerIndex + 1, as: UInt32.self),
+                    pending.readableBytes >= 5 + Int(length)
+                else { break }
+                pending.moveReaderIndex(forwardBy: 5)
+                var bytes = Data(pending.readBytes(length: Int(length)) ?? [])
+                if compressed != 0 {
+                    let encoding = reply.headers.first { $0.0 == "grpc-encoding" }?.1
+                    do {
+                        bytes = try GRPCCompression.decompress(bytes, encoding: encoding)
+                    } catch {
+                        throw GRPCConnection.Failure(message: error.localizedDescription)
+                    }
+                }
+                if keepsMessages { reply.messages.append(bytes) }
+                steps.append(.message(bytes))
+            }
+            if payload.endStream { steps.append(.end) }
+        case .rstStream(let code):
+            throw GRPCConnection.Failure(message: "The server reset the stream (\(code)).")
+        default:
+            break
+        }
+        return steps
+    }
+}
+
+/// A call left open: messages sent one at a time, then half-closed or
+/// cancelled; what comes back, in order, on `events`.
+package final class GRPCCall: Sendable {
+    package enum Event: Sendable {
+        case headers([(name: String, value: String)])
+        case message(Data)
+        case ended(status: Int, message: String, trailers: [(name: String, value: String)])
+        case failed(String)
+    }
+
+    private enum Command: Sendable {
+        case message(Data)
+        case finish
+    }
+
+    package let events: AsyncStream<Event>
+    private let commands: AsyncStream<Command>.Continuation
+    private let task: Task<Void, Never>
+
+    init(stream: NIOAsyncChannel<HTTP2Frame.FramePayload, HTTP2Frame.FramePayload>, headers: HPACKHeaders) {
+        let (events, told) = AsyncStream.makeStream(of: Event.self)
+        let (commandStream, commands) = AsyncStream.makeStream(of: Command.self)
+        self.events = events
+        self.commands = commands
+        task = Task {
+            do {
+                try await stream.executeThenClose { inbound, outbound in
+                    try await outbound.write(.headers(.init(headers: headers, endStream: false)))
+                    try await withThrowingTaskGroup(of: Bool.self) { group in
+                        // Sends what the caller gives, until it finishes sending.
+                        group.addTask {
+                            for await command in commandStream {
+                                switch command {
+                                case .message(let data):
+                                    try await outbound.write(.data(.init(data: .byteBuffer(GRPCConnection.frame(data)))))
+                                case .finish:
+                                    try await outbound.write(.data(.init(data: .byteBuffer(ByteBuffer()), endStream: true)))
+                                    return false
+                                }
+                            }
+                            return false
+                        }
+                        // Reads until the status: the call is over then.
+                        group.addTask {
+                            var reader = GRPCFrameReader(keepsMessages: false)
+                            for try await frame in inbound {
+                                for step in try reader.read(frame) {
+                                    switch step {
+                                    case .headers: told.yield(.headers(reader.reply.headers))
+                                    case .message(let bytes): told.yield(.message(bytes))
+                                    case .end:
+                                        told.yield(.ended(status: reader.reply.status, message: reader.reply.statusMessage, trailers: reader.reply.trailers))
+                                        return true
+                                    }
+                                }
+                            }
+                            try Task.checkCancellation()
+                            throw GRPCConnection.Failure(
+                                message: reader.answered ? "The server closed the stream without a status." : "The server closed the stream without answering.")
+                        }
+                        while let readerDone = try await group.next() {
+                            if readerDone {
+                                group.cancelAll()
+                                return
+                            }
+                        }
+                    }
+                }
+            } catch {
+                told.yield(.failed(Task.isCancelled || error is CancellationError ? "Cancelled." : error.localizedDescription))
+            }
+            commands.finish()
+            told.finish()
+        }
+    }
+
+    /// Sends one encoded message; nothing once it finished sending.
+    package func send(_ message: Data) { commands.yield(.message(message)) }
+
+    /// Half-closes: no more messages, the server's answer awaited.
+    package func finish() {
+        commands.yield(.finish)
+        commands.finish()
+    }
+
+    /// Ends it: the stream reset.
+    package func cancel() {
+        commands.finish()
+        task.cancel()
     }
 }
 
