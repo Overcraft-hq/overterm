@@ -91,6 +91,16 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package private(set) lazy var networkPanel = BrowserNetworkPanel(theme: theme)
     /// Whether the console area shows the Network tab rather than the console.
     package private(set) var showsNetwork = false
+    /// The console area's Storage tab (BROW-N7): the showing page's
+    /// cookies and storage, read only while it is the tab shown.
+    private let storageButton = NSButton()
+    package private(set) lazy var siteDataPanel = BrowserSiteDataPanel(theme: theme)
+    package private(set) var showsStorage = false
+    /// How many times the page's cookies and storage were read — the scenario's.
+    package private(set) var siteDataReads = 0
+    private var siteDataRead = 0
+    private var siteDataObserver: AnyCancellable?
+    private let consoleClear = NSButton()
     private let consolePanel = NSScrollView()
     private let consoleText = NSTextView()
     private var consoleHeight: NSLayoutConstraint!
@@ -228,6 +238,15 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         networkButton.action = #selector(toggleNetwork)
         networkButton.identifier = NSUserInterfaceItemIdentifier("browserNetworkButton")
         networkPanel.isHidden = true
+        storageButton.isBordered = false
+        storageButton.target = self
+        storageButton.action = #selector(toggleStorage)
+        storageButton.identifier = NSUserInterfaceItemIdentifier("browserStorageButton")
+        storageButton.toolTip = "The page's cookies, localStorage and sessionStorage — values masked until shown"
+        siteDataPanel.isHidden = true
+        siteDataPanel.onRefresh = { [weak self] in self?.readSiteData() }
+        siteDataPanel.onDelete = { [weak self] row in Task { await self?.deleteSiteData(row) } }
+        siteDataPanel.onClear = { [weak self] in Task { await self?.clearShownSiteData() } }
         networkPanel.onClear = { [weak self] in self?.session?.network.clear() }
         networkPanel.onOpenInAPI = { [weak self] request, credentials in
             guard let self, let session = self.session, let open = self.onOpenRequestInAPI else { return }
@@ -243,7 +262,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         askWhyButton.toolTip = "Ask Why: the page's errors and failed requests to the tab's agent, secrets masked"
         askWhyButton.setAccessibilityLabel("Ask Why")
         askWhyButton.isHidden = true
-        let clear = NSButton()
+        let clear = consoleClear
         EditorHeaderView.style(clear, "trash", tip: "Clear the Console", color: text, target: self, action: #selector(clearConsole), size: 10)
         let strip = BrowserBackground(color: chrome.stripNS)
         for level in BrowserConsoleFilter.Level.allCases {
@@ -288,7 +307,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         consoleHandle.isHidden = true
         consoleHandle.setAccessibilityElement(false)
-        for view in [consoleButton, networkButton, consoleControls, askWhyButton, clear] as [NSView] {
+        for view in [consoleButton, networkButton, storageButton, consoleControls, askWhyButton, clear] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             strip.addSubview(view)
         }
@@ -344,7 +363,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         deviceBar.isHidden = true
         pageContainer.backdrop = chrome.stripNS.blended(withFraction: 0.35, of: .black) ?? chrome.stripNS
         pageContainer.onLayout = { [weak self] scale in self?.deviceBar.showScale(scale) }
-        for view in [toolbar, self.strip, findBar, deviceBar, page, empty, consolePanel, networkPanel, strip, consoleHandle, noteBox] as [NSView] {
+        for view in [toolbar, self.strip, findBar, deviceBar, page, empty, consolePanel, networkPanel, siteDataPanel, strip, consoleHandle, noteBox] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -444,7 +463,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             networkPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
             networkPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
             networkPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
-            consoleControls.leadingAnchor.constraint(equalTo: networkButton.trailingAnchor, constant: 12),
+            storageButton.leadingAnchor.constraint(equalTo: networkButton.trailingAnchor, constant: 14),
+            storageButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            siteDataPanel.topAnchor.constraint(equalTo: consolePanel.topAnchor),
+            siteDataPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
+            siteDataPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
+            siteDataPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
+            consoleControls.leadingAnchor.constraint(equalTo: storageButton.trailingAnchor, constant: 12),
             consoleControls.trailingAnchor.constraint(lessThanOrEqualTo: askWhyButton.leadingAnchor, constant: -8),
             askWhyButton.trailingAnchor.constraint(equalTo: clear.leadingAnchor, constant: -10),
             askWhyButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
@@ -568,6 +593,14 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             resetConsoleText()
             updateConsole([])
             updateNetwork(BrowserNetworkLog(), available: true)
+        }
+        if changed {
+            // The Storage tab follows the page: read again when a load ends.
+            // Kept apart from `observers`, which every change of the
+            // workspace makes again — a load's end fell between two of them.
+            siteDataObserver = session?.$isLoading.removeDuplicates().dropFirst().filter { !$0 }.receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.readSiteData() }
+            readSiteData()
         }
         extensionBar.show(session, in: workspace)
         updateMoveButton()
@@ -1019,7 +1052,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let title = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
-        add(isConsoleOpen && !showsNetwork ? "▾ Console" : "▸ Console", theme.text.withAlphaComponent(0.6))
+        add(isConsoleOpen && !showsNetwork && !showsStorage ? "▾ Console" : "▸ Console", theme.text.withAlphaComponent(0.6))
         if errors > 0 { add("   ✕ \(errors)", theme.error) }
         if warnings > 0 { add("   ⚠ \(warnings)", theme.warning) }
         if errors == 0, warnings == 0 { add("   \(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
@@ -1558,7 +1591,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     /// The console: opened on its tab, closed when it already shows.
     @objc package func toggleConsole() {
-        showConsoleArea(isConsoleOpen && !showsNetwork ? nil : .console)
+        showConsoleArea(isConsoleOpen && !showsNetwork && !showsStorage ? nil : .console)
+    }
+
+    /// The Storage tab: opened on it, closed when it already shows.
+    @objc package func toggleStorage() {
+        showConsoleArea(isConsoleOpen && showsStorage ? nil : .storage)
     }
 
     /// The Network tab: opened on it, closed when it already shows.
@@ -1566,16 +1604,22 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         showConsoleArea(isConsoleOpen && showsNetwork ? nil : .network)
     }
 
-    package enum ConsoleTab { case console, network }
+    package enum ConsoleTab { case console, network, storage }
 
     /// The console area open on `tab`, or closed for nil.
     package func showConsoleArea(_ tab: ConsoleTab?) {
         isConsoleOpen = tab != nil
         showsNetwork = tab == .network
         consoleHeight.constant = isConsoleOpen ? openConsoleHeight : 0
-        consoleControls.isHidden = !isConsoleOpen || showsNetwork
+        showsStorage = tab == .storage
+        consoleControls.isHidden = !isConsoleOpen || showsNetwork || showsStorage
         consoleHandle.isHidden = !isConsoleOpen
-        consolePanel.isHidden = showsNetwork
+        consolePanel.isHidden = showsNetwork || showsStorage
+        siteDataPanel.isHidden = !showsStorage
+        consoleClear.isHidden = showsStorage
+        updateStorageButton()
+        // Read only while it is the tab shown; nothing kept once it isn't.
+        if showsStorage { readSiteData() } else { forgetSiteData() }
         networkPanel.isHidden = !(isConsoleOpen && showsNetwork)
         preserveLog.state = BrowserSession.preservesLog ? .on : .off
         resetConsoleText()
@@ -1612,7 +1656,63 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package var networkButtonTitle: String { networkButton.attributedTitle.string }
 
     @objc private func clearConsole() {
+        if showsStorage { return }
         if showsNetwork { session?.network.clear() } else { session?.clearConsole() }
+    }
+
+    // MARK: The Storage tab (BROW-N7)
+
+    private func updateStorageButton() {
+        storageButton.attributedTitle = NSAttributedString(
+            string: showsStorage ? "▾ Storage" : "▸ Storage",
+            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: theme.text.withAlphaComponent(0.6)])
+        storageButton.setAccessibilityLabel("Storage: the page's cookies and stored values")
+    }
+
+    /// How Delete and Clear are asked: `WriteConfirmation`'s sheet on the
+    /// browser's window; a scenario's stand-in.
+    package static var confirmSiteData: @MainActor (WriteConfirmation, NSWindow?) async -> Bool = { question, window in
+        await question.ask(on: window) != nil
+    }
+
+    private func forgetSiteData() {
+        siteDataRead += 1
+        siteDataPanel.forget()
+    }
+
+    /// Reads the showing page's cookies and storage into the Storage tab —
+    /// only while that tab shows; a newer read, or the tab closing, drops
+    /// an older one's answer.
+    package func readSiteData() {
+        guard isConsoleOpen, showsStorage else { return }
+        siteDataRead += 1
+        let read = siteDataRead
+        guard let session else { return siteDataPanel.show(nil, hasPage: false) }
+        siteDataReads += 1
+        Task { [weak self] in
+            let snapshot = await session.siteData()
+            guard let self, self.siteDataRead == read, self.session === session, self.showsStorage else { return }
+            self.siteDataPanel.show(snapshot)
+        }
+    }
+
+    /// A row's Delete: asked first, then removed and the tab read again.
+    package func deleteSiteData(_ row: BrowserSiteData.Row) async {
+        guard let session, let origin = siteDataPanel.snapshot?.origin, session.siteOrigin?.origin == origin else { return }
+        guard await Self.confirmSiteData(BrowserSiteData.deleteQuestion(row, origin: origin), view.window) else { return }
+        // The page left for another site while the question was open.
+        guard self.session === session, session.siteOrigin?.origin == origin else { return }
+        do { try await session.deleteSiteData(row) } catch { say("\(row.name) couldn't be deleted.") }
+        readSiteData()
+    }
+
+    /// Clear: asked first, then the origin's cookies and both storages.
+    package func clearShownSiteData() async {
+        guard let session, let snapshot = siteDataPanel.snapshot, session.siteOrigin?.origin == snapshot.origin else { return }
+        guard await Self.confirmSiteData(BrowserSiteData.clearQuestion(snapshot), view.window) else { return }
+        guard self.session === session, session.siteOrigin?.origin == snapshot.origin else { return }
+        do { try await session.clearSiteData(origin: snapshot.origin) } catch { say("This site's storage couldn't be cleared.") }
+        readSiteData()
     }
 
     // MARK: Site data (BROW-G8)
