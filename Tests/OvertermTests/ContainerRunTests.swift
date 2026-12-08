@@ -51,4 +51,17 @@ final class ContainerRunTests: XCTestCase {
         let container = ContainerSummary(Id: "id", Names: ["/web-1"], Image: "x", Created: 1, Labels: [:], State: "running", Status: "Up")
         XCTAssertEqual(DockerCommands.exec("ls /app", in: container), "docker exec -it web-1 sh -c 'ls /app'")
     }
+
+    /// A line asked about on one engine is run only on that one.
+    func testALineRunsOnlyOnTheEngineItWasAskedAbout() {
+        let a = DockerEndpoint(address: .unix("/a.sock"), source: "default")
+        let b = DockerEndpoint(address: .unix("/b.sock"), context: "prod", source: "context prod")
+        let local = DockerEngineGuard(engineClass: .local, name: "a", scope: "a")
+        XCTAssertNil(ContainerRunLine.engineChanged(asked: a, local, now: a, local))
+        XCTAssertNotNil(ContainerRunLine.engineChanged(asked: a, local, now: b, local))
+        XCTAssertNotNil(ContainerRunLine.engineChanged(asked: a, local, now: nil, nil))
+        var production = local
+        production.engineClass = .production
+        XCTAssertNotNil(ContainerRunLine.engineChanged(asked: a, local, now: a, production), "its settings changed")
+    }
 }

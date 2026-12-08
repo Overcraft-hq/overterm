@@ -64,6 +64,13 @@ package enum ContainerRunLine {
 
     /// What the field shows of a result: how it ended, then its output —
     /// stderr after stdout, said as such.
+    /// Why a line asked about on one engine isn't run: another engine is
+    /// connected at the button, or the same one's settings changed (its
+    /// class, writable). Nil when it is still the one asked about.
+    package static func engineChanged(asked: DockerEndpoint?, _ askedGuard: DockerEngineGuard?, now: DockerEndpoint?, _ nowGuard: DockerEngineGuard?) -> String? {
+        asked == now && askedGuard == nowGuard ? nil : "The engine changed while it was asked: nothing was run."
+    }
+
     package static func shown(_ result: DockerEngine.ExecResult) -> (status: String, output: String) {
         var status = result.running ? "still running in the container" : result.exitCode == 0 ? "done" : "exit \(result.exitCode)"
         if let cut = result.cut { status += " — \(cut)" }
@@ -96,14 +103,36 @@ package final class ContainerRunModel: ObservableObject {
             output = nil
             return
         }
-        let start: () -> Void = { [weak self] in self?.start(command, line: line, in: container, docker: docker) }
-        gated("Run “\(line)”", in: container, docker: docker, actions: actions, start)
+        gated("Run “\(line)”", in: container, docker: docker, actions: actions) { [weak self] engine in
+            self?.start(command, line: line, in: container, on: engine)
+        }
     }
 
     /// `then` once the engine allows an exec: at once on most, the
-    /// engine's name typed on production, refused on a read-only one.
-    private func gated(_ what: String, in container: ContainerSummary, docker: DockerModel, actions: DockerActions, _ then: @escaping () -> Void) {
-        guard let engine = docker.engineGuard else { return then() }
+    /// engine's name typed on production, refused on a read-only one —
+    /// with the engine connected when it was asked, and only while it is
+    /// still the one connected.
+    private func gated(
+        _ what: String, in container: ContainerSummary, docker: DockerModel, actions: DockerActions, _ go: @escaping (DockerEngine) -> Void
+    ) {
+        let askedEngine = docker.engine
+        let askedEndpoint = docker.endpoint
+        let askedGuard = docker.engineGuard
+        let then: () -> Void = { [weak self] in
+            guard let askedEngine else {
+                self?.status = "Docker isn't answering."
+                return
+            }
+            if let why = ContainerRunLine.engineChanged(asked: askedEndpoint, askedGuard, now: docker.endpoint, docker.engineGuard)
+                ?? (docker.engine === askedEngine ? nil : "The engine changed while it was asked: nothing was run.")
+            {
+                self?.status = why
+                self?.output = nil
+                return
+            }
+            go(askedEngine)
+        }
+        guard let engine = askedGuard else { return then() }
         let title = "\(what) in “\(container.name)” on \(engine.name)?"
         let detail = "It runs inside the container, on the production engine \(engine.name)."
         switch engine.gate(.exec) {
@@ -126,18 +155,14 @@ package final class ContainerRunModel: ObservableObject {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let endpoint = docker.endpoint
-        gated("Run “\(trimmed)” in a tab", in: container, docker: docker, actions: actions) { [weak self] in
+        gated("Run “\(trimmed)” in a tab", in: container, docker: docker, actions: actions) { [weak self] _ in
             guard let self else { return }
             self.history = ContainerRunLine.remembered(trimmed, in: self.history)
             actions.run(DockerCommands.exec(trimmed, in: container, endpoint: endpoint), nil)
         }
     }
 
-    private func start(_ command: [String], line: String, in container: ContainerSummary, docker: DockerModel) {
-        guard let engine = docker.engine else {
-            status = "Docker isn't answering."
-            return
-        }
+    private func start(_ command: [String], line: String, in container: ContainerSummary, on engine: DockerEngine) {
         history = ContainerRunLine.remembered(line, in: history)
         running = true
         status = "Running…"
