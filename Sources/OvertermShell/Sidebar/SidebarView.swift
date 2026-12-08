@@ -12,6 +12,8 @@ package struct SidebarView: View {
     /// than asking git for them a second time.
     @ObservedObject package var diff: DiffModel
     @ObservedObject package var snippets: SnippetStore
+    /// The selected tab's repository's own snippets (EDIT-N6).
+    @ObservedObject package var repoSnippets: RepoSnippets
     /// What this machine has run: observed only by the History list, so a
     /// finished command redraws nothing while that list isn't on screen.
     package let history: CommandHistory
@@ -87,7 +89,7 @@ package struct SidebarView: View {
                     model: sessions, worktrees: worktrees, sidebar: sidebar, group: group, theme: theme, actions: sessionActions)
             case .snippets:
                 SnippetListView(
-                    store: snippets, history: history, sidebar: sidebar, group: group, theme: theme, actions: snippetActions,
+                    store: snippets, repo: repoSnippets, history: history, sidebar: sidebar, group: group, theme: theme, actions: snippetActions,
                     historyActions: historyActions, checkout: historyCheckout)
             case .api: APIPanelView(workspace: api, group: group, theme: theme, actions: apiActions)
             case .notes:
@@ -518,6 +520,7 @@ private struct SessionRowView: View {
 
 private struct SnippetListView: View {
     @ObservedObject var store: SnippetStore
+    @ObservedObject var repo: RepoSnippets
     let history: CommandHistory
     @ObservedObject var sidebar: SidebarModel
     let group: TabGroup?
@@ -550,47 +553,30 @@ private struct SnippetListView: View {
         }
     }
 
+    /// The repository's file holds snippets.
+    private var repoHasSnippets: Bool { !repo.snippets.isEmpty }
+
     @ViewBuilder private var snippetList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if store.snippets.isEmpty {
-                // The list is empty on a first run: say what a snippet is,
-                // rather than leave the panel blank.
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("No snippets yet").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
-                    Text("A command you keep running, saved by name. \u{007B}\u{007B}value\u{007D}\u{007D} in one is asked for when you use it.")
-                        .font(.system(size: ChromeMetrics.text(11)))
-                        .foregroundStyle(theme.text3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    KeyHint("%@ finds a snippet by name", command: "palette.show", color: theme.text3)
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
+            if store.snippets.isEmpty, repo.root == nil {
+                emptyHint
                 Spacer()
             } else {
-                // By name and command (EDIT-U11).
-                SessionFilterField(text: $store.filter, theme: theme, prompt: "Filter snippets", identifier: "snippets.filter")
+                // By name and command (EDIT-U11), the repository's too.
+                if !store.snippets.isEmpty || repoHasSnippets {
+                    SessionFilterField(text: $store.filter, theme: theme, prompt: "Filter snippets", identifier: "snippets.filter")
+                }
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 0) {
-                            let shown = store.shown
-                            if shown.isEmpty {
-                                Text(verbatim: "No snippet matches “\(store.filter)”.")
-                                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(12)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .accessibilityIdentifier("snippets.noMatch")
+                            if repo.root != nil { repoSection }
+                            if repo.root != nil {
+                                SnippetSectionTitle(title: "My Snippets", help: store.url.path, theme: theme, identifier: "snippets.mine")
                             }
-                            ForEach(shown) { snippet in
-                                let target = snippet.id
-                                SnippetRowView(
-                                    snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions, anchor: sidebar.keyAnchor,
-                                    // Dragged onto another row, it takes that row's place: the saved order is the list's.
-                                    // The snippet is the one the drag names, and only if this list has it.
-                                    drop: { [store] moving in
-                                        guard moving != target, store.snippets.contains(where: { $0.id == moving }) else { return }
-                                        store.move(moving, onto: target)
-                                    }
-                                )
-                                .id(snippet.id)
+                            if store.snippets.isEmpty {
+                                emptyHint
+                            } else {
+                                mine
                             }
                         }
                         .padding(.bottom, 4)
@@ -603,18 +589,161 @@ private struct SnippetListView: View {
             }
         }
     }
+
+    /// The list is empty on a first run: say what a snippet is, rather
+    /// than leave the panel blank.
+    private var emptyHint: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("No snippets yet").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+            Text("A command you keep running, saved by name. \u{007B}\u{007B}value\u{007D}\u{007D} in one is asked for when you use it.")
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+            KeyHint("%@ finds a snippet by name", command: "palette.show", color: theme.text3)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+    }
+
+    /// The repository's own (EDIT-N6): its file's snippets under their
+    /// groups, or why there are none.
+    @ViewBuilder private var repoSection: some View {
+        SnippetSectionTitle(
+            title: repo.label ?? "Repository", help: repo.fileURL?.path ?? "", theme: theme, identifier: "snippets.repo",
+            add: actions.addToRepository)
+        switch repo.state {
+        case .loaded(let contents):
+            let groups = repo.groups(filter: store.filter)
+            if contents.snippets.isEmpty {
+                SnippetNote(text: "\(RepoSnippetFile.relativePath) lists no snippets.", theme: theme, identifier: "snippets.repoEmpty")
+            } else if groups.isEmpty {
+                SnippetNote(text: "No snippet here matches “\(store.filter)”.", theme: theme, identifier: "snippets.repoNoMatch")
+            }
+            ForEach(groups, id: \.group) { group in
+                if let name = group.group {
+                    Text(verbatim: name)
+                        .font(.system(size: ChromeMetrics.text(10), weight: .medium)).foregroundStyle(theme.text3)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 4)
+                }
+                ForEach(group.snippets) { snippet in
+                    SnippetRowView(
+                        snippet: snippet, detail: repo.entry(for: snippet)?.description, keyed: sidebar.snippetKey == snippet.id, theme: theme,
+                        actions: actions, menu: SidebarRowMenus.repoSnippet(snippet, actions: actions), anchor: sidebar.keyAnchor, drop: nil
+                    )
+                    .id(snippet.id)
+                }
+            }
+            ForEach(contents.skipped, id: \.self) { note in
+                SnippetNote(text: note, theme: theme, identifier: "snippets.repoSkipped")
+            }
+        case .broken(let problem):
+            SnippetNote(
+                text: "\(RepoSnippetFile.relativePath) doesn't read as JSON — \(problem.text)", theme: theme, identifier: "snippets.repoBroken",
+                warning: true, open: actions.openRepositoryFile)
+        case .refused(let why):
+            SnippetNote(text: why, theme: theme, identifier: "snippets.repoRefused", warning: true)
+        case .missing, .none:
+            SnippetNote(
+                text: "No \(RepoSnippetFile.relativePath) here. A snippet saved to this repository goes there, asked first.", theme: theme,
+                identifier: "snippets.repoMissing")
+        }
+    }
+
+    @ViewBuilder private var mine: some View {
+        let shown = store.shown
+        if shown.isEmpty {
+            Text(verbatim: "No snippet matches “\(store.filter)”.")
+                .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("snippets.noMatch")
+        }
+        ForEach(shown) { snippet in
+            let target = snippet.id
+            SnippetRowView(
+                snippet: snippet, keyed: sidebar.snippetKey == snippet.id, theme: theme, actions: actions,
+                menu: SidebarRowMenus.snippet(snippet, actions: actions, repository: repo.label), anchor: sidebar.keyAnchor,
+                // Dragged onto another row, it takes that row's place: the saved order is the list's.
+                // The snippet is the one the drag names, and only if this list has it.
+                drop: { [store] moving in
+                    guard moving != target, store.snippets.contains(where: { $0.id == moving }) else { return }
+                    store.move(moving, onto: target)
+                }
+            )
+            .id(snippet.id)
+        }
+    }
+}
+
+/// A heading inside the Snippets list: the repository's, or yours.
+private struct SnippetSectionTitle: View {
+    let title: String
+    let help: String
+    @ObservedObject var theme: ChromeTheme
+    let identifier: String
+    var add: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(verbatim: title)
+                .font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase)
+                .foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
+            Spacer()
+            if let add {
+                Button(action: add) { Image(systemName: "plus").font(.system(size: ChromeMetrics.text(10))) }
+                    .buttonStyle(.plain).foregroundStyle(theme.text2)
+                    .help("Add Snippet to This Repository…")
+                    .accessibilityLabel("Add Snippet to This Repository…")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+        .help(help)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// One sentence in the list: none here, or what is wrong with the file.
+private struct SnippetNote: View {
+    let text: String
+    @ObservedObject var theme: ChromeTheme
+    let identifier: String
+    var warning = false
+    var open: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: text)
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(warning ? theme.orangeText : theme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+            if let open { Button("Open snippets.json", action: open).controlSize(.small) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
+    }
 }
 
 private struct SnippetRowView: View {
     let snippet: Snippet
+    /// Beside the command: a repository snippet's description.
+    var detail: String?
     /// The keyboard stands here (A11Y-U2).
     var keyed = false
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
+    /// Its right click's menu, the keyboard's `m` the same list.
+    let menu: [RowMenuEntry]
     /// Where `m` opens the row's menu, while the keyboard stands here.
     let anchor: RowMenuAnchor.Holder
-    /// A list drag dropped on this row: the snippet it carries.
-    let drop: @MainActor @Sendable (UUID) -> Void
+    /// A list drag dropped on this row: the snippet it carries. Nil: the
+    /// row isn't reordered by a drag (the repository's, in its file's order).
+    let drop: (@MainActor @Sendable (UUID) -> Void)?
     @State private var hovering = false
     @State private var targeted = false
 
@@ -642,13 +771,13 @@ private struct SnippetRowView: View {
         // terminal it is typed in; on another row it moves there.
         .onDrag { SnippetDrag.provider(for: snippet) }
         .onDrop(of: [.plainText], isTargeted: $targeted) { providers in
-            guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(SnippetDrag.mark) }) else { return false }
+            guard let drop, let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(SnippetDrag.mark) }) else { return false }
             SnippetDrag.loadID(from: provider, then: drop)
             return true
         }
-        .contextMenu { RowMenuEntries(SidebarRowMenus.snippet(snippet, actions: actions)) }
+        .contextMenu { RowMenuEntries(menu) }
         .background { if keyed { RowMenuAnchor(anchor) } }
-        .help(snippet.command)
+        .help(detail.map { "\($0)\n\(snippet.command)" } ?? snippet.command)
     }
 }
 
@@ -796,14 +925,35 @@ package enum SidebarRowMenus {
         return entries
     }
 
-    @MainActor package static func snippet(_ snippet: Snippet, actions: SnippetActions) -> [RowMenuEntry] {
-        [
+    /// `repository`: the selected tab's repository's name, when it has
+    /// one — Save to and Move to it are offered (EDIT-N6), asked first.
+    @MainActor package static func snippet(_ snippet: Snippet, actions: SnippetActions, repository: String? = nil) -> [RowMenuEntry] {
+        var entries: [RowMenuEntry] = [
             .item("Run") { actions.use(snippet, true) },
             .item("Insert") { actions.use(snippet, false) },
             .divider,
             .item("Edit…") { actions.edit(snippet) },
-            // Asked first, naming it: there is no undo (EDIT-U10).
-            .item("Delete…") { actions.delete(snippet) },
+        ]
+        if repository != nil {
+            entries += [
+                .item("Save to This Repository…") { actions.toRepository(snippet, false) },
+                .item("Move to This Repository…") { actions.toRepository(snippet, true) },
+            ]
+        }
+        // Asked first, naming it: there is no undo (EDIT-U10).
+        entries.append(.item("Delete…") { actions.delete(snippet) })
+        return entries
+    }
+
+    /// A repository's snippet (EDIT-N6): run or typed in; changed in its
+    /// file, which is the repository's.
+    @MainActor package static func repoSnippet(_ snippet: Snippet, actions: SnippetActions) -> [RowMenuEntry] {
+        [
+            .item("Run") { actions.use(snippet, true) },
+            .item("Insert") { actions.use(snippet, false) },
+            .divider,
+            .item("Open snippets.json") { actions.openRepositoryFile() },
+            .item("Add Snippet to This Repository…") { actions.addToRepository() },
         ]
     }
 
