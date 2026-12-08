@@ -155,6 +155,26 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertTrue(Set((board.types ?? []).map(\.rawValue)).contains(PasteboardMarks.overtermSecret))
     }
 
+    /// Read as the copy is made — its types, text, an image's bytes —, a
+    /// TIFF made PNG later, off the main thread.
+    func testAnImageIsReadThenMadePNG() throws {
+        let board = board()
+        let bitmap = try XCTUnwrap(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 3, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        )
+        board.clearContents()
+        board.setData(try XCTUnwrap(bitmap.tiffRepresentation), forType: .tiff)
+        let read = ClipboardReader.read(board, app: "", appName: "", options: options())
+        XCTAssertTrue(read.imageIsTIFF)
+        let png = ClipboardReader.converted(read)
+        XCTAssertFalse(png.imageIsTIFF)
+        let image = try XCTUnwrap(png.image)
+        XCTAssertEqual(Array(image.prefix(4)), [0x89, 0x50, 0x4E, 0x47], "PNG")
+        XCTAssertEqual(ClipboardReader.imageSummary(image).hasPrefix("Image · 2×3"), true)
+        XCTAssertEqual(ClipboardReader.converted(ClipboardSnapshot(types: [], text: "a")), ClipboardSnapshot(types: [], text: "a"), "text as it is")
+    }
+
     // MARK: Settings
 
     func testTheSettings() throws {

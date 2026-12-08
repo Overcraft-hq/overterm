@@ -112,8 +112,9 @@ package struct ClipboardOptions: Equatable, Sendable {
 package struct ClipboardSnapshot: Sendable, Equatable {
     package var types: Set<String>
     package var text: String?
-    /// PNG.
+    /// PNG, or TIFF until `ClipboardReader.converted` makes it PNG.
     package var image: Data?
+    package var imageIsTIFF = false
     /// The front app's bundle identifier, "" when unknown.
     package var app: String
     package var appName: String

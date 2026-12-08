@@ -245,11 +245,17 @@ package final class ClipboardHistory: ObservableObject {
         lastChange = count
         guard count != ownChange else { return }
         let front = frontApp()
-        let snapshotApp = (front?.bundleIdentifier ?? "", front?.localizedName ?? "")
         let options = self.options
-        let held = BoardBox(board: board)
+        // Its types and text read here, at once (cheap): read on the queue,
+        // a later copy could be read under this one's app and types.
+        let read = ClipboardReader.read(board, app: front?.bundleIdentifier ?? "", appName: front?.localizedName ?? "", options: options)
+        // Changed while it was read: not one copy. The next look reads the new one.
+        guard board.changeCount == count else {
+            lastChange = -1
+            return
+        }
         onQueue({ box in
-            let copy = ClipboardReader.read(held.board, app: snapshotApp.0, appName: snapshotApp.1, options: options)
+            let copy = ClipboardReader.converted(read)
             return ClipboardReader.keep(ClipboardCapture.decide(copy, options: options), copy: copy, options: options, in: box.store)
         }) { [weak self] said in
             guard let self, self.active else { return }
@@ -517,10 +523,6 @@ private final class StoreBox: @unchecked Sendable {
     var store: ClipboardStore?
 }
 
-/// The pasteboard handed to the queue: read there, never written.
-private struct BoardBox: @unchecked Sendable {
-    let board: NSPasteboard
-}
 
 /// A copy read and kept, on the history's queue.
 package enum ClipboardReader {
@@ -530,9 +532,11 @@ package enum ClipboardReader {
         case skipped(String?)
     }
 
-    /// The pasteboard's types, and its text or image only when they may be
-    /// kept: an excluded app's copy and a marked one are never read.
-    nonisolated package static func read(_ board: NSPasteboard, app: String, appName: String, options: ClipboardOptions) -> ClipboardSnapshot {
+    /// The pasteboard's types, and its text or image's bytes only when they
+    /// may be kept: an excluded app's copy and a marked one are never read.
+    /// On the main thread, as the copy is made; a TIFF is made PNG later,
+    /// on the queue (`converted`).
+    package static func read(_ board: NSPasteboard, app: String, appName: String, options: ClipboardOptions) -> ClipboardSnapshot {
         var copy = ClipboardSnapshot(types: Set((board.types ?? []).map(\.rawValue)), app: app, appName: appName)
         if copy.types.contains(PasteboardMarks.overtermSecret) { return copy }
         if !app.isEmpty, options.excludedApps.contains(app) { return copy }
@@ -542,11 +546,21 @@ package enum ClipboardReader {
             copy.text = nil
             if let png = board.data(forType: .png) {
                 copy.image = png
-            } else if let tiff = board.data(forType: .tiff), let bitmap = NSBitmapImageRep(data: tiff) {
-                copy.image = bitmap.representation(using: .png, properties: [:])
+            } else if let tiff = board.data(forType: .tiff) {
+                copy.image = tiff
+                copy.imageIsTIFF = true
             }
         }
         return copy
+    }
+
+    /// A TIFF's bytes as PNG — what the history keeps; off the main thread.
+    nonisolated package static func converted(_ copy: ClipboardSnapshot) -> ClipboardSnapshot {
+        guard copy.imageIsTIFF, let tiff = copy.image else { return copy }
+        var png = copy
+        png.image = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+        png.imageIsTIFF = false
+        return png
     }
 
     nonisolated package static func keep(_ capture: ClipboardCapture, copy: ClipboardSnapshot, options: ClipboardOptions, in store: ClipboardStore?, now: Date = Date())
