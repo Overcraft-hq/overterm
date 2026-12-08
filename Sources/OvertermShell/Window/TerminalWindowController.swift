@@ -5853,6 +5853,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         for pane in tab.terminals {
             MCPCallLog.shared.forget(pane: pane.processTag)
             MCPToolListings.shared.forget(pane: pane.processTag)
+            AgentToolGate.shared.forget(pane: pane.processTag)
             retireForLeftBehind(pane, of: tab)
             pane.close()
             pane.removeFromSuperview()

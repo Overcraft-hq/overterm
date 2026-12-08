@@ -45,6 +45,8 @@ final class MCPToolAnnotationsTests: XCTestCase {
         // Each asks in its own code: db_query's writes (DatabaseMCP), proc_stop (ActivityMCP+Stop),
         // tf_test with real providers (TerraformMCP+Test), a storage write every time (BrowserStorageGate).
         asked.formUnion(["db_query", "proc_stop", "tf_test", "browser_storage_set"])
+        // The browser's and the simulator's acting tools, before each call unless granted (AgentToolGate).
+        asked.formUnion(AgentToolGate.tools)
         // The API client's: anything but a read is asked (API-G1).
         for name in everyTool where name.hasPrefix("api_") && MCPToolAnnotations.hints(for: name).destructive {
             XCTAssertEqual(APIAgentGate.decide(tool: name, method: "DELETE", production: false, productionAllowed: false), .ask, name)

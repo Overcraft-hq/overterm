@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Requires macOS 15.4 or later.
+- Agents: the browser's and the simulator's tools that act — navigate, click, type, evaluate, open or close a tab, a simulator's tap, typing, address or app termination — ask first: Allow, Allow for This Session, Always Allow (kept in Settings ▸ Agents, each removable) or Deny; a second call of the same tool waits on the open question
 - Agents: an agent already running is told when a setting changes the tools Overterm gives its pane (MCP's tools/list_changed, over a stream it opens), so a client that acts on it — Claude Code says it does — picks up the new list without reconnecting
 - Browser: an Agent tab beside the console lists what agents did on each page — navigate, click with the element's name, type into a field (a password field's text masked), evaluate and every other browser tool — who asked and whether it was done, refused or failed; a brief ring shows where an agent clicks or types (Settings ▸ Browser ▸ Agents)
 - API client: gRPC server, client and bidi streams stay open in the editor — replies listed as they arrive, each message sent with its own Send, then Finish Sending or Cancel; and a grpcs:// call presents the client certificate bruno.json's clientCertificates names for its host (PEM or PKCS#12, its passphrase an environment secret by {{name}})
