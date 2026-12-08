@@ -32,6 +32,14 @@ package final class SidebarModel: ObservableObject {
     @Published package var sessionKey: String?
     @Published package var snippetKey: UUID?
 
+    /// What the Snippets panel shows: the snippets, or the commands this
+    /// folder has run (EDIT-N7). The history is already in memory; its
+    /// list is built only while this says so and the panel is on screen.
+    @Published package var snippetsSection: SnippetsSection = .snippets
+    @Published package var historyFilter = HistoryFilter()
+    /// The History row the keyboard stands on (a command).
+    @Published package var historyKey: String?
+
     /// The view behind the row the keyboard stands on in Files, Sessions or
     /// Snippets: where `m` opens its menu.
     package let keyAnchor = RowMenuAnchor.Holder()
@@ -42,5 +50,17 @@ package final class SidebarModel: ObservableObject {
         let stored = SidebarPanel(rawValue: Settings.shared.string("general.sidebarStartPanel")) ?? last
         // Left on the API panel or the notes, then switched off in Settings: Files.
         panel = stored.isEnabled ? stored : .files
+    }
+}
+
+/// The Snippets panel's two lists (EDIT-N7).
+package enum SnippetsSection: String, CaseIterable, Sendable {
+    case snippets, history
+
+    package var title: String {
+        switch self {
+        case .snippets: "Snippets"
+        case .history: "History"
+        }
     }
 }

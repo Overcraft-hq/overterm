@@ -1218,6 +1218,11 @@ package enum SettingsSchema {
                 "When an agent finishes and leaves processes running — a server its tool started — the tab says so (\"Claude finished — left node :3001 running\"), in the Inbox too, with Show for Activity's Left Behind. Nothing is ever stopped on its own.",
             kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
+            key: "activity.lowDiskGB", section: .activity, group: "Disk", title: "Low disk under",
+            help:
+                "Under this much free space the rail's Activity button says so, and pressed it opens Activity's Disk section with what could go — nothing is ever cleaned on its own. Critical under half of it. Read once a minute while Activity is on: the volume's free space, never a walk.",
+            kind: .integer(1...500, step: 1, unit: "GB"), defaultValue: .int(10), requires: "activity.enabled"),
+        SettingSpec(
             key: "activity.agentAccess", section: .activity, group: "Agents", title: "Agents can read processes and ports",
             help:
                 "Agents started from Overterm can ask who holds a port, which of their checkout's servers are theirs and what was left running, through MCP (port_holder, port_list, proc_mine, proc_left_behind, proc_list) — read only, masked; outside their own checkout, only a folder's name and processes' names, pids, owners and ports, other apps as totals.",

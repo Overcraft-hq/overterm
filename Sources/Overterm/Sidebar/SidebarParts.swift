@@ -137,6 +137,25 @@ package struct SnippetActions {
     }
 }
 
+/// What the Snippets panel's History list asks the window to do (EDIT-N7).
+package struct HistoryActions {
+    /// Typed into the focused terminal — and run, when `run`.
+    package var use: (HistoryEntry, _ run: Bool) -> Void
+    /// The snippet editor, its command filled in.
+    package var saveAsSnippet: (HistoryEntry) -> Void
+    /// Out of the history, as ⌘K's Forget does it.
+    package var forget: (HistoryEntry) -> Void
+
+    package init(
+        use: @escaping (HistoryEntry, _ run: Bool) -> Void, saveAsSnippet: @escaping (HistoryEntry) -> Void,
+        forget: @escaping (HistoryEntry) -> Void
+    ) {
+        self.use = use
+        self.saveAsSnippet = saveAsSnippet
+        self.forget = forget
+    }
+}
+
 /// What the Sessions panel asks the window to do.
 package struct SessionActions {
     /// Go to the tab it runs in, else resume it in a new tab there.

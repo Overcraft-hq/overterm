@@ -21,6 +21,8 @@ package struct ContainerDetailView: View {
     package let verbs: () -> [ResourceVerb]
     /// Its log's options, Save As and ⌘F: the page's or the panel's (`DockerLogPaneParts`).
     package var logs = DockerLogPaneParts()
+    /// Its Terminal tab's: the page's alone — nil, no Terminal tab.
+    package var shell: ContainerShellParts?
     /// The secret env values shown now, by name (DOCK-G11): this view's
     /// alone, masked again after a few seconds.
     @State private var revealed: Set<String> = []
@@ -61,6 +63,12 @@ package struct ContainerDetailView: View {
                     ask: { [container, actions] in actions.askAgent(.logLines($0, container)) }, options: logs.options,
                     save: logs.save.map { save -> (String) -> Void in { [session] text in save(session.logFileName, text) } },
                     older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter, links: container.logLinks)
+            case .terminal:
+                if let shell {
+                    DockerTerminalPane(container: container, terminals: shell.terminals, parts: shell, theme: theme)
+                } else {
+                    EmptyView()
+                }
             case .files: DockerFilesPane(container: container, session: session, theme: theme, actions: actions)
             case .inspect: DockerInspectPane(session: session, theme: theme, actions: actions)
             case .stats: DockerStatsPane(container: container, session: session, theme: theme)
@@ -72,7 +80,7 @@ package struct ContainerDetailView: View {
 
     private var tabs: some View {
         HStack(spacing: 4) {
-            ForEach(ContainerTab.allCases) { item in
+            ForEach(DockerTerminals.tabs(withTerminal: shell != nil)) { item in
                 Button {
                     tab = item
                 } label: {

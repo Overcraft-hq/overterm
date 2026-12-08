@@ -474,6 +474,11 @@ version is tagged `v<version>`.
 - Browser: Pin Tab keeps a page first in the strip, drawn as its initial with the title in its tooltip; a pinned tab isn't closed — Close says to unpin it, Close Other Tabs leaves it — and stays pinned in the session
 - Browser: Suspend Tab and Suspend Other Tabs let a page go to free memory, keeping its address, title and name — dimmed with a moon, it loads again when it shows; never a Private Page, the page showing, one an agent acts on, or one with something typed in it; Settings ▸ Browser can suspend the Browser Page's background pages after a while (off by default)
 - Browser: right-clicking the Browser Page's tab in the strip offers New Page, New Private Page, Reopen Closed Tab, Suspend Background Pages and Close Browser Page; every other page's tab (Settings, Docker…) offers Close
+- Activity: a Disk section (4) lists the caches on this Mac — Docker's, pnpm, npm, Yarn, uv, pip, Go, Homebrew, Cargo, Gradle, Playwright and Puppeteer browsers, Hugging Face models, old mise versions, Xcode DerivedData, the Trash, month-old installers in Downloads — each with its size and exactly what cleans it: the tool's own command in a new tab, its folders to the Trash, Docker's through the Docker page's Clean Up; each asked first, nothing on its own
+- Activity: Disk's Big Files ranks a folder's folders and files by size on disk — into a folder with ↩, Reveal in Finder, Move to Trash asked — and Changes names the folder that grew or shrank since an earlier scan
+- Activity: the free space beside Disk and in the meters; under Settings ▸ Activity ▸ Low disk under (10 GB) the rail's Activity button says so and opens Disk with what could go
+- Docker: Shell (e) opens a container's shell in its detail's Terminal tab, so you stay on the page — kept while you look at other containers or leave the page, closed by its × (asked as a tab is), counted when the window or the app closes; Move to a Tab hands it, still running, to the strip, and Shell in a Tab is still in the container's menu
+- Snippets: a History list beside the snippets — this folder's commands with exit status, duration and run count, filtered to failed ones or this checkout, each with Run Again, Insert, Save as Snippet… and Forget; ⌘K's Command History opens it
 
 ## 1.6.8 — 2026-11-26
 

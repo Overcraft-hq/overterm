@@ -252,6 +252,18 @@ final class DockerEngineClassTests: XCTestCase {
         shell.perform()
         XCTAssertEqual(typed.last?.name, "acme-prod")
         XCTAssertEqual(typed.last?.destroys, false, "a shell deletes nothing")
+        // The shell in the detail's Terminal tab is asked the same, before
+        // any terminal is made.
+        var made: [String] = []
+        page.actions?.makeTerminal = { command in
+            made.append(command)
+            return nil
+        }
+        let asked = typed.count
+        try XCTUnwrap(page.verbs(for: container).first { $0.title == "Shell" }).perform()
+        XCTAssertEqual(typed.count, asked + 1)
+        XCTAssertEqual(typed.last?.name, "acme-prod")
+        XCTAssertTrue(made.isEmpty, "asked first: nothing made until the name is typed")
         let requests = fake.requests.count
         page.act(.pause, on: [container])
         XCTAssertEqual(plain.count, 1, "a pause asks nothing more")
