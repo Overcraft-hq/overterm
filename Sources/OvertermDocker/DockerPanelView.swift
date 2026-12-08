@@ -7,6 +7,9 @@ import SwiftUI
 package final class DockerPanelModel: ObservableObject {
     /// The selected tab's checkout (its repository's root, else its folder).
     @Published package var checkout: URL?
+    /// Its repository's worktrees, as the window's list has them: with more
+    /// than one, the panel shows their stacks side by side (DOCK-N1).
+    @Published package var worktrees: [DockerWorktree] = []
     /// The container in the right-hand pane — or a project, never both.
     @Published package var picked: String? {
         didSet { if picked != nil, pickedProject != nil { pickedProject = nil } }
@@ -395,6 +398,18 @@ package struct DockerPanelView: View {
                 }
                 if let plan { planned(plan) }
                 if here.isEmpty, plan == nil { nothingHere }
+                // The repository's worktrees' stacks side by side (DOCK-N1),
+                // from the projects the model already has.
+                if panel.worktrees.count > 1 {
+                    section("Worktrees")
+                    DockerWorktreeStacksView(
+                        rows: DockerWorktreeStacks.rows(
+                            panel.worktrees, projects: docker.projects, current: panel.checkout, remoteHost: docker.publishedHost,
+                            moved: { ComposePortStore.shared.override(of: $0) != nil }),
+                        theme: theme, actions: actions, projectVerbs: { panel.projectVerbs($0) }
+                    )
+                    .accessibilityIdentifier("docker.panel.worktrees")
+                }
                 let showAll = settings.bool("docker.showAllContainers")
                 let others = panel.elsewhere(showAll: showAll)
                 let runs = showAll ? panel.runs : []
