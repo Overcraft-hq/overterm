@@ -43,4 +43,19 @@ final class WorkingSetTests: XCTestCase {
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
     }
+
+    /// Written 0600 from its first byte, renamed over the one before —
+    /// even one that was readable by others — and nothing left beside it.
+    func testWrittenPrivatelyOverAReadableFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("working-sets-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("sets.json")
+        try Data("old".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        XCTAssertTrue(WorkingSetStore.writePrivately(Data("new".utf8), to: file))
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new")
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["sets.json"])
+    }
 }

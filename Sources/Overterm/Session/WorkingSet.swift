@@ -113,7 +113,35 @@ package final class WorkingSetStore {
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(all) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        Self.writePrivately(data, to: url)
+    }
+
+    /// `data` in `url`, 0600 before a byte is in it: a new file beside it,
+    /// made 0600, written, then renamed over it — never readable by others,
+    /// not even for a moment, and never half written.
+    @discardableResult
+    package nonisolated static func writePrivately(_ data: Data, to url: URL) -> Bool {
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
+        let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return false }
+        var ok = fchmod(fd, 0o600) == 0
+        if ok {
+            ok = data.withUnsafeBytes { bytes in
+                var offset = 0
+                while offset < bytes.count {
+                    let written = write(fd, bytes.baseAddress! + offset, bytes.count - offset)
+                    if written <= 0 { return false }
+                    offset += written
+                }
+                return true
+            }
+        }
+        ok = ok && fsync(fd) == 0
+        close(fd)
+        guard ok, rename(temporary.path, url.path) == 0 else {
+            unlink(temporary.path)
+            return false
+        }
+        return true
     }
 }
