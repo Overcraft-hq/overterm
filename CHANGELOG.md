@@ -446,6 +446,7 @@ version is tagged `v<version>`.
 - API client: a response's trace or request id shows as a chip — copied, its trace opened in Tempo, or a Loki search for it put in the console for the last hour, not run
 - API client: a review touching requests has an API section — the requests it changes, run in the Runner, and the run posted to the pull request, masked, only when it ran the pull request's head commit
 - API client: the MCP inspector's tool calls can be saved by name — secret arguments in the keychain — loaded back, called again, or all run as a smoke check
+- Docker: a failed build has Ask Why — its failed step, the step's last output lines, the Dockerfile's lines around it and its platform go to the checkout's agent, secrets out, once its build args are read
 
 ## 1.6.8 — 2026-11-26
 

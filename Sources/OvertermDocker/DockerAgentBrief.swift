@@ -6,6 +6,9 @@ package enum DockerAgentQuestion {
     case failure(ContainerSummary)
     case logLines(String, ContainerSummary)
     case projectLogLines(String, ComposeProject)
+    /// A build that failed, its brief made from what its detail read
+    /// (`DockerBuildBrief`): no engine asked.
+    case build(DockerAgentBrief)
 }
 
 /// What the Ask Agent sheet opens with (`AskAgentModel.begin`): the
@@ -348,6 +351,7 @@ package enum DockerAgentBriefing {
     package static func brief(
         _ question: DockerAgentQuestion, docker: DockerModel, composeConfig: ((ComposeProject, DockerEndpoint?) async -> Data?)? = nil
     ) async throws -> DockerAgentBrief {
+        if case .build(let brief) = question { return brief }
         guard let engine = docker.engine else { throw DockerError.unreachable("Docker isn't answering, so its secrets can't be taken out.") }
         let host = docker.publishedHost
         let engineName = host.map { "a remote engine at \($0)" } ?? docker.runtime.name
@@ -413,6 +417,8 @@ package enum DockerAgentBriefing {
             return DockerAgentBrief(
                 message: "", subject: nil, text: DockerSecrets.scrub(picked, env: env, keeping: names),
                 parts: [AskAgentModel.Part(title: project.name, text: DockerSecrets.scrub(about, env: env, keeping: names))], folder: project.workingDir)
+        case .build(let brief):
+            return brief
         }
     }
 
