@@ -423,6 +423,22 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: history.storeURL.path))
     }
 
+    /// Secrets kept from before, with recordSecrets off now: offered for
+    /// deletion as it starts, once a launch.
+    func testSecretsKeptFromBeforeAreOfferedOnceALaunch() async {
+        let history = history()
+        ClipboardStore(url: history.storeURL).insertText("hunter2", kind: .text, app: "", appName: "", secret: true)
+        history.apply(options())
+        let offered = await eventually { history.questions.contains { $0.title.contains("password") } }
+        XCTAssertTrue(offered, "\(history.questions.map(\.title))")
+        for question in history.questions { history.answer(question, yes: false) }
+        history.apply(ClipboardOptions())
+        for question in history.questions { history.answer(question, yes: false) }
+        history.apply(options())
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(history.questions.contains { $0.title.contains("password") }, "not again this launch")
+    }
+
     func testATakenKeyIsSaidOnceAndInSettings() {
         let history = history()
         let keys = history.hotKeys as! RecordedHotKey

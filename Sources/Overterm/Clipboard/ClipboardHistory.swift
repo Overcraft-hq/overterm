@@ -126,6 +126,7 @@ package final class ClipboardHistory: ObservableObject {
     private var ownChange: Int?
     private var reloadToken = 0
     private var lastTrim: Date?
+    private var offeredSecretsThisLaunch = false
     private var watching: AnyCancellable?
     private var pendingImage: (id: Int64, target: ClipboardPasteTarget, done: @MainActor () -> Void)?
     package private(set) var snippets: SnippetStore?
@@ -194,6 +195,13 @@ package final class ClipboardHistory: ObservableObject {
             timer?.tolerance = 0.1
         }
         trim()
+        // Secrets kept while recordSecrets was on — before a relaunch, or
+        // by a settings.json changed while Overterm wasn't running — are
+        // offered for deletion, once a launch.
+        if !options.recordSecrets, !offeredSecretsThisLaunch {
+            offeredSecretsThisLaunch = true
+            offerToDeleteSecrets()
+        }
     }
 
     private func end() {
