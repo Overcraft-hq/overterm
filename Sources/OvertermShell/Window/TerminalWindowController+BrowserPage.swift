@@ -39,6 +39,7 @@ extension TerminalWindowController {
         controller.zoomButton.isHidden = true
         controller.onClose = { [weak self] in self?.closeOverlay(.browser) }
         controller.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
+        controller.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
         controller.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
         // Move to This Tab (Stage 5): the tab menu's and the toolbar's.
         controller.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }

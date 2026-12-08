@@ -11,7 +11,10 @@ final class BrowserDeviceModeTests: XCTestCase {
         let sizes = BrowserDevicePresets.all.map { "\($0.title) \($0.width)×\($0.height) \($0.pixelRatio)x" }
         XCTAssertEqual(
             sizes,
-            ["iPhone SE 375×667 2x", "iPhone 393×852 3x", "iPhone Pro Max 430×932 3x", "iPad mini 744×1133 2x", "iPad 820×1180 2x"])
+            [
+                "iPhone SE 375×667 2x", "iPhone 393×852 3x", "iPhone Pro Max 430×932 3x", "iPad mini 744×1133 2x", "iPad 820×1180 2x",
+                "Laptop 1280×800 2x", "Desktop 1920×1080 1x",
+            ])
         let agents = Set(BrowserUserAgents.presets(safariVersion: "26.2").joined().map(\.id))
         for preset in BrowserDevicePresets.all { XCTAssertTrue(agents.contains(preset.userAgent), preset.id) }
         let mode = BrowserDeviceMode()
@@ -116,6 +119,9 @@ final class BrowserDeviceModeTests: XCTestCase {
         XCTAssertEqual(session.develop.userAgent, "Mine", "User Agent's choice is kept underneath")
         session.setDeviceMode(nil)
         XCTAssertNil(session.device)
+        // The colour scheme is the page's (BROW-N4): it stays, until set back.
+        XCTAssertEqual(web.appearance?.name, .darkAqua)
+        session.setColorScheme(.auto)
         XCTAssertNil(web.appearance)
         XCTAssertNil(web.mediaType)
         XCTAssertEqual(web.customUserAgent, "Mine")

@@ -31,6 +31,7 @@ extension TerminalWindowController {
         }
         browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
+        browser.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
         // Move to the Browser Page (Stage 5): the tab menu's and the toolbar's.
         browser.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
@@ -43,6 +44,8 @@ extension TerminalWindowController {
                 return ScreenshotMask.secretValues(of: tab)
             }
             simulator.onAskAgent = { [weak self] in self?.askAboutSimulator() }
+            // Push…'s `.apns` files are the selected tab's checkout's.
+            simulator.checkout = { [weak self] () -> URL? in self?.store.selected?.checkoutSource?.root }
             simulator.onToggleZoom = { [weak self] in
                 guard let self else { return }
                 self.setZoomed(self.zoomedColumn == .browser ? nil : .browser)

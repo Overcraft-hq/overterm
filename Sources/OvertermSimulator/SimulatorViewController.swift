@@ -78,7 +78,7 @@ package final class SimulatorViewController: NSViewController {
         }
         button(homeButton, "house", "Home", #selector(pressHome), id: "simulatorHome")
         homeButton.isEnabled = false
-        button(deviceMenuButton, "iphone", "Device — Lock, App Switcher, Appearance", #selector(showDeviceMenu(_:)), id: "simulatorDeviceMenu")
+        button(deviceMenuButton, "iphone", "Device — its buttons, appearance, status bar, location, privacy, Shut Down and Erase", #selector(showDeviceMenu(_:)), id: "simulatorDeviceMenu")
         deviceMenuButton.isEnabled = false
         button(
             cameraButton, "camera", "Take a Screenshot — text that looks secret boxed out, read by OCR; ⌥-click for it unmasked. Copied, and kept to drag out", #selector(takeScreenshot as () -> Void),
@@ -225,7 +225,7 @@ package final class SimulatorViewController: NSViewController {
 
     // MARK: The devices
 
-    private func reloadDevices() {
+    func reloadDevices() {
         Task { [weak self] in
             let found = await SimulatorControl.devices()
             guard let self, self.isActive else { return }
@@ -249,7 +249,10 @@ package final class SimulatorViewController: NSViewController {
         guard let device, device.isBooted else {
             mirror.stop()
             display.clear()
-            deviceMenuButton.isEnabled = false
+            // Erase takes a device that is shut down: the menu is there for it.
+            deviceMenuButton.isEnabled = device != nil
+            uiState = SimulatorSetting.UIState()
+            uiStateDevice = nil
             describeScreen()
             return showEmpty(devices.isEmpty ? .noXcode : device?.udid == booting ? .booting : .nothingBooted)
         }
@@ -257,6 +260,11 @@ package final class SimulatorViewController: NSViewController {
         showEmpty(nil)
         mirror.start(device)
         deviceMenuButton.isEnabled = true
+        if uiStateDevice != device.udid {
+            // Another device's ticks say nothing of this one.
+            uiState = SimulatorSetting.UIState()
+            readUIState()
+        }
         describeScreen()
     }
 
@@ -409,13 +417,16 @@ package final class SimulatorViewController: NSViewController {
         // A picture to take only while there is one.
         cameraButton.isEnabled = status == .live || status == .polling
         askButton.isEnabled = cameraButton.isEnabled
-        deviceMenuButton.isEnabled = selected?.isBooted == true
+        deviceMenuButton.isEnabled = selected != nil
         openButton.toolTip = Self.openTip(takesInput: takesInput)
+        // What a setting just did stays said across the status it caused
+        // (a shutdown stops the picture), for as long as `say` keeps it.
+        if let settingResult { note(settingResult, action: nil) }
         describeScreen()
         view.window?.invalidateCursorRects(for: display)
     }
 
-    private func note(_ text: String?, action: String?) {
+    func note(_ text: String?, action: String?) {
         noteLabel.stringValue = text ?? ""
         noteHeight.constant = text == nil ? 0 : 24
         noteAction.isHidden = action == nil
@@ -470,19 +481,39 @@ package final class SimulatorViewController: NSViewController {
         item("Lock", #selector(pressLock), enabled: takesInput, id: "simulatorMenuLock").toolTip = why
         item("App Switcher", #selector(showAppSwitcher), enabled: takesInput, id: "simulatorMenuAppSwitcher").toolTip = why
         menu.addItem(.separator())
-        item("Light Appearance", #selector(lightAppearance), enabled: booted, id: "simulatorMenuLight")
-        item("Dark Appearance", #selector(darkAppearance), enabled: booted, id: "simulatorMenuDark")
+        item("Light Appearance", #selector(lightAppearance), enabled: booted, id: "simulatorMenuLight").state = uiState.isDark == false ? .on : .off
+        item("Dark Appearance", #selector(darkAppearance), enabled: booted, id: "simulatorMenuDark").state = uiState.isDark == true ? .on : .off
+        addDisplaySettings(to: menu, booted: booted)
         // Apps, by simctl (BROW-G11): they work whether or not the device takes taps here.
         menu.addItem(.separator())
         item("Open URL…", #selector(askOpenURL), enabled: booted, id: "simulatorMenuOpenURL")
+        item("Push Notification…", #selector(askPush), enabled: booted, id: "simulatorMenuPush")
         item("Install App…", #selector(askInstall), enabled: booted, id: "simulatorMenuInstall")
         item("Launch App…", #selector(askLaunch), enabled: booted, id: "simulatorMenuLaunch")
         let terminate = item(
             lastBundle.map { "Terminate \($0)" } ?? "Terminate App", #selector(terminateApp), enabled: booted && lastBundle != nil,
             id: "simulatorMenuTerminate")
         if lastBundle == nil { terminate.toolTip = "Launch or install an app here first" }
+        addDeviceSettings(to: menu, booted: booted)
         return menu
     }
+
+    /// What `simctl ui` last printed for the shown device: the menu's ticks.
+    package internal(set) var uiState = SimulatorSetting.UIState()
+    /// The device `uiState` was read from.
+    var uiStateDevice: String?
+    /// What a setting just did, kept in the note line for a few seconds.
+    var settingResult: String?
+    var settingResultToken = 0
+    /// The Device menu while it is open: its ticks follow a read that lands.
+    weak var openDeviceMenu: NSMenu?
+    /// The selected tab's checkout, set by the window: where Push… looks
+    /// for `.apns` files.
+    package var checkout: () -> URL? = { nil }
+
+    /// The status the mirror is in, said again — after a setting's result
+    /// has had its time in the note line.
+    func showStatusAgain() { showStatus(mirror.status) }
 
     /// The app Launch offered last — installed or launched here — which
     /// Terminate names. Memory only.
@@ -511,7 +542,7 @@ package final class SimulatorViewController: NSViewController {
     }
 
     /// A line typed into a small sheet; nil when cancelled or the pane has no window.
-    private func ask(_ title: String, detail: String, placeholder: String, initial: String, button: String, done: @escaping (String) -> Void) {
+    func ask(_ title: String, detail: String, placeholder: String, initial: String, button: String, done: @escaping (String) -> Void) {
         guard let window = view.window else { return }
         let alert = NSAlert()
         alert.messageText = title
@@ -571,7 +602,11 @@ package final class SimulatorViewController: NSViewController {
     }
 
     @objc private func showDeviceMenu(_ sender: NSButton) {
-        deviceMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+        let menu = deviceMenu()
+        openDeviceMenu = menu
+        // Changed in Simulator.app or by a test run since: read again.
+        readUIState()
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
     /// The side button: the screen locks, or wakes.
@@ -580,16 +615,8 @@ package final class SimulatorViewController: NSViewController {
     /// Home twice.
     @objc private func showAppSwitcher() { mirror.input?.doublePress(.home) }
 
-    @objc private func lightAppearance() { setAppearance(dark: false) }
-    @objc private func darkAppearance() { setAppearance(dark: true) }
-
-    private func setAppearance(dark: Bool) {
-        guard let device = selected, device.isBooted else { return }
-        Task { [weak self] in
-            guard let refusal = await SimulatorControl.setAppearance(device.udid, dark: dark) else { return }
-            self?.note("Couldn't change the appearance: \(refusal)", action: nil)
-        }
-    }
+    @objc private func lightAppearance() { apply(.appearance(dark: false)) }
+    @objc private func darkAppearance() { apply(.appearance(dark: true)) }
 
     /// The camera: the booted device's screen at its own resolution, masked
     /// by what OCR reads in it (`ScreenshotOCR`: token shapes and the

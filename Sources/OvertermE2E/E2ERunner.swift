@@ -1497,6 +1497,7 @@ package final class E2ERunner {
         await browserExtensionChecks(agentTools: listedTools.compactMap { $0["name"] as? String })
         await browserDevelopChecks(tab: tab)
         await browserDeviceModeChecks(tab: tab)
+        await browserSizeCaptureChecks(tab: tab)
         await browserElementPickerChecks(tab: tab)
         await browserErrorAttentionChecks(tab: tab)
         await browserPanelChecks(tab: tab)
@@ -2425,6 +2426,7 @@ package final class E2ERunner {
 
         if listed { await simulatorBootChecks(simulator) }
         await simulatorAppVerbChecks(simulator)
+        await simulatorSettingChecks(simulator)
         check(
             "↗'s tip says where taps go", simulator.openButton.toolTip == SimulatorViewController.openTip(takesInput: simulator.takesInput),
             simulator.openButton.toolTip ?? "none")

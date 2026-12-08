@@ -4423,11 +4423,37 @@ for that one layout, and keeps the window's frame. Room is
   device's Safari row of `BrowserUserAgents` over what Develop ▸ User
   Agent chose (`BrowserDeviceUserAgent`), which comes back when it is off
   — choosing a User Agent row turns it off. Off gives back the whole
-  area, scale 1, the screen's ratio, no appearance and screen media. A
+  area, scale 1, the screen's ratio and screen media (the colour scheme is the page's, below). A
   parked page keeps its device's frame. Touch isn't emulated: the
   simulator is the way. The `browser` scenario reads `innerWidth`,
   `devicePixelRatio` and `matchMedia` from a local page, with the
   inspector docked too.
+- **The page's appearance and Capture All Sizes** (BROW-N4;
+  `BrowserSizeCapture.swift`, `TerminalWindowController+BrowserCapture`):
+  a page's colour scheme is its own (`BrowserSession.colorScheme`, per
+  page, never saved; Follow Overterm by default) — View ▸ Develop ▸
+  Appearance (`browser.appearance.auto/light/dark`) and Device Mode's bar
+  set the same one, the web view's `appearance`, and it stays when Device
+  Mode goes off. Capture All Sizes for an Agent (`browser.captureSizes`, no
+  key; Develop, the bar's button, ⌘K) pictures the page at Device Mode's
+  iPhone, iPad, Laptop and Desktop, each light and dark, drawn **off
+  screen**: a second web view in a borderless window of its own off every
+  screen (as `BrowserParking`'s), on the page's data store (signed in), with
+  its user agent and Disable JavaScript, loads the address again — none of
+  the page's scripts or handlers, no UI delegate, media only on a gesture —
+  so the page a person looks at is never resized, scrolled or reloaded
+  (what was typed and not saved isn't in the pictures; the brief says so).
+  Each picture is the viewport at that size, drawn again at one pixel per
+  CSS pixel, masked by `browser.agentScreenshotMasking` through
+  `BrowserSession.screenshot(of:masking:run:)` (no picture rather than an
+  unmasked one). Bounded: the load waits 15 s, each size 5 s; what hadn't
+  settled is pictured as it showed and said. One capture at a time. The
+  PNGs go to a `Sizes <date>` folder in `AppEnvironment.screenshotsDirectory`,
+  removed with it when the app quits; `BrowserAgentBrief.sizes` names them
+  (the address through `cleaned`) in Ask an Agent. The `browser` scenario
+  reads `matchMedia`, the PNGs' sizes and shades, the visible page's
+  frame, scroll, typed text, console and history after, and a page that
+  never finishes loading.
 - **The element picker** (`BrowserElementPicker.swift`,
   `BrowserSession+ElementPicker.swift`; BROW-N2, issue-tracker#110): the
   toolbar's scope, View ▸ Develop ▸ Pick an Element for an Agent
@@ -14851,6 +14877,27 @@ clicks, drags, the wheel and the keyboard go to it.
   Which app is in front isn't read. The screen is one VoiceOver element,
   "simulator screen": the device's name, and whether it is live and takes
   clicks or is a picture (`describeScreen`).
+- **Device ▸'s settings** (BROW-N6), each one documented `simctl` line on
+  the shown device (`SimulatorSetting`, pure: the argv, the words, what was
+  typed checked first): Content Size ▸ and Increase Contrast beside the
+  appearance (`simctl ui`, the current value ticked from what it prints —
+  read when a device comes up here, as the menu opens and after a change),
+  Override Status Bar (9:41, full bars and battery) and Clear
+  (`status_bar`), Push Notification… (`push`: a `.apns` file of the tab's
+  checkout — `SimulatorPush.files`, downwards only, bounded in depth,
+  entries and results, never `/`, the home folder or above it — read first,
+  the bundle identifier asked where it has no "Simulator Target Bundle"),
+  Set Location… and Clear (`location`), Privacy… (`privacy`: grant, revoke
+  or reset a service) and, asked on `WriteConfirmation`, Shut Down…
+  (`shutdown`) and Erase All Content and Settings… (`erase`, the device's
+  name typed; offered only for a device that is shut down, as `simctl`
+  erases no other). They run through `SimulatorControl.apply` — `Git.run`'s
+  thread, an argv, a timeout each — and what one did, or `simctl`'s first
+  line when it refused, is said in the note line. A person's menu: agents
+  get none of it. A test changes no device: the `simulator` scenario and
+  the unit tests record the lines (`verbStandIn`), and an isolated run
+  without a recorder runs none. The status bar's overrides aren't ticked
+  (`status_bar list` isn't read).
 - **From Xcode 27** (CoreSimulator 1155.4) the guest drops this input for
   the whole boot: the bytes arrive, correctly, and nothing happens (idb hit
   it first). `SimulatorHost.suppressesLegacyInput` is that rule, compared

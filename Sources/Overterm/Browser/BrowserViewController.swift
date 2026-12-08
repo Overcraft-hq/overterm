@@ -23,6 +23,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// Ask Why (Stage 8 (c)): the page's errors and failed requests, one
     /// of them first, to the tab's agent.
     package var onAskWhy: ((BrowserSession, BrowserAgentBrief.Focus?) -> Void)?
+    /// Device Mode's Capture All Sizes for the page showing (BROW-N4).
+    package var onCaptureSizes: ((BrowserSession) -> Void)?
     /// Open in API Client (Stage 8 (b)): a request, with its credentials or not.
     package var onOpenRequestInAPI: ((BrowserSession, BrowserNetworkLog.Request, Bool) -> Void)?
     /// "Clear All Browser Data…": the window asks first, then clears.
@@ -371,6 +373,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         noteBox.isHidden = true
         deviceBar.onChange = { [weak self] mode in self?.session?.setDeviceMode(mode) }
         deviceBar.onClose = { [weak self] in self?.session?.setDeviceMode(nil) }
+        deviceBar.onCapture = { [weak self] in
+            guard let self, let session = self.session, let capture = self.onCaptureSizes else { return NSSound.beep() }
+            capture(session)
+        }
         deviceBar.isHidden = true
         pageContainer.backdrop = chrome.stripNS.blended(withFraction: 0.35, of: .black) ?? chrome.stripNS
         pageContainer.onLayout = { [weak self] scale in self?.deviceBar.showScale(scale) }

@@ -110,6 +110,35 @@ package enum SimulatorControl {
         }
     }
 
+    /// A scenario's answers in place of `simctl ui <device> <option>`'s:
+    /// it hears the arguments and says what `simctl` would have printed.
+    @MainActor package static var readStandIn: (([String]) -> String?)?
+
+    /// Changes `setting` on a device (BROW-N6): one `simctl` line, off the
+    /// main thread, stopped at its timeout; what `simctl` said when it
+    /// refused, else nil. A scenario's recorder hears the line instead,
+    /// and an isolated run without one runs nothing: a test changes no device.
+    @MainActor package static func apply(_ setting: SimulatorSetting, on udid: String) async -> String? {
+        let arguments = setting.arguments(udid)
+        if let standIn = verbStandIn { return standIn(arguments) }
+        guard !AppEnvironment.isIsolated else { return "not run: a test changes no device" }
+        do {
+            _ = try await Git.run(xcrun, arguments, in: scratch, timeout: setting.timeout)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// What `simctl ui` prints for one option, nil when it couldn't say.
+    /// An isolated run reads only a stand-in.
+    @MainActor package static func read(_ reading: SimulatorSetting.Reading, on udid: String) async -> String? {
+        let arguments = reading.arguments(udid)
+        if let standIn = readStandIn { return standIn(arguments) }
+        guard !AppEnvironment.isIsolated else { return nil }
+        return try? await Git.run(xcrun, arguments, in: scratch, timeout: 10)
+    }
+
     /// `simctl openurl <device> <url>`: a page's address in the device's
     /// Safari (View ▸ Develop ▸ Open in Simulator). Pure.
     package static func openURLArguments(_ udid: String, url: URL) -> [String] {
