@@ -123,8 +123,9 @@ extension DockerPageModel {
         actions?.askName(
             "Snapshot “\(volume.shortName)”", "A copy of its files as they are now, kept as a volume." + note,
             DockerVolumeSnapshots.name(for: volume.shortName, at: Date())
-        ) { [weak self] in
-            self?.snapshotVolume(volume, as: $0)
+        ) { [weak self] name in
+            // A new volume on the engine: on production a plain question first.
+            self?.guardedChange("Snapshot \(volume.shortName)") { self?.snapshotVolume(volume, as: name) }
         }
     }
 
