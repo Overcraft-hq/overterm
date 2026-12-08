@@ -3481,6 +3481,79 @@ one identity keeps the grant (README, Build). The simulator pane asks for
 nothing: it reads the device's own framebuffer rather than the Mac's screen,
 so no Screen Recording grant is involved (Simulator).
 
+## Clipboard history
+
+Signalbox's clipboard manager, in Overterm (`Sources/Overterm/Clipboard/`).
+**Off by default**: `clipboard.history` (Settings ▸ Clipboard, a security
+setting — held when edited outside the page) turns it on. Off, nothing reads
+the clipboard, no key is registered and nothing is written; turning it off
+stops all three and asks whether to delete what was kept
+(`WriteConfirmation`, Keep It the default).
+
+**Watching.** `ClipboardHistory` reads `NSPasteboard.changeCount` every
+0.4 s on the main thread (Signalbox's interval) and nothing else there. A
+change is read, judged and kept on the history's own queue, the front app
+noted first: `ClipboardReader.read` (an excluded app's copy and a marked one
+are never even read), `ClipboardCapture.decide` (pure), `ClipboardStore`.
+The panel putting a pick back on the clipboard is not a new copy
+(`ownChange`), and the same text twice in a row is one item.
+
+**What is never kept, whatever the settings.** A copy with Overterm's own
+mark (`PasteboardMarks.overtermSecret`), which Overterm writes, beside
+nspasteboard.org's concealed and transient marks, on a copy of one of its
+own secrets: a Kubernetes Secret's value (Copy on its Show), a result
+grid's copy that holds a column named like a password (`Secrets.isSecretColumn`,
+the one agents get masked), and anything a pane copies — a selection or an
+OSC 52 write — where `TerminalWindowHost.copiesAreSensitive` says so: a pane
+that printed Terraform's secrets, one pinned to a cluster (or whose pin was
+lost), a pod's or a Kubernetes tab's (⌘L's scrub rules). The apps in
+`clipboard.excludedApps` (password managers to begin with) are never kept.
+
+**What is kept only when asked.** A copy a password manager marks
+concealed, transient or auto-generated, and text that looks like a
+credential (`ClipboardPrivacy.looksLikeSecret`: Signalbox's patterns, every
+`Secrets.tokenShapes` shape, the credential scrubber's patterns but its
+bare `name=value`, and a key copied on its own) are skipped and said
+(the panel's note) — unless `clipboard.recordSecrets` is on: then they are
+kept, marked `secret`, shown with a lock and hidden in the list and the
+detail until Show; a search never matches one. Turning it off offers to
+delete those kept. Text over 1 MB and an image over `clipboard.maxImageMB`
+are not kept, and said.
+
+**The file.** `AppEnvironment.clipboardHistoryFile` (`Clipboard/history.sqlite`
+in the support folder; an isolated run's own): made 0600 by `open(2)` before
+SQLite opens it, so its journal takes the same mode, in a 0700 folder, with
+`secure_delete` on. Signalbox's table, plus `secret`. `clipboard.maxItems`
+and `clipboard.retentionDays` drop the oldest unpinned items after each copy
+and when changed; pinned ones stay.
+
+**The key.** `clipboard.hotkey` (default alt+space), a `SettingKind.shortcut`
+recorded by Keyboard Shortcuts' recorder. `CarbonHotKey` registers it with
+`RegisterEventHotKey` only while the history is on — no Accessibility
+needed — its handler built in a `nonisolated` function (Carbon calls it).
+A registration the system refuses (another app holds the key — Raycast,
+Alfred and Signalbox take alt+space) is never silent: `hotKeyState` says it
+in Settings ▸ Clipboard for as long as it lasts, and a notice says it once a
+key (`clipboard.hotKeyTakenSaid` in `AppEnvironment.defaults`).
+
+**The panel.** `ClipboardPanelController`: a non-activating floating
+`NSPanel` over whatever app is in front, Signalbox's list and detail — rows
+by kind (text, link, colour, file, image) with the app and the time,
+pinned first, live search, Overterm's own snippets (`SnippetStore`, the
+Snippets panel's file; a `{{name}}` asked in the detail — Signalbox's
+snippets are plain text and a second store, so they aren't brought over).
+Return pastes where the panel was opened over (`pasteTarget`): Overterm's
+focused terminal pane through its own paste (bracketed, paste protection);
+another app by the paste key when Accessibility is granted; otherwise the
+pick is copied and the panel says so, with Enable… (the system's prompt,
+then Privacy & Security ▸ Accessibility) — never asked at launch.
+
+**Tests.** An isolated run or a unit test takes no key (`RecordedHotKey`),
+watches only its own clipboard (`GhosttyRuntime.pasteboard`'s), is never
+trusted for Accessibility and asks nothing, and records a paste into another
+app instead of posting it. `ClipboardHistoryTests`; the `clipboardHistory`
+scenario.
+
 ## Build metadata
 
 `Scripts/make-app.sh` writes what About Overterm shows into `Info.plist`:

@@ -246,6 +246,15 @@ xattr -dr com.apple.quarantine /Applications/Overterm.app
 a new app: a permission you granted before — the microphone, notifications,
 a folder such as Documents — may be asked for again. Answer it once more.
 
+**Accessibility (only for the clipboard history).** The clipboard history
+(Settings ▸ Clipboard, off by default) can paste a pick into the app you
+were in by pressing the paste key for you, which macOS allows only an app
+you list under **System Settings → Privacy & Security → Accessibility**.
+Overterm asks only when you press **Enable…** after a pick was copied
+instead — never at launch. Without it, a pick is copied and you paste it;
+in Overterm's own terminal it pastes either way. Its key is a system-wide
+hot key, which needs no permission.
+
 ## Keys
 
 The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
