@@ -51,24 +51,57 @@ extension E2ERunner {
         model.update { $0.grpcMessages = [.init(name: "message 1", content: #"{"id": "missing"}"#)] }
         model.send()
         check("a refused call shows its status", await eventually(5) { api.grpcResult(for: model.url)?.statusName == "NOT_FOUND" }, "\(String(describing: api.grpcResult(for: model.url)))")
-        // A server stream.
+        // A server stream: held open, its replies listed as they come (API-G13).
         model.update { file in
             file.grpcMethod = "/shop.v1.Orders/ListOrders"
             file.grpcMethodType = "server-streaming"
             file.grpcMessages = [.init(name: "message 1", content: #"{"limit": 3}"#)]
         }
         model.send()
-        check("a server stream's every message", await eventually(5) { api.grpcResult(for: model.url)?.status == 0 && api.grpcResult(for: model.url)?.received.count == 3 })
-        // A client stream: every message sent.
+        let stream = api.grpcStream(for: model.url)
+        check(
+            "a server stream's every message, as it came", await eventually(5) { stream.state == .ended("OK") && stream.receivedCount == 3 },
+            "\(stream.state) \(stream.receivedCount)")
+        // A client stream: open, each message sent by the person, then Finish Sending.
         model.update { file in
             file.grpcMethod = "/shop.v1.Orders/UploadOrders"
             file.grpcMethodType = "client-streaming"
             file.grpcMessages = [.init(name: "message 1", content: #"{"totalCents": "100"}"#), .init(name: "message 2", content: #"{"totalCents": "50"}"#)]
         }
         model.send()
+        check("a client stream opens and waits for its messages", await eventually(5) { stream.canSend && stream.sentCount == 0 }, "\(stream.state)")
+        api.sendGRPCStreamMessage(model.file, index: 0, at: model.url)
+        api.sendGRPCStreamMessage(model.file, index: 1, at: model.url)
+        check("…nothing answered before Finish Sending", stream.receivedCount == 0 && stream.sentCount == 2)
+        api.finishGRPCStream(model.url)
         check(
-            "a client stream sends them all", await eventually(5) { api.grpcResult(for: model.url)?.received.first == ["count": 2, "totalCents": "150"] },
-            "\(String(describing: api.grpcResult(for: model.url)))")
+            "…then the server's one answer",
+            await eventually(5) { stream.state == .ended("OK") && stream.transcript.contains { $0.kind == .received && $0.text.contains("150") } },
+            "\(stream.transcript.map(\.text))")
+        // A bidi stream: each message answered while the call stays open.
+        model.update { file in
+            file.grpcMethod = "/shop.v1.Orders/Chat"
+            file.grpcMethodType = "bidi-streaming"
+            file.grpcMessages = [.init(name: "message 1", content: #"{"text": "hello"}"#), .init(name: "message 2", content: #"{"text": "again"}"#)]
+        }
+        model.send()
+        check("a bidi stream opens", await eventually(5) { stream.canSend }, "\(stream.state)")
+        api.sendGRPCStreamMessage(model.file, index: 0, at: model.url)
+        check(
+            "…its first message answered while it stays open",
+            await eventually(5) { stream.receivedCount == 1 && stream.canSend && stream.transcript.contains { $0.text.contains("echo: hello") } })
+        await pause(0.3)
+        if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty {
+            app.captureWindow(to: (png as NSString).appendingPathComponent("grpc-stream.png"))
+        }
+        api.sendGRPCStreamMessage(model.file, index: 1, at: model.url)
+        check("…and the next", await eventually(5) { stream.receivedCount == 2 })
+        model.send()
+        check("⌘↩ on an open stream cancels it", await eventually(3) { stream.state == .ended("Cancelled") }, "\(stream.state)")
+        model.send()
+        check("calling again opens a new one", await eventually(5) { stream.canSend && stream.receivedCount == 0 })
+        api.closeGRPCStream(model.url)
+        check("its tab closed, the stream is closed", !stream.isActive && api.grpcStreams[APIWorkspace.key(model.url)] == nil)
         check("the file is Bruno's", model.file.text.contains("body:grpc {\n  name: message 2"), model.file.text)
         check("the schema came by reflection, not protoc", registry.messages[".shop.v1.Order"] != nil)
 

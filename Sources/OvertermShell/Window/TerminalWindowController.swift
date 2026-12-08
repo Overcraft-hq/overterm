@@ -283,6 +283,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var browserWorkspaces: [UUID: BrowserWorkspace] = [:]
     /// A restored tab's pages, loaded when its browser is first shown.
     package var pendingBrowserPages: [UUID: BrowserSavedPages] = [:]
+    /// The window's kept pages from the last session (BROW-N8), and whether
+    /// one of them showed: put in the first browser the column shows.
+    package var pendingKeptBrowserPages: (pages: BrowserSavedPages, showing: Bool)?
     /// What a restored pane's agent would have been started with, in an
     /// isolated run — recorded there, never typed: a session file of a
     /// scenario must not start the real `claude` or `codex` on this Mac.
@@ -2228,7 +2231,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 },
             scrollbackSavedAt: scrollback.isEmpty ? nil : savedAt,
             editor: editor?.sessionFiles(shown: editorItem.map { !$0.isCollapsed || isEditorZoomed } ?? false),
-            browserPage: browserPageSession)
+            browserPage: browserPageSession, keptBrowserPages: keptBrowserSession)
     }
 
     /// A tab's text size as the session keeps it: its focused pane's, only
@@ -2366,6 +2369,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let i = state.selectedIndex, store.tabs.indices.contains(i) { store.select(index: i) }
         if let saved = state.editor { restoreEditor(saved) }
         if let saved = state.browserPage { restoreBrowserPage(saved) }
+        if let saved = state.keptBrowserPages { restoreKeptBrowserPages(saved) }
         // A tab inside a stashed or collapsed island must not stay selected.
         if let selected = store.selected, let group = store.group(of: selected), group.isStashed || group.isCollapsed,
             let out = store.tabs.first(where: { store.group(of: $0)?.isStashed != true && store.group(of: $0)?.isCollapsed != true })
@@ -6168,6 +6172,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         updateKubernetesPanelVisibility()
         updateTerraformPanelVisibility()
         updateBrowserPanelVisibility()
+        updateDatabaseVisibility()
         // Collapsing can strand keyboard focus in the hidden panel — it goes
         // to the editor while that fills the window, not to the terminal
         // (which would end the zoom).
@@ -6393,6 +6398,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         overviewPoll?.invalidate()
         inboxPoll?.invalidate()
         NotesModel.shared.setVisible(false, for: self)
+        DatabaseModel.shared.setPanelVisible(false, for: self)
         for docs in NotesModel.openedDocs { docs.setVisible(false, for: self) }
         forgetKubernetesCheckouts()
         for page in pages.all { page.windowClosing?() }

@@ -51,11 +51,11 @@ final class ActivityDiskTests: XCTestCase {
         try file("Downloads/old.dmg", modified: now.addingTimeInterval(-40 * 86_400))
         try file("Downloads/new.dmg", modified: now.addingTimeInterval(-2 * 86_400))
         try file("Downloads/notes.txt", modified: now.addingTimeInterval(-90 * 86_400))
-        let entries = DiskCaches.catalog(home: folder, docker: false, now: now)
+        let entries = DiskCaches.catalog(home: folder, docker: false, now: now, downloads: true)
         let ids = entries.map(\.id)
         XCTAssertEqual(ids, ["npm", "gradle", "xcode-derived", "downloads-installers"], "only the tools whose folders are there, none of Docker's")
         let home = folder.standardizedFileURL.path
-        XCTAssertEqual(entries[0].clean, .command("npm cache clean --force"), "the tool's own command, run as shown")
+        XCTAssertEqual(entries[0].clean, .command("npm cache clean --force"), "the tool's own command, typed as shown")
         XCTAssertEqual(entries[1].clean, .trash([home + "/.gradle/caches"]), "a folder goes to the Trash, never rm")
         guard case .trash(let derived) = entries[2].clean else { return XCTFail("DerivedData's projects to the Trash") }
         XCTAssertEqual(derived.map { ($0 as NSString).lastPathComponent }, ["Lib-def", "Shop-abc"], "each project in it, the folder kept")
@@ -140,7 +140,8 @@ final class ActivityDiskTests: XCTestCase {
         // Named: read.
         let named = try XCTUnwrap(DiskScanner.scan(root: home + "/Library/Containers", home: home))
         XCTAssertEqual(named.root.children.map(\.name), ["com.acme.app"])
-        XCTAssertEqual(DiskScanner.skipped(home: "/Users/a", root: "/Users/a"), ["/Users/a/Library/Containers", "/Users/a/Library/Group Containers"])
+        XCTAssertEqual(DiskScanner.skipped(home: "/Users/a", root: "/Users/a"), Set(DiskScanner.protectedFolders.map { "/Users/a/" + $0 }))
+        XCTAssertFalse(DiskScanner.skipped(home: "/Users/a", root: "/Users/a/Library/Containers").contains("/Users/a/Library/Containers"), "started inside: read")
     }
 
     func testAScanStopsAtItsBoundsAndSaysSo() throws {
@@ -197,7 +198,7 @@ final class ActivityDiskTests: XCTestCase {
         XCTAssertEqual(space.used, 0.984, accuracy: 0.001)
         let row = DiskCacheRow(entry: DiskCacheEntry(id: "npm", name: "npm cache", paths: [], clean: .command("npm cache clean --force")), bytes: 3 * gb, state: .measured)
         let words = ActivityDiskView.lowSentence(free: space, level: .low, thresholdGB: 10, suggestions: [row])
-        XCTAssertTrue(words.hasPrefix("Low disk: \(DiskBytes.text(8 * gb)) free"), words)
+        XCTAssertTrue(words.hasPrefix("Low disk: \(DiskBytes.text(8 * gb)) available"), words)
         XCTAssertTrue(words.contains("npm cache \(DiskBytes.text(3 * gb))") && words.contains("each asked first"), words)
         XCTAssertEqual(DiskBytes.tilde("/Users/a/x", home: "/Users/a"), "~/x")
         XCTAssertEqual(DiskBytes.delta(-2_000_000_000).first, "−")
@@ -206,12 +207,12 @@ final class ActivityDiskTests: XCTestCase {
     func testTheQuestionsSayExactlyWhatRunsOrGoes() {
         let home = AppEnvironment.diskHome.path
         let entry = DiskCacheEntry(id: "go-mod", name: "Go module cache", paths: [], clean: .command("go clean -modcache"), note: "modules download again on the next build")
-        let run = TerminalWindowController.diskRunDetail(entry, "go clean -modcache", size: 2_000_000_000)
-        XCTAssertTrue(run.contains("exactly:\n\ngo clean -modcache\n"), run)
+        let run = TerminalWindowController.diskTypeDetail(entry, "go clean -modcache", dryRun: false, frees: DiskBytes.text(2_000_000_000))
+        XCTAssertTrue(run.contains("not run — press Return there to run it:\n\ngo clean -modcache\n"), run)
         XCTAssertTrue(run.contains(DiskBytes.text(2_000_000_000)) && run.contains("modules download again"), run)
         let trash = TerminalWindowController.diskTrashDetail([home + "/a", home + "/b"], total: 1_500_000)
         XCTAssertTrue(trash.hasPrefix("~/a\n~/b\n"), trash)
-        XCTAssertTrue(trash.contains("Together they hold \(DiskBytes.text(1_500_000))") && trash.contains("nothing is deleted here"), trash)
+        XCTAssertTrue(trash.contains("Together they hold \(DiskBytes.text(1_500_000))") && trash.contains("Nothing is deleted here") && trash.contains("once it is emptied"), trash)
         XCTAssertTrue(TerminalWindowController.diskTrashDetail([home + "/a"], total: nil).contains("wasn't all read"))
         let usage = DockerDiskUsage(
             LayersSize: 5_000, Images: nil, Containers: [.init(Id: "c", SizeRw: 300)], Volumes: nil, BuildCache: [.init(ID: "b", Size: 700, InUse: false, Shared: false)])
@@ -247,9 +248,9 @@ final class ActivityDiskTests: XCTestCase {
         var asked: [(String, [String], Int64?)] = []
         disk.actions.chooseFolder = { then in then(root) }
         // The question answered yes, nothing really moved: the test's own stand-in.
-        disk.actions.trash = { title, paths, total, done in
-            asked.append((title, paths, total))
-            done(paths)
+        disk.actions.trash = { request, done in
+            asked.append((request.title, request.items.map(\.path), request.total))
+            done(request.items.map(\.path))
         }
         disk.chooseFolder()
         let scanned = await eventually { disk.scanned != nil }
@@ -267,7 +268,9 @@ final class ActivityDiskTests: XCTestCase {
         XCTAssertEqual(disk.folder, "\(root)/light")
         guard case .success = disk.press(.closeDetail) else { return XCTFail("Esc goes up") }
         XCTAssertEqual(disk.folder, root)
-        XCTAssertNotNil(DiskHistory.load(for: root, in: AppEnvironment.diskScansDirectory).last, "kept for the next scan to compare with")
+        XCTAssertTrue(
+            DiskHistory.load(for: root, in: AppEnvironment.diskScansDirectory).isEmpty,
+            "a folder outside every known checkout: compared in memory, its names never written (D-14)")
     }
 
     private func eventually(_ seconds: Double = 10, _ condition: @MainActor () -> Bool) async -> Bool {

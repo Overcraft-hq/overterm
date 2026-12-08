@@ -4,11 +4,12 @@ import Foundation
 /// every agent tool acts on — its own tab's pages only.
 extension BrowserWorkspace {
     private func shownPage() throws -> BrowserSession {
+        if showsKeptPage { throw BrowserError.kept }
         guard let page = active else { throw BrowserError.script("No page is open — browser_navigate opens one.") }
         return page
     }
 
-    package var pendingDialog: BrowserAgentTools.Dialog? { active?.pendingAgentDialog }
+    package var pendingDialog: BrowserAgentTools.Dialog? { agentActive?.pendingAgentDialog }
 
     package func answerDialog(accept: Bool, text: String?) throws { try shownPage().answerAgentDialog(accept: accept, text: text) }
 
@@ -25,17 +26,17 @@ extension BrowserWorkspace {
     }
 
     package var requestsInFlight: Int? {
-        guard let page = active, page.network.isAvailable else { return nil }
+        guard let page = agentActive, page.network.isAvailable else { return nil }
         return page.network.log.requests.count { !$0.isFinished }
     }
 
     package func cookies() async -> [BrowserAgentTools.Cookie] {
-        guard let page = active else { return [] }
+        guard let page = agentActive else { return [] }
         return await page.pageCookies().map(BrowserSession.agentCookie)
     }
 
     package func cookieValues() async -> [String] {
-        guard let page = active else { return [] }
+        guard let page = agentActive else { return [] }
         return await page.pageCookies().map(\.value)
     }
 
@@ -45,9 +46,9 @@ extension BrowserWorkspace {
         try await shownPage().setStorage(kind, key: key, value: value)
     }
 
-    package var agentActionLog: BrowserAgentActionLog? { active }
+    package var agentActionLog: BrowserAgentActionLog? { agentActive }
 
     package func markAgentTarget(ref: String, ring: Bool) async -> BrowserAgentActions.Target? {
-        await active?.markAgentTarget(ref: ref, ring: ring)
+        await agentActive?.markAgentTarget(ref: ref, ring: ring)
     }
 }

@@ -4,6 +4,8 @@ import XCTest
 @testable import OvertermCore
 @testable import OvertermDocker
 @testable import OvertermKubernetes
+@testable import OvertermSimulator
+@testable import OvertermAPI
 
 /// MCP-U9: every tool Overterm offers says whether it only reads, may
 /// destroy, or reaches outside — from one table, laid on as `tools/list`
@@ -17,17 +19,50 @@ final class MCPToolAnnotationsTests: XCTestCase {
     }
 
     /// Every tool any group can offer: the browser's, each feature's, and
-    /// Kubernetes' writes (listed only while a context allows them).
+    /// what `tools/list` adds only at times — Kubernetes' writes while a
+    /// context allows them, the simulator's taps while it takes them.
     private var everyTool: [String] {
         _ = BrowserMCP.features
-        let listed = (BrowserMCP.tools + BrowserMCP.featuresStorage.flatMap { $0.tools }).compactMap { $0["name"] as? String }
+        let listed = (BrowserMCP.tools + BrowserMCP.featuresStorage.flatMap { $0.tools } + SimulatorMCP.inputTools).compactMap { $0["name"] as? String }
         return listed + KubeMCP.writes
     }
 
     func testEveryToolIsClassed() {
         let tools = everyTool
         XCTAssertGreaterThan(tools.count, 60, "every group's tools: \(tools.count)")
+        // Every group is in the list, so none is left out of the check.
+        for prefix in ["browser_", "sim_", "api_", "notes_", "db_", "storage_", "docker_", "k8s_", "tf_", "port_", "proc_", "git_", "pr_", "ui_", "set_status", "ask_user"] {
+            XCTAssertTrue(tools.contains { $0.hasPrefix(prefix) }, "no \(prefix) tool enumerated")
+        }
         for name in tools { XCTAssertNotNil(MCPToolAnnotations.table[name], "\(name) isn't classed in MCPToolAnnotations") }
+    }
+
+    /// MCP-N10: a tool said to destroy is asked where it writes, or says
+    /// what guards it instead (`MCPToolAnnotations.unasked`) — never
+    /// neither, and never both.
+    func testEveryDestructiveToolIsAskedOrSaysWhyNot() {
+        var asked = Set(DockerMCP.writes).union(KubeMCP.writes)
+        // Each asks in its own code: db_query's writes (DatabaseMCP), proc_stop (ActivityMCP+Stop),
+        // tf_test with real providers (TerraformMCP+Test), a storage write every time (BrowserStorageGate).
+        asked.formUnion(["db_query", "proc_stop", "tf_test", "browser_storage_set"])
+        // The API client's: anything but a read is asked (API-G1).
+        for name in everyTool where name.hasPrefix("api_") && MCPToolAnnotations.hints(for: name).destructive {
+            XCTAssertEqual(APIAgentGate.decide(tool: name, method: "DELETE", production: false, productionAllowed: false), .ask, name)
+            asked.insert(name)
+        }
+        let destructive = everyTool.filter { MCPToolAnnotations.hints(for: $0).destructive }
+        XCTAssertFalse(destructive.isEmpty)
+        for name in destructive {
+            let unasked = MCPToolAnnotations.unasked[name] != nil
+            XCTAssertTrue(asked.contains(name) || unasked, "\(name) is destructive, asks nothing and says no reason")
+            XCTAssertFalse(asked.contains(name) && unasked, "\(name) is asked and said not to be")
+        }
+        for name in MCPToolAnnotations.unasked.keys {
+            XCTAssertTrue(MCPToolAnnotations.hints(for: name).destructive, "\(name) needs no reason: it isn't destructive")
+        }
+        for name in asked where everyTool.contains(name) {
+            XCTAssertFalse(MCPToolAnnotations.hints(for: name).readOnly, "\(name) asks before a write, so it isn't read only")
+        }
     }
 
     func testTheHintsSayWhatTheToolsDo() {

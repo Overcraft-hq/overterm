@@ -2620,33 +2620,64 @@ walks the closing panes' trees itself, on the main thread, at the close
   (`3000`, `:3000`, `5353/udp` — `ActivityPageModel.typedPort`): the page
   on Listening at the Mac's scope, the port's row selected and its Free
   asked as `f` asks it, the holder read again as the sheet opens.
-- **Disk** (`4`; Signalbox's disk manager, ported). `ActivityDiskModel`
-  reads only while Disk is the section on screen (`updateDisk`): shown,
-  Caches measures each cache (`DiskCaches`' catalog of the tools' folders
-  under `AppEnvironment.diskHome` — an isolated run's or a test's own
-  folder, never the user's home —, `DiskSizer`, four walks at a time, 30 s
-  each) and wants Docker's `/system/df` for its four rows; hidden, every
-  walk and scan stops. Big Files scans when asked (`DiskScanner`: eight
-  folders listed at once, depth-first, a folder settled once everything
-  under it is listed, the small folded into one row; bounded by 3 minutes,
-  8 million entries and depth 48, said as "at least"; never a link,
-  another volume or the apps' sandboxes unless the scan starts inside
-  one), compares with an earlier scan a day old or more (`DiskHistory`:
-  sizes by relative path, five levels deep, eight scans kept in
-  `AppEnvironment.diskScansDirectory`) and names the folder that grew
-  where it grew. Nothing changes but by a verb, asked on
-  `WriteConfirmation` with exactly what runs or goes and its size
-  (`TerminalWindowController+ActivityDisk`): a tool's own command run in
-  a new tab (`activityTerminal`), folders and files to the Trash
-  (`FileManager.trashItem`, never `rm`; the scan follows without
-  scanning again), Docker's caches through the Docker page's Clean Up —
-  what nothing uses listed, a read-only engine refused, production's name
-  typed. `DiskSpaceGuard` reads the home's volume's free space once a
-  minute while Activity is on (no walk): beside Disk in the sidebar, in
-  the meters, and under `activity.lowDiskGB` (10 GB) a dot on the rail's
-  Activity button, which then opens Disk, the banner naming the largest
-  caches that could go. Not yet ported: Signalbox's Projects (build
-  artifacts in idle projects, worktrees safe to remove).
+- **Disk** (`4`; Signalbox's disk manager, ported; stage 0 of
+  docs/design/disk/analysis.md). `ActivityDiskModel` reads only while
+  Disk is the section on screen (`updateDisk`), and opening it asks macOS
+  nothing: shown, Caches measures each cache (`DiskCaches`' catalog of the
+  tools' folders under `AppEnvironment.diskHome` — an isolated run's or a
+  test's own folder, never the user's home —, `DiskSizer`, four walks at a
+  time, 30 s each, a folder it can't list counted and said "≥") and wants
+  Docker's `/system/df` for its four rows; Downloads, which macOS
+  protects, is not so much as looked at until its row is pressed (D-9);
+  mise's old versions leave out what a known checkout's `mise.toml` or
+  `.tool-versions` pins (`MisePins`). `measuredAt` is set when a
+  measurement finishes, so a hide mid-measure measures again on return;
+  hidden, every walk and scan stops. Every walk runs on Disk's own GCD
+  queues (`DiskQueues`), never a Swift-concurrency thread, with the
+  dataless-materialising policy off on its thread (`DiskWalkThread`: an
+  iCloud placeholder is never downloaded by a listing). Big Files' folder
+  is the selected tab's checkout, or none, until the person picks one
+  (Choose Folder…, or Scan Home…, a button saying what it passes over —
+  D-3); it scans when asked (`DiskScanner`: eight folders listed at once,
+  depth-first, a folder settled once everything under it is listed, the
+  small folded into one row; bounded by 3 minutes, 8 million entries and
+  depth 48, said as "at least"; never a link; a folder on another device
+  than the scan's is a row, never descended; the folders macOS protects
+  — Desktop, Documents, Downloads, iCloud Drive, the apps' containers and
+  data — passed over and named in one row unless the scan starts inside
+  one; a folder it can't list counted on the row above). A whole scan is
+  compared with an earlier one a day old or more (`DiskHistory`: sizes by
+  relative path, five levels deep — the Change column blank below that or
+  for a folder the earlier scan hadn't —, eight scans kept), written to
+  `AppEnvironment.diskScansDirectory` only for a folder inside a known
+  checkout, else kept in memory for the session (D-14); a partial scan is
+  neither compared nor kept. Nothing changes but by a verb, asked on
+  `WriteConfirmation` with exactly what is typed or goes and its size
+  (`TerminalWindowController+ActivityDisk`): a tool's own command typed
+  into a new tab and left for Return (`activityTerminal`, `run: false`;
+  D-7), its dry run first where the tool has one, "could go" said "up to"
+  where the command keeps part; folders and files to the Trash only
+  through `DiskReclaim` — `DiskReclaimCheck`'s never-list (a volume, the
+  home and its own folders, a known checkout or what holds one, a `.git`
+  or a folder with one at its top, credentials and state by name, a
+  Library folder's own, a package, a link, a mount point, a partial or
+  not-wholly-read row; a checkout's inside is Reveal only until the
+  classes come), read at the verb, at the question and again at the
+  button with the row's identity (device and inode) compared with the
+  scan's; a Not recognised row of 1 GB or more asks its name typed (D-8);
+  `FileManager.trashItem`, never `rm`; `DiskGate` keeps an isolated run or
+  a unit test to its own folders and its own Trash
+  (`AppEnvironment.guardsDisk`, `diskTrashDirectory`), checked twice; the
+  scan follows without scanning again —, Docker's caches through the
+  Docker page's Clean Up — what nothing uses listed, a read-only engine
+  refused, production's name typed. `DiskSpaceGuard` reads the home's
+  volume once a minute while Activity is on (no walk): "available" —
+  macOS's figure for important use — and, when the plain figure is more
+  than 1 GB lower, "about N of it purgeable"; beside Disk in the sidebar,
+  in the meters, and under `activity.lowDiskGB` (10 GB) a dot on the
+  rail's Activity button, which then opens Disk, the banner naming the
+  largest caches that could go. Not yet ported: Signalbox's Projects
+  (build artifacts in idle projects, worktrees safe to remove).
 
 ## Agents
 
@@ -4586,6 +4617,33 @@ for that one layout, and keeps the window's frame. Room is
   memory only (`BrowserWorkspace.closedPages`), and ⇧⌘T while the browser
   has the keyboard opens the newest again (BROW-U7). Tabs aren't
   reordered by dragging yet.
+  Two of the menu's verbs reach past the tab (BROW-N8, `BrowserKeptPage`,
+  `TerminalWindowController+BrowserKeep`). **Keep While Switching Tabs**
+  makes a page the window's: it sits first in the strip, before the pinned
+  ones, with a kept mark (`BrowserSession.isKept`), in the browser the
+  column shows — `showSelectedBrowser` hands it to the selected tab's
+  workspace before it shows it (`gatherKeptPages` →
+  `BrowserWorkspace.handKeptPages`, `take(keeping:)` then `adopt(select:)`),
+  the same object and web view, still showing if it was. A tab closing or
+  going to another window leaves it in another tab's browser
+  (`rehomeKeptPages`). Turned off, it stays in the tab showing it. The
+  session keeps it as the window's — `SessionState.keptBrowserPages`, never
+  in a tab's `browserPages` — and puts it back in the first browser the
+  column shows (`pendingKeptBrowserPages`). No agent reaches a kept page,
+  or two tabs' agents would drive one page: a workspace's agent side lists,
+  indexes and acts on its own pages only (`agentPages`, `agentActive`; a
+  call on a kept page throws `BrowserError.kept`), `BrowserMCP` refuses
+  every browser tool while one shows but those that list, open, pick or
+  close the tab's own pages (`BrowserKeptPage.allowsWhileShowing`; the
+  sentence `agentRefusal`), so the agent action log records nothing on it,
+  and keeping a page ends a call in flight on it and lets the guard go;
+  the person's ✦, Ask Why, element Ask, picker and Capture All Sizes
+  refuse it too (`refusesKeptPage`). **Move to Tab ▸** lists the window's
+  other tabs by title and moves the `BrowserSession` itself into that tab's
+  workspace — Stage 5's `take`/`adopt`, nothing loaded again — no longer
+  kept; a call of the old tab's agents on it ends with
+  `BrowserError.movedToTab`, and the new tab's agents see it. Checked by
+  `BrowserKeepTests` and the `browser` scenario's `browserKeepChecks`.
 - **Links**: ⌘-click in the terminal, Tab Info's and a pane's ports open
   here or in your browser by `BrowserLinks.Policy` — localhost and private
   addresses here by default. Here, a link takes the page showing only when it is on
@@ -4612,7 +4670,7 @@ for that one layout, and keeps the window's frame. Room is
   since the last read, `changedPaths`). Only the showing page of the
   selected tab reloads; a dev server's own hot reload isn't detected.
 - **Agents** (`BrowserBridge`, `BrowserMCP`): an MCP server (streamable
-  HTTP, JSON answers) on 127.0.0.1, a random port, one path per pane —
+  HTTP, JSON answers, a GET stream for `tools/list_changed`) on 127.0.0.1, a random port, one path per pane —
   `/mcp/<the pane's OVERTERM_TAB_ID>` — so an agent reaches its own tab's
   browser. Each pane has a bearer token of its own (`PaneTokens`: 32 random
   bytes, made with its config, dropped when it closes), and a token opens
@@ -4675,15 +4733,38 @@ for that one layout, and keeps the window's frame. Room is
   `ToolError.result(message:)` the second (`ToolError.kind`); any other
   error a tool throws is an error result too.
 - **A setting changed under a running agent** (MCP-U4): an agent reads
-  `tools/list` once, when it connects, and the server says
-  `listChanged: false` — a switch turned off is refused at the call but
-  stays in its list; one turned on isn't seen until it connects again.
+  `tools/list` when it connects; one that doesn't act on the change
+  announced below keeps that list — a switch turned off is refused at the
+  call but stays in its list; one turned on isn't seen until it connects
+  again.
   `MCPToolListings` (memory only) keeps when each open pane last read the
   list and when each of `AgentToolsSummary.keys` last changed; a key
   changed after the oldest pane's read shows a note beside its setting
   (`MCPToolListings.note`) until every such pane has read the list again
-  or closed. Announcing the change itself — a GET stream and
-  `notifications/tools/list_changed` — is left for later.
+  or closed.
+- **The change announced** (MCP-N10, `BridgeServer`, `MCPListChanged`):
+  `initialize` says `tools: { listChanged: true }` and its answer carries
+  an `Mcp-Session-Id` (MCP 2025-06-18's Streamable HTTP), the pane's
+  alone. A GET to the pane's path, its token checked as a POST's
+  (`BridgeServer.route`) and naming that session, opens a server-sent
+  stream that carries only `notifications/tools/list_changed`; a GET
+  naming none is a 405 as before, a session this server doesn't hold for
+  that pane a 404 (the client starts again), a request naming none served
+  as before. The server keeps, per session, the list its agent last read
+  (`tools/list`'s answer, keys sorted) and the one it was last told of.
+  On any settings change — what decides is the list, not the key — and
+  when a stream opens, `MCPListChanged` makes each streaming pane's list
+  again (`BrowserMCP.listedTools`) and the server tells only the sessions
+  whose agent holds another, once per new list; a change back to what the
+  agent has says nothing. Bounded: one stream a session (the newest), 8
+  sessions a pane (the oldest dropped), streams closed with their pane
+  (`removeConfig` → `closePane`), with the server (`stop`, at quit too)
+  and when the client goes; a comment every 30 s keeps an idle stream
+  inside a client's body timeout (Node's fetch: 300 s between chunks).
+  What isn't a setting — the simulator taking taps, a pane put in a
+  container — is seen at the next settings change or stream, not at once.
+  Claude Code's docs say it fetches the list again on `list_changed`;
+  Codex's don't say.
 - **One name a concept** (MCP-U7, `MCPArgumentAliases`, pure): a text
   filter, a count, a size and a statement had a name per group (`contains`,
   `grep`, `filter`; `limit`, `tail`; `max_chars`, `max_body_chars`,
@@ -4967,10 +5048,38 @@ triple quotes, as Bruno writes it). No gRPC library:
   collection's and folders' headers become metadata, and the auth
   (inherited too) a header. **`GRPCRequestView`**: the method picker, the
   messages, metadata, auth, docs; the status, every reply, headers and
-  trailers. One message for a unary call or a server stream, all of them
-  for a client or bidi stream (sent, then the stream half-closed).
+  trailers. The one-shot path (`callGRPC`: the Runner, `api_send`,
+  `APIMCP`) sends one message for a unary call or a server stream, all of
+  them for a client or bidi stream, then half-closes.
+- **Open streams** (API-G13): in the editor a server, client or bidi
+  stream is held open — `GRPCConnection.open` gives a `GRPCCall` (its
+  HEADERS with no `grpc-timeout`, messages sent one at a time, `finish` the
+  half-close, `cancel` the reset, what comes back in order on `events`,
+  read by the same `GRPCFrameReader` as a one-shot call) — and
+  `GRPCStreamSession` (one a request, `APIWorkspace.grpcStreams`) lists it
+  as the WebSocket's transcript does: memory only, the last 1,000 lines,
+  the rest counted and said. A server stream gets the plan's first message
+  and is half-closed at once; a client or bidi stream waits for each
+  message's Send, then Finish Sending. Calling the request again, Cancel
+  (⌘↩) or closing its tab closes the connection.
+- **Client certificates** (mTLS): bruno.json's `clientCertificates`
+  (`{"enabled", "certs": [{domain, type: cert|pfx, certFilePath,
+  keyFilePath, pfxFilePath, passphrase}]}`, Bruno's) is read into
+  `BrunoCollection.clientCertificates` and never written. A `grpcs://`
+  call presents the first entry whose domain — `*` a wildcard — is the
+  whole host or host:port (`GRPCClientIdentity`): the files read at
+  connect, relative to the collection, held in memory for that connection.
+  The passphrase is the entry's own text with variables filled, so
+  `{{certPassphrase}}` takes an environment's secret from the keychain; an
+  unfilled one is said, never tried. HTTP requests (URLSession) don't
+  present one yet: a PEM key would need importing into the keychain as an
+  identity. gRPC follows Settings ▸ API Client's certificate check and the
+  collection's TLS exceptions (`GRPCPlan.verifyTLS`).
 - **Tested** against `E2EGRPCServer` (h2c, `Fixtures/grpc/shop.proto`'s
-  service with its descriptors embedded, reflection v1 and v1alpha) and
+  service with its descriptors embedded, reflection v1 and v1alpha; `Chat`
+  answering each message as it comes; `tls`, a listener that requires a
+  client certificate — `GRPCStreamTests`, `GRPCClientCertificateTests`,
+  openssl's throwaway CA in a temp folder) and
   `E2EMCPServer` (a stdio script, a Streamable HTTP server) — the
   `apiGraphQL`, `apiMCP` and `apiGRPC` scenarios.
 
@@ -5315,6 +5424,26 @@ destroying statement are there too).
   0600. A statement that destroys is asked with the connection's name and
   where it is, every character shown (`SQLConsole.destructiveQuestion`), as
   an agent's write is.
+- **The catalog after DDL** (`SQLSchemaChange`, pure, over
+  `SQLText.tokens`; `DatabaseSession+SchemaChange`): every run — the
+  person's console, an agent's `db_query` — tells the session what its
+  statements that answered changed, read per engine (PostgreSQL and
+  Redshift, MySQL and MariaDB, SQLite, ClickHouse, DuckDB, Oracle,
+  BigQuery; a keyword in a comment or a string is none): a table (its
+  schema's tables and columns, its structure), a schema's every structure
+  (an index dropped by its own name, a type), the schema list (a schema or
+  database made, dropped, attached), or everything (a block or procedure,
+  PostgreSQL's ROLLBACK, a verb it doesn't know). Rows written change
+  nothing. What it touched is dropped at once, so completion and an
+  agent's next `db_schema` read it afresh; a read that began before the
+  drop isn't kept (`catalogGeneration`). What the panel shows — its
+  folders open, in a window whose sidebar shows it
+  (`DatabaseModel.setPanelVisible`, `shows`) — is read again once no change
+  has come for `rereadDelay`: a migration of 200 statements, read once at
+  its end; the rest when it opens, or when a window shows the panel again.
+  A kind whose statements aren't SQL drops everything on a write, as
+  before. The history already says which statements an agent ran, and
+  who (DB-U9, `HistoryItem.agent`, MCPAsker's words).
 - **What agents may do, a connection at a time** (DB-G3,
   `DatabaseAgentAccess`): off (never listed nor named), schema only (the
   catalog and a bucket's listing), read, or ask every time (each query,
