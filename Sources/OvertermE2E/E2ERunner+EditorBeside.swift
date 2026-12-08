@@ -410,7 +410,8 @@ extension E2ERunner {
 
     /// EDIT-U13: a file the editor can't show says why, with Open in its
     /// app and Reveal in Finder under it. Nothing is launched: an isolated
-    /// run's apps are stand-ins that only record.
+    /// run's apps are stand-ins that only record. Not an image: those are
+    /// previewed (EDIT-N4).
     private func editorUnshownChecks(_ editor: EditorViewController, repo: URL) async {
         guard let apps = app.opener.apps as? IsolatedApps else { return check("an isolated run has stand-in apps", false) }
         let (installed, defaultID) = (apps.installed, apps.defaultBundleID)
@@ -418,7 +419,7 @@ extension E2ERunner {
         let viewer = ExternalApp(bundleID: "e2e.overterm.viewer", name: "Viewer", url: scratch.appendingPathComponent("Viewer.app"))
         apps.installed = installed + [viewer]
         apps.defaultBundleID = viewer.bundleID
-        let image = repo.appendingPathComponent("logo.png")
+        let image = repo.appendingPathComponent("logo.bin")
         try? Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x01]).write(to: image)
         app.openInEditor(image)
         _ = await eventually(3) { editor.active?.url == image }
