@@ -27,6 +27,11 @@ CONTENTS="$APP/Contents"
 BIN="$CONTENTS/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$CONTENTS/Info.plist" 2>/dev/null || basename "$APP" .app)"
 FRAMEWORKS="$CONTENTS/Frameworks"
 [[ -x "$BIN" ]] || { echo "error: no executable at $BIN" >&2; exit 1; }
+# The app's binary and the commands beside it (Contents/Helpers: the
+# `overterm` command), each reaching Contents/Frameworks by the same
+# @executable_path/../Frameworks.
+BINS=("$BIN")
+for helper in "$CONTENTS"/Helpers/*; do [[ -f "$helper" && -x "$helper" ]] && BINS+=("$helper"); done
 
 # The libraries a Mach-O file loads by @rpath, by name.
 rpath_libs() { otool -L "$1" | awk 'NR > 1 && $1 ~ /^@rpath\// { sub(/^@rpath\//, "", $1); print $1 }'; }
@@ -37,7 +42,7 @@ TOOLCHAIN_LIB="$(cd "$(dirname "$(xcrun -f swift)")/../lib" && pwd)"
 SEARCH=()
 while IFS= read -r dir; do
   [[ "$dir" == /* ]] && SEARCH+=("$dir")
-done < <(rpaths "$BIN")
+done < <(for bin in "${BINS[@]}"; do rpaths "$bin"; done)
 for dir in "$TOOLCHAIN_LIB"/swift-*/macosx; do [[ -d "$dir" ]] && SEARCH+=("$dir"); done
 
 # A library already in the bundle, where the binary's rpaths reach.
@@ -45,7 +50,7 @@ in_bundle() { [[ -f "$FRAMEWORKS/$1" || -f "$CONTENTS/MacOS/$1" ]]; }
 
 copied=0
 queue=()
-while IFS= read -r lib; do queue+=("$lib"); done < <(rpath_libs "$BIN")
+while IFS= read -r lib; do queue+=("$lib"); done < <(for bin in "${BINS[@]}"; do rpath_libs "$bin"; done)
 while ((${#queue[@]})); do
   lib="${queue[0]}"
   queue=("${queue[@]:1}")
@@ -75,22 +80,24 @@ carried=0
 for file in "$FRAMEWORKS"/*.dylib; do [[ -f "$file" ]] && carried=1; done
 
 if ((carried)); then
-  if ! rpaths "$BIN" | grep -qx '@executable_path/../Frameworks'; then
-    install_name_tool -add_rpath '@executable_path/../Frameworks' "$BIN"
-  fi
-  # The build machine's toolchain: nothing of it is looked up at run time.
-  while IFS= read -r dir; do
-    case "$dir" in
-      /usr/lib/swift | @*) ;;
-      *) install_name_tool -delete_rpath "$dir" "$BIN" ;;
-    esac
-  done < <(rpaths "$BIN")
+  for bin in "${BINS[@]}"; do
+    if ! rpaths "$bin" | grep -qx '@executable_path/../Frameworks'; then
+      install_name_tool -add_rpath '@executable_path/../Frameworks' "$bin"
+    fi
+    # The build machine's toolchain: nothing of it is looked up at run time.
+    while IFS= read -r dir; do
+      case "$dir" in
+        /usr/lib/swift | @*) ;;
+        *) install_name_tool -delete_rpath "$dir" "$bin" ;;
+      esac
+    done < <(rpaths "$bin")
+  done
 fi
 
 # The check that would have stopped 1.6.2: every @rpath library is in the
 # bundle, under an rpath the binary has.
 missing=0
-for file in "$BIN" "$FRAMEWORKS"/*.dylib; do
+for file in "${BINS[@]}" "$FRAMEWORKS"/*.dylib; do
   [[ -f "$file" ]] || continue
   while IFS= read -r lib; do
     if ! in_bundle "$lib"; then
@@ -99,9 +106,11 @@ for file in "$BIN" "$FRAMEWORKS"/*.dylib; do
     fi
   done < <(rpath_libs "$file")
 done
-if ((carried)) && ! rpaths "$BIN" | grep -qx '@executable_path/../Frameworks'; then
-  echo "error: $BIN has no @executable_path/../Frameworks rpath" >&2
-  missing=1
-fi
+for bin in "${BINS[@]}"; do
+  if ((carried)) && ! rpaths "$bin" | grep -qx '@executable_path/../Frameworks'; then
+    echo "error: $bin has no @executable_path/../Frameworks rpath" >&2
+    missing=1
+  fi
+done
 ((missing == 0)) || exit 1
 echo "==> Swift libraries: $copied bundled, every @rpath library in the bundle"

@@ -197,9 +197,21 @@ let package = Package(
             // with the E2E trait, which defines it everywhere, did.
             swiftSettings: e2eSettings
         ),
+        // The `overterm` command (Contents/Helpers in the bundle): a pane's
+        // tools from a shell, through its MCP bridge. Foundation only — no
+        // module of the app's — so it stays a small binary of its own.
+        .target(
+            name: "OvertermCLIKit",
+            path: "Sources/OvertermCLIKit"
+        ),
+        .executableTarget(
+            name: "OvertermCommand",
+            dependencies: ["OvertermCLIKit"],
+            path: "Sources/OvertermCommand"
+        ),
         .testTarget(
             name: "OvertermTests",
-            dependencies: ["OvertermE2E"],
+            dependencies: ["OvertermE2E", "OvertermCLIKit"],
             path: "Tests/OvertermTests"
         ),
         // Launches the built app per scenario; opt-in (make e2e).
