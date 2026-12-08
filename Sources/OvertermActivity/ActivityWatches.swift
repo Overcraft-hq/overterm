@@ -86,10 +86,13 @@ package struct ActivityWatch: Equatable, Identifiable, Sendable {
 }
 
 /// The watches asked for (ACT-N2), the app's. While there is one, it is
-/// checked every `poll` against a one-off census — the latest full
-/// snapshot when one is that young, as the page's own reads are while it
-/// shows — so a watch costs at most one census every 5 s for the app,
-/// however many there are, and nothing once none is left. At most
+/// checked against a one-off census — the latest full snapshot when one
+/// is young enough, as the page's own reads are while it shows — every
+/// `poll` while an Activity page shows, every `hiddenPoll` while none
+/// does (the census has no lighter one-off: a full read is the cost) —
+/// so the watches cost at most one census every 15 s for the app while
+/// Activity is hidden, however many there are, and nothing once none is
+/// left. At most
 /// `limit`, each given up after `lifetime`; memory only.
 @MainActor
 package final class ActivityWatches: ObservableObject {
@@ -98,15 +101,22 @@ package final class ActivityWatches: ObservableObject {
     package static let limit = 10
     package static let lifetime: TimeInterval = 4 * 3_600
     package static let poll: Duration = .seconds(5)
+    package static let hiddenPoll: Duration = .seconds(15)
+
+    /// How long to wait between checks. Pure.
+    package static func interval(pageShown: Bool) -> Duration { pageShown ? poll : hiddenPoll }
 
     @Published package private(set) var watches: [ActivityWatch] = []
     /// A watch that came true, with its words: the window holding its tab
     /// marks it.
     package let fired = PassthroughSubject<(ActivityWatch, String), Never>()
-    /// The census it is checked against: one no older than the poll.
+    /// The census it is checked against: one no older than the hidden
+    /// poll — while a page shows, the monitor's own reads are younger.
     package var census: @MainActor () async -> ActivitySnapshot? = {
-        await ActivityMonitor.shared.census(within: 5_000_000_000)
+        await ActivityMonitor.shared.census(within: 15_000_000_000)
     }
+    /// Whether an Activity page shows in a window now (the windows say).
+    package var pageShown: @MainActor () -> Bool = { false }
     /// Whether it may poll at all: Activity on.
     package var enabled: @MainActor () -> Bool = { Settings.shared.activityEnabled }
     private var loop: Task<Void, Never>?
@@ -164,7 +174,8 @@ package final class ActivityWatches: ObservableObject {
         let mine = generation
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.poll)
+                guard let wait = self.map({ Self.interval(pageShown: $0.pageShown()) }) else { return }
+                try? await Task.sleep(for: wait)
                 guard let self, !Task.isCancelled else { return }
                 guard self.enabled(), !self.watches.isEmpty else {
                     if !self.watches.isEmpty { self.watches = [] }

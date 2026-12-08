@@ -441,6 +441,13 @@ final class ActivityRowsTests: XCTestCase {
         XCTAssertFalse(ActivityWatch.watchesFree(published), "a container's port nobody here holds")
     }
 
+    /// ACT-N2: the watches check every 5 s while a page shows, every 15 s
+    /// while none does.
+    func testWatchesPollSlowerWhileThePageIsHidden() {
+        XCTAssertEqual(ActivityWatches.interval(pageShown: true), .seconds(5))
+        XCTAssertEqual(ActivityWatches.interval(pageShown: false), .seconds(15))
+    }
+
     /// ACT-N7: the switcher's Free… finds the port's row again as the
     /// page lists it, by port, protocol and holder.
     func testTheSwitchersFreeFindsThePagesRow() throws {

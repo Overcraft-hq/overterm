@@ -128,6 +128,10 @@ extension TerminalWindowController {
             .dropFirst()
             .sink { [weak self] _ in self?.focusPageList(.activity) }
             .store(in: &cancellables)
+        // The watches poll faster while an Activity page shows.
+        ActivityWatches.shared.pageShown = {
+            NSApp.windows.contains { ($0.windowController as? TerminalWindowController)?.activityPage.isShown == true }
+        }
         // A watch came true (ACT-N2): the window holding its tab says so.
         ActivityWatches.shared.fired
             .sink { [weak self] watch, said in self?.activityWatchFired(watch, said) }
@@ -524,7 +528,7 @@ extension TerminalWindowController {
         var items = [
             PaletteItem(
                 id: "a.activity.watchListens", group: .action, title: "Tell Me When a Port Listens…",
-                subtitle: "Your own processes' ports only — said on this tab, the Inbox and a notification, checked every 5 s until it does", symbol: "bell",
+                subtitle: "Your own processes' ports only — said on this tab, the Inbox and a notification once it does", symbol: "bell",
                 placeholders: ["port"]
             ) { _, values in typed(values["port"]) { .listens(port: $0, proto: $1, open: false) } },
             PaletteItem(

@@ -335,7 +335,7 @@ package struct ActivityPageView: View {
             }
             if !watches.watches.isEmpty {
                 Text(verbatim: "watching \(watches.watches.count)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
-                    .help("Waiting for " + watches.watches.map(\.said).joined(separator: "; ") + " — checked every 5 s; each stopped from the palette")
+                    .help("Waiting for " + watches.watches.map(\.said).joined(separator: "; ") + " — checked every 5 s while Activity shows, 15 s while not; each stopped from the palette")
                     .accessibilityIdentifier("activity.watching")
             }
             if page.following {
