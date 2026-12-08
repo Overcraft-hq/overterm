@@ -7,6 +7,10 @@ import GhosttyKit
 /// and asked about as any paste is — or the app that was in front.
 package enum ClipboardPasteTarget {
     case terminal(TerminalView)
+    /// Overterm itself, but no terminal pane: its editor, a field — the
+    /// window that had the keyboard, pasted into through the responder
+    /// chain, never a posted key.
+    case overterm(NSWindow?)
     case app(NSRunningApplication?)
 }
 
@@ -18,6 +22,7 @@ package enum ClipboardPasteTarget {
 package struct ClipboardPaster {
     package var terminal: @MainActor (TerminalView) -> Void
     package var app: @MainActor (NSRunningApplication?) -> Void
+    package var overterm: @MainActor (NSWindow?) -> Void = { ClipboardPaster.pasteIntoOverterm($0) }
 
     package init(terminal: @escaping @MainActor (TerminalView) -> Void, app: @escaping @MainActor (NSRunningApplication?) -> Void) {
         self.terminal = terminal
@@ -29,6 +34,12 @@ package struct ClipboardPaster {
         pane.window?.makeKeyAndOrderFront(nil)
         pane.window?.makeFirstResponder(pane)
         pane.paste(nil)
+    }
+
+    /// Overterm's own window: its key view's Paste, as Edit ▸ Paste sends it.
+    package static func pasteIntoOverterm(_ window: NSWindow?) {
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
     }
 
     package static let system = ClipboardPaster(
@@ -451,8 +462,14 @@ package final class ClipboardHistory: ObservableObject {
     /// pane when Overterm is in front, else the app in front.
     package func pasteTarget() -> ClipboardPasteTarget {
         let front = NSWorkspace.shared.frontmostApplication
-        if front?.processIdentifier == ProcessInfo.processInfo.processIdentifier || front == nil, let pane = focusedTerminal() { return .terminal(pane) }
-        return .app(front)
+        guard front == nil || Self.isOverterm(front) else { return .app(front) }
+        if let pane = focusedTerminal() { return .terminal(pane) }
+        return .overterm(NSApp.keyWindow.flatMap { $0 is NSPanel ? nil : $0 } ?? NSApp.mainWindow)
+    }
+
+    /// Whether `app` is this Overterm.
+    package static func isOverterm(_ app: NSRunningApplication?) -> Bool {
+        app?.processIdentifier == ProcessInfo.processInfo.processIdentifier
     }
 
     /// An item put back on the clipboard (a secret one with the concealed
@@ -508,6 +525,13 @@ package final class ClipboardHistory: ObservableObject {
         case .terminal(let pane):
             done()
             paster.terminal(pane)
+        case .overterm(let window):
+            done()
+            paster.overterm(window)
+        case .app(let app) where Self.isOverterm(app):
+            // Never a key posted to Overterm itself.
+            done()
+            paster.overterm(NSApp.mainWindow)
         case .app(let app):
             guard accessibility.isTrusted() else {
                 // Signalbox's way: copied, said in the panel, which stays.

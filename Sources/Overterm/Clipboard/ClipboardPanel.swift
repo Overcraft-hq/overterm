@@ -491,6 +491,7 @@ struct ClipboardPanelView: View {
     static func destination(_ target: ClipboardPasteTarget) -> String {
         switch target {
         case .terminal: "Pastes into the terminal pane you were in"
+        case .overterm: "Pastes into Overterm"
         case .app(let app): app?.localizedName.map { "Pastes into \($0)" } ?? "Copies to the clipboard"
         }
     }

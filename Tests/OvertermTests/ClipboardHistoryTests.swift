@@ -477,6 +477,14 @@ final class ClipboardHistoryTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(history.items, [], "\(history.items.map(\.text))")
 
+        // Overterm itself: through its own Paste, never a posted key.
+        var intoOverterm = 0
+        history.paster.overterm = { _ in intoOverterm += 1 }
+        history.paste(item, into: .overterm(nil)) { closed += 1 }
+        history.paste(item, into: .app(NSRunningApplication.current)) { closed += 1 }
+        XCTAssertEqual(intoOverterm, 2)
+        XCTAssertEqual(history.recordedAppPastes, [""], "no key for Overterm")
+
         let secret = ClipItem(id: 2, kind: .text, text: "hunter2", secret: true, createdAt: Date())
         history.paste(secret, into: .app(nil)) {}
         XCTAssertTrue(Set((board.types ?? []).map(\.rawValue)).contains(PasteboardMarks.concealed), "a secret goes back concealed")
