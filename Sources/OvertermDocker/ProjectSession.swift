@@ -279,7 +279,7 @@ package struct ProjectDetailView: View {
                     sources: project.services.map(\.name), source: $session.service,
                     ask: { [project, actions] in actions.askAgent(.projectLogLines($0, project)) }, options: logs.options,
                     save: logs.save.map { save -> (String) -> Void in { [session] text in save(session.logFileName, text) } },
-                    older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter)
+                    older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter, links: project.logLinks)
             case .services: services
             case .graph: ComposeGraphView(project: project, graph: ComposeGraph.of(project, remoteHost: docker.publishedHost), theme: theme, pick: pick)
             case .events: DockerEventsPane(log: docker.eventLog, scope: .project(project.name), theme: theme)
