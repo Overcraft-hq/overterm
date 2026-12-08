@@ -93,24 +93,33 @@ package enum CheckoutSearch {
 
     /// Best name matches for `query`: the file name counts more than the
     /// folders above it.
-    package static func rank(_ files: [String], query: String, limit: Int = 12) -> [String] {
-        ranked(files, query: query, limit: limit).items
+    package static func rank(_ files: [String], query: String, limit: Int = 12, recent: [String] = []) -> [String] {
+        ranked(files, query: query, limit: limit, recent: recent).items
     }
 
-    /// `rank`'s, saying whether more names matched than `limit`. Pure.
-    package static func ranked(_ files: [String], query: String, limit: Int) -> Found<String> {
+    /// `rank`'s, saying whether more names matched than `limit`. Equal
+    /// scores go by `recent` (most recent first, EDIT-N3), then by the
+    /// files' own order. Pure.
+    package static func ranked(_ files: [String], query: String, limit: Int, recent: [String] = []) -> Found<String> {
         guard !query.isEmpty else { return .nothing }
+        var recency: [String: Int] = [:]
+        for (index, path) in recent.enumerated() where recency[path] == nil { recency[path] = index }
         let scored =
             files
-            .compactMap { path -> (String, Int)? in
+            .enumerated()
+            .compactMap { offset, path -> (path: String, score: Int, recency: Int, offset: Int)? in
                 let name = (path as NSString).lastPathComponent
                 let byName = FuzzyMatch.score(query, in: name).map { $0 + 1_000_000 }
                 let byPath = FuzzyMatch.score(query, in: path)
                 guard let best = [byName, byPath].compactMap({ $0 }).max() else { return nil }
-                return (path, best)
+                return (path, best, recency[path] ?? Int.max, offset)
             }
-            .sorted { $0.1 > $1.1 }
-        return Found(scored.prefix(limit).map(\.0), cut: scored.count > limit)
+            .sorted { a, b in
+                if a.score != b.score { return a.score > b.score }
+                if a.recency != b.recency { return a.recency < b.recency }
+                return a.offset < b.offset
+            }
+        return Found(scored.prefix(limit).map(\.path), cut: scored.count > limit)
     }
 
     /// How a content search reads its query (EDIT-G5): literal and
@@ -253,9 +262,14 @@ package struct GoToFileQuery: Equatable {
         column = numbers.count > 1 ? max(1, numbers[1]) : nil
     }
 
-    /// The picker's rows for this query: ranked by `CheckoutSearch.rank`;
-    /// with no name yet, the first files in order.
-    package func ranked(_ files: [String], limit: Int = 50) -> [String] {
-        name.isEmpty ? Array(files.prefix(limit)) : CheckoutSearch.rank(files, query: name, limit: limit)
+    /// The picker's rows for this query: ranked by `CheckoutSearch.rank`,
+    /// equal scores by `recent`; with no name yet, the files used last
+    /// (`recent`, most recent first — EDIT-N3), then the rest in order.
+    package func ranked(_ files: [String], recent: [String] = [], limit: Int = 50) -> [String] {
+        guard name.isEmpty else { return CheckoutSearch.rank(files, query: name, limit: limit, recent: recent) }
+        var rows = Array(recent.prefix(limit))
+        var seen = Set(rows)
+        for file in files where rows.count < limit && seen.insert(file).inserted { rows.append(file) }
+        return rows
     }
 }

@@ -494,6 +494,7 @@ final class E2ETests: XCTestCase {
     func testOvergitGit() throws { try run("overgitGit") }
     func testAppearance() throws { try run("appearance") }
     func testSimulator() throws { try run("simulator") }
+    func testSimulatorAgent() throws { try run("simulatorAgent") }
     func testThroughput() throws { try run("throughput") }
 
     /// A prepared session.json comes back (pin, colour, names, selection,
