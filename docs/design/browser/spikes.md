@@ -454,6 +454,32 @@ and is rebuilt at the start of Stage 10 if it is gone. Use a local page
    registers a service worker, where does the inspector show it (the
    Sources tab's targets, or nowhere)?
 
+**Results for items 3 to 7** (2026-12-08, Overterm 1.6.9 on macOS 27.2,
+the inspector docked below the page in the browser column, on
+`https://squoosh.app`, a page that registers a service worker):
+
+- 3, Timelines: a recording starts and stops from the record button;
+  Screenshots, Network Requests, Layout & Rendering, JavaScript & Events
+  and CPU fill in.
+- 4, heap: with Memory and JavaScript Allocations ticked in the
+  timelines editor, a recording draws the memory graph (about 40 MB) and
+  takes heap snapshots (the "S" marks).
+- 5, local overrides: Sources' + offers Local Override…, Console
+  Snippet…, Inspector Bootstrap Script and Inspector Style Sheet; Local
+  Override… opens the request form (type, URL, redirect, method,
+  headers) and a Local Overrides section. An override was not saved and
+  reloaded.
+- 6, Audit: under the tab bar's », with Storage, Graphics and Layers.
+  The Accessibility audit runs and shows its results (21 passed, 1
+  failed); Demo Audit is listed beside it.
+- 7, Device Settings: the screen icon is there for a local target and
+  holds Core Features (Disable Images, CSS, JavaScript) and Media (media
+  capture on insecure sites, ICE candidate restrictions, mock capture
+  devices) only: no user agent, no screen size. The service worker is
+  nowhere: Storage lists Cookies, Indexed Databases, Local and Session
+  Storage (no Cache Storage), and the console's context picker offers
+  the page and Overterm's own `overterm-element` world, no worker.
+
 **Safari's Develop menu**
 
 8. In Safari, Develop ▸ (this Mac's name) ▸ Overterm: is the page
