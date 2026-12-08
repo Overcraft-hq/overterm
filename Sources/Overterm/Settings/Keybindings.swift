@@ -505,6 +505,8 @@ package enum KeyCommands {
         // Device Mode (#149): no key by default — Safari's ⌥⌘R is the API
         // client's here; bindable.
         .init("browser.deviceMode", "Device Mode", group: "Panels"),
+        // The element picker (BROW-N2): no key by default; bindable.
+        .init("browser.pickElement", "Pick an Element for an Agent", group: "Panels"),
         .init("browser.disableJavaScript", "Disable JavaScript", group: "Panels"),
         .init("browser.disableImages", "Disable Images", group: "Panels"),
         .init("browser.emptyCaches", "Empty Caches…", group: "Panels"),

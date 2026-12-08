@@ -30,6 +30,7 @@ extension TerminalWindowController {
     /// are; Technology Preview's row hidden unless installed. nil for any
     /// other item.
     package func validateDevelopMenuItem(_ item: NSMenuItem) -> Bool? {
+        if item.action == #selector(pickBrowserElement(_:)) { return validatePickElementItem(item) }
         guard let action = item.action, Self.developSelectors.contains(action) else { return nil }
         let page = developPage
         let loaded = page?.webView.url != nil

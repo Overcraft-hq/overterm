@@ -71,6 +71,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private var deviceHeight: NSLayoutConstraint!
     /// The toolbar's Device Mode, lit while the page has it on.
     package private(set) var deviceButton = NSButton()
+    /// The toolbar's element picker, lit while the page is in pick mode.
+    package private(set) var pickButton = NSButton()
     /// Wide: the column fills the window (`setZoomed`).
     package private(set) var isZoomed = false
     /// What WebKit did at the last `show`, read from the container's frame.
@@ -162,6 +164,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             id: "browserScreenshot")
         let ask = NSButton()
         button(ask, "sparkles", "Ask an Agent About This Page", #selector(askAgent), id: "browserAskAgent")
+        button(
+            pickButton, "scope", KeyHints.help("Pick an Element — click one on the page to ask an agent about it; Esc cancels", command: "browser.pickElement"),
+            #selector(toggleElementPick), id: "browserPickElement")
         let inspect = NSButton()
         button(inspect, "hammer", KeyHints.help("Web Inspector", command: "browser.inspector"), #selector(toggleInspector), id: "browserInspector")
         button(
@@ -204,7 +209,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             field.addSubview(view)
         }
 
-        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, inspect, deviceButton, siteData, external, moveButton, zoomButton, close]
+        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, pickButton, inspect, deviceButton, siteData, external, moveButton, zoomButton, close]
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
@@ -379,7 +384,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             progress.bottomAnchor.constraint(equalTo: field.bottomAnchor),
             progress.heightAnchor.constraint(equalToConstant: 2),
             progressWidth,
-            ask.trailingAnchor.constraint(equalTo: inspect.leadingAnchor, constant: -2),
+            ask.trailingAnchor.constraint(equalTo: pickButton.leadingAnchor, constant: -2),
+            pickButton.trailingAnchor.constraint(equalTo: inspect.leadingAnchor, constant: -2),
             inspect.trailingAnchor.constraint(equalTo: deviceButton.leadingAnchor, constant: -2),
             deviceButton.trailingAnchor.constraint(equalTo: siteData.leadingAnchor, constant: -2),
             siteData.trailingAnchor.constraint(equalTo: external.leadingAnchor, constant: -2),
@@ -456,7 +462,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             noteLabel.bottomAnchor.constraint(equalTo: noteBox.bottomAnchor, constant: -6),
             noteLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
         ])
-        for view in [back, forward, reload, cameraButton, ask, inspect, deviceButton, siteData, external, moveButton, zoomButton, close] {
+        for view in [back, forward, reload, cameraButton, ask, pickButton, inspect, deviceButton, siteData, external, moveButton, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -506,8 +512,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             BrowserParking.shared.park(current.webView)
         }
         let changed = self.session !== session
+        // Pick mode is the page on screen's: another page showing ends it.
+        if changed { self.session?.stopElementPick() }
         self.session = session
         observers = []
+        showPicking(session?.isPickingElement ?? false)
         pageContainer.subviews.forEach { if $0 is WKWebView, $0 !== session?.webView { $0.removeFromSuperview() } }
         // The page's Device Mode before its web view comes in, so it is laid
         // out once, at its own size.
@@ -536,6 +545,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
                     self?.pageContainer.device = mode
                     self?.showDevice(mode)
                 }
+                .store(in: &observers)
+            session.$isPickingElement.dropFirst().receive(on: DispatchQueue.main)
+                .sink { [weak self] picking in self?.showPicking(picking) }
                 .store(in: &observers)
             session.$progress.receive(on: DispatchQueue.main)
                 .sink { [weak self] value in self?.updateProgress(value) }
@@ -580,6 +592,31 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     @objc package func toggleDeviceMode() {
         guard let session, session.url != nil else { return NSSound.beep() }
         session.toggleDeviceMode()
+    }
+
+    // MARK: The element picker
+
+    /// The toolbar's button lit while the page waits for a pick.
+    private func showPicking(_ picking: Bool) {
+        pickButton.contentTintColor = picking ? theme.info : theme.text
+        pickButton.setAccessibilityValue(picking ? "on" : "off")
+    }
+
+    /// The toolbar's picker, and the window's command: pick mode on for
+    /// the page showing — the keyboard to the page, so Esc reaches it — or
+    /// off again.
+    @objc package func toggleElementPick() {
+        guard let session, session.url != nil else { return NSSound.beep() }
+        if session.isPickingElement { return session.stopElementPick() }
+        Task { @MainActor [weak self] in
+            guard await session.startElementPick() else {
+                self?.say("This page can't be picked from.")
+                return NSSound.beep()
+            }
+            guard let self, self.session === session else { return session.stopElementPick() }
+            self.view.window?.makeFirstResponder(session.webView)
+            self.say("Click an element to ask an agent about it — Esc cancels.")
+        }
     }
 
     // MARK: Pages

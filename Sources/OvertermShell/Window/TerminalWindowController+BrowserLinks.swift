@@ -29,6 +29,14 @@ extension TerminalWindowController {
         workspace.onAskAboutElement = { [weak self] page in
             Task { @MainActor [weak self] in await self?.askAboutElement(of: page) }
         }
+        wireElementPicker(workspace)
+    }
+
+    /// A workspace's pages' picks open Ask an Agent.
+    package func wireElementPicker(_ workspace: BrowserWorkspace) {
+        workspace.onElementPicked = { [weak self] page, pick in
+            Task { @MainActor [weak self] in await self?.askAboutPicked(pick, of: page) }
+        }
     }
 
     /// The terminal tab whose browser holds `page`.
@@ -152,5 +160,67 @@ extension TerminalWindowController {
         presentAskAgent(
             text: brief.text, command: nil, folder: browserRoot(of: owner)?.path ?? store.selected?.workingDirectory, targets: agentTabs(first: owner),
             subject: brief.subject)
+    }
+
+    // MARK: The element picker (BROW-N2)
+
+    /// The page pick mode acts on: the one showing in the Browser Page or
+    /// the column — the one a person can point at.
+    private var pickablePage: BrowserSession? {
+        guard Settings.shared.browserEnabled else { return nil }
+        if store.showingOverlay == .browser { return browserPageHost.controller?.session }
+        guard browserItem?.isCollapsed == false else { return nil }
+        return browser?.session
+    }
+
+    /// View ▸ Develop ▸ Pick an Element, the toolbar's button and ⌘K's row:
+    /// pick mode on for the page showing, or off again.
+    @objc package func pickBrowserElement(_ sender: Any?) {
+        guard let page = pickablePage, page.webView.url != nil else { return NSSound.beep() }
+        let controller = store.showingOverlay == .browser ? browserPageHost.controller : browser
+        controller?.toggleElementPick()
+    }
+
+    /// The menu item: enabled with a page on screen, ticked in pick mode.
+    package func validatePickElementItem(_ item: NSMenuItem) -> Bool {
+        let page = pickablePage
+        item.state = page?.isPickingElement == true ? .on : .off
+        return page?.webView.url != nil
+    }
+
+    /// A pick: what its script read, as `BrowserAgentBrief.picked` says it
+    /// — through `Secrets` —, with a picture of the page cut to the element
+    /// and masked as an agent's own screenshot is, to the page's tab's
+    /// agent first. The pick's file, when there was a picture.
+    @discardableResult
+    package func askAboutPicked(_ pick: BrowserElementPicker.Pick, of page: BrowserSession) async -> URL? {
+        guard window?.attachedSheet == nil else {
+            NSSound.beep()
+            return nil
+        }
+        let owner = tab(owningPage: page)
+        let values = browserWorkspace(holding: page)?.secretValues() ?? []
+        var picture: URL?
+        // For an agent: masked as its own browser_screenshot is.
+        let masking = Settings.shared.browserAgentScreenshotMasking ? values : nil
+        if let shot = try? await page.screenshot(masking: masking),
+            let cut = BrowserElementPick.crop(shot.png, to: pick.box, viewport: page.viewport(of: pick), margin: BrowserElementPicker.padding)
+        {
+            // This run's screenshots folder, removed at quit.
+            let folder = AppEnvironment.screenshotsDirectory
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent("element-\(Int(Date().timeIntervalSince1970 * 1000)).png")
+            if (try? cut.write(to: file)) != nil { picture = file }
+        }
+        // Somebody's sheet came up while the picture was taken.
+        guard window?.attachedSheet == nil else {
+            NSSound.beep()
+            return nil
+        }
+        let brief = BrowserAgentBrief.picked(pick, page: page.url, title: page.title, picture: picture?.path, secretValues: values)
+        presentAskAgent(
+            text: brief.text, command: nil, folder: browserRoot(of: owner)?.path ?? store.selected?.workingDirectory, targets: agentTabs(first: owner ?? store.selected),
+            subject: brief.subject)
+        return picture
     }
 }

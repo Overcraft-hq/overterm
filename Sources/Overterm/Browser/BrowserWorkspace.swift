@@ -49,6 +49,8 @@ package final class BrowserWorkspace: ObservableObject {
     package var onProblem: ((BrowserSession, String) -> Void)?
     /// A page's Ask an Agent About This Element… (Stage 8 (d)).
     package var onAskAboutElement: ((BrowserSession) -> Void)?
+    /// An element picked in a page's pick mode (`BrowserElementPicker`).
+    package var onElementPicked: ((BrowserSession, BrowserElementPicker.Pick) -> Void)?
     /// Where a page's file chooser opens: its terminal tab's checkout or folder (BROW-G1).
     package var fileFolder: () -> URL? = { nil }
     /// A page, its title or its address changed: the strip redraws.
@@ -114,6 +116,7 @@ package final class BrowserWorkspace: ObservableObject {
             self.onProblem?(page, text)
         }
         page.onAskAboutElement = { [weak self] in self?.onAskAboutElement?($0) }
+        page.onElementPicked = { [weak self] in self?.onElementPicked?($0, $1) }
         page.fileFolder = { [weak self] in self?.fileFolder() }
         let id = ObjectIdentifier(page)
         page.agentGuard = { [weak self] url in
@@ -154,6 +157,8 @@ package final class BrowserWorkspace: ObservableObject {
         page.onOpenExternally = nil
         page.onProblem = nil
         page.onAskAboutElement = nil
+        page.stopElementPick()
+        page.onElementPicked = nil
         page.fileFolder = { nil }
         page.agentGuard = nil
         page.onAgentBlocked = nil
