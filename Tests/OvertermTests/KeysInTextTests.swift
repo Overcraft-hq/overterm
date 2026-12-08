@@ -40,6 +40,9 @@ final class KeysInTextTests: XCTestCase {
             keys: ["⌘G", "⇧⌘G"], path: "Overterm/Browser/BrowserViewController.swift",
             why: "The browser's find bar's Next and Previous: Safari's keys, fixed in its `handleKey` (BROW-U12)."),
         Allowed(
+            keys: ["⌘P"], path: "Overterm/Clipboard/ClipboardPanel.swift",
+            why: "The clipboard history panel's own Pin, fixed in `ClipboardPanelController.key` — the panel floats over other apps, where no menu is Overterm's."),
+        Allowed(
             keys: ["⌘R"], path: "OvertermKubernetes/KubeGitOpsView.swift",
             why: "The Kubernetes page's own ⌘R on GitOps (`KubernetesPageModel.commandPress`), not a KeyCommand."),
     ]

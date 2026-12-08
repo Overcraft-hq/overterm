@@ -409,8 +409,7 @@ package final class APIRequestModel: ObservableObject {
             return
         }
         curlProblem = nil
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        PasteboardMarks.write(text, secret: workspace?.holdsSecret(text) ?? ClipboardPrivacy.looksLikeSecret(text))
     }
 
     // MARK: A credential in the file

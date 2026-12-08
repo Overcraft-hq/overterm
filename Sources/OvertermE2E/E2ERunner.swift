@@ -99,6 +99,7 @@ package final class E2ERunner {
         "performance": { await $0.performanceScenario() },
         "bigFiles": { await $0.bigFilesScenario() },
         "clipboard": { await $0.clipboardScenario() },
+        "clipboardHistory": { await $0.clipboardHistoryScenario() },
         "openWith": { await $0.openWithScenario() },
         "dropFiles": { await $0.dropFilesScenario() },
         "groups": { await $0.groupsScenario() },
