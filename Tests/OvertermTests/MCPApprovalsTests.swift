@@ -144,7 +144,10 @@ final class MCPApprovalsTests: XCTestCase {
         let rows = AgentToolsSummary.rows { values[$0] }
         XCTAssertEqual(
             rows.map(\.feature),
-            ["Browser", "API client", "Notes", "Database", "Docker", "Kubernetes", "Activity", "Terraform", "Git and GitHub", "Status and questions", "Opening files and reviews for you"])
+            [
+                "Browser", "iOS Simulator", "API client", "Notes", "Database", "Docker", "Kubernetes", "Activity", "Terraform", "Git and GitHub", "Status and questions",
+                "Opening files and reviews for you",
+            ])
         XCTAssertEqual(rows.first { $0.feature == "Browser" }?.state, "on")
         XCTAssertEqual(rows.first { $0.feature == "Docker" }?.state, "reads; asks to act, each asked")
         XCTAssertEqual(rows.first { $0.feature == "Database" }?.state, "reads only")

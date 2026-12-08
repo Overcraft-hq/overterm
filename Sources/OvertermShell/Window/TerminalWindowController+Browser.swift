@@ -42,6 +42,7 @@ extension TerminalWindowController {
                 guard let tab = self?.store.selected else { return [] }
                 return ScreenshotMask.secretValues(of: tab)
             }
+            simulator.onAskAgent = { [weak self] in self?.askAboutSimulator() }
             simulator.onToggleZoom = { [weak self] in
                 guard let self else { return }
                 self.setZoomed(self.zoomedColumn == .browser ? nil : .browser)
@@ -466,5 +467,37 @@ extension TerminalWindowController {
             let ordered = agents.filter { $0.id == selected?.id } + agents.filter { $0.id != selected?.id }
             self.presentAskAgent(text: lines.joined(separator: "\n\n"), command: nil, folder: selected?.workingDirectory, targets: ordered)
         }
+    }
+
+    /// The simulator's ✦: the device, its OS and its screen — masked as
+    /// `sim_screenshot` masks — to an agent, the selected tab's first.
+    package func askAboutSimulator() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let selected = self.store.selected
+            let scene = SimulatorAgentScene(
+                screen: self.browserColumn?.simulator, secretValues: selected.map { ScreenshotMask.secretValues(of: $0) } ?? [],
+                production: selected?.kubeBadge?.alert == true)
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-simulator", isDirectory: true)
+            guard let text = await SimulatorMCP.brief(scene: scene, masking: Settings.shared.browserAgentScreenshotMasking, folder: folder) else {
+                return NSSound.beep()
+            }
+            let agents = self.store.tabs.filter { $0.askableAgent != nil }
+            let ordered = agents.filter { $0.id == selected?.id } + agents.filter { $0.id != selected?.id }
+            self.presentAskAgent(text: text, command: nil, folder: selected?.workingDirectory, targets: ordered)
+        }
+    }
+
+    /// The pane's window's simulator, as an agent's `sim_` tool sees it;
+    /// nothing for a pane no window has.
+    package static func simulatorAgentScene(pane tag: String?) -> SimulatorAgentScene {
+        guard let tag, let (controller, tab) = locate(pane: tag) else { return SimulatorAgentScene() }
+        return SimulatorAgentScene(
+            screen: controller.browserColumn?.simulator, secretValues: ScreenshotMask.secretValues(of: tab), production: tab.kubeBadge?.alert == true)
+    }
+
+    /// Every window's simulator pane.
+    package static func simulatorScreens() -> [SimulatorAgentScreen] {
+        ((NSApp as NSApplication?)?.windows ?? []).compactMap { ($0.windowController as? TerminalWindowController)?.browserColumn?.simulator }
     }
 }
