@@ -7390,6 +7390,24 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   `TabKind.container`, its icon the shippingbox. The title is read in the
   shell's words (`ShellCommandLine.words`): a path with a space is quoted, and
   split on spaces its second half would pass for the command.
+- **A shell in the detail** (`e`, Shell; `DockerTerminals`,
+  `DockerPageModel+Terminal`): the container's Terminal tab holds a
+  libghostty surface in no tab of the strip — made by the window as a
+  pane is (`makeDockerTerminal`: its tag, its run's marker), typing
+  `DockerCommands.embeddedShell` (`exec` over the pane's shell, so the
+  pane ends with the container's shell and the tab says so). One a
+  container, kept while the window lives — another container picked,
+  another tab, the page hidden (it stops rendering; its pty runs on) —
+  and closed on purpose: the tab's ×, asked as a tab's close is; Move to
+  a Tab hands the live surface to `addTab`; the window's close and the
+  quit count the live ones (`DockerTerminals.closeSentence`), and the
+  window's last tab closing keeps the window while one lives. The census
+  lists each as a pane under its own id (`dockerTerminalPanes`), Left
+  Behind retires it as a closed pane. Asked and refused as Shell in a
+  Tab is (`guardedExec`): the engine's name typed on production, refused
+  read-only. Ghostty's split keys do nothing there (`splitTab`); ⌘W
+  closes the page, as anywhere on it, the shell living on. The right
+  slot's detail has no Terminal tab: its Shell opens the page's.
 - **A debug shell** (`E`, `DockerCommands.debugShell`): for an image
   with no shell of its own (distroless, scratch), a toolbox container
   beside it in a tab — `--pid` and `--network` its own, its volumes

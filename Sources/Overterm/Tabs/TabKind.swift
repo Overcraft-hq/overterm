@@ -67,10 +67,12 @@ package enum TabKind: String, Equatable {
     /// — Podman's too. Whatever sets `DOCKER_HOST=…` first counts, and
     /// Compose's own options before its command (`-p shop -f compose.yaml`,
     /// as the Docker page types them). Read in the shell's words: a path
-    /// with a space is quoted, and is one.
+    /// with a space is quoted, and is one. A leading `exec` and `env` are
+    /// passed over: the page's Terminal tab types `exec env DOCKER_HOST=…
+    /// docker exec …` (`DockerCommands.embeddedShell`).
     private static func isContainer(_ title: String) -> Bool {
         var words = ShellCommandLine.words(title)
-        while let first = words.first, first.contains("="), !first.hasPrefix("-") { words.removeFirst() }
+        while let first = words.first, first == "exec" || first == "env" || (first.contains("=") && !first.hasPrefix("-")) { words.removeFirst() }
         guard let tool = words.first, tool == "docker" || tool == "podman" else { return false }
         var rest = Array(words.dropFirst())
         if rest.first == "compose" {

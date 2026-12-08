@@ -94,7 +94,7 @@ package enum DockerKey: String, ResourceKey {
         case .pause: "Pause or unpause"
         case .logs: "Logs"
         case .followLogs: "Follow its logs in a terminal tab — a build's as plain progress"
-        case .shell: "A shell in it, in a terminal tab"
+        case .shell: "A shell in it, in its detail's Terminal tab"
         case .debugShell: "A debug shell beside it — tools for an image with none"
         case .client: "Its own client — psql, mysql, redis-cli, mongosh… — in a terminal tab, signed in from its env"
         case .askAgent: "Ask an agent why the selected container failed — how it ended, its last log lines, its compose service"
