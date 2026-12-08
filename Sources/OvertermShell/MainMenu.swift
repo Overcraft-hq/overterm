@@ -87,6 +87,7 @@ package enum MainMenu {
         command(editMenu, "Copy", #selector(NSText.copy(_:)), "edit.copy")
         command(editMenu, "Paste", #selector(NSText.paste(_:)), "edit.paste")
         command(editMenu, "Select All", #selector(NSText.selectAll(_:)), "edit.selectAll")
+        command(editMenu, "Clipboard History", #selector(TerminalWindowController.showClipboardHistory(_:)), "clipboard.history")
         editMenu.addItem(.separator())
         // ⌘F in the terminal is Ghostty's start_search → the overlay; this is
         // the editor's find bar (the terminal never lets the key reach here).

@@ -27,6 +27,9 @@ package final class DiffModel: ObservableObject {
         /// Staged and not staged both: the id of the first line not staged,
         /// where the card says so.
         package private(set) var unstagedFrom: Int?
+        /// Each added or removed line of a hunk with a patch, by its id:
+        /// the `@@` line's id — the hunk its lines are picked in.
+        package private(set) var hunkOf: [Int: Int] = [:]
 
         /// A file's `git diff`: its hunks and their lines (the card's header
         /// already names the file), at most `limit`, each styled — the
@@ -40,12 +43,24 @@ package final class DiffModel: ObservableObject {
 
         /// An uncommitted file's: what is staged (HEAD to the index), then
         /// what isn't (the index to the file), each hunk with its patch.
-        package init(staged: String, unstaged: String, path: String, limit: Int = DiffModel.maxDiffLines) {
+        /// `untracked`: the file isn't in the index — its hunk is staged,
+        /// never discarded here (the card's Discard moves the file to the
+        /// Trash).
+        package init(staged: String, unstaged: String, path: String, limit: Int = DiffModel.maxDiffLines, untracked: Bool = false) {
             self.init(parsing: staged + unstaged, path: path, limit: limit)
             let patches =
-                DiffPatch.patches(staged).map { DiffHunk(side: .staged, patch: $0) } + DiffPatch.patches(unstaged).map { DiffHunk(side: .unstaged, patch: $0) }
+                DiffPatch.patches(staged).map { DiffHunk(side: .staged, patch: $0) }
+                + DiffPatch.patches(unstaged).map { DiffHunk(side: .unstaged, patch: $0, discardable: !untracked) }
             let headers = lines.filter { $0.kind == .hunk }
             hunks = Dictionary(zip(headers.map(\.id), patches).map { ($0, $1) }, uniquingKeysWith: { first, _ in first })
+            var current: Int?
+            for line in lines {
+                switch line.kind {
+                case .hunk: current = hunks[line.id] == nil ? nil : line.id
+                case .added, .removed: if let current { hunkOf[line.id] = current }
+                default: break
+                }
+            }
             let stagedCount = DiffPatch.split(staged).hunks.count
             if stagedCount > 0, stagedCount < headers.count { unstagedFrom = headers[stagedCount].id }
         }
@@ -62,6 +77,8 @@ package final class DiffModel: ObservableObject {
         package let side: Side
         /// The file's header and this hunk: a patch of its own.
         package let patch: String
+        /// Whether Discard is offered: not for an untracked file's.
+        package var discardable = true
     }
 
     package enum Scope: String {
@@ -139,7 +156,18 @@ package final class DiffModel: ObservableObject {
     /// rail's GitOps answers compared with `origin/<branch>` look again.
     /// Read from the watchers' paths — no git.
     @Published package private(set) var remoteRefsMoved = 0
-    @Published package internal(set) var diffs: [String: FileDiff] = [:]
+    @Published package internal(set) var diffs: [String: FileDiff] = [:] {
+        didSet {
+            // A pick is a line's id: gone once the card's lines change.
+            for path in pickedLines.keys where diffs[path]?.lines != oldValue[path]?.lines { pickedLines[path] = nil }
+        }
+    }
+    /// The lines picked in a card, by path: the ids of added and removed
+    /// lines, all in one hunk — what Stage Lines, Unstage Lines and
+    /// Discard Lines… act on.
+    @Published package private(set) var pickedLines: [String: Set<Int>] = [:]
+    /// The line a ⇧-click picks the range from, by path.
+    private var pickAnchor: [String: Int] = [:]
     /// A merge, rebase, cherry-pick or revert stopped on conflicts — or a
     /// stash that did: the Conflicts group's state (GIT-U5); nil when no
     /// path is or was in conflict.
@@ -720,7 +748,9 @@ package final class DiffModel: ObservableObject {
             return await Self.fileDiff(parsing: text, path: file.path)
         }
         if file.kind == .untracked {
-            return await Self.fileDiff(parsing: await diff(["diff", "--no-color", "--no-index", "--", "/dev/null", file.path]), path: file.path)
+            // Its hunk a creation's patch: staged whole, or its lines.
+            let text = await diff(["diff", "--no-color", "--default-prefix", "--no-index", "--", "/dev/null", file.path])
+            return await Self.fileDiff(staged: "", unstaged: text, path: file.path, untracked: true)
         }
         // Before the first commit, --cached compares with the empty tree.
         let staged = await diff(Self.uncommittedDiffArguments(staged: true, paths: paths))
@@ -748,10 +778,10 @@ package final class DiffModel: ObservableObject {
         }
     }
 
-    package nonisolated static func fileDiff(staged: String, unstaged: String, path: String) async -> FileDiff {
+    package nonisolated static func fileDiff(staged: String, unstaged: String, path: String, untracked: Bool = false) async -> FileDiff {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: FileDiff(staged: staged, unstaged: unstaged, path: path))
+                continuation.resume(returning: FileDiff(staged: staged, unstaged: unstaged, path: path, untracked: untracked))
             }
         }
     }
@@ -1095,6 +1125,67 @@ package final class DiffModel: ObservableObject {
         }
         defer { try? FileManager.default.removeItem(at: file) }
         return await perform(Self.applyArguments(action, patch: file.path))
+    }
+
+    // MARK: Lines
+
+    /// A click on a changed line's numbers picks it, or takes it back;
+    /// with ⇧, every changed line from the last one clicked to this one,
+    /// in the same hunk. A line in another hunk starts the picks again.
+    package func pick(_ line: Int, in path: String, extend: Bool) {
+        guard let diff = diffs[path], let hunk = diff.hunkOf[line] else { return }
+        var picked = pickedLines[path] ?? []
+        if let first = picked.first, diff.hunkOf[first] != hunk { picked = [] }
+        if extend, let anchor = pickAnchor[path], diff.hunkOf[anchor] == hunk {
+            let range = min(anchor, line)...max(anchor, line)
+            picked = Set(diff.hunkOf.filter { range.contains($0.key) && $0.value == hunk }.keys)
+        } else {
+            if picked.contains(line) { picked.remove(line) } else { picked.insert(line) }
+            pickAnchor[path] = line
+        }
+        pickedLines[path] = picked.isEmpty ? nil : picked
+    }
+
+    package func clearPicks(_ path: String) {
+        pickedLines[path] = nil
+        pickAnchor[path] = nil
+    }
+
+    /// The picked lines of `path` as a hunk of their own, for `action`
+    /// (`DiffPatch.subset`); nil, with `actionError` saying why — no
+    /// lines, a verb that isn't the hunk's, or lines git can't take alone.
+    package func linesHunk(_ action: HunkAction, in path: String) -> DiffHunk? {
+        guard let diff = diffs[path], let picks = pickedLines[path], let first = picks.first, let id = diff.hunkOf[first], let hunk = diff.hunks[id] else {
+            actionError = "No lines are picked."
+            return nil
+        }
+        let fits =
+            switch action {
+            case .stage: hunk.side == .unstaged
+            case .unstage: hunk.side == .staged
+            case .discard: hunk.side == .unstaged && hunk.discardable
+            }
+        guard fits else {
+            actionError = hunk.side == .staged ? "Those lines are staged: unstage them first." : "Those lines can't be discarded here."
+            return nil
+        }
+        do {
+            let patch = try DiffPatch.subset(patch: hunk.patch, selected: Set(picks.map { $0 - id - 1 }), direction: action == .stage ? .forward : .reverse)
+            return DiffHunk(side: hunk.side, patch: patch, discardable: hunk.discardable)
+        } catch {
+            actionError = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Stage Lines, Unstage Lines, Discard Lines (asked first by the
+    /// pane, then `apply` of the hunk `linesHunk` made): the picked lines
+    /// alone, applied as a hunk is.
+    @discardableResult
+    package func applyLines(_ action: HunkAction, in path: String, checkout: URL? = nil) async -> Bool {
+        guard let hunk = linesHunk(action, in: path) else { return false }
+        clearPicks(path)
+        return await apply(hunk, action, in: checkout)
     }
 
     /// `git apply` for a hunk's patch: Stage puts it in the index; Unstage

@@ -96,7 +96,7 @@ extension BruFile {
 
     /// A request file has a method block; folder.bru, collection.bru and
     /// environments don't.
-    package var isRequest: Bool { methodBlock != nil || isGRPC }
+    package var isRequest: Bool { methodBlock != nil || isGRPC || isWebSocket }
 
     // MARK: gRPC
 
@@ -180,6 +180,71 @@ extension BruFile {
     }
 
 
+    // MARK: WebSocket
+
+    /// Bruno's WebSocket request: `ws { url, body, auth }`, its `headers`
+    /// and auth as an HTTP request's, a `body:ws { name, type, content }` a
+    /// message. Its URL, auth and body mode are read through `url`,
+    /// `authMode` and `bodyMode`, from the `ws` block.
+    package var isWebSocket: Bool { has("ws") && !isGRPC && methodBlock == nil }
+
+    package struct WebSocketMessage: Equatable, Sendable {
+        package var name: String
+        /// `json`, `text` or `xml` as Bruno's composer says it; every one
+        /// goes as a text frame.
+        package var type: String
+        package var content: String
+        /// The one Bruno's composer shows.
+        package var selected: Bool
+
+        package init(name: String, type: String = "json", content: String, selected: Bool = false) {
+            self.name = name
+            self.type = type
+            self.content = content
+            self.selected = selected
+        }
+    }
+
+    package var webSocketMessages: [WebSocketMessage] {
+        get {
+            blocks(named: "body:ws").map { block in
+                guard case .dictionary(let pairs) = block.content else { return WebSocketMessage(name: "", type: "", content: "") }
+                func value(_ key: String) -> String { pairs.first { $0.key == key }?.value ?? "" }
+                return WebSocketMessage(name: value("name"), type: value("type"), content: value("content"), selected: value("selected") == "true")
+            }
+        }
+        set {
+            setBlocks(
+                "body:ws",
+                newValue.map { message in
+                    // Bruno's order: name, type when there is one, selected
+                    // only when true, the content in triple quotes.
+                    var pairs = [BruPair(key: "name", value: message.name)]
+                    if !message.type.isEmpty { pairs.append(BruPair(key: "type", value: message.type)) }
+                    if message.selected { pairs.append(BruPair(key: "selected", value: "true")) }
+                    pairs.append(BruPair(key: "content", value: message.content, multiline: true))
+                    return pairs
+                })
+        }
+    }
+
+    /// `settings { keepAliveInterval: … }`: a ping every so many
+    /// milliseconds while connected; nil for none.
+    package var keepAliveInterval: Int? {
+        value("keepAliveInterval", in: "settings").flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// A new WebSocket request, as Bruno writes one.
+    package static func newWebSocketRequest(name: String, url: String = "", seq: Int) -> BruFile {
+        var file = BruFile()
+        file.setPairs("meta", [BruPair(key: "name", value: name), BruPair(key: "type", value: "ws"), BruPair(key: "seq", value: String(seq))])
+        file.setPairs(
+            "ws", [BruPair(key: "url", value: url), BruPair(key: "body", value: "ws"), BruPair(key: "auth", value: "inherit")], keepEmpty: true)
+        file.webSocketMessages = [WebSocketMessage(name: "message 1", type: "json", content: "{}", selected: true)]
+        file.setPairs("settings", [BruPair(key: "encodeUrl", value: "true"), BruPair(key: "timeout", value: "0")])
+        return file
+    }
+
     // MARK: The method block
 
     private var methodBlock: String? { blocks.first { Self.methods.contains($0.name) }?.name }
@@ -194,7 +259,9 @@ extension BruFile {
         }
     }
 
-    private var methodName: String { methodBlock ?? "get" }
+    /// The block the URL, body mode and auth are in: the method's, or a
+    /// WebSocket request's `ws`.
+    private var methodName: String { methodBlock ?? (isWebSocket ? "ws" : "get") }
 
     package var url: String {
         get { value("url", in: methodName) ?? "" }
@@ -358,12 +425,14 @@ extension BruFile {
     /// What a new request is: Bruno's request types.
     package enum RequestKind: String, Sendable {
         case http, graphql, grpc
+        case websocket = "ws"
 
         package var title: String {
             switch self {
             case .http: "HTTP"
             case .graphql: "GraphQL"
             case .grpc: "gRPC"
+            case .websocket: "WebSocket"
             }
         }
     }

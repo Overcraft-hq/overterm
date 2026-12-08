@@ -65,6 +65,9 @@ final class SettingsHeldTests: XCTestCase {
                 "browser.agentHosts", "browser.agentScreenshotMasking", "browser.extensions",
                 // BROW-N1: agents' simulator tools.
                 "browser.simulatorAgentAccess",
+                // The clipboard history: what is kept, for how long, from where, and its key.
+                "clipboard.history", "clipboard.hotkey", "clipboard.maxItems", "clipboard.retentionDays", "clipboard.recordSecrets",
+                "clipboard.excludedApps",
                 // ERA-N8: status lines and questions, other worktrees' file names.
                 "agents.coordination", "agents.worktreeFileNames",
                 // MCP-G13: a file or a review opened for the person.

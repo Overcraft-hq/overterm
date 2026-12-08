@@ -29,6 +29,9 @@ package struct DockerActions {
     /// A published port, in the browser.
     package var open: (URL) -> Void
     package var copy: (String) -> Void
+    /// A revealed secret's value, copied as one of Overterm's secrets
+    /// (`PasteboardMarks.writeSecret`): no clipboard history keeps it.
+    package var copySecret: (String) -> Void = { _ in }
     /// Settings ▸ Docker.
     package var settings: () -> Void
     /// The page (⌥⌘P), from the panel.

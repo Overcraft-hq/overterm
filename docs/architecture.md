@@ -122,6 +122,7 @@ keeps its lines as they were.
 - **A waiting agent is answered from its notification** (AGT-U9's second half, D-12 (b); no server, this Mac only). `notifyUnlessHeld` asks `notificationAnswers(for:)` (`TerminalWindowController+NotificationAnswers`) for the tab's own mark: the Inbox's card for it, read now — its choices (`AgentPrompt`), else a reply where `InboxModel.repliable` takes one —, made into `NotificationAnswers` (pure: only with an agent seen in the pane that asks, never at a Terraform ask or an MCP write's, at most four choices, the one that says no destructive, then Open; `notifications.answers`). `AttentionNotifier` registers a `UNNotificationCategory` a set of buttons (choices answer in the background, Open comes forward, a `UNTextInputNotificationAction` for the reply), keeps the question the buttons were made for (`asked`), and the body says the question with the lines above it, scrubbed by `askSelection`. The app delegate's `didReceive` — nonisolated, the response read there as plain values (`NotificationAnswers.response`) — hands it to `handleNotification`: a choice goes through `answer(_:in:asked:)` (Terraform and the screen read again, the same question and choice), a reply through `replyFromInbox` (control characters dropped); when either refuses, the tab opens instead. The `inbox` scenario checks it through those methods (`E2ERunner+NotificationAnswers`); nothing is posted in a test.
 - Colours come from `ChromeTheme`, one object per window built from libghostty's background and foreground and held by every SwiftUI root. Three grounds a step apart — `win` (between the cards), `card` (a panel), `term` (the terminal) — then text in three weights, fills, and the status colours. A theme picked in Settings ▸ Themes reloads the config, and `TerminalWindowController.applyTerminalColors` recomputes the object: the views observe it, and the layers nobody binds (the window's background, the cards' fills, the pane dividers) are repainted by hand.
 - **The sidebar's panels are a rail down its left edge** (`SidebarRail`, 44 pt): Files, Overgit, Sessions and Snippets, the open one marked by a bar on the edge the way VS Code's activity bar marks it, and Settings and Hide Sidebar at its foot. They were a row of icons across the top, which cost the panel a band of its height and read as part of whichever panel was open; the foot is somewhere for what belongs to no panel. The rail is chrome of a fixed width at every sidebar width, so the **column's minimum is the rail plus a panel that can still be read** (`SidebarRail.minimumSidebarWidth` = 44 + 176), not the old panel minimum with the rail taken out of it — that truncated every file name at the narrowest width. The `layout` scenario checks it.
+- **Run… on a file** (EDIT-N5, `TerminalWindowController+RunOnFile`): a file's row in Files, the editor header's menu and ⌘K's row for the editor's file open one sheet (`RunOnFileView`/`RunOnFileModel`) of the checkout's own entry points and the snippets about a file. The entry points are read when the sheet opens, off the main thread, from the checkout's files alone (`RepoTasks`, `Sources/OvertermCore/Snippets/`, pure parsers): GNU make's first Makefile — its runnable targets, not special targets, pattern rules, names made of variables, files in folders or a dotted file unless `.PHONY` names it, and never an included file —, package.json's scripts run by the manager its lockfile names (pnpm, yarn, bun, npm; else `packageManager`), and a justfile's public recipes with their parameters; each file opened `O_NOFOLLOW`, 512 KB at most, and nothing is run to list them (no `make -p`, no `just --list`). A snippet is about a file when it has `{{file}}`, `{{line}}` or `{{selection}}` (`FileSnippets`): the path relative to the checkout, the cursor's line and the selection fill them, each quoted as `ShellPaths` quotes a path, in one pass; any other placeholder is still asked in `SnippetFillView` (Insert only). The line chosen is typed into the selected tab the sheet names, in a subshell that goes to the checkout when its shell is elsewhere, and never run — Return is the person's; a tab at a Terraform ask (`terraformAsking`) is not typed into and the sheet says why instead; a window with no tab opens one in the checkout through `newTab(in:typing:)`. Scenario `runOnFile`.
 - Sidebar, diff panel, tab strip, pane headers, palette: SwiftUI in `NSHostingView`/`NSHostingController`. Terminal, editor text, editor header: AppKit.
 
 ## Windows
@@ -561,8 +562,27 @@ header picks what it lists, remembered (`diffScope` in `AppEnvironment.defaults`
   — a `\r`, the no-newline marker, a rename's lines (`DiffPatch`, pure) — and
   applied with `git apply --cached`, `--cached --reverse` or `--reverse`
   (`DiffModel.apply`), written to a file first: `Git.run` takes no input. An
-  untracked file and Branch's diffs have no hunk buttons; the stage box
-  still takes the whole file. Lines rather than hunks are open.
+  untracked file's hunk is a creation's patch (`--no-index` against
+  `/dev/null`, `--default-prefix`): Stage only, never Discard there (the
+  card's Discard moves the file to the Trash). Branch's diffs have no hunk
+  buttons; the stage box still takes the whole file.
+- **A line at a time**: a click on a changed line's numbers picks it, a
+  ⇧-click picks the changed lines from the last click to it — one hunk's
+  at a time (`DiffModel.pick`, `pickedLines`, dropped once the card's
+  lines change). While some are picked, the hunk's buttons are Stage
+  Lines, Unstage Lines or Discard Lines… (asked, as a hunk's Discard is;
+  the patch cut when asked). The patch is the hunk's cut down
+  (`DiffPatch.subset`, pure, Core), as `git add -p`'s edit and lazygit
+  do: Stage applies forward to the index, so an unpicked `+` is left out
+  and an unpicked `-` becomes context; Unstage and Discard apply reversed
+  from the new side, so an unpicked `-` is left out and an unpicked `+`
+  becomes context. The side applied to keeps its lines and range, the
+  other is counted again (an emptied side starts at the line before);
+  a `\ No newline` marker goes with its line and a `\r` stays; a creation
+  or deletion left half done is written as a change to the file. Lines
+  that would come after a last line with no newline are refused, said in
+  the pane as git's own refusals are (`actionError`) — that newline is a
+  change nobody picked. `LineStagingTests` applies every case with git.
 - It refreshes on FSEvents under the checkout and, for a linked worktree,
   under its git dir (`.git/worktrees/<name>`: index, HEAD) and the
   repository's `refs/` — a commit there writes nothing inside the checkout.
@@ -3481,6 +3501,82 @@ one identity keeps the grant (README, Build). The simulator pane asks for
 nothing: it reads the device's own framebuffer rather than the Mac's screen,
 so no Screen Recording grant is involved (Simulator).
 
+## Clipboard history
+
+Signalbox's clipboard manager, in Overterm (`Sources/Overterm/Clipboard/`).
+**Off by default**: `clipboard.history` (Settings ▸ Clipboard, a security
+setting — held when edited outside the page) turns it on. Off, nothing reads
+the clipboard, no key is registered and nothing is written; turning it off
+stops all three and asks whether to delete what was kept
+(`WriteConfirmation`, Keep It the default).
+
+**Watching.** `ClipboardHistory` reads `NSPasteboard.changeCount` every
+0.4 s on the main thread (Signalbox's interval) and nothing else there. A
+change is read, judged and kept on the history's own queue, the front app
+noted first: `ClipboardReader.read` (an excluded app's copy and a marked one
+are never even read), `ClipboardCapture.decide` (pure), `ClipboardStore`.
+The panel putting a pick back on the clipboard is not a new copy
+(`ownChange`), and the same text twice in a row is one item.
+
+**What is never kept, whatever the settings.** A copy with Overterm's own
+mark (`PasteboardMarks.overtermSecret`), which Overterm writes, beside
+nspasteboard.org's concealed and transient marks, on a copy of one of its
+own secrets: a Kubernetes Secret's value (Copy on its Show), a result
+grid's copy that holds a column named like a password (`Secrets.isSecretColumn`,
+the one agents get masked), and anything a pane copies — a selection or an
+OSC 52 write — where `TerminalWindowHost.copiesAreSensitive` says so: a pane
+that printed Terraform's secrets, one pinned to a cluster (or whose pin was
+lost), a pod's or a Kubernetes tab's (⌘L's scrub rules). The apps in
+`clipboard.excludedApps` (password managers to begin with) are never kept.
+
+**What is kept only when asked.** A copy a password manager marks
+concealed, transient or auto-generated, and text that looks like a
+credential (`ClipboardPrivacy.looksLikeSecret`: Signalbox's patterns, every
+`Secrets.tokenShapes` shape, the credential scrubber's patterns but its
+bare `name=value`, and a key copied on its own) are skipped and said
+(the panel's note) — unless `clipboard.recordSecrets` is on: then they are
+kept, marked `secret`, shown with a lock and hidden in the list and the
+detail until Show; a search never matches one. Turning it off offers to
+delete those kept. Text over 1 MB and an image over `clipboard.maxImageMB`
+are not kept, and said.
+
+**The file.** `AppEnvironment.clipboardHistoryFile` (`Clipboard/history.sqlite`
+in the support folder; an isolated run's own): made 0600 by `open(2)` before
+SQLite opens it, so its journal takes the same mode, in a 0700 folder, with
+`secure_delete` on. Signalbox's table, plus `secret`. It is not encrypted:
+0600 keeps other users out, not anything running as the user — an agent's
+shell included. Agents get no tool for it, and nothing more is claimed; a
+secret kept with `clipboard.recordSecrets` is in it as text. `clipboard.maxItems`
+and `clipboard.retentionDays` drop the oldest unpinned items after each copy
+and when changed; pinned ones stay.
+
+**The key.** `clipboard.hotkey` (default alt+space), a `SettingKind.shortcut`
+recorded by Keyboard Shortcuts' recorder. `CarbonHotKey` registers it with
+`RegisterEventHotKey` only while the history is on — no Accessibility
+needed — its handler built in a `nonisolated` function (Carbon calls it).
+A registration the system refuses (another app holds the key — Raycast,
+Alfred and Signalbox take alt+space) is never silent: `hotKeyState` says it
+in Settings ▸ Clipboard for as long as it lasts, and a notice says it once a
+key (`clipboard.hotKeyTakenSaid` in `AppEnvironment.defaults`).
+
+**The panel.** `ClipboardPanelController`: a non-activating floating
+`NSPanel` over whatever app is in front, Signalbox's list and detail — rows
+by kind (text, link, colour, file, image) with the app and the time,
+pinned first, live search, Overterm's own snippets (`SnippetStore`, the
+Snippets panel's file; a `{{name}}` asked in the detail — Signalbox's
+snippets are plain text and a second store, so they aren't brought over).
+Return pastes where the panel was opened over (`pasteTarget`): Overterm's
+focused terminal pane through its own paste (bracketed, paste protection);
+another app by the paste key when Accessibility is granted; otherwise the
+pick is copied and the panel says so, with Enable… (the system's prompt,
+then Privacy & Security ▸ Accessibility) — never asked at launch.
+
+**Tests.** An isolated run or a unit test takes no key (`RecordedHotKey`),
+watches only its own clipboard (`GhosttyRuntime.pasteboard`'s), is never
+trusted for Accessibility and asks nothing, and records a paste into another
+app instead of posting it. `ClipboardHistoryTests`; the `clipboardHistory`
+scenario.
+
 ## Build metadata
 
 `Scripts/make-app.sh` writes what About Overterm shows into `Info.plist`:
@@ -4483,7 +4579,7 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   (`onEvent` → `APIWorkspace.streaming`, the response pane's live list),
   with the time to the first; Stop ends it, the events that came kept as
   the response (`streamEnd`), which then has an Events tab (API-G11).
-  WebSocket requests are a later step. A collection's cookies are listed
+  WebSocket requests have their own view (below). A collection's cookies are listed
   by name and domain in a request's … menu — one deleted, or all — and
   the `Cookie` header the session added is the timeline's
   (`APIResponse.sentCookie`, API-G6).
@@ -4664,6 +4760,45 @@ triple quotes, as Bruno writes it). No gRPC library:
   service with its descriptors embedded, reflection v1 and v1alpha) and
   `E2EMCPServer` (a stdio script, a Streamable HTTP server) — the
   `apiGraphQL`, `apiMCP` and `apiGRPC` scenarios.
+
+### WebSocket
+
+Bruno's WebSocket request (`meta type: ws`; `ws { url, body, auth }`, its
+`headers` and `auth:*` as an HTTP request's, a `body:ws { name, type,
+selected, content }` a message — written as Bruno's writer does, `BruFile`
+round-tripping it byte for byte; `isWebSocket`, `webSocketMessages`).
+
+- **`WebSocketPlan`** (pure) is `APIRequestPlan`'s URL and headers — the
+  collection's and folders' headers, the request's, its auth, every
+  variable filled — the scheme `ws`/`wss` (http and https upgraded), the
+  messages filled the same way; the collection's cookies added as an HTTP
+  request to the host would get them.
+- **`APIWebSocketConnection`**: one `URLSessionWebSocketTask` in a session of
+  its own (the request's certificate options, no cache, no cookie store),
+  the handshake bounded by the request's timeout and never an idle socket,
+  `settings.keepAliveInterval`'s pings; its events (opened, a frame, closed
+  with its code and reason, failed — a refused handshake by its status)
+  told once each from the session's queue. Every message goes as a text
+  frame.
+- **`APIWebSocketSession`** (`APIWorkspace+WebSocket`, one a request, the
+  workspace's `webSockets`): the state and the transcript — sent, received,
+  what happened, each timed from Connect — memory only, never logged, the
+  last `limit` (1,000) lines, the count let go said over it. Connect to a
+  production environment is asked first with its name typed
+  (`webSocketQuestion`); a message is filled with the variables as they
+  are when it is sent. The editor's `closed` hook closes the socket with
+  its last tab (`closeWebSocket`); the session's deinit closes it with the
+  window.
+- **`WebSocketRequestView`**: the address and Connect/Disconnect; the
+  composer — the message shown (Bruno's `selected`), its type, Prettify,
+  Add Message, Send (⌘↩, which connects first) —, headers, auth, docs; the
+  transcript in `APITimedList`, the list an event stream's events use too,
+  JSON indented; the handshake's answer.
+- **Not for agents or the Runner**: a socket is a conversation held in its
+  tab — `api_send` and a run say so rather than open one.
+- **Tested** against `FakeWebSocketServer` (Network.framework's WebSocket
+  protocol on 127.0.0.1: echo, a burst, a close with 4000, the handshake's
+  headers kept) — `WebSocketTests` and the `apiWebSocket` scenario.
 
 ## Notes (⌥⌘N, sidebar)
 
