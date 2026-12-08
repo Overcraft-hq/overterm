@@ -39,7 +39,7 @@ package final class DockerTerminal: ObservableObject, Identifiable {
 @MainActor
 package final class DockerTerminals: ObservableObject {
     /// By container id.
-    @Published package private(set) var open: [String: DockerTerminal] = [:]
+    @Published package private(set) var shells: [String: DockerTerminal] = [:]
     /// Bumped to give the shown terminal the keyboard.
     @Published package var focus = 0
     /// The set changed: the census's context follows (the window's).
@@ -49,29 +49,29 @@ package final class DockerTerminals: ObservableObject {
 
     package init() {}
 
-    package func terminal(for containerID: String) -> DockerTerminal? { open[containerID] }
+    package func terminal(for containerID: String) -> DockerTerminal? { shells[containerID] }
 
     /// The live ones: what a window's or the app's close asks about.
-    package var live: [DockerTerminal] { open.values.filter { !$0.ended }.sorted { $0.name < $1.name } }
+    package var live: [DockerTerminal] { shells.values.filter { !$0.ended }.sorted { $0.name < $1.name } }
 
     /// `entry` for its container: one already there is closed first (an
     /// ended one opened again).
     package func add(_ entry: DockerTerminal) {
-        if let old = open[entry.containerID] { end(old) }
-        open[entry.containerID] = entry
+        if let old = shells[entry.containerID] { end(old) }
+        shells[entry.containerID] = entry
         changed()
     }
 
     /// Closes the container's terminal: its surface freed, its pty ended.
     package func close(_ containerID: String) {
-        guard let entry = open.removeValue(forKey: containerID) else { return }
+        guard let entry = shells.removeValue(forKey: containerID) else { return }
         end(entry)
         changed()
     }
 
     /// Takes the container's terminal out, its surface alive: Move to a Tab.
     package func take(_ containerID: String) -> DockerTerminal? {
-        guard let entry = open.removeValue(forKey: containerID) else { return nil }
+        guard let entry = shells.removeValue(forKey: containerID) else { return nil }
         entry.terminal.onClose = nil
         entry.terminal.removeFromSuperview()
         changed()
@@ -80,9 +80,9 @@ package final class DockerTerminals: ObservableObject {
 
     /// Every one closed: the window goes.
     package func closeAll() {
-        guard !open.isEmpty else { return }
-        let all = Array(open.values)
-        open = [:]
+        guard !shells.isEmpty else { return }
+        let all = Array(shells.values)
+        shells = [:]
         for entry in all { end(entry) }
         changed()
     }
@@ -92,10 +92,10 @@ package final class DockerTerminals: ObservableObject {
     /// engine lists nothing for a moment; its exec ends by itself when the
     /// container really goes.
     package func prune(listed: Set<String>) {
-        let gone = Self.prunable(open.mapValues { $0.ended }, listed: listed)
+        let gone = Self.prunable(shells.mapValues { $0.ended }, listed: listed)
         guard !gone.isEmpty else { return }
         for id in gone {
-            if let entry = open.removeValue(forKey: id) { end(entry) }
+            if let entry = shells.removeValue(forKey: id) { end(entry) }
         }
         changed()
     }

@@ -65,7 +65,7 @@ extension E2ERunner {
         page.moveShellToTab(web)
         let tab = moving.flatMap { app.tab(containing: $0) }
         check(
-            "Move to a Tab hands the live shell to the strip", made.count == 2 && app.store.tabs.count == tabs + 1 && tab != nil && page.terminals.open.isEmpty,
+            "Move to a Tab hands the live shell to the strip", made.count == 2 && app.store.tabs.count == tabs + 1 && tab != nil && page.terminals.shells.isEmpty,
             "\(made.count) \(app.store.tabs.count - tabs)")
         if let tab { app.closeTabsWithoutAsking([tab]) }
         if app.store.showingOverlay != .docker { app.toggleDockerPage(nil) }

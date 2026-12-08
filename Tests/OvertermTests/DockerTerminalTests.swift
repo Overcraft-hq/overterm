@@ -101,7 +101,7 @@ final class DockerTerminalTests: XCTestCase {
         XCTAssertEqual(recorder.made, [DockerCommands.embeddedShell(in: running)])
         XCTAssertTrue(recorder.ran.isEmpty, "no tab typed")
         XCTAssertEqual(recorder.alerts, ["Shell: " + DockerPageModel.noTerminal])
-        XCTAssertTrue(page.terminals.open.isEmpty)
+        XCTAssertTrue(page.terminals.shells.isEmpty)
         XCTAssertEqual(recorder.pageOpened, 0, "nothing to show")
 
         let tab = try XCTUnwrap(verbs.first { $0.title == "Shell in a Tab" })
@@ -127,6 +127,6 @@ final class DockerTerminalTests: XCTestCase {
         page.closeShell("nobody")
         page.moveShellToTab("nobody")
         XCTAssertTrue(recorder.asked.isEmpty)
-        XCTAssertTrue(page.terminals.open.isEmpty)
+        XCTAssertTrue(page.terminals.shells.isEmpty)
     }
 }

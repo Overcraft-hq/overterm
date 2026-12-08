@@ -41,7 +41,7 @@ extension TerminalWindowController {
 
     /// The page's shells as the census's panes, under each one's own id.
     package func dockerTerminalPanes(surfaces: SurfaceProcesses = .shared) -> [ActivityContext.Pane] {
-        dockerPage.terminals.open.values.sorted { $0.name < $1.name }.map { entry in
+        dockerPage.terminals.shells.values.sorted { $0.name < $1.name }.map { entry in
             let pane = entry.terminal
             let login = surfaces.login(of: pane)
             if login != nil { pane.readTerminalDeviceOncePaired() }
