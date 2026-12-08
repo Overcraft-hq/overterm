@@ -176,6 +176,14 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var occurrenceWholeWord = false
     package var settingSelection = false
     package var history = NavigationHistory()
+    /// When each open file was last shown, for ⌃`'s order (EDIT-N3).
+    package var fileUse: [ObjectIdentifier: Int] = [:]
+    package var fileUseClock = 0
+    /// ⌃`'s walk while its modifier is held, and the monitor that ends it.
+    package var recentCycle: RecentFileCycle<ObjectIdentifier>?
+    package var recentCycleMonitor: Any?
+    /// The modifiers held now (a test's own).
+    package var heldModifiers: () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
     package var isZoomed = false {
         didSet { header?.setZoomed(isZoomed) }
     }
@@ -767,6 +775,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         refreshChrome()
         selectionDidChange()
         if readNow { bufferDidOpen(buffer) }
+        // ⌃`'s walk names the file it stops on only once it ends.
+        if recentCycle == nil { noteUsed(buffer) }
         filesChanged.send()
     }
 
