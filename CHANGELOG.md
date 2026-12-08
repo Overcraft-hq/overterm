@@ -449,6 +449,7 @@ version is tagged `v<version>`.
 - Docker: a failed build has Ask Why — its failed step, the step's last output lines, the Dockerfile's lines around it and its platform go to the checkout's agent, secrets out, once its build args are read
 - Docker: a running container's overview has Run in It — a command run inside it through sh, its output (bounded) shown below, ↑ for the lines run before (memory only); an editor, a pager or a shell alone goes to Open in a Tab, and on a production engine its name is typed first
 - Docker: a compose project's Graph tab draws its services as a graph — what each waits for (depends_on) as arrows, each service's state and published ports; pressing one opens its container
+- Logs: a log tab's Errors strip lists the newest error-level lines by service and time — pressing one pins it above the log with the lines around it, held while the stream scrolls on; Pin Above the Log on a right-click holds any lines (Docker's and Kubernetes' logs alike)
 
 ## 1.6.8 — 2026-11-26
 
