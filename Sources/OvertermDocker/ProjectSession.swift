@@ -157,6 +157,8 @@ package struct ProjectDetailView: View {
     /// What Compose said when it last couldn't read the files, for a
     /// project before it runs.
     package var planError: String? = nil
+    /// Which services' images are older than their code (DOCK-N2).
+    @ObservedObject package var stale = ComposeStaleImages.shared
 
     package enum Tab: String, CaseIterable { case logs, services, graph, events }
 
@@ -309,6 +311,10 @@ package struct ProjectDetailView: View {
                         .contentShape(Rectangle())
                         .contextMenu { ResourceVerbMenu(verbs: verbs) }
                         .accessibilityIdentifier("docker.service." + service.name)
+                        // Its image older than the code it is built from (DOCK-N2).
+                        if let said = ComposeStaleImage.said(service: service.name, changes: stale.found(service, in: project)) {
+                            ComposeStaleImageLine(text: said, rebuild: verbs.first { $0.title.hasPrefix("Rebuild") }, theme: theme)
+                        }
                         ForEach(service.containers) { container in
                             Button {
                                 pick(container)
@@ -319,6 +325,11 @@ package struct ProjectDetailView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                    }
+                    // Read while the row shows, again as its image or its
+                    // build folder changes.
+                    .task(id: (service.containers.first { !$0.isOneOff }?.ImageID ?? "") + "|" + (facts?.contexts[service.name] ?? "")) {
+                        await stale.check(service, in: project, facts: facts, docker: docker)
                     }
                 }
                 if let problem = facts?.problem {
