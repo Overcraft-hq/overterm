@@ -37,6 +37,12 @@ extension TerminalWindowController {
             TerraformStateReads.shared.add(read)
             read.begin(settingPath: Settings.shared.terraformPath)
         }
+        presentTerraformState(read)
+        return read
+    }
+
+    /// A read already made, shown in the slot.
+    package func presentTerraformState(_ read: TerraformStateRead) {
         // A read of another root shown before gives way, and stops (`TerraformPlanPaneModel.state`).
         terraformPlanPane.showState(read)
         rightPane.terraformPlanOpened = true
@@ -45,7 +51,48 @@ extension TerminalWindowController {
         if zoomedColumn != nil { setZoomed(nil) }
         if diffItem?.isCollapsed == true { toggleDiff(nil) }
         updateRightPaneVisibility()
-        return read
+    }
+
+    /// The root and checkout an ended apply was of: its plan's, else the
+    /// Terraform panel's card for the marker's root (a reattached one's).
+    package func terraformRoot(of apply: TerraformApplyRun) -> (card: TerraformRootCard, checkout: URL)? {
+        if let run = apply.planRun { return (run.card, run.checkout) }
+        let checkout = URL(fileURLWithPath: apply.marker.checkout).standardizedFileURL
+        guard terraformPanel.checkout?.standardizedFileURL == checkout, let card = terraformPanel.roots.first(where: { $0.path == apply.marker.root }) else {
+            return nil
+        }
+        return (card, checkout)
+    }
+
+    /// Show State after an apply went through (FLOW-U6): the Verify row's
+    /// read when it is of this apply's workspace, else a read started now —
+    /// on the press, never by itself.
+    package func showTerraformState(after apply: TerraformApplyRun) {
+        guard case .applied = apply.phase else { return }
+        guard let root = terraformRoot(of: apply), root.card.workspace == apply.marker.workspace else {
+            return presentTerraformRefusal(
+                "Read \(apply.marker.name)'s state from the " + KeyHints.help("Terraform panel of \(apply.worktree)" as String, command: "terraform.show")
+                    + ", on workspace \(apply.marker.workspace).")
+        }
+        if let read = apply.verify, read.phase == .read { return presentTerraformState(read) }
+        showTerraformState(root.card, checkout: root.checkout)
+    }
+
+    /// Verify (FLOW-N4): the root's state read beside the apply — the
+    /// person's read, in the user's environment, as State's — and its
+    /// outputs' offers there. Pressed again, read again.
+    package func verifyTerraformApply(_ apply: TerraformApplyRun) {
+        guard case .applied = apply.phase else { return }
+        guard let root = terraformRoot(of: apply), root.card.workspace == apply.marker.workspace else {
+            return presentTerraformRefusal(
+                "Read \(apply.marker.name)'s state from the " + KeyHints.help("Terraform panel of \(apply.worktree)" as String, command: "terraform.show")
+                    + ", on workspace \(apply.marker.workspace).")
+        }
+        if let going = apply.verify, going.isGoing { return }
+        let read = TerraformStateRead(checkout: root.checkout, card: root.card)
+        TerraformStateReads.shared.add(read)
+        read.begin(settingPath: Settings.shared.terraformPath)
+        apply.verify = read
     }
 
     /// What an output opens (2.4): never a sensitive one's (it offers

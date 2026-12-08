@@ -19,6 +19,13 @@ extension TerminalWindowController {
             searchLogs: { [weak self] id in self?.searchLoki(for: id) })
         // A container's published port's New API Request (API-N4): the window in front's.
         DockerPortPill.newRequest = { url in WindowList.front?.newAPIRequest(to: url) }
+        // A log's `file:line` (FLOW-G9): in the front window's editor, or said not found.
+        LogsPane.openFile = { url, line in WindowList.front?.openInEditor(url, line: line) }
+        LogsPane.notFound = { token, place in
+            NSSound.beep()
+            WindowList.front?.alert(
+                "\(token) isn't in \(place)", "Looked for through the container's mounted folders, then in the checkout — its top, and down its folders, bounded.")
+        }
         // Where to look for an API being served: the selected tab's ports.
         // A checkout's API often runs in its compose stack: those ports too.
         apiWorkspace.ports = { [weak self] in self?.store.selected.map { ($0.ports + $0.containerPorts).map(\.port) } ?? [] }

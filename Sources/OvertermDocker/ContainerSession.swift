@@ -12,6 +12,8 @@ package final class ContainerSession: ObservableObject {
 
     /// Its log, as the Logs tab shows it.
     package let feed = LogFeed()
+    /// Run in It's field (DOCK-N6): its lines, memory only.
+    package let runner = ContainerRunModel()
     package var lines: [LogLine] { feed.lines }
     /// Whether the log is followed now — false once the container stops
     /// (the engine ends the stream), true again when it starts.
@@ -317,6 +319,7 @@ package final class ContainerSession: ObservableObject {
     }
 
     package func close() {
+        runner.cancel()
         loading?.cancel()
         olderLoad?.cancel()
         hideLogs()

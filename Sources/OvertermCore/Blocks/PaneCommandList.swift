@@ -121,6 +121,31 @@ package enum PaneCommandList {
         return line.count > 40 ? String(line.prefix(39)) + "…" : line
     }
 
+    /// What an agent is handed of one command's output (FLOW-U4): its
+    /// last `lines` lines, at most `characters` long — a failure's cause
+    /// is at its end — and how much was left out said above it.
+    package static func bounded(_ output: String, lines: Int = 200, characters: Int = 16_000) -> String {
+        let all = output.split(separator: "\n", omittingEmptySubsequences: false)
+        var kept = Array(all.suffix(max(lines, 1)))
+        var length = kept.reduce(kept.count - 1) { $0 + $1.count }
+        while length > characters, kept.count > 1 {
+            length -= kept.removeFirst().count + 1
+        }
+        var text = kept.joined(separator: "\n")
+        let cut = text.count > characters
+        if cut { text = String(text.suffix(characters)) }
+        let dropped = all.count - kept.count
+        if dropped > 0 { return "(\(dropped) earlier line\(dropped == 1 ? "" : "s") left out)\n" + text }
+        return cut ? "(its start left out)\n" + text : text
+    }
+
+    /// What an agent is handed in place of the output of a pane that
+    /// printed Terraform's sensitive values: the command's exit code only.
+    package static func withheld(_ block: CommandBlock) -> String {
+        let exit = block.exit.map { "It exited \($0)." } ?? "Its exit code wasn't reported."
+        return exit + " Its output isn't sent: this pane showed Terraform's sensitive values."
+    }
+
     /// The question an agent is started with about `block`.
     package static func question(_ block: CommandBlock) -> String {
         if let exit = block.exit, exit != 0 { return "Why did `\(block.command)` fail (exit \(exit))?" }

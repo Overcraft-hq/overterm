@@ -351,6 +351,139 @@ final class ActivityRowsTests: XCTestCase {
         XCTAssertEqual(processes.first?.subtitle, "40.0% CPU · pid 1102 — “web”")
         XCTAssertLessThanOrEqual(processes.count, 10)
         XCTAssertTrue(processes.allSatisfy { row in content.processes.first { $0.id == row.id }?.cpu != nil }, "only what has a rate")
+        // ACT-N7: each row carries what its Free… or Stop… asks about.
+        XCTAssertEqual(rows.first?.port?.port, 5173)
+        XCTAssertEqual(processes.first?.process?.pid, 1102)
+        XCTAssertEqual(processes.first.flatMap(ActivitySwitcher.secondary)?.title, "Stop acme-server…")
+        if let port = rows.first?.port, ActivityPortHolder.step(for: port) != nil {
+            XCTAssertEqual(rows.first.flatMap(ActivitySwitcher.secondary)?.title, "Free :5173…")
+        }
+    }
+
+    /// ACT-N5: a group's tabs' processes summed from the latest snapshot
+    /// for its chip's tooltip; nothing for tabs no pane of which was read.
+    func testAGroupsProcessesSummed() throws {
+        let context = mac()
+        let snapshot = try full(ActivitySampler(kernel: kernel), context)
+        let summary = try XCTUnwrap(ActivityCheckoutSummary.of(tabs: [tab], in: snapshot))
+        XCTAssertEqual(summary.servers, 1, "acme-server listens; zsh doesn't")
+        XCTAssertEqual(summary.ports, [5173], "a bound UDP port isn't a server's")
+        XCTAssertEqual(summary.memory, UInt64(summary.processes) * (8 << 20))
+        XCTAssertNil(summary.peakCPU, "a first sample has no rate")
+        XCTAssertTrue(ActivityCheckoutSummary.text(summary).hasSuffix("1 server, \(summary.processes * 8) MB, :5173"), ActivityCheckoutSummary.text(summary))
+        XCTAssertNil(ActivityCheckoutSummary.of(tabs: [UUID()], in: snapshot))
+        var many = summary
+        many.ports = [3000, 3001, 3002, 3003, 3004, 3005, 3006]
+        many.memory = 1_288_490_189
+        many.peakCPU = 40.4
+        XCTAssertTrue(ActivityCheckoutSummary.text(many).contains("1.2 GB, :3000 :3001 :3002 :3003 :3004 +2 — CPU at most 40% in 15 min"))
+    }
+
+    /// ACT-N2: an end, a port listening and a port let go, each said once
+    /// it comes true and then dropped; the same one never twice.
+    func testAWatchComesTrueOnceAndGoes() throws {
+        let context = mac()
+        let sampler = ActivitySampler(kernel: kernel)
+        let watches = ActivityWatches()
+        watches.enabled = { true }
+        watches.census = { nil }
+        var fired: [String] = []
+        let sink = watches.fired.sink { fired.append($0.1) }
+        defer { sink.cancel() }
+        XCTAssertNil(watches.add(.ends(ActivityProcessID(pid: 1102, start: 1_102_000), name: "acme-server"), tab: tab))
+        XCTAssertNil(watches.add(.listens(port: 3000, proto: "tcp", open: true), tab: nil))
+        XCTAssertNil(watches.add(.frees(port: 5173, proto: "tcp"), tab: nil, seenHeld: true))
+        XCTAssertEqual(watches.add(.frees(port: 5173, proto: "tcp"), tab: nil, seenHeld: true), "Already watched.")
+        // A port nobody of yours was seen holding would look free at once.
+        XCTAssertEqual(watches.add(.frees(port: 4999, proto: "tcp"), tab: nil), ActivityWatch.notHeld(port: 4999, proto: "tcp"))
+        XCTAssertEqual(watches.watches.first { $0.opens != nil }?.opens, URL(string: "http://localhost:3000"))
+        watches.check(try full(sampler, context))
+        XCTAssertTrue(fired.isEmpty, "\(fired)")
+        XCTAssertEqual(watches.watches.count, 3)
+        kernel.remove(1102)
+        add(1200, parent: 1, name: "acme-api", sockets: [FakeActivityKernel.tcp(local: "127.0.0.1", port: 3000, handle: 9)])
+        kernel.advance(1_000_000_000)
+        watches.check(try full(sampler, context))
+        XCTAssertEqual(Set(fired), ["“acme-server” (pid 1102) ended", ":3000 is listening — “acme-api” (pid 1200)", ":5173 is free"])
+        XCTAssertTrue(watches.watches.isEmpty)
+        // Past its lifetime, a watch is given up, unsaid.
+        XCTAssertNil(watches.add(.frees(port: 3000, proto: "tcp"), tab: nil, seenHeld: true))
+        watches.check(try full(sampler, context), now: Date().addingTimeInterval(ActivityWatches.lifetime + 1))
+        XCTAssertTrue(watches.watches.isEmpty)
+        XCTAssertEqual(fired.count, 3)
+    }
+
+    /// ACT-N2: a port typed is watched until free only when a process of
+    /// yours holds it now; a Listening row offers it only for yours.
+    @MainActor
+    func testAPortIsWatchedUntilFreeOnlyWhenYoursHoldsIt() async throws {
+        let context = mac()
+        let sampler = ActivitySampler(kernel: kernel)
+        let snapshot = try full(sampler, context)
+        let watches = ActivityWatches()
+        watches.enabled = { true }
+        watches.census = { snapshot }
+        let refused = await watches.addFree(port: 4999, proto: "tcp", tab: nil)
+        XCTAssertEqual(refused, ActivityWatch.notHeld(port: 4999, proto: "tcp"))
+        let held = await watches.addFree(port: 8080, proto: "tcp", tab: nil)
+        XCTAssertNil(held)
+        XCTAssertEqual(watches.watches.first?.seenHeld, true)
+        let row = ActivityPortRow(
+            id: "r", port: 8080, proto: "tcp", address: "*", families: .v4, scope: .network, process: "x", holder: ActivityProcessID(pid: 2000, start: 1))
+        XCTAssertTrue(ActivityWatch.watchesFree(row))
+        var others = row
+        others.user = "_www"
+        XCTAssertFalse(ActivityWatch.watchesFree(others), "another user's")
+        var root = row
+        root.portOwner = .system(user: "root")
+        XCTAssertFalse(ActivityWatch.watchesFree(root))
+        let published = ActivityPortRow(id: "p", port: 5432, proto: "tcp", address: "*", families: .v4, scope: .network, process: "db", holder: nil)
+        XCTAssertFalse(ActivityWatch.watchesFree(published), "a container's port nobody here holds")
+    }
+
+    /// ACT-N2: the watches check every 5 s while a page shows, every 15 s
+    /// while none does.
+    func testWatchesPollSlowerWhileThePageIsHidden() {
+        XCTAssertEqual(ActivityWatches.interval(pageShown: true), .seconds(5))
+        XCTAssertEqual(ActivityWatches.interval(pageShown: false), .seconds(15))
+    }
+
+    /// ACT-N7: the switcher's Free… finds the port's row again as the
+    /// page lists it, by port, protocol and holder.
+    func testTheSwitchersFreeFindsThePagesRow() throws {
+        let content = ActivityRows.content(of: try full(ActivitySampler(kernel: kernel), mac()), ActivityRows.Options(titles: [tab: "web"]))
+        let row = try XCTUnwrap(content.ports.first { $0.port == 5173 })
+        XCTAssertEqual(ActivityPageModel.portRow(in: content.ports, port: 5173, proto: "tcp", holder: row.holder)?.id, row.id)
+        XCTAssertNil(ActivityPageModel.portRow(in: content.ports, port: 5173, proto: "udp", holder: row.holder))
+        XCTAssertNil(ActivityPageModel.portRow(in: content.ports, port: 5173, proto: "tcp", holder: ActivityProcessID(pid: 1, start: 1)), "another holder")
+    }
+
+    /// ACT-N6: a tab's process that ends is listed with its peaks, whatever
+    /// the filter showed; one outside every tab isn't; nothing twice.
+    func testATabsProcessThatEndsIsRememberedWithItsPeaks() throws {
+        let context = mac()
+        let sampler = ActivitySampler(kernel: kernel)
+        let first = ActivityRows.content(of: try full(sampler, context), ActivityRows.Options(titles: [tab: "web"]))
+        burn(1102, 900_000_000)
+        kernel.advance(1_000_000_000)
+        var options = ActivityRows.Options(titles: [tab: "web"])
+        options.tabProcesses = first.tabProcesses
+        options.processFilter = "name:zsh"
+        let second = ActivityRows.content(of: try full(sampler, context), options)
+        XCTAssertTrue(second.ended.isEmpty)
+        let remembered = try XCTUnwrap(second.tabProcesses.first { $0.name == "acme-server" })
+        XCTAssertEqual(remembered.peakCPU ?? 0, 90, accuracy: 1)
+        XCTAssertNil(second.tabProcesses.first { $0.name == "globex-agent" }, "outside every tab")
+        kernel.remove(1102)
+        kernel.remove(2000)
+        kernel.advance(1_000_000_000)
+        options.tabProcesses = second.tabProcesses
+        let third = ActivityRows.content(of: try full(sampler, context), options)
+        XCTAssertEqual(third.ended.map(\.process.name), ["acme-server"], "filtered out, and a tab's")
+        XCTAssertEqual(third.ended.first?.process.tabTitle, "web")
+        XCTAssertEqual(third.ended.first?.process.peakMemory, 8 << 20)
+        options.tabProcesses = third.tabProcesses
+        XCTAssertTrue(ActivityRows.content(of: try full(sampler, context), options).ended.isEmpty, "once")
     }
 
     /// It holds the full level every second while open, its rows frozen

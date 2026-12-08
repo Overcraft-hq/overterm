@@ -57,17 +57,31 @@ extension TerminalWindowController {
             NSPasteboard.general.setString(text, forType: .string)
         case .askAgent:
             guard let tab = tab(containing: pane) else { return }
-            let text = commandOutput(of: block, in: pane) ?? ""
-            let pinned = pane.kubePin != nil || pane.kubePinLost != nil || terraformSensitive(pane)
+            // A Terraform-sensitive pane's output never goes: the command and its exit code only.
+            let sensitive = terraformSensitive(pane)
+            let text = sensitive ? "" : commandOutput(of: block, in: pane).map { PaneCommandList.bounded($0) } ?? ""
+            let pinned = pane.kubePin != nil || pane.kubePinLost != nil || sensitive
             let env = pane.kubePodEnv
+            let said = sensitive ? PaneCommandList.withheld(block) : text.isEmpty ? "(its output is no longer in the scrollback)" : text
             presentAskAgent(
-                text: AskSelection.text(text.isEmpty ? "(its output is no longer in the scrollback)" : text, kind: tab.kind, pinned: pinned, env: env),
+                text: AskSelection.text(said, kind: tab.kind, pinned: pinned, env: env),
                 command: AskSelection.command(block, kind: tab.kind, pinned: pinned, env: env), folder: pane.workingDirectory ?? tab.workingDirectory,
                 targets: store.tabs.filter { $0.askableAgent != nil && $0.id != tab.id }, message: PaneCommandList.question(block), subject: "its output")
         case .toNote:
             guard let text = commandOutput(of: block, in: pane), !text.isEmpty else { return NSSound.beep() }
             appendToTodaysNote(text, command: block.command, folder: pane.workingDirectory)
         }
+    }
+
+    /// Ask Why on a failed command's header (FLOW-U4): the pane's last
+    /// finished command through the list's Ask path — scrubbed on a pod's
+    /// or pinned pane; of a Terraform-sensitive pane only the command and
+    /// its exit code, nothing of its scrollback; never typed into an
+    /// agent's tab at a Terraform ask.
+    package func askWhyFailed(in pane: TerminalView) {
+        let ledger = blocks(of: pane).ledger
+        guard let block = ledger.lastFinished else { return blocks(of: pane).sayNothingRecorded(shellReported: pane.shellReported) }
+        perform(.askAgent, on: block, in: pane)
     }
 
     /// One command's output, out of the pane's text now: the scrollback's

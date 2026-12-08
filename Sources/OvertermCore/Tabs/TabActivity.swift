@@ -320,6 +320,14 @@ package struct TabActivity: Equatable {
         terraformRunEnded(text, failed: failed, visible: visible)
     }
 
+    /// A watch asked on the Activity page came true (ACT-N2): a process
+    /// ended, a port listens or is free — done, said as a run's end is,
+    /// never over a higher mark.
+    @discardableResult
+    package mutating func watchCameTrue(_ text: String, visible: Bool) -> Bool {
+        terraformRunEnded(text, failed: false, visible: visible)
+    }
+
     /// What the tab's checkout deploys failed in its bound namespace
     /// (KubeAttention): a failure, as a container's is — and a newer one
     /// says itself over the last cluster mark, which isn't news any more.
