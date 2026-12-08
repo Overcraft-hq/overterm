@@ -3712,6 +3712,12 @@ like Zed needs a GPU renderer.
   base, steps ‹ › (Next/Previous Change), and Revert Hunk — asked, then
   `InlineDiff.revert` through `apply(TextEdit)`, one undo group, unsaved.
   A clean file rewritten on disk offers it in the same bar.
+- **Recent files (EDIT-N3).** `RecentFiles` keeps each checkout's files
+  in the order they were last shown — 50 a checkout, 100 checkouts — in
+  `recent-files.json` (`AppEnvironment.recentFilesFile`, 0600). ⌘P with
+  nothing typed lists them first, the file showing left out; `⌃\``
+  (`editor.recentFile`) steps back through them while ⌃ is held, the file
+  opened when it is let go.
 
 ## Browser
 

@@ -209,6 +209,9 @@ extension EditorViewController: CodeTextViewHost {
             closeBuffer(at: activeIndex)
         case "editor.nextFile": activate((activeIndex + 1) % buffers.count)
         case "editor.previousFile": activate((activeIndex - 1 + buffers.count) % buffers.count)
+        case "editor.recentFile":
+            guard buffers.count > 1 else { return false }
+            stepRecentFile()
         default: return false
         }
         return true
@@ -246,7 +249,7 @@ extension EditorViewController: CodeTextViewHost {
             case "terraform.validate": return buffer.terraformPart != nil
             // A console's: only under a `.sql` file's console.
             case "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults": return buffer.consolePart != nil
-            case "editor.nextFile", "editor.previousFile": return buffers.count > 1
+            case "editor.nextFile", "editor.previousFile", "editor.recentFile": return buffers.count > 1
             case "editor.nextProblem", "editor.previousProblem": return !buffer.diagnostics.isEmpty
             case "editor.parameterHints": return server(for: buffer)?.capabilities?.signatureHelp == true
             case "editor.copyNoteLink": return buffer.url != nil && !buffer.isNote

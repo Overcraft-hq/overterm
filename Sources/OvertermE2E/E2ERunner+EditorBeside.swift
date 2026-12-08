@@ -240,6 +240,7 @@ extension E2ERunner {
 
         await editorTabMenuChecks(editor, main: main, readme: readme)
         await editorPaletteChecks(editor, main: main)
+        await editorRecentFilesChecks(editor, repo: repo)
         await editorProblemsChecks(editor, main: main)
         await editorUnshownChecks(editor, repo: repo)
         await editorEncodingChecks(editor, repo: repo)
@@ -500,6 +501,57 @@ extension E2ERunner {
             "Go to File keeps its own row, never a second", !app.editorPaletteItems().contains { $0.id == "a.editor.editor.goToFile" })
     }
 }
+extension E2ERunner {
+    /// EDIT-N3: Go to File with nothing typed lists the checkout's files
+    /// used last, and ⌃` goes to the open file used before this one —
+    /// not the tab beside it.
+    fileprivate func editorRecentFilesChecks(_ editor: EditorViewController, repo: URL) async {
+        let folder = repo.appendingPathComponent("Sources/Recent")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = ["first.swift", "second.swift", "third.swift", "fourth.swift"]
+        let urls = names.map { folder.appendingPathComponent($0) }
+        for url in urls { try? "// \(url.lastPathComponent)\n".write(to: url, atomically: true, encoding: .utf8) }
+        for url in urls.prefix(3) {
+            app.openInEditor(url)
+            _ = await eventually(3) { editor.active?.url == url }
+        }
+        editor.perform("editor.goToFile")
+        let picker = editor.picker
+        check("Go to File opens", picker?.identifier?.rawValue == "goToFile")
+        let listed = picker?.itemTitles.prefix(2).map { $0 } ?? []
+        check(
+            "with nothing typed, it lists the files used last first — the one showing left out", listed == ["second.swift", "first.swift"],
+            "\(picker?.itemTitles.prefix(5).map { $0 } ?? [])")
+        picker?.chooseSelected()
+        check("↩ goes back to the file before", await eventually(3) { editor.active?.url == urls[1] }, editor.active?.url?.lastPathComponent ?? "none")
+        editor.perform("editor.goToFile")
+        check(
+            "and the list follows", editor.picker?.itemTitles.prefix(2).map { $0 } == ["third.swift", "first.swift"],
+            "\(editor.picker?.itemTitles.prefix(5).map { $0 } ?? [])")
+        editor.picker?.dismiss()
+
+        // Four open, in tab order first…fourth; used last: third, first, fourth, second.
+        app.openInEditor(urls[3])
+        _ = await eventually(3) { editor.active?.url == urls[3] }
+        app.openInEditor(urls[0])
+        _ = await eventually(3) { editor.active?.url == urls[0] }
+        app.openInEditor(urls[2])
+        _ = await eventually(3) { editor.active?.url == urls[2] }
+        let key = KeyCommands.byID["editor.recentFile"].flatMap { Keybindings.shared.key(for: $0)?.display } ?? "none"
+        check("the key is ⌃`", key == KeyCombo("ctrl+`")?.display, key)
+        editor.perform("editor.recentFile")
+        check(
+            "⌃` goes to the file used before, not a tab beside it", editor.active?.url == urls[0],
+            editor.active?.url?.lastPathComponent ?? "none")
+        editor.perform("editor.recentFile")
+        check("pressed again, back", editor.active?.url == urls[2], editor.active?.url?.lastPathComponent ?? "none")
+        let store = RecentFilesStore.shared
+        check(
+            "the list is kept in the run's own support folder",
+            store.file.standardizedFileURL.path.hasPrefix(AppEnvironment.supportDirectory.standardizedFileURL.path))
+    }
+}
+
 extension NSView {
     /// A button under it by its accessibility identifier, depth first.
     fileprivate func button(accessibility id: String) -> NSButton? {
