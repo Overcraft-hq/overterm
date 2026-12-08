@@ -1530,6 +1530,39 @@ package final class ActivityPageModel: ObservableObject {
     /// selected and its Free asked as `f` asks it — the holder read again
     /// from a fresh census as the sheet opens. A port no row lists says so
     /// as a link's does.
+    /// A port's row as the page's `f` sees it, read now: a fresh census
+    /// made into rows with everything the page's own build has — the
+    /// panes' context and what the window adds to it (forwards, the
+    /// containers' published ports, the bridge), the containers, the
+    /// tabs and checkouts, the running apps — so its Free's step is the
+    /// page's. The switcher's Free… asks this at the press (ACT-N7); nil
+    /// when that holder no longer holds it.
+    package func portRowNow(port: Int, proto: String, holder: ActivityProcessID?) async -> ActivityPortRow? {
+        guard let snapshot = await monitor.census() else { return nil }
+        var options = ActivityRows.Options(everyone: everyone ?? Settings.shared.activityEveryone, isolated: isolated)
+        if let facts = tabFacts() {
+            options.tabs = facts.tabs
+            options.checkouts = facts.checkouts
+        } else {
+            options.titles = tabTitles()
+        }
+        options.context = monitor.context
+        contextFacts(&options.context)
+        options.runningApps = runningApps()
+        options.grouping = nil
+        options.containers = containers()
+        options.known = known()
+        options.known.runningApps = options.runningApps
+        let made = await Self.make(snapshot, options)
+        return Self.portRow(in: made.content.ports, port: port, proto: proto, holder: holder)
+    }
+
+    /// The listener on `port`/`proto` held by `holder` (nil: a container's
+    /// published port nobody is seen holding). Pure.
+    package nonisolated static func portRow(in rows: [ActivityPortRow], port: Int, proto: String, holder: ActivityProcessID?) -> ActivityPortRow? {
+        rows.first { $0.kind == .listener && $0.port == port && $0.proto == proto && $0.holder == holder }
+    }
+
     package func free(port: Int, proto: String = "tcp") {
         show(.port(port, proto: proto, pid: nil, tab: nil))
         if pendingPort != nil {

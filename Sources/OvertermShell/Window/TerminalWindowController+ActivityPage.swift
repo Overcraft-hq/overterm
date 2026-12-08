@@ -361,7 +361,19 @@ extension TerminalWindowController {
     /// `k` ask on the page, its holder or process read again from a fresh
     /// census as it opens — the page itself never opened.
     package func actOnActivityRow(_ row: ActivitySwitcher.Row) {
-        if let port = row.port { return activityFree(port) }
+        if let port = row.port {
+            // The switcher's rows know less than the page's (no forwards,
+            // containers or bridge): the row read again as the page reads
+            // it, so its Free is the page's `f`.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard let now = await self.activityPage.portRowNow(port: port.port, proto: port.proto, holder: port.holder) else {
+                    return self.tell("Not freed", ":\(port.port) isn't held as it was listed: nothing was asked, nothing done.")
+                }
+                self.activityFree(now)
+            }
+            return
+        }
         if let process = row.process { return activityStop(process) }
         NSSound.beep()
     }

@@ -441,6 +441,16 @@ final class ActivityRowsTests: XCTestCase {
         XCTAssertFalse(ActivityWatch.watchesFree(published), "a container's port nobody here holds")
     }
 
+    /// ACT-N7: the switcher's Free… finds the port's row again as the
+    /// page lists it, by port, protocol and holder.
+    func testTheSwitchersFreeFindsThePagesRow() throws {
+        let content = ActivityRows.content(of: try full(ActivitySampler(kernel: kernel), mac()), ActivityRows.Options(titles: [tab: "web"]))
+        let row = try XCTUnwrap(content.ports.first { $0.port == 5173 })
+        XCTAssertEqual(ActivityPageModel.portRow(in: content.ports, port: 5173, proto: "tcp", holder: row.holder)?.id, row.id)
+        XCTAssertNil(ActivityPageModel.portRow(in: content.ports, port: 5173, proto: "udp", holder: row.holder))
+        XCTAssertNil(ActivityPageModel.portRow(in: content.ports, port: 5173, proto: "tcp", holder: ActivityProcessID(pid: 1, start: 1)), "another holder")
+    }
+
     /// ACT-N6: a tab's process that ends is listed with its peaks, whatever
     /// the filter showed; one outside every tab isn't; nothing twice.
     func testATabsProcessThatEndsIsRememberedWithItsPeaks() throws {
