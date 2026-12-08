@@ -50,9 +50,9 @@ package enum FreshInstallSetup {
             ghosttySetsTheme: ghosttySetsTheme, settingsHasTheme: FreshInstall.themeKeys.contains { key in settings.isSet(key) },
             themesAvailable: ThemeCatalog.read(FreshInstall.darkTheme) != nil && ThemeCatalog.read(FreshInstall.lightTheme) != nil)
         guard chosen else { return false }
-        settings.set("appearance.theme", .string(FreshInstall.darkTheme))
-        settings.set("appearance.themeLight", .string(FreshInstall.lightTheme))
-        settings.set("appearance.followSystemAppearance", .bool(true))
+        settings.set("appearance.theme", .string(FreshInstall.darkTheme), by: .setup)
+        settings.set("appearance.themeLight", .string(FreshInstall.lightTheme), by: .setup)
+        settings.set("appearance.followSystemAppearance", .bool(true), by: .setup)
         return true
     }
 
@@ -74,7 +74,7 @@ package enum FreshInstallSetup {
             defaults.set(true, forKey: FreshInstall.agentNoteFoldersDecidedKey)
             return false
         }
-        settings.set(FreshInstall.agentNoteFoldersKey, .list(FreshInstall.agentNoteFolders))
+        settings.set(FreshInstall.agentNoteFoldersKey, .list(FreshInstall.agentNoteFolders), by: .setup)
         // Decided only once the file holds it: a write that failed is tried at the next launch.
         guard (try? SettingsJSON.object(from: settings.fileText))?[FreshInstall.agentNoteFoldersKey] != nil else { return false }
         defaults.set(true, forKey: FreshInstall.agentNoteFoldersDecidedKey)
@@ -130,7 +130,7 @@ package enum FreshInstallSetup {
         defaults.set(true, forKey: FreshInstall.panelsDecidedKey)
         defaults.set(hidden.map(\.rawValue), forKey: FreshInstall.panelsHiddenKey)
         for panel in hidden {
-            if let key = panel.toggleKey { settings.set(key, .bool(false)) }
+            if let key = panel.toggleKey { settings.set(key, .bool(false), by: .setup) }
         }
         return hidden
     }
