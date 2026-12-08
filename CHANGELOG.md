@@ -451,6 +451,7 @@ version is tagged `v<version>`.
 - Logs: a log tab's Errors strip lists the newest error-level lines by service and time — pressing one pins it above the log with the lines around it, held while the stream scrolls on; Pin Above the Log on a right-click holds any lines (Docker's and Kubernetes' logs alike)
 - Docker: a volume's Snapshot… keeps a named, dated copy of it with its size, and Restore from Snapshot puts one back — asked first with what is overwritten, the containers using it stopped and started again after
 - Tasks: removing a worktree also lists the containers outside its compose stack that mount its folders (docker run -v), and offers to remove them first; Clean Up Merged keeps such a worktree and says why
+- Docker: a compose service built from the checkout says when its running image is probably older than the code — "web's image is probably older than 3 changes here", commits and edits under its build folder since the image was made — with its Rebuild beside it; skipped where Watch or a bind mount keeps the code in, read only while the row shows
 
 ## 1.6.8 — 2026-11-26
 
