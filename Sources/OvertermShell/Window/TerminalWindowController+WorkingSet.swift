@@ -83,7 +83,11 @@ extension TerminalWindowController {
             }
         }
         if let environment = set.apiEnvironment, Settings.shared.apiEnabled { restoreAPIEnvironment(environment, checkout: checkout) }
-        if let name = set.databaseName, Settings.shared.databaseEnabled { showDatabaseConnection(named: name) }
+        if Settings.shared.databaseEnabled,
+            let id = set.databaseConnection(among: DatabaseModel.shared.store.connections.map { (id: $0.id, name: $0.name) })
+        {
+            showDatabaseConnection(id)
+        }
         if let project = set.composeProject, Settings.shared.dockerEnabled { revealOnDockerPage(DockerPageModel.projectTag(project)) }
     }
 

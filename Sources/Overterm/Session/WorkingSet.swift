@@ -51,6 +51,15 @@ package struct WorkingSet: Codable, Equatable, Sendable {
         return parts.string
     }
 
+    /// The connection to show among `connections`: the one kept by its id;
+    /// by name only for a set kept without one — another connection that
+    /// took the name of a removed one is never shown in its place. Pure.
+    package func databaseConnection(among connections: [(id: UUID, name: String)]) -> UUID? {
+        if let database { return connections.first { $0.id == database }?.id }
+        guard let databaseName else { return nil }
+        return connections.first { $0.name == databaseName }?.id
+    }
+
     package var isEmpty: Bool { pages.isEmpty && apiEnvironment == nil && database == nil && composeProject == nil }
 
     /// What it puts back, a line each — the sheet's words.

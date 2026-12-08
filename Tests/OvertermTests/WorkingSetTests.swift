@@ -58,4 +58,15 @@ final class WorkingSetTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["sets.json"])
     }
+
+    func testTheConnectionIsFoundByItsIdNameOnlyWithoutOne() {
+        let kept = UUID()
+        let other = UUID()
+        let connections = [(id: other, name: "shop"), (id: kept, name: "shop renamed")]
+        XCTAssertEqual(WorkingSet(checkout: "/c", database: kept, databaseName: "shop").databaseConnection(among: connections), kept)
+        XCTAssertNil(
+            WorkingSet(checkout: "/c", database: UUID(), databaseName: "shop").databaseConnection(among: connections),
+            "a removed connection's name taken by another isn't it")
+        XCTAssertEqual(WorkingSet(checkout: "/c", databaseName: "shop").databaseConnection(among: connections), other, "kept without an id")
+    }
 }

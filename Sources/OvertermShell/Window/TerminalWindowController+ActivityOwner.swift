@@ -29,7 +29,15 @@ extension TerminalWindowController {
         let model = DatabaseModel.shared
         showDatabase(nil)
         guard let connection = model.store.connections.first(where: { $0.name == name }) else { return }
+        showDatabaseConnection(connection.id)
+    }
+
+    /// The Database panel, its keyboard on the connection `id`.
+    package func showDatabaseConnection(_ id: UUID) {
+        let model = DatabaseModel.shared
+        showDatabase(nil)
+        guard model.store.connections.contains(where: { $0.id == id }) else { return }
         model.filter = ""
-        model.keyRow = connection.id.uuidString
+        model.keyRow = id.uuidString
     }
 }
