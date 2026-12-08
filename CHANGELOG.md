@@ -446,6 +446,7 @@ version is tagged `v<version>`.
 - API client: a review touching requests has an API section — the requests it changes, run in the Runner, and the run posted to the pull request, masked, only when it ran the pull request's head commit
 - API client: the MCP inspector's tool calls can be saved by name — secret arguments in the keychain — loaded back, called again, or all run as a smoke check
 - Docker: a failed build has Ask Why — its failed step, the step's last output lines, the Dockerfile's lines around it and its platform go to the checkout's agent, secrets out, once its build args are read
+- Docker: a running container's overview has Run in It — a command run inside it through sh, its output (bounded) shown below, ↑ for the lines run before (memory only); an editor, a pager or a shell alone goes to Open in a Tab, and on a production engine its name is typed first
 
 ## 1.6.8 — 2026-11-26
 
