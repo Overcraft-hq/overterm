@@ -1231,7 +1231,7 @@ private struct SettingShortcutField: View {
         if recording {
             KeyRecorder(
                 onKey: { combo in
-                    guard combo.command || combo.control || combo.option, combo.virtualKeyCode != nil else { return NSSound.beep() }
+                    guard combo.command || combo.control || combo.option, combo.virtualKeyCode != nil, !ClipboardOptions.refusesHotKey(combo) else { return NSSound.beep() }
                     recording = false
                     settings.set(spec.key, .string(combo.text))
                 },

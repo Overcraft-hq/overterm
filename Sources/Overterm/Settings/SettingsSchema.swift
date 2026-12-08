@@ -256,6 +256,7 @@ package struct SettingSpec: Identifiable, Sendable {
             guard let text = value.string, let combo = KeyCombo(text), combo.command || combo.control || combo.option, combo.virtualKeyCode != nil else {
                 return "must be a key with cmd, ctrl or alt, like \"alt+space\""
             }
+            if ClipboardOptions.refusesHotKey(combo) { return "is a key every app needs (copy, paste, quit, switching apps…); pick another" }
             return nil
         case .order:
             return value.list == nil ? "must be a list of names, like [\"files\", \"git\"]" : nil
@@ -1316,15 +1317,15 @@ package enum SettingsSchema {
             key: "clipboard.hotkey", section: .clipboard, group: "Clipboard History", title: "Key that opens it, in any app",
             help:
                 "Taken from every app while the history is on — in a terminal pane too. Raycast and Alfred use the same key by default: if another app has it, this page says so.",
-            kind: .shortcut, defaultValue: .string(ClipboardOptions.defaultHotKey), requires: "clipboard.history"),
+            kind: .shortcut, defaultValue: .string(ClipboardOptions.defaultHotKey), requires: "clipboard.history", heldWhenEditedOutside: true),
         SettingSpec(
             key: "clipboard.maxItems", section: .clipboard, group: "Clipboard History", title: "Items kept",
             help: "The oldest go first; pinned ones are never counted or dropped.", kind: .integer(50...5000, step: 50, unit: "items"),
-            defaultValue: .int(500), requires: "clipboard.history"),
+            defaultValue: .int(500), requires: "clipboard.history", heldWhenEditedOutside: true),
         SettingSpec(
             key: "clipboard.retentionDays", section: .clipboard, group: "Clipboard History", title: "Kept for",
             help: "Items older than this are dropped; pinned ones stay. 0 keeps them until the count above is reached.",
-            kind: .integer(0...365, step: 1, unit: "days"), defaultValue: .int(0), requires: "clipboard.history"),
+            kind: .integer(0...365, step: 1, unit: "days"), defaultValue: .int(0), requires: "clipboard.history", heldWhenEditedOutside: true),
         SettingSpec(
             key: "clipboard.maxImageMB", section: .clipboard, group: "Clipboard History", title: "Largest image kept",
             help: "A bigger image stays on the clipboard but isn't kept in the history, and the history says so.",

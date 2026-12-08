@@ -199,6 +199,21 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(SettingsSchema.specs(in: .clipboard).map(\.key).first, "clipboard.history")
     }
 
+    func testKeysEveryAppNeedsAreRefused() throws {
+        let spec = try XCTUnwrap(SettingsSchema.byKey["clipboard.hotkey"])
+        for key in ["cmd+c", "cmd+v", "cmd+x", "cmd+z", "cmd+a", "cmd+q", "cmd+w", "cmd+tab", "cmd+space", "cmd+h", "cmd+m"] {
+            XCTAssertTrue(ClipboardOptions.refusesHotKey(try XCTUnwrap(KeyCombo(key))), key)
+            XCTAssertNotNil(spec.problem(with: .string(key)), key)
+        }
+        for key in ["alt+space", "cmd+shift+v", "ctrl+alt+v", "cmd+alt+c"] {
+            XCTAssertFalse(ClipboardOptions.refusesHotKey(try XCTUnwrap(KeyCombo(key))), key)
+            XCTAssertNil(spec.problem(with: .string(key)), key)
+        }
+        for key in ["clipboard.hotkey", "clipboard.maxItems", "clipboard.retentionDays"] {
+            XCTAssertTrue(try XCTUnwrap(SettingsSchema.byKey[key]).heldWhenEditedOutside, "\(key): an edit outside could take a key or trim the history")
+        }
+    }
+
     func testAKeyAsCarbonTakesIt() throws {
         let combo = try XCTUnwrap(KeyCombo("alt+space"))
         XCTAssertEqual(combo.virtualKeyCode, UInt32(kVK_Space))

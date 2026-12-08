@@ -82,6 +82,15 @@ package struct ClipboardOptions: Equatable, Sendable {
         "com.apple.keychainaccess", "org.keepassxc.keepassxc", "com.lastpass.LastPass", "com.dashlane.Dashlane", "in.sinew.Enpass-Desktop",
         "com.proton.pass.mac",
     ]
+    /// Keys every app needs — editing's, quitting, closing, hiding, switching
+    /// apps, Spotlight —, refused as the history's: taken system-wide, they
+    /// would stop working everywhere.
+    package static let refusedHotKeys: Set<String> = [
+        "cmd+c", "cmd+v", "cmd+x", "cmd+z", "cmd+a", "cmd+q", "cmd+w", "cmd+tab", "cmd+space", "cmd+h", "cmd+m",
+    ]
+
+    package static func refusesHotKey(_ combo: KeyCombo) -> Bool { refusedHotKeys.contains(combo.text) }
+
     /// The most text one item keeps: a copy of a whole log is not history.
     package static let maxTextBytes = 1_000_000
 
