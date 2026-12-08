@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Requires macOS 15.4 or later.
+- Agents: an agent already running is told when a setting changes the tools Overterm gives its pane (MCP's tools/list_changed, over a stream it opens), so a client that acts on it — Claude Code says it does — picks up the new list without reconnecting
 - Browser: an Agent tab beside the console lists what agents did on each page — navigate, click with the element's name, type into a field (a password field's text masked), evaluate and every other browser tool — who asked and whether it was done, refused or failed; a brief ring shows where an agent clicks or types (Settings ▸ Browser ▸ Agents)
 - Browser: View ▸ Develop ▸ Appearance shows a page light or dark (its prefers-color-scheme) or as Overterm is, per page; Capture All Sizes for an Agent (Develop, Device Mode's bar, ⌘K) pictures the page off screen at a phone's, a tablet's, a laptop's and a desktop's size, light and dark, masked, and offers the pictures to an agent; Device Mode gains Laptop and Desktop
 - Browser: a Storage tab beside the console and Network — the page's cookies (HttpOnly ones too), localStorage and sessionStorage, each value masked until its Show; a row's Delete and the site's Clear ask first; read only while the tab shows

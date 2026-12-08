@@ -1401,6 +1401,8 @@ package final class E2ERunner {
             listedNow == 200 && MCPToolListings.shared.isBehind(apiKey) && !MCPToolListings.shared.isBehind("appearance.theme"),
             "\(listedNow) \(MCPToolListings.shared.behind)")
         Settings.shared.set(apiKey, apiWasSet ? apiWas : nil)
+        // MCP-N10: the GET stream tells the agent instead (E2ERunner+MCPListChanged).
+        await mcpListChangedChecks(tab: tab, port: port)
         let snapshot = text(await tool("browser_snapshot"))
         check("browser_snapshot reads the page and its controls", snapshot.contains("Hello") && snapshot.contains("“Click me”"), snapshot)
         let ref =

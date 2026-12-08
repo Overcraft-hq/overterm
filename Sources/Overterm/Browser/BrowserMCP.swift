@@ -108,8 +108,9 @@ extension AgentBrowser {
 }
 
 /// The Model Context Protocol, as Overterm's browser server speaks it:
-/// JSON-RPC over HTTP POST (streamable HTTP, answering in JSON, no
-/// streams), one server per pane so a call reaches its own tab's browser.
+/// JSON-RPC over HTTP POST (streamable HTTP, answering in JSON; the GET
+/// stream carries only `notifications/tools/list_changed`), one server per
+/// pane so a call reaches its own tab's browser.
 /// Pure of any transport: BrowserBridge carries the bytes.
 @MainActor
 package enum BrowserMCP {
@@ -146,7 +147,8 @@ package enum BrowserMCP {
             let asked = params["protocolVersion"] as? String
             return reply([
                 "protocolVersion": asked ?? protocolVersion,
-                "capabilities": ["tools": ["listChanged": false]],
+                // The bridge's GET stream tells a session when its list changes (MCP-N10).
+                "capabilities": ["tools": ["listChanged": true]],
                 // `title`, the name to show (MCP 2025-06-18): what the server is now. `name` stays
                 // overterm-browser — its tools are known by it (MCP-U8).
                 "serverInfo": [
@@ -158,18 +160,10 @@ package enum BrowserMCP {
         case "ping":
             return reply([String: Any]())
         case "tools/list":
-            var tools = offered(in: settings)
-            // Kubernetes' writes while kubernetes.agentWrites names a context —
-            // a setting, not the contexts' state now, which changes after the
-            // list was read (it isn't announced again): each call is refused
-            // where the context isn't writable for agents.
-            for provider in features where provider.enabled(settings) { tools += await provider.listed(settings, kubernetes) }
+            let tools = await listedTools(pane: pane, settings: settings, kubernetes: kubernetes)
             // What this pane's agent was given, as of now (MCP-U4): a setting changed after it says so.
-            // A containerised agent gets the browser's and the API client's alone (`AgentContainerTools`).
-            if let pane, AgentContainerPanes.shared.contains(pane) { tools = AgentContainerTools.filtered(tools) }
             if let pane { MCPToolListings.shared.listed(pane: pane) }
-            // Each tool says whether it reads, destroys or reaches outside (MCP-U9): one table for every group.
-            return reply(["tools": tools.map { MCPToolAnnotations.annotated($0) }])
+            return reply(["tools": tools])
         case "tools/call":
             guard let name = params["name"] as? String else { return failure(-32602, "No tool name.") }
             if let pane, AgentContainerPanes.shared.contains(pane), !AgentContainerTools.allows(name) {
@@ -195,6 +189,22 @@ package enum BrowserMCP {
         default:
             return failure(-32601, "Method not found: \(method)")
         }
+    }
+
+    /// What `tools/list` answers `pane` now: the bridge compares it with
+    /// what a session last read, to tell its agent when it changed
+    /// (MCP-N10, `MCPListChanged`).
+    package static func listedTools(pane: String?, settings: Settings = .shared, kubernetes: (any Sendable)? = nil) async -> [[String: Any]] {
+        var tools = offered(in: settings)
+        // Kubernetes' writes while kubernetes.agentWrites names a context —
+        // a setting, not the contexts' state now, which changes after the
+        // list was read: each call is refused where the context isn't
+        // writable for agents.
+        for provider in features where provider.enabled(settings) { tools += await provider.listed(settings, kubernetes) }
+        // A containerised agent gets the browser's and the API client's alone (`AgentContainerTools`).
+        if let pane, AgentContainerPanes.shared.contains(pane) { tools = AgentContainerTools.filtered(tools) }
+        // Each tool says whether it reads, destroys or reaches outside (MCP-U9): one table for every group.
+        return tools.map { MCPToolAnnotations.annotated($0) }
     }
 
     /// The argument names `name`'s schema lists, of the tools offered now;

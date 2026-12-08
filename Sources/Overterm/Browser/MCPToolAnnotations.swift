@@ -95,6 +95,29 @@ package enum MCPToolAnnotations {
 
     package static func hints(for name: String) -> Hints { table[name] ?? .unknown }
 
+    /// The tools classed as destroying whose call is not asked, and what
+    /// guards them instead (MCP-N10). Every other destructive tool asks
+    /// where it writes — Docker's and Kubernetes' writes, `db_query`'s
+    /// writes, `proc_stop`, `tf_test` with real providers, an API request
+    /// that isn't a read, `browser_storage_set` — and `MCPToolAnnotationsTests` fails on one that
+    /// is in neither. These act on what the person watches beside the
+    /// terminal: the page or the device, its own scripts or app.
+    package static let unasked: [String: String] = {
+        var unasked: [String: String] = [:]
+        let page = "acts on the page the person sees, through its own scripts; kept to browser.agentHosts, any other host asked (P11)"
+        for name in [
+            "browser_navigate", "browser_click", "browser_type", "browser_press", "browser_evaluate", "browser_back", "browser_reload", "browser_tab_new",
+            "browser_scroll", "browser_hover", "browser_select", "browser_dialog",
+        ] {
+            unasked[name] = page
+        }
+        unasked["browser_evaluate"] = page + "; a script naming cookies or storage asked once per origin"
+        unasked["browser_tab_close"] = "closes one of the browser column's tabs, which the person sees"
+        let device = "acts on the booted simulator the person sees beside the terminal; nothing boots, erases or installs"
+        for name in ["sim_terminate", "sim_open_url", "sim_tap", "sim_type"] { unasked[name] = device }
+        return unasked
+    }()
+
     /// `tool` with its annotations; one it already carries kept.
     package static func annotated(_ tool: [String: Any]) -> [String: Any] {
         guard tool["annotations"] == nil, let name = tool["name"] as? String else { return tool }
