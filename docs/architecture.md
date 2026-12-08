@@ -4573,6 +4573,33 @@ for that one layout, and keeps the window's frame. Room is
   memory only (`BrowserWorkspace.closedPages`), and ⇧⌘T while the browser
   has the keyboard opens the newest again (BROW-U7). Tabs aren't
   reordered by dragging yet.
+  Two of the menu's verbs reach past the tab (BROW-N8, `BrowserKeptPage`,
+  `TerminalWindowController+BrowserKeep`). **Keep While Switching Tabs**
+  makes a page the window's: it sits first in the strip, before the pinned
+  ones, with a kept mark (`BrowserSession.isKept`), in the browser the
+  column shows — `showSelectedBrowser` hands it to the selected tab's
+  workspace before it shows it (`gatherKeptPages` →
+  `BrowserWorkspace.handKeptPages`, `take(keeping:)` then `adopt(select:)`),
+  the same object and web view, still showing if it was. A tab closing or
+  going to another window leaves it in another tab's browser
+  (`rehomeKeptPages`). Turned off, it stays in the tab showing it. The
+  session keeps it as the window's — `SessionState.keptBrowserPages`, never
+  in a tab's `browserPages` — and puts it back in the first browser the
+  column shows (`pendingKeptBrowserPages`). No agent reaches a kept page,
+  or two tabs' agents would drive one page: a workspace's agent side lists,
+  indexes and acts on its own pages only (`agentPages`, `agentActive`; a
+  call on a kept page throws `BrowserError.kept`), `BrowserMCP` refuses
+  every browser tool while one shows but those that list, open, pick or
+  close the tab's own pages (`BrowserKeptPage.allowsWhileShowing`; the
+  sentence `agentRefusal`), so the agent action log records nothing on it,
+  and keeping a page ends a call in flight on it and lets the guard go;
+  the person's ✦, Ask Why, element Ask, picker and Capture All Sizes
+  refuse it too (`refusesKeptPage`). **Move to Tab ▸** lists the window's
+  other tabs by title and moves the `BrowserSession` itself into that tab's
+  workspace — Stage 5's `take`/`adopt`, nothing loaded again — no longer
+  kept; a call of the old tab's agents on it ends with
+  `BrowserError.movedToTab`, and the new tab's agents see it. Checked by
+  `BrowserKeepTests` and the `browser` scenario's `browserKeepChecks`.
 - **Links**: ⌘-click in the terminal, Tab Info's and a pane's ports open
   here or in your browser by `BrowserLinks.Policy` — localhost and private
   addresses here by default. Here, a link takes the page showing only when it is on

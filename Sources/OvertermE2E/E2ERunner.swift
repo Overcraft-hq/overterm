@@ -1501,6 +1501,7 @@ package final class E2ERunner {
         await browserElementPickerChecks(tab: tab)
         await browserErrorAttentionChecks(tab: tab)
         await browserPanelChecks(tab: tab)
+        await browserKeepChecks(tab: tab)
 
         // Off in Settings: no column, no pages, links go to your browser.
         Settings.shared.set("browser.enabled", .bool(false))
