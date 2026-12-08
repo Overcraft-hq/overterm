@@ -109,11 +109,12 @@ extension EditorViewController {
 
     // MARK: Pickers
 
-    private func showPicker(_ picker: EditorPicker) {
+    func showPicker(_ picker: EditorPicker) {
         self.picker?.dismiss()
         picker.onDismiss = { [weak self, weak picker] in
             guard let self, self.picker === picker else { return }
             self.picker = nil
+            self.problemsList = nil
             self.focus()
         }
         picker.translatesAutoresizingMaskIntoConstraints = false
@@ -385,28 +386,6 @@ extension EditorViewController {
     }
 
     // MARK: Problems
-
-    /// The status bar's counts (EDIT-U9): the file's problems in a list —
-    /// severity, line and message, filtered as you type — and the one
-    /// chosen gone to, as F8 goes to the next.
-    package func showProblems() {
-        guard let buffer = active, !buffer.diagnostics.isEmpty else { return NSSound.beep() }
-        let rows = Self.problemRows(buffer.diagnostics, lineStarts: gutter.lineStarts)
-        let theme = self.theme
-        let picker = EditorPicker(
-            placeholder: "Problems in \(buffer.name) — filter by text, line or severity", theme: theme, showsList: true,
-            provider: { query in Self.problemRows(rows, matching: query).map { Self.problemItem($0, theme: theme) } },
-            choose: { [weak self] row, text in
-                let shown = Self.problemRows(rows, matching: text)
-                guard let self, shown.indices.contains(row), self.active === buffer else { return }
-                let location = min(shown[row].diagnostic.range.location, (self.textView.string as NSString).length)
-                self.recordPosition()
-                self.reveal(NSRange(location: location, length: 0), flash: false)
-                self.showHover(at: location, fromKeyboard: true)
-            })
-        picker.identifier = NSUserInterfaceItemIdentifier("problems")
-        showPicker(picker)
-    }
 
     /// A file's problems as the list has them: by line, then column, the
     /// worst first where two share a place. Pure.

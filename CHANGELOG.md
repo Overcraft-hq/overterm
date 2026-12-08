@@ -480,6 +480,7 @@ version is tagged `v<version>`.
 - Docker: Shell (e) opens a container's shell in its detail's Terminal tab, so you stay on the page — kept while you look at other containers or leave the page, closed by its × (asked as a tab is), counted when the window or the app closes; Move to a Tab hands it, still running, to the strip, and Shell in a Tab is still in the container's menu
 - Snippets: a History list beside the snippets — this folder's commands with exit status, duration and run count, filtered to failed ones or this checkout, each with Run Again, Insert, Save as Snippet… and Forget; ⌘K's Command History opens it
 - Clipboard: a clipboard history, off by default (Settings ▸ Clipboard) — Signalbox's list and detail over any app on its key (alt+space, changeable; a key another app holds is said), text and images with the app and time, pins, search and your snippets; Return pastes into the app you were in with Accessibility, else copies and says so, and into Overterm's own terminal through its paste; password managers' copies, credential-looking text and Overterm's own secrets aren't kept (the first two only if you ask, then masked); kept as text in a file in Overterm's folder (0600: anything running as you can read it, an agent's shell included); agents get no tool for it
+- Editor: ⇧⌘M (Problems in Open Files, in ⌘K too) lists every open file's errors and warnings in one list, grouped by file with the worst first — a row opens its file at the line, Tab switches to this file's alone — and Ask an Agent to Fix These… hands the ones listed to the Ask Agent sheet, secrets masked, nothing sent until you send it
 
 ## 1.6.8 — 2026-11-26
 
@@ -505,7 +506,7 @@ version is tagged `v<version>`.
 - Docker's, Redis', the SQL console's, Files' and Overgit's questions that delete use the same sheet and say what they reach: the engine, the connection, the folder, the repository and branch. Docker's Clean Up leaves Return on Cancel too
 - New Task asks what the agent is to do and types it in once the agent is up; a repository's setup copies its untracked files (.env) into the new worktree and types a command before the agent
 - Create Pull Request… from the pane, Overgit and ⌘K; Mark Ready, Approve, Request Changes and Merge on a pull request, each asked first
-- A failed CI check's log opens in the Pull Request pane, with Re-run Failed Jobs; CI going red on a branch with a tab open marks the tab and puts a "CI failed" card in the Inbox, with Ask Agent to Fix
+- A failed CI check's log opens in the Pull Request pane, with Re-run Failed Jobs; CI going red on a branch with a tab open marks the tab and puts a "CI failed" card in the Inbox, with Ask an Agent to Fix
 - A pull request can be checked out in a new worktree from its pane: on its own branch (fetched from origin if need be), a fork's detached
 - A review's lines are picked by their numbers (⇧-click for a run) and copied with ⌘C; notes on them go to the checkout's agent as one message with Send, and a pull request's thread with Address This Thread — typed in, Return left to you
 - A pull request's review threads show at their lines in its review; comments on picked lines are kept and posted to GitHub as one review with Comment, Approve or Request Changes, asked first

@@ -3815,6 +3815,36 @@ like Zed needs a GPU renderer.
   base, steps ‹ › (Next/Previous Change), and Revert Hunk — asked, then
   `InlineDiff.revert` through `apply(TextEdit)`, one undo group, unsaved.
   A clean file rewritten on disk offers it in the same bar.
+- **Problems (EDIT-U9, EDIT-N9).** The status bar's counts list the file's
+  problems; ⇧⌘M (`editor.problems`, "Problems in Open Files") lists every
+  open file's in the same picker, and Tab or the switch under the list
+  (This File | All Open Files, `EditorProblemsFooter`) goes between the two
+  with the filter kept. The list is `EditorProblems` (pure): what each open
+  `EditorBuffer` already holds — a language server's, `terraform
+  validate`'s, a Kubernetes manifest's fields, a Dockerfile's check —
+  grouped by file, files with errors first, a file's errors before its
+  warnings, each row `path:line:column`, message and source (a problem
+  that names none gets its family's: the server's name, `terraform`,
+  `kubernetes`, `docker`). A row opens its file at the line; a file's title
+  goes to its first problem. Open buffers only: a file nobody opened has no
+  problems here, no server is asked and nothing is read from disk for the
+  list (paths are said under the window's checkout). At most 500 rows
+  (`EditorProblems.rowCap`), the least severe left out and counted under
+  the list. A buffer's four diagnostics arrays post `.editorProblemsChanged`
+  when they change, whoever set them, and a list on screen
+  (`EditorViewController.problemsList`) is filled again on the next turn of
+  the main queue — put away when the last problem goes, or when the text
+  showing is edited. Ask an Agent to Fix These… (the button under the list;
+  `editor.fixProblems`, no key) makes `EditorProblemsBrief` (pure) from the
+  rows the list shows — every open file's when no list is up: the errors
+  and warnings (hints only when that is all there is), a line each, a
+  paragraph a file, at most 50 with the rest counted, a message cut at 400
+  characters, every line through `Secrets` (a server quotes the text it
+  complains about). It goes to the window's Ask Agent sheet
+  (`askAboutEditor`, shown as a brief with "Fix these problems." typed):
+  nothing is sent until the person sends it, and never into a tab waiting
+  at a Terraform ask. Scenario `editorBeside`
+  (`E2ERunner+EditorProblems`), `EditorProblemsTests`.
 - **Recent files (EDIT-N3).** `RecentFiles` keeps each checkout's files
   in the order they were last shown — 50 a checkout, 100 checkouts — in
   `recent-files.json` (`AppEnvironment.recentFilesFile`, 0600). ⌘P with
