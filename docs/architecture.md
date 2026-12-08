@@ -4604,6 +4604,33 @@ for that one layout, and keeps the window's frame. Room is
   memory only (`BrowserWorkspace.closedPages`), and ⇧⌘T while the browser
   has the keyboard opens the newest again (BROW-U7). Tabs aren't
   reordered by dragging yet.
+  Two of the menu's verbs reach past the tab (BROW-N8, `BrowserKeptPage`,
+  `TerminalWindowController+BrowserKeep`). **Keep While Switching Tabs**
+  makes a page the window's: it sits first in the strip, before the pinned
+  ones, with a kept mark (`BrowserSession.isKept`), in the browser the
+  column shows — `showSelectedBrowser` hands it to the selected tab's
+  workspace before it shows it (`gatherKeptPages` →
+  `BrowserWorkspace.handKeptPages`, `take(keeping:)` then `adopt(select:)`),
+  the same object and web view, still showing if it was. A tab closing or
+  going to another window leaves it in another tab's browser
+  (`rehomeKeptPages`). Turned off, it stays in the tab showing it. The
+  session keeps it as the window's — `SessionState.keptBrowserPages`, never
+  in a tab's `browserPages` — and puts it back in the first browser the
+  column shows (`pendingKeptBrowserPages`). No agent reaches a kept page,
+  or two tabs' agents would drive one page: a workspace's agent side lists,
+  indexes and acts on its own pages only (`agentPages`, `agentActive`; a
+  call on a kept page throws `BrowserError.kept`), `BrowserMCP` refuses
+  every browser tool while one shows but those that list, open, pick or
+  close the tab's own pages (`BrowserKeptPage.allowsWhileShowing`; the
+  sentence `agentRefusal`), so the agent action log records nothing on it,
+  and keeping a page ends a call in flight on it and lets the guard go;
+  the person's ✦, Ask Why, element Ask, picker and Capture All Sizes
+  refuse it too (`refusesKeptPage`). **Move to Tab ▸** lists the window's
+  other tabs by title and moves the `BrowserSession` itself into that tab's
+  workspace — Stage 5's `take`/`adopt`, nothing loaded again — no longer
+  kept; a call of the old tab's agents on it ends with
+  `BrowserError.movedToTab`, and the new tab's agents see it. Checked by
+  `BrowserKeepTests` and the `browser` scenario's `browserKeepChecks`.
 - **Links**: ⌘-click in the terminal, Tab Info's and a pane's ports open
   here or in your browser by `BrowserLinks.Policy` — localhost and private
   addresses here by default. Here, a link takes the page showing only when it is on
@@ -4630,7 +4657,7 @@ for that one layout, and keeps the window's frame. Room is
   since the last read, `changedPaths`). Only the showing page of the
   selected tab reloads; a dev server's own hot reload isn't detected.
 - **Agents** (`BrowserBridge`, `BrowserMCP`): an MCP server (streamable
-  HTTP, JSON answers) on 127.0.0.1, a random port, one path per pane —
+  HTTP, JSON answers, a GET stream for `tools/list_changed`) on 127.0.0.1, a random port, one path per pane —
   `/mcp/<the pane's OVERTERM_TAB_ID>` — so an agent reaches its own tab's
   browser. Each pane has a bearer token of its own (`PaneTokens`: 32 random
   bytes, made with its config, dropped when it closes), and a token opens
@@ -4693,15 +4720,38 @@ for that one layout, and keeps the window's frame. Room is
   `ToolError.result(message:)` the second (`ToolError.kind`); any other
   error a tool throws is an error result too.
 - **A setting changed under a running agent** (MCP-U4): an agent reads
-  `tools/list` once, when it connects, and the server says
-  `listChanged: false` — a switch turned off is refused at the call but
-  stays in its list; one turned on isn't seen until it connects again.
+  `tools/list` when it connects; one that doesn't act on the change
+  announced below keeps that list — a switch turned off is refused at the
+  call but stays in its list; one turned on isn't seen until it connects
+  again.
   `MCPToolListings` (memory only) keeps when each open pane last read the
   list and when each of `AgentToolsSummary.keys` last changed; a key
   changed after the oldest pane's read shows a note beside its setting
   (`MCPToolListings.note`) until every such pane has read the list again
-  or closed. Announcing the change itself — a GET stream and
-  `notifications/tools/list_changed` — is left for later.
+  or closed.
+- **The change announced** (MCP-N10, `BridgeServer`, `MCPListChanged`):
+  `initialize` says `tools: { listChanged: true }` and its answer carries
+  an `Mcp-Session-Id` (MCP 2025-06-18's Streamable HTTP), the pane's
+  alone. A GET to the pane's path, its token checked as a POST's
+  (`BridgeServer.route`) and naming that session, opens a server-sent
+  stream that carries only `notifications/tools/list_changed`; a GET
+  naming none is a 405 as before, a session this server doesn't hold for
+  that pane a 404 (the client starts again), a request naming none served
+  as before. The server keeps, per session, the list its agent last read
+  (`tools/list`'s answer, keys sorted) and the one it was last told of.
+  On any settings change — what decides is the list, not the key — and
+  when a stream opens, `MCPListChanged` makes each streaming pane's list
+  again (`BrowserMCP.listedTools`) and the server tells only the sessions
+  whose agent holds another, once per new list; a change back to what the
+  agent has says nothing. Bounded: one stream a session (the newest), 8
+  sessions a pane (the oldest dropped), streams closed with their pane
+  (`removeConfig` → `closePane`), with the server (`stop`, at quit too)
+  and when the client goes; a comment every 30 s keeps an idle stream
+  inside a client's body timeout (Node's fetch: 300 s between chunks).
+  What isn't a setting — the simulator taking taps, a pane put in a
+  container — is seen at the next settings change or stream, not at once.
+  Claude Code's docs say it fetches the list again on `list_changed`;
+  Codex's don't say.
 - **One name a concept** (MCP-U7, `MCPArgumentAliases`, pure): a text
   filter, a count, a size and a statement had a name per group (`contains`,
   `grep`, `filter`; `limit`, `tail`; `max_chars`, `max_body_chars`,

@@ -48,6 +48,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// closed only once unpinned — set by `BrowserWorkspace.setPinned`,
     /// which keeps the pinned ones first.
     @Published package internal(set) var isPinned = false
+    /// Kept While Switching Tabs (BROW-N8): the window's, not a tab's — it
+    /// sits first in whichever tab's browser the column shows, and no
+    /// agent's tool reaches it (`BrowserKeptPage`). Set by
+    /// `BrowserWorkspace.setKept`, which keeps the kept ones first.
+    @Published package internal(set) var isKept = false
     /// Suspended (Suspend Tab): made in a page's place with nothing loaded
     /// — that page's web view, its process and inspector let go — its
     /// address and title kept; it loads again when it shows (`wake`).
@@ -800,6 +805,10 @@ package enum BrowserError: LocalizedError {
     /// The person moved the page out of the agent's tab, to the window's
     /// Browser Page (browser Stage 5): a call on it ends with this.
     case moved
+    /// The page is kept across tabs (BROW-N8): no agent's tool reaches it.
+    case kept
+    /// The person moved the page into another terminal tab (BROW-N8).
+    case movedToTab
 
     package var errorDescription: String? {
         switch self {
@@ -810,6 +819,8 @@ package enum BrowserError: LocalizedError {
         case .noTab(let index): "No tab \(index) — browser_tabs lists them."
         case .dialog(let sentence): sentence
         case .moved: BrowserMove.movedOut
+        case .kept: BrowserKeptPage.agentRefusal
+        case .movedToTab: BrowserKeptPage.movedToOtherTab
         }
     }
 }

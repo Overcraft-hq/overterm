@@ -2,10 +2,12 @@ import Combine
 import Foundation
 
 /// Which agents' tool lists are behind the settings (MCP-U4). An agent
-/// reads `tools/list` once, when it connects, and the server doesn't
-/// announce a change (`listChanged: false`): a switch turned off is
+/// reads `tools/list` when it connects; the bridge announces a change on
+/// a session's stream (MCP-N10, `MCPListChanged`), but an agent that
+/// opens none or doesn't act on it keeps its list: a switch turned off is
 /// refused at the call but stays in the agent's list, one turned on isn't
-/// seen until the agent connects again. So: when an agent tool setting
+/// seen until the agent connects again. An agent that reads the list again
+/// clears its pane here. So: when an agent tool setting
 /// changes after an open pane read its list, the setting says so beside
 /// itself, until every such pane has read the list again or closed.
 /// Memory only.
