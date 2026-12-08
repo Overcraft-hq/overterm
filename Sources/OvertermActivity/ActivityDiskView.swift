@@ -76,9 +76,9 @@ package struct ActivityDiskView: View {
             .help("What tools can clean for you, or what takes space in a folder — only you decide about that")
             .accessibilityIdentifier("activity.disk.part")
             if disk.part == .caches {
-                if disk.reclaimable > 0 {
-                    Text(verbatim: "\(DiskBytes.text(disk.reclaimable)) could go").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
-                        .help("What the caches' Clean would free together, as measured — each asked on its own")
+                if let reclaimable = disk.reclaimableText {
+                    Text(verbatim: reclaimable).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                        .help("What the caches' Clean would free together, as measured — at most, where a tool keeps part of its cache; each asked on its own")
                         .accessibilityIdentifier("activity.disk.reclaimable")
                 }
                 Button("Measure Again") { disk.measure() }.controlSize(.small)
@@ -147,7 +147,7 @@ package struct ActivityDiskView: View {
     /// the three largest caches that could go. Pure.
     package nonisolated static func lowSentence(free: DiskSpace, level: DiskLevel, thresholdGB: Double, suggestions: [DiskCacheRow]) -> String {
         let threshold = DiskBytes.text(Int64(thresholdGB * 1_000_000_000))
-        var words = "\(level == .critical ? "Critically low" : "Low") disk: \(DiskBytes.text(free.free)) free, under \(threshold)."
+        var words = "\(level == .critical ? "Critically low" : "Low") disk: \(DiskBytes.text(free.free)) available, under \(threshold)."
         let named = suggestions.compactMap { row in row.bytes.map { "\(row.entry.name) \(DiskBytes.text($0))" } }
         words += named.isEmpty ? " Big Files shows what takes space." : " Could go: " + named.joined(separator: ", ") + " — each asked first."
         return words
@@ -168,7 +168,8 @@ package struct ActivityDiskView: View {
                     .buttonStyle(.plain)
                 }
             } else {
-                Text(verbatim: DiskBytes.tilde(disk.root, home: AppEnvironment.diskHome.path)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                Text(verbatim: disk.root.map { DiskBytes.tilde($0, home: AppEnvironment.diskHome.path) } ?? "No checkout in this tab")
+                    .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
             }
             if let scanning = disk.scanning {
                 ProgressView().controlSize(.small)
@@ -178,11 +179,15 @@ package struct ActivityDiskView: View {
             }
             Spacer(minLength: 8)
             Button("Choose Folder…") { disk.chooseFolder() }.controlSize(.small).disabled(disk.scanning != nil)
+            Button("Scan Home…") { disk.scanHome() }.controlSize(.small).disabled(disk.scanning != nil)
+                .help(ActivityDiskModel.scanHomeHelp)
+                .accessibilityIdentifier("activity.disk.scanHome")
             if disk.scanning != nil {
                 Button("Stop") { disk.stopScan() }.controlSize(.small)
             } else {
                 Button(disk.scanned == nil ? "Scan" : "Scan Again") { disk.scan() }.controlSize(.small)
-                    .help("Ranks the folder's folders and files by size on disk: off the main thread, at most 3 minutes, never into a link, another volume or the apps' sandboxes")
+                    .disabled(disk.root == nil)
+                    .help("Ranks the folder's folders and files by size on disk: off the main thread, at most 3 minutes, never into a link, another volume or a folder macOS protects")
                     .accessibilityIdentifier("activity.disk.scan")
             }
         }
@@ -213,7 +218,16 @@ package struct ActivityDiskView: View {
                 VStack(spacing: 10) {
                     Text(verbatim: disk.emptySentence).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).multilineTextAlignment(.center)
                     if disk.part == .bigFiles, disk.scanned == nil, disk.scanning == nil {
-                        Button("Scan") { disk.scan() }.controlSize(.regular)
+                        if disk.root != nil {
+                            Button("Scan") { disk.scan() }.controlSize(.regular)
+                        } else {
+                            HStack {
+                                Button("Choose Folder…") { disk.chooseFolder() }.controlSize(.regular)
+                                Button("Scan Home…") { disk.scanHome() }.controlSize(.regular)
+                            }
+                            Text(verbatim: ActivityDiskModel.scanHomeHelp).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                                .multilineTextAlignment(.center).frame(maxWidth: 460)
+                        }
                     }
                 }
                 .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -260,7 +274,9 @@ package struct ActivityDiskView: View {
     @ViewBuilder
     private func itemCell(_ item: DiskItemRow, _ column: String?) -> some View {
         switch column {
-        case "size": text(DiskBytes.text(item.size) + (item.unread ? " +" : ""), item.kind == .smaller ? theme.text3 : theme.text)
+        case "size": text(item.sizeText, item.kind == .smaller ? theme.text3 : theme.text)
+        case "share" where item.kind == .notRead || item.otherVolume:
+            text("", nil)
         case "share":
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -273,20 +289,36 @@ package struct ActivityDiskView: View {
         case "change":
             if let delta = item.delta, abs(delta) >= DiskHistory.threshold {
                 text(DiskBytes.delta(delta), delta > 0 ? theme.orangeText : theme.text2, mono: true)
+            } else if disk.baseline != nil, item.delta == nil, item.kind == .folder {
+                // Deeper than the earlier scan kept, or not in it: not known.
+                text("—", theme.text3, mono: true)
             } else {
                 text("", nil)
             }
         default:
             HStack(spacing: 6) {
-                Image(systemName: item.kind == .folder ? "folder" : item.kind == .file ? "doc" : "ellipsis").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
-                Text(verbatim: item.name).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(item.kind == .smaller ? theme.text3 : theme.text).lineLimit(1).truncationMode(.middle)
+                Image(systemName: Self.symbol(item)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                Text(verbatim: item.name).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(item.kind == .smaller || item.kind == .notRead ? theme.text3 : theme.text)
+                    .lineLimit(1).truncationMode(.middle)
                 if item.unreadable {
-                    Text("not readable").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    Text("not readable — macOS did not allow it").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                }
+                if item.otherVolume {
+                    Text("another volume — not read").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6)
             .help(item.unread ? "Not all of it was read — past the scan's depth or its time: at least this much" : item.path)
+        }
+    }
+
+    private static func symbol(_ item: DiskItemRow) -> String {
+        switch item.kind {
+        case .folder: item.otherVolume ? "externaldrive" : "folder"
+        case .file: "doc"
+        case .smaller: "ellipsis"
+        case .notRead: "lock"
         }
     }
 

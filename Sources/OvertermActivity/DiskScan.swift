@@ -4,6 +4,53 @@ import Foundation
 package struct DiskFile: Hashable, Sendable {
     package var name: String
     package var size: Int64
+    /// What it was at the scan: compared at Move to Trash's button, so a
+    /// file put in its place since is never the one that goes.
+    package var identity: DiskIdentity?
+
+    package init(name: String, size: Int64, identity: DiskIdentity? = nil) {
+        self.name = name
+        self.size = size
+        self.identity = identity
+    }
+}
+
+/// A file or folder's device and inode, from `lstat`: what it is, as
+/// opposed to the path it is at.
+package struct DiskIdentity: Hashable, Sendable {
+    package var device: Int64
+    package var inode: UInt64
+
+    package init(device: Int64, inode: UInt64) {
+        self.device = device
+        self.inode = inode
+    }
+
+    /// `lstat` of `path` — a link is itself, never what it points at.
+    package static func read(_ path: String) -> DiskIdentity? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        return DiskIdentity(device: Int64(info.st_dev), inode: UInt64(info.st_ino))
+    }
+}
+
+/// What every thread that walks the disk sets first (design 3.4): a
+/// dataless file or folder — iCloud Drive's, a File Provider's — is not
+/// downloaded by being listed. Its access fails instead (`EDEADLK`) and
+/// it counts as not on this disk. The thread's own policy is put back
+/// after: a GCD thread goes on to run other work.
+package enum DiskWalkThread {
+    package static func withoutMaterialising<T>(_ body: () throws -> T) rethrows -> T {
+        let before = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
+        setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+        defer { if before >= 0 { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, before) } }
+        return try body()
+    }
+
+    /// This thread materialises nothing now.
+    package static var isOff: Bool {
+        getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD) == IOPOL_MATERIALIZE_DATALESS_FILES_OFF
+    }
 }
 
 /// A folder of a Big Files scan, with the size of everything under it
@@ -33,6 +80,12 @@ package final class DiskFolder: @unchecked Sendable {
     /// Folders under it left unread: past the depth bound, or the scan
     /// stopped at its time or entry bound before it.
     package var unread = false
+    /// Folders under it that couldn't be listed: its size is at least.
+    package var unreadableBelow = 0
+    /// On another volume than the scan's folder: not descended.
+    package var otherVolume = false
+    /// What it was at the scan (`lstat`).
+    package var identity: DiskIdentity?
     fileprivate var pending = 0
     fileprivate var settled = false
     fileprivate let depth: Int
@@ -101,14 +154,20 @@ package struct DiskScanResult: @unchecked Sendable {
     /// The scan stopped at a bound: what it says is at least this much.
     package let partial: Bool
     package let date: Date
+    /// The protected folders it passed over (design 3.5), by path: listing
+    /// one is a question from macOS the person didn't ask for.
+    package var passedOver: [String] = []
 }
 
 /// Walks a folder and ranks what is under it by size (Signalbox's Big
 /// Files): the folders that add up, which the largest files alone miss.
 /// Bounded by time, entries and depth; it never follows a link, never
-/// leaves the volume's other mounts, and passes over the apps' sandboxes —
-/// `~/Library/Containers` and `~/Library/Group Containers` — unless the
-/// scan starts inside one.
+/// descends into a folder on another device than its own (a row says so),
+/// and passes over the folders macOS protects — Desktop, Documents,
+/// Downloads, iCloud Drive, the apps' sandboxes and data — unless the scan
+/// starts inside one. Every walking thread materialises nothing
+/// (`DiskWalkThread`). Called on a GCD queue, never a Swift-concurrency
+/// thread: it blocks for as long as it walks.
 package enum DiskScanner {
     package static let filesPerFolder = 30
     /// Smaller than this is counted, never kept.
@@ -131,10 +190,33 @@ package enum DiskScanner {
     /// Never descended into: other volumes and pseudo-filesystems.
     package static let excludedPaths: Set<String> = ["/Volumes", "/System/Volumes", "/dev", "/net", "/home", "/private/var/vm"]
 
-    /// The sandboxes passed over unless the scan starts inside them.
+    /// The folders of the home macOS protects (design 3.5): listing one
+    /// is a question from macOS, or a silent refusal. Relative to the home.
+    package static let protectedFolders = [
+        "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", ".Trash",
+        "Library/Mobile Documents", "Library/CloudStorage", "Library/Containers", "Library/Group Containers",
+        "Library/Mail", "Library/Messages", "Library/Safari", "Library/Calendars", "Library/Application Support/AddressBook",
+        "Library/Application Support/CallHistoryDB", "Library/Application Support/com.apple.TCC", "Library/HomeKit", "Library/IdentityServices",
+        "Library/Metadata/CoreSpotlight", "Library/Suggestions", "Library/Cookies", "Library/Reminders",
+    ]
+
+    /// The protected folders passed over, unless the scan starts inside
+    /// one: what it was pointed at, the person chose.
     package static func skipped(home: String, root: String) -> Set<String> {
-        let sandboxes = ["Library/Containers", "Library/Group Containers"].map { (home as NSString).appendingPathComponent($0) }
-        return Set(sandboxes.filter { sandbox in !(root == sandbox || root.hasPrefix(sandbox + "/")) })
+        let folders = protectedFolders.map { (home as NSString).appendingPathComponent($0) }
+        return Set(folders.filter { folder in !(root == folder || root.hasPrefix(folder + "/")) })
+    }
+
+    /// The names a "not read" row says: "Desktop, Documents, iCloud Drive".
+    package static func spoken(_ passedOver: [String], home: String) -> [String] {
+        passedOver.map { path in
+            let relative = DiskBytes.tilde(path, home: home)
+            switch relative {
+            case "~/Library/Mobile Documents": return "iCloud Drive"
+            case "~/Library/CloudStorage": return "cloud folders"
+            default: return relative.hasPrefix("~/") ? String(relative.dropFirst(2)) : relative
+            }
+        }
     }
 
     private static let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
@@ -157,10 +239,18 @@ package enum DiskScanner {
         private var entries = 0
         private(set) var unreadable = 0
         private(set) var partial = false
+        private(set) var passedOver: [String] = []
+        let rootDevice: Int64?
+        let identify: @Sendable (String) -> DiskIdentity?
         private var lastReport = Date.distantPast
 
-        init(root: DiskFolder, limits: Limits, isCancelled: @escaping @Sendable () -> Bool, progress: @escaping @Sendable (Int, Int64) -> Void) {
+        init(
+            root: DiskFolder, limits: Limits, identify: @escaping @Sendable (String) -> DiskIdentity?, isCancelled: @escaping @Sendable () -> Bool,
+            progress: @escaping @Sendable (Int, Int64) -> Void
+        ) {
             stack = [root]
+            self.identify = identify
+            rootDevice = root.identity?.device
             self.limits = limits
             deadline = Date().addingTimeInterval(limits.seconds)
             self.isCancelled = isCancelled
@@ -188,8 +278,12 @@ package enum DiskScanner {
             return stack.removeLast()
         }
 
-        func listed(_ folder: DiskFolder, children: [DiskFolder], fileCount: Int, fileBytes: Int64, entries count: Int, unreadable folderUnreadable: Bool, deep: Bool) {
+        func listed(
+            _ folder: DiskFolder, children: [DiskFolder], fileCount: Int, fileBytes: Int64, entries count: Int, unreadable folderUnreadable: Bool, deep: Bool,
+            passedOver skippedHere: [String] = []
+        ) {
             condition.lock()
+            passedOver += skippedHere
             files += fileCount
             bytes += fileBytes
             entries += count
@@ -225,17 +319,22 @@ package enum DiskScanner {
     /// Scans `root`; nil when cancelled. A scan stopped by a bound is
     /// whole as far as it went (`partial`). `progress` is called from a
     /// scanning thread with the files and bytes seen so far.
+    /// `identify` is `lstat`'s device and inode; a test hands its own to
+    /// put a folder on another device without mounting anything.
     package static func scan(
-        root: String, home: String, limits: Limits = Limits(), isCancelled: @escaping @Sendable () -> Bool = { false },
-        progress: @escaping @Sendable (Int, Int64) -> Void = { _, _ in }
+        root: String, home: String, limits: Limits = Limits(), identify: @escaping @Sendable (String) -> DiskIdentity? = DiskIdentity.read,
+        isCancelled: @escaping @Sendable () -> Bool = { false }, progress: @escaping @Sendable (Int, Int64) -> Void = { _, _ in }
     ) -> DiskScanResult? {
         let start = (root as NSString).standardizingPath
         let rootFolder = DiskFolder(path: start)
+        rootFolder.identity = identify(start)
         let skipped = Self.skipped(home: home, root: start)
-        let work = Work(root: rootFolder, limits: limits, isCancelled: isCancelled, progress: progress)
+        let work = Work(root: rootFolder, limits: limits, identify: identify, isCancelled: isCancelled, progress: progress)
         DispatchQueue.concurrentPerform(iterations: width) { _ in
-            while let folder = work.next() {
-                autoreleasepool { list(folder, work, skipped: skipped) }
+            DiskWalkThread.withoutMaterialising {
+                while let folder = work.next() {
+                    autoreleasepool { list(folder, work, skipped: skipped) }
+                }
             }
         }
         guard !isCancelled() else { return nil }
@@ -243,7 +342,7 @@ package enum DiskScanner {
         // the deepest first, so every size above it adds up.
         if !rootFolder.settled { settleRest(rootFolder) }
         progress(rootFolder.fileCount, rootFolder.size)
-        return DiskScanResult(root: rootFolder, unreadable: work.unreadable, partial: work.partial, date: Date())
+        return DiskScanResult(root: rootFolder, unreadable: work.unreadable, partial: work.partial, date: Date(), passedOver: work.passedOver.sorted())
     }
 
     private static func list(_ folder: DiskFolder, _ work: Work, skipped: Set<String>) {
@@ -261,6 +360,7 @@ package enum DiskScanner {
         var count = 0
         var bytes: Int64 = 0
         var deep = false
+        var passedOver: [String] = []
         for entry in entries {
             guard let values = try? entry.resourceValues(forKeys: Set(keys)) else { continue }
             // A link is counted where it points, never here.
@@ -268,21 +368,33 @@ package enum DiskScanner {
             if values.isDirectory == true {
                 // Named as the scan names it: the listing may say /private/var for /var.
                 let child = (path as NSString).appendingPathComponent(entry.lastPathComponent)
-                if excludedPaths.contains(child) || skipped.contains(child) { continue }
+                if excludedPaths.contains(child) { continue }
+                if skipped.contains(child) {
+                    passedOver.append(child)
+                    continue
+                }
                 guard folder.depth + 1 <= work.limits.depth else {
                     deep = true
                     folder.unread = true
                     continue
                 }
                 let node = DiskFolder(name: entry.lastPathComponent, parent: folder)
+                node.identity = work.identify(child)
                 folder.children.append(node)
+                if let device = node.identity?.device, let root = work.rootDevice, device != root {
+                    // Another volume mounted here: a row, never walked.
+                    node.otherVolume = true
+                    node.settled = true
+                    continue
+                }
                 children.append(node)
             } else {
                 let size = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
                 count += 1
                 bytes += size
                 if size >= keepMinimum {
-                    named.append(DiskFile(name: entry.lastPathComponent, size: size))
+                    let name = entry.lastPathComponent
+                    named.append(DiskFile(name: name, size: size, identity: work.identify((path as NSString).appendingPathComponent(name))))
                 } else {
                     folder.otherCount += 1
                     folder.otherBytes += size
@@ -297,7 +409,7 @@ package enum DiskScanner {
         folder.files = Array(named.prefix(filesPerFolder))
         folder.size = bytes
         folder.fileCount = count
-        work.listed(folder, children: children, fileCount: count, fileBytes: bytes, entries: entries.count, unreadable: false, deep: deep)
+        work.listed(folder, children: children, fileCount: count, fileBytes: bytes, entries: entries.count, unreadable: false, deep: deep, passedOver: passedOver)
     }
 
     /// A folder whose whole subtree is listed: its children added in, the
@@ -310,7 +422,8 @@ package enum DiskScanner {
             folder.size += child.size
             folder.fileCount += child.fileCount
             if child.unread { folder.unread = true }
-            if child.size >= keepMinimum || (child.unreadable && folder.parent == nil) {
+            folder.unreadableBelow += child.unreadableBelow + (child.unreadable ? 1 : 0)
+            if child.size >= keepMinimum || child.otherVolume || (child.unreadable && folder.parent == nil) {
                 kept.append(child)
             } else {
                 folder.otherCount += 1
