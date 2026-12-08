@@ -25,11 +25,30 @@ extension E2ERunner {
         board.setString("e2e-clipboard-history-1", forType: .string)
         check("a copy is kept", await eventually(5) { history.items.first?.text == "e2e-clipboard-history-1" }, "\(history.items.map(\.text))")
 
+        // Each copy left on the clipboard for a few looks, so each is read.
         PasteboardMarks.writeSecret("e2e-overterm-secret", to: board)
+        await pause(ClipboardHistory.pollInterval * 3)
+        check("Overterm's own secret isn't kept", !history.items.contains { $0.text.contains("e2e-overterm-secret") }, "\(history.items.map(\.text))")
         board.clearContents()
         board.setString("ghp_" + String(repeating: "a1B2", count: 6), forType: .string)
         check("a token's copy is said not kept", await eventually(5) { history.note == ClipboardCapture.secretNote }, history.note ?? "nothing said")
-        check("nor Overterm's own secret", !history.items.contains { $0.text.contains("e2e-overterm-secret") || $0.text.hasPrefix("ghp_") })
+        check("nor kept", !history.items.contains { $0.text.hasPrefix("ghp_") })
+
+        // With copies that look secret kept: a password manager's is, marked;
+        // Overterm's own still never is.
+        Settings.shared.set("clipboard.recordSecrets", .bool(true))
+        _ = await eventually(5) { history.options.recordSecrets }
+        board.clearContents()
+        board.setString("e2e-concealed-copy", forType: .string)
+        board.setString("", forType: .init(PasteboardMarks.concealed))
+        check("a concealed copy is kept, marked", await eventually(5) { history.items.first { $0.text == "e2e-concealed-copy" }?.secret == true })
+        PasteboardMarks.writeSecret("e2e-overterm-secret-2", to: board)
+        await pause(ClipboardHistory.pollInterval * 3)
+        check("Overterm's own secret still isn't", !history.items.contains { $0.text.contains("e2e-overterm-secret") }, "\(history.items.map(\.text))")
+        Settings.shared.set("clipboard.recordSecrets", nil)
+        check("turning it off offers to delete those kept", await eventually(5) { history.questions.contains { $0.title.contains("password") } })
+        for question in history.questions where question.title.contains("password") { history.answer(question, yes: true) }
+        check("and deletes them", await eventually(5) { !history.items.contains { $0.secret } })
 
         await terminalCopyChecks(history)
         await panelChecks(history, keys: keys)
