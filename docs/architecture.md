@@ -561,8 +561,27 @@ header picks what it lists, remembered (`diffScope` in `AppEnvironment.defaults`
   — a `\r`, the no-newline marker, a rename's lines (`DiffPatch`, pure) — and
   applied with `git apply --cached`, `--cached --reverse` or `--reverse`
   (`DiffModel.apply`), written to a file first: `Git.run` takes no input. An
-  untracked file and Branch's diffs have no hunk buttons; the stage box
-  still takes the whole file. Lines rather than hunks are open.
+  untracked file's hunk is a creation's patch (`--no-index` against
+  `/dev/null`, `--default-prefix`): Stage only, never Discard there (the
+  card's Discard moves the file to the Trash). Branch's diffs have no hunk
+  buttons; the stage box still takes the whole file.
+- **A line at a time**: a click on a changed line's numbers picks it, a
+  ⇧-click picks the changed lines from the last click to it — one hunk's
+  at a time (`DiffModel.pick`, `pickedLines`, dropped once the card's
+  lines change). While some are picked, the hunk's buttons are Stage
+  Lines, Unstage Lines or Discard Lines… (asked, as a hunk's Discard is;
+  the patch cut when asked). The patch is the hunk's cut down
+  (`DiffPatch.subset`, pure, Core), as `git add -p`'s edit and lazygit
+  do: Stage applies forward to the index, so an unpicked `+` is left out
+  and an unpicked `-` becomes context; Unstage and Discard apply reversed
+  from the new side, so an unpicked `-` is left out and an unpicked `+`
+  becomes context. The side applied to keeps its lines and range, the
+  other is counted again (an emptied side starts at the line before);
+  a `\ No newline` marker goes with its line and a `\r` stays; a creation
+  or deletion left half done is written as a change to the file. Lines
+  that would come after a last line with no newline are refused, said in
+  the pane as git's own refusals are (`actionError`) — that newline is a
+  change nobody picked. `LineStagingTests` applies every case with git.
 - It refreshes on FSEvents under the checkout and, for a linked worktree,
   under its git dir (`.git/worktrees/<name>`: index, HEAD) and the
   repository's `refs/` — a commit there writes nothing inside the checkout.
