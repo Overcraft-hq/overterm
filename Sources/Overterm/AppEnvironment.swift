@@ -365,6 +365,11 @@ package enum AppEnvironment {
     /// never a Private Page's. In the support directory, an isolated run's own.
     package static var browserAddressesFile: URL { supportDirectory.appendingPathComponent("browser-addresses.json") }
 
+    /// `RecentFilesStore`'s file: each checkout's files last shown in the
+    /// editor (EDIT-N3), paths relative to the checkout. In the support
+    /// directory, an isolated run's own.
+    package static var recentFilesFile: URL { supportDirectory.appendingPathComponent("recent-files.json") }
+
     /// Whether the user configures Terraform's CLI themselves, so the
     /// plugin cache isn't offered: `~/.terraformrc` checked for existence,
     /// never opened. A guarded run never looks.

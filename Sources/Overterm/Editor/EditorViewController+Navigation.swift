@@ -147,21 +147,26 @@ extension EditorViewController {
 
     /// ⌘P: a file of the checkout by name — `name:line` goes to the line.
     /// The list is one `git ls-files` (tracked and untracked, ignored
-    /// left out) each time it opens, ranked as ⌘F's file names are.
+    /// left out) each time it opens, ranked as ⌘F's file names are. Before
+    /// anything is typed, the checkout's files used last come first (the
+    /// one showing left out, so ↩ goes back to the one before it); once
+    /// something is, they only break ties (EDIT-N3).
     package func goToFile() {
         _ = view
         guard let root = workspaceRoot?() ?? active?.url.flatMap(Self.gitRoot(of:)) else { return NSSound.beep() }
         var files: [String] = []
+        let showing = active?.url.flatMap { RecentFilesStore.relativePath(of: $0, in: root) }
+        let recent = RecentFilesStore.shared.existing(in: root).filter { $0 != showing }
         func item(_ path: String) -> EditorListItem {
             let folder = (path as NSString).deletingLastPathComponent
             return EditorListItem(title: (path as NSString).lastPathComponent, detail: folder)
         }
         let picker = EditorPicker(
             placeholder: "Go to file in \(root.lastPathComponent) — name, or name:line", theme: theme, showsList: true,
-            provider: { text in GoToFileQuery(text).ranked(files).map(item) },
+            provider: { text in GoToFileQuery(text).ranked(files, recent: recent).map(item) },
             choose: { [weak self] row, text in
                 let query = GoToFileQuery(text)
-                let ranked = query.ranked(files)
+                let ranked = query.ranked(files, recent: recent)
                 guard let self, ranked.indices.contains(row) else { return }
                 let url = root.appendingPathComponent(ranked[row])
                 self.recordPosition()
@@ -615,5 +620,60 @@ extension EditorViewController {
                 if buffer === self.active { self.gutter.gitMarks = marks }
             }
         }
+    }
+}
+
+// MARK: Recent files (EDIT-N3)
+
+extension EditorViewController {
+    /// `buffer` was shown: first in ⌃`'s order, and first among its
+    /// checkout's recent files.
+    package func noteUsed(_ buffer: EditorBuffer) {
+        fileUseClock += 1
+        fileUse[ObjectIdentifier(buffer)] = fileUseClock
+        guard let url = buffer.url, url.isFileURL, !buffer.document.isVirtual else { return }
+        var root = workspaceRoot?()
+        if let candidate = root, RecentFilesStore.relativePath(of: url, in: candidate) == nil { root = nil }
+        guard let root = root ?? checkoutRoot(of: buffer) else { return }
+        RecentFilesStore.shared.used(url, in: root)
+    }
+
+    /// The open files, the one shown last first.
+    package var filesByUse: [EditorBuffer] {
+        let order = RecentFileCycle.order(buffers.map { (ObjectIdentifier($0), fileUse[ObjectIdentifier($0)] ?? 0) })
+        return order.compactMap { id in buffers.first { ObjectIdentifier($0) == id } }
+    }
+
+    /// ⌃`: the open file used before this one; pressed again while the
+    /// modifier is held, the one before that. Let go, the file it stopped
+    /// on is the most recent — so a press and a release go back and forth
+    /// between the last two, as ⌃Tab does in VS Code and Zed.
+    package func stepRecentFile() {
+        if recentCycle == nil {
+            recentCycle = RecentFileCycle(order: filesByUse.map(ObjectIdentifier.init))
+        }
+        let open = Set(buffers.map(ObjectIdentifier.init))
+        guard let id = recentCycle?.next(open: open), let index = buffers.firstIndex(where: { ObjectIdentifier($0) == id }) else {
+            return endRecentCycle()
+        }
+        activate(index)
+        let held = heldModifiers().intersection([.control, .option, .command, .shift])
+        guard !held.isEmpty else { return endRecentCycle() }
+        guard recentCycleMonitor == nil else { return }
+        recentCycleMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            if event.modifierFlags.intersection([.control, .option, .command, .shift]).isEmpty {
+                MainActor.assumeIsolated { self?.endRecentCycle() }
+            }
+            return event
+        }
+    }
+
+    /// The walk ends: the file showing becomes the most recent.
+    package func endRecentCycle() {
+        if let monitor = recentCycleMonitor { NSEvent.removeMonitor(monitor) }
+        recentCycleMonitor = nil
+        guard recentCycle != nil else { return }
+        recentCycle = nil
+        if let active { noteUsed(active) }
     }
 }
