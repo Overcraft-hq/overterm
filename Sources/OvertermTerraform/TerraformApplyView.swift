@@ -97,6 +97,12 @@ package struct TerraformApplyView: View {
             if !apply.isGoing {
                 HStack(spacing: 6) {
                     button("Plan Again", "arrow.clockwise") { actions.planAfterApply(apply) }.accessibilityIdentifier("terraform.apply.planAgain")
+                    // FLOW-U6: did it land — the state, read on this press only.
+                    if case .applied = apply.phase {
+                        button("Show State", "list.bullet.rectangle") { actions.stateAfterApply(apply) }
+                            .help("Read the root's state now and show it here, masked as the State view masks it")
+                            .accessibilityIdentifier("terraform.apply.showState")
+                    }
                     // The apply's own failure, a reattached one's too (2.3, 6.4).
                     if case .failed = apply.phase {
                         button("Ask Why", "sparkles") { actions.askWhyApply(apply) }.accessibilityIdentifier("terraform.apply.askWhy")
@@ -105,6 +111,18 @@ package struct TerraformApplyView: View {
                     if let number = actions.applyPullRequest(apply) {
                         button("Post the Result to Pull Request #\(number)…", "text.bubble") { actions.postApplyResult(apply) }
                             .accessibilityIdentifier("terraform.apply.post")
+                    }
+                }
+                if case .applied = apply.phase {
+                    if let read = apply.verify {
+                        TerraformApplyVerifyRow(read: read, theme: theme, offer: actions.verifyOffer, again: { actions.verifyApply(apply) })
+                    } else {
+                        HStack(spacing: 6) {
+                            Text("Verify").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text2)
+                            button("Read the State Here", "checkmark.seal") { actions.verifyApply(apply) }
+                                .help("Read the state now: what it holds, and the outputs that open somewhere — an address, a database, a cluster")
+                                .accessibilityIdentifier("terraform.apply.verify")
+                        }
                     }
                 }
             }
@@ -187,5 +205,51 @@ package struct TerraformApplyView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(theme.text)
+    }
+}
+
+/// The Verify row (FLOW-N4): the state read beside the apply — its count,
+/// then each output that opens somewhere, as the State view offers it.
+struct TerraformApplyVerifyRow: View {
+    @ObservedObject var read: TerraformStateRead
+    @ObservedObject var theme: ChromeTheme
+    let offer: (TerraformOutputLinks.Offer, TerraformState.Output, TerraformStateRead) -> Void
+    let again: () -> Void
+
+    var body: some View {
+        let links = TerraformApplyVerify.links(read.state)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("Verify").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text2)
+                if read.isGoing { ProgressView().controlSize(.small) }
+                Text(
+                    verbatim: TerraformApplyVerify.summary(
+                        phase: read.phase, resources: read.addresses.count, outputs: read.state?.outputs.count ?? 0, links: links.count,
+                        workspace: read.workspace)
+                )
+                .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("terraform.apply.verify.summary")
+                if !read.isGoing {
+                    Button("Read Again", action: again).buttonStyle(.link).font(.system(size: ChromeMetrics.text(10.5)))
+                }
+            }
+            ForEach(links) { link in
+                HStack(spacing: 6) {
+                    Text(verbatim: link.output.name).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text)
+                        .lineLimit(1).truncationMode(.middle)
+                    ForEach(link.offers, id: \.self) { item in
+                        Button {
+                            offer(item, link.output, read)
+                        } label: {
+                            Label(item.title, systemImage: item.symbol).font(.system(size: ChromeMetrics.text(10.5)))
+                        }
+                        .buttonStyle(.link)
+                        .accessibilityIdentifier("terraform.apply.verify.\(link.output.name).\(item.key)")
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("terraform.apply.verifyRow")
     }
 }

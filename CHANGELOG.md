@@ -456,6 +456,7 @@ version is tagged `v<version>`.
 - Editor: a Dockerfile has a bar under it — Build in a Tab, Check (BuildKit's Dockerfile checks, on the button only, its warnings marked on their lines) and each FROM's image as this engine has it
 - Docker: the panel's Worktrees section shows each of the repository's worktrees' compose stacks side by side — running or not, its ports (its own ones marked), each service's image — with Up, Down and Open on each row, from what Docker already knows
 - Terminal: a failed command's pane header has Ask Why — the command, its exit code and its output's last 200 lines to an agent, scrubbed as ⌘L scrubs, shown before it is sent
+- Terraform: an apply that went through offers Show State beside Plan Again, and a Verify row that reads the state there on a press — what it holds, and the outputs that open an address, a database or a cluster (Open in Kubernetes for one with a kubeconfig context)
 
 ## 1.6.8 — 2026-11-26
 
