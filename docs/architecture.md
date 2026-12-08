@@ -3848,7 +3848,34 @@ like Zed needs a GPU renderer.
   for. A press scrolls to the line and never takes the keyboard; a caret the
   text view moves under the pinned lines is scrolled clear
   (`keepCaretClearOfSticky`). Off for Markdown and notes, for what shows in
-  the text's place, and in an embedded editor. Folding is not built.
+  the text's place, and in an embedded editor. A folded block is one row:
+  `FoldedRows` maps the scopes' lines to rows, so a folded header is pinned
+  as any other and nothing inside a fold is.
+- **Folding** (EDIT-N10's second half, Zed's way): a range collapses to its
+  first line and a "⋯" (with its closing bracket when that is all its last
+  line holds); the buffer's text never changes. What folds is
+  `CodeFolding.merge` (pure, Core), one range per header line, the first
+  source that has one winning: tree-sitter (`SyntaxDocument.foldRanges`, on
+  its queue) — Helix's `folds.scm` where its pin ships one (HCL, Kotlin,
+  Lua), its `textobjects.scm` `function`/`class`/`test`/`comment` captures,
+  then the tree's nodes: what brackets open and close, a `_statement` or
+  `_clause`, a block or body under its parent's line —, then a language
+  server's `textDocument/foldingRange` (asked once a version, where offered;
+  a range is extended to a closing line), then the indentation (VS Code's
+  fallback), only where the language has neither query or the file is too
+  big for a tree. Folds are character ranges (`EditorFolds`, the buffer's),
+  not an attribute — the syntax painter and a theme change reset every
+  attribute; `EditorBuffer.noteEdit` moves them with each edit and drops one
+  an edit touches, which unfolds it. `EditorLineHeight` lays a hidden line
+  out as nothing (null glyphs, a zero-height fragment), as `.noteFolded`
+  does. The selection moving into a fold — a key, find, Go to Definition, a
+  problem, a search's jump — unfolds it (`revealFoldsAtSelection`).
+  `EditorGutter` draws a chevron on the foldable lines while the pointer is
+  over it, and always on a folded header; a press toggles. The commands are
+  `KeyCommands` (`editor.fold` ⌥⌘[, `editor.unfold` ⌥⌘], Fold All, Unfold
+  All, Fold Level 1–3) in ⌘K and the text view's Folding menu; vim's `za`
+  `zc` `zo` `zM` `zR` are `VimAction.fold`. Folds last while the buffer is
+  open; nothing is saved.
 - **Keys**: the editor's commands are `KeyCommands` with `editor: true` —
   Zed's (VS Code keymap) defaults, a scope of their own. `CodeTextView` takes
   them in `performKeyEquivalent` (⌘ keys, before the menu: ⌘D is Add Next
