@@ -239,6 +239,7 @@ extension TerminalWindowController {
             }
             pane.pressControlC()
             activityPage.noteStopped(target.identity)
+            activityPage.noteSent(target.identity, "⌃C")
             watchAfter(after, asked, sentAt: sentAt)
         case .allowed(.signal(let signal), _, _):
             DispatchQueue.global(qos: .userInitiated).async { @Sendable in
@@ -247,6 +248,7 @@ extension TerminalWindowController {
                     guard let self else { return }
                     if let said = ActivityPortFree.answer(answer, pid: target.identity.pid) { return self.tell("Not sent", said) }
                     if signal == .term || signal == .int { self.activityPage.noteStopped(target.identity) }
+                    self.activityPage.noteSent(target.identity, "SIG\(signal.rawValue)")
                     if [.term, .int, .kill, .hup, .quit].contains(signal) { self.watchAfter(after, asked, sentAt: sentAt) }
                 }
             }
@@ -261,6 +263,7 @@ extension TerminalWindowController {
                     guard let self else { return }
                     if let said = ActivityPortFree.answer(answer, pid: target.identity.pid) { return self.tell("Not sent", said) }
                     if !force { self.activityPage.noteStopped(target.identity) }
+                    self.activityPage.noteSent(target.identity, force ? "Force Quit" : "Quit")
                     self.watchAfter(after, asked, sentAt: sentAt)
                 }
             }
@@ -277,6 +280,9 @@ extension TerminalWindowController {
                         let lines = unsent.map { "pid \($0.target.identity.pid): \(ActivityPortFree.answer($0.answer, pid: $0.target.identity.pid) ?? "")" }
                         self.tell("Sent to \(answers.count - unsent.count) of \(answers.count)", lines.joined(separator: "\n"))
                     }
+                    for answer in answers {
+                        if case .sent = answer.answer { self.activityPage.noteSent(answer.target.identity, "SIG\(signal.rawValue)") }
+                    }
                     self.activityPage.noteStopped(target.identity)
                     self.watchAfter(after, asked, sentAt: sentAt)
                 }
@@ -291,6 +297,7 @@ extension TerminalWindowController {
                     guard let self else { return }
                     if let said = ActivityPortFree.answer(answer, pid: target.identity.pid) { return self.tell("Not sent", said) }
                     self.activityPage.noteStopped(target.identity)
+                    for member in listed { self.activityPage.noteSent(member, "SIG\(signal.rawValue) to its group") }
                     self.watchAfter(after, asked, sentAt: sentAt)
                 }
             }

@@ -2443,7 +2443,16 @@ walks the closing panes' trees itself, on the main thread, at the close
   a section) drops a link still waiting, so it never takes the selection
   later. An Agents card also says its agent's CPU and memory — it and
   everything under it, from the census the card was made from
-  (`AgentOverviewModel.usage`) — and its servers as pills that open.
+  (`AgentOverviewModel.usage`) — and its servers as pills that open. Both
+  Tab Info's Total row and an Agents card draw that history as two small
+  strips beside the numbers (ACT-G3): CPU (`CPUStripView`) and the
+  footprint (`MemoryStripView`, each cell its share of the strip's own
+  peak — memory has no 100%), the ring's 60 cells of 15 s for the tab
+  (`ActivityRingKey.tab`) or the agent's subtree (`.agent`) through
+  `ActivityRing.cpuStrip` and `memoryStrip`, a gap where nothing was read.
+  No sampler of their own: the strips come with the snapshots their model
+  already takes while shown (`TabInfoModel.take`, the overview's refresh),
+  and neither wants anything of the census while hidden.
 - **Whose run it was** (stage 3's groundwork; 6.9, D-15). `OvertermRun`
   names this run — `<kind>.<pid>.<start µs>`, the kind `release` (the
   installed `Overterm.app`), `dev` (any other build) or `isolated` — and
@@ -2585,7 +2594,35 @@ walks the closing panes' trees itself, on the main thread, at the close
   when ticks are faster, whatever its age at the tick; one gone since is
   shown once more, dimmed, "ended" — never counted (a group's header, an
   agent's counts, Left Behind's and a bulk Stop's), never in Listening, the
-  detail or its verbs but Copy and Copy PID. Chips (`ActivityChips`, pure):
+  detail or its verbs but Copy and Copy PID. The tabs' processes that
+  ended are kept 15 minutes besides (ACT-N6, `ActivityEnded.swift`): each
+  build remembers the tabs' processes in scope, whatever the filter shows
+  (`ActivityTabProcess` — name, tab, start, peaks, its pane, whether its
+  pane's shell ran it in the foreground, its parent's name, the census
+  that last listed it); one missing from the next census joins
+  `ActivityPageModel.ended` (`ActivityEndedProcess.kept`: newest first,
+  none twice, ≤ 300, gone 15 minutes after it ended — memory only), its
+  CPU and memory strips read again from the ring each build
+  (`withStrips`). How it ended (`ActivityEnding`, pure) is known only
+  where Overterm hears it: a foreground command its pane's shell ran — the
+  shell's `COMMAND_FINISHED` code (`CommandBlock.finishedAt` less its
+  seconds; 128 + N a signal), matched by when it began and finished,
+  waited for 10 s, a pipeline's one code said to be nobody's in
+  particular — or a signal Activity sent it (`noteSent`, from every send
+  path in `TerminalWindowController+ActivitySignals`/`+ActivitySelection`);
+  anything else says why it isn't known (a background job, a parent that
+  isn't a pane's shell). Processes shows them as "Ended in the last 15 min"
+  under the list (`ActivityEndedList`: name, pid, tab, how long it ran,
+  how it ended, the two strips; folded by its header and kept so,
+  `endedFolded`), counted in the header ("N ended in 15 min") and filtered
+  by the page's filter (`ActivityFilter.matches(_: ActivityEndedProcess)`:
+  `is:ended`, `status:ended`, `exit:>0`, `is:killed`, `is:failed`, its
+  name, pid, tab, age and peaks; `is:ended` on the live list keeps only the
+  rows shown once more). A press shows its detail beside the list in place
+  of a live row's (`selectEnded`, `ActivityEndedDetailView`): how it
+  ended, its life and peaks, its tab, and its CPU and memory charts
+  (`ActivityEndedDetail`, made off the main thread from the ring —
+  `activity.chart.ended.<pid>.cpu`/`.memory`). Chips (`ActivityChips`, pure):
   a process of the user's that held a core (every cell's lowest 90% or more
   for 5 minutes), an agent burning 50% or more for 5 minutes while its tab
   waits — counted from the later of the two (`ActivityTabFacts.waitingSince`,
