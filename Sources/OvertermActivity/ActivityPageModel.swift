@@ -594,6 +594,16 @@ package final class ActivityPageModel: ObservableObject {
         rebuild(asked: true)
     }
 
+    // MARK: Watches (ACT-N2)
+
+    /// `kind` watched, said on `tab` — else the tab selected now. Why
+    /// not, said as a key's refusal is.
+    @discardableResult
+    package func watch(_ kind: ActivityWatch.Kind, tab: UUID?, in watches: ActivityWatches = .shared) -> Bool {
+        if let refused = watches.add(kind, tab: tab ?? currentTab()) { return !refuse(refused) }
+        return true
+    }
+
     // MARK: Ended (ACT-N6)
 
     /// A build's rows made: the tabs' processes remembered for the next,
@@ -1404,6 +1414,11 @@ package final class ActivityPageModel: ObservableObject {
                     title: step.map { ActivityPortHolder.title($0, port: port.port) } ?? "Free :\(port.port)…", label: "Free", symbol: "xmark.circle",
                     place: .button, key: "f", unavailable: ActivityPortHolder.unavailable(port),
                     perform: { [weak self] in self?.actions.free(port) }))
+            // ACT-N2: said on the tab, the Inbox and a notification.
+            verbs.append(
+                ResourceVerb(
+                    title: "Tell Me When :\(port.port) Is Free", symbol: "bell",
+                    perform: { [weak self] in _ = self?.watch(.frees(port: port.port, proto: port.proto), tab: port.tab) }))
         }
         guard let row else { return verbs + [copyVerb] }
         verbs.append(
@@ -1445,6 +1460,11 @@ package final class ActivityPageModel: ObservableObject {
                 title: "Ask an Agent About This Process…", label: "Ask an Agent", symbol: "sparkles", place: .button, key: "a",
                 unavailable: detail?.row.identity == row.identity ? nil : "Select it alone: the brief is made from its detail",
                 perform: { [weak self] in self?.askAboutSelection() }))
+        // ACT-N2: its end said on its tab, the Inbox and a notification.
+        verbs.append(
+            ResourceVerb(
+                title: "Notify When It Ends", symbol: "bell",
+                perform: { [weak self] in _ = self?.watch(.ends(row.identity, name: row.name), tab: row.tab) }))
         verbs += signalVerbs(for: row)
         verbs += leftBehindVerbs(for: row)
         verbs.append(ResourceVerb(title: "Copy PID", symbol: "number", group: 1, perform: { copy([String(row.identity.pid)]) }))
