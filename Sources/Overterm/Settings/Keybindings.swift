@@ -553,6 +553,9 @@ package enum KeyCommands {
         .init("edit.copy", "Copy", group: "Editing", key: "cmd+c", ghostty: "copy_to_clipboard"),
         .init("edit.paste", "Paste", group: "Editing", key: "cmd+v", ghostty: "paste_from_clipboard"),
         .init("edit.selectAll", "Select All", group: "Editing", key: "cmd+a", ghostty: "select_all"),
+        // No default key: the history's own is system-wide (Settings ▸
+        // Clipboard), and the same key here would be answered twice.
+        .init("clipboard.history", "Clipboard History", group: "Editing"),
         .init("agents.askSelection", "Ask an Agent About the Selection", group: "Editing", key: "cmd+l"),
         // ERA-N4: no default key — the person binds one if wanted.
         .init("agents.queuePrompt", "Queue a Prompt for This Agent…", group: "Editing"),

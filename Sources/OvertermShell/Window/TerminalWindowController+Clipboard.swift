@@ -18,6 +18,15 @@ extension TerminalWindowController {
         history.start()
     }
 
+    /// Edit ▸ Clipboard History (and the Command Palette's row): the panel,
+    /// from inside the app; while the history is off, Settings ▸ Clipboard,
+    /// where it is turned on.
+    @objc package func showClipboardHistory(_ sender: Any?) {
+        let history = ClipboardHistory.shared
+        guard history.active, let panel = history.panel() else { return openSettings(.clipboard, focus: "clipboard.history") }
+        panel.show()
+    }
+
     /// The terminal pane with the keyboard in Overterm's key window: where
     /// a pick goes, through the pane's own paste, when Overterm is in front.
     private static func clipboardFocusedTerminal() -> TerminalView? {
