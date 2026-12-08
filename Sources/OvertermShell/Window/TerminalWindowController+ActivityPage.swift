@@ -84,6 +84,8 @@ extension TerminalWindowController {
             guard Settings.shared.apiEnabled else { return NSSound.beep() }
             self?.newAPIRequest(to: url)
         }
+        // FLOW-U7: a port's owner on its own page — only shown.
+        activityPage.actions.showOwner = { [weak self] owner in self?.showActivityPortOwner(owner) }
         activityPage.actions.save = { [weak self] name, text in
             self?.saveListFile(name, text) { [weak self] problem in self?.activityPage.exportProblem = problem }
         }

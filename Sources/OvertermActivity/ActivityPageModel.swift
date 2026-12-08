@@ -110,6 +110,21 @@ package struct ActivityPageActions {
     /// New API Request to :N (API-N4): a draft in the API client, its
     /// address the listener's; nil while the API client is off.
     package var newRequest: (@MainActor (URL) -> Void)?
+    /// FLOW-U7: the port's owner on its own page — a container on the
+    /// Docker page, a forward in Kubernetes ▸ Forwards, a tunnel's
+    /// connection in Database. Only shows; asks and changes nothing.
+    package var showOwner: @MainActor (ActivityPortOwner) -> Void = { _ in }
+
+    /// The owner's page a port's row offers (FLOW-U7): its verb's title
+    /// and symbol, none for an owner with no page of its own.
+    package static func ownerPage(_ owner: ActivityPortOwner) -> (title: String, symbol: String)? {
+        switch owner {
+        case .container: ("Show on the Docker Page", "shippingbox")
+        case .forward: ("Show in Kubernetes ▸ Forwards", "arrow.left.arrow.right.circle")
+        case .tunnel: ("Show in Database", "cylinder")
+        default: nil
+        }
+    }
 
     package init(
         goTo: @escaping @MainActor (UUID, String?) -> Void = { _, _ in }, open: @escaping @MainActor (URL, UUID?, Bool) -> Void = { _, _, _ in },
@@ -1266,6 +1281,12 @@ package final class ActivityPageModel: ObservableObject {
                 ResourceVerb(
                     title: "Show Its Process", label: "Process", symbol: "list.bullet.indent", key: ActivityKey.goTo.key,
                     perform: { [weak self] in self?.reveal(holder.id, in: .processes) }))
+        }
+        if let port, let page = ActivityPageActions.ownerPage(port.portOwner) {
+            verbs.append(
+                ResourceVerb(
+                    title: page.title, symbol: page.symbol,
+                    perform: { [weak self] in self?.actions.showOwner(port.portOwner) }))
         }
         if let row {
             verbs.append(
