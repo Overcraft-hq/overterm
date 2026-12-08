@@ -73,6 +73,15 @@ package final class Settings: ObservableObject {
     /// a later launch holds the file against.
     package var confirmedURL: URL { url.deletingLastPathComponent().appendingPathComponent("settings-confirmed.json") }
 
+    /// Every change to a security setting — kept, reverted, or changed in
+    /// the app, and by what — beside settings.json in the support folder
+    /// (an isolated run's, a unit test's own): `settings-history.jsonl`,
+    /// 0600, the newest 1,000 (SET-N3). Written only here, as a change
+    /// applies; a write that fails never stops the change.
+    package private(set) lazy var history = SettingsHistory(url: url.deletingLastPathComponent().appendingPathComponent("settings-history.jsonl"))
+    /// Says the history has new events, for the list on screen to read it again.
+    package let historyChanged = PassthroughSubject<Void, Never>()
+
     /// The file as last read or written, to tell an outside edit from our own.
     private var knownText: String?
     private var watcher: DirectoryWatcher?
@@ -147,8 +156,9 @@ package final class Settings: ObservableObject {
     /// The app's own edit: a held `key` takes this value, not the file's.
     /// False when it isn't in effect: refused (a file that doesn't parse,
     /// an unknown key) or not written — then nothing is applied either.
+    /// `writer`: who, for a security setting's history (`SettingsHistory`).
     @discardableResult
-    package func set(_ key: String, _ value: SettingValue?) -> Bool {
+    package func set(_ key: String, _ value: SettingValue?, by writer: SettingsWriter = .overterm) -> Bool {
         guard let spec = SettingsSchema.byKey[key] else { return false }
         // An outside edit the watcher hasn't reported yet is held first:
         // this write must not carry it in as the app's own.
@@ -163,7 +173,7 @@ package final class Settings: ObservableObject {
         // In place when the file's layout allows, else rewritten whole.
         let text = SettingsJSON.setting(current, key: key, json: stored?.json, members: stored?.members) ?? SettingsJSON.text(of: all)
         guard write(text) else { return false }
-        apply(text, trusting: .keys([key]))
+        apply(text, trusting: .keys([key], by: writer))
         return true
     }
 
@@ -174,7 +184,7 @@ package final class Settings: ObservableObject {
     /// False when it isn't in effect: a file that doesn't parse, or a
     /// write that failed — nothing applied then.
     @discardableResult
-    package func reset(_ keys: [String]) -> Bool {
+    package func reset(_ keys: [String], by writer: SettingsWriter = .settingsPage) -> Bool {
         reloadIfChanged()
         let known = keys.filter { SettingsSchema.byKey[$0] != nil }
         guard !known.isEmpty else { return true }
@@ -187,7 +197,7 @@ package final class Settings: ObservableObject {
         let written = text ?? SettingsJSON.text(of: all)
         guard written != current || known.contains(where: { held[$0] != nil }) else { return true }
         guard write(written) else { return false }
-        apply(written, trusting: .keys(Set(known)))
+        apply(written, trusting: .keys(Set(known), by: writer))
         return true
     }
 
@@ -227,6 +237,11 @@ package final class Settings: ObservableObject {
         }
         held = [:]
         record()
+        let now = Date()
+        remember(
+            shown.values.sorted { $0.key < $1.key }.map {
+                SecuritySettingEvent.make(key: $0.key, kind: .kept, via: nil, from: $0.current, to: $0.proposed, at: now)
+            })
         let changed = Set(shown.keys).filter { next[$0] != values[$0] }
         values = next
         if !changed.isEmpty { changes.send(changed) }
@@ -244,7 +259,20 @@ package final class Settings: ObservableObject {
         }
         let written = text ?? SettingsJSON.text(of: values)
         guard write(written) else { return }
-        apply(written, trusting: .keys(Set(shown.keys)))
+        let now = Date()
+        remember(
+            shown.values.sorted { $0.key < $1.key }.map {
+                SecuritySettingEvent.make(key: $0.key, kind: .reverted, via: nil, from: $0.proposed, to: $0.current, at: now)
+            })
+        apply(written, trusting: .keys(Set(shown.keys), by: nil))
+    }
+
+    /// `events` added to the history, said to the list on screen. A write
+    /// that fails is the history's problem, never the setting's.
+    private func remember(_ events: [SecuritySettingEvent]) {
+        guard !events.isEmpty else { return }
+        history.append(events)
+        historyChanged.send()
     }
 
     private var problemsParsing = false
@@ -319,14 +347,25 @@ package final class Settings: ObservableObject {
         /// The file at launch.
         case all
         /// The app's own edit of these keys (`set`, Revert); the others
-        /// as the file has them.
-        case keys(Set<String>)
+        /// as the file has them. `by`: who, for the history — nil for
+        /// Revert, which keeps its own event.
+        case keys(Set<String>, by: SettingsWriter?)
         /// The JSON view's Save: a security setting is its own only where
         /// the text changes it from the file before (nil: that file didn't
         /// parse, so nothing is) — the rest held as an outside edit.
         case savedText(before: [String: SettingValue]?)
         /// The file changed by someone else: every change held.
         case outside
+    }
+
+    /// Who a trusted change came from, for the history; nil: none to keep
+    /// (the file at launch, Revert's own write).
+    private static func writer(of trust: Trust) -> SettingsWriter? {
+        switch trust {
+        case .keys(_, let writer): writer
+        case .savedText: .settingsJSON
+        case .all, .outside: nil
+        }
     }
 
     /// Takes the text's settings: every valid one, the rest reported; a
@@ -366,17 +405,24 @@ package final class Settings: ObservableObject {
         problems = found
         var next = parsed
         var nextHeld: [String: HeldSetting] = [:]
+        var events: [SecuritySettingEvent] = []
+        let now = Date()
         for key in SettingsSchema.heldKeys {
             let written = object[key].flatMap { SettingValue(json: $0) }
             let trusted =
                 switch trust {
                 case .all: true
-                case .keys(let keys): keys.contains(key)
+                case .keys(let keys, _): keys.contains(key)
                 case .savedText(let before): before.map { $0[key] != written } ?? false
                 case .outside: false
                 }
             if trusted || parsed[key] == values[key] {
                 taken[key] = written
+                // The app's own change of a security setting, in the history.
+                let fallback = SettingsSchema.byKey[key]?.defaultValue
+                if trusted, (parsed[key] ?? fallback) != (values[key] ?? fallback), let writer = Self.writer(of: trust) {
+                    events.append(SecuritySettingEvent.make(key: key, kind: .changed, via: writer, from: values[key], to: parsed[key], at: now))
+                }
                 continue
             }
             next[key] = values[key]
@@ -384,6 +430,7 @@ package final class Settings: ObservableObject {
         }
         if held != nextHeld { held = nextHeld }
         record()
+        remember(events)
         let changed = Set(next.keys).union(values.keys).filter { next[$0] != values[$0] }
         guard !changed.isEmpty else { return }
         values = next
@@ -585,6 +632,8 @@ package final class Settings: ObservableObject {
     package var browserAgentControl: Bool { browserEnabled && bool("browser.agentControl") }
     /// Agents' screenshots masked (`ScreenshotMask`): on unless turned off.
     package var browserAgentScreenshotMasking: Bool { bool("browser.agentScreenshotMasking") }
+    /// A ring over the element an agent clicks or types into (BROW-N5): on unless turned off.
+    package var browserShowAgentActions: Bool { bool("browser.showAgentActions") }
     /// A background tab's page's uncaught errors mark the tab (BROW-N3).
     package var browserErrorAttention: Bool { browserEnabled && bool("browser.errorAttention") }
     /// Where an agent's browser goes without asking (P11): names, `*.name`,

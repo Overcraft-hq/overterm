@@ -845,6 +845,27 @@ screen (`HeldReviewProgress`). Keep takes the shown values (a file changed
 again since is shown again first); Revert writes the values before back in
 place, comments kept.
 
+**Security settings history** (SET-N3). Every change to a held key is kept
+in `settings-history.jsonl` beside settings.json (`Settings.history`, a
+`SettingsHistory`; the support folder is `AppEnvironment`'s, so an isolated
+run's and a unit test's are their own): a JSON line a `SecuritySettingEvent`
+— when, the key, kept (the banner's Keep), reverted (Revert), or changed in
+the app and by which `SettingsWriter` (the page's rows and Reset, the JSON
+view's Save, Kubernetes' Context Settings and its Hide/Show, Terraform's
+Root Settings, setup, the sidebar's menu, else "Overterm"), from and to.
+`apply` records a change only where a trusted write moves the value in
+effect (Revert's own write is its own event; ⌘K never toggles a held key).
+A scalar is its JSON; a list or entries setting its count, and what it
+added, removed or changed by name (`HeldSetting.change`), never the whole
+value; a field named like a secret masked, then every line through
+`Secrets.maskTokens`/`maskURLs`, visible and cut at 200 characters, 20 lines
+an event. Written 0600 through a file moved over it, the newest 1,000
+kept; a line that doesn't parse is counted, said and kept as it was, and a
+history that can't be written never stops the setting changing. Settings ▸
+General's list (`SecuritySettingsHistoryView` over
+`SecuritySettingsHistoryModel`) reads the file only while it is on screen,
+again at `historyChanged`. Agents get no tool for it.
+
 Every feature's agent switch is held the same way — the browser's and the
 API client's `agentControl`, the notes' `agentAccess`/`agentDrawings`, the
 database's and Docker's `agentAccess`/`agentWrites`, beside Kubernetes',
@@ -4097,6 +4118,26 @@ for that one layout, and keeps the window's frame. Room is
   (`confirmSiteData`), and do nothing when the page left the origin while
   the question was open. Agents get nothing new by it: theirs are Stage
   9's `browser_cookies` and `browser_storage`, gated as below.
+- **The Agent tab** (BROW-N5; `BrowserAgentActions`, pure;
+  `BrowserSession+AgentActions`, `BrowserAgentActionsPanel`): a fourth
+  tab of the console area (`ConsoleTab.agent`) listing what agents did on
+  the showing page — every browser tool call, recorded in
+  `BrowserMCP.callTool`, where each one passes, on the page it began on:
+  its time, its words (`click e3 “Save”`, `type into e5 “Password”:
+  ‹hidden›`, `evaluate …`), who asked (`MCPAsker.actor`: the agent and its
+  tab) and done, refused (declined, unanswered, a host or value not
+  allowed) or failed with why. Click, type, select, press, hover and a
+  scroll to a ref read the element first in the agent's world
+  (`markTarget`: its name as the snapshot gives it, a field's label first,
+  and whether it is a secret field); typed text is masked whole in a
+  secret field, and every text goes through `AgentText.scrub`; a dialog's
+  answer and a stored value are never shown. Memory only, 500 rows a page,
+  older ones dropped and counted. With `browser.showAgentActions` (on) a
+  ring is drawn over the element clicked, typed into, chosen in or pressed
+  in: a fixed node at the top of the document, `pointer-events: none`,
+  `aria-hidden`, its box in a closed shadow root, made in the agent's
+  world and removed after `ringDuration` — the page's script can see the
+  node but none of the script that draws it.
 - **Web extensions** (`Browser/Extensions/`, Stage 10; WebKit's public
   extension API, from macOS 15.4 — the oldest Overterm runs on, so nothing
   here is behind an availability check): `BrowserExtensionHost` owns one
