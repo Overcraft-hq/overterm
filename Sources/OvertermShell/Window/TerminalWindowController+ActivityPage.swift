@@ -512,16 +512,25 @@ extension TerminalWindowController {
         var items = [
             PaletteItem(
                 id: "a.activity.watchListens", group: .action, title: "Tell Me When a Port Listens…",
-                subtitle: "Said on this tab, the Inbox and a notification — checked every 5 s until it does", symbol: "bell", placeholders: ["port"]
+                subtitle: "Your own processes' ports only — said on this tab, the Inbox and a notification, checked every 5 s until it does", symbol: "bell",
+                placeholders: ["port"]
             ) { _, values in typed(values["port"]) { .listens(port: $0, proto: $1, open: false) } },
             PaletteItem(
                 id: "a.activity.watchOpens", group: .action, title: "Open a Port When It Listens…",
-                subtitle: "Its address opened in this tab's browser once something listens, and said", symbol: "safari", placeholders: ["port"]
+                subtitle: "Its address opened in this tab's browser once a process of yours listens, and said", symbol: "safari", placeholders: ["port"]
             ) { _, values in typed(values["port"]) { .listens(port: $0, proto: $1, open: true) } },
             PaletteItem(
                 id: "a.activity.watchFrees", group: .action, title: "Tell Me When a Port Is Free…",
-                subtitle: "Said once nothing listens on it — watched, never bound", symbol: "bell", placeholders: ["port"]
-            ) { _, values in typed(values["port"]) { .frees(port: $0, proto: $1) } },
+                subtitle: "A port a process of yours holds: said once it lets it go — watched, never bound", symbol: "bell", placeholders: ["port"]
+            ) { [weak self] _, values in
+                guard let value = values["port"], let (port, proto) = ActivityPageModel.typedPort(value) else {
+                    return typed(values["port"]) { .frees(port: $0, proto: $1) }
+                }
+                let tab = self?.store.selected?.id
+                Task { @MainActor [weak self] in
+                    if let refused = await ActivityWatches.shared.addFree(port: port, proto: proto, tab: tab) { self?.tell("Not watched", refused) }
+                }
+            },
         ]
         for watch in ActivityWatches.shared.watches {
             items.append(

@@ -392,8 +392,10 @@ final class ActivityRowsTests: XCTestCase {
         defer { sink.cancel() }
         XCTAssertNil(watches.add(.ends(ActivityProcessID(pid: 1102, start: 1_102_000), name: "acme-server"), tab: tab))
         XCTAssertNil(watches.add(.listens(port: 3000, proto: "tcp", open: true), tab: nil))
-        XCTAssertNil(watches.add(.frees(port: 5173, proto: "tcp"), tab: nil))
-        XCTAssertEqual(watches.add(.frees(port: 5173, proto: "tcp"), tab: nil), "Already watched.")
+        XCTAssertNil(watches.add(.frees(port: 5173, proto: "tcp"), tab: nil, seenHeld: true))
+        XCTAssertEqual(watches.add(.frees(port: 5173, proto: "tcp"), tab: nil, seenHeld: true), "Already watched.")
+        // A port nobody of yours was seen holding would look free at once.
+        XCTAssertEqual(watches.add(.frees(port: 4999, proto: "tcp"), tab: nil), ActivityWatch.notHeld(port: 4999, proto: "tcp"))
         XCTAssertEqual(watches.watches.first { $0.opens != nil }?.opens, URL(string: "http://localhost:3000"))
         watches.check(try full(sampler, context))
         XCTAssertTrue(fired.isEmpty, "\(fired)")
@@ -405,10 +407,38 @@ final class ActivityRowsTests: XCTestCase {
         XCTAssertEqual(Set(fired), ["“acme-server” (pid 1102) ended", ":3000 is listening — “acme-api” (pid 1200)", ":5173 is free"])
         XCTAssertTrue(watches.watches.isEmpty)
         // Past its lifetime, a watch is given up, unsaid.
-        XCTAssertNil(watches.add(.frees(port: 3000, proto: "tcp"), tab: nil))
+        XCTAssertNil(watches.add(.frees(port: 3000, proto: "tcp"), tab: nil, seenHeld: true))
         watches.check(try full(sampler, context), now: Date().addingTimeInterval(ActivityWatches.lifetime + 1))
         XCTAssertTrue(watches.watches.isEmpty)
         XCTAssertEqual(fired.count, 3)
+    }
+
+    /// ACT-N2: a port typed is watched until free only when a process of
+    /// yours holds it now; a Listening row offers it only for yours.
+    @MainActor
+    func testAPortIsWatchedUntilFreeOnlyWhenYoursHoldsIt() async throws {
+        let context = mac()
+        let sampler = ActivitySampler(kernel: kernel)
+        let snapshot = try full(sampler, context)
+        let watches = ActivityWatches()
+        watches.enabled = { true }
+        watches.census = { snapshot }
+        let refused = await watches.addFree(port: 4999, proto: "tcp", tab: nil)
+        XCTAssertEqual(refused, ActivityWatch.notHeld(port: 4999, proto: "tcp"))
+        let held = await watches.addFree(port: 8080, proto: "tcp", tab: nil)
+        XCTAssertNil(held)
+        XCTAssertEqual(watches.watches.first?.seenHeld, true)
+        let row = ActivityPortRow(
+            id: "r", port: 8080, proto: "tcp", address: "*", families: .v4, scope: .network, process: "x", holder: ActivityProcessID(pid: 2000, start: 1))
+        XCTAssertTrue(ActivityWatch.watchesFree(row))
+        var others = row
+        others.user = "_www"
+        XCTAssertFalse(ActivityWatch.watchesFree(others), "another user's")
+        var root = row
+        root.portOwner = .system(user: "root")
+        XCTAssertFalse(ActivityWatch.watchesFree(root))
+        let published = ActivityPortRow(id: "p", port: 5432, proto: "tcp", address: "*", families: .v4, scope: .network, process: "db", holder: nil)
+        XCTAssertFalse(ActivityWatch.watchesFree(published), "a container's port nobody here holds")
     }
 
     /// ACT-N6: a tab's process that ends is listed with its peaks, whatever

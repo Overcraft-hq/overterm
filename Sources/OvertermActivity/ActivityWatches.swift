@@ -10,20 +10,27 @@ package struct ActivityWatch: Equatable, Identifiable, Sendable {
         case ends(ActivityProcessID, name: String)
         /// Tell Me When :N Listens — and, `open`, its address opened.
         case listens(port: Int, proto: String, open: Bool)
-        /// Tell Me When :N Is Free.
+        /// Tell Me When :N Is Free: only a port seen held by a process of
+        /// the user's — the only ones a census sees holding one.
         case frees(port: Int, proto: String)
     }
 
     package var id = UUID()
     package var kind: Kind
+    /// A free watch's port was seen held by a process of the user's when
+    /// it was asked: only then does nothing holding it mean it was let go.
+    /// Another user's, root's or launchd's holder is never seen by the
+    /// census, so its port would look free from the start.
+    package var seenHeld = false
     /// The tab it is said on: the process's, else the one selected when
     /// it was asked; nil, the key window's selected one.
     package var tab: UUID?
     package var since: Date
 
-    package init(id: UUID = UUID(), kind: Kind, tab: UUID?, since: Date = Date()) {
+    package init(id: UUID = UUID(), kind: Kind, tab: UUID?, since: Date = Date(), seenHeld: Bool = false) {
         self.id = id
         self.kind = kind
+        self.seenHeld = seenHeld
         self.tab = tab
         self.since = since
     }
@@ -55,9 +62,26 @@ package struct ActivityWatch: Equatable, Identifiable, Sendable {
             let name = snapshot.name(of: holder).map { "“\(ActivityText.title($0))” (pid \(holder.pid))" } ?? "pid \(holder.pid)"
             return ":\(port) is listening — \(name)"
         case .frees(let port, let proto):
-            guard ListeningPorts.holders(of: port, proto: proto, in: snapshot).isEmpty else { return nil }
+            guard seenHeld, ListeningPorts.holders(of: port, proto: proto, in: snapshot).isEmpty else { return nil }
             return ":\(port) is free"
         }
+    }
+
+    /// Whether a Listening row's port can be watched until it is free: one
+    /// a process of the user's holds — not another user's, root's, a
+    /// launchd socket's or a container's published port nobody here is
+    /// seen holding; the census would find those free at once. Pure.
+    package static func watchesFree(_ row: ActivityPortRow) -> Bool {
+        guard row.kind == .listener, row.user == nil, row.holder != nil else { return false }
+        switch row.portOwner {
+        case .system, .launchdSocket, .macOS: return false
+        default: return true
+        }
+    }
+
+    /// Why a port nobody of the user's holds isn't watched until free.
+    package static func notHeld(port: Int, proto: String) -> String {
+        "Nothing of yours listens on :\(port)\(proto == "tcp" ? "" : "/\(proto)") now. Activity sees only your own processes' ports, so it can't tell when another's is let go."
     }
 }
 
@@ -90,16 +114,26 @@ package final class ActivityWatches: ObservableObject {
 
     package init() {}
 
-    /// `kind` watched, said on `tab`. Why not, when it isn't: too many, or
-    /// the same one already.
+    /// `kind` watched, said on `tab`. Why not, when it isn't: too many,
+    /// the same one already, or a port to be free that wasn't seen held
+    /// by a process of the user's (`seenHeld`).
     @discardableResult
-    package func add(_ kind: ActivityWatch.Kind, tab: UUID?) -> String? {
+    package func add(_ kind: ActivityWatch.Kind, tab: UUID?, seenHeld: Bool = false) -> String? {
         guard enabled() else { return "Activity is off: nothing is watched." }
+        if case .frees(let port, let proto) = kind, !seenHeld { return ActivityWatch.notHeld(port: port, proto: proto) }
         guard !watches.contains(where: { $0.kind == kind }) else { return "Already watched." }
         guard watches.count < Self.limit else { return "\(Self.limit) watches already: stop one first." }
-        watches.append(ActivityWatch(kind: kind, tab: tab))
+        watches.append(ActivityWatch(kind: kind, tab: tab, seenHeld: seenHeld))
         start()
         return nil
+    }
+
+    /// A port typed to be watched until free: whether a process of the
+    /// user's holds it is read now, from a census no older than the poll.
+    package func addFree(port: Int, proto: String, tab: UUID?) async -> String? {
+        guard enabled() else { return "Activity is off: nothing is watched." }
+        let held = await census().map { !ListeningPorts.holders(of: port, proto: proto, in: $0).isEmpty } ?? false
+        return add(.frees(port: port, proto: proto), tab: tab, seenHeld: held)
     }
 
     package func cancel(_ id: UUID) {

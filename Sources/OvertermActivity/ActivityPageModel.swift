@@ -599,8 +599,8 @@ package final class ActivityPageModel: ObservableObject {
     /// `kind` watched, said on `tab` — else the tab selected now. Why
     /// not, said as a key's refusal is.
     @discardableResult
-    package func watch(_ kind: ActivityWatch.Kind, tab: UUID?, in watches: ActivityWatches = .shared) -> Bool {
-        if let refused = watches.add(kind, tab: tab ?? currentTab()) { return !refuse(refused) }
+    package func watch(_ kind: ActivityWatch.Kind, tab: UUID?, seenHeld: Bool = false, in watches: ActivityWatches = .shared) -> Bool {
+        if let refused = watches.add(kind, tab: tab ?? currentTab(), seenHeld: seenHeld) { return !refuse(refused) }
         return true
     }
 
@@ -1414,11 +1414,14 @@ package final class ActivityPageModel: ObservableObject {
                     title: step.map { ActivityPortHolder.title($0, port: port.port) } ?? "Free :\(port.port)…", label: "Free", symbol: "xmark.circle",
                     place: .button, key: "f", unavailable: ActivityPortHolder.unavailable(port),
                     perform: { [weak self] in self?.actions.free(port) }))
-            // ACT-N2: said on the tab, the Inbox and a notification.
-            verbs.append(
-                ResourceVerb(
-                    title: "Tell Me When :\(port.port) Is Free", symbol: "bell",
-                    perform: { [weak self] in _ = self?.watch(.frees(port: port.port, proto: port.proto), tab: port.tab) }))
+            // ACT-N2: said on the tab, the Inbox and a notification — only
+            // a port a process of the user's holds: the census sees no other.
+            if ActivityWatch.watchesFree(port) {
+                verbs.append(
+                    ResourceVerb(
+                        title: "Tell Me When :\(port.port) Is Free", symbol: "bell",
+                        perform: { [weak self] in _ = self?.watch(.frees(port: port.port, proto: port.proto), tab: port.tab, seenHeld: true) }))
+            }
         }
         guard let row else { return verbs + [copyVerb] }
         verbs.append(
