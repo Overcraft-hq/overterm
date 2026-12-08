@@ -83,6 +83,7 @@ package enum ActivityColumns {
         switch section {
         case .processes, .leftBehind: processes.filter { $0.id != "name" && $0.id != "where" && $0.id != "user" }
         case .listening: listening.filter { $0.id != "port" }
+        case .disk: []
         }
     }
 

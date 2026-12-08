@@ -6,6 +6,7 @@ extension ActivityPageModel {
     /// Stop, Force Quit and the rest asked through the same sheets. Nil
     /// with nothing selected. `copy` puts lines on the pasteboard.
     package func selectedVerbs(copy: @escaping ([String]) -> Void) -> ResourceSelection? {
+        if section == .disk { return disk.selectedVerbs() }
         guard let id = selection.sorted().first else { return nil }
         let said: String
         if let row = content.processes.first(where: { $0.id == id }) {

@@ -1076,6 +1076,18 @@ nor from the shell's file, and one an earlier version kept is dropped at
 load — and neither is a line typed with a space first. The file is 0600; a
 row's detail has Forget, ⌘K has Clear Command History….
 
+- **History, browsable** (EDIT-N7): the Snippets panel switches between its
+  snippets and a History list (`SidebarModel.snippetsSection`,
+  `HistoryListView`) — every kept command, newest first, with its exit, its
+  duration (`HistoryEntry.duration`) and how often it ran, narrowed by
+  `HistoryFilter` (words, Failed, This Checkout — on by default, the
+  selected tab's checkout or folder by whole components) in
+  `CommandHistory.browse`, pure. Only that view observes the history, so a
+  finished command redraws nothing while it isn't on screen; it reads
+  nothing new. A row's verbs (`SidebarRowMenus.history`): Run Again
+  (`insertText`, then `pressReturn`), Insert, Save as Snippet… (the editor,
+  its command in), Forget — at once, as ⌘K's. ⌘K's Command History opens it.
+
 History rows are ranked below everything else in the palette itself: a
 history row is a guess at what you meant, and an action named for what you
 typed is not (a long command containing n, c and l somewhere outranked
@@ -2536,6 +2548,33 @@ walks the closing panes' trees itself, on the main thread, at the close
   (`3000`, `:3000`, `5353/udp` — `ActivityPageModel.typedPort`): the page
   on Listening at the Mac's scope, the port's row selected and its Free
   asked as `f` asks it, the holder read again as the sheet opens.
+- **Disk** (`4`; Signalbox's disk manager, ported). `ActivityDiskModel`
+  reads only while Disk is the section on screen (`updateDisk`): shown,
+  Caches measures each cache (`DiskCaches`' catalog of the tools' folders
+  under `AppEnvironment.diskHome` — an isolated run's or a test's own
+  folder, never the user's home —, `DiskSizer`, four walks at a time, 30 s
+  each) and wants Docker's `/system/df` for its four rows; hidden, every
+  walk and scan stops. Big Files scans when asked (`DiskScanner`: eight
+  folders listed at once, depth-first, a folder settled once everything
+  under it is listed, the small folded into one row; bounded by 3 minutes,
+  8 million entries and depth 48, said as "at least"; never a link,
+  another volume or the apps' sandboxes unless the scan starts inside
+  one), compares with an earlier scan a day old or more (`DiskHistory`:
+  sizes by relative path, five levels deep, eight scans kept in
+  `AppEnvironment.diskScansDirectory`) and names the folder that grew
+  where it grew. Nothing changes but by a verb, asked on
+  `WriteConfirmation` with exactly what runs or goes and its size
+  (`TerminalWindowController+ActivityDisk`): a tool's own command run in
+  a new tab (`activityTerminal`), folders and files to the Trash
+  (`FileManager.trashItem`, never `rm`; the scan follows without
+  scanning again), Docker's caches through the Docker page's Clean Up —
+  what nothing uses listed, a read-only engine refused, production's name
+  typed. `DiskSpaceGuard` reads the home's volume's free space once a
+  minute while Activity is on (no walk): beside Disk in the sidebar, in
+  the meters, and under `activity.lowDiskGB` (10 GB) a dot on the rail's
+  Activity button, which then opens Disk, the banner naming the largest
+  caches that could go. Not yet ported: Signalbox's Projects (build
+  artifacts in idle projects, worktrees safe to remove).
 
 ## Agents
 
@@ -7429,6 +7468,24 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   `TabKind.container`, its icon the shippingbox. The title is read in the
   shell's words (`ShellCommandLine.words`): a path with a space is quoted, and
   split on spaces its second half would pass for the command.
+- **A shell in the detail** (`e`, Shell; `DockerTerminals`,
+  `DockerPageModel+Terminal`): the container's Terminal tab holds a
+  libghostty surface in no tab of the strip — made by the window as a
+  pane is (`makeDockerTerminal`: its tag, its run's marker), typing
+  `DockerCommands.embeddedShell` (`exec` over the pane's shell, so the
+  pane ends with the container's shell and the tab says so). One a
+  container, kept while the window lives — another container picked,
+  another tab, the page hidden (it stops rendering; its pty runs on) —
+  and closed on purpose: the tab's ×, asked as a tab's close is; Move to
+  a Tab hands the live surface to `addTab`; the window's close and the
+  quit count the live ones (`DockerTerminals.closeSentence`), and the
+  window's last tab closing keeps the window while one lives. The census
+  lists each as a pane under its own id (`dockerTerminalPanes`), Left
+  Behind retires it as a closed pane. Asked and refused as Shell in a
+  Tab is (`guardedExec`): the engine's name typed on production, refused
+  read-only. Ghostty's split keys do nothing there (`splitTab`); ⌘W
+  closes the page, as anywhere on it, the shell living on. The right
+  slot's detail has no Terminal tab: its Shell opens the page's.
 - **A debug shell** (`E`, `DockerCommands.debugShell`): for an image
   with no shell of its own (distroless, scratch), a toolbox container
   beside it in a tab — `--pid` and `--network` its own, its volumes

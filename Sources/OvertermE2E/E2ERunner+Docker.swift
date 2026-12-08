@@ -4043,9 +4043,9 @@ extension E2ERunner {
             await eventually(5) { !commands.isEmpty }
                 && commands.last?.hasPrefix("DOCKER_HOST=unix://\(socket) docker compose -p ot-shop -f ") == true && commands.last?.hasSuffix(" up -d") == true,
             commands.last ?? "nothing")
+        // e: a shell in the detail's Terminal tab, Shell in a Tab beside it.
+        await dockerTerminalChecks(page, web: web, socket: socket)
         page.selection = [web]
-        _ = page.press("e")
-        check("e is a shell in it", commands.last?.contains("docker exec -it ot-shop-web-1 sh -c") == true, commands.last ?? "")
         // New Task can start the new worktree's own stack.
         let repo = scratch.appendingPathComponent("ot-stack-repo", isDirectory: true)
         try? FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)

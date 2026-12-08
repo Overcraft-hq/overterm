@@ -571,6 +571,9 @@ package final class Settings: ObservableObject {
     /// Cookies and site data: one store, or one per checkout (BROW-G8).
     package var browserIsolation: BrowserIsolation { BrowserIsolation(rawValue: string("browser.isolation")) ?? .shared }
     package var browserDownloadsAsk: Bool { browserEnabled && bool("browser.downloadsAsk") }
+    /// Minutes a Browser Page's background page goes unseen before it is
+    /// suspended (`BrowserPageSuspension`); 0, never.
+    package var browserSuspendAfter: Int { browserEnabled ? max(0, Int(number("browser.suspendAfter") ?? 0)) : 0 }
     /// Where the rail panel's servers, pinned and typed addresses open (browser Stage 4).
     package var browserOpensIn: BrowserPanel.OpensIn { BrowserPanel.OpensIn(rawValue: string("browser.opensIn")) ?? .column }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }
@@ -645,6 +648,9 @@ package final class Settings: ObservableObject {
     package var activityUnixSockets: Bool { activityEnabled && bool("activity.unixSockets") }
     /// A tab's note when an agent left processes running (6.9, D-17).
     package var activityLeftBehindNotice: Bool { bool("activity.leftBehindNotice") }
+    /// Activity ▸ Disk's low-disk guard: free space under this many GB
+    /// (Signalbox's default, 10).
+    package var activityLowDiskGB: Double { number("activity.lowDiskGB") ?? 10 }
     /// Agents' `port_` and `proc_` reads (ActivityMCP, 8.2): held when
     /// edited outside the page.
     package var activityAgentAccess: Bool { activityEnabled && bool("activity.agentAccess") }

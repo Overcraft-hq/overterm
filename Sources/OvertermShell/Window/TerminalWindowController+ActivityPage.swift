@@ -136,6 +136,7 @@ extension TerminalWindowController {
         ActivityWatches.shared.fired
             .sink { [weak self] watch, said in self?.activityWatchFired(watch, said) }
             .store(in: &cancellables)
+        wireActivityDisk()
     }
 
     /// Every window's tabs' titles, by id.
@@ -262,7 +263,9 @@ extension TerminalWindowController {
     /// Settings, the last puts the sidebar away.
     package func performRailAction(_ action: SidebarRailAction) {
         switch action {
-        case .activity: showActivityPage()
+        // Under the low-disk threshold: Disk, with what could go — nothing
+        // goes on its own.
+        case .activity: showActivityPage(DiskSpaceGuard.shared.level == .ok ? nil : .disk)
         case .settings: openSettings()
         case .hide: toggleFileTree(nil)
         }

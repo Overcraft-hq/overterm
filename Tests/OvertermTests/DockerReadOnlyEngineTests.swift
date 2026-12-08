@@ -171,7 +171,7 @@ final class DockerReadOnlyEngineTests: XCTestCase {
             }
         }
         check(
-            verbs, greyed: ["Stop", "Restart", "Shell in a Tab", "Pause", "Settings…", "Rename…", "Save as Image…", "Run Another Like It…", "Remove"],
+            verbs, greyed: ["Stop", "Restart", "Shell", "Shell in a Tab", "Pause", "Settings…", "Rename…", "Save as Image…", "Run Another Like It…", "Remove"],
             open: ["Follow Logs in a Tab", "Copy Name", "Copy as docker run", "Export Filesystem…"], "container")
         let summary = try XCTUnwrap(model.images.first)
         check(page.verbs(for: summary), greyed: ["Run…", "Tag…", "Run in a Tab", "Remove…"], open: ["Save as tar…", "Copy ID"], "image")
