@@ -97,7 +97,7 @@ package struct BrunoCollection: Equatable, Sendable {
                 requests.append(
                     APIItem(
                         url: child, name: file.name.isEmpty ? child.deletingPathExtension().lastPathComponent : file.name,
-                        method: file.isGRPC ? "GRPC" : file.method, seq: file.seq, children: nil, hasDocs: file.docs?.isEmpty == false))
+                        method: file.isGRPC ? "GRPC" : file.isWebSocket ? "WS" : file.method, seq: file.seq, children: nil, hasDocs: file.docs?.isEmpty == false))
             }
         }
         // Bruno's sidebar: folders first, each list by seq, then name.

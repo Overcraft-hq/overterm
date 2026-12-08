@@ -195,7 +195,10 @@ package final class APIRunner: ObservableObject {
             }
             let file = BruFile(parsing: text)
             let result: APIExecution.Result
-            if file.isGRPC {
+            if file.isWebSocket {
+                // A socket stays open for a person to talk over: run in its tab, not here.
+                result = APIExecution.Result(error: "A WebSocket request is opened in its tab — Connect — not run.", skipped: true)
+            } else if file.isGRPC {
                 // A gRPC request is called as gRPC, not sent as HTTP (API-N8).
                 var called = await workspace.runGRPC(file, at: url, environment: environment).executionResult
                 if case .named(let name) = environment { called.environmentName = name }
