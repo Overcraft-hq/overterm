@@ -174,6 +174,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// (the call's start left), or on another line, they go.
     package var signatureAnchor: Int?
     package var picker: EditorPicker?
+    /// The problems list while it shows (EDIT-U9, EDIT-N9): its scope and rows.
+    package var problemsList: EditorProblemsListState?
     package var hover: NSPopover?
     package var vim: VimEngine?
     /// ⌘D's whole-word mode, kept between presses.

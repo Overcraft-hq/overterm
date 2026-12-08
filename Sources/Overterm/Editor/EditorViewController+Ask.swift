@@ -7,6 +7,10 @@ package struct EditorAsk {
     package let subject: String
     /// The checkout the file is in, else its folder: where a new agent tab opens.
     package let folder: URL?
+    /// The question already typed in the sheet: "Fix these problems."
+    package var message = ""
+    /// Whether the sheet shows the text whole, as a brief (EDIT-N9's problems).
+    package var showsBrief = false
 }
 
 extension EditorViewController {

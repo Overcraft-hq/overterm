@@ -485,6 +485,7 @@ version is tagged `v<version>`.
 - API client: WebSocket requests, as Bruno writes them — Connect with the request's headers, auth and environment, a composer for JSON, text or XML messages, and a timed transcript of what was sent and received (the last 1,000 lines, said when earlier ones go); production asks before connecting, and closing the tab closes the socket
 - Files and the editor: Run… on a file lists the checkout's Makefile targets, package.json scripts (npm, pnpm or yarn by its lockfile) and justfile recipes, and the snippets that use {{file}}, {{line}} or {{selection}} filled from the file, the cursor and the selection; the line chosen is typed into the selected terminal, named in the sheet, and left for you to run
 - Search: ⌘F's Open Results in a Tab (⇧⌘↩) keeps the file results open in the right-hand pane — grouped by file, each line with the lines around it, opened at a click while the list stays; searched again with Refresh, Match Case, Whole Word and Regular Expression, in this checkout or every worktree of the repository, each under its branch
+- Editor: ⇧⌘M (Problems in Open Files, in ⌘K too) lists every open file's errors and warnings in one list, grouped by file with the worst first — a row opens its file at the line, Tab switches to this file's alone — and Ask an Agent to Fix These… hands the ones listed to the Ask Agent sheet, secrets masked, nothing sent until you send it
 
 ## 1.6.8 — 2026-11-26
 
@@ -510,7 +511,7 @@ version is tagged `v<version>`.
 - Docker's, Redis', the SQL console's, Files' and Overgit's questions that delete use the same sheet and say what they reach: the engine, the connection, the folder, the repository and branch. Docker's Clean Up leaves Return on Cancel too
 - New Task asks what the agent is to do and types it in once the agent is up; a repository's setup copies its untracked files (.env) into the new worktree and types a command before the agent
 - Create Pull Request… from the pane, Overgit and ⌘K; Mark Ready, Approve, Request Changes and Merge on a pull request, each asked first
-- A failed CI check's log opens in the Pull Request pane, with Re-run Failed Jobs; CI going red on a branch with a tab open marks the tab and puts a "CI failed" card in the Inbox, with Ask Agent to Fix
+- A failed CI check's log opens in the Pull Request pane, with Re-run Failed Jobs; CI going red on a branch with a tab open marks the tab and puts a "CI failed" card in the Inbox, with Ask an Agent to Fix
 - A pull request can be checked out in a new worktree from its pane: on its own branch (fetched from origin if need be), a fork's detached
 - A review's lines are picked by their numbers (⇧-click for a run) and copied with ⌘C; notes on them go to the checkout's agent as one message with Send, and a pull request's thread with Address This Thread — typed in, Return left to you
 - A pull request's review threads show at their lines in its review; comments on picked lines are kept and posted to GitHub as one review with Comment, Approve or Request Changes, asked first
