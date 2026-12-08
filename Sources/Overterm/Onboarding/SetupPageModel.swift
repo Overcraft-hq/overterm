@@ -114,7 +114,7 @@ package final class SetupPageModel: ObservableObject {
 
     /// The switch beside "What runs by itself".
     package func setUsageAsk(_ on: Bool) {
-        settings.set("general.usageAsk", .bool(on))
+        settings.set("general.usageAsk", .bool(on), by: .setup)
         usageAsk = settings.usageAsk
     }
 

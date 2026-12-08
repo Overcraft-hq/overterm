@@ -41,6 +41,7 @@ version is tagged `v<version>`.
 - Window: a column opened again while it is still closing (⇧⌘B twice, quickly) stays open instead of shutting a moment later with its button still lit
 - Kubernetes: a follow stopped while its context's connection was still opening (the rail moving to a binding's namespace) no longer starts its watch anyway
 - Settings: what you type in the JSON view right after picking a section is kept, and Discard leaves no draft behind
+- Settings ▸ General: a Security settings history — every change to a setting held when settings.json is edited outside Overterm, kept or reverted from the banner or changed in Overterm (the page, its JSON view, Kubernetes' Context Settings, Terraform's Root Settings), with when, from and to; what a list or a set of entries added, removed or changed by name, masked
 - Notes: Export as PDF no longer quits the app
 - Window: Presentation Mode keeps the editor shut when it was still opening — a column shut at once mid-animation stays shut
 - Docker: an emulated container's box offers its arm64 rebuild or pull again, not Kill, and VoiceOver reaches the box's button
