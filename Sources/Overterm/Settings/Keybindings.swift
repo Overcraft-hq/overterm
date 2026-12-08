@@ -292,6 +292,9 @@ package enum KeyCommands {
         // Saved layouts (TERM-N2): no key by default.
         .init("layouts.save", "Save Tabs as Layout…", group: "Tabs"),
         .init("layouts.open", "Open Layout…", group: "Tabs"),
+        // A checkout's working set (FLOW-N5): no key by default.
+        .init("workingSet.remember", "Remember This Checkout's Working Set", group: "Tabs"),
+        .init("workingSet.restore", "Restore This Checkout's Working Set…", group: "Tabs"),
         // CON-G6: in the menu and ⌘K, bindable; no key by default.
         .init("tabs.pin", "Pin / Unpin Tab", group: "Tabs"),
         // TERM-U4: Suspend Tab and Resume Tab as one command, in the menu

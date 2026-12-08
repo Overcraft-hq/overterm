@@ -449,6 +449,7 @@ version is tagged `v<version>`.
 - Terraform: an apply that went through offers Show State beside Plan Again, and a Verify row that reads the state there on a press — what it holds, and the outputs that open an address, a database or a cluster (Open in Kubernetes for one with a kubeconfig context)
 - Activity: a Listening row held by a container, a Kubernetes forward or a database tunnel offers Show on the Docker Page, Show in Kubernetes ▸ Forwards or Show in Database — it only goes there
 - Logs: a `file:line` in a container's, a compose project's or a pod's log opens in the editor on ⌘-click or from the line's menu — a container's path mapped through its bound folders, else looked for in the project's or the pod's bound checkout, bounded, never outside it
+- Tasks: File ▸ Remember This Checkout's Working Set keeps its browser pages (addresses without their query), API environment, database connection and compose project in Overterm's folder; Restore… (⌘K too) shows them first, then opens and picks them — an environment's local addresses following the stack's moved ports as this checkout's own values, the .bru untouched; nothing is started or connected
 
 ## 1.6.8 — 2026-11-26
 

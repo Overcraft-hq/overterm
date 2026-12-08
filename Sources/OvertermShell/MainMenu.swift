@@ -51,6 +51,8 @@ package enum MainMenu {
         // An island kept by name, opened again in any checkout (TERM-N2).
         command(fileMenu, "Save Tabs as Layout…", #selector(TerminalWindowController.saveTabsAsLayout(_:)), "layouts.save")
         command(fileMenu, "Open Layout…", #selector(TerminalWindowController.openLayoutPicker(_:)), "layouts.open")
+        command(fileMenu, "Remember This Checkout's Working Set", #selector(TerminalWindowController.rememberWorkingSet(_:)), "workingSet.remember")
+        command(fileMenu, "Restore This Checkout's Working Set…", #selector(TerminalWindowController.restoreWorkingSet(_:)), "workingSet.restore")
         command(fileMenu, "Clean Up Merged Worktrees…", #selector(TerminalWindowController.cleanUpMergedWorktrees(_:)), "worktrees.cleanUp")
         command(fileMenu, "Pin / Unpin Tab", #selector(TerminalWindowController.togglePinTab(_:)), "tabs.pin")
         // Ticked while the selected tab is suspended (TERM-U4).
