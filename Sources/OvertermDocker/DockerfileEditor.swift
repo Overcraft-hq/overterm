@@ -83,6 +83,10 @@ package enum DockerfileCheck {
         }
     }
 
+    /// Whether a check's findings still fit the buffer: only when it
+    /// wasn't edited since the check began — their lines would be off.
+    package static func applies(checked revision: Int, now: Int) -> Bool { revision == now }
+
     package static func buildCommand(file: URL, endpoint: DockerEndpoint?) -> String {
         DockerCommands.prefix(for: endpoint) + "docker build -f \(DockerCommands.quote(file.path)) \(DockerCommands.quote(file.deletingLastPathComponent().path))"
     }
@@ -232,8 +236,10 @@ extension EditorViewController {
                         guard let self, let buffer else { return }
                         // The check reads the file: what's on screen is saved first.
                         if buffer.document.isDirty { self.save(buffer, overwriting: false) }
+                        // Findings for the text as it was: an edit since drops them.
+                        let revision = buffer.version
                         session.check { [weak self, weak buffer] findings in
-                            guard let self, let buffer else { return }
+                            guard let self, let buffer, DockerfileCheck.applies(checked: revision, now: buffer.version) else { return }
                             buffer.dockerfileDiagnostics = DockerfileCheck.diagnostics(findings, in: buffer.storage.string as NSString)
                             self.refreshDiagnostics(buffer)
                         }

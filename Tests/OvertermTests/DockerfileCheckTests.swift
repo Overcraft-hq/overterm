@@ -74,4 +74,9 @@ final class DockerfileCheckTests: XCTestCase {
         let readOnly = DockerEngineGuard(engineClass: .local, writable: false, name: "desktop", scope: "desktop")
         XCTAssertEqual(DockerfileCheck.checkStep(readOnly.gate(.change)), .refuse(readOnly.readOnlyReason!))
     }
+
+    func testFindingsDroppedForAnEditedBuffer() {
+        XCTAssertTrue(DockerfileCheck.applies(checked: 4, now: 4))
+        XCTAssertFalse(DockerfileCheck.applies(checked: 4, now: 5))
+    }
 }
