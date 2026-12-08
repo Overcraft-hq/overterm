@@ -831,6 +831,11 @@ package enum SettingsSchema {
         SettingSpec(
             key: "editor.indentGuides", section: .editor, group: "Text", title: "Indent guides", kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
+            key: "editor.stickyScroll", section: .editor, group: "Text", title: "Keep block headers in view",
+            help:
+                "While code scrolls, the first line of each block the top of the editor is inside stays pinned there — a YAML key, an HCL block, a Swift type or function. A click on one goes to it.",
+            kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
             key: "editor.openZoomed", section: .editor, group: "Window", title: "Open files zoomed",
             help: "Off: a file opens beside the terminal, and ⇧⎋ or the header's ⤢ zooms it. On: the editor takes the terminal's place (the sidebar stays).",
             kind: .toggle, defaultValue: .bool(false)),
