@@ -1192,12 +1192,44 @@ package final class ActivityPageModel: ObservableObject {
 
     /// Ask an Agent About It (`a`, ⌘L; 8.6): the selected process's brief,
     /// from its detail, to the window's Ask Agent sheet. False when no one
-    /// process is selected.
+    /// process is selected: then the list's (ACT-N9) — the rows selected,
+    /// else every row shown.
     @discardableResult
     package func askAboutSelection() -> Bool {
-        guard selection.count == 1, let detail else { return false }
+        guard selection.count == 1, let detail else { return askAboutList() }
         actions.ask(ActivityBrief.make(detail), detail.row.tab)
         return true
+    }
+
+    /// Ask an Agent About This List… (ACT-N9): the shown list — or the
+    /// rows selected, when several are — as a masked summary any agent may
+    /// read (`ActivityListBrief`). False when nothing is listed.
+    @discardableResult
+    package func askAboutList() -> Bool {
+        guard let brief = listBrief() else { return false }
+        actions.ask(brief, nil)
+        return true
+    }
+
+    /// The list's brief as it shows now; nil before a read or when empty.
+    package func listBrief(now: Date = Date()) -> ActivityBrief? {
+        guard hasRead else { return nil }
+        let picked = selection.count > 1 ? selection : nil
+        var processes = content.processes.filter { !$0.dimmed && !$0.ended }
+        if section == .leftBehind { processes = processes.filter { $0.owner?.place == .leftBehind } }
+        var ports = content.ports.filter { $0.kind != .folded }
+        if let picked {
+            processes = processes.filter { picked.contains($0.id) }
+            ports = ports.filter { picked.contains($0.id) }
+        }
+        if section != .listening {
+            let shown = Set(processes.map(\.identity))
+            ports = content.listeners.filter { $0.holder.map(shown.contains) ?? false }
+        }
+        guard section == .listening ? !ports.isEmpty : !processes.isEmpty else { return nil }
+        return ActivityListBrief.make(
+            section: section, filter: filter(section), processes: processes, ports: ports, leftBehind: section == .leftBehind ? 0 : content.summary.leftBehind,
+            selected: picked != nil, now: now)
     }
 
     /// The selected process's working folder, once the focus level read it.

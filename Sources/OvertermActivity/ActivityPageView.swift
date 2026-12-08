@@ -227,6 +227,15 @@ package struct ActivityPageView: View {
             .help(page.paused ? "Paused: nothing is read. Resume (Z)" : "How often the page reads the Mac while it shows: Settings ▸ Activity. Pause (Z)")
             .accessibilityIdentifier("activity.pause")
             Button {
+                if !page.askAboutList() { page.actions.beep() }
+            } label: {
+                Image(systemName: "sparkles").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+            }
+            .buttonStyle(.plain)
+            .disabled(!page.hasRead)
+            .help("Ask an Agent About This List… — the rows shown or selected as a masked summary: the busiest, what listens, Left Behind, Overterm's notes")
+            .accessibilityIdentifier("activity.askList")
+            Button {
                 page.cheatSheet.toggle()
             } label: {
                 Image(systemName: "keyboard").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
