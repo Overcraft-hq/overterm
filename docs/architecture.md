@@ -2567,6 +2567,33 @@ walks the closing panes' trees itself, on the main thread, at the close
   (`3000`, `:3000`, `5353/udp` — `ActivityPageModel.typedPort`): the page
   on Listening at the Mac's scope, the port's row selected and its Free
   asked as `f` asks it, the holder read again as the sheet opens.
+- **Disk** (`4`; Signalbox's disk manager, ported). `ActivityDiskModel`
+  reads only while Disk is the section on screen (`updateDisk`): shown,
+  Caches measures each cache (`DiskCaches`' catalog of the tools' folders
+  under `AppEnvironment.diskHome` — an isolated run's or a test's own
+  folder, never the user's home —, `DiskSizer`, four walks at a time, 30 s
+  each) and wants Docker's `/system/df` for its four rows; hidden, every
+  walk and scan stops. Big Files scans when asked (`DiskScanner`: eight
+  folders listed at once, depth-first, a folder settled once everything
+  under it is listed, the small folded into one row; bounded by 3 minutes,
+  8 million entries and depth 48, said as "at least"; never a link,
+  another volume or the apps' sandboxes unless the scan starts inside
+  one), compares with an earlier scan a day old or more (`DiskHistory`:
+  sizes by relative path, five levels deep, eight scans kept in
+  `AppEnvironment.diskScansDirectory`) and names the folder that grew
+  where it grew. Nothing changes but by a verb, asked on
+  `WriteConfirmation` with exactly what runs or goes and its size
+  (`TerminalWindowController+ActivityDisk`): a tool's own command run in
+  a new tab (`activityTerminal`), folders and files to the Trash
+  (`FileManager.trashItem`, never `rm`; the scan follows without
+  scanning again), Docker's caches through the Docker page's Clean Up —
+  what nothing uses listed, a read-only engine refused, production's name
+  typed. `DiskSpaceGuard` reads the home's volume's free space once a
+  minute while Activity is on (no walk): beside Disk in the sidebar, in
+  the meters, and under `activity.lowDiskGB` (10 GB) a dot on the rail's
+  Activity button, which then opens Disk, the banner naming the largest
+  caches that could go. Not yet ported: Signalbox's Projects (build
+  artifacts in idle projects, worktrees safe to remove).
 
 ## Agents
 
@@ -3472,6 +3499,82 @@ not survive a reinstall; `make install` re-signs the installed copy with
 one identity keeps the grant (README, Build). The simulator pane asks for
 nothing: it reads the device's own framebuffer rather than the Mac's screen,
 so no Screen Recording grant is involved (Simulator).
+
+## Clipboard history
+
+Signalbox's clipboard manager, in Overterm (`Sources/Overterm/Clipboard/`).
+**Off by default**: `clipboard.history` (Settings ▸ Clipboard, a security
+setting — held when edited outside the page) turns it on. Off, nothing reads
+the clipboard, no key is registered and nothing is written; turning it off
+stops all three and asks whether to delete what was kept
+(`WriteConfirmation`, Keep It the default).
+
+**Watching.** `ClipboardHistory` reads `NSPasteboard.changeCount` every
+0.4 s on the main thread (Signalbox's interval) and nothing else there. A
+change is read, judged and kept on the history's own queue, the front app
+noted first: `ClipboardReader.read` (an excluded app's copy and a marked one
+are never even read), `ClipboardCapture.decide` (pure), `ClipboardStore`.
+The panel putting a pick back on the clipboard is not a new copy
+(`ownChange`), and the same text twice in a row is one item.
+
+**What is never kept, whatever the settings.** A copy with Overterm's own
+mark (`PasteboardMarks.overtermSecret`), which Overterm writes, beside
+nspasteboard.org's concealed and transient marks, on a copy of one of its
+own secrets: a Kubernetes Secret's value (Copy on its Show), a result
+grid's copy that holds a column named like a password (`Secrets.isSecretColumn`,
+the one agents get masked), and anything a pane copies — a selection or an
+OSC 52 write — where `TerminalWindowHost.copiesAreSensitive` says so: a pane
+that printed Terraform's secrets, one pinned to a cluster (or whose pin was
+lost), a pod's or a Kubernetes tab's (⌘L's scrub rules). The apps in
+`clipboard.excludedApps` (password managers to begin with) are never kept.
+
+**What is kept only when asked.** A copy a password manager marks
+concealed, transient or auto-generated, and text that looks like a
+credential (`ClipboardPrivacy.looksLikeSecret`: Signalbox's patterns, every
+`Secrets.tokenShapes` shape, the credential scrubber's patterns but its
+bare `name=value`, and a key copied on its own) are skipped and said
+(the panel's note) — unless `clipboard.recordSecrets` is on: then they are
+kept, marked `secret`, shown with a lock and hidden in the list and the
+detail until Show; a search never matches one. Turning it off offers to
+delete those kept. Text over 1 MB and an image over `clipboard.maxImageMB`
+are not kept, and said.
+
+**The file.** `AppEnvironment.clipboardHistoryFile` (`Clipboard/history.sqlite`
+in the support folder; an isolated run's own): made 0600 by `open(2)` before
+SQLite opens it, so its journal takes the same mode, in a 0700 folder, with
+`secure_delete` on. Signalbox's table, plus `secret`. It is not encrypted:
+0600 keeps other users out, not anything running as the user — an agent's
+shell included. Agents get no tool for it, and nothing more is claimed; a
+secret kept with `clipboard.recordSecrets` is in it as text. `clipboard.maxItems`
+and `clipboard.retentionDays` drop the oldest unpinned items after each copy
+and when changed; pinned ones stay.
+
+**The key.** `clipboard.hotkey` (default alt+space), a `SettingKind.shortcut`
+recorded by Keyboard Shortcuts' recorder. `CarbonHotKey` registers it with
+`RegisterEventHotKey` only while the history is on — no Accessibility
+needed — its handler built in a `nonisolated` function (Carbon calls it).
+A registration the system refuses (another app holds the key — Raycast,
+Alfred and Signalbox take alt+space) is never silent: `hotKeyState` says it
+in Settings ▸ Clipboard for as long as it lasts, and a notice says it once a
+key (`clipboard.hotKeyTakenSaid` in `AppEnvironment.defaults`).
+
+**The panel.** `ClipboardPanelController`: a non-activating floating
+`NSPanel` over whatever app is in front, Signalbox's list and detail — rows
+by kind (text, link, colour, file, image) with the app and the time,
+pinned first, live search, Overterm's own snippets (`SnippetStore`, the
+Snippets panel's file; a `{{name}}` asked in the detail — Signalbox's
+snippets are plain text and a second store, so they aren't brought over).
+Return pastes where the panel was opened over (`pasteTarget`): Overterm's
+focused terminal pane through its own paste (bracketed, paste protection);
+another app by the paste key when Accessibility is granted; otherwise the
+pick is copied and the panel says so, with Enable… (the system's prompt,
+then Privacy & Security ▸ Accessibility) — never asked at launch.
+
+**Tests.** An isolated run or a unit test takes no key (`RecordedHotKey`),
+watches only its own clipboard (`GhosttyRuntime.pasteboard`'s), is never
+trusted for Accessibility and asks nothing, and records a paste into another
+app instead of posting it. `ClipboardHistoryTests`; the `clipboardHistory`
+scenario.
 
 ## Build metadata
 
@@ -7421,6 +7524,24 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   `TabKind.container`, its icon the shippingbox. The title is read in the
   shell's words (`ShellCommandLine.words`): a path with a space is quoted, and
   split on spaces its second half would pass for the command.
+- **A shell in the detail** (`e`, Shell; `DockerTerminals`,
+  `DockerPageModel+Terminal`): the container's Terminal tab holds a
+  libghostty surface in no tab of the strip — made by the window as a
+  pane is (`makeDockerTerminal`: its tag, its run's marker), typing
+  `DockerCommands.embeddedShell` (`exec` over the pane's shell, so the
+  pane ends with the container's shell and the tab says so). One a
+  container, kept while the window lives — another container picked,
+  another tab, the page hidden (it stops rendering; its pty runs on) —
+  and closed on purpose: the tab's ×, asked as a tab's close is; Move to
+  a Tab hands the live surface to `addTab`; the window's close and the
+  quit count the live ones (`DockerTerminals.closeSentence`), and the
+  window's last tab closing keeps the window while one lives. The census
+  lists each as a pane under its own id (`dockerTerminalPanes`), Left
+  Behind retires it as a closed pane. Asked and refused as Shell in a
+  Tab is (`guardedExec`): the engine's name typed on production, refused
+  read-only. Ghostty's split keys do nothing there (`splitTab`); ⌘W
+  closes the page, as anywhere on it, the shell living on. The right
+  slot's detail has no Terminal tab: its Shell opens the page's.
 - **A debug shell** (`E`, `DockerCommands.debugShell`): for an image
   with no shell of its own (distroless, scratch), a toolbox container
   beside it in a tab — `--pid` and `--network` its own, its volumes

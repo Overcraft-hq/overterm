@@ -40,7 +40,13 @@ extension DockerPageModel {
         }
         verbs += [
             ResourceVerb(title: "Restart", symbol: "arrow.clockwise", place: .button, key: "r") { act(.restart) },
-            ResourceVerb(title: "Shell in a Tab", label: "Shell", symbol: "terminal", place: .button, key: "e", unavailable: notRunning) {
+            // In its detail's Terminal tab, the page kept (`openShellHere`);
+            // a live one is shown whatever the container does now.
+            ResourceVerb(
+                title: "Shell", label: "Shell", symbol: "terminal", place: .button, key: "e",
+                unavailable: terminals.terminal(for: container.Id)?.ended == false ? nil : notRunning
+            ) { [weak self] in self?.openShellHere(container) },
+            ResourceVerb(title: "Shell in a Tab", symbol: "rectangle.badge.plus", unavailable: notRunning) {
                 [weak self] in self?.guardedExec(container, "Open a shell") { self?.actions?.run(DockerCommands.shell(in: container, endpoint: endpoint), nil) }
             },
         ]

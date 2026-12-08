@@ -29,6 +29,23 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     @Published package private(set) var errorCount = 0
     /// A link opening another window, or a download — handed to the window.
     package var onOpenExternally: ((URL) -> Void)?
+    /// The name the person gave its tab (Rename Tab…), shown instead of
+    /// the page's title; nil follows the page. Kept in the session with
+    /// the page — never a Private Page's — and carried by a move.
+    @Published package var customTitle: String?
+    /// Pinned: first in the strip, compact, left by Close Other Tabs and
+    /// closed only once unpinned — set by `BrowserWorkspace.setPinned`,
+    /// which keeps the pinned ones first.
+    @Published package internal(set) var isPinned = false
+    /// Suspended (Suspend Tab): made in a page's place with nothing loaded
+    /// — that page's web view, its process and inspector let go — its
+    /// address and title kept; it loads again when it shows (`wake`).
+    @Published package private(set) var isSuspended = false
+    /// When it last stopped being the page showing (made: now) —
+    /// `browser.suspendAfter`'s clock.
+    package var lastShown = Date()
+    /// What its tab says: the name given, else the page's title.
+    package var shownTitle: String { customTitle ?? title }
     /// Reload on save for this page alone (BROW-G10): nil follows
     /// Settings ▸ Browser, else the page's tab menu set it.
     package var reloadsOnSave: Bool?
@@ -196,6 +213,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     private var stoppedAt: URL?
 
     private func syncState() {
+        // Nothing loaded yet: its kept address and title stand.
+        guard !isSuspended else { return }
         let shown = stoppedAt != nil && webView.url == stoppedAt ? committed : webView.url
         if url != shown { url = shown }
         if title != webView.title ?? "" { title = webView.title ?? "" }
@@ -203,6 +222,21 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         if canGoForward != webView.canGoForward { canGoForward = webView.canGoForward }
         if isLoading != webView.isLoading { isLoading = webView.isLoading }
         if progress != webView.estimatedProgress { progress = webView.estimatedProgress }
+    }
+
+    /// Made in a suspended page's place (`BrowserWorkspace.suspend`, or a
+    /// session's suspended page): nothing loads; its tab says `url` and `title`.
+    package func holdSuspended(url: URL, title: String) {
+        isSuspended = true
+        self.url = url
+        self.title = title
+    }
+
+    /// A suspended page shown: its address loads again.
+    package func wake() {
+        guard isSuspended else { return }
+        isSuspended = false
+        if let url { load(url) }
     }
 
     package func close() {

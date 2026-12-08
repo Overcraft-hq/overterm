@@ -145,6 +145,7 @@ extension E2ERunner {
         await activitySignalChecks(tab: tab)
         await activitySuspendChecks(tab: tab)
         await activityListenerSourceChecks(tab: tab)
+        await activityDiskChecks()
         // `:` (CON-G4): a section by name, then a filter, drawn over the page.
         check(": opens the command bar", page.press(":") && page.command != nil)
         let barDrawn = await eventually(5) { self.app.pages.view(.activity).flatMap { Self.accessibilityElement("activity.command", in: $0) } != nil }

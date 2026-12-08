@@ -16,7 +16,7 @@ import Foundation
 /// `k`'s; going to the tab moved to `g` — ↩ with the detail already
 /// showing still goes there for 1.6.9 (`ActivityPageModel.press`). Pure.
 package enum ActivityKey: String, ResourceKey {
-    case processes, listening, leftBehind
+    case processes, listening, leftBehind, disk
     case showDetail, detail, closeDetail, goTo, filter, command, help
     case open, reveal, tabInfo, sample, terminal, files
     case tree, group, narrower, wider
@@ -29,6 +29,7 @@ package enum ActivityKey: String, ResourceKey {
         case .processes: .processes
         case .listening: .listening
         case .leftBehind: .leftBehind
+        case .disk: .disk
         default: nil
         }
     }
@@ -36,7 +37,7 @@ package enum ActivityKey: String, ResourceKey {
     /// The heading `?` lists it under (DISC-U6).
     package var sheetGroup: String? {
         switch self {
-        case .processes, .listening, .leftBehind: "Sections"
+        case .processes, .listening, .leftBehind, .disk: "Sections"
         case .showDetail, .detail, .closeDetail, .goTo, .filter, .command, .help: "Navigation"
         case .open, .reveal, .tabInfo, .sample, .terminal, .files, .ask: "The selection"
         case .tree, .group, .narrower, .wider, .follow, .pause, .mine, .connections, .sortCPU, .sortMemory, .sortTime, .sortPID, .invert: "The list"
@@ -49,6 +50,7 @@ package enum ActivityKey: String, ResourceKey {
         case .processes: "1"
         case .listening: "2"
         case .leftBehind: "3"
+        case .disk: "4"
         case .showDetail: "↩"
         case .detail: "Space"
         case .closeDetail: "Esc"
@@ -94,6 +96,7 @@ package enum ActivityKey: String, ResourceKey {
         case .processes: "Processes"
         case .listening: "Listening"
         case .leftBehind: "Left Behind: what outlived its tab, its agent or an earlier Overterm"
+        case .disk: "Disk: the caches and what cleans them, Big Files — there ↩ opens a folder, Esc goes up, r reveals, k (⌫) cleans or moves to the Trash, asked"
         case .showDetail: "The detail of the selection — when it already shows, still its tab (now g), as before, this version only"
         case .detail: "Show or hide the detail"
         case .closeDetail: "Close the detail"

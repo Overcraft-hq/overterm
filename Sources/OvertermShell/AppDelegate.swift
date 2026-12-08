@@ -117,6 +117,10 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // After an update, the strip's What's New chip (onboarding 7.9):
         // never by itself in an isolated run — a scenario hands it a launch.
         if !AppEnvironment.isIsolated { UpdateChecker.shared.noteLaunch(Self.launch) }
+        // The clipboard history: nothing watched and no key taken until
+        // Settings ▸ Clipboard turns it on (an isolated run's key and
+        // clipboard are its own).
+        TerminalWindowController.wireClipboardHistory()
         controller.dumpLayoutIfRequested()
         if let scenario = AppEnvironment.e2eScenario {
             if let start = Self.e2eStart {
@@ -239,7 +243,9 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         }
         // Every window's tabs but a window whose own close just asked.
         let tabs = open.flatMap(\.store.tabs)
-        guard !tabs.isEmpty, TerminalWindowController.needsCloseConfirmation(tabs, quitting: true) else { return quitting() }
+        // The Docker pages' live container shells end too, and ask.
+        let shells = DockerTerminals.closeSentence(open.reduce(0) { $0 + $1.dockerPage.terminals.live.count })
+        guard !tabs.isEmpty, TerminalWindowController.needsCloseConfirmation(tabs, quitting: true) || shells != nil else { return quitting() }
         let windows = open.filter { !$0.store.tabs.isEmpty }.count
         let alert = NSAlert()
         alert.messageText =
@@ -251,7 +257,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         let said = TerminalWindowController.survivorsSaid(groups)
         alert.informativeText =
             TerminalWindowController.closeWarning(for: tabs, quitting: true) + " Tabs come back on the next launch; agents resume their conversation."
-            + (said.isEmpty ? "" : "\n\n" + said)
+            + (shells.map { "\n\n" + $0 } ?? "") + (said.isEmpty ? "" : "\n\n" + said)
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning

@@ -21,6 +21,8 @@ package struct ContainerDetailView: View {
     package let verbs: () -> [ResourceVerb]
     /// Its log's options, Save As and ⌘F: the page's or the panel's (`DockerLogPaneParts`).
     package var logs = DockerLogPaneParts()
+    /// Its Terminal tab's: the page's alone — nil, no Terminal tab.
+    package var shell: ContainerShellParts?
     /// The secret env values shown now, by name (DOCK-G11): this view's
     /// alone, masked again after a few seconds.
     @State private var revealed: Set<String> = []
@@ -61,6 +63,12 @@ package struct ContainerDetailView: View {
                     ask: { [container, actions] in actions.askAgent(.logLines($0, container)) }, options: logs.options,
                     save: logs.save.map { save -> (String) -> Void in { [session] text in save(session.logFileName, text) } },
                     older: session.reachedStart ? nil : { [weak session] in session?.loadOlder() }, focusFilter: logs.focusFilter, links: container.logLinks)
+            case .terminal:
+                if let shell {
+                    DockerTerminalPane(container: container, terminals: shell.terminals, parts: shell, theme: theme)
+                } else {
+                    EmptyView()
+                }
             case .files: DockerFilesPane(container: container, session: session, theme: theme, actions: actions)
             case .inspect: DockerInspectPane(session: session, theme: theme, actions: actions)
             case .stats: DockerStatsPane(container: container, session: session, theme: theme)
@@ -72,7 +80,7 @@ package struct ContainerDetailView: View {
 
     private var tabs: some View {
         HStack(spacing: 4) {
-            ForEach(ContainerTab.allCases) { item in
+            ForEach(DockerTerminals.tabs(withTerminal: shell != nil)) { item in
                 Button {
                     tab = item
                 } label: {
@@ -270,7 +278,9 @@ package struct ContainerDetailView: View {
                         if DockerSecrets.isSecret(entry.key) {
                             secretRow(entry.key, entry.value, refusal: refusal)
                         } else {
-                            row(entry.key, DockerSecrets.masked(entry.key, entry.value), copy: entry.value)
+                            // A URL's password is masked in it: its copy is a secret's.
+                            let masked = DockerSecrets.masked(entry.key, entry.value)
+                            row(entry.key, masked, copy: entry.value, secret: masked != entry.value)
                         }
                     }
                 }
@@ -303,7 +313,7 @@ package struct ContainerDetailView: View {
         let shown = revealed.contains(key) && refusal == nil
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             row(key, shown ? value : DockerSecrets.masked(key, value)) {
-                if refusal == nil { Button("Copy Value") { actions.copy(value) } }
+                if refusal == nil { Button("Copy Value") { actions.copySecret(value) } }
             }
             Button(shown ? "Hide" : "Show") { toggleReveal(key) }
                 .buttonStyle(.borderless).font(.system(size: ChromeMetrics.text(11)))
@@ -332,12 +342,13 @@ package struct ContainerDetailView: View {
         }
     }
 
-    private func row(_ key: String, _ value: String, copy: String? = nil) -> some View {
-        row(key, value, copy: copy) { EmptyView() }
+    private func row(_ key: String, _ value: String, copy: String? = nil, secret: Bool = false) -> some View {
+        row(key, value, copy: copy, secret: secret) { EmptyView() }
     }
 
-    /// `more`: the row menu's items after Copy.
-    private func row<More: View>(_ key: String, _ value: String, copy: String? = nil, @ViewBuilder more: () -> More) -> some View {
+    /// `more`: the row menu's items after Copy. `secret`: what Copy copies
+    /// is masked on screen — copied as one of Overterm's secrets.
+    private func row<More: View>(_ key: String, _ value: String, copy: String? = nil, secret: Bool = false, @ViewBuilder more: () -> More) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(verbatim: key).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).frame(width: 120, alignment: .leading).lineLimit(1)
                 .truncationMode(.middle)
@@ -345,7 +356,7 @@ package struct ContainerDetailView: View {
                 .lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
         }
         .contextMenu {
-            if let copy { Button("Copy") { actions.copy(copy) } }
+            if let copy { Button("Copy") { secret ? actions.copySecret(copy) : actions.copy(copy) } }
             more()
         }
     }

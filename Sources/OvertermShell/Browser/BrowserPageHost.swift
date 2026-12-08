@@ -38,9 +38,34 @@ package final class BrowserPageHost {
         configure(workspace)
         self.workspace = workspace
         workspaceObserver = workspace.changed.sink { [weak self] in self?.changed.send() }
-        if let saved = pending?.restorable { workspace.restore(saved.urls, active: saved.active) }
+        if let saved = pending?.restorable { workspace.restore(saved.urls, active: saved.active, marks: saved.marks) }
         pending = nil
+        watchIdlePages()
         return workspace
+    }
+
+    /// `browser.suspendAfter`'s clock: once a minute while the window's
+    /// pages are made, its background pages unseen that long are suspended.
+    private var idleWatch: Task<Void, Never>?
+
+    private func watchIdlePages() {
+        idleWatch?.cancel()
+        idleWatch = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                self?.suspendIdlePages()
+            }
+        }
+    }
+
+    /// The background pages unseen for `browser.suspendAfter` minutes,
+    /// suspended — each once it says nothing typed would be lost; never
+    /// the page showing, a Private Page or one an agent acts on.
+    package func suspendIdlePages(now: Date = Date()) {
+        let minutes = Settings.shared.browserSuspendAfter
+        guard minutes > 0, let workspace, let controller else { return }
+        let idle = workspace.idlePages(after: minutes, now: now)
+        if !idle.isEmpty { controller.suspend(idle, quietly: true) }
     }
 
     package func setController(_ controller: BrowserViewController) { self.controller = controller }
@@ -68,6 +93,8 @@ package final class BrowserPageHost {
 
     /// The window closes: every page goes with it, a Private Page's store too.
     package func closeAll() {
+        idleWatch?.cancel()
+        idleWatch = nil
         controller?.show(nil, ports: [])
         workspace?.closeAll()
     }

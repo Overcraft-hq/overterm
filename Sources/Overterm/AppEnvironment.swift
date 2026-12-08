@@ -375,6 +375,24 @@ package enum AppEnvironment {
     /// directory, an isolated run's own.
     package static var recentFilesFile: URL { supportDirectory.appendingPathComponent("recent-files.json") }
 
+    /// The clipboard history's SQLite file (`ClipboardStore`), 0600 in a
+    /// 0700 folder, made only once `clipboard.history` is on. In the
+    /// support directory, an isolated run's own.
+    package static var clipboardHistoryFile: URL { supportDirectory.appendingPathComponent("Clipboard/history.sqlite") }
+
+    /// The home Activity's Disk reads (its caches, Big Files' first
+    /// folder, Downloads' old installers): the person's; an isolated run's
+    /// or a unit test's own folder in its support directory, which a
+    /// scenario fills — never the user's home.
+    package static var diskHome: URL {
+        if isIsolated || isUnitTest { return supportDirectory.appendingPathComponent("DiskHome", isDirectory: true) }
+        return FileManager.default.homeDirectoryForCurrentUser
+    }
+
+    /// Where Big Files keeps its earlier scans — sizes and relative paths
+    /// only — to say what grew. In the support directory, an isolated run's own.
+    package static var diskScansDirectory: URL { supportDirectory.appendingPathComponent("Disk", isDirectory: true) }
+
     /// Whether the user configures Terraform's CLI themselves, so the
     /// plugin cache isn't offered: `~/.terraformrc` checked for existence,
     /// never opened. A guarded run never looks.

@@ -159,6 +159,17 @@ package struct KeyCombo: Hashable, Sendable {
             shift: mods & GHOSTTY_MODS_SHIFT.rawValue != 0, command: mods & GHOSTTY_MODS_SUPER.rawValue != 0, key: key)
     }
 
+    /// The key's virtual key code (a US layout's place for it), for a
+    /// system-wide hot key (`ClipboardHotKeys`); nil for a key it can't name.
+    package var virtualKeyCode: UInt32? {
+        Self.keyCodes.first { $0.value == key }.map { UInt32($0.key) }
+    }
+
+    /// The modifiers as Carbon's `RegisterEventHotKey` takes them.
+    package var carbonModifiers: UInt32 {
+        (command ? UInt32(cmdKey) : 0) | (shift ? UInt32(shiftKey) : 0) | (option ? UInt32(optionKey) : 0) | (control ? UInt32(controlKey) : 0)
+    }
+
     private static let keyCodes: [Int: String] = {
         var codes: [Int: String] = [
             kVK_ANSI_A: "a", kVK_ANSI_B: "b", kVK_ANSI_C: "c", kVK_ANSI_D: "d", kVK_ANSI_E: "e", kVK_ANSI_F: "f", kVK_ANSI_G: "g",
@@ -542,6 +553,9 @@ package enum KeyCommands {
         .init("edit.copy", "Copy", group: "Editing", key: "cmd+c", ghostty: "copy_to_clipboard"),
         .init("edit.paste", "Paste", group: "Editing", key: "cmd+v", ghostty: "paste_from_clipboard"),
         .init("edit.selectAll", "Select All", group: "Editing", key: "cmd+a", ghostty: "select_all"),
+        // No default key: the history's own is system-wide (Settings ▸
+        // Clipboard), and the same key here would be answered twice.
+        .init("clipboard.history", "Clipboard History", group: "Editing"),
         .init("agents.askSelection", "Ask an Agent About the Selection", group: "Editing", key: "cmd+l"),
         // ERA-N4: no default key — the person binds one if wanted.
         .init("agents.queuePrompt", "Queue a Prompt for This Agent…", group: "Editing"),
