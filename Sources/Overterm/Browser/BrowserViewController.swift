@@ -65,7 +65,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// the inspector's attachment view: a docked inspector is put beside it
     /// in `page` and it is resized — the browser's Auto Layout never sees
     /// either (Spike P1).
-    package let pageContainer = NSView()
+    package let pageContainer = BrowserPageContainer()
+    /// Device Mode's bar over the page, while the page has it on.
+    package private(set) lazy var deviceBar = BrowserDeviceBar(text: theme.text, background: chrome.stripNS)
+    private var deviceHeight: NSLayoutConstraint!
+    /// The toolbar's Device Mode, lit while the page has it on.
+    package private(set) var deviceButton = NSButton()
     /// Wide: the column fills the window (`setZoomed`).
     package private(set) var isZoomed = false
     /// What WebKit did at the last `show`, read from the container's frame.
@@ -155,6 +160,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         button(ask, "sparkles", "Ask an Agent About This Page", #selector(askAgent), id: "browserAskAgent")
         let inspect = NSButton()
         button(inspect, "hammer", KeyHints.help("Web Inspector", command: "browser.inspector"), #selector(toggleInspector), id: "browserInspector")
+        button(
+            deviceButton, "iphone", KeyHints.help("Device Mode — the page at a phone's or tablet's size", command: "browser.deviceMode"),
+            #selector(toggleDeviceMode), id: "browserDeviceMode")
         let siteData = NSButton()
         button(siteData, "eraser", "Site Data", #selector(showSiteDataMenu(_:)), id: "browserSiteData")
         let external = NSButton()
@@ -192,7 +200,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             field.addSubview(view)
         }
 
-        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, inspect, siteData, external, moveButton, zoomButton, close]
+        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, inspect, deviceButton, siteData, external, moveButton, zoomButton, close]
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
@@ -322,7 +330,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         noteBox.layer?.cornerRadius = 6
         noteBox.addSubview(noteLabel)
         noteBox.isHidden = true
-        for view in [toolbar, self.strip, findBar, page, empty, consolePanel, networkPanel, strip, consoleHandle, noteBox] as [NSView] {
+        deviceBar.onChange = { [weak self] mode in self?.session?.setDeviceMode(mode) }
+        deviceBar.onClose = { [weak self] in self?.session?.setDeviceMode(nil) }
+        deviceBar.isHidden = true
+        pageContainer.backdrop = chrome.stripNS.blended(withFraction: 0.35, of: .black) ?? chrome.stripNS
+        pageContainer.onLayout = { [weak self] scale in self?.deviceBar.showScale(scale) }
+        for view in [toolbar, self.strip, findBar, deviceBar, page, empty, consolePanel, networkPanel, strip, consoleHandle, noteBox] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -336,6 +349,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
         consoleHeight = consolePanel.heightAnchor.constraint(equalToConstant: 0)
         findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
+        deviceHeight = deviceBar.heightAnchor.constraint(equalToConstant: 0)
         findBar.isHidden = true
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: root.topAnchor),
@@ -362,7 +376,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             progress.heightAnchor.constraint(equalToConstant: 2),
             progressWidth,
             ask.trailingAnchor.constraint(equalTo: inspect.leadingAnchor, constant: -2),
-            inspect.trailingAnchor.constraint(equalTo: siteData.leadingAnchor, constant: -2),
+            inspect.trailingAnchor.constraint(equalTo: deviceButton.leadingAnchor, constant: -2),
+            deviceButton.trailingAnchor.constraint(equalTo: siteData.leadingAnchor, constant: -2),
             siteData.trailingAnchor.constraint(equalTo: external.leadingAnchor, constant: -2),
             external.trailingAnchor.constraint(equalTo: moveButton.leadingAnchor, constant: -2),
             moveButton.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
@@ -390,7 +405,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             done.leadingAnchor.constraint(equalTo: next.trailingAnchor, constant: 6),
             done.trailingAnchor.constraint(equalTo: findBar.trailingAnchor, constant: -8),
             done.centerYAnchor.constraint(equalTo: findBar.centerYAnchor),
-            page.topAnchor.constraint(equalTo: findBar.bottomAnchor),
+            deviceBar.topAnchor.constraint(equalTo: findBar.bottomAnchor),
+            deviceBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            deviceBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            deviceHeight,
+            page.topAnchor.constraint(equalTo: deviceBar.bottomAnchor),
             page.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             page.bottomAnchor.constraint(equalTo: consolePanel.topAnchor),
@@ -433,7 +452,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             noteLabel.bottomAnchor.constraint(equalTo: noteBox.bottomAnchor, constant: -6),
             noteLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
         ])
-        for view in [back, forward, reload, cameraButton, ask, inspect, siteData, external, moveButton, zoomButton, close] {
+        for view in [back, forward, reload, cameraButton, ask, inspect, deviceButton, siteData, external, moveButton, zoomButton, close] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -486,6 +505,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         self.session = session
         observers = []
         pageContainer.subviews.forEach { if $0 is WKWebView, $0 !== session?.webView { $0.removeFromSuperview() } }
+        // The page's Device Mode before its web view comes in, so it is laid
+        // out once, at its own size.
+        pageContainer.device = session?.device
+        showDevice(session?.device)
         if let session {
             let web = session.webView
             if web.superview !== pageContainer {
@@ -503,6 +526,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             session.$url.combineLatest(session.$isLoading, session.$canGoBack, session.$canGoForward)
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] url, loading, canBack, canForward in self?.updateToolbar(url: url, loading: loading, back: canBack, forward: canForward) }
+                .store(in: &observers)
+            session.$device.dropFirst().receive(on: DispatchQueue.main)
+                .sink { [weak self] mode in
+                    self?.pageContainer.device = mode
+                    self?.showDevice(mode)
+                }
                 .store(in: &observers)
             session.$progress.receive(on: DispatchQueue.main)
                 .sink { [weak self] value in self?.updateProgress(value) }
@@ -529,6 +558,24 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let showsEmpty = session?.url == nil
         empty.isHidden = !showsEmpty
         if showsEmpty { fillEmpty(ports: ports) }
+    }
+
+    // MARK: Device Mode
+
+    /// The bar shown with the page's mode, the toolbar's button lit.
+    private func showDevice(_ mode: BrowserDeviceMode?) {
+        deviceBar.show(mode, webView: session?.webView)
+        deviceBar.isHidden = mode == nil
+        deviceHeight.constant = mode == nil ? 0 : BrowserDeviceBar.height
+        deviceButton.contentTintColor = mode == nil ? theme.text : theme.info
+        deviceButton.setAccessibilityValue(mode == nil ? "off" : "on")
+        deviceBar.showScale(pageContainer.deviceScale)
+    }
+
+    /// The toolbar's phone: Device Mode on or off for the page showing.
+    @objc package func toggleDeviceMode() {
+        guard let session, session.url != nil else { return NSSound.beep() }
+        session.toggleDeviceMode()
     }
 
     // MARK: Pages

@@ -359,6 +359,11 @@ package enum MainMenu {
         agents.addItem(.separator())
         command(agents, "Other…", #selector(TerminalWindowController.setOtherBrowserUserAgent(_:)), "browser.userAgentOther")
         develop.addItem(.separator())
+        // The page at a phone's or tablet's size, in this window, signed in:
+        // Safari's Responsive Design Mode can't take another app's page.
+        command(develop, "Device Mode", #selector(TerminalWindowController.toggleBrowserDeviceMode(_:)), "browser.deviceMode")
+            .toolTip = "The page at a phone's or tablet's size, pixel ratio and user agent, signed in"
+        develop.addItem(.separator())
         command(develop, "Disable JavaScript", #selector(TerminalWindowController.toggleBrowserJavaScript(_:)), "browser.disableJavaScript")
         command(develop, "Disable Images", #selector(TerminalWindowController.toggleBrowserImages(_:)), "browser.disableImages")
         command(develop, "Empty Caches…", #selector(TerminalWindowController.emptyBrowserCaches(_:)), "browser.emptyCaches")

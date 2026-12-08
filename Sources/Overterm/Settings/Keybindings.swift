@@ -488,6 +488,9 @@ package enum KeyCommands {
         .init("browser.userAgent.firefoxMac", "User Agent: Firefox — macOS", group: "Panels"),
         .init("browser.userAgent.firefoxWindows", "User Agent: Firefox — Windows", group: "Panels"),
         .init("browser.userAgentOther", "User Agent: Other…", group: "Panels"),
+        // Device Mode (#149): no key by default — Safari's ⌥⌘R is the API
+        // client's here; bindable.
+        .init("browser.deviceMode", "Device Mode", group: "Panels"),
         .init("browser.disableJavaScript", "Disable JavaScript", group: "Panels"),
         .init("browser.disableImages", "Disable Images", group: "Panels"),
         .init("browser.emptyCaches", "Empty Caches…", group: "Panels"),

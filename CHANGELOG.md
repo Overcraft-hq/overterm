@@ -410,6 +410,7 @@ version is tagged `v<version>`.
 - Simulator: the Device menu opens a URL on the device, installs a .app, launches an app by its bundle identifier and terminates it — through simctl, so they work even where the device ignores taps from other apps
 - Simulator: where the device ignores taps from other apps (Xcode 27), the pane's note and Settings ▸ Browser say what still works
 - Browser: reload on save can be turned on or off for one page from its tab's menu, and Settings ▸ Browser can name the files whose save reloads it (*.html, templates/*)
+- Browser: Device Mode (View ▸ Develop, the toolbar's phone, ⌘K) shows the page at an iPhone's or iPad's size or one you type, rotated, at 1x/2x/3x, with the device's user agent, a colour scheme and print media if you ask — in Overterm, signed in; scaled to fit the column, its size kept with the Web Inspector docked, and off gives everything back
 - Settings: Reset Section… in a section's header puts every setting changed there back to its default, after a question naming each one; settings.json's other lines and comments stay
 - Settings: Keyboard Shortcuts lists the Docker, Kubernetes and Activity pages' own keys, read only, and Settings' search finds them
 - Updates: a downloaded DMG is checked against the SHA-256 its release publishes before it opens — one that doesn't match is removed, never opened — and About says whether it was checked
