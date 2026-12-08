@@ -36,6 +36,8 @@ extension TerminalWindowController {
         // Move to the Browser Page (Stage 5): the tab menu's and the toolbar's.
         browser.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
         browser.onMovePage = { [weak self] page in self?.moveBrowserPage(page) }
+        // Keep While Switching Tabs and Move to Tab ▸ (BROW-N8): the column's pages.
+        wireBrowserKeep(browser)
         wireBrowserLinks()
         if let simulator = browserColumn?.simulator {
             simulator.onClose = { [weak self] in self?.closeBrowser() }
@@ -142,11 +144,16 @@ extension TerminalWindowController {
     }
 
     /// What the column shows: the selected tab's browser — made now if it
-    /// has pages waiting from the last session and the column is open.
+    /// has pages waiting from the last session, or there are kept pages to
+    /// show in it (BROW-N8), and the column is open. The kept pages come
+    /// into it before it shows.
     package func showSelectedBrowser() {
         guard let browser, let tab = store.selected else { return }
-        let create = browserItem?.isCollapsed == false && pendingBrowserPages[tab.id] != nil
-        browser.show(browserWorkspace(for: tab, create: create), ports: tab.ports + tab.containerPorts + tab.forwardPorts)
+        let open = browserItem?.isCollapsed == false
+        let create = open && (pendingBrowserPages[tab.id] != nil || hasKeptBrowserPages)
+        let workspace = browserWorkspace(for: tab, create: create)
+        if open, let workspace { gatherKeptPages(into: workspace) }
+        browser.show(workspace, ports: tab.ports + tab.containerPorts + tab.forwardPorts)
         followPorts(of: tab)
         // Move to This Tab names the tab selected now.
         browserPageHost.controller?.updateMoveButton()
@@ -389,6 +396,8 @@ extension TerminalWindowController {
         pendingBrowserPages[tab.id] = nil
         tab.terminals.forEach { BrowserBridge.shared.removeConfig(forPane: $0.processTag) }
         guard let workspace = browserWorkspaces.removeValue(forKey: tab.id) else { return }
+        // Its kept pages are the window's: they stay, in another tab's browser.
+        rehomeKeptPages(from: workspace, leaving: tab)
         if browser?.workspace === workspace { browser?.show(nil, ports: []) }
         workspace.closeAll()
     }
@@ -409,6 +418,7 @@ extension TerminalWindowController {
         // The Browser Page and its pages too.
         closeOverlay(.browser)
         browserPageHost.closeAll()
+        pendingKeptBrowserPages = nil
         for (id, workspace) in browserWorkspaces {
             workspace.closeAll()
             browserWorkspaces[id] = nil
@@ -449,6 +459,7 @@ extension TerminalWindowController {
     /// The toolbar's ✦: the page — address, title, its errors, a screenshot
     /// — to an agent, the selected tab's first.
     package func askAboutPage(_ page: BrowserSession) {
+        guard !refusesKeptPage(page) else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
             var lines = ["Page: \(page.title)", "URL: \(page.url?.absoluteString ?? "(none)")"]

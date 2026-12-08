@@ -30,7 +30,8 @@ package enum DiskListRow: ResourceTableRow, Sendable {
 /// An item of the folder Big Files shows: a folder, a file, or what is
 /// too small to list.
 package struct DiskItemRow: Equatable, Sendable {
-    package enum Kind: Equatable, Sendable { case folder, file, smaller }
+    /// `notRead`: the protected folders the scan passed over, named in one row.
+    package enum Kind: Equatable, Sendable { case folder, file, smaller, notRead }
 
     package var id: String
     package var name: String
@@ -44,18 +45,61 @@ package struct DiskItemRow: Equatable, Sendable {
     /// It couldn't be read, or what is under it wasn't all read.
     package var unreadable = false
     package var unread = false
+    /// Folders under it macOS didn't let the scan list: at least this much.
+    package var notReadable = 0
+    /// On another volume: listed, never walked.
+    package var otherVolume = false
+    /// What it was at the scan: what Move to Trash compares at the button.
+    package var identity: DiskIdentity?
+
+    /// Its size as the list says it: "≥" where not all of it was read.
+    package var sizeText: String {
+        if kind == .notRead || otherVolume { return "—" }
+        var words = (unread || notReadable > 0 ? "≥ " : "") + DiskBytes.text(size)
+        if notReadable > 0 { words += " (\(notReadable) folder\(notReadable == 1 ? "" : "s") not readable)" }
+        return words
+    }
+}
+
+/// A Move to Trash as the window asks it (`WriteConfirmation`): what goes,
+/// what it is, and what the never-list and the button check again.
+package struct DiskTrashRequest: Sendable {
+    package var title: String
+    package var items: [DiskReclaimItem]
+    /// What they hold together; nil: not all measured.
+    package var total: Int64?
+    /// What it is, in the question: a cache's note, or "Not recognised".
+    package var what: String
+    /// Asked typed before the button (D-8: a Not recognised row from 1 GB).
+    package var typedName: String?
+    package var context: DiskReclaimContext
+
+    package init(title: String, items: [DiskReclaimItem], total: Int64?, what: String, typedName: String? = nil, context: DiskReclaimContext) {
+        self.title = title
+        self.items = items
+        self.total = total
+        self.what = what
+        self.typedName = typedName
+        self.context = context
+    }
 }
 
 /// What the Disk section asks of the window: each change asked first
 /// (`WriteConfirmation`), done there.
 package struct ActivityDiskActions {
-    /// Move these to the Trash, asked with each path and what they hold
-    /// together (nil: not all measured); `done`
-    /// with the ones that went.
-    package var trash: @MainActor (_ title: String, _ items: [String], _ total: Int64?, _ done: @escaping @MainActor ([String]) -> Void) -> Void = { _, _, _, _ in }
-    /// A cache's own command, asked with the command, then run in a new
-    /// tab exactly as shown; `ran` once it is typed in.
-    package var run: @MainActor (_ entry: DiskCacheEntry, _ command: String, _ size: Int64?, _ ran: @escaping @MainActor () -> Void) -> Void = { _, _, _, _ in }
+    /// Move these to the Trash, asked with each path, what it is and what
+    /// they hold together; then `DiskReclaim` — read again, identity
+    /// compared, gated —; `done` with the ones that went.
+    package var trash: @MainActor (_ request: DiskTrashRequest, _ done: @escaping @MainActor ([String]) -> Void) -> Void = { _, _ in }
+    /// A cache's own command (or its dry run), asked with the command,
+    /// then typed into a new tab and left for Return (D-7); `typed` once it is.
+    package var type: @MainActor (_ entry: DiskCacheEntry, _ command: String, _ dryRun: Bool, _ frees: String?, _ typed: @escaping @MainActor () -> Void) -> Void = {
+        _, _, _, _, _ in
+    }
+    /// The checkouts Overterm knows: the window's tabs' and their worktrees'.
+    package var checkouts: @MainActor () -> [String] = { [] }
+    /// The selected tab's checkout: Big Files' folder until another is chosen (D-3).
+    package var selectedCheckout: @MainActor () -> String? = { nil }
     /// Docker's Clean Up, on the Docker page.
     package var dockerCleanUp: @MainActor () -> Void = {}
     /// Docker's sizes wanted while Caches shows (the engine's `/system/df`).
@@ -118,8 +162,13 @@ package final class ActivityDiskModel: ObservableObject {
     @Published package var showsChanges = false {
         didSet { if showsChanges != oldValue { selection = [] } }
     }
-    /// The folder Big Files scans: the home until another is picked.
-    @Published package private(set) var root: String
+    /// The folder Big Files scans: the selected tab's checkout until the
+    /// person picks another (D-3) — never the home unasked; nil: none yet.
+    @Published package private(set) var root: String?
+    /// The person chose `root` (Choose Folder…, Scan Home…): it stays.
+    package private(set) var rootChosen = false
+    /// Downloads' row was pressed: listed from now on (D-9).
+    @Published package private(set) var downloadsLooked = false
     @Published package var selection: Set<String> = []
     @Published package var sort: ResourceSort? = ResourceSort(column: "size", ascending: false)
     /// What a verb or a scan said last, under the list.
@@ -135,6 +184,17 @@ package final class ActivityDiskModel: ObservableObject {
 
     private var measuring = DiskCancel()
     private var scanCancel = DiskCancel()
+    /// Scans of a folder outside every known checkout, by root: compared
+    /// in memory for the session, never written (D-14).
+    private var sessionHistory: [String: [DiskSnapshot]] = [:]
+    /// What the never-list reads of a row, kept for the scan shown.
+    private var factsCache: [String: DiskPathFacts] = [:]
+    /// Each walk calls this from where it runs, saying whether that is one
+    /// of Disk's GCD queues (`DiskQueues`) — the tests' check that no walk
+    /// holds a Swift-concurrency thread.
+    package var walkStarted: (@Sendable (Bool) -> Void)?
+    /// Big Files' bounds (a test's own, smaller).
+    package var scanLimits = DiskScanner.Limits()
     private var wantsDocker = false
     /// Docker's sizes as the engine said them last, by row id.
     private var dockerSizes: [String: Int64]?
@@ -148,14 +208,15 @@ package final class ActivityDiskModel: ObservableObject {
     package nonisolated static let measureWidth = 4
 
     package init() {
-        root = AppEnvironment.diskHome.path
         if let raw = AppEnvironment.defaults.string(forKey: Self.partKey), let saved = Part(rawValue: raw) { part = saved }
     }
 
     private var home: String { AppEnvironment.diskHome.path }
 
-    /// Shown: Caches measured (again when stale), Docker's sizes wanted.
-    /// Hidden: every walk and scan stopped, Docker let go.
+    /// Shown: Caches measured (again when stale, or when a hide stopped a
+    /// measurement), Docker's sizes wanted; Big Files' folder the selected
+    /// tab's checkout unless the person chose one — nothing scanned
+    /// unasked. Hidden: every walk and scan stopped, Docker let go.
     private func updateReading() {
         let docker = visible && part == .caches && actions.dockerEnabled()
         if docker != wantsDocker {
@@ -167,43 +228,76 @@ package final class ActivityDiskModel: ObservableObject {
             if scanning != nil { stopScan() }
             return
         }
-        if part == .caches, measuredAt.map({ Date().timeIntervalSince($0) > Self.stale }) ?? true { measure() }
+        if part == .caches, measuredAt.map({ Date().timeIntervalSince($0) > Self.stale }) ?? true || caches.contains(where: { $0.state == .measuring }) {
+            measure()
+        }
+        if part == .bigFiles { followSelectedCheckout() }
+    }
+
+    /// Big Files' folder: the selected tab's checkout, until one is chosen.
+    package func followSelectedCheckout() {
+        guard !rootChosen, scanning == nil else { return }
+        let checkout = actions.selectedCheckout().map { ($0 as NSString).standardizingPath }
+        guard checkout != root else { return }
+        root = checkout
+        scanned = nil
+        folder = nil
+        changes = nil
+        baseline = nil
+        factsCache = [:]
     }
 
     // MARK: Caches
 
-    /// Every cache listed, then each measured as its walk ends — four at a time.
+    /// Every cache listed, then each measured as its walk ends — four at
+    /// a time, on Disk's GCD queues. `measuredAt` is set when the last one
+    /// is in: a hide before then leaves it unset, so the next show measures.
     package func measure() {
         measuring.cancel()
         let cancel = DiskCancel()
         measuring = cancel
-        measuredAt = Date()
         let home = AppEnvironment.diskHome
         let docker = actions.dockerEnabled()
+        let downloads = downloadsLooked
+        let checkouts = actions.checkouts()
+        let observe = walkStarted
         let model = self
-        Task.detached(priority: .userInitiated) {
-            let entries = DiskCaches.catalog(home: home, docker: docker)
-            await model.listed(entries, cancel: cancel)
-            await withTaskGroup(of: Void.self) { group in
-                var running = 0
-                for entry in entries where entry.clean != .docker {
-                    if cancel.isCancelled { break }
-                    if running >= Self.measureWidth {
-                        await group.next()
-                        running -= 1
+        DiskQueues.walk.async { @Sendable in
+            observe?(DiskQueues.onDiskQueue)
+            let entries = DiskWalkThread.withoutMaterialising {
+                DiskCaches.catalog(home: home, docker: docker, downloads: downloads, pinned: MisePins.read(checkouts: checkouts))
+            }
+            Task { @MainActor in model.listed(entries, cancel: cancel) }
+            let width = DispatchSemaphore(value: Self.measureWidth)
+            let group = DispatchGroup()
+            for entry in entries where entry.clean != .docker {
+                if cancel.isCancelled { break }
+                width.wait()
+                group.enter()
+                DiskQueues.measure.async { @Sendable in
+                    defer {
+                        width.signal()
+                        group.leave()
                     }
-                    group.addTask {
-                        let row = Self.measured(entry, cancel: cancel)
-                        await model.took(row, cancel: cancel)
-                    }
-                    running += 1
+                    guard !cancel.isCancelled else { return }
+                    let row = Self.measured(entry, cancel: cancel)
+                    Task { @MainActor in model.took(row, cancel: cancel) }
                 }
             }
+            group.wait()
+            Task { @MainActor in model.finishedMeasuring(cancel: cancel) }
         }
     }
 
-    /// One cache's row, measured: unreadable when its folder can't be listed.
+    private func finishedMeasuring(cancel: DiskCancel) {
+        guard !cancel.isCancelled else { return }
+        measuredAt = Date()
+    }
+
+    /// One cache's row, measured: unreadable when its folder can't be
+    /// listed; Downloads' unread row not measured at all. Blocking.
     package nonisolated static func measured(_ entry: DiskCacheEntry, cancel: DiskCancel? = nil) -> DiskCacheRow {
+        if case .look = entry.clean { return DiskCacheRow(entry: entry, state: .measured) }
         let fileManager = FileManager.default
         for path in entry.paths {
             var isFolder: ObjCBool = false
@@ -213,7 +307,7 @@ package final class ActivityDiskModel: ObservableObject {
         }
         guard !entry.paths.isEmpty else { return DiskCacheRow(entry: entry, bytes: 0, state: .measured) }
         let size = DiskSizer.measure(entry.paths, deadline: Date().addingTimeInterval(measureSeconds), isCancelled: { cancel?.isCancelled ?? false })
-        return DiskCacheRow(entry: entry, bytes: size?.bytes ?? 0, partial: size?.partial ?? false, state: .measured)
+        return DiskCacheRow(entry: entry, bytes: size?.bytes ?? 0, partial: size?.partial ?? false, state: .measured, unreadable: size?.unreadable ?? 0)
     }
 
     private func listed(_ entries: [DiskCacheEntry], cancel: DiskCancel) {
@@ -228,6 +322,8 @@ package final class ActivityDiskModel: ObservableObject {
 
     private func took(_ row: DiskCacheRow, cancel: DiskCancel) {
         guard !cancel.isCancelled, let at = caches.firstIndex(where: { $0.id == row.id }) else { return }
+        var row = row
+        row.dryRunTyped = caches[at].dryRunTyped && caches[at].entry.dryRun == row.entry.dryRun
         caches[at] = row
     }
 
@@ -243,40 +339,70 @@ package final class ActivityDiskModel: ObservableObject {
         caches = caches.map { $0.entry.clean == .docker ? dockerRow($0.entry) : $0 }
     }
 
-    /// What the caches' Clean would free, all of them.
+    /// The rows as a test lays them out.
+    package func setCachesForTesting(_ rows: [DiskCacheRow]) { caches = rows }
+
+    /// What the caches' Clean would free, all of them, at most.
     package var reclaimable: Int64 { caches.compactMap(\.reclaimable).reduce(0, +) }
+
+    /// The header's words: "up to" where a command keeps part (design 6.1, 4).
+    package var reclaimableText: String? {
+        guard reclaimable > 0 else { return nil }
+        let partly = caches.contains { $0.reclaimable != nil && !$0.entry.removesWhole }
+        return (partly ? "up to " : "") + DiskBytes.text(reclaimable) + " could go"
+    }
 
     /// The largest the low-disk banner names, largest first.
     package var suggestions: [DiskCacheRow] {
         caches.filter { $0.reclaimable != nil }.sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) }.prefix(3).map { $0 }
     }
 
-    /// A cache's Clean, asked first: its command in a new tab, its folders
-    /// to the Trash, Docker's on its page.
+    /// A cache's Clean, asked first: its command typed into a new tab and
+    /// left for Return — its dry run first, where the tool has one —, its
+    /// folders to the Trash, Docker's on its page.
     package func clean(_ id: String) {
         guard let row = caches.first(where: { $0.id == id }) else { return }
         switch row.entry.clean {
         case .command(let command):
-            actions.run(
-                row.entry, command, row.bytes,
+            let dryRun = row.entry.dryRun.flatMap { row.dryRunTyped ? nil : $0 }
+            actions.type(
+                row.entry, dryRun ?? command, dryRun != nil, row.reclaimableText,
                 { [weak self] in
                     guard let self, let at = self.caches.firstIndex(where: { $0.id == id }) else { return }
-                    self.caches[at].state = .ranInTab
-                    self.said = "\(row.entry.name): cleaning in a new tab — Measure Again once it is done."
+                    if dryRun != nil {
+                        self.caches[at].dryRunTyped = true
+                        self.said = "\(row.entry.name): its dry run is typed in a new tab — press Return there; Clean again types the command itself."
+                    } else {
+                        self.caches[at].state = .ranInTab
+                        self.caches[at].dryRunTyped = false
+                        self.said = "\(row.entry.name): typed in a new tab, not run — press Return there, then Measure Again."
+                    }
                 })
         case .trash(let paths):
+            let context = DiskReclaimContext(home: home, checkouts: actions.checkouts(), source: .catalog)
             actions.trash(
-                "Move “\(row.entry.name)” to the Trash?", paths, row.partial ? nil : row.bytes,
+                DiskTrashRequest(
+                    title: "Move “\(row.entry.name)” to the Trash?", items: paths.map { DiskReclaimItem(path: $0) }, total: row.partial || row.unreadable > 0 ? nil : row.bytes,
+                    what: row.entry.note, context: context),
                 { [weak self] moved in
                     guard let self else { return }
-                    self.said = "\(row.entry.name): \(moved.count) item\(moved.count == 1 ? "" : "s") moved to the Trash."
+                    self.said = "\(row.entry.name): \(moved.count) item\(moved.count == 1 ? "" : "s") moved to the Trash — the space comes back once it is emptied."
                     self.remeasure(id)
                 })
         case .docker:
             actions.dockerCleanUp()
+        case .look:
+            lookInDownloads()
         case .none:
             break
         }
+    }
+
+    /// Downloads listed, now that the person asked (D-9): macOS may ask
+    /// first — the row said so.
+    package func lookInDownloads() {
+        downloadsLooked = true
+        remeasure(DiskCaches.downloadsID)
     }
 
     /// One cache measured again.
@@ -287,46 +413,67 @@ package final class ActivityDiskModel: ObservableObject {
         let old = caches[at].entry
         caches[at].state = .measuring
         let cancel = measuring
+        let downloads = downloadsLooked
+        let checkouts = actions.checkouts()
+        let observe = walkStarted
         let model = self
-        Task.detached(priority: .userInitiated) {
+        DiskQueues.measure.async { @Sendable in
+            observe?(DiskQueues.onDiskQueue)
             // Listed again: a cleaned folder's paths are others now.
-            let entry = DiskCaches.catalog(home: home, docker: docker).first { $0.id == id } ?? old
+            let entry =
+                DiskWalkThread.withoutMaterialising {
+                    DiskCaches.catalog(home: home, docker: docker, downloads: downloads, pinned: MisePins.read(checkouts: checkouts)).first { $0.id == id }
+                } ?? old
             let row = Self.measured(entry, cancel: cancel)
-            await model.took(row, cancel: cancel)
+            Task { @MainActor in model.took(row, cancel: cancel) }
         }
     }
 
     // MARK: Big Files
 
-    /// Big Files' folder scanned, bounded; compared with an earlier scan
-    /// of it, and kept for the next one — sizes and paths only.
+    /// Big Files' folder scanned, bounded, on Disk's GCD queue; compared
+    /// with an earlier whole scan of it, and kept for the next one — on
+    /// disk only for a folder inside a known checkout, else in memory for
+    /// the session (D-14). A partial scan is neither compared nor kept: it
+    /// would read as shrinking.
     package func scan() {
+        guard let root else { return }
         scanCancel.cancel()
         let cancel = DiskCancel()
         scanCancel = cancel
         scanning = (0, 0)
         said = nil
-        let root = root
+        factsCache = [:]
         let home = home
         let directory = AppEnvironment.diskScansDirectory
+        let onDisk = actions.checkouts().contains { DiskReclaimCheck.isInside(root, DiskReclaimCheck.standard($0)) }
+        let kept = sessionHistory[root] ?? []
+        let limits = scanLimits
+        let observe = walkStarted
         let model = self
-        Task.detached(priority: .userInitiated) {
+        DiskQueues.walk.async { @Sendable in
+            observe?(DiskQueues.onDiskQueue)
             let progress: @Sendable (Int, Int64) -> Void = { files, bytes in
                 Task { @MainActor in
                     guard !cancel.isCancelled, model.scanning != nil else { return }
                     model.scanning = (files, bytes)
                 }
             }
-            guard let result = DiskScanner.scan(root: root, home: home, isCancelled: { cancel.isCancelled }, progress: progress) else { return }
-            var history = DiskHistory.load(for: root, in: directory)
-            let baseline = DiskHistory.baseline(in: history, now: result.date)
-            let changes = baseline.map { DiskHistory.changes(root: result.root, since: $0) }
-            // A scan stopped short is not kept: it would read as shrinking.
+            guard let result = DiskScanner.scan(root: root, home: home, limits: limits, isCancelled: { cancel.isCancelled }, progress: progress) else { return }
+            var history = onDisk ? DiskHistory.load(for: root, in: directory) : kept
+            var baseline: DiskSnapshot?
+            var changes: [DiskChange]?
             if !result.partial {
+                baseline = DiskHistory.baseline(in: history, now: result.date)
+                changes = baseline.map { DiskHistory.changes(root: result.root, since: $0) }
                 history.append(DiskSnapshot(root: result.root, date: result.date))
-                DiskHistory.save(history, for: root, in: directory)
+                if onDisk { DiskHistory.save(history, for: root, in: directory) }
             }
-            await model.scanned(result, baseline: baseline, changes: changes, cancel: cancel)
+            let snapshots = Array(history.suffix(DiskHistory.keep))
+            Task { @MainActor in
+                if !onDisk { model.sessionHistory[root] = snapshots }
+                model.scanned(result, baseline: baseline, changes: changes, cancel: cancel)
+            }
         }
     }
 
@@ -339,7 +486,7 @@ package final class ActivityDiskModel: ObservableObject {
         self.changes = changes
         selection = []
         var words = "Scanned \(DiskBytes.text(result.root.size)) in \(result.root.fileCount.formatted(.number.locale(Locale(identifier: "en_US")))) files"
-        if result.partial { words += " — stopped at its bound: at least this much" }
+        if result.partial { words += " — stopped at its bound: at least this much, and not compared" }
         if result.unreadable > 0 { words += " · \(result.unreadable) folder\(result.unreadable == 1 ? "" : "s") not readable" }
         said = words + "."
     }
@@ -351,15 +498,26 @@ package final class ActivityDiskModel: ObservableObject {
 
     /// Another folder for Big Files, picked by the person, then scanned.
     package func chooseFolder() {
-        actions.chooseFolder({ [weak self] path in
-            guard let self else { return }
-            self.root = (path as NSString).standardizingPath
-            self.scanned = nil
-            self.folder = nil
-            self.changes = nil
-            self.baseline = nil
-            self.scan()
-        })
+        actions.chooseFolder({ [weak self] path in self?.scanFolder(path) })
+    }
+
+    /// The home scanned, as the person asked (D-3): the folders macOS
+    /// protects passed over and named — choosing one scans it.
+    package func scanHome() { scanFolder(home) }
+
+    /// What Scan Home… says beside it: what macOS will and won't be asked.
+    package nonisolated static let scanHomeHelp =
+        "Ranks your home folder by size. Desktop, Documents, Downloads, iCloud Drive and the apps' own data are passed over and named — macOS asks before Overterm reads one of them, so choose one with Choose Folder… to scan it."
+
+    /// `path` scanned, the person's choice: it stays Big Files' folder.
+    package func scanFolder(_ path: String) {
+        rootChosen = true
+        root = (path as NSString).standardizingPath
+        scanned = nil
+        folder = nil
+        changes = nil
+        baseline = nil
+        scan()
     }
 
     /// The folder shown, as the scan has it.
@@ -404,6 +562,13 @@ package final class ActivityDiskModel: ObservableObject {
         return path.hasPrefix(root + "/") ? String(path.dropFirst(root.count + 1)) : nil
     }
 
+    /// A folder's change since the baseline: nil — said "—" — for a path
+    /// deeper than a snapshot keeps or absent from it, which isn't growth.
+    package nonisolated static func change(of size: Int64, at relative: String?, since baseline: DiskSnapshot?) -> Int64? {
+        guard let baseline, let relative, relative.split(separator: "/").count <= DiskSnapshot.depth, let before = baseline.sizes[relative] else { return nil }
+        return size - before
+    }
+
     // MARK: Rows
 
     /// The rows shown: the part's, filtered by name and sorted.
@@ -418,9 +583,10 @@ package final class ActivityDiskModel: ObservableObject {
             let shown = (changes ?? []).filter { matches($0.path) }
             return Self.sorted(shown, by: sort, name: { $0.path }, size: { $0.size }, change: { $0.delta }).map(DiskListRow.change)
         case .bigFiles:
-            let shown = items().filter { $0.kind == .smaller || matches($0.name) }
-            let smaller = shown.filter { $0.kind == .smaller }
-            return (Self.sorted(shown.filter { $0.kind != .smaller }, by: sort, name: { $0.name }, size: { $0.size }, change: { $0.delta ?? 0 }) + smaller).map(DiskListRow.item)
+            let shown = items().filter { $0.kind == .smaller || $0.kind == .notRead || matches($0.name) }
+            let last = shown.filter { $0.kind == .smaller || $0.kind == .notRead }
+            return (Self.sorted(shown.filter { $0.kind != .smaller && $0.kind != .notRead }, by: sort, name: { $0.name }, size: { $0.size }, change: { $0.delta ?? 0 }) + last)
+                .map(DiskListRow.item)
         }
     }
 
@@ -430,15 +596,25 @@ package final class ActivityDiskModel: ObservableObject {
         let total = max(shown.size, 1)
         var rows: [DiskItemRow] = []
         for child in shown.children {
-            let delta = baseline.flatMap { baseline in relative(child.path).map { child.size - (baseline.sizes[$0] ?? 0) } }
+            let delta = child.otherVolume ? nil : Self.change(of: child.size, at: relative(child.path), since: baseline)
             rows.append(
                 DiskItemRow(
                     id: "item:" + child.path, name: child.name, path: child.path, kind: .folder, size: child.size, share: Double(child.size) / Double(total), delta: delta,
-                    unreadable: child.unreadable, unread: child.unread))
+                    unreadable: child.unreadable, unread: child.unread, notReadable: child.unreadableBelow, otherVolume: child.otherVolume, identity: child.identity))
         }
         for file in shown.files {
             let path = (shown.path as NSString).appendingPathComponent(file.name)
-            rows.append(DiskItemRow(id: "item:" + path, name: file.name, path: path, kind: .file, size: file.size, share: Double(file.size) / Double(total), delta: nil))
+            rows.append(
+                DiskItemRow(
+                    id: "item:" + path, name: file.name, path: path, kind: .file, size: file.size, share: Double(file.size) / Double(total), delta: nil,
+                    identity: file.identity))
+        }
+        if let scanned, shown === scanned.root, !scanned.passedOver.isEmpty {
+            let names = DiskScanner.spoken(scanned.passedOver, home: home)
+            rows.append(
+                DiskItemRow(
+                    id: "notRead:" + shown.path, name: "Not read: \(names.joined(separator: ", ")) — choose one to scan it", path: shown.path, kind: .notRead, size: 0,
+                    share: 0, delta: nil))
         }
         if shown.otherCount > 0 {
             rows.append(
@@ -496,6 +672,7 @@ package final class ActivityDiskModel: ObservableObject {
             return "Nothing grew or shrank by 100 MB or more since \(baseline.map { Self.day($0.date) } ?? "the last scan")."
         case .bigFiles:
             if scanning != nil { return "Scanning…" }
+            guard let root else { return "This tab isn't in a checkout: choose a folder to rank what takes space in it, or scan your home folder." }
             return scanned == nil ? "Scan \(DiskBytes.tilde(root, home: home)) to rank what takes space." : "Nothing here."
         }
     }
@@ -531,6 +708,7 @@ package final class ActivityDiskModel: ObservableObject {
         let unavailable: String? =
             switch (cache.entry.clean, cache.state) {
             case (.none(let why), _): "Nothing to do here: \(why)"
+            case (.look, _): nil
             case (_, .measuring): "Still measuring"
             case (.docker, .unreadable): "Docker's engine hasn't answered"
             case (_, .unreadable(let why)): why
@@ -540,7 +718,9 @@ package final class ActivityDiskModel: ObservableObject {
             switch cache.entry.clean {
             case .docker: "Clean Up on the Docker Page…"
             case .trash: "Move to Trash…"
-            default: "Clean…"
+            case .look: "Look in Downloads"
+            case .command where cache.entry.dryRun != nil && !cache.dryRunTyped: "Dry Run in a New Tab…"
+            default: "Clean in a New Tab…"
             }
         verbs.append(ResourceVerb(title: title, symbol: "trash", place: .remove, key: ActivityKey.stop.key, unavailable: unavailable, group: 0, perform: { [weak self] in self?.clean(id) }))
         if let path = cache.entry.paths.first {
@@ -550,7 +730,7 @@ package final class ActivityDiskModel: ObservableObject {
         if case .command(let command) = cache.entry.clean {
             verbs.append(ResourceVerb(title: "Copy Command", symbol: "doc.on.doc", group: 1, perform: { [weak self] in self?.actions.copy(command) }))
         }
-        if cache.entry.clean != .docker {
+        if cache.entry.clean != .docker, !Self.isLook(cache.entry.clean) {
             verbs.append(
                 ResourceVerb(
                     title: "Measure Again", symbol: "arrow.clockwise", unavailable: cache.state == .measuring ? "Still measuring" : nil, group: 1, perform: { [weak self] in self?.remeasure(id) }))
@@ -558,31 +738,68 @@ package final class ActivityDiskModel: ObservableObject {
         return verbs
     }
 
+    private static func isLook(_ clean: DiskCacheClean) -> Bool {
+        if case .look = clean { return true }
+        return false
+    }
+
     private func itemVerbs(_ item: DiskItemRow) -> [ResourceVerb] {
-        guard item.kind != .smaller else { return [] }
+        guard item.kind != .smaller, item.kind != .notRead else { return [] }
         let path = item.path
         var verbs: [ResourceVerb] = []
-        if item.kind == .folder {
+        if item.kind == .folder, !item.otherVolume {
             verbs.append(ResourceVerb(title: "Open", symbol: "folder", place: .button, key: ActivityKey.showDetail.key, group: 0, perform: { [weak self] in self?.open(path) }))
         }
         verbs.append(ResourceVerb(title: "Reveal in Finder", symbol: "magnifyingglass", place: .button, key: ActivityKey.reveal.key, group: 0, perform: { [weak self] in self?.actions.reveal(path) }))
         verbs.append(ResourceVerb(title: "Copy Path", symbol: "doc.on.doc", group: 1, perform: { [weak self] in self?.actions.copy(path) }))
-        verbs.append(ResourceVerb(title: "Move to Trash…", symbol: "trash", place: .remove, key: ActivityKey.stop.key, group: 2, perform: { [weak self] in self?.trash(item) }))
+        verbs.append(
+            ResourceVerb(
+                title: "Move to Trash…", symbol: "trash", place: .remove, key: ActivityKey.stop.key, unavailable: trashRefusal(item), group: 2,
+                perform: { [weak self] in self?.trash(item) }))
         return verbs
     }
 
-    /// A Big Files item to the Trash, asked with its path and size; the
-    /// scan follows without scanning again.
+    /// Where a Move to Trash of a Big Files row comes from.
+    private func trashContext() -> DiskReclaimContext? {
+        guard let scanned else { return nil }
+        return DiskReclaimContext(
+            home: home, checkouts: actions.checkouts(),
+            source: .folders(root: scanned.root.path, rootDevice: scanned.root.identity?.device, partial: scanned.partial))
+    }
+
+    private func reclaimItem(_ item: DiskItemRow) -> DiskReclaimItem {
+        DiskReclaimItem(path: item.path, identity: item.identity, unreadWhole: item.unread || item.unreadable || item.notReadable > 0)
+    }
+
+    /// Why Move to Trash isn't offered for `item` (the never-list, D-8);
+    /// nil: it is asked. The facts are a few `lstat`s, kept for the scan.
+    package func trashRefusal(_ item: DiskItemRow) -> String? {
+        guard let context = trashContext() else { return Self.notForThisRow }
+        if item.otherVolume { return "“\(item.name)” is another volume: not read, never moved." }
+        let facts = factsCache[item.path] ?? DiskPathFacts.read(item.path)
+        factsCache[item.path] = facts
+        return DiskReclaimCheck.refusal(reclaimItem(item), facts: facts, context: context)
+    }
+
+    /// A Big Files item to the Trash, asked with its path, what it is and
+    /// its size — its name typed from 1 GB (D-8); the never-list and its
+    /// identity read again at the button; the scan follows without
+    /// scanning again.
     package func trash(_ item: DiskItemRow) {
+        guard let context = trashContext(), trashRefusal(item) == nil else { return }
         let size = item.size
+        let reclaim = reclaimItem(item)
         actions.trash(
-            "Move “\(item.name)” to the Trash?", [item.path], item.unread ? nil : size,
+            DiskTrashRequest(
+                title: "Move “\(item.name)” to the Trash?", items: [reclaim], total: reclaim.unreadWhole ? nil : size, what: DiskReclaimCheck.notRecognised,
+                typedName: DiskReclaimCheck.typedName(for: reclaim, size: size, context: context), context: context),
             { [weak self] moved in
                 guard let self, let scanned = self.scanned else { return }
                 for path in moved { scanned.root.remove(path, size: size) }
                 self.selection = []
+                self.factsCache = [:]
                 self.revision += 1
-                if !moved.isEmpty { self.said = "“\(item.name)” moved to the Trash — \(DiskBytes.text(size))." }
+                if !moved.isEmpty { self.said = "“\(item.name)” moved to the Trash — \(DiskBytes.text(size)) once the Trash is emptied." }
             })
     }
 
@@ -630,7 +847,7 @@ package final class ActivityDiskModel: ObservableObject {
         rows(filter: "").filter { ids.contains($0.id) }.map { row in
             switch row {
             case .cache(let cache): "\(cache.entry.name)\t\(cache.sizeText)\t\(cache.entry.clean.said(home: home))"
-            case .item(let item): "\(item.path)\t\(DiskBytes.text(item.size))"
+            case .item(let item): "\(item.path)\t\(item.sizeText)"
             case .change(let change): "\(change.path)\t\(DiskBytes.delta(change.delta))"
             }
         }

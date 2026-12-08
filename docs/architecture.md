@@ -2607,33 +2607,64 @@ walks the closing panes' trees itself, on the main thread, at the close
   (`3000`, `:3000`, `5353/udp` — `ActivityPageModel.typedPort`): the page
   on Listening at the Mac's scope, the port's row selected and its Free
   asked as `f` asks it, the holder read again as the sheet opens.
-- **Disk** (`4`; Signalbox's disk manager, ported). `ActivityDiskModel`
-  reads only while Disk is the section on screen (`updateDisk`): shown,
-  Caches measures each cache (`DiskCaches`' catalog of the tools' folders
-  under `AppEnvironment.diskHome` — an isolated run's or a test's own
-  folder, never the user's home —, `DiskSizer`, four walks at a time, 30 s
-  each) and wants Docker's `/system/df` for its four rows; hidden, every
-  walk and scan stops. Big Files scans when asked (`DiskScanner`: eight
-  folders listed at once, depth-first, a folder settled once everything
-  under it is listed, the small folded into one row; bounded by 3 minutes,
-  8 million entries and depth 48, said as "at least"; never a link,
-  another volume or the apps' sandboxes unless the scan starts inside
-  one), compares with an earlier scan a day old or more (`DiskHistory`:
-  sizes by relative path, five levels deep, eight scans kept in
-  `AppEnvironment.diskScansDirectory`) and names the folder that grew
-  where it grew. Nothing changes but by a verb, asked on
-  `WriteConfirmation` with exactly what runs or goes and its size
-  (`TerminalWindowController+ActivityDisk`): a tool's own command run in
-  a new tab (`activityTerminal`), folders and files to the Trash
-  (`FileManager.trashItem`, never `rm`; the scan follows without
-  scanning again), Docker's caches through the Docker page's Clean Up —
-  what nothing uses listed, a read-only engine refused, production's name
-  typed. `DiskSpaceGuard` reads the home's volume's free space once a
-  minute while Activity is on (no walk): beside Disk in the sidebar, in
-  the meters, and under `activity.lowDiskGB` (10 GB) a dot on the rail's
-  Activity button, which then opens Disk, the banner naming the largest
-  caches that could go. Not yet ported: Signalbox's Projects (build
-  artifacts in idle projects, worktrees safe to remove).
+- **Disk** (`4`; Signalbox's disk manager, ported; stage 0 of
+  docs/design/disk/analysis.md). `ActivityDiskModel` reads only while
+  Disk is the section on screen (`updateDisk`), and opening it asks macOS
+  nothing: shown, Caches measures each cache (`DiskCaches`' catalog of the
+  tools' folders under `AppEnvironment.diskHome` — an isolated run's or a
+  test's own folder, never the user's home —, `DiskSizer`, four walks at a
+  time, 30 s each, a folder it can't list counted and said "≥") and wants
+  Docker's `/system/df` for its four rows; Downloads, which macOS
+  protects, is not so much as looked at until its row is pressed (D-9);
+  mise's old versions leave out what a known checkout's `mise.toml` or
+  `.tool-versions` pins (`MisePins`). `measuredAt` is set when a
+  measurement finishes, so a hide mid-measure measures again on return;
+  hidden, every walk and scan stops. Every walk runs on Disk's own GCD
+  queues (`DiskQueues`), never a Swift-concurrency thread, with the
+  dataless-materialising policy off on its thread (`DiskWalkThread`: an
+  iCloud placeholder is never downloaded by a listing). Big Files' folder
+  is the selected tab's checkout, or none, until the person picks one
+  (Choose Folder…, or Scan Home…, a button saying what it passes over —
+  D-3); it scans when asked (`DiskScanner`: eight folders listed at once,
+  depth-first, a folder settled once everything under it is listed, the
+  small folded into one row; bounded by 3 minutes, 8 million entries and
+  depth 48, said as "at least"; never a link; a folder on another device
+  than the scan's is a row, never descended; the folders macOS protects
+  — Desktop, Documents, Downloads, iCloud Drive, the apps' containers and
+  data — passed over and named in one row unless the scan starts inside
+  one; a folder it can't list counted on the row above). A whole scan is
+  compared with an earlier one a day old or more (`DiskHistory`: sizes by
+  relative path, five levels deep — the Change column blank below that or
+  for a folder the earlier scan hadn't —, eight scans kept), written to
+  `AppEnvironment.diskScansDirectory` only for a folder inside a known
+  checkout, else kept in memory for the session (D-14); a partial scan is
+  neither compared nor kept. Nothing changes but by a verb, asked on
+  `WriteConfirmation` with exactly what is typed or goes and its size
+  (`TerminalWindowController+ActivityDisk`): a tool's own command typed
+  into a new tab and left for Return (`activityTerminal`, `run: false`;
+  D-7), its dry run first where the tool has one, "could go" said "up to"
+  where the command keeps part; folders and files to the Trash only
+  through `DiskReclaim` — `DiskReclaimCheck`'s never-list (a volume, the
+  home and its own folders, a known checkout or what holds one, a `.git`
+  or a folder with one at its top, credentials and state by name, a
+  Library folder's own, a package, a link, a mount point, a partial or
+  not-wholly-read row; a checkout's inside is Reveal only until the
+  classes come), read at the verb, at the question and again at the
+  button with the row's identity (device and inode) compared with the
+  scan's; a Not recognised row of 1 GB or more asks its name typed (D-8);
+  `FileManager.trashItem`, never `rm`; `DiskGate` keeps an isolated run or
+  a unit test to its own folders and its own Trash
+  (`AppEnvironment.guardsDisk`, `diskTrashDirectory`), checked twice; the
+  scan follows without scanning again —, Docker's caches through the
+  Docker page's Clean Up — what nothing uses listed, a read-only engine
+  refused, production's name typed. `DiskSpaceGuard` reads the home's
+  volume once a minute while Activity is on (no walk): "available" —
+  macOS's figure for important use — and, when the plain figure is more
+  than 1 GB lower, "about N of it purgeable"; beside Disk in the sidebar,
+  in the meters, and under `activity.lowDiskGB` (10 GB) a dot on the
+  rail's Activity button, which then opens Disk, the banner naming the
+  largest caches that could go. Not yet ported: Signalbox's Projects
+  (build artifacts in idle projects, worktrees safe to remove).
 
 ## Agents
 
@@ -4600,6 +4631,33 @@ for that one layout, and keeps the window's frame. Room is
   memory only (`BrowserWorkspace.closedPages`), and ⇧⌘T while the browser
   has the keyboard opens the newest again (BROW-U7). Tabs aren't
   reordered by dragging yet.
+  Two of the menu's verbs reach past the tab (BROW-N8, `BrowserKeptPage`,
+  `TerminalWindowController+BrowserKeep`). **Keep While Switching Tabs**
+  makes a page the window's: it sits first in the strip, before the pinned
+  ones, with a kept mark (`BrowserSession.isKept`), in the browser the
+  column shows — `showSelectedBrowser` hands it to the selected tab's
+  workspace before it shows it (`gatherKeptPages` →
+  `BrowserWorkspace.handKeptPages`, `take(keeping:)` then `adopt(select:)`),
+  the same object and web view, still showing if it was. A tab closing or
+  going to another window leaves it in another tab's browser
+  (`rehomeKeptPages`). Turned off, it stays in the tab showing it. The
+  session keeps it as the window's — `SessionState.keptBrowserPages`, never
+  in a tab's `browserPages` — and puts it back in the first browser the
+  column shows (`pendingKeptBrowserPages`). No agent reaches a kept page,
+  or two tabs' agents would drive one page: a workspace's agent side lists,
+  indexes and acts on its own pages only (`agentPages`, `agentActive`; a
+  call on a kept page throws `BrowserError.kept`), `BrowserMCP` refuses
+  every browser tool while one shows but those that list, open, pick or
+  close the tab's own pages (`BrowserKeptPage.allowsWhileShowing`; the
+  sentence `agentRefusal`), so the agent action log records nothing on it,
+  and keeping a page ends a call in flight on it and lets the guard go;
+  the person's ✦, Ask Why, element Ask, picker and Capture All Sizes
+  refuse it too (`refusesKeptPage`). **Move to Tab ▸** lists the window's
+  other tabs by title and moves the `BrowserSession` itself into that tab's
+  workspace — Stage 5's `take`/`adopt`, nothing loaded again — no longer
+  kept; a call of the old tab's agents on it ends with
+  `BrowserError.movedToTab`, and the new tab's agents see it. Checked by
+  `BrowserKeepTests` and the `browser` scenario's `browserKeepChecks`.
 - **Links**: ⌘-click in the terminal, Tab Info's and a pane's ports open
   here or in your browser by `BrowserLinks.Policy` — localhost and private
   addresses here by default. Here, a link takes the page showing only when it is on

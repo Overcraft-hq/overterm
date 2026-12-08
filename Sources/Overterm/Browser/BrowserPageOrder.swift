@@ -22,4 +22,11 @@ package enum BrowserPageOrder {
     package static func settled(_ pins: [Bool]) -> [Int] {
         pins.indices.filter { pins[$0] } + pins.indices.filter { !pins[$0] }
     }
+
+    /// The order with the kept pages first (BROW-N8), then the pinned, then
+    /// the rest, each run kept in its order: the indices as they go.
+    package static func settled(_ pins: [Bool], kept: [Bool]) -> [Int] {
+        let rank = pins.indices.map { kept.indices.contains($0) && kept[$0] ? 0 : pins[$0] ? 1 : 2 }
+        return pins.indices.filter { rank[$0] == 0 } + pins.indices.filter { rank[$0] == 1 } + pins.indices.filter { rank[$0] == 2 }
+    }
 }
