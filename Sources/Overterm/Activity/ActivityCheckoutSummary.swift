@@ -13,7 +13,8 @@ package enum ActivityCheckoutSummary {
         package var servers = 0
         package var memory: UInt64 = 0
         package var ports: [Int] = []
-        /// The tabs' highest CPU in the strips' 15 minutes, summed a tab.
+        /// The highest CPU any one of the tabs reached in the strips' 15
+        /// minutes: the max of each tab's peak, not their sum.
         package var peakCPU: Double?
     }
 
