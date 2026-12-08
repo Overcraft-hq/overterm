@@ -159,6 +159,17 @@ package struct KeyCombo: Hashable, Sendable {
             shift: mods & GHOSTTY_MODS_SHIFT.rawValue != 0, command: mods & GHOSTTY_MODS_SUPER.rawValue != 0, key: key)
     }
 
+    /// The key's virtual key code (a US layout's place for it), for a
+    /// system-wide hot key (`ClipboardHotKeys`); nil for a key it can't name.
+    package var virtualKeyCode: UInt32? {
+        Self.keyCodes.first { $0.value == key }.map { UInt32($0.key) }
+    }
+
+    /// The modifiers as Carbon's `RegisterEventHotKey` takes them.
+    package var carbonModifiers: UInt32 {
+        (command ? UInt32(cmdKey) : 0) | (shift ? UInt32(shiftKey) : 0) | (option ? UInt32(optionKey) : 0) | (control ? UInt32(controlKey) : 0)
+    }
+
     private static let keyCodes: [Int: String] = {
         var codes: [Int: String] = [
             kVK_ANSI_A: "a", kVK_ANSI_B: "b", kVK_ANSI_C: "c", kVK_ANSI_D: "d", kVK_ANSI_E: "e", kVK_ANSI_F: "f", kVK_ANSI_G: "g",

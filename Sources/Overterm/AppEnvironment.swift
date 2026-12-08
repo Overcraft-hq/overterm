@@ -375,6 +375,11 @@ package enum AppEnvironment {
     /// directory, an isolated run's own.
     package static var recentFilesFile: URL { supportDirectory.appendingPathComponent("recent-files.json") }
 
+    /// The clipboard history's SQLite file (`ClipboardStore`), 0600 in a
+    /// 0700 folder, made only once `clipboard.history` is on. In the
+    /// support directory, an isolated run's own.
+    package static var clipboardHistoryFile: URL { supportDirectory.appendingPathComponent("Clipboard/history.sqlite") }
+
     /// The home Activity's Disk reads (its caches, Big Files' first
     /// folder, Downloads' old installers): the person's; an isolated run's
     /// or a unit test's own folder in its support directory, which a
