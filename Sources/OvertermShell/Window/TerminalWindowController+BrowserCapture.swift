@@ -19,6 +19,7 @@ extension TerminalWindowController {
     @discardableResult
     package func captureSizes(of page: BrowserSession) async -> BrowserSizeCapture.Report? {
         let controller = browserController(showing: page)
+        guard !refusesKeptPage(page) else { return nil }
         guard window?.attachedSheet == nil, !BrowserSizeCapture.isRunning else {
             NSSound.beep()
             return nil

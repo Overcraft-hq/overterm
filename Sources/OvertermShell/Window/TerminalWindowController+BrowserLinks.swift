@@ -132,6 +132,7 @@ extension TerminalWindowController {
     /// the page's tab's agent first.
     package func askWhy(aboutPage page: BrowserSession, focus: BrowserAgentBrief.Focus?) {
         guard window?.attachedSheet == nil else { return NSSound.beep() }
+        guard !refusesKeptPage(page) else { return }
         let owner = tab(owningPage: page)
         let values = owner.flatMap { browserWorkspaces[$0.id]?.secretValues() } ?? []
         let brief = BrowserAgentBrief.why(page: page.url, title: page.title, console: page.console, log: page.network.log, focus: focus, secretValues: values)
@@ -156,6 +157,7 @@ extension TerminalWindowController {
     /// box, HTML and a masked picture of it, to the tab's agent first.
     package func askAboutElement(of page: BrowserSession, selector: String? = nil) async {
         guard window?.attachedSheet == nil else { return NSSound.beep() }
+        guard !refusesKeptPage(page) else { return }
         guard let element = try? await page.describeElement(selector: selector) else {
             browser?.say("That element isn't on the page any more.")
             return NSSound.beep()
@@ -217,6 +219,7 @@ extension TerminalWindowController {
             NSSound.beep()
             return nil
         }
+        guard !refusesKeptPage(page) else { return nil }
         let owner = tab(owningPage: page)
         let values = browserWorkspace(holding: page)?.secretValues() ?? []
         var picture: URL?

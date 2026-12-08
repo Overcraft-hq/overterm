@@ -93,6 +93,8 @@ extension TerminalWindowController {
     /// Takes `tab` out of this window without closing a pane.
     private func release(_ tab: Tab) -> CarriedTab {
         let blocks = releaseViews(of: tab)
+        // Its kept pages are this window's: they stay, in another tab's browser.
+        if let workspace = browserWorkspaces[tab.id] { rehomeKeptPages(from: workspace, leaving: tab) }
         let browser = browserWorkspaces.removeValue(forKey: tab.id)
         if let browser, self.browser?.workspace === browser { self.browser?.show(nil, ports: []) }
         let pending = pendingBrowserPages.removeValue(forKey: tab.id)
