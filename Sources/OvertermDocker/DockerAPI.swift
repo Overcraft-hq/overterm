@@ -524,10 +524,10 @@ extension DockerEngine {
     }
 
     /// A volume made (if it isn't there) and filled from a tar `export`
-    /// wrote.
-    package func `import`(volume name: String, from file: URL, using image: String) async throws {
+    /// wrote. `labels`: a new one's (a snapshot's, `DockerVolumeSnapshots`).
+    package func `import`(volume name: String, from file: URL, using image: String, labels: [String: String] = ["overterm.imported": "1"]) async throws {
         let existed = (try? await send(.GET, "/volumes/\(name)")) != nil
-        let body = try JSONSerialization.data(withJSONObject: ["Name": name, "Labels": ["overterm.imported": "1"]])
+        let body = try JSONSerialization.data(withJSONObject: ["Name": name, "Labels": labels])
         try await send(.POST, "/volumes/create", body: body, headers: [("Content-Type", "application/json")])
         // Read from disk as it is sent: the whole tar in memory — twice, once
         // more in NIO's buffer — took a 6 GB volume's clone to 12 GB.

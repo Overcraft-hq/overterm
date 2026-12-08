@@ -464,6 +464,7 @@ extension DockerPageModel {
     package func verbs(for volume: VolumeSummary) -> [ResourceVerb] {
         let users = docker.containers(mounting: volume)
         let endpoint = docker.endpoint
+        let snapshots = DockerVolumeSnapshots.snapshots(of: volume.Name, among: docker.volumes)
         return readOnly([
             // Its files on the page, its detail's Files tab; a shell on it
             // in a tab is behind More.
@@ -478,6 +479,14 @@ extension DockerPageModel {
                     self?.cloneVolume(volume, as: $0)
                 }
             },
+            // A dated copy, and the copies put back (DOCK-N3).
+            ResourceVerb(title: "Snapshot…", symbol: "camera.on.rectangle", place: .button) { [weak self] in self?.snapshotVolumeAsking(volume) },
+            ResourceVerb(
+                title: "Restore from Snapshot", symbol: "clock.arrow.circlepath",
+                unavailable: snapshots.isEmpty ? "No snapshot of it yet: Snapshot… takes one." : nil,
+                children: snapshots.map { snapshot in
+                    ResourceVerb(title: snapshot.title() + "…", symbol: "externaldrive") { [weak self] in self?.restoreVolumeAsking(volume, from: snapshot) }
+                }),
             ResourceVerb(title: "Shell in a Tab", label: "Shell", symbol: "terminal") { [weak self] in
                 self?.actions?.run(
                     DockerCommands.prefix(for: endpoint) + "docker run --rm -it -v \(DockerCommands.quote(volume.Name)):/volume -w /volume alpine sh", nil)
