@@ -469,6 +469,9 @@ version is tagged `v<version>`.
 - Tab groups: a group chip's tooltip says what its tabs' processes come to — processes, servers, memory, listening ports and the most CPU in 15 minutes — from Activity's last read
 - Activity: with Settings ▸ Activity ▸ Agents can ask to change their own processes (off by default), an agent may ask through proc_stop to stop a process it started — asked in its window every time, Cancel the default; KILL only after a TERM, the pid typed
 - Editor: Go to File (⌘P) with nothing typed lists the checkout's files used last first, kept across relaunches (a typed name still ranks by its match, recency only breaking ties), and ⌃` goes through the open files in the order last used — held, further back; let go, the file it stopped on is the latest
+- Activity: a Disk section (4) lists the caches on this Mac — Docker's, pnpm, npm, Yarn, uv, pip, Go, Homebrew, Cargo, Gradle, Playwright and Puppeteer browsers, Hugging Face models, old mise versions, Xcode DerivedData, the Trash, month-old installers in Downloads — each with its size and exactly what cleans it: the tool's own command in a new tab, its folders to the Trash, Docker's through the Docker page's Clean Up; each asked first, nothing on its own
+- Activity: Disk's Big Files ranks a folder's folders and files by size on disk — into a folder with ↩, Reveal in Finder, Move to Trash asked — and Changes names the folder that grew or shrank since an earlier scan
+- Activity: the free space beside Disk and in the meters; under Settings ▸ Activity ▸ Low disk under (10 GB) the rail's Activity button says so and opens Disk with what could go
 
 ## 1.6.8 — 2026-11-26
 

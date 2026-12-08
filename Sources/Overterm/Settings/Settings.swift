@@ -643,6 +643,9 @@ package final class Settings: ObservableObject {
     package var activityUnixSockets: Bool { activityEnabled && bool("activity.unixSockets") }
     /// A tab's note when an agent left processes running (6.9, D-17).
     package var activityLeftBehindNotice: Bool { bool("activity.leftBehindNotice") }
+    /// Activity ▸ Disk's low-disk guard: free space under this many GB
+    /// (Signalbox's default, 10).
+    package var activityLowDiskGB: Double { number("activity.lowDiskGB") ?? 10 }
     /// Agents' `port_` and `proc_` reads (ActivityMCP, 8.2): held when
     /// edited outside the page.
     package var activityAgentAccess: Bool { activityEnabled && bool("activity.agentAccess") }
