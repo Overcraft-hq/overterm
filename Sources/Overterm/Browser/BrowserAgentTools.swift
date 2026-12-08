@@ -124,9 +124,9 @@ package enum BrowserAgentTools {
     // MARK: Viewport and emulation (decision 8)
 
     /// What an agent asking for a viewport size, a device or emulated
-    /// media is told: there is no such tool, and why.
+    /// media is told: there is no such tool, and the person's Device Mode.
     package static let noEmulation =
-        "Overterm's browser has no device mode: no viewport size, device emulation, colour-scheme or print-media tool (by design). The person can open the page in Safari (View ▸ Develop ▸ Open in Safari) and use its Responsive Design Mode, or resize the browser column themselves."
+        "There is no viewport-size, device-emulation, colour-scheme or print-media tool for agents. The person can turn on Device Mode in the browser column (View ▸ Develop ▸ Device Mode, or the toolbar's phone button): a phone or tablet size, pixel ratio, the device's user agent, colour scheme and print media, on this page, signed in. Ask them to, then read the page again."
 
     /// Whether `name`, a tool nobody has, asks for a viewport or emulation
     /// — Safari's `set_viewport_size`, `set_emulated_media`, a

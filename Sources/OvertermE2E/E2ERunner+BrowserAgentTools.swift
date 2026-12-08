@@ -161,7 +161,7 @@ extension E2ERunner {
         check("browser_storage_set is asked every time, then writes", asked.count == 2 && set.contains("Set “flag”") && stored == "on", "\(asked.count) \(set) \(stored)")
 
         let viewport = await tool("set_viewport_size", ["width": 390, "height": 844])
-        check("a viewport tool is answered plainly: no device mode, Safari", viewport.contains("no device mode") && viewport.contains("Safari"), viewport)
+        check("a viewport tool is answered plainly: no tool, the person's Device Mode", viewport.contains("Device Mode") && viewport.contains("no viewport-size"), viewport)
 
         check("no dialog's sheet is left on the window", session.pendingAgentDialog == nil && window.attachedSheet == nil, "\(window.attachedSheet.map { "\($0)" } ?? "none")")
         if let httpOnly { await store.deleteCookie(httpOnly) }

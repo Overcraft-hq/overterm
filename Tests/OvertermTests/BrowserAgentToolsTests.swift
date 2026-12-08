@@ -159,7 +159,7 @@ final class BrowserAgentToolsTests: XCTestCase {
     func testViewportAndEmulationAreAnsweredPlainly() async {
         for name in ["set_viewport_size", "set_emulated_media", "browser_resize", "browser_set_viewport", "browser_emulate_device"] {
             let said = await call(name, ["width": 390])
-            XCTAssertTrue(said.error && !said.protocolError && said.text.contains("no device mode") && said.text.contains("Safari"), "\(name): \(said.text)")
+            XCTAssertTrue(said.error && !said.protocolError && said.text.contains("Device Mode") && said.text.contains("no viewport-size"), "\(name): \(said.text)")
         }
         let unknown = await call("browser_fly")
         XCTAssertTrue(unknown.protocolError, "any other unknown name stays a wrong call")

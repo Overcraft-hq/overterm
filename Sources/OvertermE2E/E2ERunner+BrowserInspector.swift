@@ -16,7 +16,7 @@ extension E2ERunner {
     /// The window's columns settled: every column's frame the same over
     /// four polls in a row (a collapse or a zoom animates), `collapsed`
     /// asked of the browser's column too when given. Bounded at 5 s.
-    private func columnsSettled(browserCollapsed collapsed: Bool? = nil) async -> Bool {
+    func columnsSettled(browserCollapsed collapsed: Bool? = nil) async -> Bool {
         var frames: [CGRect] = []
         var still = 0
         return await eventually(5) {

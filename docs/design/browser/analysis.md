@@ -12,9 +12,10 @@
   this document is now the plan they make: everything within WebKit,
   web extensions included after a spike; a browser both as a page over
   the body and beside the terminal, opened from the left rail, a page
-  movable between the two; the shared profile and a Private Page; no
-  device mode of Overterm's own (Safari's Responsive Design Mode is
-  used); agents at the level of Safari's own tools, without WebKit's
+  movable between the two; the shared profile and a Private Page; a
+  device mode of Overterm's own after all (decision 8, reversed by the
+  owner once Spike P2 showed Safari's Responsive Design Mode can't take
+  an Overterm page); agents at the level of Safari's own tools, without WebKit's
   automation session; nothing named "for testing".
 - **Where it stands.** The browser is a WKWebView column in the window's
   right slot (⇧⌘B), one set of pages per terminal tab, with a console
@@ -26,7 +27,8 @@
   into a WKWebView; 16 live in Safari.app. With the plan 25 are Safari's
   own in the window, 12 are built by Overterm, 2 come with web
   extensions, 5 are left to Safari (Responsive Design Mode's sizes and
-  pixel ratio among them, one command away) and 5 are not built or not
+  pixel ratio among them — since built after all as Device Mode,
+  decision 8 reversed) and 5 are not built or not
   available (network throttling, a service worker's inspector, the
   switches that weaken a page, a tab of Overterm's inside the
   inspector).
@@ -151,7 +153,7 @@ differ it is said. Nothing was downloaded or installed.
 | Links that open here | ⌘-click in the terminal, Tab Info's and a pane's ports, the pull request pane's links, by `browser.openLinks` (local addresses here by default); placement by `BrowserLinks.placement` | **[read]** `Sources/OvertermCore/Browser/BrowserLinks.swift` |
 | Console | An injected script reports `console.*`, uncaught errors, rejections; a strip counts errors; the open panel has level chips, a text filter, times, Preserve Log, 500 lines. No prompt to type JavaScript | **[read]** `BrowserSession.consoleScript`, `BrowserConsoleFilter.swift` |
 | Network | Nothing: a failed `fetch` is seen only if the page logs it | **[read]** issue-tracker#94, BROW-G6; no network code |
-| Device mode | None: the page is as wide as the column | **[read]** #94, BROW-G5 |
+| Device mode | None: the page is as wide as the column (since built: Device Mode, Stage 11) | **[read]** #94, BROW-G5 |
 | Print, PDF | None | **[read]** no `printOperation`/`createPDF` |
 | Camera (picture) | The toolbar's camera: the page as a PNG, secrets boxed out (`ScreenshotMask`), ⌥-click unmasked; no recording, no full-page capture | **[read]** `PaneScreenshot.swift`, `ScreenshotMask.swift` |
 | Ask an agent | The toolbar's ✦ sends address, title, errors and a masked screenshot | **[read]** `TerminalWindowController+Browser.swift:400` |
@@ -320,8 +322,8 @@ Layers, Audit, Search and Settings. **[run]**
 
 | Safari feature | Lives in | Overterm today | With the plan | How |
 |---|---|---|---|---|
-| Responsive Design Mode: size presets, custom size by dragging, rotate | Safari.app | none | left to Safari (decided, 8): Open in Safari, or Safari's Develop menu on the page as it is in Overterm | — |
-| Responsive Design Mode: pixel ratio | Safari.app | none | left to Safari (decided, 8) | — |
+| Responsive Design Mode: size presets, custom size by dragging, rotate | Safari.app | none | built: Device Mode (decision 8, reversed; Stage 11) — presets, a size typed, rotate, scaled to fit the column | public API: the web view's frame; private `_setViewScale:` for the fit **[run]** |
+| Responsive Design Mode: pixel ratio | Safari.app | none | built: Device Mode's 1x/2x/3x | private API (`_setOverrideDeviceScaleFactor:`) **[run]** |
 | Responsive Design Mode: Open with Simulator | Safari.app | the simulator is in the same column, apart from the page | built: open this address in the booted device | own code (`simctl openurl`) |
 | Develop ▸ User Agent | Safari.app | none | built | public API **[run]** |
 | Develop ▸ Show Web Inspector, JavaScript Console, Page Source, Page Resources | Safari.app | the hammer | built: menu items and keys | private API (`-show`, `-showConsole`, `-showResources`, `-showMainResourceForFrame:`) **[run]** for the first three |
@@ -353,7 +355,9 @@ Safari.app.
   extensions (background content, loading an unsigned extension); 5 are
   left to Safari (Responsive Design Mode's sizes and its pixel ratio,
   inspecting other devices and apps, feature flags, WebDriver); 1 is
-  not built (the Developer settings that weaken a page).
+  not built (the Developer settings that weaken a page). Decision 8 was
+  reversed later: the first two of the five are built after all, as
+  Device Mode (Stage 11).
 
 What the table cannot say:
 
@@ -463,12 +467,14 @@ Size: Stage 1 of Section 9, about a week.
     request opened in the API client, Copy as cURL, and the agents'
     network tools. Not a second Network tab: the inspector's is better
     for reading.
-- **A device mode of Overterm's own: not built** (decided, 8). What
-  the spike found stays on record: viewport by the view's size, pixel
-  ratio by `_setOverrideDeviceScaleFactor:` (the page read 3), colour
-  scheme by the view's `appearance`, print media by `mediaType` all
-  worked **[run]**. Safari's Responsive Design Mode is used instead
-  (Section 3.6).
+- **A device mode of Overterm's own: built** (decision 8, reversed;
+  Stage 11). Viewport by the web view's frame inside the page's
+  container, pixel ratio by `_setOverrideDeviceScaleFactor:` (the page
+  read 3), a device larger than the column scaled by `_setViewScale:`
+  (the page still reads the device's width; the ratio override is the
+  ratio over the scale), colour scheme by the view's `appearance`,
+  print media by `mediaType` **[run]**. Touch is not emulated: the
+  simulator is the way.
 - **A small Develop menu**: user agent (`customUserAgent` **[run]**,
   held per page; kept because it is one public property and its own
   Develop item in Safari, not a device mode), disable JavaScript
@@ -576,8 +582,7 @@ What that means:
 
 ### 3.6 Open in Safari, the way out for what stays Safari's
 
-- **What it is for**: Responsive Design Mode (decided, 8: Overterm
-  builds none), feature flags, Safari's extensions, WebDriver, and
+- **What it is for**: feature flags, Safari's extensions, WebDriver, and
   Safari Technology Preview's newer WebKit.
 - **How**: `NSWorkspace.open(_:withApplicationAt:…)` with the
   application found by bundle identifier (`com.apple.Safari`,
@@ -596,7 +601,8 @@ What that means:
   Overterm, signed in. Safari's Responsive Design Mode cannot be
   entered for another app's page from there **[run]** (Spike P2, by
   hand); the device settings of its inspector can. The documentation
-  says so.
+  says so, and points at Overterm's own Device Mode (decision 8,
+  reversed).
 - Today's toolbar has Open in Your Browser (the default browser). The
   plan adds Safari by name, since the tools being matched are Safari's.
 
@@ -848,8 +854,8 @@ goes beside the terminal by default (`browser.opensIn`); the existing
 | Client certificates | Missing | The same challenge, with an identity picked from the keychain | Not listed anywhere; with Stage 2 |
 | Downloads | Missing | `WKDownload` (macOS 11.3): ask where, show progress, never open by itself. Whether WebKit marks the file quarantined for an unsandboxed app is **[unverified]**; set `quarantineProperties` explicitly | #94 G1; Stage 2 |
 | Passkeys and WebAuthn | Refused | The API is in the page, but WebKit refuses every ceremony in an ad hoc signed app, and the browser entitlement can't ride on an ad hoc signature **[run]** (Spike P3, `spikes.md` Section 6: a team signature and Apple's browser entitlement are the owner's call). Virtual authenticators for tests are in WebKit's automation protocol **[read]** (Section 3.5) | Later |
-| Device mode: viewport, pixel ratio | Not built (decided, 8) | Safari's Responsive Design Mode, through Open in Safari or Safari's Develop menu; the simulator for a real device's rendering. User agent alone is in the Develop menu | Safari; #94 G5 is not built here |
-| Touch events | Missing | No switch in WebKit **[read]**; Safari's Responsive Design Mode doesn't emulate them either. | The simulator |
+| Device mode: viewport, pixel ratio | Built: Device Mode (decision 8, reversed; Stage 11) | View ▸ Develop ▸ Device Mode and the toolbar's phone: presets, a size typed, rotate, 1x/2x/3x, the device's Safari user agent, colour scheme, print media; scaled to fit; the simulator for a real device's rendering | #94 G5 |
+| Touch events | Missing | No switch in WebKit **[read]**; Safari's Responsive Design Mode doesn't emulate them either, nor does Device Mode. | The simulator |
 | Reduced motion, contrast | Missing | The inspector's Elements toolbar, while it is open **[read]**; no switch for an app **[read]** | Inspector |
 | Network throttling, offline | Missing | Not in the inspector on 27.2 **[run]**. macOS's Network Link Conditioner is the system-wide tool; a proxy through `WKWebsiteDataStore.proxyConfigurations` (macOS 14) is possible in principle **[unverified]** and heavy | Not planned |
 | Extensions | Missing | Section 3.4: Spike P4, then Stage 10 | Decided, 7 |
@@ -927,7 +933,7 @@ windows, not an app's web view, so it is the measure here, not a part.
 | `browser_console_messages` | The console | `browser_console` | has | — |
 | `list_network_requests` | Requests | none | `browser_network`: address, method, status, type, timing | private API (resource-load delegate) |
 | `get_network_request` | One request: headers, body, timing | none | headers masked; request body; response body where the page's wrapper saw it; asked (Section 6.3) | the delegate; script |
-| `set_viewport_size` | Viewport | none | none (decided, 8): no device mode. The agent is told so, and that the person can open the page in Safari | — |
+| `set_viewport_size` | Viewport | none | none: no agent tool. The agent is told the person can turn on Device Mode in the column | — |
 | `set_emulated_media` | Colour scheme, reduced motion, print | none | none (decided, 8) | — |
 
 What Overterm's tools have that Safari's don't: they act on the page the
@@ -1099,22 +1105,24 @@ In order of what a person would notice:
    client, Copy as cURL, the agents' network tools (G6).
 5. **A Develop menu**: the inspector's commands, user agent, disable
    JavaScript and images, Empty Caches, web archive, and **Open in
-   Safari** for Responsive Design Mode and the rest that stays Safari's.
+   Safari** for the rest that stays Safari's; **Device Mode** (decision
+   8, reversed; Stage 11).
 6. **The links** of Section 5.2: stack frame to editor first.
 7. **Agents at the level of Safari's own MCP tools**, less emulation, on
    script and delegates (G7).
 8. **Web extensions**, if Spike P4 shows a host that works.
 
-Not built, by decision: a device mode of Overterm's own (8), anything
+Not built, by decision: anything
 on WebKit's automation session (9), per-checkout profiles (6), anything
 named "for testing" (5). Not built, by this document's own judgement:
 an Overterm tab inside the inspector (the bottom panel does the job),
 a browser as a tab kind.
 
 Said plainly: the tools inside Overterm's window are Safari's, on
-Safari's engine, and that is the scope chosen. A phone-sized view, a
-pixel ratio and Safari's presets are in Safari, one command away, on
-the address only; network throttling is in neither on this macOS.
+Safari's engine, and that is the scope chosen. A phone-sized view and
+a pixel ratio are Overterm's own Device Mode, on the page signed in;
+touch is the simulator's; network throttling is in neither on this
+macOS.
 
 ## 9. Stages
 
@@ -1135,6 +1143,7 @@ for him or the owner to tick.
 | 7 | **Develop menu and Open in Safari**: Show Web Inspector, Console, Page Source; Start Element Selection, Start Timeline Recording; User Agent; disable JavaScript and images; Empty Caches; Save as Web Archive, PDF, Print; Open in Safari, in Safari Technology Preview when installed, in the simulator; the documentation's lines on Responsive Design Mode and on Safari's Develop menu | ~1 week | — |
 | 8 | **Links**: (a) stack frame → editor through source maps; (b) request → API client; (c) error or failed request → tab attention and Ask Why; (d) element → agent. Four small PRs | 2–3 weeks in all | — |
 | 9 | **Agents at Safari's level**: wait, scroll, hover, keys, select, dialogs; the snapshot through shadow roots and frames with states; one request's detail, storage and cookies by Section 6.3 | 1–2 weeks | **G7** |
+| 11 | **Device Mode** (decision 8, reversed; issue-tracker#149): per page, never saved; View ▸ Develop ▸ Device Mode (`browser.deviceMode`, no key), the toolbar's phone, ⌘K. The web view at the device's size in the page's container (the inspector's attachment view, so a docked inspector shrinks the container and never the device), centred, scaled to fit with the scale said; a bar: preset, W × H, rotate, 1x/2x/3x (greyed with why without the private call), the device's Safari user agent, colour scheme, print media. Off gives back what was. Touch not emulated. Unit tests and the `browser` scenario reading `innerWidth`, `devicePixelRatio` and `matchMedia` from a local page, the inspector docked | ~1 week | **G5** |
 | 10 | **Web extensions** (P4 passed; decided, 7: code follows without asking again): a host for `WKWebExtensionController` over both kinds of workspace; load from a folder; actions and popups in the toolbar; permissions asked; a list in Settings; macOS 15.4 and later; `spikes.md`, Section 1.5 | 2–3 weeks | — |
 
 Stages 1 to 9 are twelve to eighteen weeks of one person; Stage 10 on
@@ -1144,10 +1153,9 @@ can bend: 6 needs nothing of 3 to 5, and 2 nothing of 1.
 **Where to start:** Stage 0's three spikes at once (P4 first, since its
 answer is owed to the owner either way), then Stage 1.
 
-What of #94 this plan does not build: G5 (a phone or tablet viewport)
-is answered by Safari's Responsive Design Mode and the simulator
-(decided, 8), so its line is for the owner to close as he sees fit; G3,
-G10 and G11 (the simulator, reload on save) are untouched.
+What of #94 this plan does not build: G3, G10 and G11 (the simulator,
+reload on save) are untouched. G5 (a phone or tablet viewport) was at
+first left to Safari (decided, 8) and is built after all as Stage 11.
 
 ## 10. Spikes
 
@@ -1166,7 +1174,7 @@ seconds.
 | R4 | Can Overterm add its own tab to the inspector? | Yes: `registerExtensionWithID`, `createTabWithName`, `showExtensionTabWithIdentifier` all succeeded; the tab appeared and loaded a local page |
 | R5 | Does `_WKResourceLoadDelegate` give the page's requests? | Yes: document, stylesheet, worker script, a `fetch`, a 404; request and response headers; a POST's body (24 bytes) in `HTTPBody`. No response bodies |
 | R6 | Service workers in a WKWebView on macOS? | Registered on `http://127.0.0.1`; Cache Storage wrote. `PushManager` absent |
-| R7 | Emulation from the app? | Viewport by frame: yes (390 wide read 390), but not while the inspector is docked to the same view (read 1100×100). Pixel ratio 3 by `_setOverrideDeviceScaleFactor:`: yes. User agent: yes. Colour scheme by `appearance`: yes both ways. Print media by `mediaType`: yes. Touch: no. (Of these only the user agent is used, after decision 8.) |
+| R7 | Emulation from the app? | Viewport by frame: yes (390 wide read 390), but not while the inspector is docked to the same view (read 1100×100). Pixel ratio 3 by `_setOverrideDeviceScaleFactor:`: yes. User agent: yes. Colour scheme by `appearance`: yes both ways. Print media by `mediaType`: yes. Touch: no. (All but touch are used by Device Mode, decision 8 as reversed; the docked case is answered by the container: the attachment view is the page's container, so the web view inside keeps its frame — read 393 wide with the inspector docked below.) |
 | R8 | `WKWebExtensionController`? | The classes exist; a folder extension and its context loaded without error. Its content script did not run and its devtools panel did not appear, in a host that supplied no tabs, windows or delegate: unsettled (P4) |
 | R9 | Does WebKit's automation session answer from inside the app? | Yes, through three "for testing" selectors: contexts, script, screenshot, cookies answered; a mouse interaction returned success without reaching its target. Recorded for completeness: not used (decided, 9) |
 | R10 | Safari and Safari Technology Preview here? | `com.apple.Safari` resolves; Technology Preview is not installed; `safaridriver --help` lists `--mcp` |
@@ -1253,29 +1261,35 @@ the answer differs.
    works, code follows without asking again; if not, back to the owner
    with the result. As recommended, with the go-ahead given in advance.
 
-8. **Device mode: not built.** Safari's Responsive Design Mode is used,
-   through Open in Safari and through Safari's Develop menu on
-   Overterm's inspectable pages. Recommended had been Overterm's own.
-   The first route is certain, on the address only, signed out. On the
-   second, Safari's inspector opens on the page as it is in Overterm
-   with its Device Settings **[read]**; Responsive Design Mode itself
-   cannot be entered for another app's page **[run]** (Spike P2, by
-   hand), and the documentation's line says so.
-   *Follows:* no Responsive Design Mode stage, no `browser_emulate`, no
-   pixel-ratio private call, no camera at a preset's size; #94's G5 is
-   not built. **Kept: Develop ▸ User Agent**, alone. It is one public
-   property per page (`customUserAgent`), Safari has it as its own
-   Develop submenu apart from Responsive Design Mode, and it serves a
-   different need (what a server sends a given browser); it sets no
-   viewport, ratio or preset. Not kept: colour scheme, print media and
-   reduced motion, which stay the inspector's Elements toolbar. Kept
-   too: Open in Simulator, which is the simulator, not emulation.
+8. **Device mode: built, Overterm's own** (reversed by the owner; first
+   decided "not built, Safari's Responsive Design Mode is used").
+   The first decision sent a phone-sized view to Safari, through Open in
+   Safari and through Safari's Develop menu on Overterm's inspectable
+   pages. Spike P2's by-hand check (#137) then showed Safari can't enter
+   Responsive Design Mode for another app's page **[run]**, and Open in
+   Safari loses the session (the address only, signed out), so neither
+   route showed the page as it is in Overterm. The owner reversed it:
+   **Device Mode** (Stage 11, issue-tracker#149), per page and never
+   saved, from View ▸ Develop, the toolbar's phone and ⌘K: the page in
+   Overterm's own web view, signed in, at a preset's or a typed size,
+   rotated, scaled to fit the column (the scale said), at 1x/2x/3x
+   (`_setOverrideDeviceScaleFactor:`, greyed with why where WebKit has
+   none), with the device's Safari user agent if asked (off gives back
+   User Agent's choice), a colour scheme and print media. A docked Web
+   Inspector keeps the device's size: the inspector's attachment view
+   is the page's container, which it shrinks, and the web view inside
+   keeps its frame **[run]**. *Still not:* touch events (no switch in
+   WebKit; the simulator is the way), no agent tool to set a device —
+   an agent asking is told the person can turn Device Mode on. Kept as
+   they were: Develop ▸ User Agent, Open in Safari and Open in
+   Simulator; reduced motion stays the inspector's Elements toolbar.
 
 9. **Agents: Safari's tool list as the level, on script and delegates,
    credentials masked or asked; no automation session.** As recommended
    for now, and the later option is closed. *Follows:* no input the page
    takes for the person's, no virtual authenticators; Safari's
-   `set_viewport_size` and `set_emulated_media` have no counterpart (8).
+   `set_viewport_size` and `set_emulated_media` have no counterpart (8):
+   the person's Device Mode is the way.
 
 10. **Open in Safari, and in Safari Technology Preview when installed:
     added.** The address only, saying it opens signed out; and the

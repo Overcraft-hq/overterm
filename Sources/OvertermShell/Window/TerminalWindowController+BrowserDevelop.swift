@@ -4,8 +4,8 @@ import WebKit
 
 /// View ▸ Develop: Safari's Develop menu for the selected tab's page
 /// (docs/design/browser/analysis.md, Stage 7; `BrowserDevelop.swift`).
-/// No device mode (decision 8): Responsive Design Mode is Safari's, reached
-/// by Open in Safari or by Safari's own Develop menu on Overterm's pages.
+/// Device Mode is Overterm's own (decision 8, reversed): Safari's Responsive
+/// Design Mode can't take another app's page (`BrowserDeviceMode.swift`).
 extension TerminalWindowController {
     /// The page Develop acts on: the Browser Page's showing page while that
     /// page is over the body; else the selected tab's showing page, with the
@@ -19,7 +19,7 @@ extension TerminalWindowController {
 
     private static var developSelectors: Set<Selector> {
         [
-            #selector(setBrowserUserAgent(_:)), #selector(setOtherBrowserUserAgent(_:)), #selector(toggleBrowserJavaScript(_:)),
+            #selector(setBrowserUserAgent(_:)), #selector(setOtherBrowserUserAgent(_:)), #selector(toggleBrowserDeviceMode(_:)), #selector(toggleBrowserJavaScript(_:)),
             #selector(toggleBrowserImages(_:)), #selector(emptyBrowserCaches(_:)), #selector(saveBrowserWebArchive(_:)),
             #selector(saveBrowserPDF(_:)), #selector(printBrowserPage(_:)), #selector(openBrowserPageInSafari(_:)),
             #selector(openBrowserPageInTechnologyPreview(_:)), #selector(openBrowserPageInSimulator(_:)),
@@ -40,6 +40,8 @@ extension TerminalWindowController {
             let agent = page?.develop.userAgent
             let custom = agent != nil && BrowserUserAgents.preset(matching: agent, safariVersion: BrowserUserAgents.installedSafariVersion) == nil
             item.state = loaded && custom ? .on : .off
+        case #selector(toggleBrowserDeviceMode(_:)):
+            item.state = loaded && page?.device != nil ? .on : .off
         case #selector(toggleBrowserJavaScript(_:)):
             item.state = loaded && page?.develop.javaScriptDisabled == true ? .on : .off
         case #selector(toggleBrowserImages(_:)):
@@ -87,6 +89,12 @@ extension TerminalWindowController {
                 }
             }
         }
+    }
+
+    /// Device Mode on (an iPhone) or off for the page Develop acts on.
+    @objc package func toggleBrowserDeviceMode(_ sender: Any?) {
+        guard let page = developPage, page.webView.url != nil else { return NSSound.beep() }
+        page.toggleDeviceMode()
     }
 
     @objc package func toggleBrowserJavaScript(_ sender: Any?) {

@@ -34,8 +34,8 @@ package struct BrowserUserAgent: Equatable, Sendable {
 /// Safari rows carry the installed Safari's version, as Safari's own do;
 /// the others' versions are kept here by hand — a server sniffing a family
 /// reads them right, one sniffing a version may find them a release behind.
-/// Decision 8 kept this one emulation alone: it sets no viewport, ratio or
-/// device, only what the page and its server are told.
+/// It sets no viewport, ratio or device, only what the page and its server
+/// are told; Device Mode's device user agent is one of these rows.
 package enum BrowserUserAgents {
     package static let chromeVersion = "143"
     package static let firefoxVersion = "146"
@@ -253,9 +253,11 @@ extension BrowserSession {
     }
 
     /// Develop ▸ User Agent: nil is WebKit's own. The page loads again so
-    /// its server hears it.
+    /// its server hears it. Chosen here, it wins over Device Mode's device
+    /// user agent, which turns off.
     package func setUserAgent(_ value: String?) {
         develop.userAgent = value
+        if device?.deviceUserAgent == true { device?.deviceUserAgent = false }
         webView.customUserAgent = value
         reloadForDevelop()
     }
@@ -274,7 +276,7 @@ extension BrowserSession {
         reloadForDevelop()
     }
 
-    private func reloadForDevelop() {
+    func reloadForDevelop() {
         if webView.url != nil { webView.reloadFromOrigin() }
     }
 

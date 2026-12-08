@@ -214,7 +214,7 @@ package enum BrowserMCP {
             }
         }
         // Safari's set_viewport_size or set_emulated_media, or a guess at one:
-        // said plainly, there is no device mode (decision 8).
+        // said plainly: no such tool, the person's Device Mode instead (decision 8).
         if BrowserAgentTools.asksForEmulation(name), !tools.contains(where: { $0["name"] as? String == name }) {
             return reply(errorResult(BrowserAgentTools.noEmulation))
         }
@@ -483,7 +483,7 @@ package enum BrowserMCP {
         var parts: [String] = []
         if settings.browserAgentControl {
             parts.append(
-                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests and browser_network_request one request's body (asked); browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. There is no viewport-size or emulated-media tool: Overterm has no device mode; the person can open the page in Safari for Responsive Design Mode."
+                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests and browser_network_request one request's body (asked); browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. There is no viewport-size or emulated-media tool: the person can turn on Device Mode in the browser column (a phone or tablet size, pixel ratio, colour scheme, print media) and you read the page as it is then."
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }

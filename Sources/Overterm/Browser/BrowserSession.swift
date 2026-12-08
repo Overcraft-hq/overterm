@@ -64,6 +64,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     package var inspectorHeld = false
     /// View ▸ Develop's switches for this page alone (`BrowserDevelop.swift`).
     package var develop = BrowserDevelopSettings()
+    /// View ▸ Develop ▸ Device Mode for this page alone, never saved
+    /// (`BrowserDeviceMode.swift`): nil, off.
+    @Published package internal(set) var device: BrowserDeviceMode?
     /// A Private Page (browser analysis, decision 6): its own store, in
     /// memory (`WKWebsiteDataStore.nonPersistent()`), marked in its tab,
     /// never saved in the session nor offered to reopen — gone when it
@@ -739,8 +742,12 @@ package final class BrowserParking {
         guard let content = window.contentView, view.superview !== content else { return }
         view.removeFromSuperview()
         view.translatesAutoresizingMaskIntoConstraints = true
-        view.frame = content.bounds
-        view.autoresizingMask = [.width, .height]
+        // A page in Device Mode keeps its device's size, so it is laid out
+        // at the same width while it is away.
+        if !BrowserDeviceEmulation.emulated.contains(view) {
+            view.frame = content.bounds
+            view.autoresizingMask = [.width, .height]
+        }
         content.addSubview(view)
     }
 
