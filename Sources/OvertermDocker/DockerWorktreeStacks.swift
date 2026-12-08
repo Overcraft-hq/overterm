@@ -104,6 +104,9 @@ package struct DockerWorktreeStacksView: View {
     package let actions: DockerActions
     /// A project's verbs (`DockerPanelModel.projectVerbs`): Down is among them.
     package let projectVerbs: (ComposeProject) -> [ResourceVerb]
+    /// The worktrees with a compose file, by path, as the panel's model read
+    /// them (`DockerPanelModel.worktreesWithCompose`): nothing read here.
+    package var withCompose: Set<String> = []
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -144,7 +147,7 @@ package struct DockerWorktreeStacksView: View {
                 small("stop.fill", "Down — asked first") { down.perform() }
             }
             small("arrow.up.right.square", "Open its project") { actions.showProject(project) }
-        } else if ComposeProjects.composeFile(in: row.worktree.path) != nil {
+        } else if withCompose.contains(row.worktree.path.path) {
             small("play.fill", "Up — docker compose up -d in its worktree, another worktree's ports or name taken, asked first") {
                 actions.composeUp(.checkout(row.worktree.path), .ask)
             }

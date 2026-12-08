@@ -9,7 +9,14 @@ package final class DockerPanelModel: ObservableObject {
     @Published package var checkout: URL?
     /// Its repository's worktrees, as the window's list has them: with more
     /// than one, the panel shows their stacks side by side (DOCK-N1).
-    @Published package var worktrees: [DockerWorktree] = []
+    @Published package var worktrees: [DockerWorktree] = [] {
+        didSet { if worktrees != oldValue { readWorktreeComposeFiles() } }
+    }
+    /// The worktrees with a compose file at their top, by path: read off
+    /// the main thread when the list changes or the panel comes on screen,
+    /// never in a view's body — the Worktrees section's Up for a stack not
+    /// made yet.
+    @Published package private(set) var worktreesWithCompose: Set<String> = []
     /// The container in the right-hand pane — or a project, never both.
     @Published package var picked: String? {
         didSet { if picked != nil, pickedProject != nil { pickedProject = nil } }
@@ -26,7 +33,9 @@ package final class DockerPanelModel: ObservableObject {
     @Published package var slotVisible = false
     /// Whether the sidebar shows the panel now (the window says): its
     /// views live on while it is collapsed.
-    @Published package var panelVisible = false
+    @Published package var panelVisible = false {
+        didSet { if panelVisible, !oldValue { readWorktreeComposeFiles() } }
+    }
     @Published package var error: String?
     @Published package var collapsed: Set<String> = []
     /// Containers a verb of the panel's is starting, stopping or
@@ -194,6 +203,15 @@ package final class DockerPanelModel: ObservableObject {
 
     /// The test runs with something running, the newest first: one row.
     package var runs: [TestcontainersSession] { docker.testcontainers.filter { $0.running > 0 } }
+
+    private func readWorktreeComposeFiles() {
+        let paths = worktrees.count > 1 ? worktrees.map(\.path) : []
+        Task { [weak self] in
+            let found = await Task.detached(priority: .utility) { Set(paths.filter { ComposeProjects.composeFile(in: $0) != nil }.map(\.path)) }.value
+            guard let self, self.worktrees.count > 1 ? self.worktrees.map(\.path) == paths : paths.isEmpty else { return }
+            if self.worktreesWithCompose != found { self.worktreesWithCompose = found }
+        }
+    }
 
     /// A compose file at the checkout's top, for "Up" when nothing runs.
     package var composeFile: URL? { checkout.flatMap(ComposeProjects.composeFile(in:)) }
@@ -406,7 +424,7 @@ package struct DockerPanelView: View {
                         rows: DockerWorktreeStacks.rows(
                             panel.worktrees, projects: docker.projects, current: panel.checkout, remoteHost: docker.publishedHost,
                             moved: { ComposePortStore.shared.override(of: $0) != nil }),
-                        theme: theme, actions: actions, projectVerbs: { panel.projectVerbs($0) }
+                        theme: theme, actions: actions, projectVerbs: { panel.projectVerbs($0) }, withCompose: panel.worktreesWithCompose
                     )
                     .accessibilityIdentifier("docker.panel.worktrees")
                 }
