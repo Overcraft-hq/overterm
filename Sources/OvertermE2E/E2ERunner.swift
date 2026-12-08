@@ -78,6 +78,7 @@ package final class E2ERunner {
         "disk": { await $0.diskInfo() },
         "follow": { await $0.follow() },
         "spotlight": { await $0.spotlightScenario() },
+        "searchResults": { await $0.searchResultsScenario() },
         "link": { await $0.linkScenario() },
         "cleanup": { await $0.cleanupScenario() },
         "splits": { await $0.splitsScenario() },

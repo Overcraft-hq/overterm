@@ -297,11 +297,13 @@ package struct PaletteField: NSViewRepresentable {
     /// ⌘↩, where the list takes it (⌘F's Open in App, EDIT-G12): a key
     /// equivalent, so the field takes it before the menus; nil, it goes on.
     package var onCommandSubmit: (() -> Void)? = nil
+    /// ⇧⌘↩ (⌘F's Open Results in a Tab, EDIT-N8), taken as ⌘↩ is.
+    package var onShiftCommandSubmit: (() -> Void)? = nil
 
     package init(
         text: Binding<String>, onMove: @escaping (Int) -> Void, onSubmit: @escaping (_ run: Bool) -> Void, onCancel: @escaping () -> Void, onTab: ((Int) -> Void)? = nil, backtabSteps: Bool = true,
         placeholder: String = "Search tabs, worktrees, snippets, actions…", textColor: NSColor = .white, focusesOnAppear: Bool = false, fontSize: CGFloat = 16,
-        onCommandSubmit: (() -> Void)? = nil
+        onCommandSubmit: (() -> Void)? = nil, onShiftCommandSubmit: (() -> Void)? = nil
     ) {
         self._text = text
         self.onMove = onMove
@@ -314,11 +316,13 @@ package struct PaletteField: NSViewRepresentable {
         self.focusesOnAppear = focusesOnAppear
         self.fontSize = fontSize
         self.onCommandSubmit = onCommandSubmit
+        self.onShiftCommandSubmit = onShiftCommandSubmit
     }
 
     package func makeNSView(context: Context) -> NSTextField {
         let field = PaletteTextField()
         field.onCommandSubmit = onCommandSubmit
+        field.onShiftCommandSubmit = onShiftCommandSubmit
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -348,6 +352,7 @@ package struct PaletteField: NSViewRepresentable {
     package func updateNSView(_ field: NSTextField, context: Context) {
         if field.stringValue != text { field.stringValue = text }
         (field as? PaletteTextField)?.onCommandSubmit = onCommandSubmit
+        (field as? PaletteTextField)?.onShiftCommandSubmit = onShiftCommandSubmit
         context.coordinator.parent = self
     }
 
@@ -405,6 +410,12 @@ package struct PaletteField: NSViewRepresentable {
 /// `doCommandBy` otherwise.
 package final class PaletteTextField: NSTextField {
     package var onCommandSubmit: (() -> Void)?
+    package var onShiftCommandSubmit: (() -> Void)?
+
+    /// ⇧⌘↩ (Return or Enter), with ⇧⌘ and nothing else held. Pure.
+    package nonisolated static func isShiftCommandReturn(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
+        (keyCode == 36 || keyCode == 76) && modifiers.intersection([.command, .control, .option, .shift]) == [.command, .shift]
+    }
 
     /// ⌘↩ alone (Return or Enter), with ⌘ and nothing else held. Pure.
     package nonisolated static func isCommandReturn(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
@@ -412,6 +423,12 @@ package final class PaletteTextField: NSTextField {
     }
 
     package override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let onShiftCommandSubmit, event.type == .keyDown, let editor = currentEditor(), window?.firstResponder === editor,
+            Self.isShiftCommandReturn(keyCode: event.keyCode, modifiers: event.modifierFlags)
+        {
+            onShiftCommandSubmit()
+            return true
+        }
         if let onCommandSubmit, event.type == .keyDown, let editor = currentEditor(), window?.firstResponder === editor,
             Self.isCommandReturn(keyCode: event.keyCode, modifiers: event.modifierFlags)
         {

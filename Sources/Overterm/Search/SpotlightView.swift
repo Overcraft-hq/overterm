@@ -6,14 +6,18 @@ package struct SpotlightView: View {
     @ObservedObject package var theme: ChromeTheme
     package let onChoose: (SpotlightModel.Row, SpotlightModel.Choice) -> Void
     package let onDismiss: () -> Void
+    /// Open Results in a Tab (EDIT-N8): the query kept open in the right slot.
+    package let onOpenResults: (() -> Void)?
 
     package init(
-        model: SpotlightModel, theme: ChromeTheme, onChoose: @escaping (SpotlightModel.Row, SpotlightModel.Choice) -> Void, onDismiss: @escaping () -> Void
+        model: SpotlightModel, theme: ChromeTheme, onChoose: @escaping (SpotlightModel.Row, SpotlightModel.Choice) -> Void, onDismiss: @escaping () -> Void,
+        onOpenResults: (() -> Void)? = nil
     ) {
         self._model = ObservedObject(wrappedValue: model)
         self._theme = ObservedObject(wrappedValue: theme)
         self.onChoose = onChoose
         self.onDismiss = onDismiss
+        self.onOpenResults = onOpenResults
     }
 
     package var body: some View {
@@ -32,7 +36,8 @@ package struct SpotlightView: View {
                         onTab: { model.cycleScope($0) },
                         placeholder: placeholder,
                         textColor: NSColor(theme.text),
-                        onCommandSubmit: { model.selected.map { choose($0, .openExternally) } })
+                        onCommandSubmit: { model.selected.map { choose($0, .openExternally) } },
+                        onShiftCommandSubmit: { if model.canOpenResults { onOpenResults?() } })
                     if model.root != nil { switches }
                 }
                 .frame(height: ChromeMetrics.row(44))
@@ -119,6 +124,22 @@ package struct SpotlightView: View {
                 .accessibilityIdentifier("spotlight.scope.\(scope.rawValue)")
             }
             Spacer()
+            if model.canOpenResults, let onOpenResults {
+                Button(action: onOpenResults) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "rectangle.righthalf.inset.filled")
+                        Text(SpotlightModel.openResultsTitle)
+                        Text(verbatim: "⇧⌘↩").foregroundStyle(theme.text3)
+                    }
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(theme.text2)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .help("Keep the file results open in the right-hand pane, across worktrees too")
+                .accessibilityIdentifier("spotlight.openResults")
+            }
             if let selected = model.selected, SpotlightModel.fileTarget(of: selected) != nil {
                 Text(verbatim: SpotlightModel.fileKeysHint)
                     .font(.system(size: ChromeMetrics.text(11)))

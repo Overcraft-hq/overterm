@@ -2020,6 +2020,24 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
 Without a checkout only the terminal row is shown. Esc (or a click outside)
 ends the terminal search too; only choosing the terminal row keeps it.
 
+- **Open Results in a Tab** (EDIT-N8: the overlay's button, ⇧⌘↩ in its
+  field — `PaletteTextField.onShiftCommandSubmit`): the overlay's query,
+  Match Case / Whole Word / Regular Expression and checkout searched again
+  in the right slot's Search tab (`RightPane.Mode.search`, one slot like
+  the others), which stays while its lines are opened — beside it, never
+  zoomed (`openInEditor(zooms: false)`). `SearchResultsModel` +
+  `SearchResultsView`; the pure half is `FileSearchResults`: this checkout
+  or every worktree of its repository (`roots`, from the window's
+  `WorktreeModel`, the checkout first, each group labelled by its branch,
+  bare and pruned ones left out), one bounded `CheckoutSearch.search` a
+  worktree in turn, `merge` capped at 50 lines a file, 2,000 lines and 500
+  files in all (the summary says it was cut), a line of context either
+  side read from the file off the main thread (files up to 1 MB). Editing
+  the query and ↩ or Refresh searches again, as a switch or the scope
+  does; a search is cancelled when superseded, hidden or closed, and one
+  asked for while the tab isn't on screen runs when it shows
+  (`visible`, from `updateRightPaneVisibility`). Scenario `searchResults`.
+
 ## Tab Info (⌃⌘I, or Show Info… on a tab)
 
 A popover per tab, live while open (`TabInfoModel`, `Sources/Overterm/Info/`):
