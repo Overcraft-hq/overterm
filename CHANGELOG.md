@@ -447,6 +447,7 @@ version is tagged `v<version>`.
 - API client: the MCP inspector's tool calls can be saved by name — secret arguments in the keychain — loaded back, called again, or all run as a smoke check
 - Terminal: a failed command's pane header has Ask Why — the command, its exit code and its output's last 200 lines to an agent, scrubbed as ⌘L scrubs, shown before it is sent
 - Terraform: an apply that went through offers Show State beside Plan Again, and a Verify row that reads the state there on a press — what it holds, and the outputs that open an address, a database or a cluster (Open in Kubernetes for one with a kubeconfig context)
+- Activity: a Listening row held by a container, a Kubernetes forward or a database tunnel offers Show on the Docker Page, Show in Kubernetes ▸ Forwards or Show in Database — it only goes there
 
 ## 1.6.8 — 2026-11-26
 
