@@ -105,4 +105,32 @@ final class WorktreeLeftoversTests: XCTestCase {
         XCTAssertEqual(
             store.arguments(project, ["up", "-d"]), ["compose", "-p", "shop wt", "-f", "/w/shop/compose.yaml", "up", "-d"], "a verb that reads files passes them")
     }
+
+    /// DOCK-N9: a container of no stack mounting the checkout's folder is
+    /// listed, offered for removal, removed before the folder goes, and
+    /// keeps the worktree in Clean Up.
+    @MainActor
+    func testContainersMountingItsFoldersAreOfferedAndRemovedFirst() async throws {
+        let leftovers = WorktreeLeftovers(containers: [.init(id: "c1", name: "scratch-api", running: true)])
+        XCTAssertFalse(leftovers.isEmpty)
+        XCTAssertEqual(leftovers.boxes.map(\.box), [.containers])
+        XCTAssertTrue(leftovers.lines.first?.contains("scratch-api") == true)
+        XCTAssertEqual(leftovers.keptReason, "its container “scratch-api” mounts a folder in it")
+        XCTAssertEqual(leftovers.choice(ticked: [.containers]).removeContainers, ["scratch-api"])
+        XCTAssertTrue(leftovers.choice(ticked: []).isEmpty)
+
+        var steps: [String] = []
+        try await WorktreeRemoval.run(
+            .init(takeDown: ["a"], removeContainers: ["scratch-api"]), down: { name, _ in steps.append("down \(name)") },
+            remove: { steps.append("remove") }, forget: { _ in }, unbind: {}, removeContainer: { steps.append("rm \($0)") })
+        XCTAssertEqual(steps, ["down a", "rm scratch-api", "remove"])
+    }
+
+    func testABindMountInsideTheCheckout() {
+        let paths = ["/Users/me/w/shop", "/private/w/shop"]
+        XCTAssertTrue(WorktreeLeftovers.mounts("/Users/me/w/shop/api", in: paths))
+        XCTAssertTrue(WorktreeLeftovers.mounts("/host_mnt/Users/me/w/shop", in: paths))
+        XCTAssertFalse(WorktreeLeftovers.mounts("/Users/me/w/shop-2", in: paths))
+        XCTAssertFalse(WorktreeLeftovers.mounts("/var/run/docker.sock", in: paths))
+    }
 }
