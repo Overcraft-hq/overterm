@@ -122,4 +122,26 @@ final class PaneCommandListTests: XCTestCase {
         XCTAssertEqual(PaneCommandList.question(blocks[1]), "Why did `make test` fail (exit 2)?")
         XCTAssertEqual(PaneCommandList.question(blocks[0]), "About `make build` and its output:")
     }
+
+    /// FLOW-U4: what Ask Why hands over is the output's end, bounded, and
+    /// says what it left out.
+    func testTheOutputAnAgentGetsIsBounded() {
+        XCTAssertEqual(PaneCommandList.bounded("a\nb"), "a\nb")
+        let many = (1...300).map { "line \($0)" }.joined(separator: "\n")
+        let kept = PaneCommandList.bounded(many, lines: 200)
+        XCTAssertTrue(kept.hasPrefix("(100 earlier lines left out)\nline 101\n"))
+        XCTAssertTrue(kept.hasSuffix("line 300"))
+        let wide = PaneCommandList.bounded("x\n" + String(repeating: "y", count: 50), lines: 10, characters: 20)
+        XCTAssertEqual(wide, "(1 earlier line left out)\n" + String(repeating: "y", count: 20))
+        let long = PaneCommandList.bounded(String(repeating: "z", count: 30), characters: 10)
+        XCTAssertEqual(long, "(its start left out)\n" + String(repeating: "z", count: 10))
+    }
+
+    /// A Terraform-sensitive pane's Ask Why hands the exit code, no output.
+    func testASensitivePanesOutputIsWithheld() {
+        let failed = CommandBlock(id: 1, command: "terraform apply", startRow: 0, endRow: 4, exit: 1, seconds: 2)
+        XCTAssertEqual(PaneCommandList.withheld(failed), "It exited 1. Its output isn't sent: this pane showed Terraform's sensitive values.")
+        let unknown = CommandBlock(id: 2, command: "terraform output", startRow: 5, endRow: 6, exit: nil, seconds: 1)
+        XCTAssertTrue(PaneCommandList.withheld(unknown).hasPrefix("Its exit code wasn't reported."))
+    }
 }

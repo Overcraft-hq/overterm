@@ -706,7 +706,7 @@ package struct KubePodLogsView: View {
                 ask: { [weak page] in page?.askAboutLogLines($0) }, options: $page.logOptions, save: { [weak page] in page?.saveLogs($0) },
                 older: logs.reachedStart || logs.from != nil ? nil : { [weak logs] in logs?.loadOlder() },
                 stoppedHelp: "Not followed now: shown again, it is read from its last line", focusFilter: page.focusLogFilter,
-                lineActions: { [weak page] in page?.traceActions($0) ?? [] })
+                lineActions: { [weak page] in page?.traceActions($0) ?? [] }, links: page.logLinks(namespace: logs.namespace))
         }
         .accessibilityIdentifier("kubernetes.logs")
     }

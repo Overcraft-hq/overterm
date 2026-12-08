@@ -461,6 +461,8 @@ package struct ActivitySummary: Equatable, Sendable {
     /// Left Behind's rows in scope (6.9).
     package var leftBehind = 0
     package var listening = 0
+    /// Of those, the ones another machine can reach (ACT-N10, `isExposed`).
+    package var exposed = 0
     /// The rows the filter matched, its dimmed ancestors left out: `shown`
     /// when there is no filter.
     package var matched = 0
@@ -558,6 +560,11 @@ package struct ActivityPageContent: Sendable {
     /// Whether the three above were made: a content made elsewhere (a
     /// test's) has its rows mapped when asked.
     package var listRowsMade = false
+    /// The tabs' processes as these rows remember them, for the next
+    /// build; and those the last build remembered that this census no
+    /// longer lists (ACT-N6).
+    package var tabProcesses: [ActivityTabProcess] = []
+    package var ended: [ActivityEndedProcess] = []
 
     /// `section`'s rows as the list draws them: those made with the
     /// content, else mapped now.
@@ -705,6 +712,9 @@ package enum ActivityRows {
         /// The same census made again (a sort, a fold): `previous`'s ended
         /// rows stay as they were, still once.
         package var repeatsEnded = false
+        /// The tabs' processes the last rows remembered (ACT-N6): one
+        /// missing from this census ended.
+        package var tabProcesses: [ActivityTabProcess] = []
 
         package init(
             titles: [UUID: String] = [:], tabs: [UUID: ActivityTabFacts] = [:], context: ActivityContext = ActivityContext(), checkouts: [String] = [], runningApps: [pid_t: String] = [:],
@@ -952,6 +962,14 @@ package enum ActivityRows {
         // Listening, the detail and the busiest read every row in scope:
         // Processes' filter is that section's alone (6.6).
         let inScope = rows
+        // The tabs' processes remembered, and those remembered last time
+        // that this census no longer lists: ended (ACT-N6).
+        let remembered = Dictionary(options.tabProcesses.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
+        let tabProcesses = inScope.filter { $0.tab != nil && $0.isOwn }.map { ActivityTabProcess.remembered($0, before: remembered[$0.identity]) }
+        let ended = options.tabProcesses.filter { snapshot.table.process($0.identity) == nil }.map { process in
+            ActivityEndedProcess(
+                process: process.raised(by: snapshot.history.cellPoints(.process(process.identity), now: snapshot.historyNow)), ended: snapshot.date)
+        }
         // What has gone since the rows shown last: once more, dimmed (6.7)
         // — never into what the detail, Listening or the busiest read.
         for var gone in options.previous where (options.repeatsEnded || !gone.ended) && snapshot.table.process(gone.identity) == nil {
@@ -977,6 +995,8 @@ package enum ActivityRows {
         var content = ActivityPageContent()
         content.madeAt = snapshot.date
         content.attribution = attribution
+        content.tabProcesses = tabProcesses
+        content.ended = ended
         if let identity = options.subjectOf, let attribution {
             content.subject = ActivityVerbSubject.read(identity, in: snapshot, owners: attribution, known: options.known)
         }
@@ -1031,6 +1051,7 @@ package enum ActivityRows {
         summary.matched = matched
         // Every listener in scope, folded or filtered away too.
         summary.listening = made.listeners.count
+        summary.exposed = made.listeners.count { $0.isExposed }
         summary.threads = threads
         summary.energy = energy
         summary.busiest = Array(

@@ -360,6 +360,11 @@ package enum AppEnvironment {
     /// isolated run's own.
     package static var layoutsFile: URL { supportDirectory.appendingPathComponent("layouts.json") }
 
+    /// `WorkingSetStore`'s file: each checkout's working set (FLOW-N5) —
+    /// pages, API environment, database, compose project. An isolated
+    /// run's own.
+    package static var workingSetsFile: URL { supportDirectory.appendingPathComponent("working-sets.json") }
+
     /// `BrowserAddressStore`'s file: the browser's pinned addresses, the
     /// ones visited lately and the pages closed lately (browser Stage 4) —
     /// never a Private Page's. In the support directory, an isolated run's own.
