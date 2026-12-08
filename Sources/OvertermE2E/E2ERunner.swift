@@ -1191,6 +1191,7 @@ package final class E2ERunner {
         check("and the draft is gone", !FileManager.default.fileExists(atPath: draft.path) && !api.isDraft(named))
         await apiResponsePreviewChecks(server, root: root, editor: editor)
         await apiSettingsFormChecks(root: root, editor: editor)
+        await apiMockChecks(checkout: checkout, root: root, editor: editor)
     }
 
     /// A checkout without a collection: the panel finds the API a tab's
