@@ -71,6 +71,7 @@ extension E2ERunner {
         settings.set("kubernetes.contexts", nil)
         await pause(0.5)
         check("the page's edits apply without asking", settings.held.isEmpty && banner.isHidden && settings.kubernetesAgentWrites.isEmpty)
+        await securityHistoryChecks()
         // More than the banner holds — names put ahead of a production one:
         // no Keep there, only a review of every line.
         let decoys = (0..<40).map { "\"a\(String(format: "%02d", $0))\"" }.joined(separator: ", ")
@@ -86,6 +87,44 @@ extension E2ERunner {
 
         try? "{\n  // mine\n  \"appearance.unfocusedPaneDim\": 0.6\n}\n".write(to: settings.url, atomically: true, encoding: .utf8)
         check("back as it was", await eventually(4) { settings.unfocusedPaneDim == 0.6 } && settings.held.isEmpty)
+    }
+
+    /// SET-N3: Settings ▸ General's "Security settings history" lists the
+    /// Revert and the Keep above, and the app's own edits, newest first —
+    /// read from the isolated run's own `settings-history.jsonl` only while
+    /// the list is on screen.
+    private func securityHistoryChecks() async {
+        let settings = Settings.shared
+        let model = SecuritySettingsHistoryModel.shared
+        let before = app.settingsPage.section
+        let showing = app.store.showingOverlay
+        check("the history is the isolated run's own", settings.history.url.deletingLastPathComponent() == AppEnvironment.supportDirectory)
+        app.openSettings(.general)
+        func summary(_ event: SecuritySettingEvent) -> String { "\(event.kind.rawValue) \(event.key) \(event.via ?? "-")" }
+        let listed = await eventually(4) { model.isShown && model.reading.events.count >= 6 }
+        let events = model.reading.events.prefix(6).map(summary)
+        check(
+            "Settings ▸ General lists the Keep, the Revert and the app's own edits, newest first",
+            listed
+                && events == [
+                    "changed kubernetes.contexts Overterm", "changed kubernetes.agentWrites Overterm", "kept kubernetes.contexts -",
+                    "kept kubernetes.agentWrites -", "reverted kubernetes.contexts -", "reverted kubernetes.agentWrites -",
+                ], "\(events)")
+        let kept = model.reading.events.first { $0.kind == .kept && $0.key == "kubernetes.contexts" }
+        check(
+            "a kept change says what it changed, by name", kept?.changes == [#""acme-prod" added (class: "local", writable: true)"#],
+            "\(String(describing: kept))")
+        let view = app.settingsView ?? NSView()
+        check(
+            "the list and its rows are on the page",
+            await eventually(2) {
+                Self.accessibilityPress("settings.securityHistory", in: view, press: false)
+                    && Self.accessibilityPress("settings.securityHistory.row.0", in: view, press: false)
+            })
+        check("its file is 0600", (try? FileManager.default.attributesOfItem(atPath: settings.history.url.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+        app.openSettings(before)
+        check("another section: the list reads nothing and keeps nothing", await eventually(2) { !model.isShown && model.reading.events.isEmpty })
+        if let showing, showing != .settings { app.showOverlay(showing) } else if showing == nil { app.hideOverlay() }
     }
 
     /// Finds the element `identifier` names under `root` in the

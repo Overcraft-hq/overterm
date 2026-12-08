@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Requires macOS 15.4 or later.
+- Browser: an Agent tab beside the console lists what agents did on each page — navigate, click with the element's name, type into a field (a password field's text masked), evaluate and every other browser tool — who asked and whether it was done, refused or failed; a brief ring shows where an agent clicks or types (Settings ▸ Browser ▸ Agents)
 - Browser: View ▸ Develop ▸ Appearance shows a page light or dark (its prefers-color-scheme) or as Overterm is, per page; Capture All Sizes for an Agent (Develop, Device Mode's bar, ⌘K) pictures the page off screen at a phone's, a tablet's, a laptop's and a desktop's size, light and dark, masked, and offers the pictures to an agent; Device Mode gains Laptop and Desktop
 - Browser: a Storage tab beside the console and Network — the page's cookies (HttpOnly ones too), localStorage and sessionStorage, each value masked until its Show; a row's Delete and the site's Clear ask first; read only while the tab shows
 - Changes: single lines of a hunk can be staged, unstaged or discarded — click a changed line's numbers to pick it, ⇧-click for a range, then Stage Lines, Unstage Lines or Discard Lines…; an untracked file's lines can be staged too
@@ -41,6 +42,7 @@ version is tagged `v<version>`.
 - Window: a column opened again while it is still closing (⇧⌘B twice, quickly) stays open instead of shutting a moment later with its button still lit
 - Kubernetes: a follow stopped while its context's connection was still opening (the rail moving to a binding's namespace) no longer starts its watch anyway
 - Settings: what you type in the JSON view right after picking a section is kept, and Discard leaves no draft behind
+- Settings ▸ General: a Security settings history — every change to a setting held when settings.json is edited outside Overterm, kept or reverted from the banner or changed in Overterm (the page, its JSON view, Kubernetes' Context Settings, Terraform's Root Settings), with when, from and to; what a list or a set of entries added, removed or changed by name, masked
 - Notes: Export as PDF no longer quits the app
 - Window: Presentation Mode keeps the editor shut when it was still opening — a column shut at once mid-animation stays shut
 - Docker: an emulated container's box offers its arm64 rebuild or pull again, not Kill, and VoiceOver reaches the box's button

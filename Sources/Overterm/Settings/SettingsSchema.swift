@@ -941,6 +941,11 @@ package enum SettingsSchema {
                 "An agent's browser_screenshot has password and secret fields, token-shaped text (JWTs, GitHub, AWS, Slack, sk- keys, private keys) and the tab's secret env values boxed out, and its reply says how many regions. Masking may miss some. Off: the page as it shows. A tab pinned to production asks before every agent screenshot either way.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.agentControl", heldWhenEditedOutside: true),
         SettingSpec(
+            key: "browser.showAgentActions", section: .browser, group: "Agents", title: "Show where an agent clicks and types",
+            help:
+                "A brief ring over the element an agent's browser clicks, types into, chooses in or presses a key in — drawn by Overterm over the page, never part of it, gone in a second. The console area's Agent tab lists what agents did on each page either way.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.agentControl"),
+        SettingSpec(
             key: "browser.agentHosts", section: .browser, group: "Agents", title: "Hosts an agent's browser uses without asking",
             help:
                 "An agent's browser opens, reads and acts on these without a question: a name or address, *.name for any name under it, * for every host. Any other host — where it navigates, or where its click, form or script sends the page — is asked once until Overterm quits, naming the tab and the agent; the browser shares your cookies, so there it is signed in as you. Your own use of the browser is never asked.",
