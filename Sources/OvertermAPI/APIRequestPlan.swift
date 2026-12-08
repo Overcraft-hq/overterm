@@ -229,6 +229,11 @@ package struct APIRequestPlan: Equatable, Sendable {
         return placedURL(file, address: addressText(file, variables: vars), variables: vars, authFile: authFile, authMode: authMode)
     }
 
+    /// The variables `make` fills the request in with: the context's, the
+    /// collection's, the folders' and the request's own — a WebSocket
+    /// message's too.
+    package static func variables(_ file: BruFile, context: Context) -> APIVariables { layered(file, context: context) }
+
     /// The context's variables with the files' own layers on them.
     private static func layered(_ file: BruFile, context: Context) -> APIVariables {
         var vars = context.variables

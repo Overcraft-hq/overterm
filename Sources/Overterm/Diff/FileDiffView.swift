@@ -84,6 +84,12 @@ package struct FileCard: View {
     /// A hunk's Stage, Unstage or Discard; nil, no buttons (a branch's
     /// diff, a commit's).
     package var onHunk: ((DiffModel.DiffHunk, DiffModel.HunkAction) -> Void)?
+    /// The changed lines picked (their ids, one hunk's), and a click on a
+    /// changed line's numbers — with whether ⇧ was down. With `onLines`,
+    /// the hunk's buttons act on the picked lines alone.
+    package var picked: Set<Int> = []
+    package var onPick: ((Int, Bool) -> Void)?
+    package var onLines: ((DiffModel.HunkAction) -> Void)?
     /// What its new-side lines lead to (`DiffHunkMarks`, TF-G2): a chip
     /// under each hunk with any, pressed with its lines.
     package var marks: [Int: [DiffHunkMarks.Item]] = [:]
@@ -141,7 +147,15 @@ package struct FileCard: View {
                         ForEach(diff.lines) { line in
                             if line.id == diff.unstagedFrom { sectionLabel("Not staged") }
                             if let hunk = diff.hunks[line.id], let onHunk {
-                                HunkHeader(line: line, hunk: hunk, theme: theme, onHunk: onHunk)
+                                HunkHeader(
+                                    line: line, hunk: hunk, picked: picked.contains { diff.hunkOf[$0] == line.id } ? picked.count : 0, theme: theme, onHunk: onHunk,
+                                    onLines: onLines ?? { _ in })
+                            } else if diff.hunkOf[line.id] != nil, onHunk != nil, let onPick {
+                                DiffLineView(
+                                    line: line, style: diff.style(of: line), palette: palette, theme: theme, picked: picked.contains(line.id),
+                                    onNumber: { shift in onPick(line.id, shift) }
+                                )
+                                .equatable()
                             } else {
                                 DiffLineView(line: line, style: diff.style(of: line), palette: palette, theme: theme).equatable()
                             }
@@ -390,19 +404,36 @@ private struct HunkMarkChip: View {
 private struct HunkHeader: View {
     let line: DiffLine
     let hunk: DiffModel.DiffHunk
+    /// How many of its lines are picked: its buttons act on those alone.
+    let picked: Int
     @ObservedObject var theme: ChromeTheme
     let onHunk: (DiffModel.DiffHunk, DiffModel.HunkAction) -> Void
+    let onLines: (DiffModel.HunkAction) -> Void
 
     var body: some View {
         HStack(spacing: 6) {
             Text(verbatim: line.text).foregroundStyle(theme.dimText).lineLimit(1).truncationMode(.tail)
+                .help("Click a changed line's numbers to pick it, ⇧-click to pick a range: the buttons then act on those lines alone")
             Spacer(minLength: 6)
-            switch hunk.side {
-            case .staged:
-                button("Unstage", .unstage, help: "Out of the index; the file keeps it")
-            case .unstaged:
-                button("Discard…", .discard, help: "Out of the file — asked first")
-                button("Stage", .stage, help: "This hunk alone into the index")
+            if picked > 0 {
+                Text(verbatim: picked == 1 ? "1 line" : "\(picked) lines").foregroundStyle(theme.dimText)
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .accessibilityIdentifier("diff.hunk.picked")
+                switch hunk.side {
+                case .staged:
+                    lines("Unstage Lines", .unstage, help: "These lines out of the index; the file keeps them")
+                case .unstaged:
+                    if hunk.discardable { lines("Discard Lines…", .discard, help: "These lines out of the file — asked first") }
+                    lines("Stage Lines", .stage, help: "These lines alone into the index")
+                }
+            } else {
+                switch hunk.side {
+                case .staged:
+                    button("Unstage", .unstage, help: "Out of the index; the file keeps it")
+                case .unstaged:
+                    if hunk.discardable { button("Discard…", .discard, help: "Out of the file — asked first") }
+                    button("Stage", .stage, help: "This hunk alone into the index")
+                }
             }
         }
         .padding(.leading, 8)
@@ -412,6 +443,13 @@ private struct HunkHeader: View {
         .background(theme.selected.opacity(0.6))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("diff.hunk")
+    }
+
+    private func lines(_ title: String, _ action: DiffModel.HunkAction, help: String) -> some View {
+        Button(title) { onLines(action) }
+            .buttonStyle(.borderless)
+            .font(.system(size: ChromeMetrics.text(11), weight: .medium, design: .default))
+            .help(help)
     }
 
     private func button(_ title: String, _ action: DiffModel.HunkAction, help: String) -> some View {
@@ -424,6 +462,16 @@ private struct HunkHeader: View {
 
 extension FileCard {
     /// The card with its hunks' marks (`DiffHunkMarks`).
+    /// The card with its lines picked (`DiffModel.pick`) and the hunk
+    /// buttons' verbs for them.
+    package func with(picked: Set<Int>, onPick: @escaping (Int, Bool) -> Void, onLines: @escaping (DiffModel.HunkAction) -> Void) -> FileCard {
+        var card = self
+        card.picked = picked
+        card.onPick = onPick
+        card.onLines = onLines
+        return card
+    }
+
     package func with(marks: [Int: [DiffHunkMarks.Item]], noun: String, onMark: @escaping (ClosedRange<Int>) -> Void) -> FileCard {
         var card = self
         card.marks = marks

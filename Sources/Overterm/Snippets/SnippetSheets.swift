@@ -24,7 +24,7 @@ package struct SnippetEditorView: View {
                     .lineLimit(1...6)
             }
             Text(
-                "{{name}} marks a value you’ll be asked for when using it. ${context}, ${namespace}, ${pod}, ${container}, ${name} and ${kind} make it a Kubernetes snippet: offered in the Kubernetes page’s menu, filled from the object, run in a tab pinned to its context."
+                "{{name}} marks a value you’ll be asked for when using it; {{file}}, {{line}} and {{selection}} are filled by Run… on a file. ${context}, ${namespace}, ${pod}, ${container}, ${name} and ${kind} make it a Kubernetes snippet: offered in the Kubernetes page’s menu, filled from the object, run in a tab pinned to its context."
             )
             .fixedSize(horizontal: false, vertical: true)
             .font(.callout)
@@ -48,21 +48,34 @@ package struct SnippetFillView: View {
     /// (filled command, run?)
     package let onUse: (String, Bool) -> Void
     package let onCancel: () -> Void
+    /// Values already known — Run… on a file's `{{file}}`, `{{line}}`,
+    /// `{{selection}}` (EDIT-N5): not asked, filled in one pass with the rest.
+    package let preset: [String: String]
+    /// Insert only: Return stays the person's (Run… on a file).
+    package let insertOnly: Bool
     @State private var values: [String: String] = [:]
 
-    package init(snippet: Snippet, onUse: @escaping (String, Bool) -> Void, onCancel: @escaping () -> Void) {
+    package init(
+        snippet: Snippet, preset: [String: String] = [:], insertOnly: Bool = false, onUse: @escaping (String, Bool) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
         self.snippet = snippet
+        self.preset = preset
+        self.insertOnly = insertOnly
         self.onUse = onUse
         self.onCancel = onCancel
     }
 
-    private var filled: String { snippet.filled(with: values) }
+    private var filled: String {
+        preset.isEmpty ? snippet.filled(with: values) : FileSnippets.fill(snippet.command, values: preset.merging(values) { known, _ in known })
+    }
+    private var asked: [String] { snippet.placeholders.filter { preset[$0] == nil } }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(snippet.name).font(.headline)
             Form {
-                ForEach(snippet.placeholders, id: \.self) { name in
+                ForEach(asked, id: \.self) { name in
                     TextField(name, text: Binding(get: { values[name, default: ""] }, set: { values[name] = $0 }))
                 }
             }
@@ -74,8 +87,12 @@ package struct SnippetFillView: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
-                Button("Insert") { onUse(filled, false) }
-                Button("Run") { onUse(filled, true) }.keyboardShortcut(.defaultAction)
+                if insertOnly {
+                    Button("Insert") { onUse(filled, false) }.keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Insert") { onUse(filled, false) }
+                    Button("Run") { onUse(filled, true) }.keyboardShortcut(.defaultAction)
+                }
             }
         }
         .padding(20)

@@ -49,6 +49,13 @@ package enum APIFeature {
         // A new request closed unsaved is gone, as Postman's tab is.
         EditorViewController.hooksStorage.closed.append { editor, buffer in
             if let url = buffer.url { editor.apiWorkspace?.discardDraft(url) }
+            // A WebSocket's tab closed closes the socket — unless another
+            // tab here still shows the request.
+            if let request = buffer.request, request.file.isWebSocket,
+                !editor.buffers.contains(where: { $0 !== buffer && $0.request.map { APIWorkspace.key($0.url) == APIWorkspace.key(request.url) } == true })
+            {
+                editor.apiWorkspace?.closeWebSocket(request.url)
+            }
         }
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(

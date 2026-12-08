@@ -477,9 +477,11 @@ package final class ClipboardHistory: ObservableObject {
         return .overterm(NSApp.keyWindow.flatMap { $0 is NSPanel ? nil : $0 } ?? NSApp.mainWindow)
     }
 
-    /// Whether `app` is this Overterm.
+    /// Whether `app` is this Overterm. A process the system hasn't registered
+    /// as an app says -1 for its own pid, so it is asked both ways.
     package static func isOverterm(_ app: NSRunningApplication?) -> Bool {
-        app?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+        guard let app else { return false }
+        return app.processIdentifier == ProcessInfo.processInfo.processIdentifier || app.isEqual(NSRunningApplication.current)
     }
 
     /// An item put back on the clipboard (a secret one with the concealed
@@ -541,7 +543,7 @@ package final class ClipboardHistory: ObservableObject {
         case .app(let app) where Self.isOverterm(app):
             // Never a key posted to Overterm itself.
             done()
-            paster.overterm(NSApp.mainWindow)
+            paster.overterm(NSApp?.mainWindow)
         case .app(let app):
             guard accessibility.isTrusted() else {
                 // Signalbox's way: copied, said in the panel, which stays.

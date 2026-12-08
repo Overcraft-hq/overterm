@@ -758,6 +758,8 @@ package enum SidebarRowMenus {
         } else {
             entries += [
                 .item("Open in Editor") { actions.openInEditor(url) },
+                // The checkout's targets and the file's snippets, typed not run (EDIT-N5).
+                .item("Run…") { actions.run(url) },
                 .item(OpenWith.openTitle(opener.current)) { actions.openExternally(url) },
                 .drawn(OpenWith.submenuTitle, swiftUI: { AnyView(OpenWithItems(file: url, opener: opener)) }, appKit: { opener.menu(for: url) }),
                 // Its commits in Overgit (GIT-G7).

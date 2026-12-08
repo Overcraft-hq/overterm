@@ -33,6 +33,13 @@ package final class EditorBuffer {
     package var showsPreview = false
     /// A `.bru` request's model, while the file is one.
     package var requestPart: (any EditorRequestPart)?
+    /// What the file shows as besides its text (EDIT-N4): an image, a PDF,
+    /// a data file's rows; nil for every other file.
+    package private(set) var fileKind: FileViewKind?
+    /// Its preview's reads, made the first time it shows.
+    package var filePart: EditorFileModel?
+    /// The eye switches between its text and its preview: the text read.
+    package var togglesFileView: Bool { fileKind?.isText == true && document.unavailable == nil }
     /// A note of the vault: its preview is the reading view (NoteReaderView).
     package var isNote = false
     /// An Excalidraw drawing: shown as its canvas (DrawingView) over its text.
@@ -127,6 +134,9 @@ package final class EditorBuffer {
 
     package func load(_ url: URL, attributes: [NSAttributedString.Key: Any]) {
         document.load(url)
+        fileKind = FileViewKind.of(url.lastPathComponent)
+        // An image, a PDF or a table opens as what it shows; an SVG as its text.
+        if fileKind?.opensAsPreview == true { showsPreview = true }
         language = EditorLanguage.language(for: url)
         syntax = language.map { SyntaxDocument(language: $0) }
         setText(document.text, attributes: attributes)
@@ -138,6 +148,11 @@ package final class EditorBuffer {
         guard let url else { return }
         language = EditorLanguage.language(for: url)
         syntax = language.map { SyntaxDocument(language: $0) }
+        if FileViewKind.of(url.lastPathComponent) != fileKind {
+            fileKind = FileViewKind.of(url.lastPathComponent)
+            filePart = nil
+            if fileKind == nil { showsPreview = false }
+        }
         pendingEdit = nil
         painted = IndexSet()
         syntax?.reset(Self.utf16(storage.string as NSString), version: version)
