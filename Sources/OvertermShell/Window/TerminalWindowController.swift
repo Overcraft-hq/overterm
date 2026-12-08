@@ -660,6 +660,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 overgit: overgit,
                 diff: diff,
                 snippets: snippets,
+                history: history,
                 sessions: sessions,
                 api: apiWorkspace,
                 notesVaults: notesVaults,
@@ -699,6 +700,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 },
                 overgitActions: overgitActions,
                 snippetActions: snippetActions,
+                historyActions: historyActions,
                 sessionActions: sessionActions,
                 apiActions: makeAPIActions(),
                 notesActions: notesActions,
@@ -4830,6 +4832,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             PaletteItem(id: "a.snippet", group: .action, title: "New Snippet…", subtitle: nil, symbol: "text.badge.plus") { [weak self] _, _ in
                 self?.editSnippet(nil)
             },
+            PaletteItem(
+                id: "a.commandHistory", group: .action, title: "Command History",
+                subtitle: "What this folder has run: how it went, how long, how often", symbol: "clock.arrow.circlepath"
+            ) { [weak self] _, _ in self?.showCommandHistory() },
             PaletteItem(id: "a.snippetsFile", group: .action, title: "Open Snippets File", subtitle: snippets.url.path, symbol: "doc.text") {
                 [weak self] _, _ in
                 // In Overterm's editor; the store follows what is saved there.
@@ -5150,11 +5156,19 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         focusSelectedTerminal()
     }
 
-    package func editSnippet(_ snippet: Snippet?) {
+    package func editSnippet(_ snippet: Snippet?) { editSnippet(snippet ?? Snippet(name: "", command: ""), isNew: snippet == nil) }
+
+    /// History's Save as Snippet… (EDIT-N7): the editor, as New Snippet
+    /// opens it, with the command already in.
+    package func saveHistoryAsSnippet(_ entry: HistoryEntry) {
+        editSnippet(Snippet(name: "", command: entry.command), isNew: true)
+    }
+
+    private func editSnippet(_ snippet: Snippet, isNew: Bool) {
         presentSheet { close in
             SnippetEditorView(
-                snippet: snippet ?? Snippet(name: "", command: ""),
-                isNew: snippet == nil,
+                snippet: snippet,
+                isNew: isNew,
                 onSave: { [weak self] edited in
                     guard let self else { return close() }
                     if self.snippets.upsert(edited) { return close() }

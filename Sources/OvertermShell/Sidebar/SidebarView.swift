@@ -12,6 +12,9 @@ package struct SidebarView: View {
     /// than asking git for them a second time.
     @ObservedObject package var diff: DiffModel
     @ObservedObject package var snippets: SnippetStore
+    /// What this machine has run: observed only by the History list, so a
+    /// finished command redraws nothing while that list isn't on screen.
+    package let history: CommandHistory
     @ObservedObject package var sessions: SessionsModel
     @ObservedObject package var api: APIWorkspace
     /// Which vault the Notes panel shows: the app's, or a checkout's docs (NOTE-N10).
@@ -30,6 +33,7 @@ package struct SidebarView: View {
     package let worktreeActions: WorktreeActions
     package let overgitActions: OvergitActions
     package let snippetActions: SnippetActions
+    package let historyActions: HistoryActions
     package let sessionActions: SessionActions
     package let apiActions: APIActions
     package let notesActions: NotesActions
@@ -81,7 +85,10 @@ package struct SidebarView: View {
             case .sessions:
                 SessionListView(
                     model: sessions, worktrees: worktrees, sidebar: sidebar, group: group, theme: theme, actions: sessionActions)
-            case .snippets: SnippetListView(store: snippets, sidebar: sidebar, group: group, theme: theme, actions: snippetActions)
+            case .snippets:
+                SnippetListView(
+                    store: snippets, history: history, sidebar: sidebar, group: group, theme: theme, actions: snippetActions,
+                    historyActions: historyActions, checkout: historyCheckout)
             case .api: APIPanelView(workspace: api, group: group, theme: theme, actions: apiActions)
             case .notes:
                 NotesPanelView(model: notesVaults.model, theme: theme, actions: notesActions, vaults: notesVaults)
@@ -105,6 +112,13 @@ package struct SidebarView: View {
             case .tabs: TabListView(store: store, worktrees: worktrees, theme: theme, open: openTab)
             }
         }
+    }
+
+    /// What History's "This Checkout" means: the selected tab's checkout,
+    /// else the folder its terminal is in.
+    private var historyCheckout: String? {
+        guard let tab = store.selected else { return nil }
+        return tab.checkoutSource?.root.path ?? tab.terminal.workingDirectory ?? tab.workingDirectory
     }
 
     /// The island the selected tab is in: what every panel here is about.
@@ -408,7 +422,7 @@ private struct SessionListView: View {
 /// The Sessions panel's filter: words in a session's title, last prompt,
 /// folder or agent (`AgentSessionFilter`); the Snippets panel's the same
 /// way, over a snippet's name and command (EDIT-U11).
-private struct SessionFilterField: View {
+struct SessionFilterField: View {
     @Binding var text: String
     @ObservedObject var theme: ChromeTheme
     var prompt = "Filter sessions"
@@ -504,17 +518,40 @@ private struct SessionRowView: View {
 
 private struct SnippetListView: View {
     @ObservedObject var store: SnippetStore
+    let history: CommandHistory
     @ObservedObject var sidebar: SidebarModel
     let group: TabGroup?
     @ObservedObject var theme: ChromeTheme
     let actions: SnippetActions
+    let historyActions: HistoryActions
+    let checkout: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelHeader(title: "Snippets", group: group, theme: theme) {
                 PanelHeaderButton(symbol: "plus", help: "New Snippet", action: { actions.edit(nil) }, theme: theme)
             }
+            // The snippets, or what this folder has run (EDIT-N7).
+            Picker("Show", selection: $sidebar.snippetsSection) {
+                ForEach(SnippetsSection.allCases, id: \.self) { section in Text(section.title).tag(section) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 6)
+            .accessibilityIdentifier("snippets.section")
 
+            if sidebar.snippetsSection == .history {
+                HistoryListView(history: history, sidebar: sidebar, theme: theme, actions: historyActions, checkout: checkout)
+            } else {
+                snippetList
+            }
+        }
+    }
+
+    @ViewBuilder private var snippetList: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if store.snippets.isEmpty {
                 // The list is empty on a first run: say what a snippet is,
                 // rather than leave the panel blank.
@@ -652,7 +689,7 @@ enum SnippetDrag {
 }
 
 /// The ring round the row the keyboard stands on (A11Y-U2).
-private struct SidebarKeyRing: View {
+struct SidebarKeyRing: View {
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
@@ -765,6 +802,20 @@ package enum SidebarRowMenus {
             .item("Edit…") { actions.edit(snippet) },
             // Asked first, naming it: there is no undo (EDIT-U10).
             .item("Delete…") { actions.delete(snippet) },
+        ]
+    }
+
+    /// A History row's verbs (EDIT-N7): Forget is done at once, as ⌘K's is
+    /// — the command is only Overterm's copy, the shell's own history keeps it.
+    @MainActor package static func history(_ entry: HistoryEntry, actions: HistoryActions) -> [RowMenuEntry] {
+        [
+            .item("Run Again") { actions.use(entry, true) },
+            .item("Insert") { actions.use(entry, false) },
+            .divider,
+            .item("Save as Snippet…") { actions.saveAsSnippet(entry) },
+            .item("Copy Command") { copy(entry.command) },
+            .divider,
+            .item("Forget") { actions.forget(entry) },
         ]
     }
 
