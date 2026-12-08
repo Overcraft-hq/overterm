@@ -34,6 +34,9 @@ package struct PaneHeaderActions {
     /// New API Request to :N (API-N4): a draft in the API client, its
     /// address the port's.
     package var newAPIRequest: (ListeningPort) -> Void = { _ in }
+    /// Ask Why on a failed command (FLOW-U4): the last finished command,
+    /// its exit code and its output's end to an agent.
+    package var askWhy: (TerminalView) -> Void = { _ in }
 }
 
 /// The bar across the top of every terminal pane: what is running here,
@@ -332,6 +335,22 @@ package struct PaneHeaderView: View {
             Text(block.detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed)
             smallButton("Copy output") { actions.copyOutput(pane) }
             smallButton(KeyHints.text("Rerun %@", command: "terminal.rerun", keys: keys) ?? "Rerun") { actions.rerun(pane) }
+            // FLOW-U4: the command, its exit code and its output's end to an
+            // agent — the question shown before it is sent.
+            Button {
+                actions.askWhy(pane)
+            } label: {
+                Label("Ask Why", systemImage: "sparkles")
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .padding(.horizontal, 8)
+                    .frame(height: ChromeMetrics.row(24))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(theme.rowSel))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.text2)
+            .help("Ask an agent why it failed: the command, its exit code and its output's last lines")
+            .accessibilityIdentifier("pane.failed.askWhy")
         }
         .layoutPriority(1)
     }

@@ -455,6 +455,7 @@ version is tagged `v<version>`.
 - Docker: a compose service built from the checkout says when its running image is probably older than the code — "web's image is probably older than 3 changes here", commits and edits under its build folder since the image was made — with its Rebuild beside it; skipped where Watch or a bind mount keeps the code in, read only while the row shows
 - Editor: a Dockerfile has a bar under it — Build in a Tab, Check (BuildKit's Dockerfile checks, on the button only, its warnings marked on their lines) and each FROM's image as this engine has it
 - Docker: the panel's Worktrees section shows each of the repository's worktrees' compose stacks side by side — running or not, its ports (its own ones marked), each service's image — with Up, Down and Open on each row, from what Docker already knows
+- Terminal: a failed command's pane header has Ask Why — the command, its exit code and its output's last 200 lines to an agent, scrubbed as ⌘L scrubs, shown before it is sent
 
 ## 1.6.8 — 2026-11-26
 
