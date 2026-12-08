@@ -297,6 +297,8 @@ extension TerminalWindowController {
         let file = BruFile(parsing: text)
         if file.isGRPC {
             apiWorkspace.sendGRPC(file, at: url)
+        } else if file.isWebSocket {
+            if !apiWorkspace.webSocket(for: url).isActive { apiWorkspace.connectWebSocket(file, at: url) }
         } else if !apiWorkspace.isSending(url) {
             apiWorkspace.send(file, at: url)
         }

@@ -82,6 +82,11 @@ package enum APIMCP {
             let collection = api.collection(containing: url)
             let chosen = try choice(for: collection)
             let file = (try? String(contentsOf: url, encoding: .utf8)).map(BruFile.init(parsing:))
+            if let file, file.isWebSocket {
+                // A socket is a conversation a person holds in its tab; agents get no WebSocket tool.
+                throw BrowserMCP.ToolError.result(
+                    message: "“\(file.name.isEmpty ? url.lastPathComponent : file.name)” is a WebSocket request: it is opened in its tab in the API client, not sent by api_send.")
+            }
             if let file, file.isGRPC {
                 // Called as gRPC, never sent as HTTP (API-N8). Its method
                 // says nothing of whether it writes: asked, as a POST is.

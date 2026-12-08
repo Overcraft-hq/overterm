@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Requires macOS 15.4 or later.
+- Changes: single lines of a hunk can be staged, unstaged or discarded — click a changed line's numbers to pick it, ⇧-click for a range, then Stage Lines, Unstage Lines or Discard Lines…; an untracked file's lines can be staged too
 - Changes: Since Checkpoint — the checkout is checkpointed when an agent's turn ends and before Overterm types into its tab (untracked files too, in Overterm's own folder, never your repository), the pane lists what changed since any checkpoint, and Restore… puts it back after asking, keeping how it was first
 - Accessibility: the Inbox, the Agents overview, Usage and Ask an Agent name their icon buttons and say a state mark or a usage gauge in words; each Agents card is read as one summary, its buttons as actions
 - Kubernetes: the context list shows pinned contexts first, then the rest grouped as production, remote and local; a context can be hidden from its menu, and Show Hidden brings them back
@@ -480,6 +481,7 @@ version is tagged `v<version>`.
 - Docker: Shell (e) opens a container's shell in its detail's Terminal tab, so you stay on the page — kept while you look at other containers or leave the page, closed by its × (asked as a tab is), counted when the window or the app closes; Move to a Tab hands it, still running, to the strip, and Shell in a Tab is still in the container's menu
 - Snippets: a History list beside the snippets — this folder's commands with exit status, duration and run count, filtered to failed ones or this checkout, each with Run Again, Insert, Save as Snippet… and Forget; ⌘K's Command History opens it
 - Clipboard: a clipboard history, off by default (Settings ▸ Clipboard) — Signalbox's list and detail over any app on its key (alt+space, changeable; a key another app holds is said), text and images with the app and time, pins, search and your snippets; Return pastes into the app you were in with Accessibility, else copies and says so, and into Overterm's own terminal through its paste; password managers' copies, credential-looking text and Overterm's own secrets aren't kept (the first two only if you ask, then masked); kept as text in a file in Overterm's folder (0600: anything running as you can read it, an agent's shell included); agents get no tool for it
+- API client: WebSocket requests, as Bruno writes them — Connect with the request's headers, auth and environment, a composer for JSON, text or XML messages, and a timed transcript of what was sent and received (the last 1,000 lines, said when earlier ones go); production asks before connecting, and closing the tab closes the socket
 - Files and the editor: Run… on a file lists the checkout's Makefile targets, package.json scripts (npm, pnpm or yarn by its lockfile) and justfile recipes, and the snippets that use {{file}}, {{line}} or {{selection}} filled from the file, the cursor and the selection; the line chosen is typed into the selected terminal, named in the sheet, and left for you to run
 
 ## 1.6.8 — 2026-11-26

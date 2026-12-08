@@ -562,8 +562,27 @@ header picks what it lists, remembered (`diffScope` in `AppEnvironment.defaults`
   — a `\r`, the no-newline marker, a rename's lines (`DiffPatch`, pure) — and
   applied with `git apply --cached`, `--cached --reverse` or `--reverse`
   (`DiffModel.apply`), written to a file first: `Git.run` takes no input. An
-  untracked file and Branch's diffs have no hunk buttons; the stage box
-  still takes the whole file. Lines rather than hunks are open.
+  untracked file's hunk is a creation's patch (`--no-index` against
+  `/dev/null`, `--default-prefix`): Stage only, never Discard there (the
+  card's Discard moves the file to the Trash). Branch's diffs have no hunk
+  buttons; the stage box still takes the whole file.
+- **A line at a time**: a click on a changed line's numbers picks it, a
+  ⇧-click picks the changed lines from the last click to it — one hunk's
+  at a time (`DiffModel.pick`, `pickedLines`, dropped once the card's
+  lines change). While some are picked, the hunk's buttons are Stage
+  Lines, Unstage Lines or Discard Lines… (asked, as a hunk's Discard is;
+  the patch cut when asked). The patch is the hunk's cut down
+  (`DiffPatch.subset`, pure, Core), as `git add -p`'s edit and lazygit
+  do: Stage applies forward to the index, so an unpicked `+` is left out
+  and an unpicked `-` becomes context; Unstage and Discard apply reversed
+  from the new side, so an unpicked `-` is left out and an unpicked `+`
+  becomes context. The side applied to keeps its lines and range, the
+  other is counted again (an emptied side starts at the line before);
+  a `\ No newline` marker goes with its line and a `\r` stays; a creation
+  or deletion left half done is written as a change to the file. Lines
+  that would come after a last line with no newline are refused, said in
+  the pane as git's own refusals are (`actionError`) — that newline is a
+  change nobody picked. `LineStagingTests` applies every case with git.
 - It refreshes on FSEvents under the checkout and, for a linked worktree,
   under its git dir (`.git/worktrees/<name>`: index, HEAD) and the
   repository's `refs/` — a commit there writes nothing inside the checkout.
@@ -4543,7 +4562,7 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   (`onEvent` → `APIWorkspace.streaming`, the response pane's live list),
   with the time to the first; Stop ends it, the events that came kept as
   the response (`streamEnd`), which then has an Events tab (API-G11).
-  WebSocket requests are a later step. A collection's cookies are listed
+  WebSocket requests have their own view (below). A collection's cookies are listed
   by name and domain in a request's … menu — one deleted, or all — and
   the `Cookie` header the session added is the timeline's
   (`APIResponse.sentCookie`, API-G6).
@@ -4724,6 +4743,45 @@ triple quotes, as Bruno writes it). No gRPC library:
   service with its descriptors embedded, reflection v1 and v1alpha) and
   `E2EMCPServer` (a stdio script, a Streamable HTTP server) — the
   `apiGraphQL`, `apiMCP` and `apiGRPC` scenarios.
+
+### WebSocket
+
+Bruno's WebSocket request (`meta type: ws`; `ws { url, body, auth }`, its
+`headers` and `auth:*` as an HTTP request's, a `body:ws { name, type,
+selected, content }` a message — written as Bruno's writer does, `BruFile`
+round-tripping it byte for byte; `isWebSocket`, `webSocketMessages`).
+
+- **`WebSocketPlan`** (pure) is `APIRequestPlan`'s URL and headers — the
+  collection's and folders' headers, the request's, its auth, every
+  variable filled — the scheme `ws`/`wss` (http and https upgraded), the
+  messages filled the same way; the collection's cookies added as an HTTP
+  request to the host would get them.
+- **`APIWebSocketConnection`**: one `URLSessionWebSocketTask` in a session of
+  its own (the request's certificate options, no cache, no cookie store),
+  the handshake bounded by the request's timeout and never an idle socket,
+  `settings.keepAliveInterval`'s pings; its events (opened, a frame, closed
+  with its code and reason, failed — a refused handshake by its status)
+  told once each from the session's queue. Every message goes as a text
+  frame.
+- **`APIWebSocketSession`** (`APIWorkspace+WebSocket`, one a request, the
+  workspace's `webSockets`): the state and the transcript — sent, received,
+  what happened, each timed from Connect — memory only, never logged, the
+  last `limit` (1,000) lines, the count let go said over it. Connect to a
+  production environment is asked first with its name typed
+  (`webSocketQuestion`); a message is filled with the variables as they
+  are when it is sent. The editor's `closed` hook closes the socket with
+  its last tab (`closeWebSocket`); the session's deinit closes it with the
+  window.
+- **`WebSocketRequestView`**: the address and Connect/Disconnect; the
+  composer — the message shown (Bruno's `selected`), its type, Prettify,
+  Add Message, Send (⌘↩, which connects first) —, headers, auth, docs; the
+  transcript in `APITimedList`, the list an event stream's events use too,
+  JSON indented; the handshake's answer.
+- **Not for agents or the Runner**: a socket is a conversation held in its
+  tab — `api_send` and a run say so rather than open one.
+- **Tested** against `FakeWebSocketServer` (Network.framework's WebSocket
+  protocol on 127.0.0.1: echo, a burst, a close with 4000, the handshake's
+  headers kept) — `WebSocketTests` and the `apiWebSocket` scenario.
 
 ## Notes (⌥⌘N, sidebar)
 
