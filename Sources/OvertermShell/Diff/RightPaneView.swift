@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 package final class RightPane: ObservableObject {
     package enum Mode: String {
-        case changes, pullRequest, usage, commit, runner, graph, compare, object, container, redis, database, manifest, kubernetes, terraformPlan, mcp, session, finish, agents
+        case changes, pullRequest, usage, commit, runner, graph, compare, object, container, redis, database, manifest, kubernetes, terraformPlan, mcp, session, finish, agents, search
     }
 
     @Published package var mode: Mode = .changes
@@ -34,6 +34,8 @@ package final class RightPane: ObservableObject {
     @Published package var finishOpened = false
     /// A Try with… comparison was opened (ERA-N9): its tab stays from then on.
     @Published package var agentsOpened = false
+    /// ⌘F's results were kept open (EDIT-N8): its tab stays until closed.
+    @Published package var searchOpened = false
 }
 
 /// The pane on the right: the checkout's changes (uncommitted, or the
@@ -68,6 +70,7 @@ package struct RightPaneView: View {
     package let session: SessionTranscriptView
     package let finish: FinishTaskView
     package let agents: AgentComparisonView
+    package let search: SearchResultsView
 
     private var pr: PullRequestSummary? { diff.branch.flatMap { worktrees.pullRequests[$0] } }
 
@@ -171,6 +174,11 @@ package struct RightPaneView: View {
                         Image(systemName: "square.split.3x1").font(.system(size: ChromeMetrics.text(11)))
                     }
                 }
+                if pane.searchOpened {
+                    tab(.search, help: "Search results, kept open from the search overlay") {
+                        Image(systemName: "text.magnifyingglass").font(.system(size: ChromeMetrics.text(11)))
+                    }
+                }
                 if pane.manifestOpened {
                     tab(.manifest, help: "A Kubernetes manifest against its cluster") {
                         Text(verbatim: "⎈").font(.system(size: ChromeMetrics.text(12)))
@@ -209,6 +217,7 @@ package struct RightPaneView: View {
             case .session: session
             case .finish: finish
             case .agents: agents
+            case .search: search
             }
         }
         .background(theme.panelGround)

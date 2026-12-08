@@ -456,6 +456,7 @@ final class E2ETests: XCTestCase {
     func testDiskInfo() throws { try run("disk") }
     func testFollow() throws { try run("follow") }
     func testSpotlight() throws { try run("spotlight") }
+    func testSearchResults() throws { try run("searchResults") }
     func testLink() throws { try run("link") }
     func testCleanup() throws { try run("cleanup") }
     func testSplits() throws { try run("splits") }
