@@ -1076,6 +1076,18 @@ nor from the shell's file, and one an earlier version kept is dropped at
 load — and neither is a line typed with a space first. The file is 0600; a
 row's detail has Forget, ⌘K has Clear Command History….
 
+- **History, browsable** (EDIT-N7): the Snippets panel switches between its
+  snippets and a History list (`SidebarModel.snippetsSection`,
+  `HistoryListView`) — every kept command, newest first, with its exit, its
+  duration (`HistoryEntry.duration`) and how often it ran, narrowed by
+  `HistoryFilter` (words, Failed, This Checkout — on by default, the
+  selected tab's checkout or folder by whole components) in
+  `CommandHistory.browse`, pure. Only that view observes the history, so a
+  finished command redraws nothing while it isn't on screen; it reads
+  nothing new. A row's verbs (`SidebarRowMenus.history`): Run Again
+  (`insertText`, then `pressReturn`), Insert, Save as Snippet… (the editor,
+  its command in), Forget — at once, as ⌘K's. ⌘K's Command History opens it.
+
 History rows are ranked below everything else in the palette itself: a
 history row is a guess at what you meant, and an action named for what you
 typed is not (a long command containing n, c and l somewhere outranked
