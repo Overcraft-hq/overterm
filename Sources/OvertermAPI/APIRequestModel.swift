@@ -299,7 +299,23 @@ package final class APIRequestModel: ObservableObject {
             if workspace.grpcResult(for: url)?.running == true { workspace.cancelGRPC(url) } else { workspace.sendGRPC(file, at: url) }
             return
         }
+        if file.isWebSocket {
+            // ⌘↩: Connect, then the message shown sent while it is open.
+            let session = workspace.webSocket(for: url)
+            if session.isOpen {
+                workspace.sendWebSocketMessage(file, index: webSocketMessageIndex, at: url)
+            } else if session.state != .connecting {
+                workspace.connectWebSocket(file, at: url)
+            }
+            return
+        }
         if isSending { workspace.cancel(url) } else { workspace.send(file, at: url) }
+    }
+
+    /// The WebSocket message the composer shows: the one Bruno marks
+    /// selected, else the first.
+    package var webSocketMessageIndex: Int {
+        file.webSocketMessages.firstIndex(where: \.selected) ?? 0
     }
 
     /// The request as Send would make it — for Copy as cURL and the timeline.
