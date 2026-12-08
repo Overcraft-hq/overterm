@@ -85,6 +85,7 @@ package final class E2ERunner {
         "keyboard": { await $0.keyboardScenario() },
         "accessibilityAudit": { await $0.accessibilityAuditScenario() },
         "editorBeside": { await $0.editorBesideScenario() },
+        "filePreview": { await $0.filePreviewScenario() },
         "mcpApprovals": { await $0.mcpApprovalsScenario() },
         "overview": { await $0.overviewScenario() },
         "peek": { await $0.peekScenario() },

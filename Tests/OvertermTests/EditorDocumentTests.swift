@@ -47,7 +47,7 @@ final class EditorDocumentTests: XCTestCase {
 
     @MainActor
     func testBinaryIsNotEditableAndNonUTF8IsReadAsLatin1ReadOnly() throws {
-        let bin = dir.appendingPathComponent("logo.png")
+        let bin = dir.appendingPathComponent("blob.bin")
         try Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x01]).write(to: bin)
         let doc = EditorDocument()
         doc.load(bin)
@@ -67,7 +67,7 @@ final class EditorDocumentTests: XCTestCase {
         XCTAssertThrowsError(try doc.save("cafe"))
         XCTAssertEqual(try Data(contentsOf: latin), bytes, "the file is left as it was")
 
-        doc.load(dir.appendingPathComponent("logo.png"))
+        doc.load(dir.appendingPathComponent("blob.bin"))
         XCTAssertEqual(doc.encoding, .utf8, "a load starts over")
     }
 

@@ -132,6 +132,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package private(set) var preview: MarkdownPreviewView!
     /// A Bruno request, shown in place of its file's text.
     package private(set) var requestHost: NSHostingView<AnyView>!
+    /// An image, a PDF or a data file's rows, in place of its text (EDIT-N4).
+    package private(set) var fileHost: NSHostingView<AnyView>!
+    /// The preview `fileHost` draws now: a new view only for another one.
+    weak var fileHostModel: EditorFileModel?
     private var pendingPreview: DispatchWorkItem?
     /// Consoles whose open transaction was already asked about in the close going on (DB-G8).
     private var closingPastTransaction: Set<ObjectIdentifier> = []
@@ -322,6 +326,12 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         // The view sizes to the pane, never the pane to it.
         requestHost.sizingOptions = []
 
+        let fileHost = NSHostingView(rootView: AnyView(EmptyView()))
+        fileHost.isHidden = true
+        fileHost.sizingOptions = []
+        fileHost.clipsToBounds = true
+        fileHost.setAccessibilityIdentifier("editorFilePreview")
+
         let diskBar = EditorDiskBar(theme: theme)
         diskBar.isHidden = true
         diskBar.onCompare = { [weak self] in
@@ -382,7 +392,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         unshown.spacing = 14
         unshown.isHidden = true
 
-        for view in [header, breadcrumb, diskBar, conflictBar, inlineDiffBar, scrollView, oursPane, theirsPane, preview, requestHost, consoleHost, statusBar, unshown] as [NSView] {
+        for view in [header, breadcrumb, diskBar, conflictBar, inlineDiffBar, scrollView, oursPane, theirsPane, preview, requestHost, fileHost, consoleHost, statusBar, unshown] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -423,6 +433,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             requestHost.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
             requestHost.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
             requestHost.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+            fileHost.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            fileHost.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
+            fileHost.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
+            fileHost.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
             statusBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             statusBar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -470,6 +484,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         consoleHeight.isActive = true
         self.preview = preview
         self.requestHost = requestHost
+        self.fileHost = fileHost
         self.messageLabel = message
         self.unshownView = unshown
         self.unshownActions = unshownActions
@@ -938,6 +953,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let selection = isActive ? textView.selectedRange() : buffer.selection.first ?? NSRange(location: 0, length: 0)
         buffer.document.load(url)
         buffer.keptDiskVersion = nil
+        // Rewritten on disk: the preview reads it again when it next shows.
+        buffer.filePart?.invalidate()
         buffer.setText(buffer.document.text, attributes: baseAttributes)
         buffer.requestPart?.textChanged(buffer.storage.string)
         Self.notes?.textChanged(buffer, in: self)
@@ -1268,7 +1285,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     }
 
     package func toggleMarkdownPreview() {
-        guard let buffer = active, buffer.language?.id == "markdown" || buffer.requestPart != nil || buffer.isNote || buffer.drawingPart != nil else { return }
+        guard let buffer = active,
+            buffer.language?.id == "markdown" || buffer.requestPart != nil || buffer.isNote || buffer.drawingPart != nil || buffer.togglesFileView
+        else { return }
         buffer.showsPreview.toggle()
         updatePreview()
         if !buffer.showsPreview { focus() }
@@ -1281,6 +1300,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let buffer = active
         if let buffer, buffer.drawingPart != nil, buffer.document.unavailable == nil {
             requestHost.isHidden = true
+            fileHost.isHidden = true
             preview.isHidden = true
             Self.notes?.hideReader(in: self)
             header.setPreview(available: true, showing: buffer.showsPreview, kind: .drawing)
@@ -1295,12 +1315,15 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             preview.isHidden = true
             Self.notes?.hideReader(in: self)
             let showing = buffer.showsPreview == true
+            fileHost.isHidden = true
             requestHost.isHidden = !showing
             scrollView.isHidden = showing
             if showing { requestHost.rootView = request }
             return
         }
         requestHost.isHidden = true
+        if let buffer, showFileView(of: buffer) { return }
+        fileHost.isHidden = true
         if let buffer, buffer.isNote, buffer.document.unavailable == nil {
             preview.isHidden = true
             header.setPreview(available: true, showing: buffer.showsPreview, kind: .note)
