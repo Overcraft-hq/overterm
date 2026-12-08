@@ -33,6 +33,11 @@ package struct WriteConfirmation {
     /// Cancel's, the button marked destructive with no key — it takes a
     /// click. With a name to type, Return does it once the name matches.
     package var destroys = false
+    /// More ways to allow, each a button between the first and Cancel —
+    /// an agent tool's Allow for This Session and Always Allow
+    /// (`AgentToolGate`). The one pressed is what goes back, as typed;
+    /// the first button gives "" as ever. Not with `destroys`.
+    package var choices: [String] = []
 
     package init(
         title: String, scope: String? = nil, production: Bool = false, detail: String, button: String, cancel: String = "Cancel", typedName: String? = nil, image: String? = nil,
@@ -85,7 +90,10 @@ package struct WriteConfirmation {
         alert.messageText = title
         alert.alertStyle = critical || production ? .critical : .warning
         alert.addButton(withTitle: button)
-        alert.addButton(withTitle: cancel)
+        for choice in choices { alert.addButton(withTitle: choice) }
+        let cancelButton = alert.addButton(withTitle: cancel)
+        // AppKit gives Escape only to a button titled Cancel: Deny takes it too.
+        if !choices.isEmpty { cancelButton.keyEquivalent = "\u{1b}" }
         let width: CGFloat = 320
         var views: [NSView] = []
         if let asker {
@@ -161,7 +169,7 @@ package struct WriteConfirmation {
             alert.accessoryView = stack
             if let first = field ?? imageField { alert.window.initialFirstResponder = first }
         }
-        if destroys { DestructiveKeys.install(on: alert, field: field, name: typedName) }
+        if destroys, choices.isEmpty { DestructiveKeys.install(on: alert, field: field, name: typedName) }
         return (alert, field, imageField)
     }
 
