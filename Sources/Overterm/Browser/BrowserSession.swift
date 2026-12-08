@@ -14,6 +14,17 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         package let level: String
         package let message: String
         package let time: Date
+        /// Nobody caught it: `window`'s error event or an unhandled
+        /// rejection, not a `console.error` (BROW-N3).
+        package var uncaught = false
+
+        package init(id: Int, level: String, message: String, time: Date, uncaught: Bool = false) {
+            self.id = id
+            self.level = level
+            self.message = message
+            self.time = time
+            self.uncaught = uncaught
+        }
     }
 
     package let webView: WKWebView
@@ -59,9 +70,24 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// `onAgentBlocked` hears of it.
     package var agentGuard: ((URL) -> Bool)?
     package var onAgentBlocked: ((BlockedNavigation) -> Void)?
-    /// A console error or a failed request (Stage 8 (c)): what to say of
-    /// it — the window marks the page's terminal tab.
+    /// An uncaught error or a failed request (Stage 8 (c), BROW-N3): what
+    /// to say of it, once a page load — the window marks the page's
+    /// terminal tab.
     package var onProblem: ((String) -> Void)?
+    /// Which problems this load already said.
+    private var attention = BrowserErrorAttention()
+    /// The address of the load that failed outright, while Overterm's own
+    /// page stands in its place: whose page the problem is (the page's
+    /// `url` is the stand-in's, or the page before).
+    package private(set) var failedLoad: URL?
+    /// Overterm's own page — the error's, the certificate's — is about to
+    /// load in a failed load's place.
+    private var ownPageLoading = false
+    /// Problems said while its tab wasn't looked at (`problemUnseen`, the
+    /// window's): the count beside the page in the rail's Browser panel
+    /// and in the tab's note; gone when the tab is looked at or the page
+    /// loads again.
+    @Published package private(set) var unseenProblems = 0
     /// Ask an Agent About This Element… chosen in the page's right-click
     /// menu (Stage 8 (d)).
     package var onAskAboutElement: ((BrowserSession) -> Void)?
@@ -352,6 +378,15 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         // A new page: its console is the one that matters — kept under a
         // line naming the new page when Preserve Log is on.
         errorCount = 0
+        // The page Overterm shows in a failed load's place is that load
+        // still: what it said and counted stays.
+        if ownPageLoading {
+            ownPageLoading = false
+        } else {
+            attention.pageLoaded()
+            failedLoad = nil
+            if unseenProblems != 0 { unseenProblems = 0 }
+        }
         // The certificate page's buttons are for that page only: set as
         // its own load starts, gone at the next.
         trustPage = pendingTrustPage
@@ -380,6 +415,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
 
     package func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         log("error", "Load failed: \(error.localizedDescription)")
+        loadFailed(error as NSError, own: false)
         finishLoads()
     }
 
@@ -390,9 +426,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         // navigation, a download): nothing to show either.
         if BrowserTrust.isCertificateError(nsError), showTrustPage(for: nsError) {
             log("error", "Couldn't load \(nsError.userInfo[NSURLErrorFailingURLStringErrorKey] ?? ""): its certificate isn't trusted")
+            loadFailed(nsError, own: true)
         } else if nsError.code != NSURLErrorCancelled, !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) {
             log("error", "Couldn't load \(nsError.userInfo[NSURLErrorFailingURLStringErrorKey] ?? ""): \(error.localizedDescription)")
             webView.loadHTMLString(Self.errorPage(error.localizedDescription), baseURL: nil)
+            loadFailed(nsError, own: true)
         }
         finishLoads()
     }
@@ -452,25 +490,44 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         if message.name == BrowserElementPicker.handler {
             return pickMessage(body, mainFrame: message.frameInfo.isMainFrame, world: message.world)
         }
-        log(body["level"] as? String ?? "log", body["message"] as? String ?? "")
+        log(body["level"] as? String ?? "log", body["message"] as? String ?? "", uncaught: body["uncaught"] as? Bool ?? false)
     }
 
-    package func log(_ level: String, _ message: String) {
+    package func log(_ level: String, _ message: String, uncaught: Bool = false) {
         nextEntry += 1
-        console.append(ConsoleEntry(id: nextEntry, level: level, message: String(message.prefix(4000)), time: Date()))
+        console.append(ConsoleEntry(id: nextEntry, level: level, message: String(message.prefix(4000)), time: Date(), uncaught: uncaught))
         if console.count > Self.consoleLimit { console.removeFirst(console.count - Self.consoleLimit) }
         if level == "error" {
             errorCount += 1
-            onProblem?("Page error: " + String(message.split(separator: "\n").first ?? "").prefix(120))
+            // Only what nobody caught is news for the tab, once a load.
+            if uncaught, let note = attention.uncaught(message) { onProblem?(note) }
         }
     }
+
+    /// The page's own load failed outright — a dev server that died
+    /// behind a background tab: news for its tab as an uncaught error is,
+    /// once a load. `own`: a page of Overterm's loads in its place.
+    private func loadFailed(_ error: NSError, own: Bool) {
+        let address = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? webView.url
+        if own { ownPageLoading = true }
+        failedLoad = address ?? failedLoad
+        if let note = attention.loadFailed(address: address, reason: error.localizedDescription) { onProblem?(note) }
+    }
+
+    /// The window marked the page's tab for a problem nobody was looking at.
+    package func problemUnseen() { unseenProblems += 1 }
+
+    /// The page's tab was looked at.
+    package func problemsSeen() { if unseenProblems != 0 { unseenProblems = 0 } }
 
     /// The log's failed requests went up: the newest is said.
     private func noteFailures(_ log: BrowserNetworkLog) {
         let failed = log.failedCount
         defer { failedSeen = failed }
         guard failed > failedSeen, let request = log.requests.last(where: \.isFailed) else { return }
-        onProblem?("Request failed: \(request.method) \(request.url.path.isEmpty ? "/" : request.url.path) \(BrowserNetworkText.status(request))")
+        // The page's own document never answered: that is the load failing, said by `loadFailed`.
+        if request.mainFrame, request.kind == .document, request.status == nil { return }
+        if let note = attention.failed(method: request.method, path: request.url.path, status: BrowserNetworkText.status(request)) { onProblem?(note) }
     }
 
     /// The element a right-click was on — or `selector`'s, the inspector's
@@ -664,14 +721,19 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         (function () {
           if (window.__overtermConsole) return;
           window.__overtermConsole = true;
-          const send = (level, args) => {
+          // WebKit's stack leaves the message out: both, the message first.
+          const said = e => {
+            const head = String(e), stack = e.stack || '';
+            return stack.includes(e.message || head) ? stack : head + (stack ? '\\n' + stack : '');
+          };
+          const send = (level, args, uncaught) => {
             try {
               const message = Array.from(args).map(a => {
                 if (typeof a === 'string') return a;
-                if (a instanceof Error) return a.stack || a.message;
+                if (a instanceof Error) return said(a);
                 try { return JSON.stringify(a); } catch (e) { return String(a); }
               }).join(' ');
-              window.webkit.messageHandlers.overterm.postMessage({level, message});
+              window.webkit.messageHandlers.overterm.postMessage({level, message, uncaught: uncaught === true});
             } catch (e) {}
           };
           for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
@@ -681,11 +743,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
           window.addEventListener('error', e => {
             const where = e.filename ? ` (${e.filename}:${e.lineno}${e.colno ? ':' + e.colno : ''})` : '';
             const stack = e.error && e.error.stack ? '\\n' + e.error.stack : '';
-            send('error', [e.message + where + stack]);
+            send('error', [e.message + where + stack], true);
           });
           window.addEventListener('unhandledrejection', e => {
             const r = e.reason;
-            send('error', ['Unhandled rejection: ' + (r && (r.stack || r.message) || r)]);
+            send('error', ['Unhandled rejection: ' + (r instanceof Error ? said(r) : r && (r.stack || r.message) || r)], true);
           });
         })();
         """

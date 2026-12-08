@@ -1852,7 +1852,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     private func markSelectedSeen() {
         showSelectedApproval()
         showHeldClipboard()
-        guard let tab = store.selected, isVisible(tab), tab.activity.needsAttention else { return }
+        guard let tab = store.selected, isVisible(tab) else { return }
+        pageProblemsSeen(of: tab)
+        guard tab.activity.needsAttention else { return }
         Start.shared.note(.waitingTabSelected(tab.id))
         tab.activity.seen()
         AttentionNotifier.withdraw(tab: tab)
