@@ -28,7 +28,7 @@ extension ActivityMCP {
     static func stop(_ arguments: [String: Any], pane: String?) async throws -> [String: Any] {
         guard Settings.shared.activityAgentWrites else {
             return BrowserMCP.errorResult(
-                "Stopping processes isn't available to agents — Settings ▸ Activity ▸ Agents can ask to stop their own processes. Ask the person instead.")
+                "Stopping processes isn't available to agents — Settings ▸ Activity ▸ Agents can ask to change their own processes. Ask the person instead.")
         }
         guard let pid = integer(arguments["pid"]) else { throw BrowserMCP.ToolError(message: "pid: the process's number, as proc_mine names it.") }
         let start = integer(arguments["start"]).flatMap { $0 >= 0 ? UInt64($0) : nil }
