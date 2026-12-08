@@ -62,6 +62,7 @@ package final class BrowserBridge {
     }
 
     private var server: BridgeServer?
+    private var listChanged: MCPListChanged?
     package private(set) var port: UInt16?
     /// Every pane's token, read by the server on its own queue.
     package let tokens = PaneTokens()
@@ -82,6 +83,10 @@ package final class BrowserBridge {
             await self?.handle(tag: tag, message: message)
         }
         server.hook = { [weak self] tag, event in self?.receiveHook(tag: tag, event: event) }
+        // A setting that changes a pane's tools reaches its running agent (MCP-N10).
+        let listChanged = MCPListChanged(server: server, settings: .shared) { pane in await BrowserMCP.listedTools(pane: pane) }
+        server.streamOpened = { [weak listChanged] _ in listChanged?.recheck() }
+        self.listChanged = listChanged
         self.server = server
         server.start { [weak self] port in
             MainActor.assumeIsolated { self?.port = port }
@@ -99,6 +104,8 @@ package final class BrowserBridge {
     }
 
     package func stop() {
+        listChanged?.stop()
+        listChanged = nil
         server?.stop()
         server = nil
         port = nil
@@ -162,9 +169,10 @@ package final class BrowserBridge {
         }
     }
 
-    /// The pane is gone: its file, and its token with it.
+    /// The pane is gone: its file, and its token with it — its sessions' streams too.
     package func removeConfig(forPane tag: String) {
         tokens.revoke(tag)
+        server?.closePane(tag)
         try? FileManager.default.removeItem(at: configDirectory.appendingPathComponent("\(tag).json"))
     }
 }
@@ -213,17 +221,51 @@ package final class PaneTokens: @unchecked Sendable {
 }
 
 /// HTTP/1.1 on a Network.framework listener, just enough for MCP's
-/// streamable HTTP: POST a JSON-RPC message, get JSON back (202 for a
-/// notification); GET (a server-sent stream) is declined with 405, which
-/// the protocol allows. One request per connection.
+/// streamable HTTP (2025-06-18): POST a JSON-RPC message, get JSON back
+/// (202 for a notification); GET opens a server-sent stream in a session,
+/// which carries only `notifications/tools/list_changed` (MCP-N10). One
+/// request per connection; a stream holds its connection until either side
+/// closes it.
+///
+/// Sessions: `initialize`'s answer carries an `Mcp-Session-Id`, the pane's
+/// alone. A request naming one this server doesn't hold for that pane is a
+/// 404 (the client starts again), one naming none is served as before —
+/// the session only says which list an agent last read and where to tell
+/// it. A GET without one is a 405: no stream to offer. A session has one
+/// stream, its newest, so no message goes out twice; a pane holds at most
+/// `sessionsPerPane`, the oldest dropped. Streams close with their pane
+/// (`closePane`), with the server (`stop`, at quit too), and when the
+/// client goes; a comment every `keepAliveInterval` keeps an idle one from
+/// a client's body timeout (Node's fetch: 300 s between chunks).
 package final class BridgeServer: @unchecked Sendable {
     package typealias Handler = @MainActor (String, [String: Any]) async -> [String: Any]?
     private let tokens: PaneTokens
     private let handler: Handler
     /// A pane's hook, read (`AgentHooks.parse`): set before `start`.
     package var hook: (@MainActor (String, AgentHooks.Event) -> Void)?
+    /// A session's stream opened on `pane`: its list is looked at again
+    /// (`MCPListChanged`). Set before `start`.
+    package var streamOpened: (@MainActor (String) -> Void)?
     private let queue = DispatchQueue(label: "overterm.browser-bridge")
     private var listener: NWListener?
+
+    package static let sessionsPerPane = 8
+    package static let keepAliveInterval: TimeInterval = 30
+    /// The notification a stream carries.
+    package static var listChanged: [String: Any] { ["jsonrpc": "2.0", "method": "notifications/tools/list_changed"] }
+
+    /// One MCP session: its pane, the list it last read and was last told
+    /// of, its stream. Read and written on `queue` only.
+    private struct Session {
+        let pane: String
+        let made: UInt64
+        var listed: Data?
+        var announced: Data?
+        var stream: NWConnection?
+    }
+    private var sessions: [String: Session] = [:]
+    private var made: UInt64 = 0
+    private var keepAlive: DispatchSourceTimer?
 
     package init(tokens: PaneTokens, handler: @escaping Handler) {
         self.tokens = tokens
@@ -248,6 +290,66 @@ package final class BridgeServer: @unchecked Sendable {
     package func stop() {
         listener?.cancel()
         listener = nil
+        queue.sync {
+            keepAlive?.cancel()
+            keepAlive = nil
+            for session in sessions.values { session.stream?.cancel() }
+            sessions = [:]
+        }
+    }
+
+    /// `pane` is gone: its sessions, and their streams.
+    package func closePane(_ pane: String) {
+        queue.async {
+            for (id, session) in self.sessions where session.pane == pane {
+                session.stream?.cancel()
+                self.sessions[id] = nil
+            }
+        }
+    }
+
+    /// The panes with a stream open now.
+    package func streamingPanes() -> Set<String> {
+        queue.sync { Set(sessions.values.filter { $0.stream != nil }.map(\.pane)) }
+    }
+
+    /// How many streams are open (the tests').
+    package func openStreams(pane: String? = nil) -> Int {
+        queue.sync { sessions.values.filter { $0.stream != nil && (pane == nil || $0.pane == pane) }.count }
+    }
+
+    /// `pane`'s list is `tools` now (`fingerprint`): each of its sessions
+    /// whose agent last read another, with a stream open, is told — once
+    /// for each new list, never for one it already has.
+    package func announce(pane: String, tools: Data) {
+        queue.async {
+            for (id, session) in self.sessions where session.pane == pane {
+                guard let listed = session.listed, let stream = session.stream else { continue }
+                if listed == tools {
+                    // Back to what the agent has: nothing to say, and a later change is new again.
+                    self.sessions[id]?.announced = nil
+                    continue
+                }
+                guard session.announced != tools else { continue }
+                self.sessions[id]?.announced = tools
+                self.send(Self.event(Self.listChanged), on: stream, session: id)
+            }
+        }
+    }
+
+    /// A tool list as compared: its JSON, keys sorted.
+    package nonisolated static func fingerprint(_ tools: Any?) -> Data? {
+        guard let tools, JSONSerialization.isValidJSONObject(tools) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: tools, options: [.sortedKeys])
+    }
+
+    /// One server-sent event of a JSON-RPC message.
+    package nonisolated static func event(_ message: [String: Any]) -> Data {
+        let json = (try? JSONSerialization.data(withJSONObject: message, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
+        var data = Data("event: message\ndata: ".utf8)
+        data.append(json)
+        data.append(Data("\n\n".utf8))
+        return data
     }
 
     private func accept(_ connection: NWConnection) {
@@ -305,14 +407,37 @@ package final class BridgeServer: @unchecked Sendable {
             }
             return respond(connection, status: 202, body: nil)
         }
+        // The session named, if any: this pane's, or a 404 (MCP's rule for one ended).
+        let named = request.headers["mcp-session-id"]
+        let known = named.map { sessions[$0]?.pane == tag } ?? false
         switch request.method {
         case "POST": break
-        case "DELETE": return respond(connection, status: 200, body: nil)
+        case "GET":
+            // No session, no stream to offer: 405, as before (MCP allows it).
+            guard let named else { return respond(connection, status: 405, body: nil) }
+            guard known else { return respond(connection, status: 404, body: nil) }
+            return openStream(connection, session: named, pane: tag)
+        case "DELETE":
+            if let named {
+                guard known else { return respond(connection, status: 404, body: nil) }
+                sessions[named]?.stream?.cancel()
+                sessions[named] = nil
+            }
+            return respond(connection, status: 200, body: nil)
         default: return respond(connection, status: 405, body: nil)
         }
         guard let parsed = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any] else {
             let error: [String: Any] = ["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32700, "message": "Parse error"]]
             return respond(connection, status: 400, body: try? JSONSerialization.data(withJSONObject: error))
+        }
+        let method = parsed["method"] as? String
+        // `initialize` begins a session; anything else naming one this pane doesn't hold is a 404.
+        var session: String? = nil
+        if method == "initialize" {
+            session = newSession(pane: tag)
+        } else if let named {
+            guard known else { return respond(connection, status: 404, body: nil) }
+            session = named
         }
         let handler = self.handler
         // A JSON object, read on this queue and then only on the main actor.
@@ -320,14 +445,105 @@ package final class BridgeServer: @unchecked Sendable {
         Task { @MainActor [weak self] in
             let answer = await handler(tag, message)
             let body = answer.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
-            self?.queue.async { self?.respond(connection, status: body == nil ? 202 : 200, body: body) }
+            // What this session's agent now holds, to compare a later list with.
+            let listed = method == "tools/list" ? Self.fingerprint((answer?["result"] as? [String: Any])?["tools"]) : nil
+            self?.queue.async {
+                guard let self else { return }
+                if let session, let listed, self.sessions[session] != nil {
+                    self.sessions[session]?.listed = listed
+                    self.sessions[session]?.announced = nil
+                }
+                let headers = method == "initialize" ? session.map { ["Mcp-Session-Id": $0] } ?? [:] : [:]
+                self.respond(connection, status: body == nil ? 202 : 200, body: body, headers: headers)
+            }
         }
     }
 
-    private func respond(_ connection: NWConnection, status: Int, body: Data?) {
+    /// A new session for `pane`: random, visible ASCII (MCP's rule); the
+    /// pane's oldest dropped past `sessionsPerPane`.
+    private func newSession(pane: String) -> String {
+        let mine = sessions.filter { $0.value.pane == pane }.sorted { $0.value.made < $1.value.made }
+        for (id, session) in mine.prefix(max(0, mine.count - Self.sessionsPerPane + 1)) {
+            session.stream?.cancel()
+            sessions[id] = nil
+        }
+        var random = SystemRandomNumberGenerator()
+        let id = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &random)) }.joined()
+        made += 1
+        sessions[id] = Session(pane: pane, made: made)
+        return id
+    }
+
+    /// The session's stream: headers now, then only events — its older one closed.
+    private func openStream(_ connection: NWConnection, session id: String, pane: String) {
+        sessions[id]?.stream?.cancel()
+        sessions[id]?.stream = connection
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nMcp-Session-Id: \(id)\r\nConnection: close\r\n\r\n"
+        // A comment at once: the client hears the stream is up (a sniffing one waits for body bytes).
+        send(Data((head + ": open\n\n").utf8), on: connection, session: id)
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            switch state {
+            case .failed, .cancelled:
+                guard let self, let connection else { return }
+                self.queue.async { self.dropStream(connection, session: id) }
+            default: break
+            }
+        }
+        watch(connection, session: id)
+        startKeepAlive()
+        if let opened = streamOpened { Task { @MainActor in opened(pane) } }
+    }
+
+    /// Reads what the client sends on a stream (nothing, by the rules) to
+    /// hear it go: an end or an error drops the stream.
+    private func watch(_ connection: NWConnection, session id: String) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 << 10) { [weak self] _, _, complete, error in
+            guard let self else { return connection.cancel() }
+            if complete || error != nil { return self.dropStream(connection, session: id) }
+            self.watch(connection, session: id)
+        }
+    }
+
+    private func send(_ data: Data, on connection: NWConnection, session id: String) {
+        connection.send(
+            content: data,
+            completion: .contentProcessed { [weak self] error in
+                guard error != nil, let self else { return }
+                self.queue.async { self.dropStream(connection, session: id) }
+            })
+    }
+
+    /// A stream ended: the session stays (its agent may open another).
+    private func dropStream(_ connection: NWConnection, session id: String) {
+        connection.cancel()
+        guard sessions[id]?.stream === connection else { return }
+        sessions[id]?.stream = nil
+    }
+
+    /// A comment on every open stream every `keepAliveInterval`, while any is open.
+    private func startKeepAlive() {
+        guard keepAlive == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + Self.keepAliveInterval, repeating: Self.keepAliveInterval)
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            let open = self.sessions.compactMap { id, session in session.stream.map { (id, $0) } }
+            guard !open.isEmpty else {
+                self.keepAlive?.cancel()
+                self.keepAlive = nil
+                return
+            }
+            for (id, stream) in open { self.send(Data(": keep-alive\n\n".utf8), on: stream, session: id) }
+        }
+        keepAlive = timer
+        timer.resume()
+    }
+
+    private func respond(_ connection: NWConnection, status: Int, body: Data?, headers: [String: String] = [:]) {
         let reason = [200: "OK", 202: "Accepted", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed", 413: "Too Large"][status] ?? "Error"
         var head = "HTTP/1.1 \(status) \(reason)\r\nContent-Length: \(body?.count ?? 0)\r\nConnection: close\r\n"
         if body != nil { head += "Content-Type: application/json\r\n" }
+        for (name, value) in headers.sorted(by: { $0.key < $1.key }) { head += "\(name): \(value)\r\n" }
         var data = Data((head + "\r\n").utf8)
         if let body { data.append(body) }
         connection.send(content: data, completion: .contentProcessed { _ in connection.cancel() })
