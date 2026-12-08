@@ -22,7 +22,8 @@ extension TerminalWindowController {
             } : []
         return WorktreeLeftovers(
             stacks: stacks, portFolders: WorktreeLeftovers.within(real, ComposePortStore.shared.overrides.keys),
-            binding: KubeBindingStore.shared.binding(for: worktree.path)?.said, containers: looseContainers(mounting: [worktree.path.path, real]))
+            binding: KubeBindingStore.shared.binding(for: worktree.path)?.said, containers: looseContainers(mounting: [worktree.path.path, real]),
+            engine: DockerModel.shared.endpoint?.identity)
     }
 
     /// DOCK-N9: containers of no stack listed above that bind-mount a folder
@@ -69,6 +70,12 @@ extension TerminalWindowController {
             return removeWorktree(worktree, force: true)
         }
         let endpoint = DockerModel.shared.endpoint
+        // Its containers only on the engine they were listed on, still asking nothing more.
+        if let why = choice.containerRefusal(
+            engineNow: endpoint?.identity, asksNothing: DockerModel.shared.engineGuard.map { $0.gate(.remove) == .none } ?? true)
+        {
+            return tell("The worktree wasn’t removed", why)
+        }
         // Its key now, while the folder resolves to its real path.
         let bound = KubeBindingStore.shared.binding(for: worktree.path)?.checkout
         do {
@@ -78,9 +85,11 @@ extension TerminalWindowController {
                 remove: { _ = try await Git.run(["worktree", "remove"] + (force ? ["--force"] : []) + [worktree.path.path], in: repo) },
                 forget: { ComposePortStore.shared.forget($0) },
                 unbind: { if let bound { KubeBindingStore.shared.remove(URL(fileURLWithPath: bound)) } },
-                removeContainer: { name in
-                    guard let engine = DockerModel.shared.engine else { throw DockerError.unreachable("Docker isn’t answering.") }
-                    try await engine.remove(container: name, force: true)
+                removeContainer: { container in
+                    guard DockerModel.shared.endpoint?.identity == choice.engine, let engine = DockerModel.shared.engine else {
+                        throw DockerError.unreachable("Docker isn’t answering on the engine its containers were listed on.")
+                    }
+                    try await engine.remove(container: container.id, force: true)
                 })
             // Its checkpoints go with it.
             Checkpoints.shared.pruneGone()
@@ -91,6 +100,8 @@ extension TerminalWindowController {
             switch error {
             case .stack(let name, let why):
                 tell("“\(name)” wasn’t taken down", "\(why)\n\nThe worktree wasn’t removed.")
+            case .container(let name, let why):
+                tell("The container “\(name)” wasn’t removed", "\(why)\n\nThe worktree wasn’t removed.")
             case .worktree(let error):
                 // git refuses a dirty worktree without --force; offer it.
                 if !force, (error as? GitError)?.stderr.contains("--force") == true {

@@ -44,10 +44,14 @@ package struct WorktreeLeftovers: Equatable, Sendable {
     package var portFolders: [String]
     /// Its Kubernetes binding, as said ("kind-dev · shop"); nil without one.
     package var binding: String?
+    /// The engine `containers` were listed on (`DockerEndpoint.identity`):
+    /// they are removed only on that one.
+    package var engine: String?
 
-    package init(stacks: [Stack] = [], portFolders: [String] = [], binding: String? = nil, containers: [Loose] = []) {
+    package init(stacks: [Stack] = [], portFolders: [String] = [], binding: String? = nil, containers: [Loose] = [], engine: String? = nil) {
         self.stacks = stacks.filter { $0.containers > 0 }
         self.containers = containers
+        self.engine = engine
         self.portFolders = portFolders
         self.binding = binding
     }
@@ -123,7 +127,8 @@ package struct WorktreeLeftovers: Equatable, Sendable {
         let down = ticked.contains(.stack) ? stacks.map(\.name) : []
         return Choice(
             takeDown: down, volumes: !down.isEmpty && ticked.contains(.volumes), forgetPorts: ticked.contains(.ports) ? portFolders : [],
-            unbind: binding != nil && ticked.contains(.binding), removeContainers: ticked.contains(.containers) ? containers.map(\.name) : [])
+            unbind: binding != nil && ticked.contains(.binding), removeContainers: ticked.contains(.containers) ? containers : [],
+            engine: engine)
     }
 
     /// What a removal does besides `git worktree remove`.
@@ -135,15 +140,36 @@ package struct WorktreeLeftovers: Equatable, Sendable {
         /// Port overrides forgotten after, by folder.
         package var forgetPorts: [String] = []
         package var unbind = false
-        /// Containers mounting its folders, removed first, by name.
-        package var removeContainers: [String] = []
+        /// Containers mounting its folders, removed first, by their Id.
+        package var removeContainers: [Loose] = []
+        /// The engine they were listed on.
+        package var engine: String?
 
-        package init(takeDown: [String] = [], volumes: Bool = false, forgetPorts: [String] = [], unbind: Bool = false, removeContainers: [String] = []) {
+        package init(
+            takeDown: [String] = [], volumes: Bool = false, forgetPorts: [String] = [], unbind: Bool = false, removeContainers: [Loose] = [],
+            engine: String? = nil
+        ) {
             self.takeDown = takeDown
             self.volumes = volumes
             self.forgetPorts = forgetPorts
             self.unbind = unbind
             self.removeContainers = removeContainers
+            self.engine = engine
+        }
+
+        /// Why its containers can't be removed now, nil when they can: the
+        /// engine connected at the button isn't the one they were listed
+        /// on, or it now asks more than the question did (production,
+        /// read-only). Nothing is removed then.
+        package func containerRefusal(engineNow: String?, asksNothing: Bool) -> String? {
+            guard !removeContainers.isEmpty else { return nil }
+            guard let engine, engine == engineNow else {
+                return "Docker is connected to another engine than the one its containers were listed on. Nothing was removed."
+            }
+            guard asksNothing else {
+                return "Its engine now asks before removing containers (production or read-only). Nothing was removed; remove them on Docker’s page."
+            }
+            return nil
         }
 
         package static let none = Choice()
@@ -176,12 +202,15 @@ package enum WorktreeRemoval {
     package enum Failure: Error, Equatable {
         /// A stack's down failed: the worktree is still there.
         case stack(String, String)
+        /// A container's removal failed: the worktree is still there.
+        case container(String, String)
         /// `git worktree remove` failed; the stacks named were taken down.
         case worktree(Error)
 
         package static func == (a: Failure, b: Failure) -> Bool {
             switch (a, b) {
             case (.stack(let x, let y), .stack(let z, let w)): x == z && y == w
+            case (.container(let x, let y), .container(let z, let w)): x == z && y == w
             case (.worktree(let x), .worktree(let y)): x.localizedDescription == y.localizedDescription
             default: false
             }
@@ -191,13 +220,13 @@ package enum WorktreeRemoval {
     @MainActor
     package static func run(
         _ choice: WorktreeLeftovers.Choice, down: (String, [String]) async throws -> Void, remove: () async throws -> Void,
-        forget: (String) -> Void, unbind: () -> Void, removeContainer: (String) async throws -> Void = { _ in }
+        forget: (String) -> Void, unbind: () -> Void, removeContainer: (WorktreeLeftovers.Loose) async throws -> Void = { _ in }
     ) async throws(Failure) {
         for name in choice.takeDown {
             do { try await down(name, choice.downVerb) } catch { throw .stack(name, error.localizedDescription) }
         }
-        for name in choice.removeContainers {
-            do { try await removeContainer(name) } catch { throw .stack(name, error.localizedDescription) }
+        for container in choice.removeContainers {
+            do { try await removeContainer(container) } catch { throw .container(container.name, error.localizedDescription) }
         }
         do { try await remove() } catch { throw .worktree(error) }
         for folder in choice.forgetPorts { forget(folder) }
