@@ -62,4 +62,16 @@ final class DockerfileCheckTests: XCTestCase {
         XCTAssertTrue(DockerfileCheck.known("postgres", images: [image], now: now).hasSuffix("3 days old"))
         XCTAssertEqual(DockerfileCheck.known("node:20-alpine", images: [image], now: now), "not pulled here")
     }
+
+    /// Check runs on the engine: refused on a read-only one, asked on production.
+    func testCheckOnAReadOnlyOrProductionEngine() {
+        XCTAssertEqual(DockerfileCheck.checkStep(nil), .run)
+        XCTAssertEqual(DockerfileCheck.checkStep(DockerWriteGate.none), .run)
+        XCTAssertEqual(DockerfileCheck.checkStep(.plain), .ask)
+        XCTAssertEqual(DockerfileCheck.checkStep(.refused("read-only")), .refuse("read-only"))
+        let production = DockerEngineGuard(engineClass: .production, name: "prod-1", scope: "prod-1")
+        XCTAssertEqual(DockerfileCheck.checkStep(production.gate(.change)), .ask)
+        let readOnly = DockerEngineGuard(engineClass: .local, writable: false, name: "desktop", scope: "desktop")
+        XCTAssertEqual(DockerfileCheck.checkStep(readOnly.gate(.change)), .refuse(readOnly.readOnlyReason!))
+    }
 }

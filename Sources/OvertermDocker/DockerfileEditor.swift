@@ -66,6 +66,23 @@ package enum DockerfileCheck {
     }
 
     /// Build in a Tab's command, the file's folder as the context.
+    /// What Check does on the engine connected now: BuildKit's check runs
+    /// on it, so a read-only one refuses it and a production one asks a
+    /// plain question first.
+    package enum CheckStep: Equatable {
+        case run
+        case ask
+        case refuse(String)
+    }
+
+    package static func checkStep(_ gate: DockerWriteGate?) -> CheckStep {
+        switch gate ?? .none {
+        case .none: .run
+        case .plain, .typed: .ask
+        case .refused(let why): .refuse(why)
+        }
+    }
+
     package static func buildCommand(file: URL, endpoint: DockerEndpoint?) -> String {
         DockerCommands.prefix(for: endpoint) + "docker build -f \(DockerCommands.quote(file.path)) \(DockerCommands.quote(file.deletingLastPathComponent().path))"
     }
@@ -142,6 +159,9 @@ package final class DockerfileSession: ObservableObject {
 
     package init(file: URL) { self.file = file }
 
+    /// Why Check wasn't run, said where its result would be.
+    package func refuse(_ why: String) { state = .failed(why) }
+
     /// BuildKit's check of the file as saved; `apply` gets its findings.
     package func check(apply: @escaping @MainActor ([DockerfileCheck.Finding]) -> Void) {
         guard task == nil else { return }
@@ -208,12 +228,31 @@ extension EditorViewController {
                 session: session, docker: DockerModel.shared, theme: chrome, text: { [weak buffer] in buffer?.storage.string ?? "" },
                 check: { [weak self, weak buffer] in
                     guard let self, let buffer else { return }
-                    // The check reads the file: what's on screen is saved first.
-                    if buffer.document.isDirty { self.save(buffer, overwriting: false) }
-                    session.check { [weak self, weak buffer] findings in
+                    let run = { [weak self, weak buffer] in
                         guard let self, let buffer else { return }
-                        buffer.dockerfileDiagnostics = DockerfileCheck.diagnostics(findings, in: buffer.storage.string as NSString)
-                        self.refreshDiagnostics(buffer)
+                        // The check reads the file: what's on screen is saved first.
+                        if buffer.document.isDirty { self.save(buffer, overwriting: false) }
+                        session.check { [weak self, weak buffer] findings in
+                            guard let self, let buffer else { return }
+                            buffer.dockerfileDiagnostics = DockerfileCheck.diagnostics(findings, in: buffer.storage.string as NSString)
+                            self.refreshDiagnostics(buffer)
+                        }
+                    }
+                    let engine = DockerModel.shared.engineGuard
+                    switch DockerfileCheck.checkStep(engine?.gate(.change)) {
+                    case .run: run()
+                    case .refuse(let why): session.refuse(why)
+                    case .ask:
+                        guard let engine, let window = self.view.window else { return session.refuse("Check reaches the production engine: open the file in a window to be asked.") }
+                        WriteConfirmation(
+                            title: "Check \(file.lastPathComponent) on \(engine.name)?", scope: engine.questionScope, production: true,
+                            detail: "BuildKit's check runs on the production engine \(engine.name), and may look base images up.", button: "Check"
+                        )
+                        .present(on: window) { _ in
+                            // Asked about this engine: another connected meanwhile is asked again.
+                            guard DockerModel.shared.engineGuard == engine else { return session.refuse("The engine changed while it was asked: nothing was checked.") }
+                            run()
+                        }
                     }
                 },
                 build: {
