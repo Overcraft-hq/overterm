@@ -153,6 +153,7 @@ extension E2ERunner {
         check("and names the services there are", unknown.isError && unknown.text.contains("db, web"), unknown.text)
         DockerMCP.runInTab = runInTab
         await whoseChecks(fake)
+        await logLinkChecks()
 
         Settings.shared.set("docker.agentWrites", .bool(false))
         let without = await listed()
