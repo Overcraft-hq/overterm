@@ -34,6 +34,9 @@ ${entry}
    - Or run \`xattr -dr com.apple.quarantine /Applications/Overterm.app\`.
 
    Step by step: [README, The first open](https://github.com/Overcraft-hq/overterm#the-first-open).
+
+   <img alt="Overterm Not Opened, with Done" src="https://raw.githubusercontent.com/Overcraft-hq/overterm/main/docs/assets/first-open-1-not-opened.png" width="240">
+   <img alt="Privacy and Security, Open Anyway" src="https://raw.githubusercontent.com/Overcraft-hq/overterm/main/docs/assets/first-open-2-open-anyway.png" width="420">
 3. Each update is a new app to macOS, so a permission such as the microphone may
    be asked for again.
 
