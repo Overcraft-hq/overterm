@@ -101,7 +101,7 @@ package struct SidebarRail: View {
                     Button("Move Down") { SidebarPanel.move(item, by: 1) }.disabled(item == shown.last)
                     if let key = item.toggleKey {
                         Divider()
-                        Button("Hide \(item.title)" as String) { Settings.shared.set(key, .bool(false)) }
+                        Button("Hide \(item.title)" as String) { Settings.shared.set(key, .bool(false), by: .sidebar) }
                     }
                     Divider()
                     Button("Customize Sidebar…") { perform(.settings) }

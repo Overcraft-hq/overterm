@@ -845,6 +845,27 @@ screen (`HeldReviewProgress`). Keep takes the shown values (a file changed
 again since is shown again first); Revert writes the values before back in
 place, comments kept.
 
+**Security settings history** (SET-N3). Every change to a held key is kept
+in `settings-history.jsonl` beside settings.json (`Settings.history`, a
+`SettingsHistory`; the support folder is `AppEnvironment`'s, so an isolated
+run's and a unit test's are their own): a JSON line a `SecuritySettingEvent`
+— when, the key, kept (the banner's Keep), reverted (Revert), or changed in
+the app and by which `SettingsWriter` (the page's rows and Reset, the JSON
+view's Save, Kubernetes' Context Settings and its Hide/Show, Terraform's
+Root Settings, setup, the sidebar's menu, else "Overterm"), from and to.
+`apply` records a change only where a trusted write moves the value in
+effect (Revert's own write is its own event; ⌘K never toggles a held key).
+A scalar is its JSON; a list or entries setting its count, and what it
+added, removed or changed by name (`HeldSetting.change`), never the whole
+value; a field named like a secret masked, then every line through
+`Secrets.maskTokens`/`maskURLs`, visible and cut at 200 characters, 20 lines
+an event. Written 0600 through a file moved over it, the newest 1,000
+kept; a line that doesn't parse is counted, said and kept as it was, and a
+history that can't be written never stops the setting changing. Settings ▸
+General's list (`SecuritySettingsHistoryView` over
+`SecuritySettingsHistoryModel`) reads the file only while it is on screen,
+again at `historyChanged`. Agents get no tool for it.
+
 Every feature's agent switch is held the same way — the browser's and the
 API client's `agentControl`, the notes' `agentAccess`/`agentDrawings`, the
 database's and Docker's `agentAccess`/`agentWrites`, beside Kubernetes',
