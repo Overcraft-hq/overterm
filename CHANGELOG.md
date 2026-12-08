@@ -446,6 +446,7 @@ version is tagged `v<version>`.
 - API client: a review touching requests has an API section — the requests it changes, run in the Runner, and the run posted to the pull request, masked, only when it ran the pull request's head commit
 - API client: the MCP inspector's tool calls can be saved by name — secret arguments in the keychain — loaded back, called again, or all run as a smoke check
 - Activity: a filter can be saved by name and applied again from the bookmark beside the filter field or ⌘K — Dev Servers, Strays, Under Rosetta, Preventing Sleep and Reachable from the Network come with it — and the sidebar counts the listeners another machine can reach, Listening filtered to them on a press
+- Activity: ⌃⌘A offers Free :N… under each port and Stop… under each process — the page's own question, asked without opening the page
 
 ## 1.6.8 — 2026-11-26
 

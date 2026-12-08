@@ -351,6 +351,15 @@ extension TerminalWindowController {
         activityPage.reveal(row.id, in: section)
     }
 
+    /// A switcher row's Free… or Stop… (ACT-N7): the same sheet `f` and
+    /// `k` ask on the page, its holder or process read again from a fresh
+    /// census as it opens — the page itself never opened.
+    package func actOnActivityRow(_ row: ActivitySwitcher.Row) {
+        if let port = row.port { return activityFree(port) }
+        if let process = row.process { return activityStop(process) }
+        NSSound.beep()
+    }
+
     /// ↩ on a row: its tab, in whichever window holds it, the page put
     /// away in this one, and the pane whose tag placed it given the
     /// keyboard (6.3, "its tab and pane").
@@ -424,11 +433,23 @@ extension TerminalWindowController {
     /// while the switcher holds the census, its rows.
     package func activityPaletteItems() -> [PaletteItem] {
         guard Settings.shared.activityEnabled else { return [] }
-        let rows = (activitySwitcher.rows ?? []).map { row in
-            PaletteItem(
-                id: "activity.\(row.id)", group: .activity, title: row.title, subtitle: row.subtitle,
-                symbol: { if case .port = row.target { return "dot.radiowaves.left.and.right" } else { return "cpu" } }()
-            ) { [weak self] run, _ in self?.pickActivityRow(row, run: run) }
+        let rows = (activitySwitcher.rows ?? []).flatMap { row -> [PaletteItem] in
+            var items = [
+                PaletteItem(
+                    id: "activity.\(row.id)", group: .activity, title: row.title, subtitle: row.subtitle,
+                    symbol: { if case .port = row.target { return "dot.radiowaves.left.and.right" } else { return "cpu" } }()
+                ) { [weak self] run, _ in self?.pickActivityRow(row, run: run) }
+            ]
+            // Its Free… or Stop… (ACT-N7): the page's own sheet, the page
+            // left closed.
+            if let second = ActivitySwitcher.secondary(row) {
+                items.append(
+                    PaletteItem(
+                        id: "activity.act.\(row.id)", group: .activity, title: second.title, subtitle: second.subtitle,
+                        symbol: row.port != nil ? "xmark.circle" : "stop.circle"
+                    ) { [weak self] _, _ in self?.actOnActivityRow(row) })
+            }
+            return items
         }
         var tab: [PaletteItem] = []
         if let selected = store.selected {
