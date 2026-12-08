@@ -78,6 +78,8 @@ package struct SidebarRail: View {
     @ObservedObject package var theme: ChromeTheme
     /// So the tooltips follow a rebound key.
     @ObservedObject var keybindings = Keybindings.shared
+    /// The low-disk guard: a dot on Activity's button while it says so.
+    @ObservedObject var space = DiskSpaceGuard.shared
     /// What a button at the foot does: the window's
     /// (`TerminalWindowController.performRailAction`).
     package let perform: (SidebarRailAction) -> Void
@@ -107,10 +109,20 @@ package struct SidebarRail: View {
             }
             Spacer(minLength: 8)
             ForEach(SidebarRailAction.shown) { action in
-                RailButton(selected: false, help: action.help(keys: keybindings), identifier: "sidebar.rail.\(action.rawValue)", theme: theme) {
+                let low = action == .activity ? space.warning : nil
+                RailButton(
+                    selected: false, help: [action.help(keys: keybindings), low].compactMap { $0 }.joined(separator: " — "), identifier: "sidebar.rail.\(action.rawValue)",
+                    theme: theme
+                ) {
                     perform(action)
                 } label: {
                     Image(systemName: action.symbol).font(.system(size: Self.isCompact ? 12 : 14))
+                        .overlay(alignment: .topTrailing) {
+                            if low != nil {
+                                Circle().fill(TabStatusStyle.signal).frame(width: 6, height: 6).offset(x: 4, y: -3)
+                                    .accessibilityIdentifier("sidebar.rail.activity.lowDisk")
+                            }
+                        }
                 }
             }
         }

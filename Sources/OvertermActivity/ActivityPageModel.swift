@@ -170,7 +170,7 @@ package struct ActivityPageActions {
 @MainActor
 package final class ActivityPageModel: ObservableObject {
     package enum Section: String, CaseIterable, Identifiable {
-        case processes, listening, leftBehind
+        case processes, listening, leftBehind, disk
 
         package var id: String { rawValue }
 
@@ -179,6 +179,7 @@ package final class ActivityPageModel: ObservableObject {
             case .processes: "Processes"
             case .listening: "Listening"
             case .leftBehind: "Left Behind"
+            case .disk: "Disk"
             }
         }
 
@@ -187,6 +188,7 @@ package final class ActivityPageModel: ObservableObject {
             case .processes: "list.bullet.indent"
             case .listening: "dot.radiowaves.left.and.right"
             case .leftBehind: "arrow.uturn.backward.circle"
+            case .disk: "internaldrive"
             }
         }
 
@@ -196,12 +198,15 @@ package final class ActivityPageModel: ObservableObject {
             case .processes: "1"
             case .listening: "2"
             case .leftBehind: "3"
+            case .disk: "4"
             }
         }
     }
 
     /// What the list draws, published apart (7.7): `syncList` keeps it.
     package let list = ActivityListState()
+    /// Disk (`4`): the caches and Big Files, read only while it shows.
+    package let disk = ActivityDiskModel()
     /// Why the last Export List wrote no file; nil once one is written.
     package var exportProblem: String?
 
@@ -213,6 +218,7 @@ package final class ActivityPageModel: ObservableObject {
             byHand()
             selection = []
             updateContainers()
+            updateDisk()
             // Left Behind lists Processes' rows by its own filter (6.9).
             if scope(section) != scope(oldValue) || section == .leftBehind || oldValue == .leftBehind { rebuild(asked: true) }
         }
@@ -591,7 +597,8 @@ package final class ActivityPageModel: ObservableObject {
         let section = section ?? self.section
         guard filter(section) != text else { return }
         filters[section] = text
-        rebuild(asked: true)
+        // Disk's filter is its own list's: no process rows again.
+        if section != .disk { rebuild(asked: true) }
     }
 
     // MARK: Watches (ACT-N2)
@@ -745,6 +752,13 @@ package final class ActivityPageModel: ObservableObject {
             if paused { paused = false }
         }
         updateContainers()
+        updateDisk()
+    }
+
+    /// Disk reads only while it is the section on screen.
+    private func updateDisk() {
+        let shown = isShown && section == .disk
+        if disk.visible != shown { disk.visible = shown }
     }
 
     /// Hidden: the rows go with the want, so the page shown again says
@@ -1127,9 +1141,22 @@ package final class ActivityPageModel: ObservableObject {
         case .help: cheatSheet = true
         case .filter: focusFilter += 1
         case .key(.command): openCommand()
+        case .key(let key) where section == .disk: return pressDisk(key)
         case .key(let key): return press(key)
         }
         return true
+    }
+
+    /// Disk's keys (`ActivityDiskModel.press`): ↩ into a folder, Esc up,
+    /// `r` Reveal, `k` and ⌫ its Clean or Move to Trash — asked; the rest
+    /// said, as a greyed verb is.
+    private func pressDisk(_ key: ActivityKey) -> Bool {
+        switch disk.press(key) {
+        case .success: return true
+        case .failure(let refusal):
+            guard let why = refusal.why else { return false }
+            return refuse(why)
+        }
     }
 
     /// Each key does what the row's menu says it does, in every section
@@ -1258,7 +1285,7 @@ package final class ActivityPageModel: ObservableObject {
 
     /// The list's brief as it shows now; nil before a read or when empty.
     package func listBrief(now: Date = Date()) -> ActivityBrief? {
-        guard hasRead else { return nil }
+        guard hasRead, section != .disk else { return nil }
         let picked = selection.count > 1 ? selection : nil
         var processes = content.processes.filter { !$0.dimmed && !$0.ended }
         if section == .leftBehind { processes = processes.filter { $0.owner?.place == .leftBehind } }
@@ -1326,6 +1353,8 @@ package final class ActivityPageModel: ObservableObject {
     /// `ids`' rows, a line each, as ⌘C copies them.
     package func lines(for ids: Set<String>) -> [String] {
         switch section {
+        case .disk:
+            disk.lines(for: ids)
         case .processes, .leftBehind:
             content.processes.filter { ids.contains($0.id) }.map { "\($0.name)\t\($0.identity.pid)" }
         case .listening:
@@ -1341,6 +1370,7 @@ package final class ActivityPageModel: ObservableObject {
     /// greyed with why; several: Stop…, Force Quit…, Suspend…, Keep and
     /// Copy (`selectionVerbs`). `copy` puts lines on the pasteboard.
     package func verbs(for ids: Set<String>, copy: @escaping ([String]) -> Void) -> [ResourceVerb] {
+        if section == .disk { return disk.verbs(for: ids) }
         let copyVerb = ResourceVerb(
             title: ids.count > 1 ? "Copy \(ids.count) Rows" : "Copy", symbol: "doc.on.doc", key: KeyHints.key("edit.copy"), group: 1,
             perform: { [weak self] in

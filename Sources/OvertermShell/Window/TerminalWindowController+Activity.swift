@@ -34,6 +34,8 @@ extension TerminalWindowController {
                             tag: pane.processTag, tab: tab.id, window: window, login: login, terminal: pane.terminalDevice, agent: tab.agent))
                 }
             }
+            // The Docker page's container shells: panes of no tab, each under its own id.
+            context.panes += controller.dockerTerminalPanes(surfaces: surfaces)
         }
         return context
     }

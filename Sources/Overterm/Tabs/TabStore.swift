@@ -184,6 +184,14 @@ package final class TabStore: ObservableObject {
         tabs.first { tabFrames[$0.id]?.contains(point) == true }
     }
 
+    /// Where each open page's tab is drawn (Settings, the Browser Page…).
+    package var overlayFrames: [WorkspaceOverlay: CGRect] = [:]
+
+    /// The open page whose tab is under `point`, if any.
+    package func overlay(at point: CGPoint) -> WorkspaceOverlay? {
+        openOverlays.first { overlayFrames[$0]?.contains(point) == true }
+    }
+
     /// A session is being rebuilt: islands without their tabs yet are kept.
     package var restoring = false
 

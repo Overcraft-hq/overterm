@@ -15,6 +15,10 @@ extension TerminalWindowController {
         // behind it, parked, until closed one by one or with the window.
         page.windowClosing = { [weak self] in self?.browserPageHost.closeAll() }
         page.paletteItems = { [weak self] in self?.browserPagePaletteItems() ?? [] }
+        // Its tab in the strip, right-clicked: its pages' verbs, then Close
+        // Browser Page — which hides it, its pages kept, so it asks nothing.
+        page.chipMenuItems = { [weak self] in self?.browserPageChipItems() ?? [] }
+        page.closeName = "Browser Page"
         // ⌘L while it shows: its address, never the terminal under it.
         page.askAboutSelection = { [weak self] in
             guard let controller = self?.browserPageHost.controller else { return false }
@@ -140,6 +144,41 @@ extension TerminalWindowController {
         guard Settings.shared.browserEnabled else { return }
         browserPageHost.restore(saved)
         if saved.open { store.addOverlay(.browser) }
+    }
+
+    /// The Browser Page's tab, right-clicked: New Page, New Private Page,
+    /// Reopen Closed Tab, Suspend Background Pages — each on the page,
+    /// shown first where it opens one.
+    package func browserPageChipItems() -> [NSMenuItem] {
+        guard Settings.shared.browserEnabled else { return [] }
+        let workspace = browserPageHost.workspace
+        func item(_ title: String, enabled: Bool = true, id: String, _ action: @escaping () -> Void) -> NSMenuItem {
+            let item = ClosureMenuItem(title, enabled: enabled, handler: action)
+            item.identifier = NSUserInterfaceItemIdentifier(id)
+            return item
+        }
+        let newPage = item("New Page", id: "browserChipNewPage") { [weak self] in
+            guard let self else { return }
+            self.showBrowserPage()
+            self.browserPageHost.controller?.newPage()
+        }
+        let newPrivate = item("New Private Page", id: "browserChipNewPrivatePage") { [weak self] in self?.showBrowserPage(isPrivate: true) }
+        // The page closed last, open again — the pages' own ⇧⌘T.
+        let reopen = item("Reopen Closed Tab", enabled: workspace?.closedPages.isEmpty == false, id: "browserChipReopen") { [weak self] in
+            guard let self else { return }
+            self.showBrowserPage()
+            self.browserPageHost.controller?.reopenClosedPage()
+        }
+        // Every page but the one showing that may be suspended, each asked first.
+        let background = workspace.map { workspace in workspace.pages.indices.filter { workspace.suspensionRefusal($0) == nil }.map { workspace.pages[$0] } } ?? []
+        let suspend = item("Suspend Background Pages", enabled: !background.isEmpty && browserPageHost.controller != nil, id: "browserChipSuspend") {
+            [weak self] in
+            guard let self, let workspace = self.browserPageHost.workspace else { return }
+            let now = workspace.pages.indices.filter { workspace.suspensionRefusal($0) == nil }.map { workspace.pages[$0] }
+            self.browserPageHost.controller?.suspend(now)
+        }
+        if background.isEmpty { suspend.toolTip = "No background page can be suspended now." }
+        return [newPage, newPrivate, reopen, .separator(), suspend]
     }
 
     /// ⌘K's rows: the page, a Private Page, an address on the page.
