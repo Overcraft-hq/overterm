@@ -57,9 +57,11 @@ package struct SimulatorAgentScene {
 /// browser's: behind `browser.simulatorAgentAccess`. Reads — the devices,
 /// a screenshot masked as the browser's — and `simctl`'s own verbs on a
 /// booted device; taps and keys only while the pane's window shows the
-/// simulator live (`takesInput`). Nothing is asked but a production-pinned
-/// tab's screenshot: the device is the Mac's own sandbox, and the person
-/// watches it in the column, as with the browser's clicks. Agents never
+/// simulator live (`takesInput`). `sim_open_url`, `sim_terminate`,
+/// `sim_tap` and `sim_type` are asked first (`AgentToolGate`, in
+/// `BrowserMCP.callTool`), as the browser's page actions are, unless the
+/// person allowed the tool for the pane's session or always; a
+/// production-pinned tab's screenshot is asked every time. Agents never
 /// boot, erase or install: a booted device or nothing.
 @MainActor
 package enum SimulatorMCP {
@@ -107,7 +109,7 @@ package enum SimulatorMCP {
     }
 
     package static let instructions =
-        "The iOS simulator beside your terminal in Overterm (the person sees it): sim_devices lists this Mac's simulators, sim_screenshot shows a booted one's screen (secrets boxed out), sim_open_url opens an address or a deep link on it, sim_launch and sim_terminate an app by its bundle identifier, sim_appearance switches light or dark. sim_tap and sim_type are there only while the simulator shows in the column and takes taps from Overterm. Tools act on the device the column shows, else the first booted; give device (a UDID from sim_devices) for another. Nothing boots a simulator for you: ask the person to."
+        "The iOS simulator beside your terminal in Overterm (the person sees it): sim_devices lists this Mac's simulators, sim_screenshot shows a booted one's screen (secrets boxed out), sim_open_url opens an address or a deep link on it, sim_launch and sim_terminate an app by its bundle identifier, sim_appearance switches light or dark. sim_open_url, sim_terminate, sim_tap and sim_type ask the person in Overterm first unless they allowed that tool for your session or always; a denied call says so — don't call it again for the same thing. sim_tap and sim_type are there only while the simulator shows in the column and takes taps from Overterm. Tools act on the device the column shows, else the first booted; give device (a UDID from sim_devices) for another. Nothing boots a simulator for you: ask the person to."
 
     private static let deviceProperty: [String: Any] = [
         "type": "string", "description": "A booted simulator's UDID from sim_devices. Optional: the one the column shows, else the first booted.",

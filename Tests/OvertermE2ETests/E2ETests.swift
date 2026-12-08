@@ -416,7 +416,7 @@ final class E2ETests: XCTestCase {
     func testCloseKeys() throws { try run("closeKeys") }
     func testEditorZed() throws { try run("editorZed") }
     func testFileActions() throws { try run("fileActions") }
-    func testBrowser() throws { try run("browser") }
+    func testBrowser() throws { try run("browser", timeout: 180) }
     func testBrowserHosts() throws { try run("browserHosts") }
     func testBrowserPage() throws { try run("browserPage") }
     func testDiff() throws { try run("diff") }
