@@ -58,7 +58,13 @@ package final class ClipboardStore: @unchecked Sendable {
         fchmod(fd, 0o600)
         close(fd)
         var handle: OpaquePointer?
-        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOFOLLOW, nil) == SQLITE_OK else {
+        // SQLITE_OPEN_NOFOLLOW refuses a link anywhere in the path, and a
+        // home or a temporary folder is often behind one (/var is
+        // /private/var): the folder's real path, then the file's own name,
+        // which the open above has already refused to follow.
+        var real = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let path = realpath(folder.path, &real) != nil ? (String(cString: real) as NSString).appendingPathComponent(url.lastPathComponent) : url.path
+        guard sqlite3_open_v2(path, &handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOFOLLOW, nil) == SQLITE_OK else {
             sqlite3_close(handle)
             return
         }

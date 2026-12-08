@@ -29,6 +29,7 @@ package final class E2ERunner {
         "apiGraphQL": { await $0.apiGraphQLScenario() },
         "apiMCP": { await $0.apiMCPScenario() },
         "apiGRPC": { await $0.apiGRPCScenario() },
+        "apiWebSocket": { await $0.apiWebSocketScenario() },
         "notes": { await $0.notesScenario() },
         "drawing": { await $0.drawingScenario() },
         "review": { await $0.reviewScenario() },

@@ -329,6 +329,7 @@ final class E2ETests: XCTestCase {
     func testAPIGraphQL() throws { try run("apiGraphQL") }
     func testAPIMCP() throws { try run("apiMCP") }
     func testAPIGRPC() throws { try run("apiGRPC") }
+    func testAPIWebSocket() throws { try run("apiWebSocket") }
     // The whole Docker page, end to end: 80–110 s on a busy machine.
     func testDocker() throws { try run("docker", timeout: 300) }
     /// The Kubernetes page against the fake API server: the run's only

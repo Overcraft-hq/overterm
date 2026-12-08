@@ -13,6 +13,8 @@ package struct APIRequestView: View {
             settingsForm
         } else if model.file.isGRPC, let workspace = model.workspace {
             GRPCRequestView(model: model, workspace: workspace, theme: theme)
+        } else if model.file.isWebSocket, let workspace = model.workspace {
+            WebSocketRequestView(model: model, workspace: workspace, session: workspace.webSocket(for: model.url), theme: theme)
         } else {
             http
         }
@@ -449,6 +451,7 @@ package enum APIMethodStyle {
         case "PATCH": Color(red: 0.70, green: 0.52, blue: 0.98)
         case "DELETE": Color(red: 0.96, green: 0.40, blue: 0.40)
         case "GRPC": Color(red: 0.25, green: 0.76, blue: 0.80)
+        case "WS": Color(red: 0.93, green: 0.48, blue: 0.75)
         default: Color(red: 0.6, green: 0.6, blue: 0.65)
         }
     }
