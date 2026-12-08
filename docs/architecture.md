@@ -4124,9 +4124,9 @@ for that one layout, and keeps the window's frame. Room is
   the controls Safari offers a remote page (its Device Settings among
   them). For a phone- or tablet-sized view use Safari's Responsive Design
   Mode: Develop ▸ Open in Safari, then Safari's Develop ▸ Enter Responsive
-  Design Mode — on the address, signed out. Whether Responsive Design Mode
-  can be entered for another app's page from Safari is unverified (the
-  browser spikes' by-hand item 8); expect it not to be.
+  Design Mode — on the address, signed out. Responsive Design Mode can't be
+  entered for another app's page from Safari (the browser spikes'
+  by-hand item 8): Open in Safari is the way.
 - **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
   blur, drawn in Swift over the captured picture — the page is never
   changed. In order: the sensitive places are read by a script in a

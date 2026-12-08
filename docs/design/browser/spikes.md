@@ -416,10 +416,9 @@ tab list once (all eleven tabs present). The by-hand list is Section 4.
 Safari's Develop menu is Safari's: nothing of it can be read without
 opening Safari and pressing its menu, which this work does not do.
 Whether Responsive Design Mode can be entered for another app's page
-stays **[unverified]**; the expectation, from how the mode works (it
-is a mode of a Safari tab, entered from the Develop menu for the tab in
-front), is that it cannot, and that Safari offers its inspector with
-the Device Settings control instead. Item 8 settles it.
+was expected not to be: it is a mode of a Safari tab, entered from the
+Develop menu for the tab in front. Item 8 settled it by hand
+(2026-12-08): it cannot.
 
 ## 4. By hand, for the owner
 
@@ -488,6 +487,10 @@ the inspector docked below the page in the browser column, on
    (expected no)?
 9. In that same Safari inspector: is a page's service worker listed
    under Develop ▸ Service Workers or in the inspector?
+
+**Result for item 8** (2026-12-08, by the owner): Responsive Design
+Mode cannot be entered for an Overterm page from Safari. A phone- or
+tablet-sized view is Open in Safari, on the address, signed out.
 
 **Web extensions (P4)**
 
