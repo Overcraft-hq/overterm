@@ -11,6 +11,8 @@ package final class BrowserDeviceBar: NSView, NSTextFieldDelegate {
     package var onChange: ((BrowserDeviceMode) -> Void)?
     /// The ×: Device Mode off.
     package var onClose: (() -> Void)?
+    /// Capture All Sizes (BROW-N4): the page at several sizes, for an agent.
+    package var onCapture: (() -> Void)?
     package static let height: CGFloat = 58
 
     package private(set) var mode: BrowserDeviceMode?
@@ -18,6 +20,7 @@ package final class BrowserDeviceBar: NSView, NSTextFieldDelegate {
     package let widthField = NSTextField()
     package let heightField = NSTextField()
     package let rotateButton = NSButton()
+    package let captureButton = NSButton()
     package let scaleLabel = NSTextField(labelWithString: "")
     package let ratioControl = NSSegmentedControl()
     package let userAgentBox = NSButton(checkboxWithTitle: "Device user agent", target: nil, action: nil)
@@ -71,6 +74,12 @@ package final class BrowserDeviceBar: NSView, NSTextFieldDelegate {
         scaleLabel.identifier = NSUserInterfaceItemIdentifier("browserDeviceScale")
         scaleLabel.lineBreakMode = .byTruncatingTail
         scaleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        EditorHeaderView.style(
+            captureButton, "rectangle.3.group", tip: "Capture All Sizes for an Agent — the page at a phone's, a tablet's, a laptop's and a desktop's size, light and dark",
+            color: text, target: self, action: #selector(capturePressed), size: 12)
+        captureButton.identifier = NSUserInterfaceItemIdentifier("browserDeviceCapture")
+        captureButton.widthAnchor.constraint(equalToConstant: 24).isActive = true
 
         let close = NSButton()
         EditorHeaderView.style(close, "xmark", tip: "Device Mode Off", color: text, target: self, action: #selector(closePressed), size: 10)
@@ -131,7 +140,7 @@ package final class BrowserDeviceBar: NSView, NSTextFieldDelegate {
         }
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let top = row([presetButton, widthField, times, heightField, rotateButton, scaleLabel, spacer, close])
+        let top = row([presetButton, widthField, times, heightField, rotateButton, scaleLabel, spacer, captureButton, close])
         let bottom = row([ratioControl, userAgentBox, schemeButton, printBox, noteLabel])
         NSLayoutConstraint.activate([
             top.topAnchor.constraint(equalTo: topAnchor, constant: 4),
@@ -234,4 +243,6 @@ package final class BrowserDeviceBar: NSView, NSTextFieldDelegate {
     }
 
     @objc private func closePressed() { onClose?() }
+
+    @objc package func capturePressed() { onCapture?() }
 }

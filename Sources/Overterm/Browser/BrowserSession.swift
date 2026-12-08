@@ -120,6 +120,11 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// View ▸ Develop ▸ Device Mode for this page alone, never saved
     /// (`BrowserDeviceMode.swift`): nil, off.
     @Published package internal(set) var device: BrowserDeviceMode?
+    /// The page in light or dark (BROW-N4): its `prefers-color-scheme`, by
+    /// the web view's appearance — Device Mode's bar and View ▸ Develop ▸
+    /// Appearance set the same one. Per page, never saved; Follow Overterm
+    /// (`.auto`) by default.
+    @Published package internal(set) var colorScheme: BrowserColorScheme = .auto
     /// A Private Page (browser analysis, decision 6): its own store, in
     /// memory (`WKWebsiteDataStore.nonPersistent()`), marked in its tab,
     /// never saved in the session nor offered to reopen — gone when it
@@ -655,7 +660,24 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// When the places can't be read, or the page keeps moving under the
     /// read, it throws: no picture leaves unmasked.
     package func screenshot(masking values: [String]?) async throws -> PageScreenshot {
-        guard let values else { return PageScreenshot(png: try await snapshotPNG(boxes: nil).png) }
+        try await Self.screenshot(of: webView, masking: values) { [weak self] script, arguments in
+            guard let self else { throw BrowserError.script("The page closed.") }
+            return try await self.pageScript(script, arguments: arguments, in: ScreenshotMask.world)
+        }
+    }
+
+    /// `screenshot(masking:)` of any web view: `run` runs a script in
+    /// `ScreenshotMask.world` (the page's own calls go through its dialog
+    /// check; Capture All Sizes' offscreen view calls WebKit directly).
+    package static func screenshot(
+        of webView: WKWebView, masking values: [String]?, run: @MainActor (String, [String: Any]) async throws -> String?
+    ) async throws -> PageScreenshot {
+        guard let values else { return PageScreenshot(png: try await snapshotPNG(of: webView, boxes: nil).png) }
+        func maskJSON<T: Decodable>(_ script: String, as type: T.Type, arguments: [String: Any] = [:]) async throws -> T {
+            let answer = try await run(script, arguments)
+            guard let text = answer, let data = text.data(using: .utf8) else { throw BrowserError.script("The page didn't answer.") }
+            return try JSONDecoder().decode(T.self, from: data)
+        }
         for _ in 0..<3 {
             let scan: ScreenshotMask.Scan
             do {
@@ -681,7 +703,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
             }
             let distinct = ScreenshotMask.distinct(regions)
             let viewport = CGSize(width: scan.vw, height: scan.vh)
-            let (png, _) = try await snapshotPNG(boxes: { ScreenshotMask.pixelRects(distinct, viewport: viewport, image: $0) })
+            let (png, _) = try await snapshotPNG(of: webView, boxes: { ScreenshotMask.pixelRects(distinct, viewport: viewport, image: $0) })
             // Scrolled or resized while it was taken: the boxes may be off.
             let place = try? await maskJSON(ScreenshotMask.placeScript, as: [Double].self)
             guard place == [scan.vw, scan.vh, scan.sx, scan.sy] else { continue }
@@ -692,7 +714,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
 
     /// The snapshot as a PNG, `boxes` (given the picture's pixel size)
     /// drawn over it.
-    private func snapshotPNG(boxes: ((CGSize) -> [CGRect])?) async throws -> (png: Data, size: CGSize) {
+    private static func snapshotPNG(of webView: WKWebView, boxes: ((CGSize) -> [CGRect])?) async throws -> (png: Data, size: CGSize) {
         let image = try await webView.takeSnapshot(configuration: nil)
         guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff), let cgImage = bitmap.cgImage
         else { throw BrowserError.script("No screenshot.") }
@@ -704,13 +726,6 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         guard let drawn = ScreenshotMask.draw(boxes(size), on: cgImage), let png = ScreenshotMask.png(drawn)
         else { throw BrowserError.script("The screenshot's secrets couldn't be boxed, so it was not taken.") }
         return (png, size)
-    }
-
-    /// A masking script's JSON answer, run in its own world.
-    private func maskJSON<T: Decodable>(_ script: String, as type: T.Type, arguments: [String: Any] = [:]) async throws -> T {
-        let answer = try await pageScript(script, arguments: arguments, in: ScreenshotMask.world)
-        guard let text = answer, let data = text.data(using: .utf8) else { throw BrowserError.script("The page didn't answer.") }
-        return try JSONDecoder().decode(T.self, from: data)
     }
 
     // MARK: Scripts
