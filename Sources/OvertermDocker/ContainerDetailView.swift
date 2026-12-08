@@ -48,6 +48,9 @@ package struct ContainerDetailView: View {
                                 theme: theme)
                         }
                         overview
+                        if container.state == .running {
+                            ContainerRunField(container: container, model: session.runner, docker: docker, theme: theme, actions: actions)
+                        }
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
