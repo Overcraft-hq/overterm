@@ -5,7 +5,7 @@ import XCTest
 
 /// Onboarding stage 1's rule, kept (DISC-U4, DISC-N3): a key on screen is
 /// the key bound now. A string literal in `Sources` that writes a modifier
-/// and a letter (⌥⌘G, ⌘W, ⇧A) is a key written into the text, which goes
+/// and a key (⌥⌘G, ⌘W, ⇧A, ⇧⎋, ⌘[, ⌥F1) is a key written into the text, which goes
 /// wrong the moment its command is rebound — it reads the binding instead
 /// (`KeyHints.help`, `KeyHints.text`, `KeyHint`). The scenarios
 /// (`OvertermE2E`) and comments are not UI and aren't read.
@@ -45,6 +45,34 @@ final class KeysInTextTests: XCTestCase {
         Allowed(
             keys: ["⌘R"], path: "OvertermKubernetes/KubeGitOpsView.swift",
             why: "The Kubernetes page's own ⌘R on GitOps (`KubernetesPageModel.commandPress`), not a KeyCommand."),
+        Allowed(
+            keys: ["⌃⌥⇧⌘]"], path: "Overterm/Palette/PaletteCommands.swift",
+            why: "The pattern that finds a key written at a subtitle's end, to strip it: not shown."),
+        Allowed(
+            keys: ["⌘[", "⌘]", "⌃⇥", "⌃⇧⇥", "⌘1", "⌘9"], path: "Overterm/ResourcePage/KeySheet.swift",
+            why: "The browser column's Safari keys, fixed in `BrowserViewController.handleKey`."),
+        Allowed(
+            keys: ["⌘0"], path: "Overterm/Browser/BrowserViewController.swift",
+            why: "The browser's Actual Size: Safari's key, fixed in its `handleKey`."),
+        Allowed(
+            keys: ["⌘[", "⌘]", "⌥↩"], path: "OvertermKubernetes/",
+            why: "The Kubernetes page's own history keys (`KubernetesPageModel.commandPress`) and its pickers' ⌥↩, not KeyCommands."),
+        Allowed(
+            keys: ["⌘↩"], path: "OvertermAPI/",
+            why: "Send, Call and Connect: the request view's own button shortcut (`keyboardShortcut(.return, modifiers: .command)`)."),
+        Allowed(
+            keys: ["⌘↩"], path: "OvertermDatabase/SQLConsoleView.swift", why: "The SQL console's own Run, fixed in its text view."),
+        Allowed(keys: ["⌘↩"], path: "OvertermOvergit/OvergitChanges.swift", why: "The commit message field's own Commit button shortcut."),
+        Allowed(
+            keys: ["⌥↩", "⌘↩", "⇧⌘↩"], path: "Overterm/Search/",
+            why: "The search overlay's own row keys (`SpotlightView`'s field), fixed while it has the keyboard."),
+        Allowed(keys: ["⌥↩"], path: "Overterm/Palette/PaletteView.swift", why: "The palette's own ⌥Return on a row, fixed in its field."),
+        Allowed(keys: ["⌥↩"], path: "Overterm/Groups/GroupSwitcherView.swift", why: "The group switcher's own ⌥Return, fixed in its field."),
+        Allowed(keys: ["⌥↩"], path: "Overterm/AskAgent/AskAgentView.swift", why: "The Ask an Agent sheet's own Type It button shortcut."),
+        Allowed(keys: ["⇧↩"], path: "Overterm/Ghostty/TerminalSearchBar.swift", why: "The terminal find bar's own Previous, fixed in its field."),
+        Allowed(
+            keys: ["⌘⌫"], path: "Overterm/Clipboard/ClipboardPanel.swift",
+            why: "The clipboard history panel's own Delete, fixed in `ClipboardPanelController.key`."),
     ]
 
     func testNoKeyForARebindableCommandIsWrittenIntoTheText() throws {
@@ -75,9 +103,10 @@ final class KeysInTextTests: XCTestCase {
             let d = \"""
                 Save (⌘S)
                 \"""
-            let e = "⇧ and ⌘ to pick several, ⌘↩ sends"
+            let e = "⇧ and ⌘ to pick several, ⌘↩ sends, ⌥-click for more"
+            let f = "Zoom (⇧⎋), Back (⌘[), Next Column (⇧F6), Show Hover (⌥F1)"
             """
-        XCTAssertEqual(Self.keys(in: text).map(\.key), ["⌥⌘G", "⇧⌘R", "⌘S"])
+        XCTAssertEqual(Self.keys(in: text).map(\.key), ["⌥⌘G", "⇧⌘R", "⌘S", "⌘↩", "⇧⎋", "⌘[", "⇧F6", "⌥F1"])
     }
 
     private func isAllowed(_ key: String, path: String) -> Bool {
@@ -86,12 +115,19 @@ final class KeysInTextTests: XCTestCase {
 
     /// Each modifier run followed by a letter inside a string literal —
     /// one line, or a multi-line literal's — with its line number.
+    private static let modifierScalars: Set<Unicode.Scalar> = ["⌃", "⌥", "⇧", "⌘"]
+
     static func keys(in text: String) -> [(line: Int, key: String)] {
         let modifiers: Set<Character> = ["⌃", "⌥", "⇧", "⌘"]
         var found: [(line: Int, key: String)] = []
         var inBlock = false
         for (index, raw) in text.components(separatedBy: "\n").enumerated() {
             if !inBlock, raw.trimmingCharacters(in: .whitespaces).hasPrefix("//") { continue }
+            // Most lines name no modifier: only a `"""` on them can matter, opening or closing a block.
+            if !raw.unicodeScalars.contains(where: { modifierScalars.contains($0) }) {
+                if raw.components(separatedBy: "\"\"\"").count % 2 == 0 { inBlock.toggle() }
+                continue
+            }
             let (strings, open) = literals(in: Array(raw), inBlock: inBlock)
             inBlock = open
             for string in strings {
@@ -104,14 +140,35 @@ final class KeysInTextTests: XCTestCase {
                     }
                     var end = at
                     while end < characters.count, modifiers.contains(characters[end]) { end += 1 }
-                    if end < characters.count, characters[end].isASCII, characters[end].isLetter {
-                        found.append((index + 1, String(characters[at...end])))
+                    if let last = keyEnd(characters, from: end) {
+                        found.append((index + 1, String(characters[at...last])))
+                        at = last + 1
+                    } else {
+                        at = end + 1
                     }
-                    at = end + 1
                 }
             }
         }
         return found
+    }
+
+    /// Where the key after a modifier run ends: a letter or a digit (F1–F12
+    /// whole), the punctuation a key can be, or a named key's glyph. Nil for
+    /// none — a modifier named alone ("⇧ and ⌘ to pick several"), or a
+    /// modifier-click ("⌥-click"), which no command binds.
+    private static func keyEnd(_ characters: [Character], from at: Int) -> Int? {
+        guard at < characters.count else { return nil }
+        let key = characters[at]
+        if key == "-", String(characters[at...].prefix(6)) == "-click" { return nil }
+        if key == "F", at + 1 < characters.count, characters[at + 1].isASCII, characters[at + 1].isNumber {
+            var end = at + 1
+            while end + 1 < characters.count, end - at < 2, characters[end + 1].isASCII, characters[end + 1].isNumber { end += 1 }
+            return end
+        }
+        if key.isASCII, key.isLetter || key.isNumber { return at }
+        // Not ' or `: "⌥'s characters" is a possessive, not a key.
+        if "[]=-+,./;\\↩⇥⎋⌫⌦↑↓←→".contains(key) { return at }
+        return nil
     }
 
     /// The string literals' contents on one line, and whether a `"""` block is still open after it.
@@ -191,6 +248,22 @@ final class KeysReadAsBoundTests: XCTestCase {
         let rebound = try keys(#"[{ "key": "ctrl+alt+cmd+d", "command": "splits.right" }]"#)
         XCTAssertEqual(KeyHints.help("Split Right", command: "splits.right", keys: rebound), "Split Right (⌃⌥⌘D)")
         XCTAssertEqual(KeyHints.help("Simulator", command: "simulator.toggle", keys: rebound), "Simulator", "no key by default: the name alone")
+    }
+
+    func testASettingsHelpSaysItsCommandsKeyAsBoundNow() throws {
+        let spec = try XCTUnwrap(SettingsSchema.byKey["editor.openZoomed"])
+        let shown = spec.helpText(keys: try keys()) ?? "nil"
+        XCTAssertTrue(shown.contains("and Zoom Editor (⇧⎋) or the header's ⤢ zooms it"), shown)
+        let rebound = try keys(#"[{ "key": "ctrl+alt+cmd+z", "command": "editor.toggleZoom" }]"#)
+        XCTAssertEqual(spec.helpText(keys: rebound)?.contains("and Zoom Editor (⌃⌥⌘Z) or the header's"), true)
+        let unbound = try keys(#"[{ "key": "shift+escape", "command": "-editor.toggleZoom" }]"#)
+        XCTAssertEqual(spec.helpText(keys: unbound)?.contains("and Zoom Editor or the header's"), true, "unbound: the name alone")
+        XCTAssertTrue(spec.matches("zoom editor"), "found by its command's name")
+        // Every help that names a command keeps its place for it.
+        for spec in SettingsSchema.all where spec.helpCommand != nil {
+            XCTAssertEqual(spec.help?.components(separatedBy: "%@").count, 2, spec.key)
+            XCTAssertNotNil(spec.helpCommand.flatMap { KeyCommands.byID[$0.id] }, spec.key)
+        }
     }
 
     func testTheEditorHeadersTips() {

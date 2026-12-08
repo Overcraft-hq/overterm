@@ -898,6 +898,8 @@ private struct SettingRow: View {
     @ObservedObject var model: SettingsPageModel
     @ObservedObject var settings: Settings
     @ObservedObject var theme: ChromeTheme
+    /// A help that names a command says its key as bound now (`SettingSpec.helpText`).
+    @ObservedObject var keys: Keybindings = .shared
 
     private var enabled: Bool { spec.requires.map { settings.isInEffect($0) } ?? true }
 
@@ -931,8 +933,8 @@ private struct SettingRow: View {
     private var description: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(spec.title).foregroundStyle(theme.text)
-            if let help = spec.help {
-                Text(help).font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
+            if let help = spec.helpText(keys: keys) {
+                Text(verbatim: help).font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
             }
             if spec.heldWhenEditedOutside {
                 Text("Changed in settings.json outside this page, it waits for your Keep in a banner first.")
