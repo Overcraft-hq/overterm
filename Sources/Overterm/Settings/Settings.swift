@@ -646,6 +646,9 @@ package final class Settings: ObservableObject {
     /// Agents' `port_` and `proc_` reads (ActivityMCP, 8.2): held when
     /// edited outside the page.
     package var activityAgentAccess: Bool { activityEnabled && bool("activity.agentAccess") }
+    /// Agents' `proc_stop` (ACT-N4, D-19): off by default, held when
+    /// edited outside the page.
+    package var activityAgentWrites: Bool { activityAgentAccess && bool("activity.agentWrites") }
     /// Agents' `git_task_status`, `pr_threads` and `ci_failed_log` (GitMCP,
     /// GIT-N9): read only, held when edited outside the page.
     package var gitAgentAccess: Bool { bool("agents.gitAccess") }
