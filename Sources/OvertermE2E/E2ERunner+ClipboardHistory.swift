@@ -19,7 +19,7 @@ extension E2ERunner {
         check("on: watched, its key taken", await eventually(5) { history.active && keys.registered == KeyCombo("alt+space") }, "\(keys.registrations)")
         check("its file is made", await eventually(5) { FileManager.default.fileExists(atPath: history.storeURL.path) })
         let mode = (try? FileManager.default.attributesOfItem(atPath: history.storeURL.path))?[.posixPermissions] as? NSNumber
-        check("readable by the user alone", (mode?.intValue ?? 0) & 0o777 == 0o600, String(mode?.intValue ?? 0, radix: 8))
+        check("0600: no other user reads it", (mode?.intValue ?? 0) & 0o777 == 0o600, String(mode?.intValue ?? 0, radix: 8))
 
         board.clearContents()
         board.setString("e2e-clipboard-history-1", forType: .string)

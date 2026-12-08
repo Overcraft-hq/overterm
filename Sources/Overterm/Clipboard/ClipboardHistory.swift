@@ -70,7 +70,8 @@ package struct ClipboardQuestion: Identifiable {
 /// is read, judged (`ClipboardCapture`) and kept (`ClipboardStore`) on a
 /// queue of its own. Its key opens the panel over whatever app is in
 /// front (`ClipboardPanelController`). Off, nothing is watched, no key is
-/// taken and nothing is kept. Agents never see it: no tool reads it.
+/// taken and nothing is kept. Agents get no tool for it; its file is
+/// readable by anything running as the user, an agent's shell included.
 ///
 /// What it touches is injected: the pasteboard (an isolated run's is its
 /// own, `GhosttyRuntime.pasteboard`), the key (`RecordedHotKey` in an

@@ -1311,7 +1311,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "clipboard.history", section: .clipboard, group: "Clipboard History", title: "Keep a history of what you copy",
             help:
-                "Off by default. On, Overterm looks at the clipboard's change count a few times a second and keeps what you copy — text and images — in a file of its own, readable by you alone, and its key opens the history over whatever app is in front. Off, nothing is watched, no key is taken and nothing is kept; turning it off offers to delete what was kept. Agents never see it.",
+                "Off by default. On, Overterm looks at the clipboard's change count a few times a second and keeps what you copy — text and images — in a file in Overterm's folder, and its key opens the history over whatever app is in front. The file is 0600: other users can't read it, but anything running as you can — an agent's shell included. Agents get no tool for it. Off, nothing is watched, no key is taken and nothing is kept; turning it off offers to delete what was kept.",
             kind: .toggle, defaultValue: .bool(false), heldWhenEditedOutside: true),
         SettingSpec(
             key: "clipboard.hotkey", section: .clipboard, group: "Clipboard History", title: "Key that opens it, in any app",
@@ -1333,7 +1333,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "clipboard.recordSecrets", section: .clipboard, group: "Privacy", title: "Keep copies that look like passwords or tokens",
             help:
-                "Off by default: a copy a password manager marks as concealed or passing, and text that looks like a credential (an API key, a token, a JWT, a private key, password=…), is not kept. On, they are kept with the rest, marked with a lock and hidden until you show one; turning it off offers to delete those kept. Overterm's own secrets — a Kubernetes Secret's value, a database column named like a password, a pane that printed Terraform's secrets or one pinned to a cluster — are never kept, and the apps below never are.",
+                "Off by default: a copy a password manager marks as concealed or passing, and text that looks like a credential (an API key, a token, a JWT, a private key, password=…), is not kept. On, they are kept with the rest, marked with a lock and hidden until you show one — hidden on screen only: they are stored in the history's file as text, readable by anything running as you. Turning it off offers to delete those kept. Overterm's own secrets — a Kubernetes Secret's value, a database column named like a password, a pane that printed Terraform's secrets or one pinned to a cluster — are never kept, and the apps below never are.",
             kind: .toggle, defaultValue: .bool(false), requires: "clipboard.history", heldWhenEditedOutside: true),
         SettingSpec(
             key: "clipboard.excludedApps", section: .clipboard, group: "Privacy", title: "Never keep copies made in",

@@ -251,7 +251,7 @@ final class ClipboardHistoryTests: XCTestCase {
         let store = ClipboardStore(url: url)
         XCTAssertTrue(store.isOpen)
         let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber).intValue
-        XCTAssertEqual(mode & 0o777, 0o600, "the file is the user's alone")
+        XCTAssertEqual(mode & 0o777, 0o600, "no other user reads the file")
         let folderMode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.deletingLastPathComponent().path)[.posixPermissions] as? NSNumber).intValue
         XCTAssertEqual(folderMode & 0o777, 0o700)
 

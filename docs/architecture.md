@@ -3523,7 +3523,10 @@ are not kept, and said.
 **The file.** `AppEnvironment.clipboardHistoryFile` (`Clipboard/history.sqlite`
 in the support folder; an isolated run's own): made 0600 by `open(2)` before
 SQLite opens it, so its journal takes the same mode, in a 0700 folder, with
-`secure_delete` on. Signalbox's table, plus `secret`. `clipboard.maxItems`
+`secure_delete` on. Signalbox's table, plus `secret`. It is not encrypted:
+0600 keeps other users out, not anything running as the user — an agent's
+shell included. Agents get no tool for it, and nothing more is claimed; a
+secret kept with `clipboard.recordSecrets` is in it as text. `clipboard.maxItems`
 and `clipboard.retentionDays` drop the oldest unpinned items after each copy
 and when changed; pinned ones stay.
 

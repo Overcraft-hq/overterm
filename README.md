@@ -253,7 +253,11 @@ you list under **System Settings → Privacy & Security → Accessibility**.
 Overterm asks only when you press **Enable…** after a pick was copied
 instead — never at launch. Without it, a pick is copied and you paste it;
 in Overterm's own terminal it pastes either way. Its key is a system-wide
-hot key, which needs no permission.
+hot key, which needs no permission. What it keeps is a file in Overterm's
+folder, readable only by your user — and so by anything running as you,
+an agent's shell included; agents get no tool for it. Copies that look
+like passwords are kept only if you turn that on, and then as text in
+that file.
 
 ## Keys
 
