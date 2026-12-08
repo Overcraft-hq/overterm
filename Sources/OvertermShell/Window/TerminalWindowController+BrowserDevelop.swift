@@ -20,6 +20,7 @@ extension TerminalWindowController {
     private static var developSelectors: Set<Selector> {
         [
             #selector(setBrowserUserAgent(_:)), #selector(setOtherBrowserUserAgent(_:)), #selector(toggleBrowserDeviceMode(_:)), #selector(toggleBrowserJavaScript(_:)),
+            #selector(setBrowserColorScheme(_:)), #selector(captureBrowserSizes(_:)),
             #selector(toggleBrowserImages(_:)), #selector(emptyBrowserCaches(_:)), #selector(saveBrowserWebArchive(_:)),
             #selector(saveBrowserPDF(_:)), #selector(printBrowserPage(_:)), #selector(openBrowserPageInSafari(_:)),
             #selector(openBrowserPageInTechnologyPreview(_:)), #selector(openBrowserPageInSimulator(_:)),
@@ -43,6 +44,10 @@ extension TerminalWindowController {
             item.state = loaded && custom ? .on : .off
         case #selector(toggleBrowserDeviceMode(_:)):
             item.state = loaded && page?.device != nil ? .on : .off
+        case #selector(setBrowserColorScheme(_:)):
+            item.state = loaded && page?.colorScheme.rawValue == item.representedObject as? String ? .on : .off
+        case #selector(captureBrowserSizes(_:)):
+            return loaded && BrowserSizeCapture.canCapture(page?.webView.url) && !BrowserSizeCapture.isRunning
         case #selector(toggleBrowserJavaScript(_:)):
             item.state = loaded && page?.develop.javaScriptDisabled == true ? .on : .off
         case #selector(toggleBrowserImages(_:)):
@@ -96,6 +101,14 @@ extension TerminalWindowController {
     @objc package func toggleBrowserDeviceMode(_ sender: Any?) {
         guard let page = developPage, page.webView.url != nil else { return NSSound.beep() }
         page.toggleDeviceMode()
+    }
+
+    /// View ▸ Develop ▸ Appearance: the page light, dark, or as Overterm is.
+    @objc package func setBrowserColorScheme(_ sender: Any?) {
+        guard let page = developPage, page.webView.url != nil,
+            let scheme = ((sender as? NSMenuItem)?.representedObject as? String).flatMap(BrowserColorScheme.init(rawValue:))
+        else { return NSSound.beep() }
+        page.setColorScheme(scheme)
     }
 
     @objc package func toggleBrowserJavaScript(_ sender: Any?) {
