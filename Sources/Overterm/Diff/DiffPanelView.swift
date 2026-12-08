@@ -28,7 +28,8 @@ package struct DiffPanelView: View {
     @State private var discarding: ChangedFile?
     /// A hunk's Discard, asked first: its file's name, the hunk.
     /// The hunk a Discard asks about, with the checkout it was chosen in.
-    @State private var discardingHunk: (path: String, hunk: DiffModel.DiffHunk, root: URL?)?
+    /// `lines`: the picked lines' hunk (`DiffModel.linesHunk`), not a whole one.
+    @State private var discardingHunk: (path: String, hunk: DiffModel.DiffHunk, root: URL?, lines: Bool)?
     /// Commits whose message is shown.
     @State private var openCommits: Set<String> = []
     /// Restore… asked: the checkpoint and the files it changes back.
@@ -119,17 +120,23 @@ package struct DiffPanelView: View {
                     : "Staged and unstaged changes are lost; the file goes back to HEAD.")
         }
         .alert(
-            "Discard this change to \((discardingHunk?.path as NSString?)?.lastPathComponent ?? "")?",
+            "Discard \(discardingHunk?.lines == true ? "these lines of" : "this change to") \((discardingHunk?.path as NSString?)?.lastPathComponent ?? "")?",
             isPresented: Binding(get: { discardingHunk != nil }, set: { if !$0 { discardingHunk = nil } })
         ) {
             Button("Discard", role: .destructive) {
                 if let asked = discardingHunk, let root = asked.root {
-                    Task { await model.apply(asked.hunk, .discard, in: root) }
+                    Task {
+                        if asked.lines { model.clearPicks(asked.path) }
+                        await model.apply(asked.hunk, .discard, in: root)
+                    }
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Only this part of the file goes back to what is staged; the rest of the file stays as it is.")
+            Text(
+                discardingHunk?.lines == true
+                    ? "Only the picked lines go back to what is staged; the rest of the file stays as it is."
+                    : "Only this part of the file goes back to what is staged; the rest of the file stays as it is.")
         }
         .alert(
             "Restore the checkout to “\(restoring?.checkpoint.title ?? "")”?",
@@ -180,11 +187,25 @@ package struct DiffPanelView: View {
                         onHunk: editable
                             ? { hunk, action in
                                 if action == .discard {
-                                    discardingHunk = (file.path, hunk, model.root)
+                                    discardingHunk = (file.path, hunk, model.root, false)
                                 } else {
                                     Task { await model.apply(hunk, action) }
                                 }
                             } : nil
+                    )
+                    .with(
+                        picked: model.pickedLines[file.path] ?? [],
+                        onPick: { line, extend in model.pick(line, in: file.path, extend: extend) },
+                        onLines: { action in
+                            if action == .discard {
+                                // Cut now: the picks go if the card changes while it is asked.
+                                if let hunk = model.linesHunk(.discard, in: file.path) {
+                                    discardingHunk = (file.path, hunk, model.root, true)
+                                }
+                            } else {
+                                Task { await model.applyLines(action, in: file.path) }
+                            }
+                        }
                     )
                     .with(marks: marks.lines[file.path] ?? [:], noun: marks.noun) { lines in marks.onPress(file.path, lines) }
                     .id(file.path)
