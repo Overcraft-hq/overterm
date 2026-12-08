@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Requires macOS 15.4 or later.
+- Notes: an Obsidian canvas (.canvas) opens drawn — its text, note, image, PDF, media, link and group cards and its edges, panned and zoomed, read only; a note card opens the note, a link card opens where Settings ▸ Browser sends links, and a canvas's cards count among a note's backlinks; a note's PDF embed (`![[doc.pdf#page=2]]`) shows in WebKit's viewer at its page
 - Agents: an agent already running is told when a setting changes the tools Overterm gives its pane (MCP's tools/list_changed, over a stream it opens), so a client that acts on it — Claude Code says it does — picks up the new list without reconnecting
 - Browser: an Agent tab beside the console lists what agents did on each page — navigate, click with the element's name, type into a field (a password field's text masked), evaluate and every other browser tool — who asked and whether it was done, refused or failed; a brief ring shows where an agent clicks or types (Settings ▸ Browser ▸ Agents)
 - API client: gRPC server, client and bidi streams stay open in the editor — replies listed as they arrive, each message sent with its own Send, then Finish Sending or Cancel; and a grpcs:// call presents the client certificate bruno.json's clientCertificates names for its host (PEM or PKCS#12, its passphrase an environment secret by {{name}})

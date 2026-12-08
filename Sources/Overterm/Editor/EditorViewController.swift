@@ -45,6 +45,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// A note's shell block to run: its command, for the window to ask
     /// about and type into the selected tab.
     package var onRunNoteBlock: ((String) -> Void)?
+    /// A web address a canvas's link card opens: where Settings ▸ Browser
+    /// says links go (`BrowserLinks`) — the window's.
+    package var onOpenWebLink: ((URL) -> Void)?
     /// The header's menu: Reveal in Files (the window's sidebar).
     package var onRevealInFiles: ((URL) -> Void)?
     /// A problem's hover's Ask an Agent (EDIT-N1): the window's Ask Agent sheet.
@@ -1365,7 +1368,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             fileHost.isHidden = true
             preview.isHidden = true
             Self.notes?.hideReader(in: self)
-            header.setPreview(available: true, showing: buffer.showsPreview, kind: .drawing)
+            header.setPreview(available: true, showing: buffer.showsPreview, kind: buffer.isCanvas ? .canvas : .drawing)
             header.setNoteMode(nil)
             Self.notes?.showDrawing(of: buffer.showsPreview ? buffer : nil, in: self)
             return

@@ -67,6 +67,8 @@ extension TerminalWindowController {
         }
         // A note's shell block, ▶ Run in terminal: asked, then typed into the selected tab.
         editor?.onRunNoteBlock = { [weak self] command in self?.runNoteCommand(command) }
+        // A canvas's link card: the browser column or the system's, as Settings ▸ Browser says.
+        editor?.onOpenWebLink = { [weak self] url in self?.openLink(url, for: self?.store.selected) }
         let changed = editor?.onActiveChanged
         editor?.onActiveChanged = { [weak self] url in
             changed?(url)
