@@ -78,6 +78,14 @@ package enum DockerVolumeSnapshots {
         return ("Restore “\(volume)” from \(snapshot.name)?", detail)
     }
 
+    /// Why a Restore left its users stopped: the volume was emptied and
+    /// the snapshot couldn't be put back, twice. Starting them on a partly
+    /// emptied volume could let a database write over what is left.
+    package static func partlyEmptied(_ volume: String, stopped: [String], because error: String) -> String {
+        let who = stopped.isEmpty ? "Nothing was started on it" : stopped.joined(separator: ", ") + (stopped.count == 1 ? " is" : " are") + " stopped"
+        return "\(who): \(volume) is partly emptied; Restore again. (\(error))"
+    }
+
     /// Snapshot's note when the volume is in use: a database writing while
     /// it is copied may be caught mid-write.
     package static func inUseNote(_ running: [String]) -> String? {
@@ -139,9 +147,12 @@ extension DockerPageModel {
     }
 
     /// Restore…: asked with what is overwritten and what stops; then the
-    /// running users stopped, the volume emptied, the snapshot put back,
-    /// they started again — even when the copy failed, so nothing is left
-    /// stopped by it.
+    /// running users — read again at the press, so one started meanwhile
+    /// stops too — stopped, the volume emptied, the snapshot put back, they
+    /// started again. A failure before the emptying starts them again; once
+    /// the emptying has begun the import is tried twice, and if it still
+    /// fails they are left stopped, said, so nothing writes into a partly
+    /// emptied volume.
     package func restoreVolumeAsking(_ volume: VolumeSummary, from snapshot: DockerVolumeSnapshots.Snapshot) {
         if refusedReadOnly("Restore \(volume.shortName)") { return }
         let users = docker.containers(mounting: volume)
@@ -149,34 +160,64 @@ extension DockerPageModel {
         let question = DockerVolumeSnapshots.question(
             restoring: snapshot, into: volume.shortName, running: running.map(\.name), stopped: users.filter { !$0.state.isUp }.map(\.name))
         askDestroying(.remove, question.title, question.detail, "Restore") { [weak self] in
-            self?.restoreVolume(volume, from: snapshot, restarting: running)
+            guard let self else { return }
+            self.restoreVolume(volume, from: snapshot, restarting: self.docker.containers(mounting: volume).filter { $0.state.isUp })
         }
     }
 
     private func restoreVolume(_ volume: VolumeSummary, from snapshot: DockerVolumeSnapshots.Snapshot, restarting running: [ContainerSummary]) {
         transfer("Restoring \(volume.shortName)") { [weak self, docker] in
             guard let engine = docker.engine, let image = await self?.helperImage() else { throw DockerError.noHelperImage }
-            for container in running { try await engine.perform(.stop, on: container.Id) }
+            func start(_ containers: [ContainerSummary]) async -> [String] {
+                var notStarted: [String] = []
+                for container in containers {
+                    do { try await engine.perform(.start, on: container.Id) } catch { notStarted.append(container.name) }
+                }
+                return notStarted
+            }
+            var stopped: [ContainerSummary] = []
+            for container in running {
+                do {
+                    try await engine.perform(.stop, on: container.Id)
+                    stopped.append(container)
+                } catch {
+                    _ = await start(stopped)
+                    throw error
+                }
+            }
+            var emptying = false
             var failure: Error?
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-restore-\(UUID().uuidString).tar")
+            defer { try? FileManager.default.removeItem(at: file) }
             do {
                 // Its Files tab's helper would hold the old files' view.
                 if let self, self.volumeFiles?.volume == volume.Name { await self.closeVolumeFiles()?.value }
-                let file = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-restore-\(UUID().uuidString).tar")
-                defer { try? FileManager.default.removeItem(at: file) }
                 _ = try await engine.export(volume: snapshot.name, to: file, using: image)
+                emptying = true
                 try await engine.emptyVolume(volume.Name, using: image)
                 try await engine.import(volume: volume.Name, from: file, using: image)
             } catch {
                 failure = error
             }
-            var notStarted: [String] = []
-            for container in running {
-                do { try await engine.perform(.start, on: container.Id) } catch { notStarted.append(container.name) }
+            if emptying, failure != nil {
+                do {
+                    try await engine.import(volume: volume.Name, from: file, using: image)
+                    failure = nil
+                } catch {
+                    failure = error
+                }
             }
             self?.updateVolumeFiles()
             docker.load(.volumes)
+            if emptying, let failure {
+                throw DockerError(
+                    status: 0,
+                    message: DockerVolumeSnapshots.partlyEmptied(
+                        volume.shortName, stopped: stopped.map(\.name), because: failure.localizedDescription))
+            }
+            let notStarted = await start(stopped)
             if let failure { throw failure }
-            let started = running.isEmpty ? "" : " " + running.map(\.name).joined(separator: ", ") + " started again."
+            let started = stopped.isEmpty ? "" : " " + stopped.map(\.name).joined(separator: ", ") + " started again."
             let left = notStarted.isEmpty ? "" : " Couldn't start " + notStarted.joined(separator: ", ") + "."
             return "\(volume.shortName) restored from \(snapshot.name).\(started)\(left)"
         }

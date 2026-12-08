@@ -46,4 +46,12 @@ final class DockerVolumeSnapshotsTests: XCTestCase {
         XCTAssertNil(DockerVolumeSnapshots.inUseNote([]))
         XCTAssertNotNil(DockerVolumeSnapshots.inUseNote(["shop-db-1"]))
     }
+
+    func testARestoreThatEmptiedAndFailedSaysWhoIsLeftStopped() {
+        let one = DockerVolumeSnapshots.partlyEmptied("pgdata", stopped: ["db"], because: "no space")
+        XCTAssertEqual(one, "db is stopped: pgdata is partly emptied; Restore again. (no space)")
+        let two = DockerVolumeSnapshots.partlyEmptied("pgdata", stopped: ["db", "worker"], because: "x")
+        XCTAssertTrue(two.hasPrefix("db, worker are stopped: pgdata is partly emptied; Restore again."), two)
+        XCTAssertTrue(DockerVolumeSnapshots.partlyEmptied("pgdata", stopped: [], because: "x").contains("partly emptied; Restore again"))
+    }
 }
