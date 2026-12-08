@@ -226,8 +226,9 @@ package struct ResultGrid: NSViewRepresentable {
         package func copy(_ format: ResultExport.Format, header: Bool = true) {
             let style = kind?.insertStyle(types: shown?.types ?? [])
             let text = ResultExport.text(format, columns: columns, rows: selectedRows(), table: tableName, header: header, insert: style)
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            // A column named like a password, the one agents get masked:
+            // never kept by a clipboard history (`PasteboardMarks`).
+            PasteboardMarks.write(text, secret: columns.contains(where: Secrets.isSecretColumn))
         }
 
         // MARK: The menu
@@ -242,8 +243,8 @@ package struct ResultGrid: NSViewRepresentable {
             menu.addItem(
                 ClosureMenuItem("Copy Value") { [weak self] in
                     guard let self, let column, let place = self.place(row) else { return }
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(self.value(place, column: column)?.text ?? "", forType: .string)
+                    let secret = self.columns[safe: column].map(Secrets.isSecretColumn) ?? false
+                    PasteboardMarks.write(self.value(place, column: column)?.text ?? "", secret: secret)
                 })
             menu.addItem(.separator())
             for format in [ResultExport.Format.csv, .json, .markdown, .insert] {
