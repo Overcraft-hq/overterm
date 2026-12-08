@@ -180,6 +180,27 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(other.carbonModifiers, UInt32(cmdKey) | UInt32(shiftKey))
     }
 
+    /// Exclusive, so a key another app holds is refused rather than shared
+    /// silently; any refusal is a key taken, said.
+    func testAKeyIsAskedForExclusivelyAndARefusalIsTaken() {
+        XCTAssertEqual(HotKeyRegistration.options, OptionBits(kEventHotKeyExclusive))
+        XCTAssertEqual(HotKeyRegistration.result(status: noErr, registered: true), .registered)
+        XCTAssertEqual(HotKeyRegistration.result(status: OSStatus(eventHotKeyExistsErr), registered: false), .taken(OSStatus(eventHotKeyExistsErr)))
+        XCTAssertEqual(HotKeyRegistration.result(status: OSStatus(paramErr), registered: false), .taken(OSStatus(paramErr)))
+        XCTAssertEqual(HotKeyRegistration.result(status: noErr, registered: false), .taken(OSStatus(eventHotKeyExistsErr)), "no reference is no key")
+    }
+
+    func testAShortcutOfMacOSsOnTheKeyHoldsIt() {
+        let space = UInt32(kVK_Space)
+        let spotlight = HotKeyRegistration.SystemShortcut(code: space, modifiers: UInt32(cmdKey), enabled: true)
+        let inputSource = HotKeyRegistration.SystemShortcut(code: space, modifiers: UInt32(controlKey), enabled: false)
+        XCTAssertTrue(HotKeyRegistration.systemHolds(code: space, modifiers: UInt32(cmdKey), in: [spotlight]))
+        XCTAssertFalse(HotKeyRegistration.systemHolds(code: space, modifiers: UInt32(optionKey), in: [spotlight]), "another modifier")
+        XCTAssertFalse(HotKeyRegistration.systemHolds(code: space, modifiers: UInt32(controlKey), in: [inputSource]), "a shortcut turned off")
+        let withFunction = HotKeyRegistration.SystemShortcut(code: space, modifiers: UInt32(cmdKey) | 0x80_0000, enabled: true)
+        XCTAssertTrue(HotKeyRegistration.systemHolds(code: space, modifiers: UInt32(cmdKey), in: [withFunction]), "other bits set aside")
+    }
+
     // MARK: The store
 
     func testTheStoreRoundTripsInAFileOfTheUsersAlone() throws {

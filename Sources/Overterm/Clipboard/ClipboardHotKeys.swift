@@ -37,17 +37,34 @@ package final class CarbonHotKey: HotKeyRegistering {
     package func register(_ combo: KeyCombo, action: @escaping @MainActor () -> Void) -> HotKeyResult {
         unregister()
         guard let code = combo.virtualKeyCode else { return .unusable }
+        // A shortcut of macOS's own on the key (Spotlight's, the input
+        // source's): Carbon would take it anyway, and one of the two would
+        // never see it.
+        if HotKeyRegistration.systemHolds(code: code, modifiers: combo.carbonModifiers, in: Self.systemShortcuts()) {
+            return .taken(OSStatus(eventHotKeyExistsErr))
+        }
         box.action = action
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), Self.handler(), 1, &type, Unmanaged.passUnretained(box).toOpaque(), &handlerRef)
         // 'OVTC'
         let id = EventHotKeyID(signature: OSType(0x4F56_5443), id: 1)
-        let status = RegisterEventHotKey(code, combo.carbonModifiers, id, GetApplicationEventTarget(), 0, &hotKey)
-        guard status == noErr, hotKey != nil else {
-            unregister()
-            return .taken(status)
+        let status = RegisterEventHotKey(code, combo.carbonModifiers, id, GetApplicationEventTarget(), HotKeyRegistration.options, &hotKey)
+        let result = HotKeyRegistration.result(status: status, registered: hotKey != nil)
+        if result != .registered { unregister() }
+        return result
+    }
+
+    /// macOS's own shortcuts (System Settings ▸ Keyboard ▸ Keyboard
+    /// Shortcuts), as Carbon lists them.
+    private static func systemShortcuts() -> [HotKeyRegistration.SystemShortcut] {
+        var list: Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&list) == noErr, let array = list?.takeRetainedValue() as? [[String: Any]] else { return [] }
+        return array.compactMap { entry in
+            guard let code = (entry["kHISymbolicHotKeyCode"] as? NSNumber)?.uint32Value,
+                let modifiers = (entry["kHISymbolicHotKeyModifiers"] as? NSNumber)?.uint32Value
+            else { return nil }
+            return HotKeyRegistration.SystemShortcut(code: code, modifiers: modifiers, enabled: (entry["kHISymbolicHotKeyEnabled"] as? NSNumber)?.boolValue ?? false)
         }
-        return .registered
     }
 
     package func unregister() {
@@ -76,6 +93,39 @@ private final class HotKeyBox: @unchecked Sendable {
     @MainActor var action: (@MainActor () -> Void)?
 
     @MainActor func fire() { action?() }
+}
+
+/// How a registration is asked and read. Pure.
+package enum HotKeyRegistration {
+    /// Exclusive: without it Carbon registers a key another app already
+    /// holds, and the clash is never known.
+    package static let options = OptionBits(kEventHotKeyExclusive)
+
+    /// Carbon's answer: anything but `noErr` with a reference is a key not taken
+    /// (`eventHotKeyExistsErr` when another app holds it exclusively).
+    package static func result(status: OSStatus, registered: Bool) -> HotKeyResult {
+        status == noErr && registered ? .registered : .taken(status == noErr ? OSStatus(eventHotKeyExistsErr) : status)
+    }
+
+    /// One of macOS's own shortcuts.
+    package struct SystemShortcut: Equatable, Sendable {
+        package var code: UInt32
+        package var modifiers: UInt32
+        package var enabled: Bool
+
+        package init(code: UInt32, modifiers: UInt32, enabled: Bool) {
+            self.code = code
+            self.modifiers = modifiers
+            self.enabled = enabled
+        }
+    }
+
+    /// Whether an enabled shortcut of macOS's is on the key: the same key
+    /// code and the same ⌘ ⇧ ⌥ ⌃ (anything else in its mask set aside).
+    package static func systemHolds(code: UInt32, modifiers: UInt32, in shortcuts: [SystemShortcut]) -> Bool {
+        let mask = UInt32(cmdKey) | UInt32(shiftKey) | UInt32(optionKey) | UInt32(controlKey)
+        return shortcuts.contains { $0.enabled && $0.code == code && $0.modifiers & mask == modifiers & mask }
+    }
 }
 
 /// An isolated run's or a test's key: registrations recorded, never the
