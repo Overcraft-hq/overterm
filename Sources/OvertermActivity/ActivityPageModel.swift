@@ -119,10 +119,10 @@ package struct ActivityPageActions {
     /// and symbol, none for an owner with no page of its own.
     package static func ownerPage(_ owner: ActivityPortOwner) -> (title: String, symbol: String)? {
         switch owner {
-        case .container: ("Show on the Docker Page", "shippingbox")
-        case .forward: ("Show in Kubernetes ▸ Forwards", "arrow.left.arrow.right.circle")
-        case .tunnel: ("Show in Database", "cylinder")
-        default: nil
+        case .container: return (title: "Show on the Docker Page", symbol: "shippingbox")
+        case .forward: return (title: "Show in Kubernetes ▸ Forwards", symbol: "arrow.left.arrow.right.circle")
+        case .tunnel: return (title: "Show in Database", symbol: "cylinder")
+        default: return nil
         }
     }
 
