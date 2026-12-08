@@ -860,6 +860,12 @@ package final class DockerPageModel: ObservableObject {
     /// `a`, and ⌘L while the page shows: the first selected container that
     /// failed. False when none did.
     package func askWhySelected() -> Bool {
+        if section == .builds, let build = builds.first(where: { buildSelection.contains($0.id) }), let session = buildSession,
+            session.ref == build.shortRef, session.secretsKnown, DockerBuildBrief.failed(build, progress: session.progress, detail: session.detail)
+        {
+            askWhy(build, session: session)
+            return true
+        }
         guard section == .containers, let failed = selectedContainers.first(where: { trouble(of: $0) != nil }) else { return false }
         askWhy(failed)
         return true
