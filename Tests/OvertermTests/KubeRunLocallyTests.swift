@@ -363,7 +363,7 @@ final class KubeRunLocallyPageTests: XCTestCase {
         model.statusOverride = { _ in .open }
         let page = KubernetesPageModel(model: model)
         let box = Box()
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.runLocally = { box.runs.append($0) }
         actions.scanImage = { box.scans.append(($0, $1)) }
         actions.choose = { _, _, buttons, then in box.choices.append((buttons, then)) }

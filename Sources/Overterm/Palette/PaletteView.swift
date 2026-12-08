@@ -98,6 +98,7 @@ package struct PaletteView: View {
         case .api: "API"
         case .note: "Notes"
         case .setting: "Settings"
+        case .theme: "Themes"
         case .selection: "Selected"
         }
     }
@@ -147,6 +148,7 @@ package struct PaletteView: View {
             if let group = model.selected?.group, group == .history || group == .snippet { hint("⌥↩", "type without running") }
             if model.selected?.group == .terraform { hint("⌥↩", "terminal in this root") }
             if model.selected?.group == .activity { hint("⌥↩", "open the port, or go to the tab") }
+            if let alternate = model.selected?.alternate { hint("⌥↩", alternate) }
             hint("⇥", "next tab")
             Spacer()
             hint("esc", "close")
@@ -157,7 +159,8 @@ package struct PaletteView: View {
 
     /// What Return does with it, in a word or three.
     package static func verb(_ item: PaletteItem) -> String {
-        switch item.group {
+        if let verb = item.verb { return verb }
+        return switch item.group {
         case .history, .snippet: "run in the terminal"
         case .action: "do it"
         case .tab: "go to the tab"
@@ -169,6 +172,7 @@ package struct PaletteView: View {
         case .api: "open the request"
         case .note: item.id == "note.create" ? "make the note" : "open the note"
         case .setting: "open it in Settings"
+        case .theme: "use the theme"
         case .selection: item.unavailable == nil ? "do it to the selected row" : "nothing: it can't be done now"
         }
     }

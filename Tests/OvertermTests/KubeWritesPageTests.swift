@@ -74,7 +74,7 @@ final class KubeWritesPageTests: XCTestCase {
         let page = KubernetesPageModel(model: model)
         page.clock = { Date(timeIntervalSince1970: 1_793_000_000) }
         let box = Box()
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.confirmWrite = { confirmation, then in box.confirmations.append((confirmation, then)) }
         actions.confirm = { _, detail, button, then in box.confirms.append((detail, button, then)) }
         page.actions = actions

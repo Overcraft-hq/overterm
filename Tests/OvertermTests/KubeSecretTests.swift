@@ -221,7 +221,7 @@ final class KubeSecretTests: XCTestCase {
         model.statusOverride = { _ in .open }
         let page = KubernetesPageModel(model: model)
         page.actions = KubernetesActions(
-            run: { _ in }, settings: {}, copy: { [weak self] in self?.copied.append($0) }, copySecret: { [weak self] in self?.copiedSecrets.append($0) })
+            run: { _ in }, settings: { _ in }, copy: { [weak self] in self?.copied.append($0) }, copySecret: { [weak self] in self?.copiedSecrets.append($0) })
         page.visible = true
         return (model, page)
     }

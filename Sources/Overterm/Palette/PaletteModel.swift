@@ -19,8 +19,11 @@ package struct PaletteItem: Identifiable {
         case api = "API"
         /// The vault's notes by name or alias, and Create Note (NOTE-N5).
         case note = "Note"
-        /// Settings, each opening ⌘, on its row.
+        /// Settings, each opening ⌘, on its row — a plain on/off one
+        /// turned on or off in place (`PaletteSettings`).
         case setting = "Setting"
+        /// Settings ▸ Themes' themes: Return applies one, as the gallery does.
+        case theme = "Theme"
         /// The verbs of the row selected on the page that shows (Docker's,
         /// Kubernetes', Activity's): its right-click menu as rows.
         case selection = "Selected"
@@ -52,6 +55,13 @@ package struct PaletteItem: Identifiable {
     /// Why it can't be done now (a row's verb greyed in its menu): drawn
     /// dimmed with the reason, and Return does nothing but beep.
     package var unavailable: String?
+    /// More it is found by, never shown: a setting's key ("editor.vimMode"),
+    /// its Ghostty option ("font-size"). Matched as the subtitle is.
+    package var keywords: String?
+    /// What Return does with it, when not its group's (`PaletteView.verb`).
+    package var verb: String?
+    /// What ⌥Return does with it, for the hint row; nil, no hint.
+    package var alternate: String?
 
     package init(
         id: String, group: Group, title: String, subtitle: String?, symbol: String, detail: String? = nil, failed: Bool? = nil, placeholders: [String] = [],
@@ -128,9 +138,16 @@ package final class PaletteModel: ObservableObject {
         results =
             items
             .compactMap { item -> (PaletteItem, Int)? in
-                let title = FuzzyMatch.score(query, in: item.title).map { $0 + 1_000_000 }
+                // A title holding what was typed as it was typed beats one
+                // whose words merely start with its letters — even a
+                // setting's over an action's: "vim" is Vim mode before
+                // "Previous Column". Not a history row's: that stays a guess.
+                let whole =
+                    item.group != .history && item.title.range(of: query.trimmingCharacters(in: .whitespaces), options: .caseInsensitive) != nil
+                let title = FuzzyMatch.score(query, in: item.title).map { $0 + 1_000_000 + (whole ? 400_000 : 0) }
                 let subtitle = item.subtitle.flatMap { FuzzyMatch.score(query, in: $0) }
-                guard let best = [title, subtitle].compactMap({ $0 }).max() else { return nil }
+                let keywords = item.keywords.flatMap { FuzzyMatch.score(query, in: $0) }
+                guard let best = [title, subtitle, keywords].compactMap({ $0 }).max() else { return nil }
                 // A history row is a guess at what you meant; an action
                 // or a tab named for what you typed is not. Without this a
                 // long command containing the letters n, c and l somewhere
@@ -141,7 +158,16 @@ package final class PaletteModel: ObservableObject {
                 // A selected row's verb ranks as an action, but gives way
                 // to one matched as well — a page's own command for the
                 // selection, a longer title — rather than win on length.
-                let penalty = item.group == .history ? 500_000 : item.group == .setting ? 300_000 : item.group == .selection ? 1_000 : 0
+                // A theme comes after a setting: "vim" is Vim mode before a
+                // theme whose name holds a v, an i and an m.
+                let penalty: Int
+                switch item.group {
+                case .history: penalty = 500_000
+                case .theme: penalty = 400_000
+                case .setting: penalty = 300_000
+                case .selection: penalty = 1_000
+                default: penalty = 0
+                }
                 return (item, best - penalty)
             }
             .sorted { $0.1 > $1.1 }
@@ -181,7 +207,10 @@ package final class PaletteModel: ObservableObject {
 
     private func ranked(_ items: [PaletteItem]) -> [PaletteItem] {
         guard !query.isEmpty else { return items }
-        return items.filter { FuzzyMatch.score(query, in: $0.title) != nil || $0.subtitle.flatMap { FuzzyMatch.score(query, in: $0) } != nil }
+        return items.filter {
+            FuzzyMatch.score(query, in: $0.title) != nil || $0.subtitle.flatMap { FuzzyMatch.score(query, in: $0) } != nil
+                || $0.keywords.flatMap { FuzzyMatch.score(query, in: $0) } != nil
+        }
     }
 
     /// Whether the selected item still needs something typed in.

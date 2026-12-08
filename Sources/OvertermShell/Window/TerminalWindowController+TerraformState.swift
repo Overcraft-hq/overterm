@@ -83,7 +83,7 @@ extension TerminalWindowController {
     /// the file kept byte for byte (`BruFile`); never over one of its
     /// secrets. Terraform's outputs and Kubernetes' forward sets (K8S-N2).
     package func addVariableToAPI(name: String, value: String, checkout: URL, what: String) {
-        guard Settings.shared.apiEnabled else { return openSettings(.api) }
+        guard Settings.shared.apiEnabled else { return openSettings(.api, focus: "api.enabled") }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let workspace = self.apiWorkspace
@@ -128,7 +128,7 @@ extension TerminalWindowController {
     /// or name is the cluster's; none is said, with the command that adds
     /// one — to run in a terminal, never typed by Overterm.
     package func openTerraformCluster(_ cluster: TerraformOutputLinks.Cluster) {
-        guard Settings.shared.kubernetesEnabled else { return openSettings(.kubernetes) }
+        guard Settings.shared.kubernetesEnabled else { return openSettings(.kubernetes, focus: "kubernetes.enabled") }
         showKubernetesPage()
         Task { @MainActor [weak self] in
             let model = KubernetesModel.shared

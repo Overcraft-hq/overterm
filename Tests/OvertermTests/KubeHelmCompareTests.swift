@@ -124,7 +124,7 @@ final class KubeHelmCompareTests: XCTestCase {
         model.connectOverride = { context in KubeSocketConnection(socket: socket, context: context.name) }
         model.statusOverride = { _ in .open }
         let page = KubernetesPageModel(model: model)
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.showChange = { [weak self] in self?.shown.append($0) }
         actions.confirm = { [weak self] _, detail, _, then in self?.confirms.append((detail, then)) }
         page.actions = actions

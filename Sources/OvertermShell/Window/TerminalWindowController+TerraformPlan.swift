@@ -610,7 +610,7 @@ extension TerminalWindowController {
 
     /// Plan Terraform Root: the panel's selected root, else its only one, else the switcher.
     @objc package func planSelectedTerraformRoot(_ sender: Any?) {
-        guard Settings.shared.terraformEnabled else { return openSettings(.terraform) }
+        guard Settings.shared.terraformEnabled else { return openSettings(.terraform, focus: "terraform.enabled") }
         let roots = terraformPanel.roots
         if let card = roots.first(where: { $0.path == terraformPanel.selectedPath }) ?? (roots.count == 1 ? roots.first : nil) {
             return planTerraformRoot(card)

@@ -837,7 +837,7 @@ final class KubeForwardPageTests: XCTestCase {
         let page = KubernetesPageModel(model: model, forwards: forwards)
         page.isPortBound = { $0 == 8080 }
         let tab = UUID()
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.currentTab = { tab }
         var opened: [URL] = []
         actions.openURL = { opened.append($0) }

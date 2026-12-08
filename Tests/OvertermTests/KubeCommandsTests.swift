@@ -610,7 +610,7 @@ final class KubePodCommandsPageTests: XCTestCase {
         model.access.run = { _, _, access in access == .attach ? .no("RBAC: attach denied") : .yes }
         let page = KubernetesPageModel(model: model)
         let box = Box()
-        var actions = KubernetesActions(run: { _ in }, settings: {}, copy: { _ in }, copySecret: { _ in })
+        var actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { _ in }, copySecret: { _ in })
         actions.runInTab = { command, context, namespace in box.recorded.commands.append((command, context.name, namespace)) }
         actions.runPodInTab = { command, context, namespace, env in
             box.recorded.commands.append((command, context.name, namespace))

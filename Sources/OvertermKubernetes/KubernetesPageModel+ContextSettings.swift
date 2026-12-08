@@ -139,6 +139,6 @@ extension KubernetesPageModel {
     /// Settings ▸ Kubernetes, for what the sheet doesn't hold.
     package func openKubernetesSettings() {
         contextSettingsDraft = nil
-        actions?.settings()
+        actions?.settings(nil)
     }
 }

@@ -812,7 +812,7 @@ final class KubeTreeTests: XCTestCase {
         model.statusOverride = { _ in .open }
         let page = KubernetesPageModel(model: model)
         var copied: [String] = []
-        page.actions = KubernetesActions(run: { _ in }, settings: {}, copy: { copied.append($0) }, copySecret: { _ in })
+        page.actions = KubernetesActions(run: { _ in }, settings: { _ in }, copy: { copied.append($0) }, copySecret: { _ in })
         model.show()
         defer { model.hide() }
         let served = await eventually { model.discovery?.kind("deployments") != nil }
