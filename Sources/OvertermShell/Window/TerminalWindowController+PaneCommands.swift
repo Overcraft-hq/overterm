@@ -57,7 +57,7 @@ extension TerminalWindowController {
             NSPasteboard.general.setString(text, forType: .string)
         case .askAgent:
             guard let tab = tab(containing: pane) else { return }
-            let text = commandOutput(of: block, in: pane) ?? ""
+            let text = commandOutput(of: block, in: pane).map { PaneCommandList.bounded($0) } ?? ""
             let pinned = pane.kubePin != nil || pane.kubePinLost != nil || terraformSensitive(pane)
             let env = pane.kubePodEnv
             presentAskAgent(
@@ -68,6 +68,16 @@ extension TerminalWindowController {
             guard let text = commandOutput(of: block, in: pane), !text.isEmpty else { return NSSound.beep() }
             appendToTodaysNote(text, command: block.command, folder: pane.workingDirectory)
         }
+    }
+
+    /// Ask Why on a failed command's header (FLOW-U4): the pane's last
+    /// finished command through the list's Ask path — scrubbed on a pod's
+    /// or pinned pane, nothing of a Terraform-sensitive pane's scrollback,
+    /// never typed into an agent's tab at a Terraform ask.
+    package func askWhyFailed(in pane: TerminalView) {
+        let ledger = blocks(of: pane).ledger
+        guard let block = ledger.lastFinished else { return blocks(of: pane).sayNothingRecorded(shellReported: pane.shellReported) }
+        perform(.askAgent, on: block, in: pane)
     }
 
     /// One command's output, out of the pane's text now: the scrollback's
