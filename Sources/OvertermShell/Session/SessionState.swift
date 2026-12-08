@@ -29,6 +29,9 @@ package struct SessionState: Codable, Equatable {
         /// browser had tabs: `browserURL` was its one page).
         package var browserPages: [String]? = nil
         package var browserPage: Int? = nil
+        /// Each of `browserPages`' marks — a name given, pinned, suspended —
+        /// in their order; absent when none has one (and in older files).
+        package var browserMarks: [BrowserPageMark]? = nil
         /// The Kubernetes context a one-pane tab was pinned to — Terminal
         /// in this context (absent in older session files, and for a tab
         /// not pinned). Names and file paths only; restored with a new file,
@@ -55,7 +58,8 @@ package struct SessionState: Codable, Equatable {
             workingDirectory: String? = nil, customTitle: String? = nil, color: String? = nil, isPinned: Bool, agent: Agent? = nil, attachedCheckout: String? = nil, panes: PaneLayout? = nil,
             focusedPane: Int? = nil, scrollback: String? = nil, group: Int? = nil, browserURL: String? = nil, browserPages: [String]? = nil, browserPage: Int? = nil,
             kubeContext: KubeTerminalPin? = nil, paneKubeContexts: [KubeTerminalPin?]? = nil, paneAgents: [AgentResume?]? = nil,
-            fontSize: Float? = nil, zoomedPane: Int? = nil, paneQueues: [PromptQueue.Saved?]? = nil
+            fontSize: Float? = nil, zoomedPane: Int? = nil, paneQueues: [PromptQueue.Saved?]? = nil,
+            browserMarks: [BrowserPageMark]? = nil
         ) {
             self.workingDirectory = workingDirectory
             self.customTitle = customTitle
@@ -76,6 +80,7 @@ package struct SessionState: Codable, Equatable {
             self.fontSize = fontSize
             self.zoomedPane = zoomedPane
             self.paneQueues = paneQueues
+            self.browserMarks = browserMarks
         }
 
         /// Pane `index`'s (reading order) scheduled prompts, if any.

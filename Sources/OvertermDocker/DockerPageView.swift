@@ -308,7 +308,10 @@ package struct DockerPageView: View {
                         ResourceDetailPane(theme: theme) {
                             ContainerDetailView(
                                 container: container, session: page.session(for: container.Id), tab: $page.detailTab,
-                                docker: docker, theme: theme, actions: actions, verbs: { page.verbs(for: container) }, logs: logParts
+                                docker: docker, theme: theme, actions: actions, verbs: { page.verbs(for: container) }, logs: logParts,
+                                shell: ContainerShellParts(
+                                    terminals: page.terminals, open: { page.openShellHere(container) }, close: { page.closeShell(container.Id) },
+                                    move: { page.moveShellToTab(container.Id) })
                             )
                             .id(container.Id)
                         }

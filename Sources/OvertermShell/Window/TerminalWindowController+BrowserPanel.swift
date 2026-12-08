@@ -109,7 +109,7 @@ extension TerminalWindowController {
     }
 
     private static func panelPage(_ page: BrowserSession) -> BrowserPanel.Page {
-        BrowserPanel.Page(title: page.title, url: page.url, isPrivate: page.isPrivate)
+        BrowserPanel.Page(title: page.shownTitle, url: page.url, isPrivate: page.isPrivate)
     }
 
     /// A tab's pages: its workspace's, or those waiting from the session; nil when none.
@@ -119,7 +119,9 @@ extension TerminalWindowController {
             return .init(id: tab.id, title: tab.title, pages: workspace.pages.map(Self.panelPage), active: workspace.activeIndex)
         }
         if let waiting = pendingBrowserPages[tab.id] {
-            return .init(id: tab.id, title: tab.title, pages: waiting.urls.map { BrowserPanel.Page(title: "", url: $0) }, active: waiting.active)
+            return .init(
+                id: tab.id, title: tab.title, pages: waiting.urls.indices.map { BrowserPanel.Page(title: waiting.mark(at: $0).title ?? "", url: waiting.urls[$0]) },
+                active: waiting.active)
         }
         return tab === store.selected ? .init(id: tab.id, title: tab.title, pages: [], active: 0) : nil
     }

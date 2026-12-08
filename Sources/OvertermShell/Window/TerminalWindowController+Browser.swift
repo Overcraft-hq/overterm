@@ -102,7 +102,7 @@ extension TerminalWindowController {
         }
         browserWorkspaces[tab.id] = workspace
         if let saved = pendingBrowserPages.removeValue(forKey: tab.id) {
-            workspace.restore(saved.urls, active: saved.active)
+            workspace.restore(saved.urls, active: saved.active, marks: saved.marks)
         }
         return workspace
     }
@@ -376,7 +376,7 @@ extension TerminalWindowController {
     package func openPullRequestLink(_ url: URL) { openLink(url, for: store.selected) }
 
     /// What the session file keeps of a tab's browser.
-    package func browserPages(of tab: Tab) -> (urls: [URL], active: Int)? {
+    package func browserPages(of tab: Tab) -> BrowserSavedPages? {
         guard Settings.shared.browserEnabled else { return nil }
         return browserWorkspaces[tab.id]?.savedPages ?? pendingBrowserPages[tab.id]
     }

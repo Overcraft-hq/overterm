@@ -11,7 +11,7 @@ extension TerminalWindowController {
         let tab: Tab
         let blocks: [ObjectIdentifier: PaneBlocks]
         let browser: BrowserWorkspace?
-        let pendingPages: (urls: [URL], active: Int)?
+        let pendingPages: BrowserSavedPages?
     }
 
     /// Window ▸ Move Tab to New Window: the selected tab.
