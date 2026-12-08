@@ -74,15 +74,20 @@ package final class BrowserWorkspace: ObservableObject {
     }
 
     /// `page` made one of this workspace's: what it tells goes to this
-    /// workspace, it goes after the one showing — after the pinned ones,
-    /// or last of them if it is pinned itself.
+    /// workspace, it goes after the one showing — after the kept and pinned
+    /// ones, or last of them if it is pinned or kept itself.
     private func insert(_ page: BrowserSession, select: Bool) {
         wire(page)
         let after = pages.isEmpty ? 0 : min(activeIndex + 1, pages.count)
-        let index = BrowserPageOrder.insertion(after: after, pinned: pinnedCount, isPinned: page.isPinned)
+        let index = page.isKept ? keptCount : BrowserPageOrder.insertion(after: after, pinned: pinnedCount, isPinned: page.isPinned)
         pages.insert(page, at: index)
         observe(page)
-        if select { activeIndex = index }
+        if select {
+            activeIndex = index
+        } else if pages.count > 1, index <= activeIndex {
+            // Put in front of the one showing (a kept page): it keeps showing.
+            activeIndex += 1
+        }
         BrowserExtensions.shared.pageOpened(page, in: self)
     }
 
@@ -101,8 +106,9 @@ package final class BrowserWorkspace: ObservableObject {
                 self.onVisited?(url, title)
             }
         // The name given: the strip redraws and the session is saved.
-        let marks = page.$customTitle.map { _ in () }.merge(with: page.$isPinned.map { _ in () }, page.$isSuspended.map { _ in () })
-            .dropFirst(3)
+        let marks = page.$customTitle.map { _ in () }
+            .merge(with: page.$isPinned.map { _ in () }, page.$isSuspended.map { _ in () }, page.$isKept.map { _ in () })
+            .dropFirst(4)
             .sink { [weak self] in self?.changed.send() }
         pageObservers[ObjectIdentifier(page)] = [visits, marks]
     }
@@ -143,11 +149,14 @@ package final class BrowserWorkspace: ObservableObject {
     /// another (`BrowserMove`): its web view, history, console and store
     /// go on as they were. What waits on it ends with `endingCalls` (an
     /// agent's call, when it leaves a tab); an agent's guard lets go of it.
+    /// A kept page stops being kept — moved, it is its new place's — unless
+    /// `keeping` (the window handing its kept pages on, `handKeptPages`).
     /// False when it isn't one of this workspace's pages.
     @discardableResult
-    package func take(_ page: BrowserSession, endingCalls error: Error? = nil) -> Bool {
+    package func take(_ page: BrowserSession, endingCalls error: Error? = nil, keeping: Bool = false) -> Bool {
         guard let index = pages.firstIndex(where: { $0 === page }) else { return false }
         pages.remove(at: index)
+        if !keeping { page.isKept = false }
         let id = ObjectIdentifier(page)
         lastVisit[id] = nil
         pageObservers[id] = nil
@@ -174,10 +183,14 @@ package final class BrowserWorkspace: ObservableObject {
     }
 
     /// A page another workspace let go of (`take`), after the one showing,
-    /// and showing: the same object, its one web view, nothing loaded again.
-    package func adopt(_ page: BrowserSession) {
-        guard !pages.contains(where: { $0 === page }) else { return select(pages.firstIndex { $0 === page } ?? activeIndex) }
-        insert(page, select: true)
+    /// and showing unless `select` says not: the same object, its one web
+    /// view, nothing loaded again. A kept page goes last of the kept ones.
+    package func adopt(_ page: BrowserSession, select: Bool = true) {
+        guard !pages.contains(where: { $0 === page }) else {
+            if select { self.select(pages.firstIndex { $0 === page } ?? activeIndex) }
+            return
+        }
+        insert(page, select: select)
         wakeActive()
         BrowserExtensions.shared.pageSelected(in: self)
         changed.send()
@@ -243,7 +256,7 @@ package final class BrowserWorkspace: ObservableObject {
     package func closeOthers(_ index: Int) {
         guard pages.indices.contains(index) else { return }
         let kept = pages[index]
-        for other in pages.indices.reversed() where pages[other] !== kept && !pages[other].isPinned { close(other) }
+        for other in pages.indices.reversed() where pages[other] !== kept && !pages[other].isPinned && !pages[other].isKept { close(other) }
         select(pages.firstIndex { $0 === kept } ?? 0)
     }
 
@@ -251,13 +264,22 @@ package final class BrowserWorkspace: ObservableObject {
     /// ⌘W too): it is refused, never asked — unpinned first, it closes.
     package static let pinnedStays = "A pinned tab stays open — unpin it to close it."
 
-    /// How many pages are pinned: always the first ones.
-    package var pinnedCount: Int { pages.prefix { $0.isPinned }.count }
+    /// How many pages are kept or pinned: always the first ones, the kept
+    /// ones first of them.
+    package var pinnedCount: Int { pages.prefix { $0.isPinned || $0.isKept }.count }
+
+    /// How many pages are kept across tabs (BROW-N8): the very first ones.
+    package var keptCount: Int { pages.prefix { $0.isKept }.count }
 
     /// Pin Tab or Unpin Tab: the page goes last of the pinned ones, or
-    /// first of the rest; the one showing keeps showing.
+    /// first of the rest; the one showing keeps showing. A kept page stays
+    /// first, among the kept.
     package func setPinned(_ index: Int, _ pinned: Bool) {
         guard pages.indices.contains(index), pages[index].isPinned != pinned else { return }
+        if pages[index].isKept {
+            pages[index].isPinned = pinned
+            return changed.send()
+        }
         let shown = active
         let place = BrowserPageOrder.place(of: index, pinning: pinned, pinned: pinnedCount)
         let page = pages.remove(at: index)
@@ -270,7 +292,7 @@ package final class BrowserWorkspace: ObservableObject {
     /// The pinned pages first, each side in its order (a session's, say,
     /// written by hand); the one showing keeps showing.
     private func settlePins() {
-        let order = BrowserPageOrder.settled(pages.map(\.isPinned))
+        let order = BrowserPageOrder.settled(pages.map(\.isPinned), kept: pages.map(\.isKept))
         guard order != Array(pages.indices) else { return }
         let shown = active
         pages = order.map { pages[$0] }
@@ -319,9 +341,82 @@ package final class BrowserWorkspace: ObservableObject {
     }
 
     /// What the session file keeps: each page's address and which shows.
-    /// Never a private page's (`BrowserPageSession.kept`).
+    /// Never a private page's (`BrowserPageSession.kept`), nor a kept one's
+    /// — the window's, in `keptSavedPages`.
     package var savedPages: BrowserSavedPages? {
-        BrowserPageSession.kept(pages.map { .init(url: $0.url, isPrivate: $0.isPrivate, mark: Self.mark(of: $0)) }, active: activeIndex)
+        let own = pages.filter { !$0.isKept }
+        return BrowserPageSession.kept(
+            own.map { .init(url: $0.url, isPrivate: $0.isPrivate, mark: Self.mark(of: $0)) }, active: own.firstIndex { $0 === active } ?? 0)
+    }
+
+    // MARK: Kept While Switching Tabs (BROW-N8)
+
+    /// The page showing is a kept one: no agent tool acts on it.
+    package var showsKeptPage: Bool { active?.isKept == true }
+
+    /// The kept pages as the window's session keeps them: which of them
+    /// shows (the first when none does); nil when none is kept.
+    package var keptSavedPages: BrowserSavedPages? {
+        let kept = pages.filter(\.isKept)
+        return BrowserPageSession.kept(
+            kept.map { .init(url: $0.url, isPrivate: $0.isPrivate, mark: Self.mark(of: $0)) }, active: kept.firstIndex { $0 === active } ?? 0)
+    }
+
+    /// Keep While Switching Tabs, on or off: kept, the page goes last of the
+    /// kept ones, first in the strip — an agent's call on it ended, its guard
+    /// let go; turned off, it stays here, first of the pinned or of the rest.
+    /// The one showing keeps showing.
+    package func setKept(_ page: BrowserSession, _ kept: Bool) {
+        guard let index = pages.firstIndex(where: { $0 === page }), page.isKept != kept else { return }
+        let shown = active
+        pages.remove(at: index)
+        page.isKept = kept
+        if kept {
+            let id = ObjectIdentifier(page)
+            guardedPages.remove(id)
+            blocked[id] = nil
+            page.endCalls(BrowserError.kept)
+        }
+        pages.insert(page, at: kept || page.isPinned ? keptCount : pinnedCount)
+        if let shown, let now = pages.firstIndex(where: { $0 === shown }) { activeIndex = now }
+        changed.send()
+    }
+
+    /// The kept pages handed to `other` — the browser the column shows now —
+    /// each the same object, kept, last of its kept ones; the one showing
+    /// here shows there.
+    package func handKeptPages(to other: BrowserWorkspace) {
+        guard other !== self else { return }
+        for page in pages where page.isKept {
+            let showing = active === page
+            take(page, keeping: true)
+            other.adopt(page, select: showing)
+        }
+    }
+
+    /// A session's kept pages back, kept and first; one of them showing
+    /// when `showing` (it was when the session was saved), else the page
+    /// showing here keeps showing.
+    package func restoreKept(_ saved: BrowserSavedPages, showing: Bool) {
+        var restored: [BrowserSession] = []
+        for (index, url) in saved.urls.enumerated() {
+            let mark = saved.mark(at: index)
+            let page = newPage(select: false)
+            if mark.isSuspended, !(showing && index == saved.active) {
+                page.holdSuspended(url: url, title: "")
+            } else {
+                page.load(url)
+            }
+            page.customTitle = mark.title
+            page.isPinned = mark.isPinned
+            setKept(page, true)
+            restored.append(page)
+        }
+        if showing, restored.indices.contains(saved.active), let index = pages.firstIndex(where: { $0 === restored[saved.active] }) {
+            activeIndex = index
+        }
+        wakeActive()
+        changed.send()
     }
 
     /// What the session keeps of what the person gave a page.
@@ -355,6 +450,7 @@ package final class BrowserWorkspace: ObservableObject {
         held.holdSuspended(url: url, title: page.title)
         held.customTitle = page.customTitle
         held.isPinned = page.isPinned
+        held.isKept = page.isKept
         held.reloadsOnSave = page.reloadsOnSave
         held.lastShown = page.lastShown
         let id = ObjectIdentifier(page)
@@ -411,8 +507,24 @@ package final class BrowserWorkspace: ObservableObject {
     }
 
 
-    /// The page an agent's call is about: the one showing, made if none.
-    private var current: BrowserSession { active ?? newPage() }
+    /// The page an agent's call is about: the one showing, made if none —
+    /// never a kept one (BROW-N8): the call ends saying so.
+    private func current() throws -> BrowserSession {
+        if active?.isKept == true { throw BrowserError.kept }
+        return active ?? newPage()
+    }
+
+    /// The page showing as an agent may see it: none while a kept one shows.
+    package var agentActive: BrowserSession? { active?.isKept == true ? nil : active }
+
+    /// This tab's own pages, as an agent's indices count them: never a kept one.
+    package var agentPages: [BrowserSession] { pages.filter { !$0.isKept } }
+
+    /// An agent's index, as a page of `pages`.
+    private func agentPage(_ index: Int) -> BrowserSession? {
+        let own = agentPages
+        return own.indices.contains(index) ? own[index] : nil
+    }
 
     /// An agent's guard (P11, `AgentBrowser.holdAgentGuard`): what it
     /// allows, how many calls hold it, the pages it holds, what it stopped.
@@ -424,28 +536,34 @@ package final class BrowserWorkspace: ObservableObject {
 }
 
 extension BrowserWorkspace: AgentBrowser {
-    package func navigate(_ url: URL, timeout: TimeInterval) async throws { try await current.navigate(url, timeout: timeout) }
-    package func snapshot() async throws -> String { try await current.snapshot() }
-    package func click(ref: String) async throws { try await current.click(ref: ref) }
-    package func type(ref: String, text: String, submit: Bool) async throws { try await current.type(ref: ref, text: text, submit: submit) }
-    package func evaluate(_ script: String) async throws -> String { try await current.evaluate(script) }
+    package func navigate(_ url: URL, timeout: TimeInterval) async throws { try await current().navigate(url, timeout: timeout) }
+    package func snapshot() async throws -> String { try await current().snapshot() }
+    package func click(ref: String) async throws { try await current().click(ref: ref) }
+    package func type(ref: String, text: String, submit: Bool) async throws { try await current().type(ref: ref, text: text, submit: submit) }
+    package func evaluate(_ script: String) async throws -> String { try await current().evaluate(script) }
     package func screenshot(masked: Bool) async throws -> PageScreenshot {
-        try await current.screenshot(masking: masked ? secretValues() : nil)
+        try await current().screenshot(masking: masked ? secretValues() : nil)
     }
     package var isProductionPinned: Bool { productionPinned() }
-    package func consoleText(onlyErrors: Bool, limit: Int) -> String { active?.consoleText(onlyErrors: onlyErrors, limit: limit) ?? "" }
-    package func goBack() { active?.goBack() }
-    package func reload() { active?.reload() }
-    package func waitForLoad(timeout: TimeInterval) async throws { try await active?.waitForLoad(timeout: timeout) }
+    package func consoleText(onlyErrors: Bool, limit: Int) -> String { agentActive?.consoleText(onlyErrors: onlyErrors, limit: limit) ?? "" }
+    package func goBack() { agentActive?.goBack() }
+    package func reload() { agentActive?.reload() }
+    package func waitForLoad(timeout: TimeInterval) async throws { try await agentActive?.waitForLoad(timeout: timeout) }
 
+    /// This tab's own pages — a kept one never listed, said when it shows.
     package func tabsDescription(showing: (URL) -> String) -> String {
-        guard !pages.isEmpty else { return "No pages open." }
-        return pages.enumerated().map { index, page in
-            "\(index == activeIndex ? "*" : " ") [\(index)] \(page.title.isEmpty ? "(untitled)" : page.title) — \(page.url.map(showing) ?? "about:blank")"
-        }.joined(separator: "\n")
+        let own = agentPages
+        let shown = agentActive
+        let list =
+            own.isEmpty
+            ? "No pages open."
+            : own.enumerated().map { index, page in
+                "\(page === shown ? "*" : " ") [\(index)] \(page.title.isEmpty ? "(untitled)" : page.title) — \(page.url.map(showing) ?? "about:blank")"
+            }.joined(separator: "\n")
+        return showsKeptPage ? BrowserKeptPage.tabsNote + "\n" + list : list
     }
 
-    package func url(ofTab index: Int) -> URL? { pages.indices.contains(index) ? pages[index].url : nil }
+    package func url(ofTab index: Int) -> URL? { agentPage(index)?.url }
 
     package func openTab(_ url: URL?, timeout: TimeInterval) async throws {
         let page = newPage()
@@ -455,22 +573,22 @@ extension BrowserWorkspace: AgentBrowser {
     }
 
     package func selectTab(_ index: Int) throws {
-        guard pages.indices.contains(index) else { throw BrowserError.noTab(index) }
-        select(index)
+        guard let page = agentPage(index), let real = pages.firstIndex(where: { $0 === page }) else { throw BrowserError.noTab(index) }
+        select(real)
     }
 
     package func closeTab(_ index: Int) throws {
-        guard pages.indices.contains(index) else { throw BrowserError.noTab(index) }
+        guard let page = agentPage(index), let real = pages.firstIndex(where: { $0 === page }) else { throw BrowserError.noTab(index) }
         // The person pinned it to keep it: it stays, as it does for them.
-        guard !pages[index].isPinned else { throw BrowserError.script(BrowserWorkspace.pinnedStays) }
-        close(index)
+        guard !page.isPinned else { throw BrowserError.script(BrowserWorkspace.pinnedStays) }
+        close(real)
     }
 
-    package var currentURL: URL? { active?.webView.url ?? active?.url }
+    package var currentURL: URL? { agentActive.flatMap { $0.webView.url ?? $0.url } }
 
     package func networkLog(ofTab index: Int?) -> BrowserNetworkReading? {
         let page: BrowserSession?
-        if let index { page = pages.indices.contains(index) ? pages[index] : nil } else { page = active }
+        if let index { page = agentPage(index) } else { page = agentActive }
         guard let page else { return nil }
         return BrowserNetworkReading(
             log: page.network.log, available: page.network.isAvailable, url: page.webView.url ?? page.url,
@@ -479,7 +597,7 @@ extension BrowserWorkspace: AgentBrowser {
 
     package func takeBlockedNavigation() -> BlockedNavigation? {
         // The page the call acts on (a page it opened shows, so is this one too).
-        guard let page = active else { return nil }
+        guard let page = agentActive else { return nil }
         return blocked.removeValue(forKey: ObjectIdentifier(page))
     }
 
@@ -491,7 +609,8 @@ extension BrowserWorkspace: AgentBrowser {
         }
         guardHolds += 1
         guardAllows = allows
-        guardedPages.insert(ObjectIdentifier(current))
+        // A kept page showing: nothing is held — the call ends on it.
+        if let page = try? current() { guardedPages.insert(ObjectIdentifier(page)) }
     }
 
     package func releaseAgentGuard(after seconds: TimeInterval) {
@@ -510,7 +629,7 @@ extension BrowserWorkspace: AgentBrowser {
     }
 
     package func follow(_ blocked: BlockedNavigation, timeout: TimeInterval) async throws {
-        let page = pages.first { ObjectIdentifier($0) == blocked.page } ?? current
+        let page = try pages.first { ObjectIdentifier($0) == blocked.page && !$0.isKept } ?? current()
         // Not the person's load: what it does next is held as the step's was.
         page.loadAsPage(blocked.url)
         try await page.waitForLoad(timeout: timeout)

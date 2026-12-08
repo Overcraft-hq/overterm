@@ -82,6 +82,10 @@ package protocol AgentBrowser: AnyObject {
     /// The element `ref` names, as the action's row says it, with the ring
     /// over it when `ring`; nil when the page didn't say.
     func markAgentTarget(ref: String, ring: Bool) async -> BrowserAgentActions.Target?
+
+    /// BROW-N8: the page showing is kept across tabs — no tool but those
+    /// that list, open, pick or close this tab's own pages acts now.
+    var showsKeptPage: Bool { get }
 }
 
 /// One page's network log as `browser_network` reads it.
@@ -105,6 +109,7 @@ extension AgentBrowser {
     package func networkLog(ofTab index: Int?) -> BrowserNetworkReading? { nil }
     package var agentActionLog: BrowserAgentActionLog? { nil }
     package func markAgentTarget(ref: String, ring: Bool) async -> BrowserAgentActions.Target? { nil }
+    package var showsKeptPage: Bool { false }
 }
 
 /// The Model Context Protocol, as Overterm's browser server speaks it:
@@ -242,6 +247,11 @@ package enum BrowserMCP {
         guard tools.contains(where: { $0["name"] as? String == name }) else { return failure(-32602, "Unknown tool: \(name)") }
         guard settings.browserAgentControl, let browser = browser() else {
             return reply(errorResult(BrowserError.noBrowser.localizedDescription))
+        }
+        // BROW-N8: a page kept across tabs is no agent's — while it shows,
+        // only the tools that list, open, pick or close this tab's own pages run.
+        if browser.showsKeptPage, !BrowserKeptPage.allowsWhileShowing(name, arguments: arguments) {
+            return reply(errorResult(BrowserKeptPage.agentRefusal))
         }
         // BROW-N5: every browser call an agent makes passes here, so each
         // is a row of its page's Agent tab — the page it began on, else the
