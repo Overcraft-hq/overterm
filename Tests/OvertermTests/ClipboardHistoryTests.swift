@@ -302,6 +302,14 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(store.recent(limit: 10).map(\.text), ["day 0", "day 4", "day 3"], "two unpinned kept, newest")
     }
 
+    func testTheLimitsAreAppliedOnceADayWithoutACopy() {
+        let now = Date()
+        XCTAssertTrue(ClipboardHistory.trimDue(last: nil, now: now))
+        XCTAssertFalse(ClipboardHistory.trimDue(last: now.addingTimeInterval(-3600), now: now))
+        XCTAssertTrue(ClipboardHistory.trimDue(last: now.addingTimeInterval(-86_400), now: now))
+        XCTAssertTrue(ClipboardHistory.trimDue(last: now.addingTimeInterval(3600), now: now), "a clock set back")
+    }
+
     func testTheSameCopyTwiceIsOneItem() {
         let store = ClipboardStore(url: folder.appendingPathComponent("twice.sqlite"))
         let copy = ClipboardSnapshot(types: [], text: "make test")

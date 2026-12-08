@@ -90,7 +90,7 @@ package final class ClipboardPanelController: NSObject, NSWindowDelegate {
         history.query = ""
         history.note = nil
         state.reset()
-        history.reload()
+        history.trim()
         history.refreshAccessibility()
         _ = history.snippetStore()
         let panel = self.panel ?? make()

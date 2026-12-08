@@ -125,6 +125,7 @@ package final class ClipboardHistory: ObservableObject {
     /// The change count after a pick was put back on the clipboard: not a new copy.
     private var ownChange: Int?
     private var reloadToken = 0
+    private var lastTrim: Date?
     private var watching: AnyCancellable?
     private var pendingImage: (id: Int64, target: ClipboardPasteTarget, done: @MainActor () -> Void)?
     package private(set) var snippets: SnippetStore?
@@ -244,6 +245,7 @@ package final class ClipboardHistory: ObservableObject {
     /// moved, its contents read and judged on the queue.
     package func poll() {
         guard active, let board = pasteboard() else { return }
+        if Self.trimDue(last: lastTrim, now: Date()) { trim() }
         let count = board.changeCount
         guard count != lastChange else { return }
         lastChange = count
@@ -346,9 +348,21 @@ package final class ClipboardHistory: ObservableObject {
         }
     }
 
-    private func trim() {
+    /// The limits applied now: when it starts, when they change, as the
+    /// panel opens, and once a day at a look — an item past its days goes
+    /// even when nothing new is copied.
+    package func trim(now: Date = Date()) {
+        lastTrim = now
         let options = self.options
-        change { $0.enforceLimits(maxItems: options.maxItems, retentionDays: options.retentionDays) }
+        change { $0.enforceLimits(maxItems: options.maxItems, retentionDays: options.retentionDays, now: now) }
+    }
+
+    package static let trimEvery: TimeInterval = 86_400
+
+    /// Whether a day has passed since the limits were last applied.
+    package static func trimDue(last: Date?, now: Date) -> Bool {
+        guard let last else { return true }
+        return now.timeIntervalSince(last) >= trimEvery || now < last
     }
 
     // MARK: Questions
