@@ -4,11 +4,15 @@ import NIOCore
 import NIOHPACK
 import NIOHTTP2
 import NIOPosix
+import NIOSSL
 
 /// A gRPC server of the tests' own, nothing leaving the machine: h2c on a
 /// free port, `shop.v1.Orders` (Tests/OvertermTests/Fixtures/grpc/shop.proto)
 /// — a method of each kind — and server reflection (v1, or only v1alpha
 /// when `reflectionV1` is off) from the descriptors protoc made of it.
+/// `Chat`, the bidi method, answers each message as it comes, so an open
+/// stream can be seen to be one. With `tls` set it speaks TLS and asks the
+/// client for a certificate its CA signed — mTLS, refused without one.
 package final class E2EGRPCServer: @unchecked Sendable {
     /// shop.proto and what it imports, as `protoc --include_imports
     /// --descriptor_set_out` writes them — so no test needs protoc.
@@ -24,15 +28,28 @@ package final class E2EGRPCServer: @unchecked Sendable {
     package var reflectionV1 = true
     /// A token it wants as `authorization: Bearer …` metadata, if set.
     package var token: String?
+    /// TLS with a client certificate required: the server's certificate
+    /// chain and key, and the CA a client's certificate must be signed by.
+    package var tls: (chain: [NIOSSLCertificate], key: NIOSSLPrivateKey, clientCA: [NIOSSLCertificate])?
 
-    package var address: String { "grpc://127.0.0.1:\(port)" }
+    package var address: String { (tls == nil ? "grpc" : "grpcs") + "://127.0.0.1:\(port)" }
 
     package func start() async throws {
+        var sslContext: NIOSSLContext?
+        if let tls {
+            var configuration = TLSConfiguration.makeServerConfiguration(
+                certificateChain: tls.chain.map { .certificate($0) }, privateKey: .privateKey(tls.key))
+            configuration.applicationProtocols = ["h2"]
+            configuration.certificateVerification = .noHostnameVerification
+            configuration.trustRoots = .certificates(tls.clientCA)
+            sslContext = try NIOSSLContext(configuration: configuration)
+        }
         let server = try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
             .serverChannelOption(.socketOption(.so_reuseaddr), value: 1)
             .bind(host: "127.0.0.1", port: 0) { channel in
                 channel.eventLoop.makeCompletedFuture {
-                    try channel.pipeline.syncOperations.configureAsyncHTTP2Pipeline(mode: .server) { stream in
+                    if let sslContext { try channel.pipeline.syncOperations.addHandler(NIOSSLServerHandler(context: sslContext)) }
+                    return try channel.pipeline.syncOperations.configureAsyncHTTP2Pipeline(mode: .server) { stream in
                         stream.eventLoop.makeCompletedFuture {
                             try NIOAsyncChannel<HTTP2Frame.FramePayload, HTTP2Frame.FramePayload>(wrappingChannelSynchronously: stream)
                         }
@@ -65,11 +82,24 @@ package final class E2EGRPCServer: @unchecked Sendable {
             var metadata = HPACKHeaders()
             var pending = ByteBuffer()
             var messages: [Data] = []
+            // Chat answers each message as it comes, then ends when the client does.
+            var live = false
+            func reply(_ message: Data) async throws {
+                var buffer = ByteBuffer()
+                buffer.writeInteger(UInt8(0))
+                buffer.writeInteger(UInt32(message.count))
+                buffer.writeBytes(message)
+                try await outbound.write(.data(.init(data: .byteBuffer(buffer))))
+            }
             for try await frame in inbound {
                 switch frame {
                 case .headers(let payload):
                     path = payload.headers.first(name: ":path") ?? ""
                     metadata = payload.headers
+                    if path == "/shop.v1.Orders/Chat", token.map({ payload.headers.first(name: "authorization") == "Bearer \($0)" }) ?? true {
+                        live = true
+                        try await outbound.write(.headers(.init(headers: [":status": "200", "content-type": "application/grpc", "x-served-by": "e2e"])))
+                    }
                     if payload.endStream { break }
                 case .data(let payload):
                     if case .byteBuffer(var chunk) = payload.data { pending.writeBuffer(&chunk) }
@@ -77,7 +107,8 @@ package final class E2EGRPCServer: @unchecked Sendable {
                         pending.readableBytes >= 5 + Int(length)
                     {
                         pending.moveReaderIndex(forwardBy: 5)
-                        messages.append(Data(pending.readBytes(length: Int(length)) ?? []))
+                        let message = Data(pending.readBytes(length: Int(length)) ?? [])
+                        if live { try await reply(try Self.echo(message)) } else { messages.append(message) }
                     }
                     if payload.endStream { break }
                     continue
@@ -86,6 +117,9 @@ package final class E2EGRPCServer: @unchecked Sendable {
                 }
                 if case .headers(let payload) = frame, !payload.endStream { continue }
                 break
+            }
+            if live {
+                return try await outbound.write(.headers(.init(headers: ["grpc-status": "0", "x-trailer": "done"], endStream: true)))
             }
             func trailersOnly(_ status: Int, _ message: String) async throws {
                 let headers: HPACKHeaders = [":status": "200", "content-type": "application/grpc", "grpc-status": "\(status)", "grpc-message": message]
@@ -143,7 +177,7 @@ package final class E2EGRPCServer: @unchecked Sendable {
             let total = try messages.reduce(0) { sum, data in sum + (Int(try decode(data, ".shop.v1.Order")["totalCents"].string ?? "0") ?? 0) }
             return .messages([try encode(["count": .int(messages.count), "totalCents": .string(String(total))], ".shop.v1.UploadSummary")])
         case "/shop.v1.Orders/Chat":
-            return .messages(try messages.map { try encode(["text": .string("echo: " + (try decode($0, ".shop.v1.ChatMessage")["text"].string ?? ""))], ".shop.v1.ChatMessage") })
+            return .messages(try messages.map(Self.echo))
         case GRPCReflection.paths[0] where !reflectionV1:
             return nil
         case GRPCReflection.paths[0], GRPCReflection.paths[1]:
@@ -151,6 +185,12 @@ package final class E2EGRPCServer: @unchecked Sendable {
         default:
             return nil
         }
+    }
+
+    /// Chat's answer to one message: its text, echoed.
+    private static func echo(_ message: Data) throws -> Data {
+        let text = try Protobuf.decode(message, as: ".shop.v1.ChatMessage", registry: registry)["text"].string ?? ""
+        return try Protobuf.encode(["text": .string("echo: " + text)], as: ".shop.v1.ChatMessage", registry: registry)
     }
 
     /// A reflection request answered from the descriptor set.

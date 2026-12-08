@@ -5,9 +5,13 @@ import SwiftUI
 /// methods as reflection or the collection's .proto files say), its
 /// messages as JSON, its metadata, auth and docs — and what came back: the
 /// status, every message (a stream's as they arrive), headers and trailers.
+/// A stream is held open (API-G13): its replies listed as they come, a
+/// client or bidi stream's messages sent one at a time with each message's
+/// Send, then Finish Sending — or Cancel.
 package struct GRPCRequestView: View {
     @ObservedObject package var model: APIRequestModel
     @ObservedObject package var workspace: APIWorkspace
+    @ObservedObject package var stream: GRPCStreamSession
     @ObservedObject package var theme: ChromeTheme
     @State private var tab = "messages"
     @State private var responseTab = "messages"
@@ -17,6 +21,11 @@ package struct GRPCRequestView: View {
     private var result: GRPCResult? { workspace.grpcResult(for: model.url) }
     private var method: Protobuf.Method? { registry?.method(path: model.file.grpcMethod)?.1 }
     private var streamsIn: Bool { method?.clientStreaming ?? (model.file.grpcMethodType == "client-streaming" || model.file.grpcMethodType == "bidi-streaming") }
+    private var kind: String { method?.kind ?? model.file.grpcMethodType }
+    /// Shown as an open stream: a streaming method's call going on or
+    /// ended here, or none called yet.
+    private var showsStream: Bool { APIWorkspace.isStreaming(kind) && (stream.state != .idle || result == nil) }
+    private var busy: Bool { result?.running == true || stream.isActive }
 
     package var body: some View {
         VStack(spacing: 0) {
@@ -48,19 +57,19 @@ package struct GRPCRequestView: View {
             .accessibilityIdentifier("grpcURL")
             methodMenu
             Button {
-                if result?.running == true { workspace.cancelGRPC(model.url) } else { workspace.sendGRPC(model.file, at: model.url) }
+                if busy { workspace.cancelGRPC(model.url) } else { workspace.sendGRPC(model.file, at: model.url) }
             } label: {
                 HStack(spacing: 4) {
-                    if result?.running == true { ProgressView().controlSize(.small).scaleEffect(0.7) }
-                    Text(result?.running == true ? "Cancel" : "Invoke").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
+                    if result?.running == true || stream.state == .connecting { ProgressView().controlSize(.small).scaleEffect(0.7) }
+                    Text(busy ? "Cancel" : "Invoke").font(.system(size: ChromeMetrics.text(12), weight: .semibold))
                 }
                 .padding(.horizontal, 10)
                 .frame(height: ChromeMetrics.row(24))
-                .background(RoundedRectangle(cornerRadius: 6).fill(result?.running == true ? theme.rowHover : theme.accentText.opacity(0.22)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(busy ? theme.rowHover : theme.accentText.opacity(0.22)))
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.return, modifiers: .command)
-            .help("Call the method — ⌘↩")
+            .help(busy ? "End the call — ⌘↩" : APIWorkspace.isStreaming(kind) ? "Open the stream — ⌘↩" : "Call the method — ⌘↩")
             .accessibilityIdentifier("grpcInvoke")
             Menu {
                 Button("Read the Methods Again") { workspace.loadGRPCSchema(model.file, at: model.url, force: true) }
@@ -162,6 +171,12 @@ package struct GRPCRequestView: View {
                     .help("Every field of \(method.input.dropFirst()), empty, to fill in" as String)
                 }
                 Spacer()
+                if stream.canSend {
+                    Button("Finish Sending") { workspace.finishGRPCStream(model.url) }
+                        .controlSize(.small)
+                        .help("Half-close: no more messages; the server answers and ends the call")
+                        .accessibilityIdentifier("grpcFinish")
+                }
                 if streamsIn {
                     Button {
                         model.update { $0.grpcMessages = list + [.init(name: "message \(list.count + 1)", content: list.last?.content ?? "{}")] }
@@ -173,10 +188,10 @@ package struct GRPCRequestView: View {
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
-            if streamsIn && list.count > 1 {
+            if streamsIn && (list.count > 1 || stream.canSend) {
                 ScrollView {
                     VStack(spacing: 6) {
-                        ForEach(Array(list.enumerated()), id: \.offset) { index, _ in messageEditor(index, removable: true).frame(height: 110) }
+                        ForEach(Array(list.enumerated()), id: \.offset) { index, _ in messageEditor(index, removable: list.count > 1).frame(height: 110) }
                     }
                     .padding(.horizontal, 10)
                 }
@@ -188,21 +203,29 @@ package struct GRPCRequestView: View {
 
     private func messageEditor(_ index: Int, removable: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            if removable {
+            if removable || stream.canSend {
                 HStack {
                     Text(verbatim: model.file.grpcMessages[safe: index]?.name ?? "").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold))
                         .foregroundStyle(theme.text3)
                     Spacer()
-                    Button {
-                        model.update { file in
-                            var all = file.grpcMessages
-                            if all.indices.contains(index) { all.remove(at: index) }
-                            file.grpcMessages = all
-                        }
-                    } label: {
-                        Image(systemName: "minus.circle")
+                    if stream.canSend {
+                        Button("Send") { workspace.sendGRPCStreamMessage(model.file, index: index, at: model.url) }
+                            .controlSize(.small)
+                            .help("Send this message on the open stream")
+                            .accessibilityIdentifier("grpcSend\(index)")
                     }
-                    .buttonStyle(.plain).foregroundStyle(theme.text3)
+                    if removable {
+                        Button {
+                            model.update { file in
+                                var all = file.grpcMessages
+                                if all.indices.contains(index) { all.remove(at: index) }
+                                file.grpcMessages = all
+                            }
+                        } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .buttonStyle(.plain).foregroundStyle(theme.text3)
+                    }
                 }
             }
             APICodeView(
@@ -224,7 +247,9 @@ package struct GRPCRequestView: View {
     private var responsePane: some View {
         VStack(spacing: 0) {
             Rectangle().fill(theme.border).frame(height: 1)
-            if let result {
+            if showsStream {
+                streamPane
+            } else if let result {
                 HStack(spacing: 10) {
                     if result.running {
                         ProgressView().controlSize(.mini)
@@ -269,10 +294,89 @@ package struct GRPCRequestView: View {
         }
     }
 
+    /// The open stream's transcript: each message sent and received as
+    /// it went, newest at the bottom, the last `GRPCStreamSession.limit`.
+    @ViewBuilder private var streamPane: some View {
+        HStack(spacing: 10) {
+            if stream.state == .connecting { ProgressView().controlSize(.mini) }
+            Circle().fill(streamColor).frame(width: 7, height: 7)
+            Text(verbatim: streamText)
+                .font(.system(size: ChromeMetrics.text(12), weight: .medium))
+                .foregroundStyle(theme.text)
+                .lineLimit(2)
+                .textSelection(.enabled)
+                .accessibilityIdentifier("grpcStreamStatus")
+            Spacer()
+            Text(verbatim: "\(stream.sentCount) sent · \(stream.receivedCount) received").foregroundStyle(theme.text3)
+            Button("Clear") { stream.clear() }.controlSize(.small).disabled(stream.transcript.isEmpty)
+        }
+        .font(.system(size: ChromeMetrics.text(11.5)))
+        .padding(.horizontal, 10).frame(height: ChromeMetrics.row(30))
+        if stream.dropped > 0 {
+            Text(verbatim: Self.droppedNote(stream.dropped))
+                .font(.system(size: ChromeMetrics.text(11)))
+                .foregroundStyle(theme.text3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .accessibilityIdentifier("grpcDropped")
+        }
+        APITabBar(
+            tabs: [("messages", "Messages", stream.transcript.count), ("headers", "Headers", stream.headers.count + stream.trailers.count)],
+            selection: $responseTab, theme: theme)
+        switch responseTab {
+        case "headers":
+            APICodeView(
+                text: .constant((["# Headers"] + stream.headers + ["", "# Trailers"] + stream.trailers).joined(separator: "\n")), language: nil,
+                editable: false)
+        default:
+            APITimedList(
+                rows: stream.transcript.map(row), followsEnd: true,
+                empty: streamsIn ? "⌘↩ opens the stream; then each message's Send sends it, and Finish Sending ends your side." : "⌘↩ calls; each reply is listed as it comes.",
+                theme: theme
+            )
+            .accessibilityIdentifier("grpcTranscript")
+        }
+    }
+
+    /// Said over the transcript when its front was let go.
+    package nonisolated static func droppedNote(_ count: Int) -> String {
+        "\(count) earlier line\(count == 1 ? "" : "s") let go — the stream keeps the last \(GRPCStreamSession.limit)."
+    }
+
+    private func row(_ entry: APIWebSocketEntry) -> APITimedList.Row {
+        switch entry.kind {
+        case .sent: APITimedList.Row(id: entry.id, at: entry.at, label: "↑", labelColor: theme.accentText, text: entry.shown)
+        case .received: APITimedList.Row(id: entry.id, at: entry.at, label: "↓", labelColor: TabStatusStyle.done, text: entry.shown)
+        case .event: APITimedList.Row(id: entry.id, at: entry.at, label: "•", labelColor: theme.text3, text: entry.text, textColor: theme.text3)
+        case .error: APITimedList.Row(id: entry.id, at: entry.at, label: "!", labelColor: DiffColors.removed, text: entry.text, textColor: DiffColors.removed)
+        }
+    }
+
+    private var streamText: String {
+        switch stream.state {
+        case .idle: "Not called"
+        case .connecting: "Calling \(stream.method)…"
+        case .open: streamsIn ? "Open — sending" : "Open"
+        case .receiving: "Waiting for the server"
+        case .ended(let why): why
+        }
+    }
+
+    private var streamColor: Color {
+        switch stream.state {
+        case .open, .receiving: TabStatusStyle.done
+        case .connecting: TabStatusStyle.working
+        case .idle: theme.text3
+        case .ended: stream.status == 0 ? TabStatusStyle.done : theme.text3
+        }
+    }
+
     /// Where the methods come from, said.
     private var sourceNote: String {
-        let protos = (try? workspace.grpcPlan(model.file, at: model.url))?.protoFiles ?? []
-        if !protos.isEmpty { return "Methods from \(protos.map(\.lastPathComponent).joined(separator: ", ")), by protoc" }
-        return "Methods from the server's reflection"
+        let plan = try? workspace.grpcPlan(model.file, at: model.url)
+        let protos = plan?.protoFiles ?? []
+        let source = protos.isEmpty ? "Methods from the server's reflection" : "Methods from \(protos.map(\.lastPathComponent).joined(separator: ", ")), by protoc"
+        guard let identity = plan?.clientCertificate else { return source }
+        return source + " · client certificate \(identity.summary) (bruno.json, \(identity.domain))"
     }
 }
