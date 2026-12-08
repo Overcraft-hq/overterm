@@ -41,6 +41,12 @@ extension TerminalWindowController {
     @objc package func showFiles(_ sender: Any?) { showSidebarPanel(.files) }
     @objc package func showSessions(_ sender: Any?) { showSidebarPanel(.sessions) }
     @objc package func showSnippets(_ sender: Any?) { showSidebarPanel(.snippets) }
+    /// ⌘K's Command History (EDIT-N7): the Snippets panel, on its History.
+    package func showCommandHistory() {
+        guard SidebarPanel.snippets.isEnabled else { return NSSound.beep() }
+        sidebarPanel.snippetsSection = .history
+        showSidebarPanel(.snippets)
+    }
     /// View ▸ Tab List: the vertical tab list (`TabList`), while Settings has it on.
     @objc package func showTabList(_ sender: Any?) { showSidebarPanel(.tabs) }
 
