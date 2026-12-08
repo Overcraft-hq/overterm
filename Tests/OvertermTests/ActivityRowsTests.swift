@@ -351,6 +351,13 @@ final class ActivityRowsTests: XCTestCase {
         XCTAssertEqual(processes.first?.subtitle, "40.0% CPU · pid 1102 — “web”")
         XCTAssertLessThanOrEqual(processes.count, 10)
         XCTAssertTrue(processes.allSatisfy { row in content.processes.first { $0.id == row.id }?.cpu != nil }, "only what has a rate")
+        // ACT-N7: each row carries what its Free… or Stop… asks about.
+        XCTAssertEqual(rows.first?.port?.port, 5173)
+        XCTAssertEqual(processes.first?.process?.pid, 1102)
+        XCTAssertEqual(processes.first.flatMap(ActivitySwitcher.secondary)?.title, "Stop acme-server…")
+        if let port = rows.first?.port, ActivityPortHolder.step(for: port) != nil {
+            XCTAssertEqual(rows.first.flatMap(ActivitySwitcher.secondary)?.title, "Free :5173…")
+        }
     }
 
     /// It holds the full level every second while open, its rows frozen
