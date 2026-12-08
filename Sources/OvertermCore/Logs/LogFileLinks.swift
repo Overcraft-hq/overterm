@@ -18,11 +18,26 @@ package struct LogLinkPlace: Equatable, Sendable {
     }
 
     package var checkout: String?
+    /// Whether `checkout` is one Overterm knows (a pod's bound checkout);
+    /// else — a container's working-folder label, anybody's to set — it is
+    /// looked in only where it is inside a git checkout
+    /// (`LogFileLinks.usableCheckout`).
+    package var checkoutKnown: Bool
     package var mounts: [Mount]
 
-    package init(checkout: String?, mounts: [Mount] = []) {
+    /// A mount's source as this Mac's: Docker Desktop's `/host_mnt/Users/…`
+    /// unwrapped; one that is `/`, a whole volume, the home folder or
+    /// above is never a place to look.
+    package init(checkout: String?, checkoutKnown: Bool = true, mounts: [Mount] = [], home: String = NSHomeDirectory()) {
         self.checkout = checkout.flatMap { $0.isEmpty ? nil : $0 }
-        self.mounts = mounts.filter { $0.destination.hasPrefix("/") && $0.source.hasPrefix("/") }
+        self.checkoutKnown = checkoutKnown
+        self.mounts = mounts.compactMap { mount in
+            var mount = mount
+            if mount.source.hasPrefix("/host_mnt/") { mount.source = String(mount.source.dropFirst("/host_mnt".count)) }
+            let source = LogFileLinks.normalized(mount.source)
+            guard mount.destination.hasPrefix("/"), mount.source.hasPrefix("/"), LSPWatchedFiles.watchable(source, home: home) else { return nil }
+            return mount
+        }
     }
 
     /// Nothing to look in: no link is offered.
@@ -128,16 +143,57 @@ package enum LogFileLinks {
     }
 
     /// `token` as a file to open, or nil: the candidates, then the walk.
-    /// Reads the disk: never on the main thread.
-    package static func resolve(_ token: String, place: LogLinkPlace) -> FileLink? {
+    /// Only a regular file whose real path is inside a root's real path —
+    /// a link out of the checkout is never followed out. Reads the disk:
+    /// never on the main thread.
+    package static func resolve(_ token: String, place given: LogLinkPlace, home: String = NSHomeDirectory()) -> FileLink? {
         let (path, line) = FileLink.split(token)
+        var place = given
+        place.checkout = usableCheckout(given, home: home)
         guard let path, !place.isEmpty else { return nil }
+        let roots = ([place.checkout].compactMap { $0 } + place.mounts.map(\.source)).compactMap(realPath)
         let expanded = (path as NSString).expandingTildeInPath
-        for candidate in candidates(expanded, place: place) where allowed(candidate, place: place) && isFile(candidate) {
-            return FileLink(url: URL(fileURLWithPath: candidate), line: line)
+        for candidate in candidates(expanded, place: place) where allowed(candidate, place: place) {
+            if let real = openable(candidate, roots: roots) { return FileLink(url: URL(fileURLWithPath: real), line: line) }
         }
-        guard let checkout = place.checkout, let found = search(expanded, in: checkout) else { return nil }
-        return FileLink(url: URL(fileURLWithPath: found), line: line)
+        guard let checkout = place.checkout, let found = search(expanded, in: checkout), let real = openable(found, roots: roots) else { return nil }
+        return FileLink(url: URL(fileURLWithPath: real), line: line)
+    }
+
+    /// The checkout to look in: a known one as it is; a container's label
+    /// never `/`, a folder right under it, a volume, `~` or above, and only
+    /// inside a git checkout — its `.git` found walking up, never at the
+    /// home folder (a dotfiles repository there is no checkout of this
+    /// log's) nor right under `/`. Reads the disk.
+    package static func usableCheckout(_ place: LogLinkPlace, home: String = NSHomeDirectory()) -> String? {
+        guard let checkout = place.checkout, let real = realPath(checkout) else { return nil }
+        let realHome = realPath(home) ?? home
+        guard LSPWatchedFiles.watchable(real, home: realHome) else { return nil }
+        if place.checkoutKnown { return checkout }
+        var folder = URL(fileURLWithPath: real)
+        for _ in 0..<64 {
+            let path = folder.path
+            guard folder.pathComponents.count > 2, path != realHome, !realHome.hasPrefix(path + "/") else { return nil }
+            if FileManager.default.fileExists(atPath: folder.appendingPathComponent(".git").path) { return checkout }
+            folder = folder.deletingLastPathComponent()
+        }
+        return nil
+    }
+
+    /// `path`'s real path — every link resolved — when it is a regular file
+    /// inside one of `roots` (real paths too); nil otherwise.
+    private static func openable(_ path: String, roots: [String]) -> String? {
+        guard let real = realPath(path), roots.contains(where: { $0 != "/" && (real == $0 || real.hasPrefix($0 + "/")) }),
+            (try? URL(fileURLWithPath: real).resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+        else { return nil }
+        return real
+    }
+
+    /// `realpath(3)`: nil when it doesn't exist.
+    package static func realPath(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 
     /// The file under `checkout` whose path ends with the most of `path`'s
@@ -176,10 +232,5 @@ package enum LogFileLinks {
         var count = 0
         while count < parts.count, count < components.count, components[components.count - 1 - count] == parts[parts.count - 1 - count] { count += 1 }
         return count
-    }
-
-    private static func isFile(_ path: String) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
     }
 }

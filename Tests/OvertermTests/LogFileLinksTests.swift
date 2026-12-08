@@ -69,4 +69,47 @@ final class LogFileLinksTests: XCTestCase {
         XCTAssertNil(LogFileLinks.resolve("util.py:9", place: LogLinkPlace(checkout: nil)), "nowhere to look")
         XCTAssertNil(LogFileLinks.search("handler.ts", in: shop, limit: 1), "bounded")
     }
+
+    /// A bind's source as this Mac's — `/host_mnt` unwrapped —, never the
+    /// home folder, a volume or above.
+    func testMountsUnwrappedAndNeverHomeOrAbove() {
+        let home = "/Users/me"
+        let place = LogLinkPlace(
+            checkout: nil,
+            mounts: [
+                .init(destination: "/app", source: "/host_mnt/Users/me/shop"), .init(destination: "/h", source: "/Users/me"),
+                .init(destination: "/u", source: "/Users"), .init(destination: "/v", source: "/Volumes/Data"),
+                .init(destination: "/r", source: "/"),
+            ], home: home)
+        XCTAssertEqual(place.mounts, [.init(destination: "/app", source: "/Users/me/shop")])
+    }
+
+    /// A container's working-folder label is looked in only inside a git
+    /// checkout, never the home folder; a known checkout as it is.
+    func testAContainersLabelOnlyInsideAGitCheckout() throws {
+        let shop = root.appendingPathComponent("shop").path
+        let home = root.path
+        XCTAssertNil(LogFileLinks.usableCheckout(LogLinkPlace(checkout: shop, checkoutKnown: false), home: home), "no .git")
+        XCTAssertEqual(LogFileLinks.usableCheckout(LogLinkPlace(checkout: shop), home: home), shop, "a known checkout")
+        XCTAssertNil(LogFileLinks.resolve("util.py:9", place: LogLinkPlace(checkout: shop, checkoutKnown: false), home: home))
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("shop/.git"), withIntermediateDirectories: true)
+        XCTAssertEqual(LogFileLinks.usableCheckout(LogLinkPlace(checkout: shop + "/src", checkoutKnown: false), home: home), shop + "/src")
+        XCTAssertNotNil(LogFileLinks.resolve("util.py:9", place: LogLinkPlace(checkout: shop, checkoutKnown: false), home: home))
+        XCTAssertNil(LogFileLinks.usableCheckout(LogLinkPlace(checkout: home), home: home), "never home itself")
+        XCTAssertNil(LogFileLinks.usableCheckout(LogLinkPlace(checkout: "/"), home: home))
+    }
+
+    /// Only a regular file whose real path is inside a root: a link out of
+    /// the checkout, or a folder, is never opened.
+    func testALinkOutOfTheCheckoutIsNotOpened() throws {
+        let shop = root.appendingPathComponent("shop")
+        let outside = root.appendingPathComponent("secret.txt")
+        try Data("s\n".utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: shop.appendingPathComponent("leak.txt"), withDestinationURL: outside)
+        let place = LogLinkPlace(checkout: shop.path)
+        XCTAssertNil(LogFileLinks.resolve("leak.txt:1", place: place))
+        XCTAssertNil(LogFileLinks.resolve("lib:1", place: place), "a folder")
+        try FileManager.default.createSymbolicLink(at: shop.appendingPathComponent("util-link.py"), withDestinationURL: shop.appendingPathComponent("lib/util.py"))
+        XCTAssertEqual(LogFileLinks.resolve("util-link.py:2", place: place)?.url.path, LogFileLinks.realPath(shop.appendingPathComponent("lib/util.py").path), "a link inside it, opened as its target")
+    }
 }
