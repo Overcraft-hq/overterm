@@ -14811,6 +14811,27 @@ clicks, drags, the wheel and the keyboard go to it.
   Which app is in front isn't read. The screen is one VoiceOver element,
   "simulator screen": the device's name, and whether it is live and takes
   clicks or is a picture (`describeScreen`).
+- **Device ▸'s settings** (BROW-N6), each one documented `simctl` line on
+  the shown device (`SimulatorSetting`, pure: the argv, the words, what was
+  typed checked first): Content Size ▸ and Increase Contrast beside the
+  appearance (`simctl ui`, the current value ticked from what it prints —
+  read when a device comes up here, as the menu opens and after a change),
+  Override Status Bar (9:41, full bars and battery) and Clear
+  (`status_bar`), Push Notification… (`push`: a `.apns` file of the tab's
+  checkout — `SimulatorPush.files`, downwards only, bounded in depth,
+  entries and results, never `/`, the home folder or above it — read first,
+  the bundle identifier asked where it has no "Simulator Target Bundle"),
+  Set Location… and Clear (`location`), Privacy… (`privacy`: grant, revoke
+  or reset a service) and, asked on `WriteConfirmation`, Shut Down…
+  (`shutdown`) and Erase All Content and Settings… (`erase`, the device's
+  name typed; offered only for a device that is shut down, as `simctl`
+  erases no other). They run through `SimulatorControl.apply` — `Git.run`'s
+  thread, an argv, a timeout each — and what one did, or `simctl`'s first
+  line when it refused, is said in the note line. A person's menu: agents
+  get none of it. A test changes no device: the `simulator` scenario and
+  the unit tests record the lines (`verbStandIn`), and an isolated run
+  without a recorder runs none. The status bar's overrides aren't ticked
+  (`status_bar list` isn't read).
 - **From Xcode 27** (CoreSimulator 1155.4) the guest drops this input for
   the whole boot: the bytes arrive, correctly, and nothing happens (idb hit
   it first). `SimulatorHost.suppressesLegacyInput` is that rule, compared

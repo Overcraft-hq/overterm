@@ -2423,6 +2423,7 @@ package final class E2ERunner {
 
         if listed { await simulatorBootChecks(simulator) }
         await simulatorAppVerbChecks(simulator)
+        await simulatorSettingChecks(simulator)
         check(
             "↗'s tip says where taps go", simulator.openButton.toolTip == SimulatorViewController.openTip(takesInput: simulator.takesInput),
             simulator.openButton.toolTip ?? "none")
