@@ -74,6 +74,9 @@ extension ActivityMCP {
         let typed: String?
         if let stopAnswer {
             typed = stopAnswer(confirmation)
+        } else if MCPAsker.window(forPane: pane) == nil, AppEnvironment.isIsolated {
+            // An isolated run never waits out a question nobody can see: no window, no.
+            return BrowserMCP.errorResult("No window to ask the user in: nothing was sent to pid \(pid).")
         } else {
             typed = try await MCPApprovals.shared.ask(confirmation)
         }
