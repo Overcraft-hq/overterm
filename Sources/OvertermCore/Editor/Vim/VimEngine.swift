@@ -292,6 +292,9 @@ package final class VimEngine {
         case .scrollLines(let delta):
             scrollLines(delta * n)
             return true
+        case .fold(let request):
+            buffer.fold(request)
+            return true
         case .setMark(let c):
             marks[c] = cursor
             return true

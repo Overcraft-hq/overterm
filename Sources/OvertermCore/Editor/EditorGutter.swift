@@ -40,6 +40,45 @@ package final class EditorGutter: NSRulerView {
         didSet { if problemLines != oldValue { needsDisplay = true } }
     }
 
+    /// What the file can fold (EDIT-N10): a chevron at each header while
+    /// the pointer is over the gutter, Zed's and VS Code's "on hover"; a
+    /// folded one's always.
+    package var foldable: [FoldRange] = [] {
+        didSet { if foldable != oldValue { needsDisplay = true } }
+    }
+    /// A press on a chevron, at its 0-based line: fold or unfold it.
+    package var onFoldToggle: ((Int) -> Void)?
+    /// The pointer came over the gutter or left it: what folds is asked for.
+    package var onHoverChange: ((Bool) -> Void)?
+    package private(set) var hovering = false {
+        didSet {
+            guard hovering != oldValue else { return }
+            needsDisplay = true
+            onHoverChange?(hovering)
+        }
+    }
+    /// The chevrons last drawn, 0-based lines — a scenario's.
+    package private(set) var shownChevrons: [(line: Int, folded: Bool)] = []
+
+    /// Where a number ends, from the gutter's right edge: the chevrons'
+    /// column and the git bar after it. The pinned lines' numbers end there too.
+    package static let numberTrailing: CGFloat = 24
+    /// The chevrons' column, from the right edge.
+    package static let chevronColumn: ClosedRange<CGFloat> = 9...21
+
+    private var trackingArea: NSTrackingArea?
+
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    package override func mouseEntered(with event: NSEvent) { hovering = true }
+    package override func mouseExited(with event: NSEvent) { hovering = false }
+
     package init(textView: CodeTextView) {
         codeView = textView
         super.init(scrollView: textView.enclosingScrollView, orientation: .verticalRuler)
@@ -66,7 +105,7 @@ package final class EditorGutter: NSRulerView {
 
     package func updateThickness() {
         let digits = max(3, String(lineStarts.count).count)
-        let width = (CGFloat(digits) * digitWidth + 30).rounded()
+        let width = (CGFloat(digits) * digitWidth + 18 + Self.numberTrailing).rounded()
         if abs(ruleThickness - width) > 0.5 { ruleThickness = width }
     }
 
@@ -94,9 +133,30 @@ package final class EditorGutter: NSRulerView {
         let font = numberFont
         var line = LineIndex.line(of: visible.location, in: lineStarts)
         let marks = gitMarks
+        let folds = codeView.folds.flatMap { $0.isEmpty ? nil : $0 }
+        // Folded headers: the line before each fold's first hidden character.
+        var folded = Set<Int>()
+        if let folds {
+            for fold in folds.folds where fold.location > 0 && !folds.isHidden(fold.location - 1) {
+                folded.insert(LineIndex.line(of: fold.location - 1, in: lineStarts) - 1)
+            }
+        }
+        let firstLine = line - 1
+        var drawn: [Int] = []
         while line <= lineStarts.count {
             let start = lineStarts[line - 1]
             if start > NSMaxRange(visible) { break }
+            // A folded line has no row: on to the first line after its fold.
+            if let folds, start < text.length, let hidden = folds.hiddenRange(containing: start) {
+                let after = NSMaxRange(hidden)
+                // Folded to the end of a text with no last line break: nothing after it.
+                if after >= text.length, text.character(at: text.length - 1) != 0x0A { break }
+                let next = LineIndex.line(of: min(after, text.length), in: lineStarts)
+                guard next > line else { break }
+                line = next
+                continue
+            }
+            drawn.append(line - 1)
             let fragment = codeView.lineRect(at: start)
             let y = fragment.minY + offsetY
             if y > bounds.maxY { break }
@@ -107,7 +167,7 @@ package final class EditorGutter: NSRulerView {
                 .font: font, .foregroundColor: isCaret ? theme.activeLineNumber : theme.lineNumber,
             ]
             let size = label.size(withAttributes: attributes)
-            label.draw(at: NSPoint(x: ruleThickness - size.width - 12, y: y + (fragment.height - size.height) / 2), withAttributes: attributes)
+            label.draw(at: NSPoint(x: ruleThickness - size.width - Self.numberTrailing, y: y + (fragment.height - size.height) / 2), withAttributes: attributes)
             if let severity = problemLines[line - 1] {
                 let color = severity == .error ? theme.error : severity == .warning ? theme.warning : theme.info
                 color.setFill()
@@ -139,6 +199,39 @@ package final class EditorGutter: NSRulerView {
             }
             line += 1
         }
+        drawChevrons(lines: drawn, from: firstLine, folded: folded, offsetY: offsetY)
+    }
+
+    /// The fold chevrons of the lines drawn: › folded, ⌄ foldable.
+    private func drawChevrons(lines drawn: [Int], from first: Int, folded: Set<Int>, offsetY: CGFloat) {
+        guard let codeView, let last = drawn.last else {
+            shownChevrons = []
+            return
+        }
+        let shown = Set(drawn)
+        let marks = CodeFolding.chevrons(foldable: foldable, folded: folded, lines: first..<(last + 1), hovering: hovering)
+            .filter { shown.contains($0.line) }
+        shownChevrons = marks
+        for mark in marks {
+            let fragment = codeView.lineRect(at: lineStarts[mark.line])
+            let y = fragment.midY + offsetY
+            let x = ruleThickness - (Self.chevronColumn.lowerBound + Self.chevronColumn.upperBound) / 2
+            let path = NSBezierPath()
+            if mark.folded {
+                path.move(to: NSPoint(x: x - 2, y: y - 4))
+                path.line(to: NSPoint(x: x + 2, y: y))
+                path.line(to: NSPoint(x: x - 2, y: y + 4))
+            } else {
+                path.move(to: NSPoint(x: x - 4, y: y - 2))
+                path.line(to: NSPoint(x: x, y: y + 2))
+                path.line(to: NSPoint(x: x + 4, y: y - 2))
+            }
+            path.lineWidth = 1.4
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            (mark.folded ? theme.activeLineNumber : theme.lineNumber).setStroke()
+            path.stroke()
+        }
     }
 
     package override func mouseDown(with event: NSEvent) {
@@ -150,6 +243,14 @@ package final class EditorGutter: NSRulerView {
             for: NSPoint(x: 0, y: inText.y - codeView.textContainerOrigin.y), in: container, fractionOfDistanceThroughGlyph: nil)
         let text = codeView.string as NSString
         let index = text.length == 0 ? 0 : layoutManager.characterIndexForGlyph(at: glyph)
+        // A press on a chevron's column at a line that folds: folded or unfolded.
+        let pressed = LineIndex.line(of: min(index, text.length), in: lineStarts) - 1
+        if Self.chevronColumn.contains(ruleThickness - point.x), let onFoldToggle,
+            foldable.contains(where: { $0.start == pressed }) || shownChevrons.contains(where: { $0.line == pressed })
+        {
+            onFoldToggle(pressed)
+            return
+        }
         // A press on the git bar (its last 8 points) shows that change
         // (EDIT-G10), when the editor has one there; else the line is selected.
         if point.x >= ruleThickness - 8, let onChangeMark {
