@@ -462,6 +462,7 @@ version is tagged `v<version>`.
 - Tasks: File ▸ Remember This Checkout's Working Set keeps its browser pages (addresses without their query), API environment, database connection and compose project in Overterm's folder; Restore… (⌘K too) shows them first, then opens and picks them — an environment's local addresses following the stack's moved ports as this checkout's own values, the .bru untouched; nothing is started or connected
 - Activity: a filter can be saved by name and applied again from the bookmark beside the filter field or ⌘K — Dev Servers, Strays, Under Rosetta, Preventing Sleep and Reachable from the Network come with it — and the sidebar counts the listeners another machine can reach, Listening filtered to them on a press
 - Activity: ⌃⌘A offers Free :N… under each port and Stop… under each process — the page's own question, asked without opening the page
+- Activity: Ask an Agent About This List… (the header's sparkles, or ⌘L with no one row selected) hands an agent the rows shown or selected as a masked summary — the busiest by CPU and memory, what listens, Left Behind, Overterm's notes — names, pids and usage only
 
 ## 1.6.8 — 2026-11-26
 
