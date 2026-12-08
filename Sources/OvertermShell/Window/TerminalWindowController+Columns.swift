@@ -330,7 +330,8 @@ extension TerminalWindowController {
             trash: { [weak self] in self?.trashItem($0) },
             fileHistory: { [weak self] in self?.showFileHistory($0) },
             transfer: { [weak self] source, folder, copy in self?.transferItem(source, into: folder, copy: copy) },
-            duplicate: { [weak self] in self?.duplicateItem($0) }
+            duplicate: { [weak self] in self?.duplicateItem($0) },
+            run: { [weak self] in self?.runOnFile($0) }
         )
     }
 

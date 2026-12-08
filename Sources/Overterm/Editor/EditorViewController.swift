@@ -123,6 +123,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     package var onShowCommit: ((URL, String) -> Void)?
     /// File History: the file's commits in Overgit (GIT-G7).
     package var onFileHistory: ((URL) -> Void)?
+    /// The header menu's Run… (EDIT-N5): the file, the cursor's line and
+    /// the selection, for the window's Run… sheet.
+    package var onRunFile: ((URL, Int?, String?) -> Void)?
     /// A `.sql` file's console, under its text (EditorViewController+Database).
     package private(set) var consoleHost: NSHostingView<AnyView>!
     package var consoleHeight: NSLayoutConstraint!
@@ -223,7 +226,15 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
                 menu.insertItem(ClosureMenuItem("Reveal in Files") { reveal(url) }, at: 0)
                 // Its commits in Overgit (GIT-G7).
                 if let history = self.onFileHistory { menu.insertItem(ClosureMenuItem("File History") { history(url) }, at: 1) }
-                menu.insertItem(.separator(), at: menu.items.firstIndex { $0.title == "File History" }.map { $0 + 1 } ?? 1)
+                if let run = self.onRunFile {
+                    let at = menu.items.firstIndex { $0.title == "File History" }.map { $0 + 1 } ?? 1
+                    menu.insertItem(
+                        ClosureMenuItem("Run…") { [weak self] in
+                            let place = self?.runPlace()
+                            run(url, place?.line, place?.selection)
+                        }, at: at)
+                }
+                menu.insertItem(.separator(), at: (menu.items.firstIndex { $0.title == "Run…" } ?? menu.items.firstIndex { $0.title == "File History" }).map { $0 + 1 } ?? 1)
             }
             return menu
         }

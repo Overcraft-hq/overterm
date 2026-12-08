@@ -29,13 +29,17 @@ package struct FileTreeActions {
     package var transfer: (URL, URL, Bool) -> Void = { _, _, _ in }
     /// A copy beside it, named as Finder names one.
     package var duplicate: (URL) -> Void = { _ in }
+    /// Run… (EDIT-N5): the checkout's targets and the file's snippets,
+    /// one typed into the selected terminal.
+    package var run: (URL) -> Void = { _ in }
 
     package init(
         insertPath: @escaping (URL) -> Void, openInEditor: @escaping (URL) -> Void, openExternally: @escaping (URL) -> Void, newTab: @escaping (URL) -> Void, relativePath: @escaping (URL) -> String,
         newFile: @escaping (URL) -> Void = { _ in }, newFolder: @escaping (URL) -> Void = { _ in }, rename: @escaping (URL) -> Void = { _ in }, trash: @escaping (URL) -> Void = { _ in },
         fileHistory: @escaping (URL) -> Void = { _ in }, transfer: @escaping (URL, URL, Bool) -> Void = { _, _, _ in },
-        duplicate: @escaping (URL) -> Void = { _ in }
+        duplicate: @escaping (URL) -> Void = { _ in }, run: @escaping (URL) -> Void = { _ in }
     ) {
+        self.run = run
         self.fileHistory = fileHistory
         self.transfer = transfer
         self.duplicate = duplicate

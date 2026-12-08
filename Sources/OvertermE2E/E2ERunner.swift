@@ -68,6 +68,7 @@ package final class E2ERunner {
         "task": { await $0.task() },
         "onboarding": { await $0.onboardingScenario() },
         "snippets": { await $0.snippetsScenario() },
+        "runOnFile": { await $0.runOnFileScenario() },
         "attention": { await $0.attention() },
         "marks": { await $0.marks() },
         "showcase": { await $0.showcase() },

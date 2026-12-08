@@ -468,6 +468,7 @@ version is tagged `v<version>`.
 - Activity: Notify When It Ends on a process, Tell Me When :N Is Free on a listener, and ⌘K's Tell Me When a Port Listens… (or Open a Port When It Listens…) mark the tab, the Inbox and a notification once it comes true — checked every 5 s, page shown or not
 - Tab groups: a group chip's tooltip says what its tabs' processes come to — processes, servers, memory, listening ports and the most CPU in 15 minutes — from Activity's last read
 - Activity: with Settings ▸ Activity ▸ Agents can ask to change their own processes (off by default), an agent may ask through proc_stop to stop a process it started — asked in its window every time, Cancel the default; KILL only after a TERM, the pid typed
+- Files and the editor: Run… on a file lists the checkout's Makefile targets, package.json scripts (npm, pnpm or yarn by its lockfile) and justfile recipes, and the snippets that use {{file}}, {{line}} or {{selection}} filled from the file, the cursor and the selection; the line chosen is typed into the selected terminal, named in the sheet, and left for you to run
 
 ## 1.6.8 — 2026-11-26
 

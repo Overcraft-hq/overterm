@@ -427,6 +427,7 @@ final class E2ETests: XCTestCase {
     /// Onboarding's Start card: its five steps, and the keyboard after each press.
     func testOnboarding() throws { try run("onboarding") }
     func testSnippets() throws { try run("snippets") }
+    func testRunOnFile() throws { try run("runOnFile") }
     func testAttention() throws { try run("attention") }
     func testMarks() throws { try run("marks") }
     /// The README's pictures, Kubernetes' against the fake: its
