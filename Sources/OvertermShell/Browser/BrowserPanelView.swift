@@ -121,6 +121,12 @@ private struct BrowserPanelRowView: View {
                 }
             }
             Spacer(minLength: 0)
+            if row.problems > 0 {
+                Text(verbatim: "✕ \(row.problems)")
+                    .font(.system(size: ChromeMetrics.text(10), weight: .medium))
+                    .foregroundStyle(theme.orangeText)
+                    .help(BrowserPanel.problemsText(row.problems).map { "\($0) since you looked at its tab" } ?? "")
+            }
             if row.isPinned, section != .pinned {
                 Image(systemName: "pin.fill").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(theme.text3)
             }

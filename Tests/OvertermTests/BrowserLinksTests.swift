@@ -256,6 +256,19 @@ final class BrowserAgentBriefTests: XCTestCase {
         return log
     }
 
+    func testAskWhyKeepsUncaughtErrorsBeforeTheConsolesOwn() {
+        var console = (1...10).map { entry($0, "error", "logged \($0)") }
+        console[1].uncaught = true
+        console[2].uncaught = true
+        let picked = BrowserAgentBrief.newest(console, limit: 5)
+        XCTAssertEqual(picked.map(\.id), [2, 3, 8, 9, 10], "both uncaught, then the newest logged, in order")
+        XCTAssertEqual(BrowserAgentBrief.newest(Array(console.prefix(4)), limit: 5).count, 4)
+        let brief = BrowserAgentBrief.why(page: URL(string: "http://localhost:3000/")!, title: "Shop", console: console, log: BrowserNetworkLog())
+        XCTAssertTrue(brief.text.contains("Uncaught:\n```\nlogged 2\n```"), brief.text)
+        XCTAssertFalse(brief.text.contains("Uncaught:\n```\nlogged 9"))
+        XCTAssertTrue(brief.text.contains("Address: http://localhost:3000/"))
+    }
+
     func testAskWhyIsBoundedAndMasked() {
         let console = (1...20).map { entry($0, "error", "Error \($0): " + String(repeating: "x", count: 3_000)) } + [entry(99, "log", "fine")]
         let brief = BrowserAgentBrief.why(
@@ -303,6 +316,35 @@ final class BrowserAgentBriefTests: XCTestCase {
     func testCapped() {
         XCTAssertEqual(BrowserAgentBrief.capped("abc", 5), "abc")
         XCTAssertEqual(BrowserAgentBrief.capped("abcdef", 3), "abc… (6 characters in all)")
+    }
+
+    func testAPagesLaterProblemTakesTheMarksWordsWithoutRaisingItAgain() {
+        var activity = TabActivity()
+        XCTAssertTrue(activity.pageFailed("Page error: x", visible: false))
+        XCTAssertTrue(activity.fromPage)
+        XCTAssertFalse(activity.pageFailed("Page error: y — 2 page problems since you looked", visible: false), "already up")
+        XCTAssertEqual(activity.note, "Page error: y — 2 page problems since you looked")
+        XCTAssertTrue(activity.fromPage)
+        XCTAssertFalse(activity.pageFailed("Page error: z", visible: true), "looked at: nothing changes")
+        XCTAssertEqual(activity.note, "Page error: y — 2 page problems since you looked")
+        activity.seen()
+        XCTAssertFalse(activity.fromPage)
+        XCTAssertNil(activity.pageNote)
+    }
+
+    func testAPageNeverTakesAnotherMarksWords() {
+        var activity = TabActivity()
+        XCTAssertTrue(activity.containerFailed("web exited (1)", visible: false))
+        XCTAssertFalse(activity.pageFailed("Page error: x", visible: false))
+        XCTAssertEqual(activity.note, "web exited (1)", "a container's mark keeps its words")
+        XCTAssertFalse(activity.fromPage)
+        // A page's mark something else spoke over is no longer the page's.
+        activity.seen()
+        XCTAssertTrue(activity.pageFailed("Page error: x", visible: false))
+        XCTAssertTrue(activity.agentAsked("Claude asks: which one?", visible: false))
+        XCTAssertFalse(activity.fromPage)
+        XCTAssertFalse(activity.pageFailed("Page error: y", visible: false))
+        XCTAssertEqual(activity.note, "Claude asks: which one?")
     }
 
     func testAPageFailureMarksTheTab() {

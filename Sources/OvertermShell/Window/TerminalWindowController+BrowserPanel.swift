@@ -109,7 +109,7 @@ extension TerminalWindowController {
     }
 
     private static func panelPage(_ page: BrowserSession) -> BrowserPanel.Page {
-        BrowserPanel.Page(title: page.shownTitle, url: page.url, isPrivate: page.isPrivate)
+        BrowserPanel.Page(title: page.shownTitle, url: page.url, isPrivate: page.isPrivate, problems: page.unseenProblems)
     }
 
     /// A tab's pages: its workspace's, or those waiting from the session; nil when none.

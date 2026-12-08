@@ -912,6 +912,11 @@ package enum SettingsSchema {
                 "A page of the Browser Page not shown for this long lets its page go to free memory, keeping its address and title; it loads again when it shows. Never a Private Page, nor one with something typed in it. 0: never.",
             kind: .integer(0...1440, step: 5, unit: "minutes"), defaultValue: .int(0), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.errorAttention", section: .browser, group: "Attention", title: "Mark a tab when its page has an uncaught error",
+            help:
+                "A page of this Mac's (localhost, a file) in a tab you aren't looking at that throws an error nobody catches, leaves a promise's rejection unhandled, has a request fail or doesn't load at all (its server gone) marks its tab as a failed command does, once a page load for each distinct problem and with no notification; the console's Ask Why hands it to an agent. A plain console.error doesn't mark.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.agentControl", section: .browser, group: "Agents", title: "Agents can use the browser",
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, scroll, hover, press keys, answer its dialogs, take a screenshot, read the console. Cookie values never; stored values and an evaluate that reads cookies or storage are asked first.",

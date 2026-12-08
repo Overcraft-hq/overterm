@@ -66,11 +66,13 @@ package enum BrowserPanel {
         /// The page showing in its place.
         package var isShowing = false
         package var isPinned = false
+        /// Its page's problems since its tab was last looked at (BROW-N3): the count on the row.
+        package var problems = 0
 
         /// What VoiceOver and the scenarios read.
         package var spoken: String {
-            [title, subtitle, isPrivate ? "private" : nil, isShowing ? "showing" : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(
-                separator: ", ")
+            [title, subtitle, isPrivate ? "private" : nil, isShowing ? "showing" : nil, BrowserPanel.problemsText(problems)].compactMap { $0 }
+                .filter { !$0.isEmpty }.joined(separator: ", ")
         }
     }
 
@@ -80,16 +82,24 @@ package enum BrowserPanel {
         package var title: String { id.title }
     }
 
+    /// A count of problems in words; nil for none.
+    package static func problemsText(_ count: Int) -> String? {
+        count > 0 ? (count == 1 ? "1 page problem" : "\(count) page problems") : nil
+    }
+
     /// One page as its workspace holds it.
     package struct Page: Equatable, Sendable {
         package var title: String
         package var url: URL?
         package var isPrivate: Bool
+        /// Uncaught errors and failed requests since its tab was last looked at.
+        package var problems: Int
 
-        package init(title: String, url: URL?, isPrivate: Bool = false) {
+        package init(title: String, url: URL?, isPrivate: Bool = false, problems: Int = 0) {
             self.title = title
             self.url = url
             self.isPrivate = isPrivate
+            self.problems = problems
         }
     }
 
@@ -158,7 +168,7 @@ package enum BrowserPanel {
             Row(
                 id: id, title: page.title.isEmpty ? (page.url.map(display) ?? "New Page") : page.title,
                 subtitle: page.url.map(display) ?? "", symbol: page.isPrivate ? "hand.raised" : "globe", target: target, url: page.url,
-                isPrivate: page.isPrivate, isShowing: showing, isPinned: !page.isPrivate && pinned(page.url))
+                isPrivate: page.isPrivate, isShowing: showing, isPinned: !page.isPrivate && pinned(page.url), problems: page.problems)
         }
         var sections: [Section] = []
 

@@ -43,7 +43,7 @@ package enum BrowserAgentBrief {
     ) -> Brief {
         let errors = console.filter { $0.level == "error" }
         let failed = log.requests.filter(\.isFailed)
-        var pickedErrors = Array(errors.suffix(errorLimit))
+        var pickedErrors = newest(errors, limit: errorLimit)
         var pickedRequests = Array(failed.suffix(requestLimit))
         var subject = "Errors on \(pageName(page, title: title))"
         switch focus {
@@ -68,6 +68,7 @@ package enum BrowserAgentBrief {
             lines.append("")
             lines.append("Console errors (\(errors.count)\(more > 0 ? ", the newest \(pickedErrors.count) here" : "")):")
             for entry in pickedErrors {
+                if entry.uncaught { lines.append("Uncaught:") }
                 lines.append("```")
                 lines.append(capped(entry.message, messageLimit))
                 lines.append("```")
@@ -87,6 +88,17 @@ package enum BrowserAgentBrief {
         return Brief(
             text: cleaned(lines.joined(separator: "\n"), values: secretValues), subject: subject,
             message: "Why does this page fail? Find the cause in this checkout.")
+    }
+
+    /// The errors a brief has room for: those nobody caught first — they
+    /// are what marked the tab (BROW-N3) —, then the console's own, the
+    /// newest of each, in the order they were logged.
+    static func newest(_ errors: [BrowserSession.ConsoleEntry], limit: Int) -> [BrowserSession.ConsoleEntry] {
+        guard errors.count > limit else { return errors }
+        let uncaught = errors.filter(\.uncaught).suffix(limit)
+        let rest = errors.filter { !$0.uncaught }.suffix(limit - uncaught.count)
+        let kept = Set(uncaught.map(\.id) + rest.map(\.id))
+        return errors.filter { kept.contains($0.id) }
     }
 
     // MARK: Ask an Agent About This Element…

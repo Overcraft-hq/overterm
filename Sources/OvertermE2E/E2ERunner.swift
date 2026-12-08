@@ -1497,6 +1497,7 @@ package final class E2ERunner {
         await browserDevelopChecks(tab: tab)
         await browserDeviceModeChecks(tab: tab)
         await browserElementPickerChecks(tab: tab)
+        await browserErrorAttentionChecks(tab: tab)
         await browserPanelChecks(tab: tab)
 
         // Off in Settings: no column, no pages, links go to your browser.

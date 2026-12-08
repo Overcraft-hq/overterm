@@ -274,8 +274,28 @@ package struct TabActivity: Equatable {
     /// failed (Stage 8 (c) of docs/design/browser/analysis.md): a failure,
     /// as a container's is — only while nobody looks, never over a higher
     /// mark. True when the mark just went up.
+    ///
+    /// A mark that is still the page's own (`fromPage`) takes a later
+    /// problem's words — the newest, and how many (BROW-N3) — without
+    /// going up again.
     @discardableResult
-    package mutating func pageFailed(_ text: String, visible: Bool) -> Bool { containerFailed(text, visible: visible) }
+    package mutating func pageFailed(_ text: String, visible: Bool) -> Bool {
+        if !visible, fromPage {
+            note = text
+            pageNote = text
+            return false
+        }
+        guard containerFailed(text, visible: visible) else { return false }
+        pageNote = text
+        return true
+    }
+
+    /// The words a page's mark carries: the mark is the page's while the
+    /// note still says them.
+    package private(set) var pageNote: String?
+
+    /// The mark is a page's problem's (`pageFailed`), nothing else's since.
+    package var fromPage: Bool { pageNote != nil && note == pageNote && mark == .failed }
 
     /// An agent of the tab went past a spend budget (ERA-N5): `.failed`,
     /// looked at or not — the spend isn't on the screen —, never over a
@@ -469,6 +489,7 @@ package struct TabActivity: Equatable {
 
     package mutating func seen() {
         hookNote = nil
+        pageNote = nil
         fromMCP = false
         mark = .none
         note = nil

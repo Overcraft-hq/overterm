@@ -99,13 +99,32 @@ extension TerminalWindowController {
 
     // MARK: (c) Errors → the tab's attention, and Ask Why
 
-    /// A page of `tab`'s browser logged an error or a request failed: the
-    /// tab marked failed while you are elsewhere — a page on this machine
-    /// only (a site's own noise isn't news), and no notification: the mark
-    /// and its note say it, Ask Why is in the console strip.
+    /// A page of `tab`'s browser threw an error nobody caught, a request of
+    /// its failed or its own load did (BROW-N3; `BrowserErrorAttention` says each once a
+    /// load): the tab marked failed while you are elsewhere — a page on
+    /// this machine only (a site's own noise isn't news), behind Settings
+    /// ▸ Browser, and no notification: the mark and its note say it, with
+    /// how many since the tab was looked at; Ask Why is in the console
+    /// strip. The count goes when the tab is looked at (`markSelectedSeen`).
     package func markPageFailure(_ note: String, of page: BrowserSession, on tab: Tab) {
-        guard let url = page.url, url.isFileURL || BrowserLinks.isLocal(url) else { return }
-        if tab.activity.pageFailed(note, visible: isVisible(tab)) { updateAttentionBadge() }
+        guard Settings.shared.browserErrorAttention, let url = page.failedLoad ?? page.url, url.isFileURL || BrowserLinks.isLocal(url) else { return }
+        guard !isVisible(tab) else { return }
+        page.problemUnseen()
+        let unseen = pageProblems(of: tab)
+        if tab.activity.pageFailed(BrowserErrorAttention.note(note, unseen: unseen), visible: false) { updateAttentionBadge() }
+        browserPanel.setNeedsRebuild()
+    }
+
+    /// Problems of `tab`'s pages said since it was last looked at.
+    package func pageProblems(of tab: Tab) -> Int {
+        browserWorkspaces[tab.id]?.pages.reduce(0) { $0 + $1.unseenProblems } ?? 0
+    }
+
+    /// `tab` is looked at: its pages' problems are seen.
+    package func pageProblemsSeen(of tab: Tab) {
+        guard pageProblems(of: tab) > 0 else { return }
+        browserWorkspaces[tab.id]?.pages.forEach { $0.problemsSeen() }
+        browserPanel.setNeedsRebuild()
     }
 
     /// Ask Why: the page's errors, their stacks and its failed requests —
