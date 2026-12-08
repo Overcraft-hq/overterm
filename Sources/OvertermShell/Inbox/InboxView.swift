@@ -412,6 +412,15 @@ private struct MCPApprovalCard: View {
                     Button(confirmation.button) { MCPApprovals.shared.answer(request.id, typed: typed) }
                         .disabled(!matches)
                         .accessibilityIdentifier("inbox.approval.allow")
+                    // An agent tool's other ways to allow (AgentToolGate): the title goes back.
+                    ForEach(confirmation.choices, id: \.self) { choice in
+                        Button {
+                            MCPApprovals.shared.answer(request.id, typed: choice)
+                        } label: {
+                            Text(verbatim: choice).lineLimit(1)
+                        }
+                        .accessibilityIdentifier("inbox.approval.choice")
+                    }
                     Button(confirmation.cancel) { MCPApprovals.shared.answer(request.id, typed: nil) }
                         .accessibilityIdentifier("inbox.approval.decline")
                     Spacer(minLength: 0)

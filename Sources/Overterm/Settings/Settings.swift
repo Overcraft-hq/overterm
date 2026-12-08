@@ -737,6 +737,9 @@ package final class Settings: ObservableObject {
     /// A new agent container's network (`AgentContainerNetwork`).
     package var agentContainerNetwork: AgentContainerNetwork { AgentContainerNetwork.from(string("agents.containerNetwork")) }
     /// Where an allowed-hosts container may go.
+    /// The agent tools Always Allow let through (`AgentToolGate`): held
+    /// when edited outside the page, names other than the asked tools left out.
+    package var agentAlwaysAllowedTools: [String] { value(AgentToolGate.settingKey)?.list ?? [] }
     package var agentContainerAllowedHosts: [String] { value("agents.containerAllowedHosts")?.list ?? AgentContainerEgress.defaultAllowedHosts }
     package var kubernetesEnabled: Bool { bool("kubernetes.enabled") }
     /// Agents' `k8s_` read tools (KubeMCP).

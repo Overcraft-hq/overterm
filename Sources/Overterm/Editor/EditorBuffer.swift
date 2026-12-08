@@ -64,6 +64,15 @@ package final class EditorBuffer {
     package var foldedHeadings: Set<String> = []
     /// The note's sections for the version they were read at.
     package var foldSections: (version: Int, sections: [NoteFolding.Section])?
+    /// Its folds (EDIT-N10): kept while it is open, moved by every edit,
+    /// unfolded by one inside them. Never its text: laid out as nothing.
+    package let folds = EditorFolds()
+    /// What it can fold, for the text's `version` (`CodeFolding.merge`):
+    /// the tree's or the indentation's, and a language server's.
+    package var foldRanges: (version: Int, ranges: [FoldRange])?
+    package var serverFoldRanges: (version: Int, ranges: [FoldRange])?
+    /// The version the server was last asked to fold.
+    package var serverFoldsAsked = -1
     /// The note's frontmatter and code blocks, for the text's `version`.
     package var liveBlocks: (version: Int, blocks: [NoteLivePreview.Block])?
 
@@ -169,6 +178,7 @@ package final class EditorBuffer {
 
     /// Replaces the whole text (a load, a reload from disk).
     package func setText(_ text: String, attributes: [NSAttributedString.Key: Any]) {
+        folds.removeAll()
         storage.beginEditing()
         storage.setAttributedString(NSAttributedString(string: text, attributes: attributes))
         storage.endEditing()
@@ -184,10 +194,39 @@ package final class EditorBuffer {
     package func noteEdit(location: Int, oldLength: Int, newLength: Int) {
         version += 1
         painted = IndexSet()
+        // Before the layout managers hear of the edit: they lay it out with the folds moved.
+        let unfolded = folds.edit(location: location, oldLength: oldLength, newLength: newLength, in: storage.string as NSString)
+        if !unfolded.isEmpty {
+            // Laid out again once this edit has been processed.
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.relayout(unfolded) }
+            }
+        }
         if pendingEdit == nil {
             pendingEdit = SyntaxEdit(location: location, oldLength: oldLength, newLength: newLength)
         } else {
             pendingEdit?.merge(location: location, oldLength: oldLength, newLength: newLength)
+        }
+    }
+
+    /// The characters of `ranges` laid out again in every editor showing
+    /// the buffer — after a fold or an unfold — from the header line before
+    /// them, whose placeholder comes or goes.
+    package func relayout(_ ranges: [NSRange]) {
+        let length = storage.length
+        for range in ranges {
+            let start = max(0, min(range.location, length) - 1)
+            let clipped = NSRange(location: start, length: min(length, NSMaxRange(range)) - start)
+            guard clipped.length >= 0 else { continue }
+            for layout in storage.layoutManagers {
+                layout.invalidateGlyphs(forCharacterRange: clipped, changeInLength: 0, actualCharacterRange: nil)
+                layout.invalidateLayout(forCharacterRange: clipped, actualCharacterRange: nil)
+            }
+        }
+        for layout in storage.layoutManagers {
+            guard let view = layout.textContainers.first?.textView else { continue }
+            view.needsDisplay = true
+            view.enclosingScrollView?.verticalRulerView?.needsDisplay = true
         }
     }
 
@@ -271,6 +310,15 @@ package final class EditorLineHeight: NSObject, NSLayoutManagerDelegate, @unchec
     /// removed lines made taller by them, its text at the bottom.
     package weak var textView: CodeTextView?
 
+    /// The folds of the buffer showing, when it has any (EDIT-N10).
+    private var folds: EditorFolds? {
+        guard let textView else { return nil }
+        return MainActor.assumeIsolated {
+            guard let folds = textView.folds, !folds.isEmpty else { return nil }
+            return folds
+        }
+    }
+
     package var height: CGFloat { ((font.ascender - font.descender + font.leading) * multiple).rounded() }
 
     package func layoutManager(
@@ -278,6 +326,16 @@ package final class EditorLineHeight: NSObject, NSLayoutManagerDelegate, @unchec
         lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
         in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange
     ) -> Bool {
+        // A folded line (EDIT-N10): nothing to show, no height.
+        if let folds = self.folds, let storage = layoutManager.textStorage {
+            let characters = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+            if NSMaxRange(characters) <= storage.length, folds.hidesAll(of: characters) {
+                lineFragmentRect.pointee.size.height = 0
+                lineFragmentUsedRect.pointee.size.height = 0
+                baselineOffset.pointee = 0
+                return true
+            }
+        }
         var font = self.font
         if variable, let storage = layoutManager.textStorage {
             let characters = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
@@ -320,12 +378,21 @@ package final class EditorLineHeight: NSObject, NSLayoutManagerDelegate, @unchec
         properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>, font: NSFont,
         forGlyphRange glyphRange: NSRange
     ) -> Int {
-        guard variable, let storage = layoutManager.textStorage else { return 0 }
+        let folds = self.folds
+        guard variable || folds != nil, let storage = layoutManager.textStorage else { return 0 }
         let count = glyphRange.length
+        let text = storage.string as NSString
         var changed: [NSLayoutManager.GlyphProperty]?
         for i in 0..<count {
             let index = characterIndexes[i]
             guard index < storage.length else { continue }
+            // A folded line's characters, its break kept: each folded line a fragment of its own, no height.
+            if let folds, folds.isHidden(index), text.character(at: index) != 0x0A {
+                if changed == nil { changed = Array(UnsafeBufferPointer(start: properties, count: count)) }
+                changed?[i] = .null
+                continue
+            }
+            guard variable else { continue }
             let hidden = storage.attribute(.noteHidden, at: index, effectiveRange: nil) != nil
             // A folded line's break stays one, so each folded line is a fragment of its own (and takes no height).
             let folded = !hidden && storage.attribute(.noteFolded, at: index, effectiveRange: nil) != nil && (storage.string as NSString).character(at: index) != 0x0A

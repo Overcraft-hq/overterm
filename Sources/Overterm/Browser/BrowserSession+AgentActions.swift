@@ -3,8 +3,8 @@ import Foundation
 /// What agents did on a page (BROW-N5): its rows, and the ring over the
 /// element an agent clicks or types into.
 extension BrowserSession: BrowserAgentActionLog {
-    package func recordAgentAction(tool: String, action: String, asker: String, outcome: BrowserAgentActions.Outcome) {
-        agentActions.append(tool: tool, action: action, asker: asker, outcome: outcome)
+    package func recordAgentAction(tool: String, action: String, asker: String, outcome: BrowserAgentActions.Outcome, permission: String?) {
+        agentActions.append(tool: tool, action: action, asker: asker, outcome: outcome, permission: permission)
     }
 
     /// The Agent tab's Clear.

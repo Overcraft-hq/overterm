@@ -10,6 +10,15 @@ package struct EditorStickyState {
     var shown = StickyScroll.Pinned()
     var shownKey: Shown?
     var limit = 0
+    /// The rows the folds leave (EDIT-N10), the blocks in them, and what they were read from.
+    var rows = FoldedRows()
+    var rowScopes: [StickyScroll.Scope] = []
+    var rowsKey: RowsKey?
+
+    struct RowsKey: Equatable {
+        let key: Key
+        let folds: Int
+    }
 
     struct Key: Equatable {
         let buffer: ObjectIdentifier
@@ -58,6 +67,20 @@ extension EditorViewController {
         return sticky.scopes
     }
 
+    /// The blocks in rows, the folded lines taking none (EDIT-N10): a
+    /// folded block's header is never pinned, its block showing nothing.
+    private func stickyRows(of buffer: EditorBuffer) -> (rows: FoldedRows, scopes: [StickyScroll.Scope]) {
+        let scopes = stickyScopes(of: buffer)
+        guard !buffer.folds.isEmpty, let key = sticky.scopesKey else { return (FoldedRows(), scopes) }
+        let rowsKey = EditorStickyState.RowsKey(key: key, folds: buffer.folds.version)
+        if sticky.rowsKey != rowsKey {
+            sticky.rows = FoldedRows(runs: buffer.folds.hidden, lineStarts: gutter.lineStarts)
+            sticky.rowScopes = sticky.rows.scopes(scopes)
+            sticky.rowsKey = rowsKey
+        }
+        return (sticky.rows, sticky.rowScopes)
+    }
+
     /// Where the text showing starts, in the text view: under what the
     /// scroll view lays over the clip view's top — a find bar is a content
     /// inset there, the clip view's bounds reaching under it.
@@ -84,9 +107,9 @@ extension EditorViewController {
         }
     }
 
-    /// The viewport's top as a 0-based line and how far into it the text
-    /// is scrolled, and the line's height.
-    private func stickyTop() -> Double? {
+    /// The viewport's top as a 0-based row (a line, but for folded ones)
+    /// and how far into it the text is scrolled.
+    private func stickyTop(_ rows: FoldedRows) -> Double? {
         guard let layout = textView.layoutManager, let container = textView.textContainer else { return nil }
         let rowHeight = lineHeight.height
         guard rowHeight > 0 else { return nil }
@@ -104,7 +127,7 @@ extension EditorViewController {
         // its first row alone.
         let rect = textView.lineRect(at: starts[line])
         let fraction = min(0.999, max(0, Double((visibleTop - rect.minY) / max(1, rect.height))))
-        return Double(line) + fraction
+        return Double(rows.row(of: line)) + fraction
     }
 
     /// Brings the pinned lines up to date with the scroll and the text.
@@ -113,9 +136,9 @@ extension EditorViewController {
     package func updateSticky(force: Bool = false) {
         guard isViewLoaded, let header = stickyHeader else { return }
         guard let buffer = active, stickyApplies(to: buffer) else { return hideSticky() }
-        let scopes = stickyScopes(of: buffer)
+        let (folded, scopes) = stickyRows(of: buffer)
         let rowHeight = lineHeight.height
-        guard !scopes.isEmpty, rowHeight > 0, let top = stickyTop() else { return hideSticky() }
+        guard !scopes.isEmpty, rowHeight > 0, let top = stickyTop(folded) else { return hideSticky() }
         sticky.limit = StickyScroll.limit(rows: Int((scrollView.contentView.bounds.height - scrollView.contentView.contentInsets.top) / rowHeight))
         let pinned = StickyScroll.pinned(scopes: scopes, top: top, limit: sticky.limit)
         guard !pinned.lines.isEmpty, let key = sticky.scopesKey else { return hideSticky() }
@@ -135,7 +158,7 @@ extension EditorViewController {
         let starts = gutter.lineStarts
         var rows: [EditorStickyHeaderView.Row] = []
         var unpainted: [NSRange] = []
-        for line in pinned.lines where starts.indices.contains(line) {
+        for line in pinned.lines.map(folded.line(of:)) where starts.indices.contains(line) {
             let start = starts[line]
             var end = line + 1 < starts.count ? starts[line + 1] : text.length
             while end > start, text.character(at: end - 1) == 0x0A || text.character(at: end - 1) == 0x0D { end -= 1 }
@@ -185,9 +208,10 @@ extension EditorViewController {
         let starts = gutter.lineStarts
         guard starts.indices.contains(line) else { return }
         recordPosition()
-        let scopes = stickyScopes(of: buffer)
-        let top = StickyScroll.top(revealing: line, scopes: scopes, limit: sticky.limit)
-        scrollSticky(line: line, rowsUnderTop: CGFloat(Double(line) - top))
+        let (rows, scopes) = stickyRows(of: buffer)
+        let row = rows.row(of: line)
+        let top = StickyScroll.top(revealing: row, scopes: scopes, limit: sticky.limit)
+        scrollSticky(line: line, rowsUnderTop: CGFloat(Double(row) - top))
     }
 
     /// The caret moved (a key, a find, vim) and the text view scrolled it
@@ -204,8 +228,10 @@ extension EditorViewController {
         guard rect.minY >= visibleTop - 0.5, rect.minY < covered - 0.5 else { return }
         let starts = gutter.lineStarts
         let line = LineIndex.line(of: min(selection.location, (textView.string as NSString).length), in: starts) - 1
-        let top = StickyScroll.top(revealing: line, scopes: stickyScopes(of: buffer), limit: sticky.limit)
-        let rows = CGFloat(Double(line) - top)
+        let (folded, scopes) = stickyRows(of: buffer)
+        let row = folded.row(of: line)
+        let top = StickyScroll.top(revealing: row, scopes: scopes, limit: sticky.limit)
+        let rows = CGFloat(Double(row) - top)
         guard rect.minY - rows * lineHeight.height < visibleTop else { return }
         scrollSticky(line: line, rowsUnderTop: rows)
     }

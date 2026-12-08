@@ -41,10 +41,17 @@ extension TerminalWindowController {
         let values = FileSnippets.values(file: url, root: root, line: line, selection: selection)
         let fileSnippets = snippets.snippets.filter { FileSnippets.isAboutAFile($0.command) }
         Task { @MainActor [weak self] in
-            let tasks = await Task.detached { RepoTasks.read(in: root) }.value
+            let (tasks, repoFile) = await Task.detached { (RepoTasks.read(in: root), RepoSnippetFile.read(in: root)) }.value
             guard let self, self.window?.attachedSheet == nil else { return }
+            // The checkout's own snippets about a file (EDIT-N6), from the same file the panel lists.
+            var repoEntries: [RepoSnippet] = []
+            if case .contents(let contents) = repoFile { repoEntries = contents.snippets }
+            let repoSnippets = RepoSnippets.snippets(repoEntries, root: root).filter { FileSnippets.isAboutAFile($0.command) }
             let choices =
                 tasks.map(RunOnFileChoice.init(task:))
+                + repoSnippets.map {
+                    RunOnFileChoice(snippet: $0, preview: FileSnippets.fill($0.command, values: values), group: "\(root.lastPathComponent)'s Snippets")
+                }
                 + fileSnippets.map { RunOnFileChoice(snippet: $0, preview: FileSnippets.fill($0.command, values: values)) }
             let tab = self.runOnFileTarget
             let model = RunOnFileModel(

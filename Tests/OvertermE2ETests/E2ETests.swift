@@ -416,7 +416,7 @@ final class E2ETests: XCTestCase {
     func testCloseKeys() throws { try run("closeKeys") }
     func testEditorZed() throws { try run("editorZed") }
     func testFileActions() throws { try run("fileActions") }
-    func testBrowser() throws { try run("browser") }
+    func testBrowser() throws { try run("browser", timeout: 180) }
     func testBrowserHosts() throws { try run("browserHosts") }
     func testBrowserPage() throws { try run("browserPage") }
     func testDiff() throws { try run("diff") }
@@ -427,7 +427,8 @@ final class E2ETests: XCTestCase {
     func testTask() throws { try run("task", timeout: 240) }
     /// Onboarding's Start card: its five steps, and the keyboard after each press.
     func testOnboarding() throws { try run("onboarding") }
-    func testSnippets() throws { try run("snippets") }
+    /// A repository's own snippets too (EDIT-N6): a checkout, ⌘K, Run…, two writes asked.
+    func testSnippets() throws { try run("snippets", timeout: 240) }
     func testRunOnFile() throws { try run("runOnFile") }
     func testAttention() throws { try run("attention") }
     func testMarks() throws { try run("marks") }

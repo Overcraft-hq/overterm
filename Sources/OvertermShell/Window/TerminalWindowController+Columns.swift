@@ -165,12 +165,20 @@ extension TerminalWindowController {
                 NSSound.beep()
                 return true
             }
-            if letter == "r" { useSnippet(snippet, run: true) } else { editSnippet(snippet) }
+            if letter == "r" {
+                useSnippet(snippet, run: true)
+            } else if repoSnippets.contains(snippet) {
+                // The repository's: edited in its file.
+                openRepoSnippetsFile()
+            } else {
+                editSnippet(snippet)
+            }
             return true
         }
         // ⌫: Delete…, asked as the row's menu asks (EDIT-U10).
         if sidebarPanel.panel == .snippets, event.keyCode == 51 {
-            guard let snippet = keySnippet else {
+            // The repository's are deleted in its file, by hand.
+            guard let snippet = keySnippet, !repoSnippets.contains(snippet) else {
                 NSSound.beep()
                 return true
             }
@@ -233,14 +241,14 @@ extension TerminalWindowController {
             }
         case .snippets:
             switch key {
-            case .down: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: 1, in: snippets.shown.map(\.id))
-            case .up: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: -1, in: snippets.shown.map(\.id))
+            case .down: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: 1, in: keySnippetList.map(\.id))
+            case .up: sidebarPanel.snippetKey = SidebarKeyList.move(from: keySnippet?.id, by: -1, in: keySnippetList.map(\.id))
             case .open:
                 // As a click: typed in, not run — Return stays yours.
                 guard let snippet = keySnippet else { return false }
                 useSnippet(snippet, run: false)
             case .menu:
-                return sidebarRowMenu(keySnippet.map { SidebarRowMenus.snippet($0, actions: snippetActions) })
+                return sidebarRowMenu(keySnippet.map(snippetMenu))
             default: return false
             }
         default:
@@ -347,7 +355,18 @@ extension TerminalWindowController {
             use: { [weak self] snippet, run in self?.useSnippet(snippet, run: run) },
             edit: { [weak self] in self?.editSnippet($0) },
             delete: { [weak self] snippet in Task { _ = await self?.deleteSnippet(snippet) } }
-        )
+        ).with { actions in
+            actions.toRepository = { [weak self] snippet, move in Task { await self?.saveSnippetToRepository(snippet, move: move) } }
+            actions.addToRepository = { [weak self] in self?.addRepoSnippet() }
+            actions.openRepositoryFile = { [weak self] in self?.openRepoSnippetsFile() }
+        }
+    }
+
+    /// A Snippets row's menu, the repository's or your own.
+    package func snippetMenu(_ snippet: Snippet) -> [RowMenuEntry] {
+        repoSnippets.contains(snippet)
+            ? SidebarRowMenus.repoSnippet(snippet, actions: snippetActions)
+            : SidebarRowMenus.snippet(snippet, actions: snippetActions, repository: repoSnippets.label)
     }
 
     package var historyActions: HistoryActions {
@@ -421,7 +440,9 @@ extension TerminalWindowController {
     /// The session the keyboard stands on in Sessions, while it is listed.
     package var keySession: AgentSession? { sessions.shown.first { $0.id == sidebarPanel.sessionKey } }
     /// The snippet the keyboard stands on in Snippets, while it is there.
-    package var keySnippet: Snippet? { snippets.shown.first { $0.id == sidebarPanel.snippetKey } }
+    package var keySnippet: Snippet? { keySnippetList.first { $0.id == sidebarPanel.snippetKey } }
+    /// The Snippets rows in the order drawn: the repository's, then yours.
+    package var keySnippetList: [Snippet] { repoSnippetsShown + snippets.shown }
     /// Worktrees' rows as Overgit draws them, for the keyboard.
     package var overgitWorktreeItems: [OvergitModel.KeyItem] { worktrees.worktrees.map { .worktree($0.path.path) } }
 

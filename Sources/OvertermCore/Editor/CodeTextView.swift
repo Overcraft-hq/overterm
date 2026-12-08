@@ -24,6 +24,8 @@ package protocol CodeTextViewHost: AnyObject {
     /// A click in a note's Live Preview: true when it was a box or a link
     /// and the host acted on it.
     func codeTextView(_ view: CodeTextView, liveClickAt index: Int) -> Bool
+    /// A click on a fold's "⋯" (EDIT-N10): the fold, as the characters it hides.
+    func codeTextView(_ view: CodeTextView, unfold fold: NSRange)
 }
 
 /// A problem a language server reported, as the text view draws it.
@@ -172,6 +174,66 @@ package final class CodeTextView: NSTextView {
         return (above, below)
     }
 
+    /// The showing buffer's folds (EDIT-N10): laid out as nothing by
+    /// `EditorLineHeight`, a "⋯" drawn after each header line.
+    package var folds: EditorFolds? {
+        didSet { needsDisplay = true }
+    }
+
+    /// Each fold on screen whose header shows, and where its "⋯" is drawn —
+    /// with the closing bracket its last line holds (`{⋯}`, Zed's way).
+    package func foldPlaceholders(in rect: NSRect? = nil) -> [(fold: NSRange, box: NSRect, closer: String?)] {
+        guard let folds, !folds.isEmpty, let layoutManager, let textContainer else { return [] }
+        let text = string as NSString
+        let origin = textContainerOrigin
+        let area = rect ?? visibleRect
+        let glyphs = layoutManager.glyphRange(forBoundingRect: area.offsetBy(dx: -origin.x, dy: -origin.y), in: textContainer)
+        let visible = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let font = self.font ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
+        let label = ("⋯" as NSString).size(withAttributes: [.font: font])
+        var result: [(NSRange, NSRect, String?)] = []
+        var seen = Set<Int>()
+        for fold in folds.folds {
+            let lineBreak = fold.location - 1
+            guard lineBreak >= 0, lineBreak < text.length, !folds.isHidden(lineBreak), seen.insert(lineBreak).inserted else { continue }
+            guard lineBreak + 1 >= visible.location, lineBreak <= NSMaxRange(visible) else { continue }
+            let glyph = layoutManager.glyphIndexForCharacter(at: lineBreak)
+            // After the header's last character: where its line break is laid out.
+            let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let line = lineRect(at: lineBreak)
+            let x = origin.x + fragment.minX + layoutManager.location(forGlyphAt: glyph).x + 4
+            let height = max(10, min(line.height - 4, label.height + 2))
+            let box = NSRect(x: x, y: line.midY - height / 2, width: label.width + 10, height: height)
+            // The last line's closing bracket, when that is all it holds.
+            var lastLine = text.lineRange(for: NSRange(location: max(fold.location, NSMaxRange(fold) - 1), length: 0))
+            lastLine = NSIntersectionRange(lastLine, fold)
+            let tail = text.substring(with: lastLine).trimmingCharacters(in: .whitespacesAndNewlines)
+            let closer = !tail.isEmpty && tail.count <= 4 && ["}", "]", ")"].contains(tail.first.map(String.init) ?? "") ? tail : nil
+            result.append((fold, box, closer))
+        }
+        return result
+    }
+
+    private func drawFoldPlaceholders(in rect: NSRect) {
+        let placeholders = foldPlaceholders(in: rect)
+        guard !placeholders.isEmpty else { return }
+        let font = self.font ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
+        for placeholder in placeholders where placeholder.box.insetBy(dx: -40, dy: 0).intersects(rect) {
+            let box = placeholder.box
+            theme.text.withAlphaComponent(theme.isDark ? 0.12 : 0.08).setFill()
+            NSBezierPath(roundedRect: box, xRadius: 3, yRadius: 3).fill()
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: theme.lineNumber]
+            let label = "⋯" as NSString
+            let size = label.size(withAttributes: attributes)
+            label.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2), withAttributes: attributes)
+            if let closer = placeholder.closer as NSString? {
+                let shown: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: theme.text]
+                let closerSize = closer.size(withAttributes: shown)
+                closer.draw(at: NSPoint(x: box.maxX + 2, y: box.midY - closerSize.height / 2), withAttributes: shown)
+            }
+        }
+    }
+
     /// One character's width: the editor's font is monospaced.
     package var characterWidth: CGFloat {
         guard let font else { return 7 }
@@ -225,6 +287,7 @@ package final class CodeTextView: NSTextView {
         super.draw(dirtyRect)
         drawDiagnostics(in: dirtyRect)
         drawNoteDecorations(in: dirtyRect)
+        drawFoldPlaceholders(in: dirtyRect)
     }
 
     /// Live Preview's boxes, dots, bars and rules (NoteDecoration), over
@@ -661,6 +724,14 @@ package final class CodeTextView: NSTextView {
     }
 
     package override func mouseDown(with event: NSEvent) {
+        // A fold's "⋯": unfolded (EDIT-N10).
+        if event.clickCount == 1, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty {
+            let point = convert(event.locationInWindow, from: nil)
+            if let hit = foldPlaceholders().first(where: { $0.box.insetBy(dx: -2, dy: -2).contains(point) }) {
+                host?.codeTextView(self, unfold: hit.fold)
+                return
+            }
+        }
         if event.clickCount == 1, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
             let index = characterIndex(at: convert(event.locationInWindow, from: nil)),
             host?.codeTextView(self, liveClickAt: index) == true
