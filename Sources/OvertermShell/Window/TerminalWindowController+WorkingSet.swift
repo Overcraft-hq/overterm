@@ -7,7 +7,7 @@ extension TerminalWindowController {
     private var workingSetCheckout: URL? { store.selected?.checkoutSource?.root ?? diff.root }
 
     /// File ▸ Remember This Checkout's Working Set (⌘K): the selected tab's
-    /// browser pages, the API environment picked for this checkout's
+    /// browser pages but its private ones, the API environment picked for this checkout's
     /// collection, the database connection the panel's keyboard is on (else
     /// one bound to the checkout), the checkout's compose project — kept in
     /// Overterm's folder, over the one before. Nothing in the checkout.
@@ -16,7 +16,8 @@ extension TerminalWindowController {
             NSSound.beep()
             return alert("No checkout here", "A working set is a checkout's: select a tab in one.")
         }
-        let pages = store.selected.flatMap { browserWorkspaces[$0.id]?.pages.compactMap(\.url) } ?? []
+        // A private page's address is never written to disk.
+        let pages = store.selected.flatMap { browserWorkspaces[$0.id]?.pages.filter { !$0.isPrivate }.compactMap(\.url) } ?? []
         let api = apiWorkspace.root.map(WorkingSetStore.key) == WorkingSetStore.key(checkout) ? apiWorkspace.environmentName : nil
         let database = DatabaseModel.shared
         let keyed = database.keyRow.flatMap { $0.split(separator: "/").first.flatMap { UUID(uuidString: String($0)) } }
