@@ -139,6 +139,13 @@ package enum PaneCommandList {
         return cut ? "(its start left out)\n" + text : text
     }
 
+    /// What an agent is handed in place of the output of a pane that
+    /// printed Terraform's sensitive values: the command's exit code only.
+    package static func withheld(_ block: CommandBlock) -> String {
+        let exit = block.exit.map { "It exited \($0)." } ?? "Its exit code wasn't reported."
+        return exit + " Its output isn't sent: this pane showed Terraform's sensitive values."
+    }
+
     /// The question an agent is started with about `block`.
     package static func question(_ block: CommandBlock) -> String {
         if let exit = block.exit, exit != 0 { return "Why did `\(block.command)` fail (exit \(exit))?" }
