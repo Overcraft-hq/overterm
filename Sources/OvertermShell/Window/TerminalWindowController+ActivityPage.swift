@@ -126,6 +126,10 @@ extension TerminalWindowController {
             .dropFirst()
             .sink { [weak self] _ in self?.focusPageList(.activity) }
             .store(in: &cancellables)
+        // A watch came true (ACT-N2): the window holding its tab says so.
+        ActivityWatches.shared.fired
+            .sink { [weak self] watch, said in self?.activityWatchFired(watch, said) }
+            .store(in: &cancellables)
     }
 
     /// Every window's tabs' titles, by id.
@@ -459,7 +463,7 @@ extension TerminalWindowController {
                     symbol: "gauge.with.dots.needle.33percent"
                 ) { [weak self, weak selected] _, _ in if let selected { self?.showInActivity(.tab(selected.id)) } })
         }
-        return rows + tab + activitySavedFilterItems() + [
+        return rows + tab + activitySavedFilterItems() + activityWatchItems() + [
             PaletteItem(id: "a.activity", group: .action, title: "Activity", subtitle: "Every process and port on this Mac", symbol: "cpu", command: "activity.page") {
                 [weak self] _, _ in self?.showActivityPage(.processes)
             },
@@ -472,6 +476,59 @@ extension TerminalWindowController {
                 symbol: "xmark.circle", placeholders: ["port"]
             ) { [weak self] _, values in self?.activityFreePort(typed: values["port"]) },
         ]
+    }
+}
+
+// MARK: Watches (ACT-N2)
+
+extension TerminalWindowController {
+    /// A watch came true: its tab marked done — in the window holding it;
+    /// a tab closed since, or none, the front window's selected one —
+    /// the Inbox and a notification with it, and a listening port's
+    /// address opened when that was asked.
+    package func activityWatchFired(_ watch: ActivityWatch, _ said: String) {
+        let own = watch.tab.flatMap { id in store.tabs.first { $0.id == id } }
+        let held = own != nil || Self.windowHolding(tab: watch.tab) != nil
+        let front =
+            (NSApp.keyWindow?.windowController as? TerminalWindowController)
+            ?? NSApp.windows.lazy.compactMap { $0.windowController as? TerminalWindowController }.first
+        guard let tab = own ?? (!held && front === self ? store.selected : nil) else { return }
+        tab.activity.watchCameTrue(said, visible: isVisible(tab))
+        notifyUnlessHeld(tab, note: said, mark: .done)
+        updateAttentionBadge()
+        if let url = watch.opens { openLink(url, for: tab) }
+    }
+
+    /// ⌘K's watches: a port typed, and each watch waiting, stopped.
+    package func activityWatchItems() -> [PaletteItem] {
+        func typed(_ value: String?, _ make: (Int, String) -> ActivityWatch.Kind) {
+            guard let value, let (port, proto) = ActivityPageModel.typedPort(value) else {
+                return tell("Not watched", "“\(DockerMCP.displayed(value ?? ""))” isn't a port: type a number from 1 to 65535, or one like 5353/udp.")
+            }
+            if let refused = ActivityWatches.shared.add(make(port, proto), tab: store.selected?.id) { tell("Not watched", refused) }
+        }
+        var items = [
+            PaletteItem(
+                id: "a.activity.watchListens", group: .action, title: "Tell Me When a Port Listens…",
+                subtitle: "Said on this tab, the Inbox and a notification — checked every 5 s until it does", symbol: "bell", placeholders: ["port"]
+            ) { _, values in typed(values["port"]) { .listens(port: $0, proto: $1, open: false) } },
+            PaletteItem(
+                id: "a.activity.watchOpens", group: .action, title: "Open a Port When It Listens…",
+                subtitle: "Its address opened in this tab's browser once something listens, and said", symbol: "safari", placeholders: ["port"]
+            ) { _, values in typed(values["port"]) { .listens(port: $0, proto: $1, open: true) } },
+            PaletteItem(
+                id: "a.activity.watchFrees", group: .action, title: "Tell Me When a Port Is Free…",
+                subtitle: "Said once nothing listens on it — watched, never bound", symbol: "bell", placeholders: ["port"]
+            ) { _, values in typed(values["port"]) { .frees(port: $0, proto: $1) } },
+        ]
+        for watch in ActivityWatches.shared.watches {
+            items.append(
+                PaletteItem(
+                    id: "a.activity.unwatch.\(watch.id)", group: .action, title: "Stop Waiting for \(watch.said)",
+                    subtitle: "Asked at \(ActivityRows.clock(watch.since))", symbol: "bell.slash"
+                ) { _, _ in ActivityWatches.shared.cancel(watch.id) })
+        }
+        return items
     }
 }
 

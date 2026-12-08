@@ -360,6 +360,38 @@ final class ActivityRowsTests: XCTestCase {
         }
     }
 
+    /// ACT-N2: an end, a port listening and a port let go, each said once
+    /// it comes true and then dropped; the same one never twice.
+    func testAWatchComesTrueOnceAndGoes() throws {
+        let context = mac()
+        let sampler = ActivitySampler(kernel: kernel)
+        let watches = ActivityWatches()
+        watches.enabled = { true }
+        watches.census = { nil }
+        var fired: [String] = []
+        let sink = watches.fired.sink { fired.append($0.1) }
+        defer { sink.cancel() }
+        XCTAssertNil(watches.add(.ends(ActivityProcessID(pid: 1102, start: 1_102_000), name: "acme-server"), tab: tab))
+        XCTAssertNil(watches.add(.listens(port: 3000, proto: "tcp", open: true), tab: nil))
+        XCTAssertNil(watches.add(.frees(port: 5173, proto: "tcp"), tab: nil))
+        XCTAssertEqual(watches.add(.frees(port: 5173, proto: "tcp"), tab: nil), "Already watched.")
+        XCTAssertEqual(watches.watches.first { $0.opens != nil }?.opens, URL(string: "http://localhost:3000"))
+        watches.check(try full(sampler, context))
+        XCTAssertTrue(fired.isEmpty, "\(fired)")
+        XCTAssertEqual(watches.watches.count, 3)
+        kernel.remove(1102)
+        add(1200, parent: 1, name: "acme-api", sockets: [FakeActivityKernel.tcp(local: "127.0.0.1", port: 3000, handle: 9)])
+        kernel.advance(1_000_000_000)
+        watches.check(try full(sampler, context))
+        XCTAssertEqual(Set(fired), ["“acme-server” (pid 1102) ended", ":3000 is listening — “acme-api” (pid 1200)", ":5173 is free"])
+        XCTAssertTrue(watches.watches.isEmpty)
+        // Past its lifetime, a watch is given up, unsaid.
+        XCTAssertNil(watches.add(.frees(port: 3000, proto: "tcp"), tab: nil))
+        watches.check(try full(sampler, context), now: Date().addingTimeInterval(ActivityWatches.lifetime + 1))
+        XCTAssertTrue(watches.watches.isEmpty)
+        XCTAssertEqual(fired.count, 3)
+    }
+
     /// ACT-N6: a tab's process that ends is listed with its peaks, whatever
     /// the filter showed; one outside every tab isn't; nothing twice.
     func testATabsProcessThatEndsIsRememberedWithItsPeaks() throws {

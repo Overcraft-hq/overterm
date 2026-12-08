@@ -59,6 +59,8 @@ package struct ActivityPageView: View {
     @ObservedObject package var theme: ChromeTheme
     /// What Activity stopped: the header's "2 stopped here — Resume All".
     @ObservedObject package var held = ActivityHeld.shared
+    /// What is watched (ACT-N2): "watching 2" under the list.
+    @ObservedObject package var watches = ActivityWatches.shared
     /// ⌘C: the selection, as the window copies it.
     package let copy: ([String]) -> Void
     /// The list given the keyboard back (the filter's ↩ and Esc).
@@ -272,7 +274,7 @@ package struct ActivityPageView: View {
     private var hasStatus: Bool {
         Self.reading(hasRead: page.hasRead, summary) || (page.orderHeld && !page.paused) || page.freeing != nil || held.stoppedCount > 0
             || (page.hasRead && Self.stoppedElsewhere(summary.stopped, here: held.stopped) != nil) || (page.hasRead && summary.processLimitText != nil)
-            || page.linkSaid != nil || page.keySaid != nil || page.following
+            || page.linkSaid != nil || page.keySaid != nil || page.following || !watches.watches.isEmpty
     }
 
     /// What the page says of itself — reading, the held order, a verb's
@@ -330,6 +332,11 @@ package struct ActivityPageView: View {
                 Text(verbatim: said).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
                     .help("What the key would have done can't be done now: the reason its menu item is greyed with")
                     .accessibilityIdentifier("activity.keySaid")
+            }
+            if !watches.watches.isEmpty {
+                Text(verbatim: "watching \(watches.watches.count)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    .help("Waiting for " + watches.watches.map(\.said).joined(separator: "; ") + " — checked every 5 s; each stopped from the palette")
+                    .accessibilityIdentifier("activity.watching")
             }
             if page.following {
                 Text("following").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
