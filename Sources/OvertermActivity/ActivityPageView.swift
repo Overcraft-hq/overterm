@@ -65,6 +65,8 @@ package struct ActivityPageView: View {
     package var focusList: () -> Void = {}
 
     @FocusState private var filterFocused: Bool
+    /// The Ended list's popover (ACT-N6).
+    @State private var showsEnded = false
 
     package init(page: ActivityPageModel, theme: ChromeTheme, held: ActivityHeld = ActivityHeld.shared, copy: @escaping ([String]) -> Void, focusList: @escaping () -> Void = {}) {
         self._page = ObservedObject(wrappedValue: page)
@@ -204,6 +206,22 @@ package struct ActivityPageView: View {
                 }
                 .buttonStyle(.plain)
                 .help("A tree of parents and children, or flat and sorted (t)")
+                if !page.ended.isEmpty {
+                    Button {
+                        showsEnded.toggle()
+                    } label: {
+                        Text(verbatim: "Ended \(page.ended.count)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Your tabs' processes that ended in the last 15 minutes while the page read: how long each lived, its most CPU and memory. Kept in memory only")
+                    .accessibilityIdentifier("activity.endedButton")
+                    .popover(isPresented: $showsEnded, arrowEdge: .bottom) {
+                        ActivityEndedList(ended: page.ended, theme: theme) { tab in
+                            showsEnded = false
+                            page.actions.goTo(tab, nil)
+                        }
+                    }
+                }
             }
             Picker("", selection: Binding(get: { page.everyone ?? Settings.shared.activityEveryone }, set: { page.everyone = $0 })) {
                 Text("Yours").tag(false)
@@ -742,6 +760,60 @@ package struct ActivityPortBlocksNote: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("activity.portBlocks")
         }
+    }
+}
+
+/// The tabs' processes that ended in the last 15 minutes (ACT-N6): name,
+/// tab, how long it lived, its most CPU and memory; a press goes to its
+/// tab while the tab is still open.
+package struct ActivityEndedList: View {
+    package let ended: [ActivityEndedProcess]
+    @ObservedObject package var theme: ChromeTheme
+    package let goTo: (UUID) -> Void
+
+    package init(ended: [ActivityEndedProcess], theme: ChromeTheme, goTo: @escaping (UUID) -> Void) {
+        self.ended = ended
+        self._theme = ObservedObject(wrappedValue: theme)
+        self.goTo = goTo
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Ended in the last 15 minutes").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+            Rectangle().fill(theme.border).frame(height: 1)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(ended) { item in
+                        Button {
+                            if let tab = item.process.tab { goTo(tab) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(verbatim: item.process.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
+                                    Text(verbatim: "pid \(item.process.identity.pid)").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                                        .foregroundStyle(theme.text3)
+                                    if let title = item.process.tabTitle {
+                                        Text(verbatim: "“\(title)”").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
+                                    }
+                                }
+                                Text(verbatim: item.summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("activity.ended.\(item.id)")
+                    }
+                }
+            }
+            .frame(maxHeight: 360)
+        }
+        .frame(width: 420)
+        .background(theme.panelGround)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("activity.ended")
     }
 }
 

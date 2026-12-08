@@ -238,6 +238,11 @@ package final class ActivityPageModel: ObservableObject {
     @Published package private(set) var filters: [Section: String] = [:] {
         didSet { syncList() }
     }
+    /// The tabs' processes that ended in the last 15 minutes while the
+    /// page read, newest first (ACT-N6): in memory only.
+    @Published package private(set) var ended: [ActivityEndedProcess] = []
+    /// What the last rows remembered of the tabs' processes.
+    private var tabProcesses: [ActivityTabProcess] = []
     /// Asks the filter field for the keyboard (`/`).
     @Published package var focusFilter = 0
     /// The keys' sheet (`?`).
@@ -589,6 +594,16 @@ package final class ActivityPageModel: ObservableObject {
         rebuild(asked: true)
     }
 
+    // MARK: Ended (ACT-N6)
+
+    /// A build's rows made: the tabs' processes remembered for the next,
+    /// and those that ended added to the last 15 minutes' — memory only.
+    private func noteEnded(_ made: ActivityPageContent) {
+        tabProcesses = made.tabProcesses
+        let kept = ActivityEndedProcess.kept(ended, adding: made.ended, now: Date())
+        if kept != ended { ended = kept }
+    }
+
     /// A saved filter (ACT-N8): its section shown, its text the filter.
     package func applySavedFilter(_ saved: ActivitySavedFilter) {
         let target = saved.pageSection
@@ -728,6 +743,8 @@ package final class ActivityPageModel: ObservableObject {
     private func forget() {
         generation += 1
         latest = nil
+        // Hidden, nothing is read: what ends meanwhile isn't seen ending.
+        tabProcesses = []
         waiting = nil
         content = ActivityPageContent()
         hasRead = false
@@ -872,6 +889,7 @@ package final class ActivityPageModel: ObservableObject {
             options.previous = content.processes
             options.shownAt = content.madeAt
             options.repeatsEnded = asked
+            options.tabProcesses = tabProcesses
         }
         lastOptions = options
         // Held now: the rows shown go along, and the merge of the new values
@@ -887,6 +905,7 @@ package final class ActivityPageModel: ObservableObject {
             self.builds += 1
             let first = !self.hasRead
             self.hasRead = true
+            self.noteEnded(made.content)
             if !asked, !first, self.hold.holds(at: .now, voiceOver: self.voiceOverInList()) {
                 // Values in the order shown; the rest once it lets go. The
                 // merge made with the rows when they are still the ones shown.

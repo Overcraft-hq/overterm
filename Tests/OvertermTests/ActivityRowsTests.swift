@@ -360,6 +360,34 @@ final class ActivityRowsTests: XCTestCase {
         }
     }
 
+    /// ACT-N6: a tab's process that ends is listed with its peaks, whatever
+    /// the filter showed; one outside every tab isn't; nothing twice.
+    func testATabsProcessThatEndsIsRememberedWithItsPeaks() throws {
+        let context = mac()
+        let sampler = ActivitySampler(kernel: kernel)
+        let first = ActivityRows.content(of: try full(sampler, context), ActivityRows.Options(titles: [tab: "web"]))
+        burn(1102, 900_000_000)
+        kernel.advance(1_000_000_000)
+        var options = ActivityRows.Options(titles: [tab: "web"])
+        options.tabProcesses = first.tabProcesses
+        options.processFilter = "name:zsh"
+        let second = ActivityRows.content(of: try full(sampler, context), options)
+        XCTAssertTrue(second.ended.isEmpty)
+        let remembered = try XCTUnwrap(second.tabProcesses.first { $0.name == "acme-server" })
+        XCTAssertEqual(remembered.peakCPU ?? 0, 90, accuracy: 1)
+        XCTAssertNil(second.tabProcesses.first { $0.name == "globex-agent" }, "outside every tab")
+        kernel.remove(1102)
+        kernel.remove(2000)
+        kernel.advance(1_000_000_000)
+        options.tabProcesses = second.tabProcesses
+        let third = ActivityRows.content(of: try full(sampler, context), options)
+        XCTAssertEqual(third.ended.map(\.process.name), ["acme-server"], "filtered out, and a tab's")
+        XCTAssertEqual(third.ended.first?.process.tabTitle, "web")
+        XCTAssertEqual(third.ended.first?.process.peakMemory, 8 << 20)
+        options.tabProcesses = third.tabProcesses
+        XCTAssertTrue(ActivityRows.content(of: try full(sampler, context), options).ended.isEmpty, "once")
+    }
+
     /// It holds the full level every second while open, its rows frozen
     /// once a read has rates; closed, nothing.
     func testTheSwitcherHoldsTheFullLevelWhileOpen() async throws {
