@@ -450,6 +450,13 @@ final class ClipboardHistoryTests: XCTestCase {
         history.apply(options())
         XCTAssertEqual(history.questions.filter { $0.title.hasSuffix("taken by another app") }.count, 1, "said once")
         XCTAssertEqual(history.hotKeyState, .taken(OSStatus(eventHotKeyExistsErr)), "Settings says it for as long as it lasts")
+        keys.answer = .registered
+        history.retryHotKey()
+        XCTAssertEqual(history.hotKeyState, .registered, "Try Again takes it once the other app let it go")
+        XCTAssertEqual(keys.registered, KeyCombo("alt+space"))
+        let asked = keys.registrations.count
+        history.retryHotKey()
+        XCTAssertEqual(keys.registrations.count, asked, "a key held isn't asked for again")
     }
 
     func testAPickIsPastedOnlyWithAccessibilityAndNeverPostedInATest() async throws {

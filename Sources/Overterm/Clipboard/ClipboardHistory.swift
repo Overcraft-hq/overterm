@@ -245,6 +245,16 @@ package final class ClipboardHistory: ObservableObject {
         if case .taken = result { sayTakenOnce(combo) }
     }
 
+    /// The key asked for again when it wasn't taken — the other app may
+    /// have let it go: as Settings ▸ Clipboard shows, and its Try Again.
+    package func retryHotKey() {
+        guard active else { return }
+        switch hotKeyState {
+        case .taken, .unusable: registerHotKey()
+        case .off, .registered: break
+        }
+    }
+
     /// The key another app holds, said once a key: Settings says it for as long as it lasts.
     private func sayTakenOnce(_ combo: KeyCombo) {
         let said = "clipboard.hotKeyTakenSaid"

@@ -1278,6 +1278,7 @@ private struct ClipboardSettingsStatus: View {
         .onAppear {
             history.refreshCount()
             history.refreshAccessibility()
+            history.retryHotKey()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.clipboard.status")
@@ -1291,10 +1292,16 @@ private struct ClipboardSettingsStatus: View {
         case .registered:
             line("keyboard", "\(display) opens the history over any app.", warn: false, id: "registered")
         case .taken:
-            line(
-                "exclamationmark.triangle.fill",
-                "\(display) is taken by another app, so it does nothing — Raycast, Alfred and Signalbox use it by default. Pick another key above, or free it in that app.",
-                warn: true, id: "taken")
+            HStack(spacing: 10) {
+                line(
+                    "exclamationmark.triangle.fill",
+                    "\(display) is taken by another app, so it does nothing — Raycast, Alfred and Signalbox use it by default. Pick another key above, or free it in that app.",
+                    warn: true, id: "taken")
+                Spacer()
+                Button("Try Again") { history.retryHotKey() }
+                    .help("Ask for the key again, once the other app has let it go")
+                    .accessibilityIdentifier("settings.clipboard.tryAgain")
+            }
         case .unusable:
             line("exclamationmark.triangle.fill", "That key can't be taken in every app. Pick another above.", warn: true, id: "unusable")
         }
