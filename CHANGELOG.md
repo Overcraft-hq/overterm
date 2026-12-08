@@ -10,6 +10,7 @@ version is tagged `v<version>`.
 
 - Requires macOS 15.4 or later.
 - API client: gRPC server, client and bidi streams stay open in the editor — replies listed as they arrive, each message sent with its own Send, then Finish Sending or Cancel; and a grpcs:// call presents the client certificate bruno.json's clientCertificates names for its host (PEM or PKCS#12, its passphrase an environment secret by {{name}})
+- Browser: View ▸ Develop ▸ Appearance shows a page light or dark (its prefers-color-scheme) or as Overterm is, per page; Capture All Sizes for an Agent (Develop, Device Mode's bar, ⌘K) pictures the page off screen at a phone's, a tablet's, a laptop's and a desktop's size, light and dark, masked, and offers the pictures to an agent; Device Mode gains Laptop and Desktop
 - Browser: a Storage tab beside the console and Network — the page's cookies (HttpOnly ones too), localStorage and sessionStorage, each value masked until its Show; a row's Delete and the site's Clear ask first; read only while the tab shows
 - Changes: single lines of a hunk can be staged, unstaged or discarded — click a changed line's numbers to pick it, ⇧-click for a range, then Stage Lines, Unstage Lines or Discard Lines…; an untracked file's lines can be staged too
 - Changes: Since Checkpoint — the checkout is checkpointed when an agent's turn ends and before Overterm types into its tab (untracked files too, in Overterm's own folder, never your repository), the pane lists what changed since any checkpoint, and Restore… puts it back after asking, keeping how it was first

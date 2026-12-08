@@ -366,6 +366,15 @@ package enum MainMenu {
         // Safari's Responsive Design Mode can't take another app's page.
         command(develop, "Device Mode", #selector(TerminalWindowController.toggleBrowserDeviceMode(_:)), "browser.deviceMode")
             .toolTip = "The page at a phone's or tablet's size, pixel ratio and user agent, signed in"
+        // The page in light or dark, and at every size for an agent (BROW-N4).
+        let appearance = submenu(develop, "Appearance")
+        for scheme in BrowserColorScheme.allCases {
+            let item = command(appearance, scheme.title, #selector(TerminalWindowController.setBrowserColorScheme(_:)), "browser.appearance.\(scheme.rawValue)")
+            item.representedObject = scheme.rawValue
+            item.toolTip = "The page's prefers-color-scheme, for this page until it closes"
+        }
+        command(develop, "Capture All Sizes for an Agent", #selector(TerminalWindowController.captureBrowserSizes(_:)), "browser.captureSizes")
+            .toolTip = "The page at a phone's, a tablet's, a laptop's and a desktop's size, light and dark, drawn off screen and offered to an agent"
         // Point at an element instead of describing it (BROW-N2).
         command(develop, "Pick an Element for an Agent", #selector(TerminalWindowController.pickBrowserElement(_:)), "browser.pickElement")
             .toolTip = "Click an element on the page to ask an agent about it; Esc cancels"

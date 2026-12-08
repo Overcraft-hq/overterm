@@ -45,7 +45,7 @@ extension TerminalWindowController {
     }
 
     /// Where a tab's page's files are: the checkout the sidebar shows for it.
-    private func browserRoot(of tab: Tab?) -> URL? {
+    func browserRoot(of tab: Tab?) -> URL? {
         tab.flatMap { $0.checkoutSource?.root ?? $0.workingDirectory.map(URL.init(fileURLWithPath:)) }
     }
 
@@ -141,7 +141,7 @@ extension TerminalWindowController {
     }
 
     /// Every tab with an agent to ask, `first` (and then the selected one) first.
-    private func agentTabs(first: Tab?) -> [Tab] {
+    func agentTabs(first: Tab?) -> [Tab] {
         let agents = store.tabs.filter { $0.askableAgent != nil }
         let lead = [first, store.selected].compactMap { $0 }
         var ordered: [Tab] = []

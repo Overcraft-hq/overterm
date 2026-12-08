@@ -22,6 +22,9 @@ package enum BrowserDevicePresets {
         .init(id: "iPhoneProMax", title: "iPhone Pro Max", width: 430, height: 932, pixelRatio: 3, userAgent: "safariIPhone"),
         .init(id: "iPadMini", title: "iPad mini", width: 744, height: 1133, pixelRatio: 2, userAgent: "safariIPad"),
         .init(id: "iPad", title: "iPad", width: 820, height: 1180, pixelRatio: 2, userAgent: "safariIPad"),
+        // A Mac's two common widths (BROW-N4): Capture All Sizes' larger ones.
+        .init(id: "laptop", title: "Laptop", width: 1280, height: 800, pixelRatio: 2, userAgent: "safariMac"),
+        .init(id: "desktop", title: "Desktop", width: 1920, height: 1080, pixelRatio: 1, userAgent: "safariMac"),
     ]
     /// The row a size typed by hand is.
     package static let customID = "custom"
@@ -36,17 +39,18 @@ package enum BrowserDevicePresets {
 
 /// The page's `prefers-color-scheme`, by the web view's appearance.
 package enum BrowserColorScheme: String, CaseIterable, Sendable {
+    /// The window's own appearance, which follows Overterm's theme.
     case auto, light, dark
 
     package var title: String {
         switch self {
-        case .auto: "Auto"
+        case .auto: "Follow Overterm"
         case .light: "Light"
         case .dark: "Dark"
         }
     }
 
-    /// nil: the column's own, as without Device Mode.
+    /// nil: the column's own.
     @MainActor package var appearance: NSAppearance? {
         switch self {
         case .auto: nil
@@ -279,14 +283,29 @@ package final class BrowserPageContainer: NSView {
 }
 
 extension BrowserSession {
-    /// Device Mode on with its defaults, or off.
-    package func toggleDeviceMode() { setDeviceMode(device == nil ? BrowserDeviceMode() : nil) }
+    /// Device Mode on with its defaults — the page's colour scheme kept —, or off.
+    package func toggleDeviceMode() {
+        guard device == nil else { return setDeviceMode(nil) }
+        var mode = BrowserDeviceMode()
+        mode.colorScheme = colorScheme
+        setDeviceMode(mode)
+    }
+
+    /// Light, dark or Overterm's for this page (View ▸ Develop ▸
+    /// Appearance, Device Mode's bar): the web view's appearance, so the
+    /// page's `prefers-color-scheme` follows at once, without a reload.
+    package func setColorScheme(_ scheme: BrowserColorScheme) {
+        colorScheme = scheme
+        if device != nil, device?.colorScheme != scheme { device?.colorScheme = scheme }
+        webView.appearance = scheme.appearance
+    }
 
     /// Device Mode set, changed or ended (nil): colour scheme, print media
     /// and user agent here — the frame, scale and ratio are the column's
-    /// (`BrowserPageContainer`). Off gives back exactly what was: no
-    /// appearance of its own, screen media, User Agent's choice. The page
-    /// loads again only when its user agent changed, so its server hears it.
+    /// (`BrowserPageContainer`). Off gives back exactly what was: screen
+    /// media, User Agent's choice; the colour scheme is the page's and
+    /// stays. The page loads again only when its user agent changed, so its
+    /// server hears it.
     package func setDeviceMode(_ mode: BrowserDeviceMode?) {
         device = mode
         if mode == nil, !(webView.superview is BrowserPageContainer) {
@@ -297,7 +316,8 @@ extension BrowserSession {
                 webView.autoresizingMask = [.width, .height]
             }
         }
-        webView.appearance = mode?.colorScheme.appearance
+        if let mode { colorScheme = mode.colorScheme }
+        webView.appearance = colorScheme.appearance
         webView.mediaType = mode?.printMedia == true ? "print" : nil
         let agent = BrowserDeviceUserAgent.effective(develop: develop.userAgent, device: mode, safariVersion: BrowserUserAgents.installedSafariVersion)
         if (webView.customUserAgent ?? "") != (agent ?? "") {
