@@ -314,8 +314,9 @@ extension TerminalWindowController {
         Task {
             do {
                 guard let link = try await session.client.link(bucket: bucket, key: key, expires: expires) else { return }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                // A presigned link carries its signature: whoever holds it reads
+                // the object for the hour — one of Overterm's secrets on the clipboard.
+                PasteboardMarks.write(link.absoluteString, secret: !(link.query ?? "").isEmpty)
             } catch {
                 reportDatabaseError(error)
             }

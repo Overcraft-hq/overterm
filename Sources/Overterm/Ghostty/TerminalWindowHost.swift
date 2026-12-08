@@ -20,4 +20,8 @@ package protocol TerminalWindowHost: NSWindowController {
     func closeTabs(of view: TerminalView, mode: ghostty_action_close_tab_mode_e)
     func gotoTab(_ value: Int32) -> Bool
     func moveTab(of view: TerminalView, by amount: Int)
+    /// Whether what is copied from `pane` is one of Overterm's secrets
+    /// (`PasteboardMarks.writeSecret`): a pane that printed Terraform's
+    /// secrets, one pinned to a cluster, a pod's — ⌘L's scrub rules.
+    func copiesAreSensitive(from pane: TerminalView) -> Bool
 }

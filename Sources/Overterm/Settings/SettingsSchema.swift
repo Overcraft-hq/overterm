@@ -155,6 +155,10 @@ package enum SettingKind: Sendable {
     case text(placeholder: String, monospaced: Bool)
     /// A colour, written `#rrggbb`; unset, the theme's.
     case color
+    /// One key with its modifiers, recorded on the page and written as
+    /// keybindings.json writes a key ("alt+space"): a system-wide hot key,
+    /// so ⌘, ⌃ or ⌥ is in it.
+    case shortcut
     /// A file's path (an image), picked in an open panel.
     case file(types: [String])
     /// Lines of text, one item each (a list in the file).
@@ -247,6 +251,12 @@ package struct SettingSpec: Identifiable, Sendable {
             return value.string == nil ? "must be a string" : nil
         case .color:
             guard let text = value.string, SettingsColor.parse(text) != nil else { return "must be a colour like \"#1e90ff\"" }
+            return nil
+        case .shortcut:
+            guard let text = value.string, let combo = KeyCombo(text), combo.command || combo.control || combo.option, combo.virtualKeyCode != nil else {
+                return "must be a key with cmd, ctrl or alt, like \"alt+space\""
+            }
+            if ClipboardOptions.refusesHotKey(combo) { return "is a key every app needs (copy, paste, quit, switching apps…); pick another" }
             return nil
         case .order:
             return value.list == nil ? "must be a list of names, like [\"files\", \"git\"]" : nil
@@ -341,7 +351,7 @@ package enum SettingsSchema {
     package static let terraformDefaultProductionPattern = ProductionNames.pattern
 
     package static let all: [SettingSpec] =
-        general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + notifications
+        general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + clipboard + notifications
         + updates
 
     package static let byKey: [String: SettingSpec] = Dictionary(uniqueKeysWithValues: all.map { ($0.key, $0) })
@@ -1295,6 +1305,41 @@ package enum SettingsSchema {
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets MCP tools for its own checkout: tf_roots (roots, classes, backends), tf_fmt_check, tf_validate (no credential; only where the root is initialised and its lock file committed — never init), tf_plan_summary and tf_plan_resource (Overterm's plan, or one it saved, masked: never a sensitive value), tf_run_status and tf_why. tf_plan runs a plan in Overterm: the root's providers and data sources run with your credentials, outside the agent's sandbox — so its first plan of each root this session is asked first — on the agent's window when it is in front, else in the Inbox —, naming the profile and what the code runs, and asked again when that grows; never on production. None applies, destroys or changes state.",
             kind: .toggle, defaultValue: .bool(true), requires: "terraform.enabled", heldWhenEditedOutside: true),
+    ]
+
+    private static let clipboard: [SettingSpec] = [
+        SettingSpec(
+            key: "clipboard.history", section: .clipboard, group: "Clipboard History", title: "Keep a history of what you copy",
+            help:
+                "Off by default. On, Overterm looks at the clipboard's change count a few times a second and keeps what you copy — text and images — in a file in Overterm's folder, and its key opens the history over whatever app is in front. The file is 0600: other users can't read it, but anything running as you can — an agent's shell included. Agents get no tool for it. Off, nothing is watched, no key is taken and nothing is kept; turning it off offers to delete what was kept.",
+            kind: .toggle, defaultValue: .bool(false), heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "clipboard.hotkey", section: .clipboard, group: "Clipboard History", title: "Key that opens it, in any app",
+            help:
+                "Taken from every app while the history is on — in a terminal pane too. Raycast and Alfred use the same key by default: if another app has it, this page says so.",
+            kind: .shortcut, defaultValue: .string(ClipboardOptions.defaultHotKey), requires: "clipboard.history", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "clipboard.maxItems", section: .clipboard, group: "Clipboard History", title: "Items kept",
+            help: "The oldest go first; pinned ones are never counted or dropped.", kind: .integer(50...5000, step: 50, unit: "items"),
+            defaultValue: .int(500), requires: "clipboard.history", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "clipboard.retentionDays", section: .clipboard, group: "Clipboard History", title: "Kept for",
+            help: "Items older than this are dropped; pinned ones stay. 0 keeps them until the count above is reached.",
+            kind: .integer(0...365, step: 1, unit: "days"), defaultValue: .int(0), requires: "clipboard.history", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "clipboard.maxImageMB", section: .clipboard, group: "Clipboard History", title: "Largest image kept",
+            help: "A bigger image stays on the clipboard but isn't kept in the history, and the history says so.",
+            kind: .integer(1...50, step: 1, unit: "MB"), defaultValue: .int(2), requires: "clipboard.history"),
+        SettingSpec(
+            key: "clipboard.recordSecrets", section: .clipboard, group: "Privacy", title: "Keep copies that look like passwords or tokens",
+            help:
+                "Off by default: a copy a password manager marks as concealed or passing, and text that looks like a credential (an API key, a token, a JWT, a private key, password=…), is not kept. On, they are kept with the rest, marked with a lock and hidden until you show one — hidden on screen only: they are stored in the history's file as text, readable by anything running as you. Turning it off offers to delete those kept. Overterm's own secrets — a Kubernetes Secret's value, a database column named like a password, a pane that printed Terraform's secrets or one pinned to a cluster — are never kept, and the apps below never are.",
+            kind: .toggle, defaultValue: .bool(false), requires: "clipboard.history", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "clipboard.excludedApps", section: .clipboard, group: "Privacy", title: "Never keep copies made in",
+            help: "Apps by bundle identifier: what is copied while one of them is in front is never kept. Password managers are listed to begin with.",
+            kind: .list(placeholder: "com.example.app"), defaultValue: .list(ClipboardOptions.defaultExcludedApps), requires: "clipboard.history",
+            heldWhenEditedOutside: true),
     ]
 
     private static let notifications: [SettingSpec] = [
