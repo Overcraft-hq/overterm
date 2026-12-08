@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 extension EditorBuffer {
     /// A `.sql` file: the console under it (connection, results).
@@ -23,6 +24,10 @@ package enum DatabaseEditor {
     package static func install() {
         EditorViewController.hooksStorage.attach.append { editor, buffer in editor.attachConsole(buffer) }
         EditorViewController.hooksStorage.show.append { editor, buffer in editor.showConsole(buffer) }
+        // A CSV's, a TSV's or a JSON Lines file's rows in the editor (EDIT-N4): the results' grid, read only.
+        EditorViewController.hooksStorage.fileTable.append { editor, table, name in
+            AnyView(ResultGrid(result: QueryResult(table), theme: editor.chrome, table: name))
+        }
         // ⌘↩ in a console runs, as DataGrip's does.
         EditorViewController.hooksStorage.command.append { editor, id, buffer in
             id == "editor.insertLineBelow" && buffer.sqlConsole?.connection != nil ? editor.runConsoleStatement() : nil

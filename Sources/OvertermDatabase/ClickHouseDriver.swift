@@ -107,16 +107,7 @@ package actor ClickHouseDriver: DatabaseCancelling {
     }
 
     /// A JSON value as the grid shows it.
-    package static func text(_ value: Any) -> String? {
-        switch value {
-        case is NSNull: return nil
-        case let string as String: return string
-        case let number as NSNumber: return number.stringValue
-        default:
-            let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys])
-            return data.map { String(decoding: $0, as: UTF8.self) } ?? "\(value)"
-        }
-    }
+    package static func text(_ value: Any) -> String? { FileTable.cell(value) }
 
     /// `Code: 60. DB::Exception: Table shop.x does not exist. (UNKNOWN_TABLE) (version …)` → the sentence.
     package static func message(_ text: String) -> String {

@@ -3818,6 +3818,23 @@ like Zed needs a GPU renderer.
   `NSTextTable`s. A block needs a width (`setContentWidth` 100 %), or it is
   as narrow as it can be. It follows the file as it changes; a relative
   link opens in the editor.
+- **File previews (EDIT-N4).** What agents leave in a checkout shown as
+  what it is (`EditorFileView`): `FileViewKind` (pure, Core) names a file's
+  kind by its extension. An image or a PDF is only a preview — its document
+  reads no bytes (`EditorDocument.isPreviewOnly`, so nothing to edit and
+  File ▸ Save greyed, `validateMenuItem`); a CSV, TSV or JSON Lines file
+  opens as rows, an SVG as its text, and the header's eye switches either
+  between the buffer — the real text, saved as any file — and the preview,
+  which never writes. `EditorFileModel` reads off the main thread, bounded:
+  an image decoded by ImageIO at most 4,096 px on its longer side, images
+  and PDFs (PDFKit) up to 100 MB, rows parsed by `FileTable` (pure, Core;
+  the bucket preview's `FilePreview` parses with it too) from the buffer's
+  text, or from the first 4 MB of a file too large to edit, 5,000 rows at
+  most, the footer saying when there are more. The grid is the database
+  client's `ResultGrid`, reached by the `fileTable` hook. Read again only
+  when what it shows changed — an edit, or the file rewritten on disk
+  (`reloadFromDisk` invalidates it, as the editor follows any open file);
+  the session keeps such a tab as its path, like any file.
 - **Git gutter**: the file at HEAD (`git show HEAD:./name`), diffed by line
   (`LineDiff`) off the main thread a moment after typing stops.
 - **Inline diff (EDIT-N2).** The header's ± (`editor.inlineDiff`, no
