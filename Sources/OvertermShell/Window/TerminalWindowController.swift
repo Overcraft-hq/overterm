@@ -83,6 +83,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     private var searchSubscription: AnyCancellable?
     /// The ⌘F overlay over the terminal (terminal + files + contents).
     package let spotlight = SpotlightModel()
+    /// ⌘F's results kept open in the right slot (EDIT-N8).
+    package let searchResults = SearchResultsModel()
     package private(set) var spotlightView: NSView?
     /// This window wants the census's light tick for its tabs: it is on
     /// screen (`updateLightTick`, TerminalWindowController+Activity).
@@ -161,6 +163,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let finishTaskModel = FinishTaskModel()
     /// The panes a task's run or archive command was typed in (#61).
     package let taskScripts = TaskScriptWatch()
+    /// The Run… sheet's model while it shows (EDIT-N5).
+    package let runOnFileHolder = RunOnFileHolder()
     /// Try with…'s siblings, in the right slot (ERA-N9).
     package let agentComparison = AgentComparisonModel()
     package var agentComparisonWired = false
@@ -770,7 +774,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             rootView: SpotlightView(
                 model: spotlight, theme: theme,
                 onChoose: { [weak self] in self?.chooseSpotlight($0, $1) },
-                onDismiss: { [weak self] in self?.hideSpotlight(keepTerminalSearch: false) }))
+                onDismiss: { [weak self] in self?.hideSpotlight(keepTerminalSearch: false) },
+                onOpenResults: { [weak self] in self?.openSpotlightResults() }))
         // Hidden, its 640 pt card still held the terminal's column at that
         // width (the column's own minimum is 240): it asks for no size.
         spotlightView.sizingOptions = []
@@ -861,6 +866,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         pullRequest.onReviewNote = { [weak self] number in self?.openReviewNote(number: number) }
         editor.onShowCommit = { [weak self] folder, sha in self?.showCommit(sha: sha, in: folder) }
         editor.onFileHistory = { [weak self] in self?.showFileHistory($0) }
+        editor.onRunFile = { [weak self] url, line, selection in self?.runOnFile(url, line: line, selection: selection) }
         wireEditorConflicts(editor)
         editor.kubernetesHost = self
         editor.terraformHost = self
@@ -935,7 +941,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     model: sessionTranscript, theme: theme, resume: { [weak self] in self?.resume($0) },
                     resumeInNewTab: { [weak self] in self?.resume($0, inNewTab: true) }),
                 finish: FinishTaskView(model: finishTaskModel, theme: theme),
-                agents: AgentComparisonView(model: agentComparison, theme: theme)))
+                agents: AgentComparisonView(model: agentComparison, theme: theme),
+                search: SearchResultsView(
+                    model: searchResults, theme: theme, onOpen: { [weak self] in self?.openSearchResult($0) },
+                    onClose: { [weak self] in self?.closeSearchResults() })))
         diffPanel.sizingOptions = []
         let diffItem = NSSplitViewItem(
             viewController: CardColumnController(diffPanel, fill: .panel, theme: theme))
@@ -2713,6 +2722,38 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
     }
 
+    // MARK: Search results (EDIT-N8)
+
+    /// Open Results in a Tab: the overlay's query, switches and checkout
+    /// searched again in the right slot's Search tab, which stays.
+    package func openSpotlightResults() {
+        guard let root = spotlight.root, spotlight.canOpenResults else { return NSSound.beep() }
+        let query = spotlight.query
+        let options = spotlight.options
+        hideSpotlight(keepTerminalSearch: false)
+        searchResults.worktrees = { [weak self] in self?.worktrees.worktrees ?? [] }
+        if zoomedColumn != nil { setZoomed(nil) }
+        rightPane.searchOpened = true
+        rightPane.mode = .search
+        // The slot is one place (RightSlot): toggleDiff takes it from the browser.
+        if diffItem?.isCollapsed == true { toggleDiff(nil) }
+        updateRightPaneVisibility()
+        searchResults.open(query: query, options: options, checkout: root)
+    }
+
+    /// A result's line in the editor; the list stays where it is.
+    package func openSearchResult(_ pick: SearchResultsModel.Pick) {
+        openInEditor(pick.root.appendingPathComponent(pick.path), line: pick.line, zooms: false)
+    }
+
+    /// The Search tab's ×: its search stopped, its tab gone, the slot given back.
+    package func closeSearchResults() {
+        searchResults.close()
+        rightPane.searchOpened = false
+        rightPane.mode = .changes
+        if diffItem?.isCollapsed == false { toggleDiff(nil) } else { updateRightPaneVisibility() }
+    }
+
     // MARK: Following the agent
 
     // Where each tab's agent works, and what its processes listen on, come
@@ -3127,13 +3168,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
     }
 
-    package func openInEditor(_ url: URL, line: Int? = nil, column: Int = 1) {
+    /// `zooms` false keeps the columns as they are whatever
+    /// `editorOpenZoomed` says: the search results open files beside themselves.
+    package func openInEditor(_ url: URL, line: Int? = nil, column: Int = 1, zooms: Bool = true) {
         guard let editor, let editorItem else { return }
         editor.open(url) { [weak self] opened in
             guard opened else { return }
             if editorItem.isCollapsed { Motion.shared.setCollapsed(editorItem, false) }
             // As asked for: a file opens filling the window (⇧⎋ gives it back).
-            if Settings.shared.editorOpenZoomed { self?.setEditorZoomed(true) }
+            if zooms, Settings.shared.editorOpenZoomed { self?.setEditorZoomed(true) }
             if let line { editor.go(toLine: line, column: column) }
             editor.focus()
         }
@@ -4638,6 +4681,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         ]
         // The repository's run command (#61), in the selected tab's checkout.
         items += taskRunPaletteItems()
+        // Run… on the editor's file (EDIT-N5).
+        items += runOnFilePaletteItems()
         // A repository's New Task presets (GIT-N10): a row each, the sheet opened filled in.
         if let repo = worktrees.main?.path {
             for preset in TaskPresetStore.presets(for: repo) {
@@ -6095,6 +6140,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Finish Task reads again as it comes back into view.
         if shown, rightPane.mode == .finish { finishTaskModel.refresh() }
         if shown, rightPane.mode == .agents { agentComparison.refresh() }
+        searchResults.visible = shown && rightPane.mode == .search
         // An expanded chart reads (its tab's reads) only while the slot shows it.
         kubernetesPage.expandedChartOnScreen =
             shown && rightPane.mode == .manifest && kubernetesManifest.shown == .chart && kubernetesManifest.chart != nil

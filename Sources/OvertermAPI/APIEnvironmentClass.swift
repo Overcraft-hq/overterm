@@ -54,6 +54,17 @@ package enum APIEnvironmentClass {
             button: "Send", typedName: environment, critical: true, destroys: true)
     }
 
+    /// A person's Connect of a WebSocket request on production: asked
+    /// once, as a write — what is sent over it says nothing of what it does.
+    @MainActor package static func webSocketQuestion(url: String, request: String, environment: String, collection: String) -> WriteConfirmation {
+        WriteConfirmation(
+            title: "Connect “\(request)” to production?",
+            scope: scope(environment: environment, collection: collection), production: true,
+            detail:
+                "“\(environment)” is a production environment, and a message sent over a WebSocket may change anything: connecting is asked as a write. Type “\(environment)” to connect to \(url).",
+            button: "Connect", typedName: environment, critical: true, destroys: true)
+    }
+
     /// A person's Repeat… on production (API-N6): asked whatever the
     /// method, the environment's name typed — N requests at once is a load.
     @MainActor package static func repeatQuestion(method: String, request: String, count: Int, environment: String, collection: String) -> WriteConfirmation {

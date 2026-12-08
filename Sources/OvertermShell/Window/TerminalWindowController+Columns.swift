@@ -297,6 +297,8 @@ extension TerminalWindowController {
         let file = BruFile(parsing: text)
         if file.isGRPC {
             apiWorkspace.sendGRPC(file, at: url)
+        } else if file.isWebSocket {
+            if !apiWorkspace.webSocket(for: url).isActive { apiWorkspace.connectWebSocket(file, at: url) }
         } else if !apiWorkspace.isSending(url) {
             apiWorkspace.send(file, at: url)
         }
@@ -335,7 +337,8 @@ extension TerminalWindowController {
             trash: { [weak self] in self?.trashItem($0) },
             fileHistory: { [weak self] in self?.showFileHistory($0) },
             transfer: { [weak self] source, folder, copy in self?.transferItem(source, into: folder, copy: copy) },
-            duplicate: { [weak self] in self?.duplicateItem($0) }
+            duplicate: { [weak self] in self?.duplicateItem($0) },
+            run: { [weak self] in self?.runOnFile($0) }
         )
     }
 

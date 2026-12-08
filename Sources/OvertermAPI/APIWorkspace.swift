@@ -40,6 +40,9 @@ package final class APIWorkspace: ObservableObject {
     @Published package var grpcSchemas: [String: GRPCSchemaState] = [:]
     @Published package var grpcResults: [URL: GRPCResult] = [:]
     package var grpcTasks: [URL: Task<Void, Never>] = [:]
+    /// WebSocket requests: each one's socket and transcript while its tab
+    /// is open (`APIWorkspace+WebSocket`).
+    package var webSockets: [URL: APIWebSocketSession] = [:]
     /// The MCP servers the panel lists, and the one inspected.
     package let mcp = MCPInspector.make()
     @Published package var search = ""
@@ -924,6 +927,7 @@ package final class APIWorkspace: ObservableObject {
             case .http: BruFile.newRequest(name: name, url: url, seq: 1)
             case .graphql: BruFile.newGraphQLRequest(name: name, url: url, seq: 1)
             case .grpc: BruFile.newGRPCRequest(name: name, url: url, seq: 1)
+            case .websocket: BruFile.newWebSocketRequest(name: name, url: url, seq: 1)
             }
         try made.text.write(to: file, atomically: true, encoding: .utf8)
         drafts[Self.canonicalPath(file)] = folder

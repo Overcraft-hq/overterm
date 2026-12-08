@@ -292,39 +292,10 @@ package struct APIResponseView: View {
 
     /// Events, one a row: when it came, its name, its data.
     private func eventList(_ events: [APIStreamEvent], followsEnd: Bool = false) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    if events.isEmpty {
-                        Text("No events came.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
-                    }
-                    ForEach(events) { event in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(verbatim: "+" + APIResponse.formatDuration(event.at))
-                                .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
-                                .foregroundStyle(theme.text3)
-                                .frame(width: 80, alignment: .trailing)
-                            if let name = event.name {
-                                Text(verbatim: name)
-                                    .font(.system(size: ChromeMetrics.text(11.5), weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(theme.accentText)
-                            }
-                            Text(verbatim: event.data)
-                                .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
-                                .foregroundStyle(theme.text)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .id(event.id)
-                    }
-                }
-                .padding(12)
-            }
-            .onChange(of: events.last?.id) { _, last in
-                guard followsEnd, let last else { return }
-                proxy.scrollTo(last, anchor: .bottom)
-            }
-        }
+        APITimedList(
+            rows: events.map { APITimedList.Row(id: $0.id, at: $0.at, label: $0.name, text: $0.data) }, followsEnd: followsEnd, empty: "No events came.",
+            theme: theme
+        )
         .accessibilityIdentifier("apiEvents")
     }
 
@@ -560,5 +531,77 @@ private struct APIPDFPreview: NSViewRepresentable {
         guard context.coordinator.shown != data else { return }
         context.coordinator.shown = data
         view.document = PDFDocument(data: data)
+    }
+}
+
+/// Timed rows, one a line — when it came, a label, its text: an event
+/// stream's events and a WebSocket's transcript.
+package struct APITimedList: View {
+    package struct Row: Identifiable, Equatable {
+        package var id: Int
+        /// Milliseconds after the request left, or the socket was asked for.
+        package var at: Double
+        package var label: String?
+        package var labelColor: Color?
+        package var text: String
+        package var textColor: Color?
+
+        package init(id: Int, at: Double, label: String? = nil, labelColor: Color? = nil, text: String, textColor: Color? = nil) {
+            self.id = id
+            self.at = at
+            self.label = label
+            self.labelColor = labelColor
+            self.text = text
+            self.textColor = textColor
+        }
+    }
+
+    package let rows: [Row]
+    /// Kept scrolled to the newest as rows come.
+    package var followsEnd = false
+    package var empty: String
+    @ObservedObject package var theme: ChromeTheme
+
+    package init(rows: [Row], followsEnd: Bool = false, empty: String, theme: ChromeTheme) {
+        self.rows = rows
+        self.followsEnd = followsEnd
+        self.empty = empty
+        self.theme = theme
+    }
+
+    package var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if rows.isEmpty {
+                        Text(verbatim: empty).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+                    }
+                    ForEach(rows) { row in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(verbatim: "+" + APIResponse.formatDuration(row.at))
+                                .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                                .foregroundStyle(theme.text3)
+                                .frame(width: 80, alignment: .trailing)
+                            if let label = row.label {
+                                Text(verbatim: label)
+                                    .font(.system(size: ChromeMetrics.text(11.5), weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(row.labelColor ?? theme.accentText)
+                            }
+                            Text(verbatim: row.text)
+                                .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                                .foregroundStyle(row.textColor ?? theme.text)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .id(row.id)
+                    }
+                }
+                .padding(12)
+            }
+            .onChange(of: rows.last?.id) { _, last in
+                guard followsEnd, let last else { return }
+                proxy.scrollTo(last, anchor: .bottom)
+            }
+        }
     }
 }
