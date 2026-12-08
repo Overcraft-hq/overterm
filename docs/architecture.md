@@ -4819,6 +4819,29 @@ for that one layout, and keeps the window's frame. Room is
   A tool not in the table gets MCP's defaults, and
   `MCPToolAnnotationsTests` fails until it is classed. The answers keep
   their shapes (plain text; the database's tables; Activity's JSON).
+- **The acting tools ask first** (MCP-N10's follow-up; `AgentToolGate`):
+  the browser's page actions — navigate, click, type, press, evaluate,
+  back, reload, a new tab, scroll, hover, select, a dialog's answer —,
+  `browser_tab_close`, and the simulator's `sim_open_url`,
+  `sim_terminate`, `sim_tap` and `sim_type` ask before each call, in
+  `BrowserMCP.callTool` before the browser or the provider is reached and
+  on top of the hosts' guard below. The question is `MCPApprovals`' (the
+  sheet or the Inbox card, naming the tab and agent) with
+  `WriteConfirmation.choices`: Allow (the call), Allow for This Session
+  (the tool for that pane until quit or the pane closes — memory only,
+  `sessionGrants`), Always Allow (the tool for every agent, written to
+  `agents.alwaysAllowedTools` — a security setting: held when edited
+  outside, in the history, only the 17 names taken, any other ignored and
+  said on the page; its list in Settings ▸ Agents, each removable), Deny
+  (a tool result: "The person declined …: nothing was done", not a
+  protocol error). One question a tool a pane: a second call of the same
+  tool while it is open waits on its answer (Deny and the timeout end it
+  too; Allow alone asks it next); other tools don't wait — each has its
+  own question. Unanswered for `MCPApprovals.timeout` the call ends as any
+  asked write's does, nothing remembered. A call with no pane — never the
+  bridge's — isn't asked. The page's Agent tab says how an asked call got
+  through, or "denied"/"unanswered" (`BrowserAgentActions.Row.permission`);
+  `MCPToolAnnotations.unasked` is empty.
 - **Where an agent's browser goes** (P11, D-4 (b); `AgentHosts`,
   `AgentHostGate`): the column shares one cookie store with the person, so
   an agent able to open anything could act wherever they are signed in.
@@ -15181,10 +15204,10 @@ clicks, drags, the wheel and the keyboard go to it.
   pane's `SimulatorInput`, so the person watches what is tapped. A tool
   acts on the device the pane's window shows, else the first booted; a
   `device` argument must be a UUID among `simctl list`'s and booted. Agents
-  never boot, erase or install. Asking follows the browser: nothing is
-  asked but a screenshot on a tab pinned to production (`MCPApprovals`,
-  like `browser_screenshot`) — the device is the Mac's own sandbox, in
-  view, as a page's clicks are. The calling pane's window is
+  never boot, erase or install. Asking follows the browser: `sim_open_url`,
+  `sim_terminate`, `sim_tap` and `sim_type` are asked first unless granted
+  (`AgentToolGate`, above), and a screenshot on a tab pinned to production
+  every time (`MCPApprovals`, like `browser_screenshot`). The calling pane's window is
   `TerminalWindowController.simulatorAgentScene(pane:)`; tests hand in
   `FakeSimulatorControl` and `FakeSimulatorScreen` (`SimulatorMCP.control`,
   `sceneStandIn`), so no simctl runs and no device is touched — unit tests
