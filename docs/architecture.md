@@ -4062,7 +4062,7 @@ for that one layout, and keeps the window's frame. Room is
   first, and every answer is checked after: cookie values are masked
   always, stored values unless the origin was allowed, so storage reached
   under another name still leaves masked. No viewport or emulated-media
-  tool: an agent that asks is told there is no device mode (decision 8).
+  tool: an agent that asks is told the person can turn on Device Mode.
   `browser_network_request` gives one request of the log by its id: its
   headers masked as `browser_network`'s detail, and its request body only
   once `BrowserBodyGate` has asked for the request's host (once a run,
@@ -4122,11 +4122,34 @@ for that one layout, and keeps the window's frame. Room is
   `isInspectable`, so Safari lists it under Develop ▸ (this Mac) ▸ Overterm,
   and Safari's inspector opens on the page as it is here, signed in, with
   the controls Safari offers a remote page (its Device Settings among
-  them). For a phone- or tablet-sized view use Safari's Responsive Design
-  Mode: Develop ▸ Open in Safari, then Safari's Develop ▸ Enter Responsive
-  Design Mode — on the address, signed out. Responsive Design Mode can't be
-  entered for another app's page from Safari (the browser spikes'
-  by-hand item 8): Open in Safari is the way.
+  them). Responsive Design Mode can't be entered for another app's page
+  from Safari (the browser spikes' by-hand item 8); Safari's own on the
+  address is Develop ▸ Open in Safari, signed out. For a phone- or
+  tablet-sized view of the page as it is here, signed in, use Device Mode.
+- **Device Mode** (`BrowserDeviceMode.swift`, `BrowserDeviceBar.swift`;
+  decision 8, reversed; issue-tracker#149): per page (`BrowserSession.device`,
+  never saved), from View ▸ Develop ▸ Device Mode (`browser.deviceMode`,
+  no key, ⌘K) and the toolbar's phone. The page's container is a
+  `BrowserPageContainer`: off, the web view fills it; on, the web view is
+  the device's viewport, centred, and when larger than what is left of
+  the column scaled by WebKit's private `_setViewScale:` to whole points
+  (`BrowserDeviceFit`, the bar saying the scale), so the page still lays
+  out at the device's width. The pixel ratio is the private
+  `_setOverrideDeviceScaleFactor:` set to the ratio over the scale (a view
+  scale multiplies what the page reads); both through `responds(to:)`, a
+  missing one greyed in the bar with why (`BrowserDeviceEmulation`). The
+  docked Web Inspector's attachment view is that container: WebKit
+  shrinks the container, never the web view inside, so the device keeps
+  its size and is fitted again. Colour scheme is the web view's
+  `appearance`, print media its `mediaType`, and "Device user agent" the
+  device's Safari row of `BrowserUserAgents` over what Develop ▸ User
+  Agent chose (`BrowserDeviceUserAgent`), which comes back when it is off
+  — choosing a User Agent row turns it off. Off gives back the whole
+  area, scale 1, the screen's ratio, no appearance and screen media. A
+  parked page keeps its device's frame. Touch isn't emulated: the
+  simulator is the way. The `browser` scenario reads `innerWidth`,
+  `devicePixelRatio` and `matchMedia` from a local page, with the
+  inspector docked too.
 - **Screenshot masking** (`ScreenshotMask`, stage 1): opaque boxes, never a
   blur, drawn in Swift over the captured picture — the page is never
   changed. In order: the sensitive places are read by a script in a
