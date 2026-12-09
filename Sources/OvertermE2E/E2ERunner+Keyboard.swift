@@ -173,7 +173,10 @@ extension E2ERunner {
         }
         press(46, "m")
         app.sidebarMenuRecorder = nil
-        check("m opens a snippet's menu — its right click's", snippetMenu == ["Run", "Insert", "—", "Edit…", "Delete…"], "\(snippetMenu ?? [])")
+        // The tab is in a repository: a snippet of yours can go into it (EDIT-N6).
+        check(
+            "m opens a snippet's menu — its right click's",
+            snippetMenu == ["Run", "Insert", "—", "Edit…", "Save to This Repository…", "Move to This Repository…", "Delete…"], "\(snippetMenu ?? [])")
         app.sidebarPanel.snippetKey = snippetOne.id
         press(36, "\r")
         check(

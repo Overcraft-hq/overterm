@@ -87,9 +87,17 @@ extension E2ERunner {
         check(
             "a placeholder's value is asked and written in", await eventually(5) { !console.isRunning && console.current?.result?.rows == [["third"]] },
             console.current?.error ?? "-")
+        let first = console.current?.id
         console.run(["SELECT note FROM orders WHERE id = :id"])
-        // Its run over too: a BEGIN sent while it runs would be ignored.
-        check("…and remembered the next time", await eventually(5) { asked.count == 2 && asked.last?["id"] == "3" && !console.isRunning }, "\(asked)")
+        // Its run over too: a BEGIN sent while it runs would be ignored. The
+        // value is asked before the run starts, so "not running" alone holds
+        // in between too — its own result is what says it ran.
+        check(
+            "…and remembered the next time",
+            await eventually(5) {
+                asked.count == 2 && asked.last?["id"] == "3" && !console.isRunning && console.current?.id != first
+                    && console.current?.result?.rows == [["third"]]
+            }, "\(asked)")
     }
 
     /// DB-G4: a table opened in the panel reads its keys and definition;
