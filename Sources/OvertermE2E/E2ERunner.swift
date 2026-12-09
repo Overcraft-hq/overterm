@@ -3394,7 +3394,10 @@ package final class E2ERunner {
         check("an agent's turn keeps the Mac awake", await eventually { agent.activity.isWorking && awake.isHolding })
         check("Activity's Preventing Sleep reads it on Overterm's row", systemHeld())
         emit("777;notify;Claude Code;needs your permission", from: agent)
-        check("waiting on you gives it back", await eventually { agent.activity.mark == .waiting && !awake.isHolding })
+        check(
+            "waiting on you gives it back", await eventually { agent.activity.mark == .waiting && !awake.isHolding },
+            "mark \(agent.activity.mark), working \(agent.activity.isWorking), holding \(awake.isHolding), turns \(awake.turns), "
+                + "selected \(app.store.selected === agent), active \(NSApp.isActive)")
         emit("9;4;3;0", from: agent)
         check("the next turn takes it again", await eventually { awake.isHolding })
         Settings.shared.set("agents.keepAwake", .bool(false))
