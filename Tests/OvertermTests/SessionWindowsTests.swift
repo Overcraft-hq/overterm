@@ -96,4 +96,22 @@ final class SessionWindowsTests: XCTestCase {
         let atEdge = NSRect(x: 390, y: 10, width: 600, height: 500)
         XCTAssertEqual(TerminalWindowController.cascaded(atEdge, within: area), NSRect(x: 0, y: 300, width: 600, height: 500))
     }
+
+    /// A window that fills the screen (CI's small one): the next is a step
+    /// smaller and a step in, never exactly on top of it — and the one
+    /// after that isn't on either.
+    func testCascadeFromAWindowFillingTheArea() {
+        let area = NSRect(x: 0, y: 0, width: 1024, height: 742)
+        let first = area
+        let second = TerminalWindowController.cascaded(first, within: area)
+        XCTAssertEqual(second, NSRect(x: 24, y: 0, width: 1000, height: 718))
+        XCTAssertTrue(area.contains(second))
+        let third = TerminalWindowController.cascaded(second, within: area)
+        XCTAssertNotEqual(third, first)
+        XCTAssertNotEqual(third, second)
+        XCTAssertTrue(area.contains(third))
+        // Wider than the area: still inside it.
+        let wide = NSRect(x: 0, y: 0, width: 1400, height: 900)
+        XCTAssertTrue(area.contains(TerminalWindowController.cascaded(wide, within: area)))
+    }
 }

@@ -103,19 +103,33 @@ extension E2ERunner {
             "…and its help says it reads by OCR and ⌥-click takes it unmasked", simulator.cameraButton.toolTip?.contains("OCR") == true && simulator.cameraButton.toolTip?.contains("⌥-click") == true)
 
         let (png, parts) = Self.renderLines([["Token", token], ["Env", secret], ["Nothing", "secret", "here"]])
+        let unmasked = simulator.lastScreenshot
         await simulator.keepScreenshot(png, source: "Rendered device", masking: values)
-        guard let file = simulator.lastScreenshot, let shot = simulator.lastShot else {
-            return check("the rendered picture is kept, masked", false, simulator.lastScreenshotError ?? "")
+        if let why = await Self.screenshotOCRFailure() {
+            // A Mac whose Vision can't build its accurate model (CI's):
+            // the masking can't read, so the picture must not leave.
+            check(
+                "where this Mac's OCR can't read, no picture is kept and why is said",
+                simulator.lastScreenshot == unmasked && simulator.lastScreenshotError == why, simulator.lastScreenshotError ?? "no error")
+            unverifiedHere("the rendered picture is kept, masked", "this Mac's OCR can't read: \(why)")
+        } else {
+            guard let file = simulator.lastScreenshot, let shot = simulator.lastShot else {
+                return check("the rendered picture is kept, masked", false, simulator.lastScreenshotError ?? "")
+            }
+            let image = (try? Data(contentsOf: file)).flatMap { NSBitmapImageRep(data: $0)?.cgImage }
+            let bytes = image.map(ScreenshotMask.rgba) ?? []
+            func boxed(_ rect: CGRect) -> Bool { ScreenshotMask.isBox(bytes, width: image?.width ?? 0, x: Int(rect.midX), y: Int(rect.midY)) }
+            let seen = [boxed(parts[0][1]), boxed(parts[1][1]), boxed(parts[0][0]), parts[2].contains(where: boxed)]
+            check(
+                "the token and the env value are boxed by what OCR read — the words beside them and the plain line not", seen == [true, true, false, false],
+                "\(seen)")
+            check("…counted", shot.masked && shot.hidden == 2, shot.caption)
+            let thumbnail = Self.find(ScreenshotThumbnailView.self, in: simulator.view) { _ in true }
+            check(
+                "…its thumbnail says how many and that OCR may miss some", thumbnail?.caption == "2 regions hidden · read by OCR, may miss some",
+                thumbnail?.caption ?? "none")
+            thumbnail?.removeFromSuperview()
         }
-        let image = (try? Data(contentsOf: file)).flatMap { NSBitmapImageRep(data: $0)?.cgImage }
-        let bytes = image.map(ScreenshotMask.rgba) ?? []
-        func boxed(_ rect: CGRect) -> Bool { ScreenshotMask.isBox(bytes, width: image?.width ?? 0, x: Int(rect.midX), y: Int(rect.midY)) }
-        let seen = [boxed(parts[0][1]), boxed(parts[1][1]), boxed(parts[0][0]), parts[2].contains(where: boxed)]
-        check("the token and the env value are boxed by what OCR read — the words beside them and the plain line not", seen == [true, true, false, false], "\(seen)")
-        check("…counted", shot.masked && shot.hidden == 2, shot.caption)
-        let thumbnail = Self.find(ScreenshotThumbnailView.self, in: simulator.view) { _ in true }
-        check("…its thumbnail says how many and that OCR may miss some", thumbnail?.caption == "2 regions hidden · read by OCR, may miss some", thumbnail?.caption ?? "none")
-        thumbnail?.removeFromSuperview()
 
         await simulator.keepScreenshot(png, source: "Rendered device", masking: nil)
         check("⌥-click: the screen as it shows, nothing boxed", simulator.lastShot?.masked == false && simulator.lastShot?.png == png)
@@ -124,6 +138,24 @@ extension E2ERunner {
         let before = simulator.lastScreenshot
         await simulator.keepScreenshot(Data("not a picture".utf8), source: "Rendered device", masking: values)
         check("a picture OCR can't read never leaves, and why is said", simulator.lastScreenshot == before && simulator.lastScreenshotError != nil)
+    }
+
+    /// Why the app's OCR masking (`ScreenshotOCR`) can't read on this Mac,
+    /// or nil when it can: a rendered line through the same recognition.
+    /// Only a recognition failure counts — Vision's accurate model can't be
+    /// built on CI's virtual Mac (a nil error, `_GenericObjCError 0`), and
+    /// the masking fails closed there, as designed.
+    static func screenshotOCRFailure() async -> String? {
+        let (png, _) = renderLines([["Overterm", "reads", "this"]])
+        do {
+            _ = try await ScreenshotOCR.masked(png, values: [])
+            return nil
+        } catch let failure as ScreenshotOCR.Failure {
+            if case .recognition = failure { return failure.localizedDescription }
+            return nil
+        } catch {
+            return nil
+        }
     }
 
     /// Black text on white, a row each line; where each word is (pixels,

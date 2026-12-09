@@ -1258,9 +1258,17 @@ suspects:
   such a read is said `E2E UNVERIFIED`, not failed: the other checks of
   `docker` and the Kubernetes scenarios still count. Those reads are
   verified here, where the accurate model works;
-  `OVERTERM_E2E_VISION_FAST=1` reads as CI does. At scale 1 the text has
+  `OVERTERM_E2E_VISION_FAST=1` reads as CI does. Such a read gives up
+  after 5 s (`readDeadline`) rather than its whole timeout, since it can't
+  fail its check: waiting out 15 s each, 145 of them took `kubernetes`
+  past its 2,400 s. The app's own OCR masking of a simulator's picture
+  (`ScreenshotOCR`) needs the accurate model too and fails closed without
+  it; `simulator` and `simulatorAgent` probe it, check that no picture
+  leaves, and say the masking checks unverified. At scale 1 the text has
   half the pixels it has on a Retina screen, and a display smaller than
-  1400×880 makes the window the screen's visible area.
+  1400×880 makes the window the screen's visible area (1024×742 on the
+  runner): a card or a list that fits here scrolls there, and the
+  prompt's long hostname wraps in a narrow pane.
 - **Ghostty's crash handler is off** (`XDG_CACHE_HOME` a plain file): with
   it on, the app ended at a signal with the signal's number and no report —
   `docker` exited 1 at the same check every night — and a SIGTERM at a

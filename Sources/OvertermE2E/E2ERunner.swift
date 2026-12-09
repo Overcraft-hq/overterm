@@ -267,6 +267,16 @@ package final class E2ERunner {
         fflush(stdout)
     }
 
+    /// A check this Mac can't make, said as unverified rather than passed
+    /// or failed: what it needs (`why`) isn't here — CI's virtual Mac
+    /// can't build Vision's accurate model, which the app's own OCR masking
+    /// needs.
+    package func unverifiedHere(_ name: String, _ why: String) {
+        unverified += 1
+        print("E2E UNVERIFIED \(name) — \(why)")
+        fflush(stdout)
+    }
+
     /// The app to the background, as a run started from a terminal is
     /// meant to be.
     package func stepBack() async {

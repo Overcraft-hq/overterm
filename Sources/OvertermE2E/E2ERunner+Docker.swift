@@ -2075,6 +2075,21 @@ extension E2ERunner {
         package let image: CGImage
     }
 
+    /// When a read of the window that looks for text gives up: `timeout`
+    /// from now — but no more than `fastReadLimit` where Vision reads only
+    /// at its fast level (CI's virtual Mac). There a read that finds
+    /// nothing can't fail its check, only leave it unverified (`check`),
+    /// so waiting out the whole timeout bought nothing: 145 such reads, at
+    /// 15 s each, took the `kubernetes` scenario past its 2,400 s.
+    package func readDeadline(_ timeout: TimeInterval) -> Date {
+        let limit = Self.visionFailure.accurateFailed ? min(timeout, Self.fastReadLimit) : timeout
+        return Date().addingTimeInterval(limit)
+    }
+
+    /// How long a read at Vision's fast level looks for its text: a few
+    /// passes of a slow machine's reads.
+    package nonisolated static let fastReadLimit: TimeInterval = 5
+
     /// Vision's error, said once a level (accurate, then fast) to the
     /// scenario's stderr: a read that fails is otherwise only "read 0 lines".
     package nonisolated static let visionFailure = VisionFailure()
@@ -2219,7 +2234,7 @@ extension E2ERunner {
     /// Never found: said as a read that found nothing (`sawInstead`), so at
     /// Vision's fast level the check that needed it is unverified.
     package func wordFrame(_ word: String, timeout: TimeInterval = 15, file: StaticString = #fileID, line: UInt = #line) async -> CGRect? {
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = readDeadline(timeout)
         repeat {
             if let image = app.windowImage(window) {
                 let pixels = WindowPixels(image: image)
@@ -2257,7 +2272,7 @@ extension E2ERunner {
     package func shownText(
         _ timeout: TimeInterval = 15, file: StaticString = #fileID, line: UInt = #line, _ match: @escaping (String) -> Bool
     ) async -> (text: String, frame: CGRect)? {
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = readDeadline(timeout)
         var read: [String] = []
         repeat {
             let whole = await readWindow()
@@ -2313,7 +2328,7 @@ extension E2ERunner {
                     (first + " " + next).contains(phrase) || (first.hasSuffix("-") && (first + next).contains(phrase))
                 }
         }
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = readDeadline(timeout)
         var read: [String] = []
         repeat {
             let whole = await readWindow()
