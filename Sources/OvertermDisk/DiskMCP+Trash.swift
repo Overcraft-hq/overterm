@@ -177,6 +177,9 @@ extension DiskMCP {
     package static var trashHost: TrashHost?
     /// When each pane's agent was last asked (`DiskAgentTrash.askEvery`).
     package static var lastAsked: [String: Date] = [:]
+    /// The panes whose call saw a folder change while it moved: refused for
+    /// the session, whatever was allowed — no second try at a swap.
+    package static var changedPanes: Set<String> = []
     /// The tests' and scenarios' gate: the app's.
     package static var gate: AgentToolGate { AgentToolGate.shared }
 
@@ -212,6 +215,11 @@ extension DiskMCP {
             if !relatives.contains(relative) { relatives.append(relative) }
         }
         guard let host = trashHost else { return BrowserMCP.errorResult("Moving folders to the Trash isn't available here.") }
+        if changedPanes.contains(pane) {
+            return BrowserMCP.errorResult(
+                "A folder changed while an earlier disk_trash of yours moved it — a folder above it was swapped — so Overterm takes no more of these from this pane this session. Tell the person what you want moved; they can do it on the Disk page. Nothing was moved."
+            )
+        }
         let checkout = DiskCensus.standard(given)
         let home = AppEnvironment.diskHome.path
         let (found, _) = await reading(of: checkout)
@@ -294,6 +302,13 @@ extension DiskMCP {
                 census.markStale(item.path)
             }
             for skipped in outcome.skipped { refused.append((relative, skipped.why)) }
+            if outcome.changedWhileMoving {
+                changedPanes.insert(pane)
+                for rest in rows.drop(while: { $0.item.path != item.path }).dropFirst() {
+                    refused.append((DiskAgentTrash.relativePath(rest.item.path, in: checkout), "Not moved: the call stopped when a folder changed while it moved."))
+                }
+                break
+            }
         }
         let text = DiskAgentTrash.answer(checkout: checkout, home: home, moved: moved, refused: refused)
         return moved.isEmpty ? BrowserMCP.errorResult(text) : BrowserMCP.textResult(text)

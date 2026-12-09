@@ -245,5 +245,7 @@ package enum DiskMCP {
     package static func resetForTesting() {
         for (checkout, owner) in owners { census.unwant(owner, root: checkout) }
         owners = [:]
+        lastAsked = [:]
+        changedPanes = []
     }
 }
