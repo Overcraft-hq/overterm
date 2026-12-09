@@ -29,7 +29,8 @@ extension E2ERunner {
             }
             check(
                 "a row says its name, a folder whether it is open", labels && Self.accessibilityElements(under: root).contains { $0.label == "src, folder, expanded" },
-                "\(Self.accessibilityElements(under: root).compactMap(\.label).filter { $0.contains("README") || $0.contains("src") })")
+                "\(Self.accessibilityElements(under: root).compactMap(\.label).filter { $0.contains("README") || $0.contains("src") }), "
+                    + "the tree's rows \(app.tree.rows.map { "\($0.entry.name)\($0.isExpanded ? " (open)" : "")" })")
             Self.accessibilityTree(false)
         }
 
