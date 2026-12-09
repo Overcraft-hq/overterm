@@ -131,14 +131,14 @@ final class DiskStageZeroTests: XCTestCase {
         try FileManager.default.removeItem(atPath: target)
         try file("work/target/other.bin")
         let context = DiskReclaimContext(home: home, checkouts: [], source: .folders(root: path("work"), rootDevice: listed.device, partial: false))
-        let outcome = DiskReclaim.run([DiskReclaimItem(path: target, identity: listed)], context: context)
+        let outcome = DiskReclaim.run([DiskReclaimItem(path: target, identity: listed)], context: context, live: [target: .quiet])
         XCTAssertEqual(outcome.moved, [])
         XCTAssertTrue(outcome.skipped.first?.why.contains("changed since it was listed") == true, "\(outcome.skipped)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: target), "the new folder stays")
 
         // The same folder: it goes — to the run's own Trash.
         let now = try XCTUnwrap(DiskIdentity.read(target))
-        let moved = DiskReclaim.run([DiskReclaimItem(path: target, identity: now)], context: context)
+        let moved = DiskReclaim.run([DiskReclaimItem(path: target, identity: now)], context: context, live: [target: .quiet])
         XCTAssertEqual(moved.moved, [target])
         XCTAssertFalse(FileManager.default.fileExists(atPath: target))
         let trashed = try FileManager.default.contentsOfDirectory(atPath: AppEnvironment.diskTrashDirectory.path)
@@ -153,7 +153,7 @@ final class DiskStageZeroTests: XCTestCase {
         let root = outside.deletingLastPathComponent().path
         let context = DiskReclaimContext(home: home, checkouts: [], source: .folders(root: root, rootDevice: nil, partial: false))
         let permissive = DiskGate(guards: false, roots: ["/"])
-        let outcome = DiskReclaim.run([DiskReclaimItem(path: outside.path)], context: context, gate: permissive)
+        let outcome = DiskReclaim.run([DiskReclaimItem(path: outside.path)], context: context, gate: permissive, live: [outside.path: .quiet])
         XCTAssertEqual(outcome.moved, [])
         XCTAssertEqual(outcome.skipped.first?.why, "A test run moves only what is in its own folders.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))

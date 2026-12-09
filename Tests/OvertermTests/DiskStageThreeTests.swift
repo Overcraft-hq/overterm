@@ -208,7 +208,7 @@ final class DiskStageThreeTests: XCTestCase {
         }
         let deps = item("node_modules", .dependencies)
         // No read of what runs: skipped.
-        let unread = DiskReclaim.run([deps], context: context)
+        let unread = DiskReclaim.run([deps], context: context, live: [:])
         XCTAssertEqual(unread.moved, [])
         XCTAssertTrue(unread.skipped.first?.why.contains("couldn't be read") == true, "\(unread.skipped)")
         // Something runs in it: skipped, named.
@@ -320,5 +320,152 @@ final class DiskStageThreeTests: XCTestCase {
         } else {
             XCTFail("Overterm's own cache: Move to Trash")
         }
+    }
+
+    // MARK: The review's findings (PR #415): fail closed
+
+    /// 1. A repository Overterm doesn't know: its inside is never taken as
+    /// if it were nobody's — refused, and so at the press.
+    func testARepositoryOvertermDoesntKnowRefusesItsInside() throws {
+        let repo = try checkout("unknown")
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: repo.base.path, rootDevice: nil, partial: false))
+        let deps = DiskReclaimItem(path: repo.path("node_modules"), identity: DiskIdentity.read(repo.path("node_modules")))
+        let why = DiskReclaimCheck.refusal(deps, facts: DiskPathFacts.read(deps.path), context: context)
+        XCTAssertTrue(why?.contains("a git repository Overterm doesn't know") == true, "\(why ?? "offered")")
+        let run = DiskReclaim.run([deps], context: context, live: [deps.path: .quiet])
+        XCTAssertEqual(run.moved, [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: deps.path))
+        // Above it, a repository too: a scan of a folder holding one.
+        let outer = try tree("outer")
+        try outer.file("app/.git/HEAD", bytes: 10)
+        try outer.file("app/build/out.o", bytes: 10)
+        let scan = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: outer.base.path, rootDevice: nil, partial: false))
+        let build = DiskReclaimItem(path: outer.path("app/build"))
+        XCTAssertEqual(DiskReclaimCheck.place(of: build.path, facts: DiskPathFacts.read(build.path), in: scan), .unknownRepository(outer.path("app")))
+        XCTAssertNotNil(DiskReclaimCheck.refusal(build, facts: DiskPathFacts.read(build.path), context: scan))
+        // The walk stops at the home, before "/", bounded.
+        let ancestors = DiskAncestor.read(above: outer.path("app/build"))
+        XCTAssertEqual(ancestors.map(\.path), [outer.path("app"), outer.base.path])
+        XCTAssertLessThanOrEqual(DiskAncestor.read(above: "/a/b/c/d", homes: []).count, DiskAncestor.limit)
+        XCTAssertEqual(DiskAncestor.read(above: "/a", homes: []).map(\.path), [], "never `/`")
+    }
+
+    /// 2. A checkout spelled through a link, or another case: the same
+    /// checkout, by what the kernel says the folder is.
+    func testACheckoutSpelledOtherwiseIsStillThatCheckout() throws {
+        let shop = try checkout("spelled")
+        let top = shop.base.path
+        let links = try tree("links")
+        let link = links.path("shop")
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: top)
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [top], source: .folders(root: link, rootDevice: nil, partial: false)).resolved()
+        // Unclassed (the scan was of the link's spelling): refused as a
+        // checkout's inside, never offered as nobody's.
+        let viaLink = DiskReclaimItem(path: link + "/node_modules", identity: DiskIdentity.read(link + "/node_modules"))
+        XCTAssertEqual(DiskReclaimCheck.place(of: viaLink.path, facts: DiskPathFacts.read(viaLink.path), in: context), .checkout(top))
+        let why = DiskReclaimCheck.refusal(viaLink, facts: DiskPathFacts.read(viaLink.path), context: context)
+        XCTAssertTrue(why?.contains("isn't classed") == true, "\(why ?? "offered")")
+        // A folder holding the checkout, through the link.
+        let parent = try tree("holder")
+        try FileManager.default.createDirectory(atPath: parent.path("a"), withIntermediateDirectories: true)
+        let inside = parent.path("a/shop")
+        try git(["clone", "-q", top, inside], in: parent)
+        let parentLink = links.path("p")
+        try FileManager.default.createSymbolicLink(atPath: parentLink, withDestinationPath: parent.base.path)
+        let holding = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [inside], source: .folders(root: parentLink, rootDevice: nil, partial: false)).resolved()
+        let a = DiskReclaimItem(path: parentLink + "/a")
+        XCTAssertTrue(DiskReclaimCheck.refusal(a, facts: DiskPathFacts.read(a.path), context: holding)?.contains("holds the checkout") == true)
+        // Another case, on a case-insensitive volume.
+        let upper = parent.path("A")
+        if FileManager.default.fileExists(atPath: upper) {
+            let cased = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [inside], source: .folders(root: parent.base.path, rootDevice: nil, partial: false)).resolved()
+            let item = DiskReclaimItem(path: upper + "/SHOP/src")
+            XCTAssertEqual(DiskReclaimCheck.place(of: item.path, facts: DiskPathFacts.read(item.path), in: cased), .checkout(inside))
+            XCTAssertTrue(DiskReclaimCheck.refusal(DiskReclaimItem(path: upper), facts: DiskPathFacts.read(upper), context: cased)?.contains("holds the checkout") == true)
+            XCTAssertTrue(
+                DiskReclaimCheck.refusal(DiskReclaimItem(path: upper + "/SHOP"), facts: DiskPathFacts.read(upper + "/SHOP"), context: cased)?.contains("a checkout Overterm knows") == true)
+        }
+    }
+
+    /// 3. What mounts it unknown refuses; a row outside any checkout is read
+    /// too; a socket nobody listens on is no engine.
+    func testUnknownMountsAndUnreadRowsOutsideACheckoutRefuse() throws {
+        let item = DiskReclaimItem(path: "/x/folder")
+        XCTAssertTrue(
+            DiskReclaimCheck.liveRefusal(item, live: DiskLiveFacts(processes: [], mountsUnknown: "Docker is still connecting"))?.contains("isn't known") == true)
+        let plain = try tree("outside")
+        try plain.file("stuff/blob.bin", bytes: 10)
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: plain.base.path, rootDevice: nil, partial: false))
+        let stuff = DiskReclaimItem(path: plain.path("stuff"), identity: DiskIdentity.read(plain.path("stuff")))
+        let unread = DiskReclaim.run([stuff], context: context, live: [:])
+        XCTAssertEqual(unread.moved, [], "no read of what runs: skipped, outside a checkout too")
+        let mounted = DiskReclaim.run([stuff], context: context, live: [stuff.path: DiskLiveFacts(processes: [], mountedBy: ["web"])])
+        XCTAssertTrue(mounted.skipped.first?.why.contains("web") == true, "\(mounted)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stuff.path))
+        XCTAssertTrue(DiskSocketProbe.nothingListens("/overterm-test-no-such.sock"), "nothing there: no engine")
+        XCTAssertFalse(DiskSocketProbe.nothingListens("/" + String(repeating: "x", count: 200)), "a path it can't try: not known")
+    }
+
+    /// 4. The scan's age is read again at the press.
+    func testAScanOlderThanTenMinutesAtThePressIsSkipped() throws {
+        let plain = try tree("aged")
+        try plain.file("stuff/blob.bin", bytes: 10)
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: plain.base.path, rootDevice: nil, partial: false))
+        let old = DiskReclaimItem(path: plain.path("stuff"), identity: DiskIdentity.read(plain.path("stuff")), scanned: Date().addingTimeInterval(-601))
+        let run = DiskReclaim.run([old], context: context, live: [old.path: .quiet])
+        XCTAssertEqual(run.moved, [])
+        XCTAssertTrue(run.skipped.first?.why.contains("older than 10 minutes") == true, "\(run.skipped)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.path))
+    }
+
+    /// 5. What runs, read too long before a row's turn: that row is skipped.
+    func testALiveReadTooOldForARowsTurnIsSkipped() throws {
+        let plain = try tree("window")
+        try plain.file("one/blob.bin", bytes: 10)
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: plain.base.path, rootDevice: nil, partial: false))
+        let one = DiskReclaimItem(path: plain.path("one"), identity: DiskIdentity.read(plain.path("one")))
+        let late = DiskReclaim.run([one], context: context, live: [one.path: .quiet], liveRead: Date().addingTimeInterval(-(DiskReclaim.liveWindow + 1)))
+        XCTAssertEqual(late.moved, [])
+        XCTAssertTrue(late.skipped.first?.why.contains("too long ago") == true, "\(late.skipped)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: one.path))
+    }
+
+    /// 6. git failing is no answer: never "tracks nothing".
+    func testAGitFailureRefusesNeverTracksNothing() throws {
+        let shop = try checkout("gitfails")
+        let failing = DiskClassify.Git(trees: { _ in [] }, tracksInside: { _, _ in nil }, ignored: { _, relative in Set(relative) })
+        let now = DiskClassify.classNow(shop.path("node_modules"), checkout: shop.base.path, git: failing)
+        XCTAssertNil(now.diskClass)
+        XCTAssertTrue(now.why?.contains("git couldn't say") == true, "\(now)")
+        let ignoring = DiskClassify.Git(trees: { _ in [] }, tracksInside: { _, _ in [] }, ignored: { _, _ in nil })
+        XCTAssertNil(DiskClassify.classNow(shop.path("node_modules"), checkout: shop.base.path, git: ignoring).diskClass)
+    }
+
+    /// 7. A repository inside the folder: refused, named; a folder too
+    /// large to look through: refused.
+    func testARepositoryInsideTheFolderRefusesItNamed() throws {
+        let shop = try checkout("nested")
+        try shop.file("node_modules/dep/.git/HEAD", bytes: 10)
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [shop.base.path], source: .folders(root: shop.base.path, rootDevice: nil, partial: false))
+        let deps = DiskReclaimItem(path: shop.path("node_modules"), identity: DiskIdentity.read(shop.path("node_modules")), diskClass: .dependencies, ruled: true)
+        let run = DiskReclaim.run([deps], context: context, live: [deps.path: .quiet])
+        XCTAssertEqual(run.moved, [])
+        XCTAssertTrue(run.skipped.first?.why.contains("holds a git repository — dep") == true, "\(run.skipped)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: shop.path("node_modules/dep/.git/HEAD")))
+        XCTAssertEqual(DiskClassify.repositoriesInside(shop.path("node_modules")).found, ["dep"])
+        XCTAssertFalse(DiskClassify.repositoriesInside(shop.path("node_modules"), limit: 1).complete, "the bound: not looked through")
+        XCTAssertTrue(
+            DiskReclaimCheck.liveRefusal(deps, live: DiskLiveFacts(processes: [], repositories: nil))?.contains("too much to look through") == true)
+    }
+
+    /// 8. A folder inside State is State, whatever its own name.
+    func testAFolderInsideStateIsState() throws {
+        let shop = try checkout("state")
+        try shop.file(".claude/tool/node_modules/x.js", bytes: 10)
+        XCTAssertEqual(DiskClassify.classNow(shop.path(".claude/tool/node_modules"), checkout: shop.base.path).diskClass, .state)
+        try shop.file("infra/main.tf", bytes: 10)
+        try shop.file("infra/.terraform/providers/p.bin", bytes: 10)
+        XCTAssertNotEqual(
+            DiskClassify.classNow(shop.path("infra/.terraform/providers"), checkout: shop.base.path).diskClass, .state, "`.terraform`'s own two go by rule")
     }
 }

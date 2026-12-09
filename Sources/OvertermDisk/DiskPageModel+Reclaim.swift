@@ -16,7 +16,7 @@ extension DiskPageModel {
         guard section == .folders, let context = trashContext() else { return }
         var paths: [String: String] = [:]
         for row in items() where (ids ?? selection).contains(row.id) && row.kind == .folder && !liveAsked.contains(row.path) {
-            guard let checkout = DiskReclaimCheck.checkout(of: row.path, in: context), standingRefusal(row) == nil else { continue }
+            guard let checkout = knownCheckout(row.path, in: context), standingRefusal(row) == nil else { continue }
             paths[row.path] = checkout
         }
         guard !paths.isEmpty else { return }
@@ -43,7 +43,7 @@ extension DiskPageModel {
     func reviewRow(_ item: DiskItemRow) -> DiskReviewRow? {
         guard let scanned, let context = trashContext() else { return nil }
         return DiskReviewRow(
-            item: reclaimItem(item), checkout: DiskReclaimCheck.checkout(of: item.path, in: context), scanRoot: scanned.root.path, files: item.files,
+            item: reclaimItem(item), checkout: knownCheckout(item.path, in: context), scanRoot: scanned.root.path, files: item.files,
             frees: item.frees, scanned: scanned.date)
     }
 
@@ -75,7 +75,7 @@ extension DiskPageModel {
                 why = refused
                 continue
             }
-            guard DiskReclaimCheck.checkout(of: row.path, in: context) != nil else {
+            guard knownCheckout(row.path, in: context) != nil else {
                 why = "Only a checkout's build output and dependencies are ticked: “\(row.name)” goes alone — ⌫"
                 continue
             }
@@ -156,6 +156,7 @@ extension DiskPageModel {
         if ticked.isEmpty { tickTables = [:] }
         selection = []
         factsCache = [:]
+        resolvedChains = nil
         revision += 1
         let what = moved.count == 1 ? "“\((moved[0] as NSString).lastPathComponent)”" : "\(moved.count) folders"
         said = "\(what) moved to the Trash — \(DiskBytes.text(bytes)) in the Trash until it is emptied."
@@ -165,7 +166,7 @@ extension DiskPageModel {
     /// Review Ticked… while any are — on a checkout's rows only.
     func reclaimVerbs(_ item: DiskItemRow) -> [ResourceVerb] {
         // Only inside a checkout: a row outside goes alone (6.8), so no tick.
-        guard item.kind == .folder || item.kind == .file, let context = trashContext(), DiskReclaimCheck.checkout(of: item.path, in: context) != nil else {
+        guard item.kind == .folder || item.kind == .file, let context = trashContext(), knownCheckout(item.path, in: context) != nil else {
             return []
         }
         var verbs: [ResourceVerb] = []

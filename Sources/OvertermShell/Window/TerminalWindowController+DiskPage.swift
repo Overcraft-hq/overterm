@@ -283,6 +283,29 @@ extension TerminalWindowController {
             items.append(item.identity == nil ? DiskReclaimItem(path: item.path, identity: facts.identity, unreadWhole: item.unreadWhole) : item)
         }
         guard !items.isEmpty else { return diskSay("Not moved to the Trash", refused) }
+        Task { @MainActor [weak self] in
+            // What runs in it, mounts it or writes there, read before the
+            // question as at the press (6.8, checks 3–5).
+            guard let self else { return }
+            let live = await self.diskLiveFacts(items.map(\.path), checkouts: [:])
+            var asking: [DiskReclaimItem] = []
+            for item in items {
+                if let scanned = item.scanned, Date().timeIntervalSince(scanned) > DiskReclaimCheck.stale {
+                    refused.append("\(DiskBytes.tilde(item.path, home: request.context.home)): The scan that listed it is older than 10 minutes: Measure Again.")
+                } else if let why = DiskReclaimCheck.liveRefusal(item, live: live[item.path]) {
+                    refused.append("\(DiskBytes.tilde(item.path, home: request.context.home)): \(why)")
+                } else {
+                    asking.append(item)
+                }
+            }
+            guard !asking.isEmpty else { return self.diskSay("Not moved to the Trash", refused) }
+            self.diskAsk(request, items: asking, refused: refused, on: window, done: done)
+        }
+    }
+
+    private func diskAsk(
+        _ request: DiskTrashRequest, items: [DiskReclaimItem], refused: [String], on window: NSWindow, done: @escaping @MainActor ([String]) -> Void
+    ) {
         let paths = items.map(\.path)
         let asked = WriteConfirmation(
             title: request.title, scope: "This Mac · " + Self.diskScope(paths),
@@ -292,13 +315,15 @@ extension TerminalWindowController {
         let stillRefused = request.stillRefused
         asked.present(on: window) { [weak self] _ in
             if let why = stillRefused?() { return self?.diskSay("Not moved to the Trash", [why]) ?? () }
-            DiskQueues.walk.async { @Sendable in
-                let outcome = DiskReclaim.run(items, context: context)
-                Task { @MainActor in
-                    done(outcome.moved)
-                    guard !outcome.skipped.isEmpty else { return }
-                    self?.diskSay("Not everything went to the Trash", outcome.skipped.map { "\(DiskBytes.tilde($0.path, home: context.home)): \($0.why)" })
-                }
+            Task { @MainActor in
+                // What runs in each, mounts it or writes there, read just
+                // before it moves (6.8, checks 3–5): a row outside a
+                // checkout too.
+                guard let self else { return }
+                let outcome = await self.diskRunEach(items, context: context, checkouts: [:])
+                done(outcome.moved)
+                guard !outcome.skipped.isEmpty else { return }
+                self.diskSay("Not everything went to the Trash", outcome.skipped.map { "\(DiskBytes.tilde($0.path, home: context.home)): \($0.why)" })
             }
         }
     }

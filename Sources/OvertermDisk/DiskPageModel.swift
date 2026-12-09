@@ -376,6 +376,9 @@ package final class DiskPageModel: ObservableObject {
     private var sessionHistory: [String: [DiskSnapshot]] = [:]
     /// What the never-list reads of a row, kept for the scan shown.
     var factsCache: [String: DiskPathFacts] = [:]
+    /// The checkouts' chains (`DiskReclaimContext.resolved`), read once for
+    /// the list they were read for.
+    var resolvedChains: (checkouts: [String], chains: [String: [DiskIdentity]])?
     /// Each walk calls this from where it runs, saying whether that is one
     /// of Disk's GCD queues (`DiskQueues`) — the tests' check that no walk
     /// holds a Swift-concurrency thread.
@@ -816,6 +819,7 @@ package final class DiskPageModel: ObservableObject {
         changes = nil
         baseline = nil
         factsCache = [:]
+        resolvedChains = nil
     }
 
     /// Folders' folder scanned, bounded — by the census (`DiskCensus`),
@@ -834,6 +838,7 @@ package final class DiskPageModel: ObservableObject {
         scanning = (0, 0)
         said = nil
         factsCache = [:]
+        resolvedChains = nil
         if let walkStarted { census.walkStarted = walkStarted }
         let kind = scanKind(root)
         // Another folder: the one before is no longer Folders' to want.
@@ -1337,15 +1342,38 @@ package final class DiskPageModel: ObservableObject {
     /// Where a Move to Trash of a Folders row comes from.
     func trashContext() -> DiskReclaimContext? {
         guard let scanned else { return nil }
-        return DiskReclaimContext(
-            home: home, checkouts: actions.checkouts(),
-            source: .folders(root: scanned.root.path, rootDevice: scanned.root.identity?.device, partial: scanned.partial))
+        let checkouts = actions.checkouts()
+        var context = DiskReclaimContext(
+            home: home, checkouts: checkouts, source: .folders(root: scanned.root.path, rootDevice: scanned.root.identity?.device, partial: scanned.partial))
+        if let resolvedChains, resolvedChains.checkouts == checkouts {
+            context.chains = resolvedChains.chains
+        } else {
+            context = context.resolved()
+            resolvedChains = (checkouts, context.chains)
+        }
+        return context
+    }
+
+    /// The row's facts, kept for the scan.
+    func facts(_ path: String) -> DiskPathFacts {
+        if let known = factsCache[path] { return known }
+        let read = DiskPathFacts.read(path)
+        factsCache[path] = read
+        return read
+    }
+
+    /// The known checkout `path` is in — by path or by what the folder is
+    /// (a link's spelling, a case typed otherwise) —; nil outside one, and
+    /// inside a repository Overterm doesn't know (refused).
+    func knownCheckout(_ path: String, in context: DiskReclaimContext) -> String? {
+        if case .checkout(let checkout) = DiskReclaimCheck.place(of: path, facts: facts(path), in: context) { return checkout }
+        return nil
     }
 
     func reclaimItem(_ item: DiskItemRow) -> DiskReclaimItem {
         DiskReclaimItem(
             path: item.path, identity: item.identity, unreadWhole: item.unread || item.unreadable || item.notReadable > 0, diskClass: item.diskClass,
-            ruled: item.ruled, comesBack: item.comesBack, size: item.size)
+            ruled: item.ruled, comesBack: item.comesBack, size: item.size, scanned: scanned?.date)
     }
 
     /// Why Move to Trash isn't offered for `item` (the never-list, D-8;
@@ -1353,7 +1381,7 @@ package final class DiskPageModel: ObservableObject {
     /// is asked. The facts are a few `lstat`s, kept for the scan.
     package func trashRefusal(_ item: DiskItemRow) -> String? {
         if let why = standingRefusal(item) { return why }
-        guard let context = trashContext(), DiskReclaimCheck.checkout(of: item.path, in: context) != nil else { return nil }
+        guard let context = trashContext(), knownCheckout(item.path, in: context) != nil else { return nil }
         if !liveAsked.contains(item.path), liveFacts[item.path] == nil {
             // A row the selection didn't read (a right-click): read now.
             let id = item.id
@@ -1368,10 +1396,8 @@ package final class DiskPageModel: ObservableObject {
     package func standingRefusal(_ item: DiskItemRow) -> String? {
         guard let context = trashContext() else { return Self.notForThisRow }
         if item.otherVolume { return "“\(item.name)” is another volume: not read, never moved." }
-        let facts = factsCache[item.path] ?? DiskPathFacts.read(item.path)
-        factsCache[item.path] = facts
-        if let why = DiskReclaimCheck.refusal(reclaimItem(item), facts: facts, context: context) { return why }
-        guard let checkout = DiskReclaimCheck.checkout(of: item.path, in: context) else { return nil }
+        if let why = DiskReclaimCheck.refusal(reclaimItem(item), facts: facts(item.path), context: context) { return why }
+        guard let checkout = knownCheckout(item.path, in: context) else { return nil }
         let nested = DiskClassify.nestedRepository(item.path, checkout: checkout) { folder in
             let key = folder + "/.git"
             let known = self.factsCache[key] ?? DiskPathFacts(identity: DiskIdentity.read(key))
@@ -1397,7 +1423,7 @@ package final class DiskPageModel: ObservableObject {
             return
         }
         // A checkout's folder: the review's question, one row (6.8).
-        if DiskReclaimCheck.checkout(of: item.path, in: context) != nil, let row = reviewRow(item) {
+        if knownCheckout(item.path, in: context) != nil, let row = reviewRow(item) {
             return review([row], tables: tickTablesNow())
         }
         let size = item.size

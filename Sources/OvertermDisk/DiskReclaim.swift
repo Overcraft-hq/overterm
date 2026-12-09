@@ -14,6 +14,11 @@ package struct DiskPathFacts: Equatable, Sendable {
     package var hasGit = false
     /// macOS draws it as one file (an app, a Photos library).
     package var isPackage = false
+    /// The folders above it, nearest first, as `stat` finds them (a link
+    /// followed: what the kernel says the folder is) and whether each has
+    /// a `.git` — up to the home, never it, and never `/`; bounded. Nil:
+    /// not read (a test's facts), then only the path is compared.
+    package var ancestors: [DiskAncestor]?
 
     package init(
         identity: DiskIdentity?, isSymlink: Bool = false, isDirectory: Bool = false, parentDevice: Int64? = nil, hasGit: Bool = false, isPackage: Bool = false
@@ -44,7 +49,48 @@ package struct DiskPathFacts: Equatable, Sendable {
             facts.hasGit = DiskIdentity.read((path as NSString).appendingPathComponent(".git")) != nil
             facts.isPackage = (try? URL(fileURLWithPath: path, isDirectory: true).resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
         }
+        facts.ancestors = DiskAncestor.read(above: path)
         return facts
+    }
+}
+
+/// A folder above a row: what it is by `stat` and whether a `.git` is at
+/// its top — a repository, known to Overterm or not.
+package struct DiskAncestor: Equatable, Sendable {
+    package var path: String
+    package var identity: DiskIdentity?
+    package var hasGit: Bool
+
+    package init(path: String, identity: DiskIdentity?, hasGit: Bool) {
+        self.path = path
+        self.identity = identity
+        self.hasGit = hasGit
+    }
+
+    /// How far up a row's folders are read, at most.
+    package static let limit = 64
+
+    /// `stat`, following a link: the folder the kernel walks through.
+    package static func identity(_ path: String) -> DiskIdentity? {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        return DiskIdentity(device: Int64(info.st_dev), inode: UInt64(info.st_ino))
+    }
+
+    /// The folders above `path`, nearest first: stopping before the home
+    /// (the test run's or the person's) and before `/`, by components —
+    /// never a comparison with "/" (CLAUDE.md) —, at most `limit`.
+    package static func read(above path: String, homes: [String] = [AppEnvironment.diskHome.path, NSHomeDirectory()]) -> [DiskAncestor] {
+        let homes = Set(homes.map { DiskReclaimCheck.components(DiskReclaimCheck.standard($0)) })
+        var found: [DiskAncestor] = []
+        var at = (DiskReclaimCheck.standard(path) as NSString).deletingLastPathComponent
+        while found.count < limit {
+            let parts = DiskReclaimCheck.components(at)
+            guard parts.count > 1, !homes.contains(parts) else { break }
+            found.append(DiskAncestor(path: at, identity: identity(at), hasGit: DiskIdentity.read((at as NSString).appendingPathComponent(".git")) != nil))
+            at = (at as NSString).deletingLastPathComponent
+        }
+        return found
     }
 }
 
@@ -65,11 +111,15 @@ package struct DiskReclaimItem: Equatable, Sendable {
     package var comesBack: String?
     /// Its Size at the scan; nil: not known.
     package var size: Int64?
+    /// When the scan that listed it read it: past `DiskReclaimCheck.stale`
+    /// at the press, it is skipped — Measure Again (6.8, check 6).
+    package var scanned: Date?
 
     package init(
         path: String, identity: DiskIdentity? = nil, unreadWhole: Bool = false, diskClass: DiskClass? = nil, ruled: Bool = false, comesBack: String? = nil,
-        size: Int64? = nil
+        size: Int64? = nil, scanned: Date? = nil
     ) {
+        self.scanned = scanned
         self.path = path
         self.identity = identity
         self.unreadWhole = unreadWhole
@@ -90,13 +140,23 @@ package struct DiskLiveFacts: Equatable, Sendable {
     package var processes: [String]?
     /// The containers that bind-mount it, or a folder holding it.
     package var mountedBy: [String] = []
+    /// Why what mounts it isn't known (Docker connecting, off in Settings
+    /// with an engine there): refused, never "nothing mounts it".
+    package var mountsUnknown: String?
     /// A terraform write running in its checkout, said.
     package var terraformWrite: String?
+    /// The repositories inside it (a `.git` below its top), at most a few;
+    /// nil: not looked through whole — the bound came first.
+    package var repositories: [String]? = []
 
-    package init(processes: [String]?, mountedBy: [String] = [], terraformWrite: String? = nil) {
+    package init(
+        processes: [String]?, mountedBy: [String] = [], mountsUnknown: String? = nil, terraformWrite: String? = nil, repositories: [String]? = []
+    ) {
         self.processes = processes
         self.mountedBy = mountedBy
+        self.mountsUnknown = mountsUnknown
         self.terraformWrite = terraformWrite
+        self.repositories = repositories
     }
 
     /// Nothing runs, mounts or writes there.
@@ -118,12 +178,36 @@ package struct DiskReclaimContext: Equatable, Sendable {
     /// repositories' worktrees.
     package var checkouts: [String]
     package var source: Source
+    /// Each checkout's identity and its folders' above it, nearest first
+    /// (`resolved()`): a row is matched to a checkout by what the kernel
+    /// says the folder is, whatever its spelling — a link, a case typed
+    /// otherwise on a case-insensitive volume. Empty: by path alone.
+    package var chains: [String: [DiskIdentity]] = [:]
 
-    package init(home: String, checkouts: [String], source: Source) {
+    package init(home: String, checkouts: [String], source: Source, chains: [String: [DiskIdentity]] = [:]) {
         self.home = home
         self.checkouts = checkouts
         self.source = source
+        self.chains = chains
     }
+
+    /// With every checkout's chain read now: a few `stat`s each, bounded.
+    package func resolved() -> DiskReclaimContext {
+        var copy = self
+        for checkout in checkouts where copy.chains[checkout] == nil {
+            guard let own = DiskAncestor.identity(checkout) else { continue }
+            copy.chains[checkout] = [own] + DiskAncestor.read(above: checkout, homes: []).compactMap(\.identity)
+        }
+        return copy
+    }
+}
+
+/// Where a row is (6.8): in a checkout Overterm knows, in a repository it
+/// doesn't — a `.git` above it below the home —, or in neither.
+package enum DiskPlace: Equatable, Sendable {
+    case checkout(String)
+    case unknownRepository(String)
+    case outside
 }
 
 /// Whether Move to Trash may take a row, and why not (design 6.8): the
@@ -153,9 +237,13 @@ package enum DiskReclaimCheck {
         if isInside(path, home), components(path).count == components(home).count + 1 {
             return "“\(name)” is one of your home folder's own: a scan can open it, not take it whole."
         }
-        for checkout in context.checkouts.map(standard) {
-            if checkout == path { return "“\(name)” is a checkout Overterm knows: Remove Worktree… is the way to remove one." }
-            if isInside(checkout, path) {
+        for given in context.checkouts {
+            let checkout = standard(given)
+            let chain = context.chains[given] ?? []
+            if checkout == path || (facts.identity != nil && chain.first == facts.identity) {
+                return "“\(name)” is a checkout Overterm knows: Remove Worktree… is the way to remove one."
+            }
+            if isInside(checkout, path) || (facts.identity.map { chain.dropFirst().contains($0) } ?? false) {
                 return "“\(name)” holds the checkout “\((checkout as NSString).lastPathComponent)”: Remove Worktree… is the way to remove one."
             }
         }
@@ -177,8 +265,41 @@ package enum DiskReclaimCheck {
             if let rootDevice, let device = facts.identity?.device, device != rootDevice { return "“\(name)” is on another volume than the scan's folder." }
             if partial { return "The scan stopped at its bound: Scan Again before moving anything." }
             if item.unreadWhole { return "Not all of “\(name)” was read: what it holds isn't known." }
-            if let checkout = checkout(of: path, in: context) { return classRefusal(item, facts: facts, checkout: checkout) }
-            return nil
+            switch place(of: path, facts: facts, in: context) {
+            case .checkout(let checkout): return classRefusal(item, facts: facts, checkout: checkout)
+            case .unknownRepository(let repository): return unknownRepository(name, repository)
+            case .outside: return nil
+            }
+        }
+    }
+
+    /// The sentence for a row inside a repository Overterm doesn't know.
+    package static func unknownRepository(_ name: String, _ repository: String) -> String {
+        "“\(name)” is inside “\((repository as NSString).lastPathComponent)”, a git repository Overterm doesn't know: open it in a tab and scan it from Checkouts — then its build output and dependencies go by rule."
+    }
+
+    /// Where `path` is (6.8): the innermost of a known checkout — by path,
+    /// or by identity through the context's chains — and a repository with
+    /// a `.git` of its own, read from `facts.ancestors`; without them, by
+    /// path alone.
+    package static func place(of path: String, facts: DiskPathFacts, in context: DiskReclaimContext) -> DiskPlace {
+        guard let ancestors = facts.ancestors else { return checkout(of: path, in: context).map { .checkout($0) } ?? .outside }
+        let standardCheckouts = context.checkouts.map { (given: $0, path: standard($0), identity: context.chains[$0]?.first) }
+        for ancestor in ancestors {
+            if let known = standardCheckouts.first(where: { $0.path == standard(ancestor.path) || ($0.identity != nil && $0.identity == ancestor.identity) }) {
+                return .checkout(known.path)
+            }
+            if ancestor.hasGit { return .unknownRepository(ancestor.path) }
+        }
+        // Above the home or past the bound: the path's own answer.
+        return checkout(of: path, in: context).map { .checkout($0) } ?? .outside
+    }
+
+    /// The checkout a row is in, known or not (an unknown repository's top).
+    package static func checkout(of path: String, facts: DiskPathFacts, in context: DiskReclaimContext) -> String? {
+        switch place(of: path, facts: facts, in: context) {
+        case .checkout(let checkout), .unknownRepository(let checkout): return checkout
+        case .outside: return nil
         }
     }
 
@@ -212,7 +333,7 @@ package enum DiskReclaimCheck {
         case .notRecognised?:
             return "No rule recognises “\(name)” as build output or dependencies — a rule needs its marker beside it and git ignoring it: Reveal in Finder."
         case nil:
-            return "“\(name)” in \(inCheckout) isn't classed — git wasn't read, or it is too small to list: Measure Again."
+            return "“\(name)” in \(inCheckout) isn't classed — scan the checkout itself (↩ on its row in Checkouts), or Measure Again if git wasn't read."
         }
     }
 
@@ -231,7 +352,14 @@ package enum DiskReclaimCheck {
         if !live.mountedBy.isEmpty {
             return "A container mounts “\(name)”: \(live.mountedBy.prefix(3).joined(separator: ", ")) — stop it on the Docker page first."
         }
+        if let unknown = live.mountsUnknown { return "What mounts “\(name)” isn't known — \(unknown)." }
         if let write = live.terraformWrite { return "A terraform write runs in its checkout (\(write)): wait for it to end." }
+        guard let repositories = live.repositories else {
+            return "“\(name)” holds too much to look through for a repository inside it: Finder can move it, if you mean to."
+        }
+        if let first = repositories.first {
+            return "“\(name)” holds a git repository — \(first)\(repositories.count > 1 ? " and \(repositories.count - 1) more" : "") — its history and any unpushed work would go with it."
+        }
         return nil
     }
 
@@ -247,6 +375,9 @@ package enum DiskReclaimCheck {
         if parent == "Library" { return "“\(name)” is one of a Library folder's own: apps keep their state there." }
         return nil
     }
+
+    /// A scan older than this is read again before anything goes (6.8, 6).
+    package static let stale: TimeInterval = 600
 
     /// More folders than this at once ask "N folders" typed (6.8).
     package static let typedCountFrom = 10
@@ -350,6 +481,11 @@ package enum DiskReclaim {
         package var moved: [String] = []
         /// Each row left, and why.
         package var skipped: [Skipped] = []
+
+        package init(moved: [String] = [], skipped: [Skipped] = []) {
+            self.moved = moved
+            self.skipped = skipped
+        }
     }
 
     package struct Skipped: Equatable, Sendable {
@@ -357,16 +493,26 @@ package enum DiskReclaim {
         package var why: String
     }
 
-    /// `live`: by path, what the press read of each row (6.8, checks 3–5) —
-    /// a row inside a checkout without it is skipped; for any other row it
-    /// is asked where given.
+    /// How long what the press read of what runs is good for: a row the
+    /// batch reaches later is skipped — Move to Trash again (6.8, at the
+    /// press).
+    package static let liveWindow: TimeInterval = 15
+
+    /// `live`: by path, what was read of each row just before the press
+    /// (6.8, checks 3–5), at `liveRead` — a row without it, or reached more
+    /// than `liveWindow` after it, is skipped. Every row's scan age, its
+    /// never-list, its place and class (from disk and git), a repository
+    /// inside it, its identity and the gate are read again here, one row
+    /// at a time, just before it moves.
     package static func run(
-        _ items: [DiskReclaimItem], context: DiskReclaimContext, gate: DiskGate = .standard, git: DiskClassify.Git = .live, live: [String: DiskLiveFacts] = [:]
+        _ items: [DiskReclaimItem], context: DiskReclaimContext, gate: DiskGate = .standard, git: DiskClassify.Git = .live, live: [String: DiskLiveFacts],
+        liveRead: Date = Date(), now: @Sendable () -> Date = { Date() }
     ) -> Outcome {
         var outcome = Outcome()
+        let context = context.resolved()
         for item in items {
             let facts = DiskPathFacts.read(item.path)
-            if let why = recheck(item, facts: facts, context: context, git: git, live: live) {
+            if let why = recheck(item, facts: facts, context: context, git: git, live: live, now: now()) {
                 outcome.skipped.append(Skipped(path: item.path, why: why))
                 continue
             }
@@ -376,6 +522,11 @@ package enum DiskReclaim {
             }
             if let why = gate.refusal(item.path) {
                 outcome.skipped.append(Skipped(path: item.path, why: why))
+                continue
+            }
+            // What runs there was read before the checks above: still now?
+            if now().timeIntervalSince(liveRead) > liveWindow {
+                outcome.skipped.append(Skipped(path: item.path, why: "What runs in it was read too long ago for this one: Move to Trash again."))
                 continue
             }
             do {
@@ -390,11 +541,24 @@ package enum DiskReclaim {
 
     /// The checks read again for one row at the press; nil: it may go.
     package static func recheck(
-        _ item: DiskReclaimItem, facts: DiskPathFacts, context: DiskReclaimContext, git: DiskClassify.Git, live: [String: DiskLiveFacts]
+        _ item: DiskReclaimItem, facts: DiskPathFacts, context: DiskReclaimContext, git: DiskClassify.Git, live: [String: DiskLiveFacts], now: Date = Date()
     ) -> String? {
+        if let scanned = item.scanned, now.timeIntervalSince(scanned) > DiskReclaimCheck.stale {
+            return "The scan that listed it is older than 10 minutes: Measure Again."
+        }
         if let why = DiskReclaimCheck.refusal(item, facts: facts, context: context) { return why }
-        guard case .folders = context.source, let checkout = DiskReclaimCheck.checkout(of: item.path, in: context) else {
-            return live[item.path].flatMap { DiskReclaimCheck.liveRefusal(item, live: $0) }
+        // What runs, mounts or writes there, read just before — every row.
+        if let why = DiskReclaimCheck.liveRefusal(item, live: live[item.path]) { return why }
+        // A repository inside it, looked through now — a Folders row's; a
+        // catalogue's cache holds the tool's own clones (SwiftPM's).
+        if facts.isDirectory, case .folders = context.source {
+            let inside = DiskClassify.repositoriesInside(item.path)
+            if let why = DiskReclaimCheck.liveRefusal(item, live: DiskLiveFacts(processes: [], repositories: inside.complete ? inside.found : nil)) {
+                return why
+            }
+        }
+        guard case .folders = context.source, case .checkout(let checkout) = DiskReclaimCheck.place(of: item.path, facts: facts, in: context) else {
+            return nil
         }
         let now = DiskClassify.classNow(item.path, checkout: checkout, git: git)
         if let why = now.why { return why }
@@ -403,7 +567,7 @@ package enum DiskReclaim {
         read.ruled = true
         if let why = DiskReclaimCheck.classRefusal(read, facts: facts, checkout: checkout) { return "Read again now: " + why }
         if now.diskClass != item.diskClass { return "Its class changed since the scan: Measure Again." }
-        return DiskReclaimCheck.liveRefusal(item, live: live[item.path])
+        return nil
     }
 
     package struct Refused: LocalizedError {
