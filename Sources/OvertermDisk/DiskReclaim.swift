@@ -19,6 +19,9 @@ package struct DiskPathFacts: Equatable, Sendable {
     /// a `.git` — up to the home, never it, and never `/`; bounded. Nil:
     /// not read (a test's facts), then only the path is compared.
     package var ancestors: [DiskAncestor]?
+    /// Its folder couldn't be resolved (`realpath` failed): where it is
+    /// isn't known — refused.
+    package var parentUnresolved = false
 
     package init(
         identity: DiskIdentity?, isSymlink: Bool = false, isDirectory: Bool = false, parentDevice: Int64? = nil, hasGit: Bool = false, isPackage: Bool = false
@@ -49,7 +52,7 @@ package struct DiskPathFacts: Equatable, Sendable {
             facts.hasGit = DiskIdentity.read((path as NSString).appendingPathComponent(".git")) != nil
             facts.isPackage = (try? URL(fileURLWithPath: path, isDirectory: true).resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
         }
-        facts.ancestors = DiskAncestor.read(above: path)
+        if let ancestors = DiskAncestor.read(above: path) { facts.ancestors = ancestors } else { facts.parentUnresolved = true }
         return facts
     }
 }
@@ -77,13 +80,24 @@ package struct DiskAncestor: Equatable, Sendable {
         return DiskIdentity(device: Int64(info.st_dev), inode: UInt64(info.st_ino))
     }
 
-    /// The folders above `path`, nearest first: stopping before the home
-    /// (the test run's or the person's) and before `/`, by components —
-    /// never a comparison with "/" (CLAUDE.md) —, at most `limit`.
-    package static func read(above path: String, homes: [String] = [AppEnvironment.diskHome.path, NSHomeDirectory()]) -> [DiskAncestor] {
-        let homes = Set(homes.map { DiskReclaimCheck.components(DiskReclaimCheck.standard($0)) })
+    /// `realpath`: the folder as the kernel finds it, every link followed.
+    package static func real(_ path: String) -> String? {
+        guard let resolved = Darwin.realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    /// The folders above `path`, nearest first, from its folder resolved —
+    /// a link anywhere above it followed, so a row reached through one is
+    /// walked where it really is: stopping before the home (the test run's
+    /// or the person's, resolved too) and before `/`, by components —
+    /// never a comparison with "/" (CLAUDE.md) —, at most `limit`. Nil: its
+    /// folder couldn't be resolved.
+    package static func read(above path: String, homes: [String] = [AppEnvironment.diskHome.path, NSHomeDirectory()]) -> [DiskAncestor]? {
+        let homes = Set(homes.flatMap { [DiskReclaimCheck.standard($0), real($0) ?? DiskReclaimCheck.standard($0)] }.map(DiskReclaimCheck.components))
+        guard let parent = real((DiskReclaimCheck.standard(path) as NSString).deletingLastPathComponent) else { return nil }
         var found: [DiskAncestor] = []
-        var at = (DiskReclaimCheck.standard(path) as NSString).deletingLastPathComponent
+        var at = DiskReclaimCheck.standard(parent)
         while found.count < limit {
             let parts = DiskReclaimCheck.components(at)
             guard parts.count > 1, !homes.contains(parts) else { break }
@@ -196,9 +210,32 @@ package struct DiskReclaimContext: Equatable, Sendable {
         var copy = self
         for checkout in checkouts where copy.chains[checkout] == nil {
             guard let own = DiskAncestor.identity(checkout) else { continue }
-            copy.chains[checkout] = [own] + DiskAncestor.read(above: checkout, homes: []).compactMap(\.identity)
+            copy.chains[checkout] = [own] + (DiskAncestor.read(above: checkout, homes: []) ?? []).compactMap(\.identity)
         }
         return copy
+    }
+}
+
+/// Whether a container's bind mount reaches a folder (6.8, check 4): by
+/// what the kernel says each folder is — the source resolved, then the
+/// identities of each and of the folders above —, so a link's spelling or
+/// another case doesn't hide it. A source or folder that can't be resolved
+/// counts as reaching it: refused, never "nothing mounts it".
+package enum DiskMountMatch {
+    package static func reaches(source given: String, folder: String) -> Bool {
+        let source = given.hasPrefix("/host_mnt/") ? String(given.dropFirst("/host_mnt".count)) : given
+        guard let sourceChain = chain(source), let folderChain = chain(folder), let sourceID = sourceChain.first, let folderID = folderChain.first else {
+            return true
+        }
+        return folderChain.contains(sourceID) || sourceChain.contains(folderID)
+    }
+
+    /// The folder's identity, then those above it, resolved; nil: not resolved.
+    static func chain(_ path: String) -> [DiskIdentity]? {
+        guard let real = DiskAncestor.real(path), let own = DiskAncestor.identity(real), let above = DiskAncestor.read(above: real, homes: []) else { return nil }
+        let ids = above.compactMap(\.identity)
+        guard ids.count == above.count else { return nil }
+        return [own] + ids
     }
 }
 
@@ -256,9 +293,17 @@ package enum DiskReclaimCheck {
         if facts.isSymlink { return "“\(name)” is a link: what it points at is not here." }
         if facts.isMountPoint { return "“\(name)” is another volume mounted here: eject it in Finder, never the Trash." }
         if facts.isPackage { return "macOS shows “\(name)” as one item (a package): Reveal in Finder to decide about it there." }
+        if facts.parentUnresolved { return "Where “\(name)” really is couldn't be read: Scan Again." }
         switch context.source {
         case .catalog:
-            return nil
+            // A cache inside a checkout or a repository (a plugin cache set
+            // there): the checkout's rules, not the catalogue's.
+            switch place(of: path, facts: facts, in: context) {
+            case .checkout(let checkout):
+                return "“\(name)” is inside the checkout “\((checkout as NSString).lastPathComponent)”: scan the checkout to see it by rule."
+            case .unknownRepository(let repository): return unknownRepository(name, repository)
+            case .outside: return nil
+            }
         case .folders(let root, let rootDevice, let partial):
             let root = standard(root)
             guard isInside(path, root), path != root else { return "Only what the scan listed is offered." }

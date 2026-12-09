@@ -345,9 +345,11 @@ final class DiskStageThreeTests: XCTestCase {
         XCTAssertNotNil(DiskReclaimCheck.refusal(build, facts: DiskPathFacts.read(build.path), context: scan))
         // The walk stops at the home, before "/", bounded.
         let ancestors = DiskAncestor.read(above: outer.path("app/build"))
-        XCTAssertEqual(ancestors.map(\.path), [outer.path("app"), outer.base.path])
-        XCTAssertLessThanOrEqual(DiskAncestor.read(above: "/a/b/c/d", homes: []).count, DiskAncestor.limit)
-        XCTAssertEqual(DiskAncestor.read(above: "/a", homes: []).map(\.path), [], "never `/`")
+        let real = DiskReclaimCheck.standard(try XCTUnwrap(DiskAncestor.real(outer.base.path)))
+        XCTAssertEqual(ancestors?.map(\.path), [real + "/app", real], "resolved, stopping before the home")
+        XCTAssertLessThanOrEqual(DiskAncestor.read(above: outer.path("app/build"), homes: [])?.count ?? 0, DiskAncestor.limit)
+        XCTAssertEqual(DiskAncestor.read(above: "/tmp", homes: [])?.map(\.path), [], "never `/`")
+        XCTAssertNil(DiskAncestor.read(above: "/no-such-overterm-folder/x"), "its folder unresolved: nil")
     }
 
     /// 2. A checkout spelled through a link, or another case: the same
@@ -467,5 +469,61 @@ final class DiskStageThreeTests: XCTestCase {
         try shop.file("infra/.terraform/providers/p.bin", bytes: 10)
         XCTAssertNotEqual(
             DiskClassify.classNow(shop.path("infra/.terraform/providers"), checkout: shop.base.path).diskClass, .state, "`.terraform`'s own two go by rule")
+    }
+
+    // MARK: The re-review (PR #415)
+
+    /// (a) A row reached through a link is walked where it really is: the
+    /// repository above the link's target is found; a folder that can't
+    /// be resolved refuses.
+    func testARowThroughALinkIsWalkedWhereItReallyIs() throws {
+        let elsewhere = try tree("elsewhere")
+        try elsewhere.file("repo/.git/HEAD", bytes: 10)
+        try elsewhere.file("repo/subdir/src/a.txt", bytes: 10)
+        let scan = try tree("linked")
+        let link = scan.path("link")
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: elsewhere.path("repo/subdir"))
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: scan.base.path, rootDevice: nil, partial: false))
+        let row = DiskReclaimItem(path: link + "/src")
+        let facts = DiskPathFacts.read(row.path)
+        guard case .unknownRepository(let repository) = DiskReclaimCheck.place(of: row.path, facts: facts, in: context) else {
+            return XCTFail("the repository above the link's target: \(DiskReclaimCheck.place(of: row.path, facts: facts, in: context))")
+        }
+        XCTAssertEqual(repository, DiskAncestor.real(elsewhere.path("repo")).map(DiskReclaimCheck.standard))
+        XCTAssertNotNil(DiskReclaimCheck.refusal(row, facts: facts, context: context))
+        var unresolved = DiskPathFacts(identity: DiskIdentity(device: 1, inode: 2))
+        unresolved.parentUnresolved = true
+        XCTAssertTrue(DiskReclaimCheck.refusal(DiskReclaimItem(path: scan.path("x")), facts: unresolved, context: context)?.contains("couldn't be read") == true)
+    }
+
+    /// (b) A bind mount reaches a folder by what the folders are: through a
+    /// link, either way round; one that can't be resolved reaches it.
+    func testABindMountIsMatchedByWhatTheFolderIs() throws {
+        let data = try tree("mounted")
+        try data.file("app/node_modules/x.js", bytes: 10)
+        try data.file("other/y.txt", bytes: 10)
+        let links = try tree("mountlinks")
+        try FileManager.default.createSymbolicLink(atPath: links.path("app"), withDestinationPath: data.path("app"))
+        XCTAssertTrue(DiskMountMatch.reaches(source: links.path("app"), folder: data.path("app/node_modules")), "the source through a link holds it")
+        XCTAssertTrue(DiskMountMatch.reaches(source: data.path("app/node_modules/x.js"), folder: links.path("app")), "it holds the source")
+        XCTAssertTrue(DiskMountMatch.reaches(source: "/host_mnt" + data.path("app"), folder: data.path("app/node_modules")), "Docker Desktop's spelling")
+        XCTAssertFalse(DiskMountMatch.reaches(source: data.path("other"), folder: data.path("app/node_modules")))
+        XCTAssertTrue(DiskMountMatch.reaches(source: "/no-such-overterm-source", folder: data.path("app")), "not resolved: refused")
+    }
+
+    /// (c) A catalogue's row inside a checkout or a repository: refused.
+    func testACatalogueRowInsideACheckoutOrARepositoryIsRefused() throws {
+        let shop = try checkout("cataloged")
+        try shop.file("plugin-cache/registry/p.bin", bytes: 10)
+        let known = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [shop.base.path], source: .catalog)
+        let cache = DiskReclaimItem(path: shop.path("plugin-cache"))
+        XCTAssertTrue(
+            DiskReclaimCheck.refusal(cache, facts: DiskPathFacts.read(cache.path), context: known)?.contains("inside the checkout") == true)
+        let unknown = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .catalog)
+        XCTAssertTrue(
+            DiskReclaimCheck.refusal(cache, facts: DiskPathFacts.read(cache.path), context: unknown)?.contains("Overterm doesn't know") == true)
+        let plain = try tree("plaincache")
+        try plain.file("cache/a.bin", bytes: 10)
+        XCTAssertNil(DiskReclaimCheck.refusal(DiskReclaimItem(path: plain.path("cache")), facts: DiskPathFacts.read(plain.path("cache")), context: unknown))
     }
 }

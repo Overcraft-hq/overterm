@@ -39,12 +39,10 @@ extension TerminalWindowController {
         let writes = diskTerraformWrites()
         for folder in folders {
             var live = DiskLiveFacts(processes: nil, mountsUnknown: docker.unknown)
-            let spellings = Self.diskSpellings(folder)
             live.mountedBy = containers.filter { container in
                 (container.Mounts ?? []).contains { mount in
-                    guard mount.`Type` == "bind", let given = mount.Source else { return false }
-                    let source = given.hasPrefix("/host_mnt/") ? String(given.dropFirst("/host_mnt".count)) : given
-                    return spellings.contains { DiskReclaimCheck.isInside(source, $0) || DiskReclaimCheck.isInside($0, source) }
+                    guard mount.`Type` == "bind", let source = mount.Source else { return false }
+                    return DiskMountMatch.reaches(source: source, folder: folder)
                 }
             }.map(\.name)
             if let checkout = paths[folder] { live.terraformWrite = writes[DiskReclaimCheck.standard(FileTreeModel.realPath(URL(fileURLWithPath: checkout)))] }
