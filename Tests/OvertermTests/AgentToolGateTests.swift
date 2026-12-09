@@ -41,10 +41,11 @@ final class AgentToolGateTests: XCTestCase {
         try await gate.check(tool, arguments: ["ref": "e3"], pane: pane, settings: settings)
     }
 
-    /// The 17 that used to run unasked are exactly the gate's, and each asks.
-    func testEachOfTheSeventeenAsks() async throws {
-        XCTAssertEqual(AgentToolGate.tools.count, 17)
-        XCTAssertEqual(Set(AgentToolGate.tools).count, 17)
+    /// The 17 that used to run unasked, and `disk_trash` (stage 6), are
+    /// exactly the gate's, and each asks.
+    func testEachOfTheEighteenAsks() async throws {
+        XCTAssertEqual(AgentToolGate.tools.count, 18)
+        XCTAssertEqual(Set(AgentToolGate.tools).count, 18)
         for tool in AgentToolGate.tools {
             XCTAssertTrue(MCPToolAnnotations.hints(for: tool).destructive, "\(tool) is one of the destructive tools")
         }
@@ -53,7 +54,7 @@ final class AgentToolGateTests: XCTestCase {
             let pass = try await check(tool)
             XCTAssertEqual(pass, .asked(.once), tool)
         }
-        XCTAssertEqual(asked.count, 17)
+        XCTAssertEqual(asked.count, 18)
         XCTAssertTrue(asked.allSatisfy { $0.button == "Allow" && $0.choices == ["Allow for This Session", "Always Allow"] && $0.cancel == "Deny" })
         XCTAssertTrue(asked.allSatisfy { $0.title.hasPrefix("Let the agent ") })
         // Not asked: a read, or a call that isn't an agent's (no pane).
@@ -61,10 +62,11 @@ final class AgentToolGateTests: XCTestCase {
         let noPane = try await gate.check("browser_click", arguments: [:], pane: nil, settings: settings)
         XCTAssertNil(read)
         XCTAssertNil(noPane)
-        XCTAssertEqual(asked.count, 17)
+        XCTAssertEqual(asked.count, 18)
     }
 
-    /// Each of the 17 asks through the bridge's own path, before it runs.
+    /// Each of the 17 asks through the bridge's own path, before it runs;
+    /// `disk_trash` asks itself once its checks say what about (`DiskAgentTrashTests`).
     func testEachAsksThroughTheBridge() async {
         let shared = AgentToolGate.shared
         shared.reset()
@@ -75,7 +77,7 @@ final class AgentToolGateTests: XCTestCase {
         }
         let browser = GateFakeBrowser()
         SimulatorMCP.sceneStandIn = { _ in SimulatorAgentScene() }
-        for tool in AgentToolGate.tools {
+        for tool in AgentToolGate.tools where !AgentToolGate.asksItself.contains(tool) {
             let reply = await BrowserMCP.handle(
                 ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": tool, "arguments": ["ref": "e3", "url": "http://localhost:3000/", "index": 0]]],
                 browser: { browser }, pane: "pane-bridge", settings: settings)

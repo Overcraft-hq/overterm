@@ -6,8 +6,11 @@ import Foundation
 /// page. An agent whose build failed asks how much room is left and what in
 /// its own checkout a build or an install brings back, and gets words.
 ///
-/// **Read only (D-12).** No tool removes, trashes or cleans; the answers
-/// say the person frees space on the Disk page.
+/// **Reads, and one write asked (D-12, stage 6).** The three reads remove
+/// nothing; `disk_trash` (`DiskMCP+Trash`) moves Build output or
+/// Dependencies of the pane's own checkout to the Trash through Move to
+/// Trash's checks, asked of the person every time no grant covers it
+/// (`AgentToolGate`) — never a permanent delete, never a clean.
 ///
 /// **Where.** Every call is tied to its pane (the bridge's path, which only
 /// that pane's token opens) and the checkout its tab works in (`scene`,
@@ -22,7 +25,9 @@ import Foundation
 /// "still measuring".
 @MainActor
 package enum DiskMCP {
-    package static let names = ["disk_free", "disk_checkout", "disk_worktrees"]
+    package static let names = ["disk_free", "disk_checkout", "disk_worktrees", "disk_trash"]
+    /// The ones that only read.
+    package static let reads = ["disk_free", "disk_checkout", "disk_worktrees"]
 
     /// Whether `name` is one of Disk's: routed by prefix.
     package static func handles(_ name: String) -> Bool { name.hasPrefix("disk_") }
@@ -59,7 +64,7 @@ package enum DiskMCP {
     private static var owners: [String: DiskOwner] = [:]
 
     package static let instructions =
-        "Disk use, read only (Overterm's Disk): when a build, an install or a write fails with \"No space left on device\" (ENOSPC, errno 28), ask disk_free for the room left on your checkout's volume, then disk_checkout for what in your own checkout takes it — by class, each folder with what brings it back (a build, an install) — and disk_worktrees for your repository's worktrees by size. Never delete to make room on your own: tell the person what is big and how it comes back; they free it on the Disk page. Don't retry a failing build in a loop while the disk is full."
+        "Disk use (Overterm's Disk): when a build, an install or a write fails with \"No space left on device\" (ENOSPC, errno 28), ask disk_free for the room left on your checkout's volume, then disk_checkout for what in your own checkout takes it — by class, each folder with what brings it back (a build, an install) — and disk_worktrees for your repository's worktrees by size. Never delete to make room on your own: disk_trash asks the person to move your checkout's build output to the Trash, through Disk's checks; or tell the person what is big and how it comes back, and they free it on the Disk page. Don't retry a failing build in a loop while the disk is full."
 
     package static let tools: [[String: Any]] = [
         tool(
@@ -77,6 +82,7 @@ package enum DiskMCP {
             "disk_worktrees",
             "Your repository's worktrees by name: size, what removing each frees, when it was last used, merged or not, whether a tab is open in it. Names and totals only — no folder of another checkout.",
             [:]),
+        trashTool,
     ]
 
     private static func tool(_ name: String, _ description: String, _ properties: [String: Any]) -> [String: Any] {
@@ -87,7 +93,7 @@ package enum DiskMCP {
 
     package static func call(_ name: String, _ arguments: [String: Any], pane: String?) async throws -> [String: Any] {
         guard names.contains(name) else {
-            throw BrowserMCP.ToolError(message: "Unknown tool: \(name). Disk's tools only read; nothing here removes anything.")
+            throw BrowserMCP.ToolError(message: "Unknown tool: \(name). Disk's tools read, and disk_trash asks to move build output to the Trash.")
         }
         var scope: String?
         var limit = DiskAgentText.defaultFolders
@@ -116,6 +122,9 @@ package enum DiskMCP {
         case "disk_checkout":
             guard let checkout = scene.checkout else { return BrowserMCP.errorResult(notInCheckout) }
             return BrowserMCP.textResult(await checkoutText(checkout, scope: scope, limit: limit))
+        case "disk_trash":
+            guard let checkout = scene.checkout else { return BrowserMCP.errorResult(notInCheckout) }
+            return try await trash(arguments, pane: pane, checkout: checkout)
         default:
             guard let checkout = scene.checkout else { return BrowserMCP.errorResult(notInCheckout) }
             return BrowserMCP.textResult(await worktreesText(checkout, known: scene.known))
@@ -127,7 +136,7 @@ package enum DiskMCP {
     /// The reading of `checkout`: kept and under a minute old, else one
     /// walk waited for up to `wait` seconds — held wanted a while after,
     /// so a long walk finishes for the next call.
-    private static func reading(of checkout: String) async -> (reading: DiskCensus.Reading?, measuring: Bool) {
+    static func reading(of checkout: String) async -> (reading: DiskCensus.Reading?, measuring: Bool) {
         // As the census keys it: the root and the checkout's top one spelling.
         let checkout = DiskCensus.standard(checkout)
         let census = census

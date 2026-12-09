@@ -244,8 +244,11 @@ package enum BrowserMCP {
             // Read by the one call it is handed to, then dropped.
             nonisolated(unsafe) let arguments = arguments
             do {
-                // The simulator's acting tools, asked first (AgentToolGate).
-                try await AgentToolGate.shared.check(name, arguments: arguments, pane: pane, settings: settings)
+                // The simulator's acting tools, asked first (AgentToolGate);
+                // `disk_trash` asks itself, once its checks say what it is about.
+                if !AgentToolGate.asksItself.contains(name) {
+                    try await AgentToolGate.shared.check(name, arguments: arguments, pane: pane, settings: settings)
+                }
                 return reply(try await provider.call(name, arguments, Provider.Context(pane: pane, kubernetes: kubernetes, api: api())))
             } catch let error as ToolError {
                 return replying(to: error, reply: reply, failure: failure)
