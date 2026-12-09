@@ -1284,6 +1284,11 @@ package enum SettingsSchema {
                 "One notification when a volume your checkouts are on goes under the line — not again until it has been above it. A command that fails for want of space marks its tab either way.",
             kind: .toggle, defaultValue: .bool(true), requires: "disk.enabled"),
         SettingSpec(
+            key: "disk.history", section: .disk, group: "Disk", title: "Keep what grew",
+            help:
+                "What Grew compares now with an earlier checkpoint: bytes per checkout and class, per tool and per agent — no folder's name below a class. One is kept when the page closes after a reading, at most one an hour, for 90 days, in Overterm's own folder. Off: compared for this session only, and the kept file goes.",
+            kind: .toggle, defaultValue: .bool(true), requires: "disk.enabled"),
+        SettingSpec(
             key: "disk.agentAccess", section: .disk, group: "Agents", title: "Agents can read disk use — their own checkout's and the volume's",
             help:
                 "Agents started from Overterm can ask how much room the volume has and what in their own checkout takes it, through MCP (disk_free, disk_checkout, disk_worktrees) — sizes, classes and paths relative to their checkout; of their repository's other worktrees only names and totals. Read only: nothing is removed.",

@@ -138,6 +138,11 @@ package struct DiskPageView: View {
     private var header: some View {
         HStack(spacing: 10) {
             Text(page.section.title).font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+            if page.section == .grew, let summary = page.grewSummary {
+                Text(verbatim: summary).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).layoutPriority(-1)
+                    .help("Two readings of the same things — the checkpoint's and now — never a cause; moves under \(DiskBytes.text(DiskGrowth.threshold)) left out" as String)
+                    .accessibilityIdentifier("disk.grew.summary")
+            }
             if page.section == .tools, let reclaimable = page.reclaimableText {
                 Text(verbatim: reclaimable).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).layoutPriority(-1)
                     .help("What the caches' Clean would free together, as measured — at most, where a tool keeps part of its cache; each asked on its own")
@@ -181,6 +186,8 @@ package struct DiskPageView: View {
             case .agents:
                 Button("Measure Again") { page.measureAgents() }.controlSize(.small)
                     .help("The agents' folders measured again — read only: their agents keep them, Overterm offers no cleaning here")
+            case .grew:
+                checkpointPicker
             }
             if page.section != .volume { filterField }
             Button {
@@ -193,6 +200,22 @@ package struct DiskPageView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: ChromeMetrics.row(40))
+    }
+
+    /// What Grew's checkpoint: picked from the kept ones — `<` and `>`.
+    private var checkpointPicker: some View {
+        Menu {
+            ForEach(page.checkpoints.reversed(), id: \.date) { checkpoint in
+                Button((page.grewBaseline?.date == checkpoint.date ? "✓ " : "") + DiskPageModel.day(checkpoint.date)) { page.pickCheckpoint(checkpoint.date) }
+            }
+        } label: {
+            Text(verbatim: page.grewBaseline.map { "Since " + DiskPageModel.day($0.date) } ?? "No checkpoint")
+                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
+        .disabled(page.checkpoints.isEmpty)
+        .help("The checkpoint compared with — < earlier, > later; one is kept when the page closes, at most one an hour, for 90 days")
+        .accessibilityIdentifier("disk.grew.since")
     }
 
     /// The ladder: Mac, Checkout, Tab — `[` and `]`.
@@ -365,7 +388,9 @@ package struct DiskPageView: View {
         let sort: Binding<ResourceSort?> =
             page.section == .checkouts
             ? Binding(get: { page.checkoutSort }, set: { if let sort = $0 { page.checkoutSort = sort } })
-            : Binding(get: { page.sort }, set: { page.sort = $0 })
+            : page.section == .grew
+                ? Binding(get: { page.grewSort }, set: { if let sort = $0 { page.grewSort = sort } })
+                : Binding(get: { page.sort }, set: { page.sort = $0 })
         return ZStack {
             ResourceTable(
                 rows: rows, selection: Binding(get: { page.selection }, set: { page.selection = $0 }), columns: page.columns, sort: sort,
@@ -408,6 +433,7 @@ package struct DiskPageView: View {
         case .cache(let cache): AnyView(cacheCell(cache, column))
         case .item(let item): AnyView(itemCell(item, column))
         case .change(let change): AnyView(changeCell(change, column))
+        case .grew(let line): AnyView(grewCell(line, column))
         }
     }
 
@@ -552,6 +578,21 @@ package struct DiskPageView: View {
         case .file: "doc"
         case .smaller: "ellipsis"
         case .notRead: "lock"
+        }
+    }
+
+    @ViewBuilder
+    private func grewCell(_ line: DiskGrowthRow, _ column: String?) -> some View {
+        switch column {
+        case "before": text(line.before.map { DiskBytes.text($0) } ?? "not listed", theme.text3)
+        case "size": text(DiskBytes.text(line.now))
+        case "change":
+            if let delta = line.delta {
+                text(DiskBytes.delta(delta), delta > 0 ? theme.orangeText : theme.text2, mono: true)
+            } else {
+                text("—", theme.text3, mono: true).help("Not listed at the checkpoint: its size now, no change said")
+            }
+        default: text(line.name, line.kind == .elsewhere ? theme.text2 : nil)
         }
     }
 

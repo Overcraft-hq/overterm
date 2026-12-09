@@ -12,10 +12,11 @@ import Foundation
 /// are Activity's ladder: the scope, Mac → Checkout → Tab. ⌥o is
 /// `DiskPageModel.pressOption`'s. Pure.
 package enum DiskKey: String, ResourceKey {
-    case checkouts, tools, folders, volume, agents
+    case checkouts, tools, folders, volume, agents, grew
     case open, up, filter, command, help, group, narrower, wider
     case trash, clean, tick, reveal, goTo, measure
     case sortSize, sortFrees, sortName, sortUsed
+    case earlier, later
 
     package var section: DiskPageModel.Section? {
         switch self {
@@ -24,16 +25,17 @@ package enum DiskKey: String, ResourceKey {
         case .folders: .folders
         case .volume: .volume
         case .agents: .agents
+        case .grew: .grew
         default: nil
         }
     }
 
     package var sheetGroup: String? {
         switch self {
-        case .checkouts, .tools, .folders, .volume, .agents: "Sections"
+        case .checkouts, .tools, .folders, .volume, .agents, .grew: "Sections"
         case .open, .up, .filter, .command, .help, .narrower, .wider: "Navigation"
         case .reveal, .goTo, .measure: "The selection"
-        case .group, .sortSize, .sortFrees, .sortName, .sortUsed: "The list"
+        case .group, .sortSize, .sortFrees, .sortName, .sortUsed, .earlier, .later: "The list"
         case .trash, .clean, .tick: "Verbs — each asked first"
         }
     }
@@ -45,6 +47,7 @@ package enum DiskKey: String, ResourceKey {
         case .folders: "3"
         case .volume: "4"
         case .agents: "5"
+        case .grew: "6"
         case .open: "↩"
         case .up: "Esc"
         case .filter: "/"
@@ -63,6 +66,8 @@ package enum DiskKey: String, ResourceKey {
         case .sortFrees: "F"
         case .sortName: "N"
         case .sortUsed: "U"
+        case .earlier: "<"
+        case .later: ">"
         }
     }
 
@@ -73,6 +78,7 @@ package enum DiskKey: String, ResourceKey {
         case .folders: "Folders: a folder ranked by size, the scope's checkout unless you choose one"
         case .volume: "Volume: the disk's figures and where each comes from"
         case .agents: "Agents: their transcripts and sessions, and the worktrees they made — read only"
+        case .grew: "What Grew: each checkout's classes, the tools and the agents' files against an earlier checkpoint"
         case .open: "Open a folder or a group — a checkout opens in Folders"
         case .up: "Up a folder, or close the group"
         case .filter: "Filter — name:api is:idle is:merged is:running class:build >1gb -word a|b"
@@ -91,6 +97,8 @@ package enum DiskKey: String, ResourceKey {
         case .sortFrees: "Sort by what it frees"
         case .sortName: "Sort by name"
         case .sortUsed: "Sort by when it was last changed"
+        case .earlier: "What Grew: compare with an earlier checkpoint"
+        case .later: "What Grew: compare with a later checkpoint"
         }
     }
 

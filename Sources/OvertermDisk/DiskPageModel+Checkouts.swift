@@ -13,7 +13,7 @@ extension DiskPageModel {
     /// reading and the scope's checkout compare equal.
     func refreshKnown() {
         actions.knownCheckouts { [weak self] listed in
-            guard let self, self.isShown, self.section == .checkouts else { return }
+            guard let self, self.isShown, self.section == .checkouts || self.section == .grew else { return }
             let known = listed.map { checkout in
                 var checkout = checkout
                 checkout.path = DiskCensus.standard(checkout.path)
@@ -26,10 +26,11 @@ extension DiskPageModel {
         }
     }
 
-    /// The checkouts in scope, each wanted of the census; the rest given back.
+    /// The checkouts in scope — What Grew's, every one: it is the Mac's —,
+    /// each wanted of the census; the rest given back.
     func wantCheckouts() {
-        guard isShown, section == .checkouts else { return unwantCheckouts() }
-        let paths = Set(inScope.map(\.path))
+        guard isShown, section == .checkouts || section == .grew else { return unwantCheckouts() }
+        let paths = Set((section == .grew ? known : inScope).map(\.path))
         for path in wantedCheckouts.subtracting(paths) { census.unwant(checkoutsOwner, root: path) }
         for path in paths.subtracting(wantedCheckouts) { census.want(path, as: .checkout(top: path), owner: checkoutsOwner) }
         wantedCheckouts = paths
