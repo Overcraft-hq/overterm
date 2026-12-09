@@ -17,16 +17,22 @@ package struct TabInfoView: View {
     /// (`TerminalWindowController.freePort`), asked and identity-checked
     /// there; Tab Info itself signals nothing.
     package var freePort: ((ListeningPort) -> Void)? = nil
+    /// Show in Disk (design 6.3): Activity ▸ Disk ▸ Big Files at the
+    /// checkout; nil with Activity off.
+    package var showInDisk: ((String) -> Void)? = nil
+    /// The Disk section by folder rather than by class.
+    @State private var diskByFolder = false
 
     package init(
         model: TabInfoModel, theme: ChromeTheme, openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
-        showInActivity: ((ActivityLink) -> Void)? = nil, freePort: ((ListeningPort) -> Void)? = nil
+        showInActivity: ((ActivityLink) -> Void)? = nil, freePort: ((ListeningPort) -> Void)? = nil, showInDisk: ((String) -> Void)? = nil
     ) {
         self.model = model
         self.theme = theme
         self.openURL = openURL
         self.showInActivity = showInActivity
         self.freePort = freePort
+        self.showInDisk = showInDisk
     }
 
     /// What a port's ⋯ calls its Free: a forward's is its Stop, as on the
@@ -432,26 +438,58 @@ package struct TabInfoView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Disk").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.dimText)
+                    if model.diskClasses != nil {
+                        Button(diskByFolder ? "By Class" : "By Folder") { diskByFolder.toggle() }
+                            .buttonStyle(.borderless).font(.system(size: ChromeMetrics.text(11)))
+                            .accessibilityIdentifier("tabInfo.disk.byFolder")
+                    }
                     Spacer()
-                    Text(verbatim: (disk.partial ? "≥ " : "") + Self.memory(disk.total) + " · \(disk.files.formatted()) files")
+                    Text(verbatim: DiskText.header(total: Int64(disk.total), frees: model.diskClasses?.frees, files: disk.files, partial: disk.partial))
                         .font(.system(size: ChromeMetrics.text(11)))
                         .foregroundStyle(theme.dimText)
+                        .accessibilityIdentifier("tabInfo.disk.header")
                 }
-                ForEach(disk.largest, id: \.name) { entry in
-                    HStack(spacing: 8) {
-                        Text(verbatim: entry.name).lineLimit(1).frame(width: 130, alignment: .leading)
-                        GeometryReader { proxy in
-                            Capsule()
-                                .fill(theme.dimText.opacity(0.5))
-                                .frame(width: max(2, proxy.size.width * CGFloat(entry.bytes) / CGFloat(max(disk.total, 1))))
-                        }
-                        .frame(height: 5)
-                        Text(verbatim: Self.memory(entry.bytes)).frame(width: 70, alignment: .trailing)
+                if let classes = model.diskClasses, !diskByFolder {
+                    ForEach(classes.rows) { row in
+                        diskBar(row.title, bytes: row.bytes, of: classes.total, note: DiskText.folders(row))
                     }
-                    .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+                } else {
+                    ForEach(disk.largest, id: \.name) { entry in
+                        diskBar(entry.name, bytes: Int64(entry.bytes), of: Int64(disk.total), note: nil)
+                    }
+                }
+                ForEach(model.diskAgents?.lines ?? [], id: \.self) { line in
+                    Text(verbatim: line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
+                }
+                HStack {
+                    if let volume = DiskText.volume(model.diskVolume, name: nil) {
+                        Text(verbatim: volume).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
+                            .accessibilityIdentifier("tabInfo.disk.volume")
+                    }
+                    Spacer()
+                    if let showInDisk {
+                        Button("Show in Disk") { showInDisk(disk.root.path) }
+                            .buttonStyle(.borderless).font(.system(size: ChromeMetrics.text(11)))
+                            .accessibilityIdentifier("tabInfo.showInDisk")
+                    }
                 }
             }
         }
+    }
+
+    private func diskBar(_ name: String, bytes: Int64, of total: Int64, note: String?) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: name).lineLimit(1).frame(width: 130, alignment: .leading)
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(theme.dimText.opacity(0.5))
+                    .frame(width: max(2, proxy.size.width * CGFloat(bytes) / CGFloat(max(total, 1))))
+            }
+            .frame(height: 5)
+            Text(verbatim: Self.memory(UInt64(max(0, bytes)))).frame(width: 70, alignment: .trailing)
+        }
+        .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
+        .help(Text(verbatim: note ?? ""))
     }
 
     private func tokenStat(_ label: String, _ value: Int) -> some View {

@@ -454,6 +454,12 @@ final class E2ETests: XCTestCase {
     }
     func testClaudeInfo() throws { try run("claude") }
     func testDiskInfo() throws { try run("disk") }
+    /// The census at 7.5's size: 200,000 files read in under 2 s, the main
+    /// thread never held over 16 ms.
+    func testDiskPerf() throws {
+        let printed = try run("diskPerf", timeout: 180)
+        for line in printed.split(separator: "\n") where line.hasPrefix("E2E PERF diskPerf") { print(line) }
+    }
     func testFollow() throws { try run("follow") }
     func testSpotlight() throws { try run("spotlight") }
     func testSearchResults() throws { try run("searchResults") }

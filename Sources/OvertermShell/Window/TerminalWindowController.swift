@@ -3817,7 +3817,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 freePort: { [weak self, weak model] port in
                     guard let self, let model else { return }
                     self.freeTabInfoPort(port, model: model)
-                }))
+                },
+                showInDisk: Settings.shared.activityEnabled
+                    ? { [weak self] path in
+                        self?.infoPopover?.close()
+                        self?.showInDisk(path)
+                    } : nil))
         popover.delegate = self
         // Strip frames are top-left; the host is flipped, so that is its space.
         var rect = frame
