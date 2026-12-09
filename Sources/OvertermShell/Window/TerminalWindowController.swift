@@ -6364,6 +6364,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func windowWillClose(_ notification: Notification) {
+        DiskSpaceGuard.shared.window(self, visible: false)
         if let rightClickMonitor { NSEvent.removeMonitor(rightClickMonitor) }
         if let pageKeys { NSEvent.removeMonitor(pageKeys) }
         if let dragMonitor { NSEvent.removeMonitor(dragMonitor) }

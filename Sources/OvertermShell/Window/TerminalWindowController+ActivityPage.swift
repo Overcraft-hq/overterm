@@ -294,8 +294,11 @@ extension TerminalWindowController {
     /// windows: there the window says nothing about the run, and counts as
     /// shown, as Docker's page does.
     package func updateActivityWindowVisible() {
-        guard !AppEnvironment.isIsolated, let window else { return }
+        guard let window else { return }
         let shown = window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
+        // The low-disk guard reads while any window is on screen (design 6.9).
+        DiskSpaceGuard.shared.window(self, visible: shown)
+        guard !AppEnvironment.isIsolated else { return }
         if activityPage.windowVisible != shown { activityPage.windowVisible = shown }
     }
 
