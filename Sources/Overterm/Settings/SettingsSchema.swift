@@ -1163,6 +1163,25 @@ package enum SettingsSchema {
             help:
                 "Under the selected tab's checkout's stack, the containers of other projects and of none that are running — Testcontainers' test runs in one row.",
             kind: .toggle, defaultValue: .bool(true), requires: "docker.enabled"),
+        SettingSpec(
+            key: "docker.domains", section: .docker, group: "Domains", title: "Give containers names",
+            help:
+                "A running compose service is reached at <service>.<checkout>.localhost, the checkout its project's folder; a container in no project at <name>.localhost. A proxy of Overterm's on this Mac's loopback only (127.0.0.1 and ::1) sends each name to the container's published port; it runs only while a named container does. *.localhost reaches this Mac without /etc/hosts.",
+            kind: .toggle, defaultValue: .bool(false), requires: "docker.enabled", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "docker.domainsScheme", section: .docker, group: "Domains", title: "Names over",
+            help:
+                "HTTPS: a certificate authority of Overterm's own, made the first time — its key in your keychain only, valid only for names under .localhost — signs each name's certificate in memory. Browsers trust it once you do (the Docker page's Trust…, which macOS asks your password for). HTTP: no certificate at all.",
+            kind: .choice([.init(value: "https", label: "HTTPS"), .init(value: "http", label: "HTTP only")]), defaultValue: .string("https"),
+            requires: "docker.domains"),
+        SettingSpec(
+            key: "docker.domainsHTTPSPort", section: .docker, group: "Domains", title: "HTTPS port",
+            help: "https://web.feature-x.localhost:8443. Ports under 1024 need privileges Overterm doesn't take.",
+            kind: .integer(1024...65535, step: 1, unit: ""), defaultValue: .int(8443), requires: "docker.domains"),
+        SettingSpec(
+            key: "docker.domainsHTTPPort", section: .docker, group: "Domains", title: "HTTP port",
+            help: "http://web.feature-x.localhost:8480 — not 8080, which containers often publish themselves.",
+            kind: .integer(1024...65535, step: 1, unit: ""), defaultValue: .int(8480), requires: "docker.domains"),
     ]
 
     private static let kubernetes: [SettingSpec] = [

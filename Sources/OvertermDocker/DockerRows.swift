@@ -355,11 +355,17 @@ package struct DockerContainerRow: View {
                         docker.wantPlatform(of: container)
                     }
                 }
-                Text(verbatim: container.Image).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
+                if compact {
+                    // The rail: its name, when it has one, in the image's place.
+                    DockerDomainLink(container: container, theme: theme, open: open, subtitle: true)
+                } else {
+                    Text(verbatim: container.Image).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
+                }
             }
             .layoutPriority(1)
             Spacer(minLength: 6)
             if !compact {
+                DockerDomainLink(container: container, theme: theme, open: open)
                 // By place, not by port: a reused row's pills are handed
                 // their new ports, where by value each was torn down and
                 // made again, its transition and all.

@@ -22,6 +22,8 @@ func feature(_ name: String, over below: [String], with own: [Target.Dependency]
             // Docker's Engine API: HTTP over its unix socket.
             .product(name: "NIOHTTP1", package: "swift-nio"),
             .product(name: "NIOSSL", package: "swift-nio-ssl"),
+            // Docker's domains: the proxy's SNI, read before TLS starts.
+            .product(name: "NIOTLS", package: "swift-nio"),
             .product(name: "NIOHTTP2", package: "swift-nio-http2"),
             .product(name: "NIOHPACK", package: "swift-nio-http2"),
             .product(name: "Logging", package: "swift-log"),
