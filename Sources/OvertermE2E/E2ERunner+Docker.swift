@@ -2620,6 +2620,13 @@ extension E2ERunner {
             "a conflict's own Up on Free Ports moves its stack",
             movedAgain && commands.last?.command == upCommand && page.ports.override(in: real)?.moves.map(\.from) == [held, 38080] && alerts.isEmpty,
             "\(conflicted) \(button.map { "button at \($0)" } ?? "no button read") \(commands.last?.command ?? "nothing") \(page.error ?? "") \(alerts)")
+        // Vision at its fast level (CI's) may not find the button: the
+        // check above is then unverified, and the removal below still needs
+        // the stack on ports of its own — the button's own action, called.
+        if button == nil, page.ports.override(in: real) == nil, let project = docker.projects.first(where: { $0.name == name }) {
+            await page.up(.project(project), freePorts: .yes)
+            _ = await eventually(15) { page.ports.override(in: real) != nil }
+        }
         await worktreeRemovalChecks(fake, ownWeb: ownWeb, name: name, real: real, repo: repo, tab: tab, bin: bin)
         page.ports.forget(real)
 
