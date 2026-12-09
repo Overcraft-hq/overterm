@@ -326,6 +326,11 @@ package enum AppEnvironment {
     /// only, never a value. In the support directory, an isolated run's own.
     package static var terraformRootsFile: URL { supportDirectory.appendingPathComponent("terraform-roots.json") }
 
+    /// The pull request inbox's "last looked": each pull request's id and
+    /// the `updatedAt` it had when looked at — nothing of its content
+    /// (`PullRequestInboxSeen`). In the support directory, an isolated run's own.
+    package static var pullRequestInboxFile: URL { supportDirectory.appendingPathComponent("pull-request-inbox.json") }
+
     /// `APIEnvironmentMarks`' file: the API environments marked production
     /// by hand, by collection and environment name (API-G1) — never in the
     /// collection, whose files are Bruno's. In the support directory, an

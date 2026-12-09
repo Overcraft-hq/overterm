@@ -80,6 +80,7 @@ extension TerminalWindowController {
                 let sent = answers.filter { if case .sent = $0.answer { true } else { false } }.map(\.target)
                 let page = self.activityPage
                 for target in sent {
+                    if verb != .suspend { page.noteSent(target.identity, "SIG\(signal.rawValue)") }
                     switch verb {
                     case .stop: page.noteStopped(target.identity)
                     case .suspend:

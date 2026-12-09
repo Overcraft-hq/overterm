@@ -275,6 +275,8 @@ package struct ActivityDiskView: View {
     private func itemCell(_ item: DiskItemRow, _ column: String?) -> some View {
         switch column {
         case "size": text(item.sizeText, item.kind == .smaller ? theme.text3 : theme.text)
+        case "class": text(item.classText ?? "", item.diskClass == .source || item.diskClass == .state ? theme.text3 : theme.text2)
+        case "frees": text(item.freesText ?? "", theme.text2)
         case "share" where item.kind == .notRead || item.otherVolume:
             text("", nil)
         case "share":

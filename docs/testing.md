@@ -821,6 +821,40 @@ and `task_name_for_pid` answer under that signing — and `OVERTERM_E2E=
 splits`, whose `E2E INFO` line counts netstat's rows in a pane, 0 under ad
 hoc signing.
 
+### Disk
+
+Activity ▸ Disk and Tab Info's Disk section (docs/design/disk/analysis.md,
+Section 10) walk only the test's own folders: `AppEnvironment.diskHome`
+is the run's, never the person's home, and the only Trash anything
+reaches is the run's own (`DiskGate`). `ActivityDiskTests` and
+`DiskStageZeroTests` are the merged section's and stage 0's checks;
+they run unchanged over the stage-1 walker (`DiskWalk`), except the
+catalogue's quoting, now `ShellWord.quoted`. `DiskStageOneTests` builds
+its trees with `DiskTreeBuilder` (files of random bytes, hard links,
+`clonefile` clones — skipped, saying so, on a volume without them —,
+symlinks pointing out): a hard-linked file counted once and freed only
+with all its names, a symlink to `/` changing nothing, every bound
+partial, clones sized in full and freed once together; 7.4's table over
+`DiskSizes`; every rule with and without its marker, git deciding Source
+and Not recognised (`DiskClassify` over a repository the test makes);
+the census's one walk for two owners, nothing read unwanted, a walk
+nobody wants stopped, a question's wait bounded, every walk on a GCD
+queue (an injected `walker` stands in for the walk); a Move to Trash
+from a scan older than ten minutes read again first; Tab Info's words,
+the removals' line, Finish Task's and Archive Task's; the guard ticking
+only while a window is visible.
+
+The `disk` scenario opens Tab Info on a committed checkout with an
+ignored `node_modules`, a hard-linked file and a set volume figure
+(`DiskSpaceGuard.override`): its classes, the link counted once, the
+volume's line, then Show in Disk opening Activity ▸ Disk ▸ Big Files at
+the checkout from the same census reading, its rows classed.
+`diskPerf` writes a 200,000-file checkout and times the census reading
+it — under 2 s, the main thread's longest gap under 16 ms (2 ms ticks on
+the main queue) — and prints both on an `E2E PERF diskPerf` line; the
+walk is warm (the files were just written), so it says nothing of a
+cold disk.
+
 ### Onboarding
 
 `FirstRunTests` decide a launch from injected facts — the last version,
@@ -1010,7 +1044,7 @@ What makes it end-to-end without being dangerous:
 
 Scenarios: `terminal`, `tabs`, `rename`, `pin`, `close`, `editor`, `diff`,
 `branchDiff`, `why`, `diffStyle`, `layout`, `session`, `task`, `snippets`, `attention`,
-`marks`, `palette`, `reorder`, `info`, `activity`, `claude`, `disk`, `clipboard`,
+`marks`, `palette`, `reorder`, `info`, `activity`, `claude`, `disk`, `diskPerf`, `clipboard`,
 `openWith`, `dropFiles`, `peek`, `groups`, `blocks`, `inbox`, `askAgent`,
 `dropSplit`, `settings`, `themes`, `browser` (the browser column, its tabs, a page's console,
 and the MCP server over real HTTP as an agent would use it), `fileActions` (the file tree's New File…, Rename…,
@@ -1172,7 +1206,7 @@ passed (a manual run, perhaps of one scenario, never counts).
   `OVERTERM_E2E_LOGS` (a folder: `<scenario>.out.log`, `.stderr.log`).
   `OVERTERM_E2E_READ_DIR` saves a picture of the window when a read of it
   fails, never while a Secret's value may show.
-- **Skipped at night**: `activityPerf`, `dockerPerf`, `kubernetesPerf`,
+- **Skipped at night**: `activityPerf`, `diskPerf`, `dockerPerf`, `kubernetesPerf`,
   `kubernetesScale`, `reviewPerf`, `terraformPerf`, `performance`,
   `throughput`, `bigFiles` — their budgets (CPU, main-thread stalls, a
   thousand objects timed) are a release build's on a 10-core Mac. They stay

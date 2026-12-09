@@ -17,6 +17,8 @@ package typealias ActivityFilter = ResourceFilter<ActivityFilterKey>
 /// The filter's keys, and every name they go by.
 package enum ActivityFilterKey: String, ResourceFilterKey {
     case text, pid, ppid, pgid, user, name, cmd, tab, pane, checkout, branch, agent, role, port, cpu, mem, threads, age, energy, state, flag
+    // An ended process's (ACT-N6).
+    case exit
     // Listening's own.
     case proto, family, scope, owner
 
@@ -29,17 +31,17 @@ package enum ActivityFilterKey: String, ResourceFilterKey {
         "checkout": .checkout, "wt": .checkout, "worktree": .checkout, "branch": .branch,
         "agent": .agent, "role": .role, "port": .port,
         "cpu": .cpu, "mem": .mem, "memory": .mem, "threads": .threads, "age": .age, "energy": .energy,
-        "state": .state, "status": .state, "is": .flag,
+        "state": .state, "status": .state, "is": .flag, "exit": .exit,
         "proto": .proto, "family": .family, "scope": .scope, "owner": .owner,
     ]
 
     package static var help: [ResourceFilterWord] {
         [
             word(.name, "name", "the process's name or label"),
-            word(.state, "status", "running, sleeping, stopped, zombie (r s t z); in Listening listen, established"),
+            word(.state, "status", "running, sleeping, stopped, zombie (r s t z), ended; in Listening listen, established"),
             word(
                 .flag, "is",
-                "mine, system, agent, tab, app, macos, overterm, listening, connected, new, stopped, zombie, nohup, detached, rosetta, awake, probably; in Listening lan, local, collision, forwarded, exposed"
+                "mine, system, agent, tab, app, macos, overterm, listening, connected, new, stopped, zombie, nohup, detached, rosetta, awake, probably, ended (the last 15 min's), killed, failed; in Listening lan, local, collision, forwarded, exposed"
             ),
             word(.cmd, "cmd", "its command line, masked"),
             word(.user, "user", "its user; me"),
@@ -58,6 +60,7 @@ package enum ActivityFilterKey: String, ResourceFilterKey {
             word(.threads, "threads", "a number compared"),
             word(.age, "age", "time since it started, s m h d: age:<5m"),
             word(.energy, "energy", "energy impact compared"),
+            word(.exit, "exit", "an ended process's exit code, as its shell said: exit:0, exit:>0"),
             word(.proto, "proto", "Listening's: tcp, udp"),
             word(.family, "family", "Listening's: 4, 6"),
             word(.scope, "scope", "Listening's: lan, local"),
@@ -74,6 +77,13 @@ extension ResourceFilter where Key == ActivityFilterKey {
     /// Every term holds for a process row, `now` its age's clock.
     package func matches(_ row: ActivityProcessRow, now: Date) -> Bool {
         matches(by: { term in term.alternatives.contains { term.matches(row, value: $0, now: now) } })
+    }
+
+    /// Every term holds for a process that ended (ACT-N6): its name, pid,
+    /// tab, age and peaks, `is:ended`, how it ended — what isn't kept of
+    /// it matches nothing.
+    package func matches(_ ended: ActivityEndedProcess, now: Date) -> Bool {
+        matches(by: { term in term.alternatives.contains { term.matches(ended, value: $0, now: now) } })
     }
 
     /// Every term holds for a listener's row.
@@ -143,10 +153,35 @@ extension ResourceFilter.Term where Key == ActivityFilterKey {
             case "sleeping", "s": return row.state == .sleeping
             case "stopped", "t": return row.state == .stopped
             case "zombie", "z": return row.state == .zombie
+            case "ended": return row.ended
             default: return false
             }
         case .flag: return flag(row, value, now: now)
-        case .proto, .family, .scope, .owner: return false
+        case .exit, .proto, .family, .scope, .owner: return false
+        }
+    }
+
+    package func matches(_ ended: ActivityEndedProcess, value: String, now: Date) -> Bool {
+        let process = ended.process
+        switch key {
+        case .text: return [process.name, process.tabTitle ?? ""].contains { $0.lowercased().contains(value) }
+        case .pid: return number(value, Double(process.identity.pid))
+        case .name: return process.name.lowercased().contains(value)
+        case .tab: return process.tabTitle?.lowercased().contains(value) == true
+        case .user: return value == "me" || value == "mine"
+        case .cpu: return number(value, process.peakCPU)
+        case .mem: return number(value, process.peakMemory.map { Double($0) }, unit: .bytes)
+        case .age: return number(value, max(now.timeIntervalSince(process.started), 0), unit: .seconds)
+        case .state: return value == "ended"
+        case .exit: return number(value, ended.ending?.code.map { Double($0) })
+        case .flag:
+            switch value {
+            case "ended", "mine", "own", "yours", "tab": return true
+            case "killed", "signalled", "signaled": return ended.ending?.isKilled == true
+            case "failed": return ended.ending?.isFailure == true
+            default: return false
+            }
+        case .ppid, .pgid, .cmd, .pane, .checkout, .branch, .agent, .role, .port, .threads, .energy, .proto, .family, .scope, .owner: return false
         }
     }
 
@@ -171,6 +206,9 @@ extension ResourceFilter.Term where Key == ActivityFilterKey {
         case "stopped": return row.state == .stopped
         case "zombie": return row.state == .zombie
         case "rosetta": return row.translated
+        // Shown once more after it ended (6.7); the last 15 minutes' are
+        // the Ended group's (ACT-N6).
+        case "ended": return row.ended
         // Holds the Mac or its display awake (read at the full level).
         case "awake", "sleep": return row.sleepHold.map { !$0.isEmpty } ?? false
         // Left Behind (stage 3) and what Activity put in the background
