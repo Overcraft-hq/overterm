@@ -18,6 +18,8 @@ The goal is ncdu's speed and honesty about sizes, DaisyDisk's care before a dele
 1. **the surface is two levels, as Activity's is**: a tab's own disk, and a separate surface with the tab's places linking into it, one reader shared by both (Section 5);
 2. **the merged Disk section is the starting point**: the stages begin from it (Section 11).
 
+Stage 0 is merged (#397). **Stage 1 is built** on the branch `disk/stage-1` (2026-12-09): one walker, one census, Tab Info's slice by class, the removals' "Frees about…"; 3.13 has its spikes' results.
+
 Everything else is a recommendation, gathered as D-1… in Section 13.
 - Written 2026-12-08 against `origin/main` at `61dbc146` (VERSION 1.6.9), read only, in the worktree `docs/disk-analysis`. Nothing but this file was changed.
 - Two research notes went into it (macOS's facts; the prior art), both from the web, and a set of probes run on this Mac.
@@ -443,6 +445,15 @@ Removing the 200,000-file tree took 23 s and cloning it 37 s [measured]: the wal
 | Each catalogue path and command (2.1's table), checked against the tool's own "where is your cache" command and its documentation on a clean machine | 2 |
 | `tmutil listlocalsnapshots` under the release's signing, without Full Disk Access | 2 |
 | The low-disk notification: that it arrives in an ad hoc-signed app, and at what free space | 4 |
+
+**Stage 1's results** (2026-12-09, macOS 27.2.1, APFS on the internal SSD, in scratch folders of the probes' own unless said) [measured]:
+
+- **Partly shared clones.** A 20 MB file and two clones of it: all three read private size 0, `CLONE_REFCNT` 3, one clone id, flags `0x41` (`EF_MAY_SHARE_BLOCKS` and `EF_SHARES_ALL_BLOCKS`). 1 MB written into one clone gives it a new id, refcnt 1, private 1,048,576, flags `0x1`; the other two drop to refcnt 2. Rewriting a second clone whole gives it a new id and private 20 MB; the original then reads private 1 MB, refcnt 1, while it still shares 19 MB with the first. So **the ids do not follow partial sharing**, and 7.4's rule is the conservative one: a family's bytes are released once only when every member is whole (`EF_SHARES_ALL_BLOCKS`) and all `refcnt` members are inside; a partly shared member frees its private size and no more. A hard link changes none of it; a plain file reads flags 0; a 0-byte clone reads refcnt 0 (counted as nothing shared).
+- **Tiny files.** 1,000 clones of a 300-byte file each read may-share, refcnt 2, private 0: no inline-data exception.
+- **`EF_MAY_SHARE_BLOCKS` as the filter** (200,000 files of 300 bytes, warm): `fts` alone 0.32–0.52 s; with a per-file `getattrlist` of the flags 0.61–0.62 s for plain files, about 2.06 s for clones; with one `getattrlistbulk` a folder instead 0.45–0.60 s; every extended fact of every file 1.2–1.8 s. The flag was set on 200,000 of 200,000 clones and on none of 200,000 plain files. Decided: the flags in bulk a folder, then the extended facts only of the files flagged (`DiskWalk`).
+- **A large checkout, in the app's walker.** This repository's own main checkout (385,061 files, 31,185 flagged as may-share; counts only, no size recorded): the first walk of the session with per-file flags 11.75 s — not truly cold, the files had been read that day —, then 7.4 and 6.1 s warm; `fts` alone 3.1 and 2.55 s; `fts` with the bulk flags 4.5–4.6 s. A truly cold walk was **not measured**: emptying the cache needs root. 7.5's budget keeps its "cold is ten times warm" until it is.
+- **`EDEADLK` under the materialise-off policy**: **not run**. It needs a dataless file, which only iCloud Drive (or another file provider) makes; a folder of the test's own in iCloud Drive is still the user's iCloud account, synced to their other devices. The walker counts `EDEADLK` as "not downloaded" (`dataless`) and never as unreadable, as 3.4 says; that branch is untested on a real dataless file. Left to a test account (with 3.13's first row).
+- **`diskPerf`** (the scenario: 200,000 files of 300 bytes in 2,000 folders, half under an ignored `node_modules`, a git checkout, read by the census in the release app, warm): **1,034 ms — the walk 964 ms, classing against git 42 ms — the main thread's longest gap 2 ms**, on a machine under heavy load from other builds (load average about 100). A first run at 7.2 s, with each file's folder path built for every file, led to building it only for linked and cloned files.
 
 ## 4. Prior art and what to take
 
