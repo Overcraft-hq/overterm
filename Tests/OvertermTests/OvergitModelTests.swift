@@ -200,6 +200,39 @@ final class OvergitModelTests: XCTestCase {
         XCTAssertEqual(model.commits.count, 50, "another checkout starts from the setting's count")
     }
 
+    /// GIT-U9: "Older commits…" pressed while another read runs (a commit
+    /// the watcher saw): that read's follow-up brings the page, and the
+    /// keyboard still goes on to the first commit it brought — it was left
+    /// on a row that had gone.
+    func testOlderCommitsPressedDuringAReadStillMoveTheKeyboard() async throws {
+        let saved = Settings.shared.value("general.overgitCommits")
+        Settings.shared.set("general.overgitCommits", .int(50))
+        defer { Settings.shared.set("general.overgitCommits", saved) }
+        let script = "for i in $(seq 2 60); do git -c user.email=t@t -c user.name=T commit -q --allow-empty -m \"Commit $i\"; done"
+        _ = try await Git.run(URL(fileURLWithPath: "/bin/sh"), ["-c", script], in: repo)
+
+        let model = OvergitModel()
+        model.visible = true
+        model.setRoot(repo)
+        if !model.isExpanded(.commits) { model.toggle(.commits) }
+        await model.refresh()
+        XCTAssertEqual(model.commits.count, 50)
+        model.keyFocus = .olderCommits
+
+        // A read is running when the row is pressed.
+        let running = Task { await model.refresh() }
+        await Task.yield()
+        await model.readOlderCommits()
+        await running.value
+        // The follow-up read runs in a task of its own.
+        let deadline = Date().addingTimeInterval(10)
+        while (model.commits.count != 60 || model.isReading), Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(model.commits.count, 60)
+        XCTAssertEqual(model.commits[50].subject, "Commit 10", "the page follows on from the last one listed")
+        XCTAssertEqual(model.keyFocus, .commit(model.commits[50].sha), "the keyboard goes on to the first commit it brought")
+        XCTAssertEqual(model.keyCommit?.subject, "Commit 10")
+    }
+
     /// GIT-U1: Changes' rows in the order drawn, and where Space leaves the keyboard.
     func testChangesRowsAndWhereSpaceLeavesTheKeyboard() {
         let files = GitStatus.parse(porcelainZ: "M  a.swift\0 M b.swift\0MM c.swift\0UU d.swift\0?? e.txt\0")

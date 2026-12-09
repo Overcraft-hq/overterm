@@ -70,6 +70,10 @@ package final class OvergitModel: ObservableObject {
     /// Pages read past the setting's count: every refresh reads that many
     /// more, so a file saved doesn't take the older commits away again.
     package private(set) var olderPages = 0
+    /// How many commits were listed when "Older commits…" was pressed while
+    /// another read ran: that read's follow-up brings the page, and the
+    /// keyboard on the row goes on to its first commit then.
+    private var olderAskedAt: Int?
     @Published package private(set) var branches: [BranchRef] = []
     @Published package private(set) var stashes: [Stash] = []
     @Published package private(set) var tags: [TagRef] = []
@@ -144,6 +148,7 @@ package final class OvergitModel: ObservableObject {
         graph = []
         hasOlderCommits = false
         olderPages = 0
+        olderAskedAt = nil
         branches = []
         stashes = []
         tags = []
@@ -335,6 +340,7 @@ package final class OvergitModel: ObservableObject {
             commits = CommitLog.parse(output)
             graph = GraphLayout.rows(for: commits)
             hasOlderCommits = commits.count >= limit
+            if let listed = olderAskedAt { keyPastOlderCommits(listed: listed) }
         }
         if let output = read[.branches] { branches = Refs.parse(branches: output) }
         if let output = read[.stashes] { stashes = Stashes.parse(output) }
@@ -368,6 +374,9 @@ package final class OvergitModel: ObservableObject {
         guard let root, visible, hasOlderCommits, !isReadingOlder, searchResults == nil else { return }
         olderPages += 1
         guard !reading else {
+            // The read running may be a shorter one: the follow-up reads
+            // the page, and the keyboard goes on to it then.
+            olderAskedAt = commits.count
             again.insert(.commits)
             return
         }
@@ -387,14 +396,27 @@ package final class OvergitModel: ObservableObject {
         commits = CommitLog.appending(older, to: listed)
         graph = GraphLayout.rows(for: commits)
         hasOlderCommits = older.count >= page
-        // The keyboard on the row goes on to the first commit it brought.
-        if keyFocus == .olderCommits {
-            if let first = commits.dropFirst(listed.count).first {
-                keyFocus = .commit(first.sha)
-                selected = first.sha
-            } else if !hasOlderCommits {
-                keyFocus = .section(.commits)
-            }
+        keyPastOlderCommits(listed: listed.count)
+    }
+
+    /// The keyboard on "Older commits…" goes on to the first commit its
+    /// page brought, past the `listed` ones; with nothing brought and
+    /// nothing older, to the section's title. A list no longer than before
+    /// (a shorter read that ran while the page was asked for) waits for
+    /// the read that brings it.
+    private func keyPastOlderCommits(listed: Int) {
+        guard keyFocus == .olderCommits else {
+            olderAskedAt = nil
+            return
+        }
+        if commits.count > listed {
+            let first = commits[listed]
+            keyFocus = .commit(first.sha)
+            selected = first.sha
+            olderAskedAt = nil
+        } else if !hasOlderCommits {
+            keyFocus = .section(.commits)
+            olderAskedAt = nil
         }
     }
 
