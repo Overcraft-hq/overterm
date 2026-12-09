@@ -156,7 +156,7 @@ final class MCPClientTests: XCTestCase {
         let changed = Traffic()
         let config = MCPServerConfig(name: "fake", source: .overterm, transport: .stdio(command: "/bin/sh", args: [script.path], env: [:]))
         let client = MCPClient(
-            config, environment: ProcessInfo.processInfo.environment, roots: [folder], onTraffic: { _, _ in },
+            config, environment: ProcessInfo.processInfo.environment, answers: [.roots], roots: [MCPClient.Root(folder: folder)], onTraffic: { _, _ in },
             onListChanged: { changed.add(.note, $0) })
         try await client.connect()
         let rooted = try await client.callTool("echo", arguments: ["text": "roots"])
@@ -166,7 +166,7 @@ final class MCPClientTests: XCTestCase {
         for _ in 0..<50 where changed.all.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(changed.all.map(\.1), ["tools"])
         await client.close()
-        // With no checkout, no roots are offered and the question is refused.
+        // Roots not offered: the question is refused, nothing named.
         let bare = MCPClient(config, environment: ProcessInfo.processInfo.environment) { _, _ in }
         try await bare.connect()
         let unanswered = try await bare.callTool("echo", arguments: ["text": "roots"])

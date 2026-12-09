@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src overterm-note:; script-src overterm-note: 'unsafe-eval' 'wasm-unsafe-eval'; style-src overterm-note: 'unsafe-inline'; img-src overterm-note: data:; font-src overterm-note: data:; media-src overterm-note:; connect-src overterm-note: data: blob:; worker-src overterm-note: blob:; frame-src overterm-note:; object-src 'none'">
+<link rel="stylesheet" href="overterm-note://app/vendor/katex.min.css">
+<link rel="stylesheet" href="overterm-note://app/reader.css">
+<link rel="stylesheet" href="overterm-note://app/canvas.css">
+<script src="overterm-note://app/vendor/markdown-it.min.js"></script>
+<script src="overterm-note://app/vendor/markdown-it-footnote.min.js"></script>
+<script src="overterm-note://app/vendor/purify.min.js"></script>
+<script src="overterm-note://app/vendor/katex.min.js"></script>
+<script src="overterm-note://app/vendor/highlight.min.js"></script>
+<script src="overterm-note://app/vendor/mermaid.min.js"></script>
+<script src="overterm-note://app/reader.js"></script>
+</head>
+<body class="canvas">
+<div id="viewport"><div id="world"></div></div>
+<div id="zoom"><button type="button" data-zoom="out" title="Zoom Out (−)">−</button><button type="button" data-zoom="fit" title="Zoom to Fit (0)">Fit</button><button type="button" data-zoom="in" title="Zoom In (+)">+</button></div>
+<div id="note-line"></div>
+<!-- After the body it lays out; before DOMContentLoaded, when reader.js says the page is ready. -->
+<script src="overterm-note://app/canvas.js"></script>
+</body>
+</html>

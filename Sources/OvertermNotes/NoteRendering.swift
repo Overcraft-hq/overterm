@@ -153,6 +153,13 @@ package struct NoteRenderPayload: Equatable, Sendable {
 
     /// As JSON for `OT.render`.
     package func json(vaultBase: String, base: String, breaks: Bool, dark: Bool, colors: [String: String]) -> String {
+        let object = self.object(vaultBase: vaultBase, base: base, breaks: breaks, dark: dark, colors: colors)
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// What `json` writes, as an object — a canvas's cards carry one each.
+    package func object(vaultBase: String, base: String, breaks: Bool, dark: Bool, colors: [String: String]) -> [String: Any] {
         var links: [String: Any] = [:]
         for (key, target) in self.links { links[key] = ["path": target.path, "kind": target.kind.rawValue] }
         let object: [String: Any] = [
@@ -171,8 +178,7 @@ package struct NoteRenderPayload: Equatable, Sendable {
                     )
                 }),
         ]
-        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
-        return String(decoding: data, as: UTF8.self)
+        return object
     }
 }
 

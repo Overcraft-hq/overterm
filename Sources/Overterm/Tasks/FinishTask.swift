@@ -37,6 +37,10 @@ package enum FinishTask {
         /// The repository's archive command and how far it got; nil when
         /// the repository has none (#61).
         package var archive: ArchiveScript?
+        /// What removing it gives back, from the census's reading (design
+        /// 6.3): "Frees about 3.9 GB; 3.2 GB of it build output."; nil
+        /// while not read.
+        package var frees: String?
 
         package init(
             name: String, path: String, branch: String? = nil, isMain: Bool = false, base: String? = nil, ahead: Int? = nil, files: Int = 0,
@@ -244,7 +248,7 @@ package enum FinishTask {
                     ? "Its archive command failed: run it again, or go on anyway." : "Run its archive command first, or skip it."
                 return Row(step: step, title: "The worktree", detail: why, state: .blocked, button: nil, destroys: false)
             }
-            var detail = "Deletes \(facts.path)."
+            var detail = "Deletes \(facts.path)." + (facts.frees.map { " " + $0 } ?? "")
             if facts.files > 0 { detail += " Its \(files(facts.files)) not committed go with it: asked again, with Force." }
             detail += facts.branch.map { " The branch \($0) is kept." } ?? ""
             return Row(step: step, title: "The worktree", detail: detail, state: .todo, button: "Remove Worktree…", destroys: true)

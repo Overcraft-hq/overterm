@@ -78,7 +78,14 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    Files' Move to Trash and Overgit's questions are `WriteConfirmation`s
    now (`destroys: true`) — CON-U2, CON-U3 (#60), P04 (#14), decision D-1
    (#43). *Tested:* `DestructiveSheetTests` (Return is Cancel's, a typed
-   name arms it, each ask says what it reaches).
+   name arms it, each ask says what it reaches). Activity ▸ Disk's Move to
+   Trash is one too. A removal that gives space back — Move to Trash,
+   Remove Worktree…, Clean Up Merged, Finish Task, Archive Task — says how
+   much in Disk's words (docs/design/disk/analysis.md, 6.2): "Frees about
+   N", "at least" after a partial read, the build output named ("3.2 GB of
+   it build output"); never "free" for the volume's room, which is
+   "available". *Tested:* the line's words in `DiskStageOneTests`, not
+   yet as this rule across pages.
 8. **Production**: a write there is asked and the target's name typed;
    nothing is locked. The class is suggested from names and only raised
    by hand; a setting edited outside the page is held until confirmed

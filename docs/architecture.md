@@ -2102,7 +2102,7 @@ A popover per tab, live while open (`TabInfoModel`, `Sources/Overterm/Info/`):
 | Running | The census's light slice for its tab (`ActivityMonitor`, docs/design/activity/analysis.md 6.12), every second while it is open — no scan of its own: each pane's tree under its `login` (paired to its surface by `SurfaceProcesses`, since libghostty doesn't expose the pid), and what carries the pane's `OVERTERM_TAB_ID` outside it. A split tab is a group a pane, labelled by what the pane runs (`CommandLedger.running`), else its title, masked; the shell its group's dimmed root; what left its terminal (nohup, disown) under its pane, marked ↗. CPU% since the census's last sample ("—" for a first one), a pane's baselines kept while its processes live, so a split tab reads every pane's; Memory the footprint, Activity Monitor's, real memory (RSS) in the tooltip. A row's tooltip: the command masked as it was read, its folder, its start. |
 | Listening | The census's socket walk of the tab's processes (`ListeningPorts.of(_:in:)`), no lsof — a process's sockets on one port one entry, with their families, scope and the holder's start; then its checkout's containers' and its forwards' ports, a forward's scope from the address kubectl listens on; the address said beside a port bound to one address that isn't loopback, and beside a forward that isn't this Mac's alone (`TabInfoView.address(of:)`: one to the whole network never looks like a loopback one); Open → where it listens (`ListeningPort.url`, Live ports and links); each row says "tcp · v4 + v6 · This Mac" (`TabInfoView.portWords`), its ⋯ Copy URL and Show in Activity. The header's gauge and a process's menu show it in Activity too (`showInActivity`); Tab Info itself signals nothing |
 | Agent session | The tab's agent (ACT-G4, `TabInfoModel.agentSession`): the first agent process in its panes, else the tab's own. Claude Code: `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id | Codex: its rollout (`TabInfoModel.codexRollout` — its id when the pane's resume knows it, else the newest of the last week whose `session_meta` names the folder), read backwards to the last `token_count` carrying `total_token_usage`, the session's running total (`CodexSessionUsage`, the cached part taken out of the input); the money at list prices, labelled an estimate; its quota window with the line's age, "rolled over" past its reset. opencode, pi and Gemini CLI: a sentence saying their usage isn't read |
-| Disk | `DiskUsage` of the checkout only, cancellable, cached 60 s |
+| Disk | The checkout from the disk census (`DiskCensus`, below): one walk the app shares with Activity ▸ Disk, kept a minute, stopped when the popover closes and nobody else wants it. By class — Build output, Dependencies, Cache, Source and git, Other (`DiskClassReport`) — with "frees about" where Frees differs from Size by more than 5%; "By Folder" for the root's largest entries; Claude's transcripts of the checkout and the worktrees New Task made from it, sized, never opened (`DiskAgentLines`); the volume's line, the guard's figure; Show in Disk opens Activity ▸ Disk ▸ Big Files at the checkout from the same reading. Read only |
 
 macOS hides the environment of Apple-signed binaries (zsh, sleep, git) from
 other processes, so the env tag alone can't find a shell — hence the tree.
@@ -2620,13 +2620,31 @@ walks the closing panes' trees itself, on the main thread, at the close
   (`3000`, `:3000`, `5353/udp` — `ActivityPageModel.typedPort`): the page
   on Listening at the Mac's scope, the port's row selected and its Free
   asked as `f` asks it, the holder read again as the sheet opens.
-- **Disk** (`4`; Signalbox's disk manager, ported; stage 0 of
-  docs/design/disk/analysis.md). `ActivityDiskModel` reads only while
+- **Disk** (`4`; Signalbox's disk manager, ported; stages 0 and 1 of
+  docs/design/disk/analysis.md). One walker and one census under it
+  (stage 1): `DiskWalk` (`Sources/OvertermCore/Disk/`, an `fts` walk —
+  never followed links, one volume by device, a hard-linked file counted
+  at its first name, clone facts read only for files `getattrlistbulk`
+  flags as maybe sharing blocks; `DiskScanner`, `DiskSizer` and
+  `DiskUsage` thin calls into it), `DiskSizes` (pure: Size, Frees and
+  Shared of any set of folders without counting a link or a clone family
+  twice — a family's blocks once only when every member is inside and
+  whole, else its private bytes; Frees of a union, never a sum), `DiskRules`
+  (pure: a folder's class by its name and a marker beside it, git asked
+  whether it holds a tracked file and is ignored — `DiskClassify`, on the
+  walk's thread through `Git.runBlocking`), and `DiskCensus`
+  (`Sources/Overterm/Disk/`, one for the app: readers want a root, keyed by
+  owner, and two windows' Big Files and a Tab Info share one walk and one
+  tree; nothing is read when nothing wants it; walks one at a time on
+  `DiskQueues.walk`, never in a `Task`; a reading kept a minute, stale on
+  `markStale`, never walked again by itself; a removal's question waits at
+  most 2 s for it, `await(_:as:within:)`; the caches' sizes shared through
+  `DiskCensus.sized`, ten minutes). `ActivityDiskModel` reads only while
   Disk is the section on screen (`updateDisk`), and opening it asks macOS
   nothing: shown, Caches measures each cache (`DiskCaches`' catalog of the
   tools' folders under `AppEnvironment.diskHome` — an isolated run's or a
   test's own folder, never the user's home —, `DiskSizer`, four walks at a
-  time, 30 s each, a folder it can't list counted and said "≥") and wants
+  time, 60 s each, a folder it can't list counted and said "≥") and wants
   Docker's `/system/df` for its four rows; Downloads, which macOS
   protects, is not so much as looked at until its row is pressed (D-9);
   mise's old versions leave out what a known checkout's `mise.toml` or
@@ -2638,10 +2656,11 @@ walks the closing panes' trees itself, on the main thread, at the close
   iCloud placeholder is never downloaded by a listing). Big Files' folder
   is the selected tab's checkout, or none, until the person picks one
   (Choose Folder…, or Scan Home…, a button saying what it passes over —
-  D-3); it scans when asked (`DiskScanner`: eight folders listed at once,
-  depth-first, a folder settled once everything under it is listed, the
+  D-3); it scans when asked, through the census (`DiskScanner`: one `fts`
+  walk, a folder settled once everything under it is listed, the
   small folded into one row; bounded by 3 minutes, 8 million entries and
-  depth 48, said as "at least"; never a link; a folder on another device
+  depth 48 — a checkout by 60 s and 2 million —, said as "at least"; inside
+  a known checkout its folders' rows carry their class and Frees; never a link; a folder on another device
   than the scan's is a row, never descended; the folders macOS protects
   — Desktop, Documents, Downloads, iCloud Drive, the apps' containers and
   data — passed over and named in one row unless the scan starts inside
@@ -2664,20 +2683,27 @@ walks the closing panes' trees itself, on the main thread, at the close
   not-wholly-read row; a checkout's inside is Reveal only until the
   classes come), read at the verb, at the question and again at the
   button with the row's identity (device and inode) compared with the
-  scan's; a Not recognised row of 1 GB or more asks its name typed (D-8);
+  scan's, a scan older than ten minutes read again before it asks; a Not recognised row of 1 GB or more asks its name typed (D-8);
   `FileManager.trashItem`, never `rm`; `DiskGate` keeps an isolated run or
   a unit test to its own folders and its own Trash
   (`AppEnvironment.guardsDisk`, `diskTrashDirectory`), checked twice; the
   scan follows without scanning again —, Docker's caches through the
   Docker page's Clean Up — what nothing uses listed, a read-only engine
   refused, production's name typed. `DiskSpaceGuard` reads the home's
-  volume once a minute while Activity is on (no walk): "available" —
+  volume once a minute while a window is on screen (`window(_:visible:)`,
+  from the window's occlusion) and at macOS's low-disk notice
+  (`com.apple.system.lowdiskspace`, its handler built nonisolated) — no
+  walk: "available" —
   macOS's figure for important use — and, when the plain figure is more
   than 1 GB lower, "about N of it purgeable"; beside Disk in the sidebar,
   in the meters, and under `activity.lowDiskGB` (10 GB) a dot on the
   rail's Activity button, which then opens Disk, the banner naming the
-  largest caches that could go. Not yet ported: Signalbox's Projects
-  (build artifacts in idle projects, worktrees safe to remove).
+  largest caches that could go. Remove Worktree…, Clean Up Merged,
+  Finish Task and Archive Task say what they give back ("Frees about 3.9
+  GB; 3.2 GB of it build output.", `TerminalWindowController+DiskFrees`)
+  from the census, left out when it isn't read within 2 s. Not yet
+  ported: Signalbox's Projects (build artifacts in idle projects,
+  worktrees safe to remove) — stage 2's Checkouts.
 
 ## Agents
 
@@ -2746,6 +2772,36 @@ with Copy: the line a new agent tab would type in that folder
 on what to do with it. Dismissed for that run (by its identity) only.
 Overterm never restarts the agent: that would end its session and type
 into the pane.
+
+**The `overterm` command** (MCP-U5's other half, issue-tracker#62):
+`Sources/OvertermCLIKit` (Foundation and URLSession only, no module of the
+app's) and its executable `Sources/OvertermCommand`, bundled by
+`Scripts/make-app.sh` as `Contents/Helpers/overterm` — a folder of its own,
+since `overterm` beside `Overterm` is the app on a case-insensitive volume —
+signed before the app's own seal, and given `@executable_path/../Frameworks`
+by `bundle-swift-libs.sh` as the app's binary is. `OvertermCLIPath` puts
+that folder first on each pane's PATH (`TerminalView`'s environment, the
+caller's PATH else the app's): Overterm's panes only — the app's own
+environment and what it starts outside a pane never have it, and nothing
+is installed elsewhere. The command reads `OVERTERM_MCP_URL` and
+`OVERTERM_MCP_TOKEN` from its environment and nothing else; without them it
+says to run it in an Overterm pane and exits 2, and it sends the token only
+to a loopback `http` address's `/mcp/` path, in the Authorization header —
+never printed (anything that carried it is redacted), never in argv. Every
+command is a JSON-RPC message to the pane's own path, no session
+(`tools/list`, `tools/call`), so a call passes every check an agent's
+does. `params._meta`'s `overterm/caller: cli` (`BrowserMCP.isFromCLI`) sets
+`MCPAsker.viaCLI` for the call: an ask says "Asked through the overterm
+command by <agent> in the tab …", a browser action's row "<agent> through
+the overterm command", Tab Info's calls "overterm command"
+(`MCPCallLog.Call.viaCLI`); its `tools/list` isn't counted as an agent's
+(`MCPToolListings`). `call`'s `key=value` is typed by the tool's schema,
+`key:=` is JSON, `--json '{…}'` (or `--json -`, from standard input) the
+whole object, a bare `--json` prints the answer as JSON; `note search|read`
+and `browser open|snapshot` are shortcuts. Exit 0 done, 1 the tool's own
+error result (refused, declined, failed — its sentence on stderr), 2 a wrong
+call or no pane, 3 Overterm didn't answer. `OvertermCLITests` (against the
+real bridge on its own port, and the built binary), scenario `overtermCLI`.
 
 **Kept awake during a turn** (ERA-N7, `AgentTurnAwake`): while any tab's
 agent works — its progress (OSC 9;4, `TabActivity.isWorking`) in a tab
@@ -4992,6 +5048,45 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   after the document, nothing there is written over, and what differs
   or is gone is said in the import's strip. Insomnia, HAR and Postman
   environments are later steps.
+- **Mock server** (`BruExample`, `APIMock`, `APIMockServer`,
+  `APIWorkspace+Mock`): what a mock answers with is what the collection
+  keeps — Bruno's own saved examples, `example { … }` blocks after `docs`
+  in a request's `.bru`, one a block (bruno-lang's `example/` grammar:
+  `request: {`, `response: {`, keys with a colon before their brace).
+  `BruFile` keeps such a block as text (round-tripped byte for byte) and
+  `BruExample` reads and writes it. Start Mock Server (the panel's + menu)
+  serves the picked collection on 127.0.0.1 only — never 0.0.0.0 — at a
+  port of the system's, over SwiftNIO; "with an OpenAPI Document…" adds a
+  spec's `example`/`examples`, or a value made from its schema
+  (`OpenAPIImporter.sample`), where a request has none. A request is
+  routed by method and path (`APIMock.path`: the server — a scheme and
+  host, a leading `{{baseUrl}}` — and the query gone), `:param`, `{id}`
+  and `{{var}}` segments wildcards, literals first. Among a route's
+  examples: one the request names (`X-Mock-Example: <name>`,
+  `Prefer: example=<name>`), else one of the status it asks for
+  (`X-Mock-Status`, `Prefer: code=`), else the most specific whose
+  conditions it meets, a success first. Bruno refuses an example with a key
+  it doesn't know, so an example's conditions are lines of its description
+  — `mock-match: query, headers, body` (its request's values, a
+  `{{variable}}` matching anything, JSON bodies compared as JSON) and
+  `mock-delay: 300`. The answer carries `X-Mock-Example`; nothing matched is
+  a 404 with the three nearest routes (edit distance), a route without an
+  example a 501 saying how to make one. The panel's strip says where it
+  listens and what it answers from, and keeps a log (500) of what it was
+  sent and what it chose, and why. Use Mock points the collection's server
+  variable (the one most URLs start with) at it for the session — a
+  runtime value over the environment picked (`APISession.environmentOverrides`)
+  or a runtime variable — never written to the environment's file; given
+  back by Stop Using and when the mock stops. A mock stops with its window
+  (`stopAllMocks`) and at quit (`APIMockServer.stopAll`). Save as Example
+  on a response asks its name, then shows what it adds and asks again
+  (`WriteConfirmation`); the block — the request as the file writes it,
+  `{{variables}}` unresolved, the response's status, headers (no
+  `Set-Cookie`, nothing of the connection) and body — is appended to the
+  buffer's text through the request view (`replaceText`), every other byte
+  kept, saved with ⌘S. The routes are read again when the collection is.
+  Responses this session (`APIHistory`) are memory only and not served.
+  Agents have no mock tool yet.
 - **Agents** (`APIMCP`): the browser's MCP server carries the API client's
   tools too — `api_collections`, `api_send`, `api_request`, `api_run` —
   about the agent's own tab's checkout (`agentAPI(forPane:)`). The server
@@ -5050,16 +5145,74 @@ Gemini CLI's `~/.gemini/settings.json` (`mcpServers`: `httpUrl`, `url`,
 `command`; `$VAR` and `${VAR}`, an unset one left as written).
 Servers added here are Overterm's (`MCPAddedServers`, `API/MCPServers.json`
 in its folder), their headers' and env's values in the keychain — and
-nothing goes into a Bruno collection, which has no MCP request. The
-client offers roots when there is a checkout and answers `roots/list`
-with it; a server's `notifications/*/list_changed` reads the inspected
-server's lists again (API-G14). Sampling and elicitation, answered by
-hand, and OAuth are later steps; any other request is refused.
+nothing goes into a Bruno collection, which has no MCP request. A
+server's `notifications/*/list_changed` reads the inspected server's lists
+again (API-G14).
+
+**What a server asks of the client** (API-G14; MCP 2025-06-18 and
+2025-11-25 — the client asks for 2025-11-25 and speaks what the server
+answers). `initialize` advertises only what is answered
+(`MCPClient.Answers`, `capabilities`): roots with `listChanged`, sampling
+without `tools` or `context`, elicitation's form mode. `MCPClient` answers
+`ping` and `roots/list` itself — the roots the person keeps in the From
+Server tab (`MCPClient.Root`, memory only, empty by default and never the
+home folder; Add Checkout is a press, and a change sends
+`notifications/roots/list_changed`) — and refuses the rest: an unknown
+method -32601, elicitation's URL mode and sampling with tools -32602.
+`sampling/createMessage` and `elicitation/create` wait for the person
+(`MCPClient.Event`, `answer`/`refuse`): until `incomingTimeout` (5 min),
+answered then as elicitation's `cancel` or a -32001 error, or until the
+server's `notifications/cancelled` names it. While one waits, or progress
+comes, a request of ours isn't timed out (`expire`, at most 30 min).
+`MCPInspector` keeps each server's requests (`ServerRequest`: params,
+status, the answer sent) and its `notifications/message` and
+`notifications/progress` (`ServerNotice`; a tool call carries a
+`progressToken`), and `MCPServerRequestsView` shows them as one
+timeline: a sampling request's messages with a reply written by hand —
+model (from the server's first hint), role, text; no model is ever called
+(`MCPSamplingRequest`, pure; Decline is the spec's -1) — and an
+elicitation's `requestedSchema` as a form (`MCPElicitationForm`, pure:
+strings with format, lengths and pattern, numbers and integers with
+bounds, booleans, `enum`/`oneOf`/`enumNames` choices and multi-select
+arrays, defaults; Accept checks it first, Decline and Cancel send none).
+`logging/setLevel` is offered where the server has `logging`.
+
+**Signing in** (MCP authorization, 2025-11-25; the 2026-07-28 revision's
+client rules that fit a handshake client too). An HTTP or SSE server whose
+headers carry no `Authorization` gets an `MCPOAuthSession`; a 401's
+`WWW-Authenticate` (`MCPAuthChallenge`) turns the server's state to
+`signIn`, and Sign In… runs `MCPOAuthFlow`: the protected resource
+metadata (RFC 9728) from the challenge's `resource_metadata`, else the
+well-known URI with the path, then at the root; the first authorization
+server's metadata (RFC 8414, then OpenID Connect Discovery, in the spec's
+order), its issuer checked, `S256` required in
+`code_challenge_methods_supported`, every endpoint HTTPS but for the
+loopback; a client — one kept for that issuer, one typed by the person
+(the redirect `http://127.0.0.1:33418/callback`), or registered by RFC 7591
+(public, `application_type: native`, the loopback redirect); PKCE, `state`
+and `resource` (RFC 8707, the server's canonical URI) on the authorization
+request, opened in an `ASWebAuthenticationSession` (`MCPWebAuthenticationBrowser`:
+the system's sign-in sheet; the person's default browser if it can't
+start) and answered at `MCPLoopbackRedirect` (a listener on 127.0.0.1),
+which cancels the sheet once it has the answer; `state` and RFC 9207's
+`iss` checked before the code goes anywhere; the code exchanged with the
+verifier and `resource`. Tokens and clients are `MCPOAuthStore`'s: the
+keychain only (`MCPSecrets`, `oauth.tokens` and `oauth.client|<issuer>`),
+never a file, the log or the history — the log says what was done, never
+a token. A token within a minute of expiring is refreshed before it is
+sent; a 401 with one is refreshed once and sent again; a refused refresh
+forgets the tokens. Sign Out forgets them. An isolated run's browser is
+`MCPFetchBrowser`: the address fetched, its redirects followed, for the
+scenario's authorization server, which approves without a page
+(`E2EMCPServer.oauth`). A static bearer token or any header is the added
+server's headers (values in the keychain), as before.
 
 `MCPClient` (an actor) is JSON-RPC 2.0 over stdio (a process run with the
 user's shell environment, ended at quit), Streamable HTTP (its
 `Mcp-Session-Id`, answers as JSON or an event stream) or the 2024 SSE
-transport; `initialize`, then what `capabilities` says the server has. An
+transport; `initialize`, then what `capabilities` says the server has
+(no GET stream is opened: a server's requests come on a request's own
+stream, or stdio's). An
 event stream is read by `SSELines`, which keeps the empty lines that end
 events — `AsyncBytes.lines` drops them. A request unanswered in 60 s fails.
 `MCPInspector` (the API workspace's) lists tools, resources (and templates)
@@ -5275,13 +5428,46 @@ one (below).
   `notes.remoteImages`; a remote video or audio is a link to the browser.
   The vault's own audio and video embedded (`![[clip.m4a]]`) is a player
   (NOTE-G4), served by `NoteResources` by byte ranges
-  (`NoteResources.byteRange`, 206) as a player asks; a PDF embed and
-  `.canvas` files are still links. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
+  (`NoteResources.byteRange`, 206) as a player asks. A PDF embed
+  (`![[doc.pdf#page=2]]`) is a frame of WebKit's own PDF viewer at its
+  page: made by the script after DOMPurify (which takes every frame out),
+  its source the vault's file on `overterm-note:`, the page's policy
+  `frame-src overterm-note:`, and the navigation delegate letting a
+  subframe load only a vault PDF (`NoteReaderView.isEmbeddedPDF`). Live
+  Preview doesn't draw these embeds: it shows them as written, dimmed, as
+  it does every embed. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
   `notes.exportPDF`, no key; NOTE-G13) print this page —
   `EditorViewController.printNote`: the reading view switched to first and
   waited for, WebKit's `printOperation`, a PDF in pages by the print
   system's save; `reader.css`'s `@media print` puts ink on white whatever
   the theme.
+- **Canvases** (`CanvasFile`, `CanvasRendering`, `EditorViewController+Canvas`):
+  an Obsidian `.canvas` is JSON Canvas 1.0 (jsoncanvas.org), read only —
+  Overterm never writes one; the eye shows its JSON, the person's to edit
+  like any file's. `CanvasFile` (pure) reads text, file (a path from the
+  root, `#heading`/`#^block`), link and group cards and edges (sides,
+  ends — none at the start and an arrow at the end by default —, colours,
+  labels); what isn't the spec's is left out, and a colour is a preset
+  `1`–`6` or hex, nothing else, since it goes into the page's style.
+  `CanvasRendering` (pure) hands the page each text card and each note
+  card (its section, its links by their paths, as an embed's) as a
+  reading-view payload resolved from the canvas, so a click is followed
+  from there; 200 note cards with their text, 5,000 cards at most. The
+  page (`Resources/notes/canvas.html`, `canvas.js`) is a `NoteReaderView`
+  on another page: it lays the cards out in the file's order over the
+  groups and edges, draws each card's Markdown through reader.js's own
+  renderer and DOMPurify (`OT.renderCard`), pans (drag, scroll) and zooms
+  (pinch, ⌘-scroll, + − 0, Fit). A file card opens its file in the
+  editor — a note in its reading view at the card's heading; an image is
+  drawn, a PDF framed, audio and video are players, all from the vault; a
+  link card is its address, never loaded, and opens where Settings ▸
+  Browser sends links (`EditorViewController.onOpenWebLink`, the window's
+  `openLink`). The index reads canvases beside the notes
+  (`NotesIndex.canvases`): a file card is a link to its file by its path
+  from the root, a text card's links are a note's — so a note's backlinks
+  list the canvas, as Obsidian's do. They are kept out of `notes`, so a
+  rename never rewrites a canvas (Obsidian would; Overterm doesn't write
+  them), and the graph, tags and tasks are the notes' alone.
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on
