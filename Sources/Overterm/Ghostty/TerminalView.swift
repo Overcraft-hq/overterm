@@ -252,8 +252,9 @@ package final class TerminalView: NSView {
         // The checkout's port block, when New Task reserved one for it
         // (ACT-N1): PORT and the variables named — the caller's over it.
         let ports = TaskPortReservations.shared.environment(forDirectory: cwd).filter { environment[$0.key] == nil }
-        // The caller's, sorted so the order is the same each time.
-        let extra = environment.merging(ports) { mine, _ in mine }.sorted { $0.key < $1.key }.map { (strdup($0.key), strdup($0.value)) }
+        // The caller's, sorted so the order is the same each time — and the
+        // `overterm` command on this pane's PATH (`OvertermCLIPath`).
+        let extra = OvertermCLIPath.adding(to: environment.merging(ports) { mine, _ in mine }).sorted { $0.key < $1.key }.map { (strdup($0.key), strdup($0.value)) }
         defer {
             for (key, value) in extra {
                 free(key)

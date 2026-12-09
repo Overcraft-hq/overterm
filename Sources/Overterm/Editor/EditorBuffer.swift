@@ -44,6 +44,8 @@ package final class EditorBuffer {
     package var isNote = false
     /// An Excalidraw drawing: shown as its canvas (DrawingView) over its text.
     package var drawingPart: AnyObject?
+    /// That part is an Obsidian canvas (`.canvas`), read only, rather than a drawing.
+    package var isCanvas = false
     /// A `.sql` file: the console under it (connection, results).
     package var consolePart: (any EditorConsole)?
     /// A Kubernetes manifest — a cluster object's copy (`y`), a checkout's
