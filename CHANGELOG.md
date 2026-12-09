@@ -9,6 +9,8 @@ version is tagged `v<version>`.
 ## 1.6.9 — 2026-11-28
 
 - Requires macOS 15.4 or later.
+- Agents: an `overterm` command in every Overterm pane — `overterm tools`, `overterm call <tool> key=value`, `overterm help <tool>`, `overterm note search …`, `overterm browser open …` — gives a script or an agent started by hand the pane's own tools, through the same settings, asks and refusals as an agent Overterm starts; on the pane's PATH only, nothing installed elsewhere
+- Notes: an Obsidian canvas (.canvas) opens drawn — its text, note, image, PDF, media, link and group cards and its edges, panned and zoomed, read only; a note card opens the note, a link card opens where Settings ▸ Browser sends links, and a canvas's cards count among a note's backlinks; a note's PDF embed (`![[doc.pdf#page=2]]`) shows in WebKit's viewer at its page
 - Agents: the browser's and the simulator's tools that act — navigate, click, type, evaluate, open or close a tab, a simulator's tap, typing, address or app termination — ask first: Allow, Allow for This Session, Always Allow (kept in Settings ▸ Agents, each removable) or Deny; a second call of the same tool waits on the open question
 - Agents: an agent already running is told when a setting changes the tools Overterm gives its pane (MCP's tools/list_changed, over a stream it opens), so a client that acts on it — Claude Code says it does — picks up the new list without reconnecting
 - Browser: an Agent tab beside the console lists what agents did on each page — navigate, click with the element's name, type into a field (a password field's text masked), evaluate and every other browser tool — who asked and whether it was done, refused or failed; a brief ring shows where an agent clicks or types (Settings ▸ Browser ▸ Agents)

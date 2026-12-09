@@ -2747,6 +2747,36 @@ on what to do with it. Dismissed for that run (by its identity) only.
 Overterm never restarts the agent: that would end its session and type
 into the pane.
 
+**The `overterm` command** (MCP-U5's other half, issue-tracker#62):
+`Sources/OvertermCLIKit` (Foundation and URLSession only, no module of the
+app's) and its executable `Sources/OvertermCommand`, bundled by
+`Scripts/make-app.sh` as `Contents/Helpers/overterm` — a folder of its own,
+since `overterm` beside `Overterm` is the app on a case-insensitive volume —
+signed before the app's own seal, and given `@executable_path/../Frameworks`
+by `bundle-swift-libs.sh` as the app's binary is. `OvertermCLIPath` puts
+that folder first on each pane's PATH (`TerminalView`'s environment, the
+caller's PATH else the app's): Overterm's panes only — the app's own
+environment and what it starts outside a pane never have it, and nothing
+is installed elsewhere. The command reads `OVERTERM_MCP_URL` and
+`OVERTERM_MCP_TOKEN` from its environment and nothing else; without them it
+says to run it in an Overterm pane and exits 2, and it sends the token only
+to a loopback `http` address's `/mcp/` path, in the Authorization header —
+never printed (anything that carried it is redacted), never in argv. Every
+command is a JSON-RPC message to the pane's own path, no session
+(`tools/list`, `tools/call`), so a call passes every check an agent's
+does. `params._meta`'s `overterm/caller: cli` (`BrowserMCP.isFromCLI`) sets
+`MCPAsker.viaCLI` for the call: an ask says "Asked through the overterm
+command by <agent> in the tab …", a browser action's row "<agent> through
+the overterm command", Tab Info's calls "overterm command"
+(`MCPCallLog.Call.viaCLI`); its `tools/list` isn't counted as an agent's
+(`MCPToolListings`). `call`'s `key=value` is typed by the tool's schema,
+`key:=` is JSON, `--json '{…}'` (or `--json -`, from standard input) the
+whole object, a bare `--json` prints the answer as JSON; `note search|read`
+and `browser open|snapshot` are shortcuts. Exit 0 done, 1 the tool's own
+error result (refused, declined, failed — its sentence on stderr), 2 a wrong
+call or no pane, 3 Overterm didn't answer. `OvertermCLITests` (against the
+real bridge on its own port, and the built binary), scenario `overtermCLI`.
+
 **Kept awake during a turn** (ERA-N7, `AgentTurnAwake`): while any tab's
 agent works — its progress (OSC 9;4, `TabActivity.isWorking`) in a tab
 with an agent (`askableAgent`), not marked waiting — Overterm holds one
@@ -5275,13 +5305,46 @@ one (below).
   `notes.remoteImages`; a remote video or audio is a link to the browser.
   The vault's own audio and video embedded (`![[clip.m4a]]`) is a player
   (NOTE-G4), served by `NoteResources` by byte ranges
-  (`NoteResources.byteRange`, 206) as a player asks; a PDF embed and
-  `.canvas` files are still links. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
+  (`NoteResources.byteRange`, 206) as a player asks. A PDF embed
+  (`![[doc.pdf#page=2]]`) is a frame of WebKit's own PDF viewer at its
+  page: made by the script after DOMPurify (which takes every frame out),
+  its source the vault's file on `overterm-note:`, the page's policy
+  `frame-src overterm-note:`, and the navigation delegate letting a
+  subframe load only a vault PDF (`NoteReaderView.isEmbeddedPDF`). Live
+  Preview doesn't draw these embeds: it shows them as written, dimmed, as
+  it does every embed. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
   `notes.exportPDF`, no key; NOTE-G13) print this page —
   `EditorViewController.printNote`: the reading view switched to first and
   waited for, WebKit's `printOperation`, a PDF in pages by the print
   system's save; `reader.css`'s `@media print` puts ink on white whatever
   the theme.
+- **Canvases** (`CanvasFile`, `CanvasRendering`, `EditorViewController+Canvas`):
+  an Obsidian `.canvas` is JSON Canvas 1.0 (jsoncanvas.org), read only —
+  Overterm never writes one; the eye shows its JSON, the person's to edit
+  like any file's. `CanvasFile` (pure) reads text, file (a path from the
+  root, `#heading`/`#^block`), link and group cards and edges (sides,
+  ends — none at the start and an arrow at the end by default —, colours,
+  labels); what isn't the spec's is left out, and a colour is a preset
+  `1`–`6` or hex, nothing else, since it goes into the page's style.
+  `CanvasRendering` (pure) hands the page each text card and each note
+  card (its section, its links by their paths, as an embed's) as a
+  reading-view payload resolved from the canvas, so a click is followed
+  from there; 200 note cards with their text, 5,000 cards at most. The
+  page (`Resources/notes/canvas.html`, `canvas.js`) is a `NoteReaderView`
+  on another page: it lays the cards out in the file's order over the
+  groups and edges, draws each card's Markdown through reader.js's own
+  renderer and DOMPurify (`OT.renderCard`), pans (drag, scroll) and zooms
+  (pinch, ⌘-scroll, + − 0, Fit). A file card opens its file in the
+  editor — a note in its reading view at the card's heading; an image is
+  drawn, a PDF framed, audio and video are players, all from the vault; a
+  link card is its address, never loaded, and opens where Settings ▸
+  Browser sends links (`EditorViewController.onOpenWebLink`, the window's
+  `openLink`). The index reads canvases beside the notes
+  (`NotesIndex.canvases`): a file card is a link to its file by its path
+  from the root, a text card's links are a note's — so a note's backlinks
+  list the canvas, as Obsidian's do. They are kept out of `notes`, so a
+  rename never rewrites a canvas (Obsidian would; Overterm doesn't write
+  them), and the graph, tags and tasks are the notes' alone.
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on

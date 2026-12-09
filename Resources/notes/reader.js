@@ -15,6 +15,8 @@
   let mermaidReady = false;
   // Embedded drawings, by index — their targets, out of the attributes too.
   let drawingKeys = [];
+  // Embedded PDFs, by index: their paths and pages.
+  let pdfKeys = [];
 
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const vaultURL = (path) => payload.vault + path.split("/").map(encodeURIComponent).join("/");
@@ -87,6 +89,13 @@
       if (text === undefined || depth >= 3) return renderLink(link);
       const title = `<a href="#" class="embed-title internal-link" data-target="${escapeHtml(link.target)}" data-anchor="${escapeHtml(link.anchor ?? "")}">${escapeHtml(link.alias || key)}</a>`;
       return `<div class="embed">${title}${md.render(text, { depth: depth + 1 })}</div>`;
+    }
+    // A PDF of the vault: WebKit's own viewer in a frame, at `#page=N`,
+    // made once the HTML is sanitized (DOMPurify takes every frame out).
+    if (resolved.kind === "pdf") {
+      const m = link.anchor && link.anchor.match(/^page=(\d+)$/i);
+      const index = pdfKeys.push({ path: resolved.path, page: m ? Number(m[1]) : null }) - 1;
+      return `<div class="embed pdf">${renderLink(link)}<div class="pdf-frame" data-pdf="${index}"></div></div>`;
     }
     // The vault's own audio and video (NOTE-G4): a player, loaded through
     // overterm-note: as an image is — never from elsewhere.
@@ -435,7 +444,8 @@
 
   // MARK: Showing
 
-  function render(next) {
+  /** The page's settings from what it was handed: line breaks, the theme. */
+  function setUp(next) {
     const breaksChanged = !md || payload.breaks !== next.breaks;
     const darkChanged = payload.dark !== next.dark;
     payload = next;
@@ -447,10 +457,28 @@
     for (const [name, value] of Object.entries(next.colors || {})) document.documentElement.style.setProperty("--" + name, value);
     const base = document.querySelector("base") || document.head.appendChild(document.createElement("base"));
     base.href = next.base;
+  }
+
+  function render(next) {
+    setUp(next);
     const main = document.getElementById("note");
+    draw(main, next, 0);
+    post({ rendered: true });
+    drawExtras(main);
+  }
+
+  /**
+   * `next`'s Markdown into `main`, sanitized, with what a note's HTML gets
+   * after: callouts, images by Obsidian's rules, remote ones held. `depth`
+   * above 0 is a card of a canvas: no tasks to tick, no blocks to run.
+   */
+  let extras = null;
+  function draw(main, next, depth) {
+    payload = { ...payload, ...next, breaks: payload.breaks, dark: payload.dark };
     mermaidSources = [];
     drawingKeys = [];
-    const html = properties() + md.render(next.text, { depth: 0 });
+    pdfKeys = [];
+    const html = (depth ? "" : properties()) + md.render(next.text, { depth });
     main.innerHTML = window.DOMPurify ? DOMPurify.sanitize(html, purifyOptions) : html;
     callouts(main);
     // Markdown images by Obsidian's rules (Swift resolved them), not the
@@ -468,9 +496,35 @@
       const href = a.getAttribute("href");
       if (/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith("overterm-note:")) a.classList.add("external");
     }
-    post({ rendered: true });
+    extras = { keys: drawingKeys, drawings: payload.drawings || {}, pdfs: pdfKeys };
+  }
+
+  /** What draws after the HTML is in: diagrams, drawings, PDFs. */
+  function drawExtras(main) {
+    const { keys, drawings, pdfs } = extras;
     drawMermaid(main);
-    drawDrawings(main);
+    drawDrawings(main, keys, drawings);
+    framePDFs(main, pdfs);
+  }
+
+  // MARK: Embedded PDFs
+
+  /** Each `![[doc.pdf]]` a frame of WebKit's PDF viewer, from the vault only. */
+  function framePDFs(root, keys) {
+    for (const holder of root.querySelectorAll(".pdf-frame[data-pdf]")) {
+      const pdf = keys[Number(holder.dataset.pdf)];
+      holder.removeAttribute("data-pdf");
+      if (!pdf) continue;
+      const frame = document.createElement("iframe");
+      frame.className = "pdf";
+      frame.title = pdf.path;
+      frame.addEventListener("load", () => {
+        frame.dataset.loaded = "1";
+        post({ rendered: true, pdfs: document.querySelectorAll("iframe.pdf[data-loaded]").length });
+      });
+      frame.src = vaultURL(pdf.path) + (pdf.page ? "#page=" + pdf.page : "");
+      holder.replaceWith(frame);
+    }
   }
 
   // MARK: Remote images and media
@@ -552,10 +606,9 @@
   }
 
   /** Each `![[Drawing.excalidraw]]` as its picture, as Obsidian shows it. */
-  async function drawDrawings(root) {
+  async function drawDrawings(root, keys, drawings) {
     const nodes = [...root.querySelectorAll(".embed.drawing[data-drawing]")];
     if (!nodes.length) return;
-    const keys = drawingKeys;
     try {
       await loadExcalidraw();
     } catch (error) {
@@ -566,7 +619,7 @@
     let drawn = 0;
     for (const node of nodes) {
       const key = keys[Number(node.dataset.drawing)];
-      const drawing = payload.drawings[key];
+      const drawing = drawings[key];
       if (!drawing || !node.isConnected) continue;
       try {
         const restored = X.restore(DrawingFile.read(drawing.scene, drawing.encoding), null, null);
@@ -654,6 +707,12 @@
 
   window.OT = {
     render,
+    /** The canvas page's: its settings, then a card's Markdown into `element`. */
+    setUp,
+    renderCard: (element, card) => {
+      draw(element, card, 1);
+      drawExtras(element);
+    },
     scrollToAnchor,
     scrollFraction: () => {
       const max = document.documentElement.scrollHeight - innerHeight;
@@ -670,5 +729,7 @@
     loadRemoteImages,
     remoteCount: () => document.querySelectorAll("button.remote-image").length,
   };
-  post({ ready: true });
+  // Ready once the page is all there — a canvas's script comes after this one.
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => post({ ready: true }));
+  else post({ ready: true });
 })();
