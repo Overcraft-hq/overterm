@@ -315,6 +315,7 @@ final class E2ETests: XCTestCase {
     func testNotes() throws { try run("notes") }
     func testDrawing() throws { try run("drawing") }
     func testReview() throws { try run("review") }
+    func testPullRequestInbox() throws { try run("pullRequestInbox") }
     func testReviewPerf() throws { try run("reviewPerf") }
     func testDockerPerf() throws { try run("dockerPerf") }
     func testDatabase() throws { try run("database") }

@@ -2060,6 +2060,58 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   a typed field when origin has none. Then `gh pr create`, and the pane
   shows the pull request.
 
+### The inbox: every repository's pull requests (⌃⌥⌘I)
+
+View ▸ Git ▸ Pull Requests (Every Repository), ⌃⌥⌘I or ⌘K's Pull Requests: a
+page over the body (`WorkspaceOverlay.pullRequests`, declared by
+`TerminalWindowController+PullRequestInbox`), not the right slot — the
+slot's Pull Request pane is one pull request of the selected tab's
+checkout, and the inbox is many repositories' at once, a list with
+columns that wants the window's width.
+
+- One question, one call: `PullRequestInbox` (pure, `OvertermCore/GitHub/`)
+  is one `gh api graphql` with four aliased searches —
+  `review-requested:@me` (a team of yours asked counts), `author:@me`,
+  `mentions:@me`, `assignee:@me`, each `is:pr is:open archived:false`,
+  50 a search, newest change first — and the viewer's login. Each row
+  (repository, number, title, author, review decision, the head commit's
+  CI rollup, mergeable, `mergeStateStatus`, `updatedAt`) is listed once
+  with every reason it came for, review requests first, then yours
+  (`standing`: draft, conflicts, CI failing, changes requested, blocked,
+  behind, ready to merge), then the rest. Never a call a row or a
+  repository.
+- Scope (`general.prInboxScope`, `general.prInboxOrgs`): all of GitHub by
+  default; or the open checkouts' repositories (`repo:` qualifiers), or
+  the organisations listed (`org:`). A name that isn't GitHub's shape
+  never goes into the query; a scope with nothing in it asks nothing and
+  says why.
+- Reads (`PullRequestInboxModel`, one for the app): only while some
+  window shows the page on screen (`setShown` by window) — on showing,
+  when the last answer is over a minute old, then every two minutes while
+  it stays — never while none does. The open checkouts' GitHub
+  repositories are their `git remote -v` (local, kept by folder, read
+  while shown), which say where a row opens.
+- Unread: a row never looked at, or whose `updatedAt` moved since, has a
+  dot. "Last looked" is `pull-request-inbox.json` in the support folder
+  (`AppEnvironment.pullRequestInboxFile`, `PullRequestInboxSeen`): each
+  pull request's id and the `updatedAt` it had — nothing of its content,
+  2,000 kept. Opening a row is looking at it; Mark as Read (`m`) and Mark
+  All Read too.
+- Opening (↩): where a tab is in a checkout of its repository, that
+  window comes to the front, the tab is selected and the pull request
+  opens in its Pull Request pane (picked, as Overgit's are — once the
+  tab's checkout and branch have arrived); `r` opens it as a review tab
+  (`ReviewSource.pullRequest`); `c` is the pane's Check Out in a New
+  Worktree…, asked (`checkOutPullRequest`). A repository open nowhere
+  opens on github.com in the default browser (`o`).
+- Agents get no `pr_inbox`: `GitMCP` answers for the pane's own checkout
+  only, and no tool there takes a repository; an inbox across every
+  repository would hand an agent in one checkout every repository's pull
+  requests.
+- Tests never reach github.com: `PullRequestInboxTests` over
+  `PullRequestInboxFixture`'s answers, and the `pullRequestInbox`
+  scenario over a stand-in gh (`GitHub.executableOverride`).
+
 ## Search (⌘F)
 
 `SpotlightModel` (`Sources/Overterm/Search/`), rows in this order:

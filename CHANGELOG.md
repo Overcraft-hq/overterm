@@ -510,6 +510,7 @@ version is tagged `v<version>`.
 - Keys: a setting's help that names a key says the one bound now, as ⌘K's rows and the tooltips do — rebound in keybindings.json, it follows; unbound, the command's name alone
 - Snippets: a repository's own snippets, kept in its committed `.overterm/snippets.json` and shared by the team, are listed above yours in the Snippets panel, in ⌘K and in Run… on a file, labelled with the repository; Save to This Repository…, Move to This Repository… and Add Snippet… write that file, asked first, keeping the rest of it; a broken file is said with its line and column
 - Database: after a statement that changes the schema — yours or an agent's, a CREATE, ALTER, DROP, RENAME or a migration's hundreds — the panel's tables and columns and the console's completion follow without a refresh: only what it touched is read again, once the statements stop, and only what the panel shows; a row written no longer drops the catalog
+- Git: a pull request inbox across every repository (View ▸ Git ▸ Pull Requests (Every Repository), ⌃⌥⌘I, ⌘K) — what awaits your review (a team's request too), yours with where they stand (CI failing, blocked, ready to merge), what mentions or is assigned to you — one gh call, read only while shown, a dot on what changed since you last looked; a row opens in its checkout's Pull Request pane or a review tab, else on GitHub, with Check Out in a New Worktree…; Settings ▸ General can limit it to the open checkouts' repositories or listed organisations
 
 ## 1.6.8 — 2026-11-26
 
