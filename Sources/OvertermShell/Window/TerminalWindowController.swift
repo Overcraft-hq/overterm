@@ -2843,13 +2843,21 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     private func confirmRemoveWorktree(_ worktree: Worktree, force: Bool, repo: URL, on window: NSWindow) {
+        // What it gives back, from the census: at most two seconds' wait.
+        diskFreesLine([worktree.path]) { [weak self] frees in
+            self?.confirmRemoveWorktree(worktree, force: force, repo: repo, on: window, frees: frees)
+        }
+    }
+
+    private func confirmRemoveWorktree(_ worktree: Worktree, force: Bool, repo: URL, on window: NSWindow, frees: String?) {
         let leftovers = worktreeLeftovers(worktree)
         let alert = NSAlert()
         alert.messageText = force ? "Force-remove “\(worktree.displayName)”?" : "Remove worktree “\(worktree.displayName)”?"
         alert.informativeText =
             (force
                 ? "It has uncommitted or untracked changes. Force-removing deletes them. The branch is kept."
-                : "Deletes \(worktree.path.path). The branch is kept.") + (leftovers.isEmpty ? "" : "\n\n" + leftovers.paragraph)
+                : "Deletes \(worktree.path.path). The branch is kept.") + (frees.map { " " + $0 } ?? "")
+            + (leftovers.isEmpty ? "" : "\n\n" + leftovers.paragraph)
         alert.addButton(withTitle: force ? "Force Remove" : "Remove")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = force ? .critical : .warning
@@ -2930,6 +2938,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     private static func hasChanges(_ path: URL) async -> Bool { await worktreeHasChanges(path) }
 
     private func confirmCleanUp(removable: [Worktree], kept: [(Worktree, String)], held: [HeldWorktree] = [], repo: URL) {
+        // What they give back together, from the census: at most two seconds' wait.
+        diskFreesLine(removable.filter { !$0.isPrunable }.map(\.path)) { [weak self] frees in
+            self?.confirmCleanUp(removable: removable, kept: kept, held: held, repo: repo, frees: frees)
+        }
+    }
+
+    private func confirmCleanUp(removable: [Worktree], kept: [(Worktree, String)], held: [HeldWorktree], repo: URL, frees: String?) {
         guard let window else { return }
         // ACT-G2: a worktree kept for its processes lists them.
         let keptLines = kept.flatMap { entry in
@@ -2975,6 +2990,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             removable.count == 1 ? "Remove 1 merged worktree?" : "Remove \(removable.count) merged worktrees?"
         alert.informativeText =
             goingLines.joined(separator: "\n")
+            + (frees.map { "\n\n" + $0 } ?? "")
             + (records.isEmpty ? "" : "\n\nOverterm keeps for them:\n" + recordLines.joined(separator: "\n"))
             + (kept.isEmpty ? "" : "\n\nKept:\n" + keptLines.joined(separator: "\n"))
             + (stackKept ? "\nRemove Worktree… offers to bring a stack down." : "")
