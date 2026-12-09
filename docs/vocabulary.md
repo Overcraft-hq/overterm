@@ -36,6 +36,8 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    Disk has no `k`: it stayed Activity's when Disk became a page. Disk's
    `x` ticks a row for the review (stage 3), and ⌫ with rows ticked
    reviews them on one question; a tick changes nothing by itself.
+   Disk's Agents section (`5`, stage 4) has no ⌫ and no `c`: its rows
+   say who keeps them and for how long, and only Reveal.
    *Tested:* same, and `testDisksKeysAreTheSharedOnes`.
 3. **`/` the filter, `?` the keys, `:` the command bar, `G` the next
    grouping**, on every list that has them; a list without grouping

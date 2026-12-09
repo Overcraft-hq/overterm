@@ -865,7 +865,14 @@ the scan makes it Source; a repository inside refuses); `DiskReclaim.run`
 moving only a quiet Dependencies folder, into the run's Trash; `x`
 ticking and ⌫ reviewing through the model; a process greying the verb
 with its name; a Tools row going to the Trash only strictly inside its
-roots.
+roots. `DiskStageFourTests` (stage 4): `DiskAgentText`'s three answers —
+classes largest first, `path` and `limit`, a path leaving the checkout
+refused, no absolute path, tokens masked, the cap —; `DiskFailure`
+(the screen asked only on a failure and only when the figure doesn't
+settle it); one notice a crossing (`DiskLowCrossings`); `TabActivity`'s
+disk mark and its going; `DiskMCP` over a census of the test's own on a
+repository it makes; the Agents section's catalog over folders of the
+test's own, never `~/.claude` or `~/.codex`.
 
 The `diskPage` scenario (stage 2) builds a repository of the run's own
 with a worktree inside it: hidden, the page wants nothing of the census
@@ -890,6 +897,21 @@ Trash, the checkout's name to type with a tab open on it — and is
 cancelled; `x` ticks `node_modules` and `dist`, ⌫ reviews them with the
 union's Frees (more than the sum of theirs), "2 folders" typed, both go
 into the run's own Trash and nothing else moves.
+
+The `diskAgents` scenario (stage 4) calls the three `disk_` tools from
+the run's own pane through the MCP server's dispatch: the volume's
+stand-in figure, the checkout's `.build` relative and no absolute path or
+home name, the worktrees by name, a path outside refused, a pane no
+window has nothing; a build failing with ENOSPC in a tab nobody looks at
+marks it and `disk_free` says so; `disk.agentAccess` off takes the tools
+away; the Agents section lists the run's own Claude transcripts by the
+checkout's name and Codex's month, measured, with no cleaning verb.
+`diskLow` fails a command in a background tab: an ordinary failure isn't
+the disk's, an ENOSPC one marks the tab and labels its pane (drawn in its
+header), the Inbox card offers Show in Disk, under 1 GB any failure is
+the disk's; one notification a crossing (`lowDiskPosted`), not again
+while under, the label and mark gone with room, another volume's crossing
+by its name, and none with `disk.lowSpaceNotifies` off.
 
 The `disk` scenario opens Tab Info on a committed checkout with an
 ignored `node_modules`, a hard-linked file and a set volume figure
