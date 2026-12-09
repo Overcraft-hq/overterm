@@ -87,7 +87,7 @@ package enum MCPToolAnnotations {
         set(.destroys, ["proc_stop"])
         // Git and GitHub: what people wrote on GitHub comes as data.
         set(.reads, ["git_worktrees"])
-        set(.readsOutside, ["git_task_status", "pr_threads", "ci_failed_log"])
+        set(.readsOutside, ["git_task_status", "pr_threads", "ci_failed_log", "git_stack"])
         // Status and questions, hand-backs, opening things for the person: Overterm's own surface.
         set(.changes, ["set_status", "ask_user", "request_action", "ui_open_file", "ui_open_review"])
         return table
