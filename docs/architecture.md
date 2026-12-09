@@ -3008,7 +3008,13 @@ readings marked stale. Overterm's own Terraform plugin cache is a Tools
 row that goes to the Trash the same way (`DiskSourceRow.trash`, only
 strictly inside its roots; refused while a terraform run of Overterm's
 goes — `DiskSource.busy`, asked again at the button);
-`FileManager.trashItem`, never `rm`; `DiskGate` keeps an isolated run or
+`FileManager.trashItem`, never `rm` — just before it, `DiskHeldFolder`
+opens the row's folder (its real path, read with the checks) from `/`
+one component at a time with `O_NOFOLLOW`, compares the kernel's path
+for that descriptor (`F_GETPATH`) and the row under it (device and
+inode, not followed): a folder above it swapped for a link since the
+checks refuses, and an isolated run's move is a `renameat` from that
+descriptor; `.git` is matched in any case; `DiskGate` keeps an isolated run or
 a unit test to its own folders and its own Trash
 (`AppEnvironment.guardsDisk`, `diskTrashDirectory`), checked twice; the
 scan follows without scanning again —, Docker's caches through the
@@ -3050,7 +3056,9 @@ scan listed it and is under ten minutes old, the never-list and class
 (Build output or Dependencies a rule names), inside the pane's own
 checkout and no other (a worktree inside it is another), no repository
 inside, the identity, no name a person would type (so Dependencies with
-a tab open or on production refuse), nothing running, mounting or
+a tab open or on production refuse — in practice nearly always, since the
+agent's own tab is open in its checkout: the tool says so), no control or
+direction character in a name (refused; shown escaped), nothing running, mounting or
 writing — the outermost asked once through `AgentToolGate` (its own
 `check` with a detail: the tab and agent by `MCPAsker`, the folders and
 what they free over their union; Allow, Allow for This Session, Always
