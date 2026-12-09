@@ -885,7 +885,20 @@ folder, 0600, with the checkout's path and no folder below a class;
 `disk.history` off keeping the session's only and the file gone;
 Folders' kept scans dropped past 90 days and swept (only their own
 files); hiding What Grew taking a checkpoint of what it followed; `<`
-`>` saying why where they can't.
+`>` saying why where they can't. `DiskStageSixTests` (stage 6): the
+permanent delete's policy table (each class and place, offered or
+refused with its reason); a removal that never follows a link (to a
+folder, a file, `/`, nowhere; the folder itself a link), refuses
+another folder at the path, stops at a `.git` and at the first error
+(a folder made unwritable, restored) saying what it removed, and keeps
+a test to its own folders; `DiskReclaim.delete` end to end (Dependencies,
+a process, an unread or old live read, a stale scan refused; Build
+output gone, not in the Trash); the page's verb greyed but on Build
+output; `disk_trash`'s refusals (outside the pane's checkout, another
+worktree, the wrong class, Source, a repository, live, stale, a typed
+name) and its call through the bridge's dispatch with the gate's
+question stubbed: refused rows unasked, Deny moving nothing, a second
+ask within the minute refused, Allow into the run's Trash.
 
 The `diskPage` scenario (stage 2) builds a repository of the run's own
 with a worktree inside it: hidden, the page wants nothing of the census
@@ -909,7 +922,11 @@ asks the review's question — the class and how it comes back, the
 Trash, the checkout's name to type with a tab open on it — and is
 cancelled; `x` ticks `node_modules` and `dist`, ⌫ reviews them with the
 union's Frees (more than the sum of theirs), "2 folders" typed, both go
-into the run's own Trash and nothing else moves.
+into the run's own Trash and nothing else moves. Stage 6: Delete
+Permanently… greyed on `node_modules` and `src` with why; on `.next` it
+asks — the path, "nothing undoes this", `next build` —, its button
+takes no Return, Cancel keeps it; typed and pressed, `.next` is gone,
+in no Trash, nothing beside it touched, said.
 
 The `diskAgents` scenario (stage 4) calls the three `disk_` tools from
 the run's own pane through the MCP server's dispatch: the volume's
@@ -917,7 +934,10 @@ stand-in figure, the checkout's `.build` relative and no absolute path or
 home name, the worktrees by name, a path outside refused, a pane no
 window has nothing; a build failing with ENOSPC in a tab nobody looks at
 marks it and `disk_free` says so; `disk.agentAccess` off takes the tools
-away; the Agents section lists the run's own Claude transcripts by the
+away; `disk_trash` refuses a path outside, source and a repository
+unasked, asks `.build` through the gate (tab and agent, folder, what it
+frees, the four answers), Deny moves nothing, a second ask within the
+minute is refused, Allow moves it into the run's Trash; the Agents section lists the run's own Claude transcripts by the
 checkout's name and Codex's month, measured, with no cleaning verb.
 `diskLow` fails a command in a background tab: an ordinary failure isn't
 the disk's, an ENOSPC one marks the tab and labels its pane (drawn in its

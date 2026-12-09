@@ -93,7 +93,7 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    now (`destroys: true`) — CON-U2, CON-U3 (#60), P04 (#14), decision D-1
    (#43). *Tested:* `DestructiveSheetTests` (Return is Cancel's, a typed
    name arms it, each ask says what it reaches). The Disk page's Move to
-   Trash, its review of ticked folders and a cache's Clean are ones too. A removal that gives space back — Move to Trash,
+   Trash, its review of ticked folders, a cache's Clean and Delete Permanently… (Build output only, its name always typed, "nothing undoes this") are ones too. A removal that gives space back — Move to Trash,
    Remove Worktree…, Clean Up Merged, Finish Task, Archive Task — says how
    much in Disk's words (docs/design/disk/analysis.md, 6.2): "Frees about
    N", "at least" after a partial read, the build output named ("3.2 GB of
@@ -166,9 +166,9 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     the browser's and the API client's, which act without a question,
     "Agents can use …" (CON-U10, #60; MCP-U3, #76; decision D-5, #47).
     *Tested:* `testAgentSettingsAreNamedAndHeld`, and the titles by
-    `SecurityPatchTests.testAgentSettingsReadAlike`. Disk has no agent
-    setting yet: its agents' tools are stage 4's (`disk.enabled` and
-    `disk.lowSpaceGB` are its two settings).
+    `SecurityPatchTests.testAgentSettingsReadAlike`. Disk's agents' tools
+    (stage 4's reads and stage 6's `disk_trash`, asked every time) are
+    behind `disk.agentAccess`.
 
 ## A list page's parts
 
