@@ -147,13 +147,15 @@ final class DiskStageFourTests: XCTestCase {
     // MARK: DiskMCP
 
     func testTheToolsAreReadOnlyAndBehindTheirSetting() {
-        for name in DiskMCP.names {
+        for name in DiskMCP.reads {
             XCTAssertTrue(MCPToolAnnotations.hints(for: name).readOnly, name)
             XCTAssertFalse(MCPToolAnnotations.hints(for: name).destructive, name)
             XCTAssertTrue(DiskMCP.handles(name))
         }
         XCTAssertEqual(Set(DiskMCP.tools.compactMap { $0["name"] as? String }), Set(DiskMCP.names))
-        XCTAssertFalse(DiskMCP.names.contains { $0.contains("trash") || $0.contains("clean") }, "no removal in stage 4 (D-12)")
+        // Stage 6: one write, to the Trash, asked; nothing that cleans or deletes.
+        XCTAssertEqual(Set(DiskMCP.names).subtracting(DiskMCP.reads), ["disk_trash"])
+        XCTAssertFalse(DiskMCP.names.contains { $0.contains("delete") || $0.contains("clean") })
         XCTAssertTrue(SettingsSchema.heldKeys.contains("disk.agentAccess"))
         XCTAssertTrue(AgentToolsSummary.keys.contains("disk.agentAccess"))
     }

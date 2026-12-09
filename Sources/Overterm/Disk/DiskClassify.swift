@@ -221,7 +221,8 @@ package enum DiskClassify {
                 // A folder macOS wouldn't open: what it holds isn't known.
                 if info == FTS_DNR || info == FTS_ERR { return (found, false) }
                 let full = String(cString: entry.pointee.fts_path)
-                guard (full as NSString).lastPathComponent == ".git" else { continue }
+                // Any case: a case-insensitive volume opens `.GIT` as `.git`.
+                guard (full as NSString).lastPathComponent.lowercased() == ".git" else { continue }
                 let holder = (full as NSString).deletingLastPathComponent
                 found.append(holder == path ? "." : String(holder.dropFirst(path.count + 1)))
                 if found.count >= keep { return (found, true) }

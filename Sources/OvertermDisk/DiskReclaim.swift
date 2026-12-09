@@ -284,7 +284,7 @@ package enum DiskReclaimCheck {
                 return "“\(name)” holds the checkout “\((checkout as NSString).lastPathComponent)”: Remove Worktree… is the way to remove one."
             }
         }
-        if name == ".git" { return "“.git” is a repository's history: it is never moved to the Trash." }
+        if DiskHeldFolder.isGit(name) { return "“.git” is a repository's history: it is never moved to the Trash." }
         if facts.hasGit {
             return "“\(name)” is a git repository — its history and any uncommitted work would go with it. Overterm never moves one to the Trash; Finder can, if you mean to."
         }
@@ -412,7 +412,7 @@ package enum DiskReclaimCheck {
     /// and a Library folder's own folders.
     package static func stateRefusal(name: String, parent: String) -> String? {
         let lower = name.lowercased()
-        if stateNames.contains(name) || lower.hasPrefix(".env") || lower.hasSuffix(".tfstate") || lower.hasSuffix(".tfstate.backup") || lower.contains(".sqlite")
+        if stateNames.contains(where: { $0.lowercased() == lower }) || lower.hasPrefix(".env") || lower.hasSuffix(".tfstate") || lower.hasSuffix(".tfstate.backup") || lower.contains(".sqlite")
             || lower.hasSuffix(".keychain") || lower.hasSuffix(".keychain-db") || lower.hasSuffix(".photoslibrary") || lower.hasSuffix(".db")
         {
             return "“\(name)” keeps state — credentials, history or data kept nowhere else: never moved to the Trash here."
@@ -526,10 +526,15 @@ package enum DiskReclaim {
         package var moved: [String] = []
         /// Each row left, and why.
         package var skipped: [Skipped] = []
+        /// Something else went to the Trash than the row checked — a folder
+        /// above it swapped while it moved —, put back (or said where); the
+        /// batch stopped there.
+        package var changedWhileMoving = false
 
-        package init(moved: [String] = [], skipped: [Skipped] = []) {
+        package init(moved: [String] = [], skipped: [Skipped] = [], changedWhileMoving: Bool = false) {
             self.moved = moved
             self.skipped = skipped
+            self.changedWhileMoving = changedWhileMoving
         }
     }
 
@@ -557,6 +562,9 @@ package enum DiskReclaim {
         let context = context.resolved()
         for item in items {
             let facts = DiskPathFacts.read(item.path)
+            // Where its folder really is now, read with the facts: the move
+            // goes only there (`moveToTrash`).
+            let parent = DiskHeldFolder.resolvedParent(of: item.path)
             if let why = recheck(item, facts: facts, context: context, git: git, live: live, now: now()) {
                 outcome.skipped.append(Skipped(path: item.path, why: why))
                 continue
@@ -574,9 +582,21 @@ package enum DiskReclaim {
                 outcome.skipped.append(Skipped(path: item.path, why: "What runs in it was read too long ago for this one: Move to Trash again."))
                 continue
             }
+            guard let identity = facts.identity, let parent else {
+                outcome.skipped.append(Skipped(path: item.path, why: "It couldn't be read just before the move: Scan Again."))
+                continue
+            }
             do {
-                try moveToTrash(item.path)
+                beforeMove?(item.path)
+                try moveToTrash(item.path, identity: identity, parent: parent)
                 outcome.moved.append(item.path)
+            } catch let changed as ChangedWhileMoving {
+                outcome.skipped.append(Skipped(path: item.path, why: changed.why))
+                outcome.changedWhileMoving = true
+                for rest in items.drop(while: { $0.path != item.path }).dropFirst() {
+                    outcome.skipped.append(Skipped(path: rest.path, why: "Not moved: the batch stopped when a folder changed while it moved."))
+                }
+                break
             } catch {
                 outcome.skipped.append(Skipped(path: item.path, why: error.localizedDescription))
             }
@@ -620,23 +640,122 @@ package enum DiskReclaim {
         package var errorDescription: String? { why }
     }
 
-    /// The one call that moves anything: the standard gate asked again,
-    /// then the Trash — a guarded run's own folder in an isolated run.
-    package static func moveToTrash(_ path: String) throws {
+    /// The tests' seam: called after every check, just before the move —
+    /// where a test swaps a folder above the row for a link.
+    nonisolated(unsafe) package static var beforeMove: (@Sendable (String) -> Void)?
+    /// The tests' second seam: after the held folder's checks, just before
+    /// the Trash is asked to move the path.
+    nonisolated(unsafe) package static var beforeTrash: (@Sendable (String) -> Void)?
+
+    /// What went to the Trash wasn't the row checked; `why` says what was
+    /// put back, or where both are if it couldn't be.
+    package struct ChangedWhileMoving: LocalizedError {
+        package var why: String
+        package var errorDescription: String? { why }
+    }
+
+    /// The one call that moves anything: the standard gate asked again;
+    /// then the row's folder `parent` (its real path, read with the checks)
+    /// opened component by component with `O_NOFOLLOW` — a folder above it
+    /// swapped for a link since refuses —, the kernel's path for that
+    /// descriptor compared with it, the row under it compared with
+    /// `identity` without following; then the Trash, by that path — a
+    /// guarded run's own folder in an isolated run —, and what landed
+    /// compared with `identity` again: another folder is put back
+    /// (`ChangedWhileMoving`).
+    package static func moveToTrash(_ path: String, identity: DiskIdentity, parent: String) throws {
         if let why = DiskGate.standard.refusal(path) { throw Refused(why: why) }
-        let url = URL(fileURLWithPath: path)
+        let name = (path as NSString).lastPathComponent
+        guard !name.isEmpty, name != ".", name != ".." else { throw Refused(why: "“\(path)” is never moved.") }
+        let held = try DiskHeldFolder.open(parent)
+        defer { close(held) }
+        var info = stat()
+        guard fstatat(held, name, &info, AT_SYMLINK_NOFOLLOW) == 0, Int64(info.st_dev) == identity.device, UInt64(info.st_ino) == identity.inode else {
+            throw Refused(why: "It changed since it was checked — something else is at that path now: Scan Again.")
+        }
+        let target = parent + "/" + name
+        if let why = DiskGate.standard.refusal(target) { throw Refused(why: why) }
+        beforeTrash?(target)
+        // The Trash resolves the path again (Finder's Put Back needs its
+        // move): what landed is compared with what was checked, and put
+        // back if it isn't the same.
+        let landed = try trash(URL(fileURLWithPath: target))
+        var now = stat()
+        if lstat(landed.path, &now) == 0, Int64(now.st_dev) == identity.device, UInt64(now.st_ino) == identity.inode { return }
+        let back = renamex_np(landed.path, target, UInt32(RENAME_EXCL)) == 0
+        if back {
+            throw ChangedWhileMoving(
+                why: "It changed while it moved — a folder above it was swapped — and what went to the Trash was put back. Nothing else is moved this time.")
+        }
+        throw ChangedWhileMoving(
+            why:
+                "It changed while it moved — a folder above it was swapped. What went to the Trash couldn't be put back (\(String(cString: strerror(errno)))): it is at “\(landed.path)”; it came from “\(target)”. Drag it back from the Trash if it is yours."
+        )
+    }
+
+    /// The Trash's move of `url`, and where it landed: the system's, or a
+    /// guarded run's own folder — by path too, as the system's is, so the
+    /// tests see the same window.
+    private static func trash(_ url: URL) throws -> URL {
         guard AppEnvironment.guardsDisk else {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-            return
+            var landed: NSURL?
+            try FileManager.default.trashItem(at: url, resultingItemURL: &landed)
+            guard let landed = landed as URL? else { throw Refused(why: "The Trash didn't say where it went.") }
+            return landed
         }
         let trash = AppEnvironment.diskTrashDirectory
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
-        var target = trash.appendingPathComponent(url.lastPathComponent)
+        let name = url.lastPathComponent
+        var landing = trash.appendingPathComponent(name)
         var count = 1
-        while FileManager.default.fileExists(atPath: target.path) {
+        while FileManager.default.fileExists(atPath: landing.path) {
             count += 1
-            target = trash.appendingPathComponent("\(url.lastPathComponent) \(count)")
+            landing = trash.appendingPathComponent("\(name) \(count)")
         }
-        try FileManager.default.moveItem(at: url, to: target)
+        guard rename(url.path, landing.path) == 0 else { throw Refused(why: String(cString: strerror(errno))) }
+        return landing
+    }
+}
+
+/// Where a row's folder is, read without following a link: the moves'
+/// and the delete's guard against a folder above a row swapped for a link
+/// between the checks and the move.
+package enum DiskHeldFolder {
+    /// `.git` in any case: on a case-insensitive volume `.GIT` is git's own.
+    package static func isGit(_ name: String) -> Bool { name.lowercased() == ".git" }
+
+    /// The real path of `path`'s folder now (nil: unreadable).
+    package static func resolvedParent(of path: String) -> String? {
+        let parent = (path as NSString).deletingLastPathComponent
+        guard let real = realpath(parent, nil) else { return nil }
+        defer { free(real) }
+        return String(cString: real)
+    }
+
+    /// `folder` (a real path) opened from `/`, each component with
+    /// `O_NOFOLLOW` — a link anywhere on the way refuses —, and the
+    /// kernel's own path for the descriptor equal to it. The caller closes it.
+    package static func open(_ folder: String) throws -> Int32 {
+        let parts = (folder as NSString).pathComponents
+        guard parts.first == "/", parts.count >= 2, parts.count <= 256, !parts.contains(".."), !parts.contains(".") else {
+            throw DiskReclaim.Refused(why: "Its folder “\(folder)” isn't a plain path: never moved.")
+        }
+        // Search only: an execute-only folder (0711) on the way opens too.
+        var fd = Darwin.open("/", O_SEARCH | O_CLOEXEC)
+        guard fd >= 0 else { throw DiskReclaim.Refused(why: "/ couldn't be opened.") }
+        for part in parts.dropFirst() {
+            let next = openat(fd, part, O_SEARCH | O_NOFOLLOW | O_CLOEXEC)
+            close(fd)
+            guard next >= 0 else {
+                throw DiskReclaim.Refused(why: "A folder above it changed — “\(part)” is a link now, or gone: Scan Again. Nothing was moved.")
+            }
+            fd = next
+        }
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(fd, F_GETPATH, &buffer) == 0, String(cString: buffer) == folder else {
+            close(fd)
+            throw DiskReclaim.Refused(why: "Its folder isn't where it was checked: Scan Again. Nothing was moved.")
+        }
+        return fd
     }
 }

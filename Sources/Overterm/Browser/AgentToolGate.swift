@@ -37,9 +37,16 @@ package final class AgentToolGate {
         "browser_navigate", "browser_click", "browser_type", "browser_press", "browser_evaluate", "browser_back", "browser_reload", "browser_tab_new",
         "browser_scroll", "browser_hover", "browser_select", "browser_dialog", "browser_tab_close",
         "sim_terminate", "sim_open_url", "sim_tap", "sim_type",
+        "disk_trash",
     ]
 
     package nonisolated static func asks(_ name: String) -> Bool { tools.contains(name) }
+
+    /// The asked tools that put their question themselves, once they know
+    /// what it is about (`disk_trash`: the folders and what they free, after
+    /// Move to Trash's checks): the bridge doesn't ask before calling them.
+    /// Each calls `check` with its `detail` before it acts.
+    package nonisolated static let asksItself: Set<String> = ["disk_trash"]
 
     /// The buttons, as the sheet and the card say them.
     package nonisolated static let allowOnce = "Allow"
@@ -110,7 +117,7 @@ package final class AgentToolGate {
     /// tool, or no pane). Throws a tool result the agent reads when the
     /// person denies it, and `MCPApprovals`' when nobody answered in time.
     @discardableResult
-    package func check(_ tool: String, arguments: [String: Any], pane: String?, settings: Settings, place: String? = nil) async throws -> Pass? {
+    package func check(_ tool: String, arguments: [String: Any], pane: String?, settings: Settings, place: String? = nil, detail: String? = nil) async throws -> Pass? {
         guard Self.asks(tool), let pane else { return nil }
         let key = pane + "\u{0}" + tool
         while true {
@@ -129,7 +136,7 @@ package final class AgentToolGate {
             questionsAsked += 1
             let result: Result<Choice?, Error>
             do {
-                let typed = try await ask(Self.question(tool: tool, arguments: arguments, place: place))
+                let typed = try await ask(Self.question(tool: tool, arguments: arguments, place: place, detail: detail))
                 result = .success(typed.map(Self.choice))
             } catch {
                 result = .failure(error)
@@ -172,8 +179,8 @@ package final class AgentToolGate {
 
     /// The question for `tool` (pure): what the agent wants to do, where,
     /// and what each answer means.
-    package static func question(tool: String, arguments: [String: Any], place: String?) -> WriteConfirmation {
-        let what = action(tool: tool, arguments: arguments)
+    package static func question(tool: String, arguments: [String: Any], place: String?, detail given: String? = nil) -> WriteConfirmation {
+        let what = given ?? action(tool: tool, arguments: arguments)
         let detail = [
             "\(tool): \(what)" + (place.map { "\non \($0)" } ?? ""),
             "\(allowOnce): this call only. \(allowSession): every \(tool) from this pane's agent until Overterm quits. \(alwaysAllow): every \(tool) from any agent, kept in Settings ▸ Agents (\(settingKey)) until you remove it.",
@@ -181,6 +188,11 @@ package final class AgentToolGate {
         var confirmation = WriteConfirmation(title: "Let the agent \(doing(tool))?", detail: detail, button: allowOnce, cancel: deny)
         confirmation.choices = [allowSession, alwaysAllow]
         return confirmation
+    }
+
+    /// Whether `tool` from `pane` would be asked now — no grant covers it.
+    package func wouldAsk(_ tool: String, pane: String, settings: Settings) -> Bool {
+        Self.asks(tool) && !Self.alwaysAllowed(in: settings).contains(tool) && sessionGrants[pane]?.contains(tool) != true
     }
 
     /// What the tool does, in the question's title.
@@ -203,6 +215,7 @@ package final class AgentToolGate {
         case "sim_open_url": "open an address on the simulator"
         case "sim_tap": "tap the simulator"
         case "sim_type": "type into the simulator"
+        case "disk_trash": "move folders of its checkout to the Trash"
         default: "use \(tool)"
         }
     }

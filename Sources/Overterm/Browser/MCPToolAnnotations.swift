@@ -85,8 +85,9 @@ package enum MCPToolAnnotations {
         // Activity: reads, and an agent's own process stopped, asked (ACT-N4).
         set(.reads, ["port_holder", "port_list", "proc_mine", "proc_left_behind", "proc_list"])
         set(.destroys, ["proc_stop"])
-        // Disk: sizes of the agent's own checkout and its volume, read only (D-12).
+        // Disk: sizes of the agent's own checkout and its volume; its build output to the Trash, asked (stage 6).
         set(.reads, ["disk_free", "disk_checkout", "disk_worktrees"])
+        set(.destroys, ["disk_trash"])
         // Git and GitHub: what people wrote on GitHub comes as data.
         set(.reads, ["git_worktrees"])
         set(.readsOutside, ["git_task_status", "pr_threads", "ci_failed_log", "git_stack"])
@@ -102,7 +103,7 @@ package enum MCPToolAnnotations {
     /// where it writes — Docker's and Kubernetes' writes, `db_query`'s
     /// writes, `proc_stop`, `tf_test` with real providers, an API request
     /// that isn't a read, `browser_storage_set`, and the browser's and the
-    /// simulator's acting tools (`AgentToolGate`), which ran unasked until
+    /// simulator's acting tools and `disk_trash` (`AgentToolGate`), which ran unasked until
     /// they were made to ask. A tool added here must say why;
     /// `MCPToolAnnotationsTests` fails on a destructive one that is in
     /// neither.

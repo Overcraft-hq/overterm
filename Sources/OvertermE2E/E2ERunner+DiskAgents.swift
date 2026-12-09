@@ -67,8 +67,8 @@ extension E2ERunner {
         func clean(_ text: String) -> Bool { !text.contains(repo.path) && !text.contains(repoPath) && !text.contains(home) && !text.contains(NSUserName()) }
 
         let tools = await listed()
-        check("agents are offered Disk's three reads", DiskMCP.names.allSatisfy(tools.contains), "\(tools.filter { $0.hasPrefix("disk_") })")
-        check("and nothing that removes", !tools.contains { $0.hasPrefix("disk_") && !DiskMCP.names.contains($0) })
+        check("agents are offered Disk's three reads and disk_trash", DiskMCP.names.allSatisfy(tools.contains), "\(tools.filter { $0.hasPrefix("disk_") })")
+        check("and nothing else that removes", !tools.contains { $0.hasPrefix("disk_") && !DiskMCP.names.contains($0) })
         check("the instructions say when to ask", BrowserMCP.instructions.contains("disk_free"))
 
         let free = await call("disk_free")
@@ -87,6 +87,8 @@ extension E2ERunner {
         let worktrees = await call("disk_worktrees")
         check("disk_worktrees lists the repository's by name", !worktrees.isError && worktrees.text.contains("main (main checkout, yours)"), worktrees.text)
         check("…names and totals only", clean(worktrees.text))
+
+        await diskTrashChecks(repo: repo, repoPath: repoPath, pane: pane, call: { name, arguments in await call(name, arguments) }, clean: clean)
 
         let lost = await call("disk_free", from: "pane-\(UUID().uuidString)")
         check("a pane no window has gets nothing", lost.isError)
@@ -136,6 +138,80 @@ extension E2ERunner {
         app.toggleDiskPage(nil)
         check("hidden, the section reads nothing more", await eventually(3) { !page.isShown })
         DiskSpaceGuard.shared.override = DiskSpace(free: 40_000_000_000, total: 994_000_000_000)
+    }
+
+    /// `disk_trash` (stage 6) from the agent's own pane: a folder outside
+    /// its checkout, source and a repository refused unasked; `.build`
+    /// asked through `AgentToolGate` — naming the tab and agent, the folder
+    /// and what it frees —; Deny moves nothing; a second ask within the
+    /// minute refused; Allow moves it into the run's own Trash.
+    private func diskTrashChecks(
+        repo: URL, repoPath: String, pane: String, call: @escaping (String, [String: Any]) async -> (text: String, isError: Bool, protocolError: Bool),
+        clean: (String) -> Bool
+    ) async {
+        E2EToolQuestions.paused = true
+        MCPApprovals.shared.inFront = { _ in false }
+        AgentToolGate.shared.reset()
+        DiskMCP.lastAsked = [:]
+        defer {
+            AgentToolGate.shared.reset()
+            MCPApprovals.shared.inFront = nil
+            E2EToolQuestions.paused = false
+        }
+        // A repository inside the checkout, and a folder no rule names.
+        try? FileManager.default.createDirectory(at: repo.appendingPathComponent("vendor/lib/.git"), withIntermediateDirectories: true)
+        try? Data(count: 1_200_000).write(to: repo.appendingPathComponent("vendor/lib/blob"))
+        func questions() -> [MCPApprovals.Request] { MCPApprovals.shared.pending.filter(E2EToolQuestions.isToolQuestion) }
+        let title = "Let the agent move folders of its checkout to the Trash?"
+        func started(_ paths: [String]) -> Task<(text: String, isError: Bool, protocolError: Bool), Never> {
+            Task { @MainActor in await call("disk_trash", ["paths": paths]) }
+        }
+        let outside = await call("disk_trash", ["paths": ["../../elsewhere"]])
+        check("disk_trash refuses a folder outside its checkout", outside.isError || outside.protocolError, outside.text)
+        let refused = await call("disk_trash", ["paths": ["main.swift", "vendor/lib"]])
+        check("…refuses source and a repository, unasked, saying why", refused.isError && questions().isEmpty && refused.text.contains("Not moved"), refused.text)
+        check("…in words with no absolute path", clean(refused.text), refused.text)
+
+        // Deny: nothing moves.
+        let denied = started([".build"])
+        _ = await eventually(30) { questions().contains { $0.confirmation.title == title } }
+        guard let asked = questions().first(where: { $0.confirmation.title == title }) else {
+            _ = await denied.value
+            return check("disk_trash asks the person", false, "\(MCPApprovals.shared.pending.map(\.summary))")
+        }
+        check("disk_trash asks the person", true)
+        check("…naming the tab and agent", asked.confirmation.asker?.contains("Asked through MCP") == true, asked.confirmation.asker ?? "-")
+        check("…the folder and what it frees", asked.confirmation.detail.contains(".build/") && asked.confirmation.detail.contains("frees"), asked.confirmation.detail)
+        check(
+            "…with Allow, Allow for This Session, Always Allow and Deny",
+            asked.confirmation.button == AgentToolGate.allowOnce && asked.confirmation.choices == [AgentToolGate.allowSession, AgentToolGate.alwaysAllow]
+                && asked.confirmation.cancel == AgentToolGate.deny)
+        MCPApprovals.shared.answer(asked.id, typed: nil)
+        let no = await denied.value
+        check("Deny: the agent is told, nothing moved", no.isError && no.text.contains("declined disk_trash"), no.text)
+        check("….build still there", FileManager.default.fileExists(atPath: repoPath + "/.build/debug/app"))
+        let soon = await call("disk_trash", ["paths": [".build"]])
+        check("asked again within the minute: refused, not asked", soon.isError && soon.text.contains("less than a minute") && questions().isEmpty, soon.text)
+
+        // Allow: into the run's own Trash.
+        DiskMCP.lastAsked = [:]
+        let allowed = started([".build"])
+        _ = await eventually(30) { questions().contains { $0.confirmation.title == title } }
+        if let again = questions().first(where: { $0.confirmation.title == title }) {
+            MCPApprovals.shared.answer(again.id, typed: "")
+        } else {
+            check("asked again a minute later", false)
+        }
+        let yes = await allowed.value
+        check("Allow: moved, and said", !yes.isError && yes.text.contains("Moved to the Trash") && yes.text.contains(".build/"), yes.text)
+        check("…gone from the checkout", !FileManager.default.fileExists(atPath: repoPath + "/.build"))
+        let trashed = (try? FileManager.default.contentsOfDirectory(atPath: AppEnvironment.diskTrashDirectory.path)) ?? []
+        check("…into the run's own Trash", trashed.contains { $0.hasPrefix(".build") }, "\(trashed)")
+        check("…nothing else moved", FileManager.default.fileExists(atPath: repoPath + "/main.swift") && FileManager.default.fileExists(atPath: repoPath + "/vendor/lib/blob"))
+        // The rest of the scenario reads .build again.
+        try? FileManager.default.createDirectory(at: repo.appendingPathComponent(".build/debug"), withIntermediateDirectories: true)
+        try? Data(count: 1_500_000).write(to: repo.appendingPathComponent(".build/debug/app"))
+        DiskMCP.census.markStale(repoPath)
     }
 
     /// `diskLow`: a failed command marked only when the disk is the

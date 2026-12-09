@@ -2926,7 +2926,8 @@ tab's disk note), `disk_checkout` (its folders by class, largest first,
 what brings each back; `path` narrows, refused outside the checkout;
 `limit` 20, at most 100) and `disk_worktrees` (the repository's
 worktrees by name: size, Frees, last used, merged, a tab open — nothing
-inside another checkout). Read only (D-12). The text is `DiskAgentText`
+inside another checkout). Read only (D-12) — but `disk_trash` (stage 6,
+below). The text is `DiskAgentText`
 (Core, pure): paths relative to the checkout, sizes in one locale's
 words, through `Secrets`, capped at 8,000 characters. Sizes from the
 census: a reading under a minute old, else one read waited up to 10 s —
@@ -3054,7 +3055,19 @@ readings marked stale. Overterm's own Terraform plugin cache is a Tools
 row that goes to the Trash the same way (`DiskSourceRow.trash`, only
 strictly inside its roots; refused while a terraform run of Overterm's
 goes — `DiskSource.busy`, asked again at the button);
-`FileManager.trashItem`, never `rm`; `DiskGate` keeps an isolated run or
+`FileManager.trashItem`, never `rm` — just before it, `DiskHeldFolder`
+opens the row's folder (its real path, read with the checks) from `/`
+one component at a time with `O_NOFOLLOW`, compares the kernel's path
+for that descriptor (`F_GETPATH`) and the row under it (device and
+inode, not followed): a folder above it swapped for a link since the
+checks refuses; the Trash's own move resolves the path again (Finder's
+Put Back needs it), so what landed (`resultingItemURL`) is compared by
+device and inode, and another folder is put back with
+`renamex_np(RENAME_EXCL)` — or both paths said if it can't be —, the
+batch stopped (`ChangedWhileMoving`), and the pane's `disk_trash`
+refused for the session (`DiskMCP.changedPanes`), even where Always
+Allow holds; the components are opened `O_SEARCH`, so an execute-only
+folder on the way is no refusal; `.git` is matched in any case; `DiskGate` keeps an isolated run or
 a unit test to its own folders and its own Trash
 (`AppEnvironment.guardsDisk`, `diskTrashDirectory`), checked twice; the
 scan follows without scanning again —, Docker's caches through the
@@ -3069,6 +3082,43 @@ than 1 GB lower, "about N of it purgeable"; beside Disk in the sidebar,
 in the meters, and under `disk.lowSpaceGB` (10 GB) a dot on the
 rail's Activity button, which then opens the Disk page's Tools, the banner naming the
 largest caches that could go. Remove Worktree…, Clean Up Merged,
+Stage 6's two destructive items. Delete Permanently… (Folders' verb,
+no key; `DiskDelete`): only a folder a rule itself names Build output,
+inside a checkout Overterm knows, on a whole scan
+(`DiskDeleteCheck.refusal`, after the Trash's own `DiskReclaimCheck`
+refusal) — Dependencies are refused ("an install brings them back only
+with the network"), as is everything else. One folder at a time, asked
+on `WriteConfirmation` with `destroys` and its name always typed, the
+question saying it does not go to the Trash, that nothing undoes it and
+what build brings it back. At the button `DiskReclaim.delete` reads
+what runs again and runs the Trash's `recheck` (scan age, the
+never-list, the class from disk and git, a repository inside, the
+identity, `DiskGate`, `liveWindow`), then `DiskDelete.remove` on
+`DiskQueues.remove`: the parent opened, the folder `openat`'d
+`O_NOFOLLOW|O_DIRECTORY` and its device and inode compared with the
+scan's, on the parent's volume; emptied by descriptors — `fstatat`
+without following, a link or file `unlinkat`'d as itself, a child
+folder opened `O_NOFOLLOW` and compared again, another device or a
+`.git` stopping it —, bounded (depth 128, five million entries), the
+identity compared once more before its own `rmdir`. It stops at the
+first error and says how many items went and where it stopped; the row
+is marked stale. `disk_trash` (`DiskMCP+Trash`, behind
+`disk.agentAccess`, annotated destroys): up to ten folders relative to
+the calling pane's checkout, each through `DiskAgentTrash.refusal` — the
+scan listed it and is under ten minutes old, the never-list and class
+(Build output or Dependencies a rule names), inside the pane's own
+checkout and no other (a worktree inside it is another), no repository
+inside, the identity, no name a person would type (so Dependencies with
+a tab open or on production refuse — in practice nearly always, since the
+agent's own tab is open in its checkout: the tool says so), no control or
+direction character in a name (refused; shown escaped), nothing running, mounting or
+writing — the outermost asked once through `AgentToolGate` (its own
+`check` with a detail: the tab and agent by `MCPAsker`, the folders and
+what they free over their union; Allow, Allow for This Session, Always
+Allow, Deny), at most one question a minute, then each moved by
+`DiskReclaim.run` as a person's would be. Its answer lists what moved
+and what didn't, with why, relative and masked.
+
 Finish Task and Archive Task say what they give back ("Frees about 3.9
 GB; 3.2 GB of it build output.", `TerminalWindowController+DiskFrees`)
 from the census, left out when it isn't read within 2 s. Signalbox's

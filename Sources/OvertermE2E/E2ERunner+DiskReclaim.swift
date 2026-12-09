@@ -87,6 +87,9 @@ extension E2ERunner {
         }
         check("once nothing runs there, it is offered", quiet, page.verbs(for: page.selection).first { $0.title == "Move to Trash…" }?.unavailable ?? "")
 
+        // Stage 6: Delete Permanently… — Build output alone, asked more strongly, its name typed.
+        await diskDeleteChecks(page: page, path: path)
+
         // ⌫ on Dependencies: the question, then Cancel.
         page.selection = ["item:" + path("node_modules")]
         _ = await eventually(10) { page.liveFacts[path("node_modules")] != nil }
@@ -131,11 +134,55 @@ extension E2ERunner {
             trashed.contains { $0.hasPrefix("dist") } && trashed.contains { $0.hasPrefix("node_modules") }, "\(trashed)")
         check(
             "nothing else moved",
-            ["out/kept.js", "src/app.ts", "assets/blob.bin", "package.json", ".next/cache/a.bin", ".git/HEAD"].allSatisfy { FileManager.default.fileExists(atPath: path($0)) })
+            ["out/kept.js", "src/app.ts", "assets/blob.bin", "package.json", ".git/HEAD"].allSatisfy { FileManager.default.fileExists(atPath: path($0)) })
         check("the rows left the list, the ticks with them", await eventually(5) { page.ticked.isEmpty && !page.items().contains { $0.path == path("dist") } })
         check("said under the list", page.said?.contains("moved to the Trash") == true, page.said ?? "")
         _ = await eventually(3) { self.window.attachedSheet == nil }
         app.toggleDiskPage(nil)
+    }
+
+    /// The permanent delete (stage 6): greyed on Dependencies and Source
+    /// with why; on `.next` (Build output) the question says it can't be
+    /// undone and how it comes back, its Delete takes no Return and no
+    /// click until “.next” is typed, Cancel keeps it; typed and pressed,
+    /// it is gone — not in the run's Trash —, and said.
+    private func diskDeleteChecks(page: DiskPageModel, path: (String) -> String) async {
+        func deleteVerb(_ relative: String) async -> ResourceVerb? {
+            page.selection = ["item:" + path(relative)]
+            _ = await eventually(10) { page.liveFacts[path(relative)] != nil }
+            return page.verbs(for: page.selection).first { $0.title == DiskPageModel.deleteTitle }
+        }
+        let deps = await deleteVerb("node_modules")
+        check("Delete Permanently… greyed on Dependencies, saying why", deps?.unavailable?.contains("only with the network") == true, deps?.unavailable ?? "no verb")
+        let source = await deleteVerb("src")
+        check("…and on source", source?.unavailable != nil, source?.unavailable ?? "no verb")
+        guard let verb = await deleteVerb(".next") else { return check("Delete Permanently… on .next", false) }
+        check("offered on build output", verb.unavailable == nil, verb.unavailable ?? "")
+        verb.perform()
+        _ = await eventually(10) { self.window.attachedSheet != nil }
+        let texts = sheetTexts()
+        check("the question names the folder", texts.contains { $0.contains("~/projects/shop/.next") }, "\(texts)")
+        check("…says nothing undoes it", texts.contains { $0.contains("nothing undoes this") && $0.contains("does not go to the Trash") }, "\(texts)")
+        check("…and that a build brings it back", texts.contains { $0.contains("next build") }, "\(texts)")
+        check("its name to type", diskTypedField() != nil)
+        await destroyingSheetChecks("deleting .next permanently", action: DiskDeleteCheck.button)
+        check("cancelled: it is still there", FileManager.default.fileExists(atPath: path(".next/cache/a.bin")))
+        let trashBefore = (try? FileManager.default.contentsOfDirectory(atPath: AppEnvironment.diskTrashDirectory.path)) ?? []
+        guard let again = await deleteVerb(".next") else { return check("asked again", false) }
+        again.perform()
+        _ = await eventually(10) { self.window.attachedSheet != nil }
+        let field = diskTypedField()
+        check("Delete Permanently takes no Return until it is typed", key(of: DiskDeleteCheck.button) == "", "\(sheetButtons)")
+        field?.stringValue = ".next"
+        if let field { (field.delegate as? DestructiveKeys)?.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field)) }
+        check("Delete Permanently", clickSheetButton(DiskDeleteCheck.button))
+        check("confirmed: .next is gone", await eventually(15) { !FileManager.default.fileExists(atPath: path(".next")) })
+        let trashAfter = (try? FileManager.default.contentsOfDirectory(atPath: AppEnvironment.diskTrashDirectory.path)) ?? []
+        check("deleted, not moved to any Trash", Set(trashAfter) == Set(trashBefore), "\(trashAfter)")
+        check("nothing beside it touched", ["src/app.ts", "node_modules/pkg/index.js", "dist/app.js", "out/kept.js", ".git/HEAD"].allSatisfy { FileManager.default.fileExists(atPath: path($0)) })
+        check("said under the list", await eventually(5) { page.said?.contains("deleted permanently") == true }, page.said ?? "")
+        check("its row left the list", !page.items().contains { $0.path == path(".next") })
+        _ = await eventually(3) { self.window.attachedSheet == nil }
     }
 
     private func diskTypedField() -> NSTextField? {

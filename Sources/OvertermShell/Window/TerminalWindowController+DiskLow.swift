@@ -10,6 +10,18 @@ extension TerminalWindowController {
     /// Set once for the app: every window answers alike.
     package func wireDiskAgents() {
         DiskMCP.scene = { tag in await TerminalWindowController.diskMCPScene(pane: tag) }
+        // disk_trash's checks, read as a person's Move to Trash reads them (stage 6).
+        func any() -> TerminalWindowController? {
+            for window in (NSApp as NSApplication?)?.windows ?? [] {
+                if let controller = window.windowController as? TerminalWindowController { return controller }
+            }
+            return nil
+        }
+        DiskMCP.trashHost = DiskMCP.TrashHost(
+            checkouts: { TerminalWindowController.diskAllKnownCheckouts() },
+            live: { paths in await any()?.diskLiveFacts(paths) ?? [:] },
+            tabsOpen: { any()?.diskCheckoutsWithTabs() ?? [] },
+            production: { checkouts in any()?.diskProductionCheckouts(checkouts) ?? checkouts })
         DiskSpaceGuard.shared.checkouts = { TerminalWindowController.diskAllKnownCheckouts() }
         DiskLowWatch.shared.start()
         DiskFullLabel.showInDisk = { (NSApp.keyWindow?.windowController as? TerminalWindowController)?.showDiskPage(.tools) }

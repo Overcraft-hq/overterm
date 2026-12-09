@@ -157,7 +157,9 @@ final class DiskStageZeroTests: XCTestCase {
         XCTAssertEqual(outcome.moved, [])
         XCTAssertEqual(outcome.skipped.first?.why, "A test run moves only what is in its own folders.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
-        XCTAssertThrowsError(try DiskReclaim.moveToTrash(outside.path), "the one call that moves anything asks the standard gate again")
+        XCTAssertThrowsError(
+            try DiskReclaim.moveToTrash(outside.path, identity: XCTUnwrap(DiskIdentity.read(outside.path)), parent: XCTUnwrap(DiskHeldFolder.resolvedParent(of: outside.path))),
+            "the one call that moves anything asks the standard gate again")
         XCTAssertNotNil(DiskGate.standard.refusal(NSHomeDirectory() + "/Desktop/x"))
         try file("work/x/y")
         XCTAssertNil(DiskGate.standard.refusal(path("work/x")))

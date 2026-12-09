@@ -141,7 +141,7 @@ extension DiskPageModel {
 
     /// What went: taken out of every tree that listed it — no scan —, its
     /// readings marked stale, the ticks that went taken off.
-    func moved(_ moved: [String], rows: [DiskReviewRow]) {
+    func moved(_ moved: [String], rows: [DiskReviewRow], permanently: Bool = false) {
         guard !moved.isEmpty else { return }
         var bytes: Int64 = 0
         for path in moved {
@@ -159,7 +159,10 @@ extension DiskPageModel {
         resolvedChains = nil
         revision += 1
         let what = moved.count == 1 ? "“\((moved[0] as NSString).lastPathComponent)”" : "\(moved.count) folders"
-        said = "\(what) moved to the Trash — \(DiskBytes.text(bytes)) in the Trash until it is emptied."
+        said =
+            permanently
+            ? "\(what) deleted permanently — about \(DiskBytes.text(bytes)) freed."
+            : "\(what) moved to the Trash — \(DiskBytes.text(bytes)) in the Trash until it is emptied."
     }
 
     /// The verbs stage 3 adds to a Folders row: Tick for Review (`x`), and
@@ -178,11 +181,59 @@ extension DiskPageModel {
             verbs.append(
                 ResourceVerb(title: "Tick for Review", symbol: "checkmark.circle", key: DiskKey.tick.key, unavailable: why, group: 2, perform: { [weak self] in self?.tick([id]) }))
         }
+        verbs.append(
+            ResourceVerb(
+                title: Self.deleteTitle, symbol: "trash.slash", unavailable: deleteRefusal(item), group: 2,
+                perform: { [weak self] in self?.deletePermanently(item) }))
         if !ticked.isEmpty {
             verbs.append(
                 ResourceVerb(title: "Review \(ticked.count) Ticked…", symbol: "trash", group: 2, perform: { [weak self] in self?.reviewTicked() }))
             verbs.append(ResourceVerb(title: "Untick All", symbol: "xmark.circle", group: 2, perform: { [weak self] in self?.untickAll() }))
         }
         return verbs
+    }
+
+    // MARK: A permanent delete (stage 6)
+
+    package nonisolated static let deleteTitle = "Delete Permanently…"
+
+    /// Why Delete Permanently isn't offered for `item`: whatever refuses
+    /// Move to Trash, then anything but a checkout's Build output by a
+    /// rule (`DiskDeleteCheck`); nil: it is asked.
+    package func deleteRefusal(_ item: DiskItemRow) -> String? {
+        if let why = trashRefusal(item) { return why }
+        guard let context = trashContext() else { return Self.notForThisRow }
+        return DiskDeleteCheck.refusal(reclaimItem(item), facts: facts(item.path), context: context)
+    }
+
+    /// One checkout's Build output, deleted permanently — asked by the
+    /// window on its own question (the name typed), read again there and
+    /// at the button; one folder at a time, never ticked rows.
+    package func deletePermanently(_ item: DiskItemRow) {
+        if let why = deleteRefusal(item) {
+            refuse(why)
+            return
+        }
+        if let scanned, Date().timeIntervalSince(scanned.date) > Self.stale {
+            refuse("The scan is older than 10 minutes: Measure Again (r) before deleting anything.")
+            return
+        }
+        guard let row = reviewRow(item), let context = reviewContext([row]) else { return }
+        let request = DiskTrashRequest(
+            title: "Delete “\(item.name)” permanently?", items: [row.item], total: row.item.size, what: "", context: context, review: [row], tables: tickTablesNow())
+        actions.delete(request) { [weak self] deletion in self?.deleted(deletion, row: row) }
+    }
+
+    /// What a delete did: a folder gone leaves the trees as a Trash does;
+    /// one stopped partway marks its reading stale — read again when next
+    /// wanted — and says what is left.
+    func deleted(_ deletion: DiskReclaim.Deletion, row: DiskReviewRow) {
+        for partial in deletion.partial {
+            census.markStale(partial.path)
+            liveFacts[partial.path] = nil
+            said = "“\((partial.path as NSString).lastPathComponent)” was partly deleted — it stopped at \(partial.stoppedAt). Measure Again to see what is left."
+        }
+        guard !deletion.deleted.isEmpty else { return }
+        moved(deletion.deleted, rows: [row], permanently: true)
     }
 }
