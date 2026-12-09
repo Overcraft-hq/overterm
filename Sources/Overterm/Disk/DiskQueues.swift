@@ -26,6 +26,14 @@ package enum DiskQueues {
         return queue
     }()
 
+    /// A permanent delete (`DiskDelete`), one at a time — minutes for a
+    /// big build folder, never behind a walk on `walk` nor holding one up.
+    package static let remove: DispatchQueue = {
+        let queue = DispatchQueue(label: "overterm.disk.remove", qos: .utility)
+        queue.setSpecific(key: key, value: "remove")
+        return queue
+    }()
+
     /// The code runs on one of Disk's queues.
     package static var onDiskQueue: Bool { DispatchQueue.getSpecific(key: key) != nil }
 }

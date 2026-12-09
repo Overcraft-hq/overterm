@@ -140,6 +140,10 @@ package struct DiskPageActions {
     /// they hold together; then `DiskReclaim` — read again, identity
     /// compared, gated —; `done` with the ones that went.
     package var trash: @MainActor (_ request: DiskTrashRequest, _ done: @escaping @MainActor ([String]) -> Void) -> Void = { _, _ in }
+    /// Delete one checkout's Build output permanently (stage 6): asked
+    /// more strongly than the Trash, its name typed; everything read again
+    /// at the button, then `DiskReclaim.delete`; `done` with what it did.
+    package var delete: @MainActor (_ request: DiskTrashRequest, _ done: @escaping @MainActor (DiskReclaim.Deletion) -> Void) -> Void = { _, _ in }
     /// What runs in each folder, mounts it, or writes its checkout's state
     /// (6.8, checks 3–5), by path — read off the main thread; a path left
     /// out of the answer couldn't be read, and is refused. `paths`: each

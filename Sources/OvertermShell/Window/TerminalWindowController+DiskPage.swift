@@ -55,6 +55,7 @@ extension TerminalWindowController {
         let disk = diskPage
         var actions = DiskPageActions()
         actions.trash = { [weak self] request, done in self?.diskTrash(request, done: done) }
+        actions.delete = { [weak self] request, done in self?.diskDelete(request, done: done) }
         actions.live = { [weak self] paths, done in
             Task { @MainActor in done(await self?.diskLiveFacts(paths) ?? [:]) }
         }
