@@ -61,11 +61,31 @@ package enum DiskHistory {
         return directory.appendingPathComponent("bigfiles-\(String(hash, radix: 16)).json")
     }
 
-    package static func load(for root: String, in directory: URL) -> [DiskSnapshot] {
+    /// A root's kept scans, none older than What Grew keeps its
+    /// checkpoints (90 days, `DiskCheckpoints.keepDays`).
+    package static func load(for root: String, in directory: URL, now: Date = Date()) -> [DiskSnapshot] {
         guard let data = try? Data(contentsOf: file(for: root, in: directory)) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([DiskSnapshot].self, from: data)) ?? []
+        return ((try? decoder.decode([DiskSnapshot].self, from: data)) ?? []).filter { now.timeIntervalSince($0.date) <= DiskCheckpoints.keepDays }
+    }
+
+    /// The kept scans' files swept (D-14, stage 5): every one with
+    /// `disk.history` off, else those untouched for 90 days — a folder
+    /// scanned once is not remembered for ever. Only this folder's
+    /// `bigfiles-*.json`; returns how many went.
+    @discardableResult
+    package static func sweep(in directory: URL, all: Bool, now: Date = Date()) -> Int {
+        let files = FileManager.default
+        guard let names = try? files.contentsOfDirectory(atPath: directory.path) else { return 0 }
+        var gone = 0
+        for name in names where name.hasPrefix("bigfiles-") && name.hasSuffix(".json") {
+            let url = directory.appendingPathComponent(name)
+            let modified = (try? files.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? now
+            guard all || now.timeIntervalSince(modified) > DiskCheckpoints.keepDays else { continue }
+            if (try? files.removeItem(at: url)) != nil { gone += 1 }
+        }
+        return gone
     }
 
     package static func save(_ history: [DiskSnapshot], for root: String, in directory: URL) {

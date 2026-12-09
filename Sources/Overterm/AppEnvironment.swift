@@ -404,9 +404,11 @@ package enum AppEnvironment {
         return FileManager.default.homeDirectoryForCurrentUser
     }
 
-    /// Where Big Files keeps its earlier scans — sizes and relative paths
+    /// Where Folders keeps its earlier scans — sizes and relative paths
     /// only — to say what grew, for a folder inside a known checkout only
-    /// (D-14; any other is compared in memory, for the session). In the
+    /// (D-14; any other is compared in memory, for the session), and What
+    /// Grew its checkpoints (`checkpoints.json`: bytes by checkout and
+    /// class, tool and agent — no folder's name below a class). In the
     /// support directory, an isolated run's own.
     package static var diskScansDirectory: URL { supportDirectory.appendingPathComponent("Disk", isDirectory: true) }
 

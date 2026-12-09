@@ -3,13 +3,14 @@ import Combine
 import Foundation
 
 /// A row of the Disk page's list: a checkout or its group (Checkouts), a
-/// tool's cache (Tools), an item of the folder Folders shows, or a folder
-/// that grew.
+/// tool's cache (Tools), an item of the folder Folders shows, a folder
+/// that grew, or a line of What Grew.
 package enum DiskListRow: ResourceTableRow, Sendable {
     case checkout(DiskCheckoutRow)
     case cache(DiskCacheRow)
     case item(DiskItemRow)
     case change(DiskChange)
+    case grew(DiskGrowthRow)
 
     package var id: String {
         switch self {
@@ -17,6 +18,7 @@ package enum DiskListRow: ResourceTableRow, Sendable {
         case .cache(let row): "cache:" + row.id
         case .item(let row): row.id
         case .change(let row): "change:" + row.path
+        case .grew(let row): row.id
         }
     }
 
@@ -28,6 +30,7 @@ package enum DiskListRow: ResourceTableRow, Sendable {
         case .cache(let row): "\(row.entry.name), \(row.sizeText)"
         case .item(let row): "\(row.name), \(DiskBytes.text(row.size))"
         case .change(let row): "\(row.path), \(DiskBytes.delta(row.delta))"
+        case .grew(let row): "\(row.name), \(row.delta.map { DiskBytes.delta($0) } ?? "not listed then")"
         }
     }
 }
@@ -196,7 +199,7 @@ package struct DiskPageActions {
 @MainActor
 package final class DiskPageModel: ObservableObject {
     package enum Section: String, CaseIterable, Identifiable, Sendable {
-        case checkouts, tools, folders, volume, agents
+        case checkouts, tools, folders, volume, agents, grew
 
         package var id: String { rawValue }
 
@@ -207,6 +210,7 @@ package final class DiskPageModel: ObservableObject {
             case .folders: "Folders"
             case .volume: "Volume"
             case .agents: "Agents"
+            case .grew: "What Grew"
             }
         }
 
@@ -217,6 +221,7 @@ package final class DiskPageModel: ObservableObject {
             case .folders: "folder"
             case .volume: "internaldrive"
             case .agents: "person.2"
+            case .grew: "chart.line.uptrend.xyaxis"
             }
         }
 
@@ -228,10 +233,11 @@ package final class DiskPageModel: ObservableObject {
             case .folders: "3"
             case .volume: "4"
             case .agents: "5"
+            case .grew: "6"
             }
         }
 
-        /// Tools, Volume and Agents are the Mac's whatever the scope (6.5).
+        /// Tools, Volume, Agents and What Grew are the Mac's whatever the scope (6.5, 6.10).
         package var isScoped: Bool { self == .checkouts || self == .folders }
     }
 
@@ -342,6 +348,17 @@ package final class DiskPageModel: ObservableObject {
     /// When they were last measured: again when shown after 10 min.
     @Published package internal(set) var agentsMeasuredAt: Date?
     var agentsMeasuring = DiskCancel()
+
+    // What Grew
+    /// The checkpoints kept (6.10), oldest first: read once off the main
+    /// thread when the section first shows, or when one is taken.
+    @Published package internal(set) var checkpoints: [DiskCheckpoint] = []
+    @Published package internal(set) var checkpointsRead = false
+    var readingCheckpoints = false
+    /// The checkpoint picked (`<` `>`, the header's menu), by its date;
+    /// nil: the newest a day old, else the oldest.
+    @Published package internal(set) var since: Date?
+    @Published package var grewSort = ResourceSort(column: "change", ascending: false)
 
     @Published package var selection: Set<String> = [] {
         didSet {
@@ -461,11 +478,14 @@ package final class DiskPageModel: ObservableObject {
     /// given back, Docker let go.
     private func updateReading() {
         let shown = isShown
-        let docker = shown && section == .tools && actions.dockerEnabled()
+        let docker = shown && (section == .tools || section == .grew) && actions.dockerEnabled()
         if docker != wantsDocker {
             wantsDocker = docker
             actions.wantDocker(docker)
         }
+        // Checkouts and What Grew stop following the census: what they
+        // read whole is kept as a checkpoint first (6.10).
+        if !shown || (section != .checkouts && section != .grew) { takeCheckpoint() }
         guard shown else {
             measuring.cancel()
             agentsMeasuring.cancel()
@@ -492,6 +512,8 @@ package final class DiskPageModel: ObservableObject {
             if agentsMeasuredAt.map({ Date().timeIntervalSince($0) > Self.stale }) ?? true || agentRows.contains(where: { $0.state == .measuring }) {
                 measureAgents()
             }
+        case .grew:
+            readGrew()
         }
     }
 
@@ -885,7 +907,9 @@ package final class DiskPageModel: ObservableObject {
         let root = reading.root
         let result = reading.result
         let directory = AppEnvironment.diskScansDirectory
-        let onDisk = actions.checkouts().contains { DiskReclaimCheck.isInside(root, DiskReclaimCheck.standard($0)) }
+        // On disk only inside a known checkout (D-14), and only while
+        // `disk.history` keeps what grew.
+        let onDisk = Settings.shared.diskHistory && actions.checkouts().contains { DiskReclaimCheck.isInside(root, DiskReclaimCheck.standard($0)) }
         let kept = sessionHistory[root] ?? []
         let classes = reading.classes
         let model = self
@@ -1115,6 +1139,9 @@ package final class DiskPageModel: ObservableObject {
                 matches(DiskFilter.Subject(name: row.entry.name, path: row.entry.note, flags: row.partial ? ["partial"] : [], size: row.bytes))
             }
             return Self.sorted(shown, by: sort, name: { $0.entry.name }, size: { $0.bytes ?? -1 }).map(DiskListRow.cache)
+        case .grew:
+            let shown = growthRows().filter { matches(DiskFilter.Subject(name: $0.name, size: $0.now)) }
+            return Self.sorted(shown, by: grewSort, name: { $0.name }, size: { $0.now }, change: { $0.delta ?? .min }).map(DiskListRow.grew)
         }
     }
 
@@ -1245,6 +1272,13 @@ package final class DiskPageModel: ObservableObject {
                 ResourceColumn(id: "clean", title: "Kept By", width: 340, minWidth: 120, sortable: false, help: "Who keeps it and for how long — Overterm offers no cleaning verb here"),
                 ResourceColumn(id: "note", title: "Note", width: 280, minWidth: 80, sortable: false),
             ]
+        case .grew:
+            return [
+                ResourceColumn(id: "name", title: "What", width: 360, minWidth: 140, help: "A checkout's class, a tool, an agent's files, or Elsewhere — no folder below a class"),
+                ResourceColumn(id: "before", title: "Then", width: 110, minWidth: 70, sortable: false, help: "At the checkpoint"),
+                ResourceColumn(id: "size", title: "Now", width: 110, minWidth: 70),
+                ResourceColumn(id: "change", title: "Change", width: 120, minWidth: 70, help: "Two readings of the same thing — never a cause"),
+            ]
         }
     }
 
@@ -1272,6 +1306,10 @@ package final class DiskPageModel: ObservableObject {
             return scanned == nil ? "Scan \(DiskBytes.tilde(root, home: home)) to rank what takes space." : "Nothing here."
         case .volume: return ""
         case .agents: return agentsMeasuredAt == nil && agentRows.isEmpty ? "Reading…" : agentRows.isEmpty ? Self.noAgentFiles : "Nothing matches."
+        case .grew:
+            if !checkpointsRead { return "Reading…" }
+            guard let baseline = grewBaseline else { return Self.noCheckpoint }
+            return filter(.grew).isEmpty ? DiskGrowth.summary([], since: baseline.date, now: Date()) + "." : "Nothing matches."
         }
     }
 
@@ -1291,6 +1329,7 @@ package final class DiskPageModel: ObservableObject {
         case .checkout(let checkout): return checkoutVerbs(checkout)
         case .cache(let cache): return cacheVerbs(cache)
         case .item(let item): return itemVerbs(item)
+        case .grew(let line): return grewVerbs(line)
         case .change(let change):
             guard let root = scanned?.root.path else { return [] }
             let path = (root as NSString).appendingPathComponent(change.path)
@@ -1566,7 +1605,9 @@ package final class DiskPageModel: ObservableObject {
             }
             return perform(verb)
         case .measure:
-            if selection.isEmpty {
+            // What Grew's lines are two readings, not things to measure: `r`
+            // reads all of it again, whatever is selected.
+            if selection.isEmpty || section == .grew {
                 measureSection()
                 return .success(())
             }
@@ -1585,7 +1626,11 @@ package final class DiskPageModel: ObservableObject {
             return .success(())
         case .sortSize, .sortFrees, .sortName, .sortUsed:
             return sortBy(key)
-        case .checkouts, .tools, .folders, .volume, .agents, .filter, .command, .help:
+        case .earlier, .later:
+            guard section == .grew else { return .failure(Refusal(why: Self.checkpointKeys)) }
+            if let why = stepCheckpoint(later: key == .later) { return .failure(Refusal(why: why)) }
+            return .success(())
+        case .checkouts, .tools, .folders, .volume, .agents, .grew, .filter, .command, .help:
             return .success(())
         }
     }
@@ -1614,6 +1659,9 @@ package final class DiskPageModel: ObservableObject {
             guard column == "size" || column == "name" else { return .failure(Refusal(why: "\(key.key) sorts Checkouts (1): here S and N sort")) }
             let current = sort ?? ResourceSort(column: "size", ascending: false)
             sort = current.column == column ? current.clicked(column) : ResourceSort(column: column, ascending: column == "name")
+        case .grew:
+            guard column == "size" || column == "name" else { return .failure(Refusal(why: "\(key.key) sorts Checkouts (1): here S and N sort")) }
+            grewSort = grewSort.column == column ? grewSort.clicked(column) : ResourceSort(column: column, ascending: column == "name")
         }
         return .success(())
     }
@@ -1628,6 +1676,7 @@ package final class DiskPageModel: ObservableObject {
         case .folders: if root != nil { scan() }
         case .volume: readVolume()
         case .agents: measureAgents()
+        case .grew: measureGrew()
         }
     }
 
@@ -1702,6 +1751,7 @@ package final class DiskPageModel: ObservableObject {
             case .cache(let cache): "\(cache.entry.name)\t\(cache.sizeText)\t\(cache.entry.clean.said(home: home))"
             case .item(let item): "\(item.path)\t\(item.sizeText)"
             case .change(let change): "\(change.path)\t\(DiskBytes.delta(change.delta))"
+            case .grew(let line): "\(line.name)\t\(line.delta.map { DiskBytes.delta($0) } ?? "not listed then")\t\(DiskBytes.text(line.now))"
             }
         }
     }
@@ -1717,6 +1767,7 @@ package final class DiskPageModel: ObservableObject {
             case .cache(let cache): cache.entry.name
             case .item(let item): item.name
             case .change(let change): change.path
+            case .grew(let line): line.name
             }
         return ResourceSelection(subject: subject, verbs: verbs)
     }

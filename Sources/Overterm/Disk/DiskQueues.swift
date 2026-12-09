@@ -18,6 +18,14 @@ package enum DiskQueues {
         return queue
     }()
 
+    /// What Grew's checkpoints read and written, one at a time — never
+    /// behind a walk on `walk`.
+    package static let history: DispatchQueue = {
+        let queue = DispatchQueue(label: "overterm.disk.history", qos: .utility)
+        queue.setSpecific(key: key, value: "history")
+        return queue
+    }()
+
     /// The code runs on one of Disk's queues.
     package static var onDiskQueue: Bool { DispatchQueue.getSpecific(key: key) != nil }
 }

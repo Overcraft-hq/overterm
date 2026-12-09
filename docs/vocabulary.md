@@ -37,7 +37,10 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    `x` ticks a row for the review (stage 3), and ⌫ with rows ticked
    reviews them on one question; a tick changes nothing by itself.
    Disk's Agents section (`5`, stage 4) has no ⌫ and no `c`: its rows
-   say who keeps them and for how long, and only Reveal.
+   say who keeps them and for how long, and only Reveal. What Grew
+   (`6`, stage 5) has none either: ↩ shows where a line is read, `<` `>`
+   pick the checkpoint, and a change is "+9.1 GB" — two readings of the
+   same thing, never a cause.
    *Tested:* same, and `testDisksKeysAreTheSharedOnes`.
 3. **`/` the filter, `?` the keys, `:` the command bar, `G` the next
    grouping**, on every list that has them; a list without grouping

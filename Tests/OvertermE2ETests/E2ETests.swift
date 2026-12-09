@@ -466,6 +466,9 @@ final class E2ETests: XCTestCase {
     /// A failed command marked when the disk is the reason, its label, and
     /// one notification a crossing (disk stage 4).
     func testDiskLow() throws { try run("diskLow") }
+    /// What Grew (disk stage 5): a checkpoint when the page closes, a build
+    /// folder grown, "+… of build output since today".
+    func testDiskGrew() throws { try run("diskGrew") }
     /// The census at 7.5's size: 200,000 files read in under 2 s, the main
     /// thread never held over 16 ms.
     func testDiskPerf() throws {

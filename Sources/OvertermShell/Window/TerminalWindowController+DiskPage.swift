@@ -108,6 +108,7 @@ extension TerminalWindowController {
         case .folders: "A folder ranked by size"
         case .volume: "The disk's figures, and where each comes from"
         case .agents: "The agents' transcripts and the worktrees they made"
+        case .grew: "What grew since an earlier checkpoint, by checkout and class"
         }
     }
 

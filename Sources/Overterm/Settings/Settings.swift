@@ -711,6 +711,8 @@ package final class Settings: ObservableObject {
     package var diskLowSpaceGB: Double { number("disk.lowSpaceGB") ?? 10 }
     /// One notification a crossing of the low-space line (6.9).
     package var diskLowSpaceNotifies: Bool { diskEnabled && bool("disk.lowSpaceNotifies") }
+    /// What Grew's checkpoints kept on disk (`DiskCheckpoints`); off: the session's only.
+    package var diskHistory: Bool { diskEnabled && bool("disk.history") }
     /// Agents' `disk_` reads (DiskMCP, design 8.2, D-13): held when edited
     /// outside the page.
     package var diskAgentAccess: Bool { diskEnabled && bool("disk.agentAccess") }
