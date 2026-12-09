@@ -476,6 +476,14 @@ extension E2ERunner {
         check(
             "an Agents card: its agent's memory and CPU, from the census", usage.map { $0.footprint > 0 } == true && usageShown,
             app.overviewView.flatMap { Self.accessibilityActions(cardID, in: $0) }?.text ?? "no card element")
+        // ACT-G3: its CPU and memory over 15 minutes beside the numbers, the census ring's.
+        let stripped = await eventually(10) {
+            let usage = self.app.overview.cards.first { $0.id == tab.id }?.usage
+            return (usage?.strip?.contains { $0 != nil } ?? false) && (usage?.memoryStrip?.contains { $0 != nil } ?? false)
+        }
+        check(
+            "an Agents card: its CPU and memory strips, from Activity's ring", stripped,
+            app.overview.cards.first { $0.id == tab.id }?.usage.map { "cpu \($0.strip?.count ?? 0), memory \($0.memoryStrip?.count ?? 0) cells" } ?? "no usage")
         let cardPressed =
             carded && app.overviewView.flatMap { Self.accessibilityActions(cardID, in: $0, perform: "Show Its Agent in Activity") }?.performed == true
         Self.accessibilityTree(false)
