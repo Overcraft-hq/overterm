@@ -465,6 +465,15 @@ extension E2ERunner {
         check("a callout has its title", text.contains("Careful") && !text.contains("[!warning]"), text)
         check("the embed is drawn in place", text.contains("Back to Welcome."), text)
         check("mermaid draws its diagram", await eventually(8) { reader.mermaidDrawn == 1 }, "\(reader.mermaidDrawn)")
+        // Its SVG went through the page's own DOMPurify too: labels and the
+        // theme's style kept, nothing to run.
+        var diagram = ""
+        reader.webView.evaluateJavaScript(
+            "(() => { const s = document.querySelector('.mermaid svg'); return s ? [s.textContent.includes('A') && s.textContent.includes('B'), !!s.querySelector('style'), s.querySelectorAll('script, iframe, [onload], [onerror], [onclick]').length].join(' ') : '' })()"
+        ) { value, _ in
+            diagram = value as? String ?? ""
+        }
+        check("the diagram keeps its labels and style, and nothing runs", await eventually(3) { diagram == "true true 0" }, diagram)
         await readerFindChecks(reader)
         await remoteImageChecks(reader)
         // NOTE-G4: the vault's audio embedded is a player, from the vault.
