@@ -107,6 +107,22 @@ final class ActivityEndedTests: XCTestCase {
         XCTAssertTrue(why.contains("2 of its processes"), why)
     }
 
+    func testThePipelinesLastProcessHasItsCode() {
+        let item = shellRan(9)
+        var earlier = shellRan(10)
+        earlier.ended = Date(timeIntervalSince1970: 128)
+        earlier.process.lastSeen = Date(timeIntervalSince1970: 127)
+        let now = Date(timeIntervalSince1970: 150)
+        XCTAssertEqual(ActivityEnding.resolve(item, finished: [command(3)], others: [item, earlier], sent: nil, now: now), .exited(3), "the one that ended last")
+        var later = shellRan(11)
+        later.process.name = "tee"
+        later.ended = Date(timeIntervalSince1970: 134)
+        later.process.lastSeen = Date(timeIntervalSince1970: 133)
+        XCTAssertEqual(
+            ActivityEnding.resolve(item, finished: [command(3, finished: 133.5)], others: [item, later], sent: nil, now: now),
+            .unknown("its pane's command exited 3 — that is “tee”'s, which ended after it"))
+    }
+
     func testWhatActivitySentOrWhyNotKnown() {
         var item = shellRan()
         let now = Date(timeIntervalSince1970: 200)

@@ -254,6 +254,9 @@ package enum ActivityEnding: Equatable, Sendable {
     /// shell ran that ended too — a pipeline's, whose one code is its last
     /// command's; `sent`: what Activity sent it. Nil while its shell's word
     /// may still come (`wait`).
+    /// Two ends this close were seen missing by the same census.
+    static let together: TimeInterval = 0.5
+
     package static func resolve(
         _ item: ActivityEndedProcess, finished: [Finished]?, others: [ActivityEndedProcess] = [], sent: Sent?, now: Date
     ) -> ActivityEnding? {
@@ -266,9 +269,16 @@ package enum ActivityEnding: Equatable, Sendable {
                     && command.finished <= ended.addingTimeInterval(wait)
             }
             if let command = finished.last(where: { ran($0, process, ended: item.ended) }) {
-                let alongside = others.count { other in
+                // The shell's status is its pipeline's last process's: one of
+                // the command's that ended later has it, and several missed
+                // by the same census can't be told apart.
+                let peers = others.filter { other in
                     other.id != item.id && other.process.pane == process.pane && other.process.shellRan && ran(command, other.process, ended: other.ended)
                 }
+                if let later = peers.filter({ $0.ended.timeIntervalSince(item.ended) > together }).max(by: { $0.ended < $1.ended }) {
+                    return .unknown("its pane's command exited \(command.code) — that is “\(later.process.name)”'s, which ended after it")
+                }
+                let alongside = peers.count { abs($0.ended.timeIntervalSince(item.ended)) <= together }
                 if alongside > 0 {
                     return .unknown(
                         "its pane's command exited \(command.code), but \(alongside + 1) of its processes ended with it — whose code that is isn't known")

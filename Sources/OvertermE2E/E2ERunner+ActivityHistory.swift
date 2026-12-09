@@ -184,7 +184,11 @@ extension E2ERunner {
         let exited = await ticking(20) { item(seen.identity)?.ending != nil }
         check(
             "a foreground command that exited 3: \"exited with code 3\", its shell's word", listed && exited && item(seen.identity)?.ending == .exited(3),
-            listed ? (item(seen.identity)?.ending?.words ?? "not settled; \(item(seen.identity) == nil ? "not kept" : "kept")") : "never listed")
+            (listed ? (item(seen.identity)?.ending?.words ?? "not settled; \(item(seen.identity) == nil ? "not kept" : "kept")") : "never listed")
+                + "; its pane's: "
+                + page.ended.filter { $0.process.pane == item(seen.identity)?.process.pane && $0.process.shellRan }.map {
+                    "\($0.process.name) \($0.process.identity.pid) \($0.process.started.timeIntervalSince1970)–\($0.ended.timeIntervalSince1970)"
+                }.joined(separator: ", "))
 
         // The filter's words: `is:ended` keeps the group, `exit:3` that one, `-is:ended` none.
         page.setFilter("is:ended", for: .processes)
@@ -200,9 +204,8 @@ extension E2ERunner {
             "\(both.count), \(three.count), \(none)")
 
         // Drawn under the list, and a press shows its detail with its charts.
-        Self.accessibilityTree(true)
+        // The scenario keeps the accessibility tree on for its whole run.
         let drawn = await eventually(5) { self.app.pages.view(.activity).flatMap { Self.accessibilityElement("activity.ended.header", in: $0) } != nil }
-        Self.accessibilityTree(false)
         check("the group is drawn under Processes' list", drawn)
         if let identity = seen.identity {
             page.selectEnded(identity.id)
