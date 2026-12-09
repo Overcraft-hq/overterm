@@ -199,6 +199,8 @@ extension E2ERunner {
         page.openStorageSettings()
         check("Storage Settings recorded, not opened", TerminalWindowController.diskOpened.count == 1)
 
+        await diskStageSixAChecks(page: page, repoPath: repoPath)
+
         // Hidden again: everything given back.
         page.section = .checkouts
         _ = await eventually(10) { !census.wanted(by: page.checkoutsOwner).isEmpty }

@@ -983,6 +983,24 @@ Inbox's `answer`, which types it only if the screen still asks that
 question; the overview stays open for the rest.
 
 
+Clone Dependencies (Disk, stage 6; `TaskDependencyClone`,
+`TerminalWindowController+TaskClone`): New Task's sheet offers to clone
+the repository's dependency folders into the new worktree, ticked as
+`agents.cloneDependencies` says (default on). After `git worktree add`
+and before anything runs in it, off the main thread: what git ignores in
+the source (`ls-files -o -i --directory`, capped at 40) whose name a
+Dependencies rule has (`node_modules`, `.venv`, `Pods`…, never inside
+State) and that `DiskClassify.classNow` still calls Dependencies; each
+refused, said, when git doesn't ignore it in the new worktree, the
+worktree already has it (never overwritten), its folder isn't inside the
+worktree, the volumes differ or the volume can't clone. Otherwise
+`copyfile` with `COPYFILE_CLONE | COPYFILE_RECURSIVE | COPYFILE_NOFOLLOW`
+into a name of its own beside the target, a status callback stopping at
+the first file not cloned (never a copy; what it made goes), then
+`renamex_np(RENAME_EXCL)` into place. The refusals are one alert, a
+scenario's `dependencyCloneRecorder` in its place; `createTask`'s
+`cloneDependencies` is false unless the sheet asks.
+
 Tasks (ERA-N1): New Task keeps a record of the task apart from its tab —
 `TaskRecord` (`Sources/Overterm/Tasks/TaskRecord.swift`): its text, branch,
 base, worktree, agent, the agent's conversation and its pull request, one a
@@ -2870,6 +2888,35 @@ the scope (but Checkout), the grouping and the shown columns are kept in
   (`DiskGrowth.summary`) — and picks the checkpoint (the newest a day old,
   else the oldest; `<` `>` and its menu). Two readings of the same thing,
   never a cause; ↩ shows the line's checkout, tool, agents or volume.
+- **The treemap** (stage 6, design 6.5; `DiskTreemap`, Core, pure —
+  squarified one level at a time, the largest first, `neighbour` the tile
+  beside —, `DiskPageModel+Treemap`, `DiskTreemapView`): Folders' reading
+  of a checkout drawn as one Canvas above its list, the tiles the list's
+  rows (the same `items()`: Not read and empty ones left out), coloured by
+  class through `ChromeTheme` (build orange, dependencies the accent, cache
+  green, source and State grey, Not recognised dim). It reads nothing:
+  offered only for a classed reading — a checkout's, Changes off — and
+  said why not elsewhere. `m` toggles it in Folders and, on a checkout in
+  Checkouts, opens that checkout there with it (kept in
+  `AppEnvironment.defaults`); the list keeps the keyboard and VoiceOver —
+  ↑ ↓ its order, ← → the tile beside (`ResourceTable`'s `fold`), ↩ opens
+  a folder into its own map; a click selects, a double click opens. The
+  canvas is one accessibility element saying the largest tiles.
+- **Kept readings** (stage 6, design 6.10/D-14; `DiskKept`,
+  `DiskPageModel+Kept`): what Checkouts read whole this launch — each
+  checkout's bytes by class, its Frees, the union's figures and the
+  paths it covers, with the reading's time — saved when the page stops
+  following the census (as a checkpoint is), merged by path, 30 days
+  and 200 checkouts the newest, in `readings.json` beside
+  `checkpoints.json` (`AppEnvironment.diskScansDirectory`, 0600, read once
+  and written on `DiskQueues.history`). At the next launch Checkouts shows
+  them at once for a checkout the census hasn't read yet
+  (`DiskCheckoutFigures.kept`): the size "· 2 d ago" and the footer's
+  sentence, until a reading of this launch replaces it. Never a file
+  count, a modification time or a folder below a class; never a
+  checkpoint's figure, never kept again. `disk.keptReadings` (Settings ▸
+  Disk, default on, under `disk.enabled`): off, nothing is read and the
+  file goes.
 
 Stage 4, agents and the low-disk mark. `DiskMCP` (`OvertermDisk`, its
 `BrowserMCP.Provider` set in `DiskFeature.install`, behind

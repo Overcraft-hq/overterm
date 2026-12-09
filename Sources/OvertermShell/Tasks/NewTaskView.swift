@@ -31,6 +31,9 @@ package struct NewTaskRequest {
     /// Try with… (ERA-N9): two or three agents, each on a sibling branch;
     /// empty for one task.
     package var agents: [Agent] = []
+    /// Clone Dependencies: the repository's dependency folders cloned into
+    /// the worktree (`TaskDependencyClone`).
+    package var cloneDependencies = false
 }
 
 /// The New Task sheet: branch, base, and what to start in it.
@@ -128,6 +131,7 @@ package struct NewTaskView: View {
     /// Try with… (ERA-N9): several agents, a sibling worktree each.
     @State private var trying = false
     @State private var tried: [Agent] = []
+    @State private var cloneDependencies = Settings.shared.cloneDependencies
 
     private var branchNote: (text: String, isProblem: Bool)? { TaskFields.branchNote(branch, local: Set(localBranches)) }
     private var branchExists: Bool { localBranches.contains(branch.trimmingCharacters(in: .whitespaces)) }
@@ -335,6 +339,14 @@ package struct NewTaskView: View {
                         Text(verbatim: note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+            }
+
+            if !trying {
+                Toggle("Clone dependencies from \(repo.lastPathComponent)" as String, isOn: $cloneDependencies)
+                    .help(
+                        "node_modules, .venv, Pods… — the folders Disk's rules call dependencies and git ignores — cloned into the new worktree on APFS: no space taken until they change. Never a copy, never over a folder it has, never across volumes."
+                    )
+                    .accessibilityIdentifier("newTask.cloneDependencies")
             }
 
             if !layouts.isEmpty, !trying {
@@ -670,7 +682,7 @@ package struct NewTaskView: View {
                     permissionMode: trying || agent == nil ? nil : permissionMode,
                     isolation: requestedIsolation, containerNetwork: containerNetwork,
                     startStack: !trying && startStack, kubeContext: pin, task: text, setup: setup, layout: trying ? nil : picked, preset: preset,
-                    agents: trying ? tried : []))
+                    agents: trying ? tried : [], cloneDependencies: !trying && cloneDependencies))
             working = false
         }
     }

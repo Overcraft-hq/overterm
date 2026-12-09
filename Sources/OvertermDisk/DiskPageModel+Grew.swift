@@ -67,7 +67,7 @@ extension DiskPageModel {
     package func checkpointNow(at date: Date = Date(), paths: Set<String>? = nil, freshFor: TimeInterval? = nil) -> DiskCheckpoint {
         var checkpoint = DiskCheckpoint(date: date)
         for checkout in known where paths?.contains(checkout.path) ?? true {
-            guard let figures = figures[checkout.path], !figures.partial, !figures.stale else { continue }
+            guard let figures = figures[checkout.path], !figures.partial, !figures.stale, figures.kept == nil else { continue }
             let name = checkout.repositoryName == checkout.name ? checkout.name : "\(checkout.repositoryName) · \(checkout.name)"
             checkpoint.checkouts.append(
                 DiskCheckpoint.Checkout(

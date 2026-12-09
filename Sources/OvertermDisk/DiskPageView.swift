@@ -41,8 +41,18 @@ package struct DiskPageView: View {
                 }
                 if page.section == .volume {
                     volume
+                } else if page.treemapShown {
+                    VStack(spacing: 0) {
+                        DiskTreemapView(page: page, theme: theme).padding(8).frame(minHeight: 140, idealHeight: 280, maxHeight: 360)
+                        Rectangle().fill(theme.border).frame(height: 1)
+                        list
+                    }
                 } else {
                     list
+                }
+                if page.section == .checkouts, let kept = page.keptNote {
+                    Rectangle().fill(theme.border).frame(height: 1)
+                    footer(kept, identifier: "disk.kept")
                 }
                 if page.section == .folders, let ticked = page.tickedSummary {
                     Rectangle().fill(theme.border).frame(height: 1)
@@ -180,6 +190,13 @@ package struct DiskPageView: View {
                 .disabled(page.scanned == nil)
                 .help("The folders that grew or shrank by 100 MB or more since an earlier scan of this folder — a day old or more when there is one")
                 .accessibilityIdentifier("disk.changes")
+                Toggle(isOn: Binding(get: { page.showsTreemap }, set: { _ in page.toggleTreemap().map { page.refuse($0) } })) {
+                    Text("Treemap").font(.system(size: ChromeMetrics.text(11.5)))
+                }
+                .toggleStyle(.checkbox).controlSize(.small)
+                .disabled(!page.treemapOffered && !page.showsTreemap)
+                .help("The folder drawn as rectangles by size, coloured by class — a checkout's folder only (m)")
+                .accessibilityIdentifier("disk.treemapToggle")
             case .volume:
                 Button("Storage Settings…") { page.openStorageSettings() }.controlSize(.small)
                 Button("Disk Utility") { page.openDiskUtility() }.controlSize(.small)
@@ -452,7 +469,10 @@ package struct DiskPageView: View {
         let figures = row.figures
         switch column {
         case "size":
-            if let figures {
+            if let figures, let kept = figures.kept {
+                text(bytes(figures.size) + " · " + DiskPageModel.keptAge(kept), theme.text3)
+                    .help("As read \(DiskPageModel.day(kept)), at an earlier launch: shown until it is read again" as String)
+            } else if let figures {
                 text(bytes(figures.size, partial: figures.partial) + (figures.stale ? " ·" : ""), figures.size >= 10_000_000_000 ? theme.orangeText : theme.text)
                     .help(figures.stale ? "Changed since it was read: read again when shown" : "")
             } else {
