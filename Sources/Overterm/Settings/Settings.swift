@@ -713,6 +713,8 @@ package final class Settings: ObservableObject {
     package var diskLowSpaceNotifies: Bool { diskEnabled && bool("disk.lowSpaceNotifies") }
     /// What Grew's checkpoints kept on disk (`DiskCheckpoints`); off: the session's only.
     package var diskHistory: Bool { diskEnabled && bool("disk.history") }
+    /// Checkouts' last readings kept for the next launch (`DiskKept`).
+    package var diskKeptReadings: Bool { diskEnabled && bool("disk.keptReadings") }
     /// Agents' `disk_` reads (DiskMCP, design 8.2, D-13): held when edited
     /// outside the page.
     package var diskAgentAccess: Bool { diskEnabled && bool("disk.agentAccess") }

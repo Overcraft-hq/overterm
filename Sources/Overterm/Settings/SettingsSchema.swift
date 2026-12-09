@@ -1289,6 +1289,11 @@ package enum SettingsSchema {
                 "What Grew compares now with an earlier checkpoint: bytes per checkout and class, per tool and per agent — no folder's name below a class. One is kept when the page closes after a reading, at most one an hour, for 90 days, in Overterm's own folder. Off: compared for this session only, and the kept file goes.",
             kind: .toggle, defaultValue: .bool(true), requires: "disk.enabled"),
         SettingSpec(
+            key: "disk.keptReadings", section: .disk, group: "Disk", title: "Show the last readings at launch",
+            help:
+                "Checkouts shows each checkout's last reading from an earlier launch, marked with its age, until it is read again: bytes per checkout and class — no folder's name below a class —, at most 200 checkouts for 30 days, in Overterm's own folder. Off: nothing is shown before a reading, and the kept file goes.",
+            kind: .toggle, defaultValue: .bool(true), requires: "disk.enabled"),
+        SettingSpec(
             key: "disk.agentAccess", section: .disk, group: "Agents", title: "Agents can read disk use — their own checkout's and the volume's",
             help:
                 "Agents started from Overterm can ask how much room the volume has and what in their own checkout takes it, through MCP (disk_free, disk_checkout, disk_worktrees) — sizes, classes and paths relative to their checkout; of their repository's other worktrees only names and totals. Read only: nothing is removed.",

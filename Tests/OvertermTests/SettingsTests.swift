@@ -61,8 +61,8 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(settings.activityAgentWrites, "agents' proc_stop: off until the person turns it on (D-19)")
         XCTAssertEqual(settings.activityInterval, .seconds(2))
         XCTAssertEqual(
-            SettingsSchema.specs(in: .disk).map(\.key), ["disk.enabled", "disk.lowSpaceGB", "disk.lowSpaceNotifies", "disk.history", "disk.agentAccess"],
-            "the low-space line moved to Disk's section; What Grew's history beside it (stage 5)")
+            SettingsSchema.specs(in: .disk).map(\.key), ["disk.enabled", "disk.lowSpaceGB", "disk.lowSpaceNotifies", "disk.history", "disk.keptReadings", "disk.agentAccess"],
+            "the low-space line moved to Disk's section; What Grew's history beside it (stage 5), the kept readings (stage 6)")
         XCTAssertTrue(settings.diskLowSpaceNotifies && settings.diskAgentAccess, "both on by default (6.11, D-13)")
         XCTAssertTrue(settings.diskHistory, "what grew kept on disk by default: bytes by checkout and class only (6.11, D-14)")
         XCTAssertTrue(settings.diskEnabled)
