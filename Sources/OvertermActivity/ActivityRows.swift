@@ -974,9 +974,12 @@ package enum ActivityRows {
             let parent = snapshot.table.parent(of: row.identity)
             let childOfShell = parent.flatMap { attribution?[$0.identity]?.paneRole } == .shell
             let shellRan = childOfShell && row.owner?.paneRole == .foreground
+            // A shell with job control puts a command line's job in a group
+            // of its own; what stays in the shell's is its prompt's or a hook's.
+            let inShellsGroup = childOfShell && parent.map { snapshot.table.process(row.identity)?.group == $0.group } == true
             return ActivityTabProcess.remembered(
-                row, before: remembered[row.identity], shellRan: shellRan, childOfShell: childOfShell, parentName: parent.map { snapshot.name(of: $0.identity) ?? $0.shortName },
-                seen: snapshot.date)
+                row, before: remembered[row.identity], shellRan: shellRan, childOfShell: childOfShell, inShellsGroup: inShellsGroup,
+                parentName: parent.map { snapshot.name(of: $0.identity) ?? $0.shortName }, seen: snapshot.date)
         }
         let gone = options.tabProcesses.filter { snapshot.table.process($0.identity) == nil }.map { process in
             ActivityEndedProcess(

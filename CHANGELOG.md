@@ -142,6 +142,7 @@ Overterm 2.0 brings a Disk page, agents that can run in a sandbox or a Linux con
 - What you type in Settings' JSON view right after picking a section is kept
 - Kubernetes' GitOps section no longer says it has read every app while the last list is still coming, and an agent's log grep no longer matches the timestamp
 - An emulated container's box offers its arm64 rebuild again
+- Activity gives an ended process only its own command's exit code — never a process the shell ran for its prompt
 
 ## 1.6.8 — 2026-11-26
 
