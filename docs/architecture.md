@@ -3060,8 +3060,14 @@ opens the row's folder (its real path, read with the checks) from `/`
 one component at a time with `O_NOFOLLOW`, compares the kernel's path
 for that descriptor (`F_GETPATH`) and the row under it (device and
 inode, not followed): a folder above it swapped for a link since the
-checks refuses, and an isolated run's move is a `renameat` from that
-descriptor; `.git` is matched in any case; `DiskGate` keeps an isolated run or
+checks refuses; the Trash's own move resolves the path again (Finder's
+Put Back needs it), so what landed (`resultingItemURL`) is compared by
+device and inode, and another folder is put back with
+`renamex_np(RENAME_EXCL)` — or both paths said if it can't be —, the
+batch stopped (`ChangedWhileMoving`), and the pane's `disk_trash`
+refused for the session (`DiskMCP.changedPanes`), even where Always
+Allow holds; the components are opened `O_SEARCH`, so an execute-only
+folder on the way is no refusal; `.git` is matched in any case; `DiskGate` keeps an isolated run or
 a unit test to its own folders and its own Trash
 (`AppEnvironment.guardsDisk`, `diskTrashDirectory`), checked twice; the
 scan follows without scanning again —, Docker's caches through the
