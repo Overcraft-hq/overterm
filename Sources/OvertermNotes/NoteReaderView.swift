@@ -36,6 +36,12 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
     package private(set) var mermaidDrawn = 0
     /// Embedded drawings drawn as pictures — for the E2E run.
     package private(set) var drawingsDrawn = 0
+    /// A canvas's cards drawn, and PDFs shown in a frame — for the E2E run.
+    package private(set) var canvasCardsDrawn = 0
+    package private(set) var pdfsShown = 0
+    /// A canvas's file card pressed: its path from the vault's root, its
+    /// `#heading`/`#^block`, whether ⌘ was down.
+    package var onOpenFile: ((_ path: String, _ anchor: String?, _ newTab: Bool) -> Void)?
 
     /// Settings ▸ Notes ▸ Load remote images: each fetched as the note
     /// draws, not only when its Load is pressed.
@@ -57,8 +63,10 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
     private var pending: String?
     private var pendingAnchor: String?
     private var lastJSON: String?
+    private var lastCall: String?
 
-    package init() {
+    /// `page`: the reading view's own (`reader.html`), or a canvas's (`canvas.html`).
+    package init(page: String = "reader.html") {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(resources, forURLScheme: Self.scheme)
         configuration.websiteDataStore = .nonPersistent()
@@ -74,7 +82,9 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
             webView.topAnchor.constraint(equalTo: topAnchor), webView.bottomAnchor.constraint(equalTo: bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: leadingAnchor), webView.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
-        webView.load(URLRequest(url: URL(string: "\(Self.scheme)://app/reader.html")!))
+        // A canvas zooms itself: a pinch is the page's, not WebKit's.
+        webView.allowsMagnification = page == "reader.html"
+        webView.load(URLRequest(url: URL(string: "\(Self.scheme)://app/\(page)")!))
     }
 
     @available(*, unavailable)
@@ -118,11 +128,25 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
             return
         }
         lastJSON = json
+        run("OT.render(\(json))")
+    }
+
+    /// Draws a canvas (`CanvasRendering`) — not again when nothing changed.
+    package func showCanvas(_ json: String) {
+        guard json != lastJSON else { return }
+        lastJSON = json
+        run("OT.canvas(\(json))")
+    }
+
+    /// The call that draws, now or once the page is ready — and again if
+    /// WebKit's process goes.
+    private func run(_ call: String) {
+        lastCall = call
         guard ready else {
-            pending = json
+            pending = call
             return
         }
-        webView.evaluateJavaScript("OT.render(\(json))")
+        webView.evaluateJavaScript(call)
     }
 
     package func scrollTo(anchor: String) {
@@ -155,12 +179,17 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
             ready = true
             if let pending {
                 self.pending = nil
-                webView.evaluateJavaScript("OT.render(\(pending))")
+                webView.evaluateJavaScript(pending)
             }
             return
         }
         if body["rendered"] != nil {
-            if let mermaid = body["mermaid"] as? Int {
+            if let cards = body["canvas"] as? Int {
+                canvasCardsDrawn = cards
+                renderCount += 1
+            } else if let pdfs = body["pdfs"] as? Int {
+                pdfsShown = pdfs
+            } else if let mermaid = body["mermaid"] as? Int {
                 mermaidDrawn = mermaid
             } else if let drawings = body["drawings"] as? Int {
                 drawingsDrawn = drawings
@@ -178,6 +207,7 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
         if let line = body["toggleTask"] as? Int { onToggleTask?(line) }
         if let line = body["runBlock"] as? Int { onRunBlock?(line) }
         if let tag = body["tag"] as? String { onTag?(tag) }
+        if let path = body["openFile"] as? String { onOpenFile?(path, body["anchor"] as? String, body["newTab"] as? Bool ?? false) }
         if let target = body["open"] as? String {
             onOpenLink?(target, body["anchor"] as? String, body["markdown"] as? Bool ?? false, body["newTab"] as? Bool ?? false)
         }
@@ -206,14 +236,25 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
             decisionHandler(.allow)
             return
         }
+        // A PDF embedded (`![[doc.pdf]]`): a frame of the vault's PDF, WebKit's own viewer.
+        if let url, Self.isEmbeddedPDF(url), action.navigationType != .linkActivated, action.targetFrame?.isMainFrame == false {
+            decisionHandler(.allow)
+            return
+        }
         decisionHandler(.cancel)
         if let url, url.scheme != Self.scheme, action.navigationType == .linkActivated { onOpenURL?(url) }
     }
 
     package func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         ready = false
-        pending = lastJSON
+        pending = lastCall
         webView.reload()
+    }
+
+    /// The only frame a page may hold: one of the vault's PDFs, through
+    /// `overterm-note:` — never another scheme, the app's files or a page.
+    package static func isEmbeddedPDF(_ url: URL) -> Bool {
+        url.scheme == scheme && url.host == "vault" && url.pathExtension.lowercased() == "pdf"
     }
 
     // MARK: Colours

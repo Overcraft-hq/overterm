@@ -5305,13 +5305,46 @@ one (below).
   `notes.remoteImages`; a remote video or audio is a link to the browser.
   The vault's own audio and video embedded (`![[clip.m4a]]`) is a player
   (NOTE-G4), served by `NoteResources` by byte ranges
-  (`NoteResources.byteRange`, 206) as a player asks; a PDF embed and
-  `.canvas` files are still links. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
+  (`NoteResources.byteRange`, 206) as a player asks. A PDF embed
+  (`![[doc.pdf#page=2]]`) is a frame of WebKit's own PDF viewer at its
+  page: made by the script after DOMPurify (which takes every frame out),
+  its source the vault's file on `overterm-note:`, the page's policy
+  `frame-src overterm-note:`, and the navigation delegate letting a
+  subframe load only a vault PDF (`NoteReaderView.isEmbeddedPDF`). Live
+  Preview doesn't draw these embeds: it shows them as written, dimmed, as
+  it does every embed. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
   `notes.exportPDF`, no key; NOTE-G13) print this page —
   `EditorViewController.printNote`: the reading view switched to first and
   waited for, WebKit's `printOperation`, a PDF in pages by the print
   system's save; `reader.css`'s `@media print` puts ink on white whatever
   the theme.
+- **Canvases** (`CanvasFile`, `CanvasRendering`, `EditorViewController+Canvas`):
+  an Obsidian `.canvas` is JSON Canvas 1.0 (jsoncanvas.org), read only —
+  Overterm never writes one; the eye shows its JSON, the person's to edit
+  like any file's. `CanvasFile` (pure) reads text, file (a path from the
+  root, `#heading`/`#^block`), link and group cards and edges (sides,
+  ends — none at the start and an arrow at the end by default —, colours,
+  labels); what isn't the spec's is left out, and a colour is a preset
+  `1`–`6` or hex, nothing else, since it goes into the page's style.
+  `CanvasRendering` (pure) hands the page each text card and each note
+  card (its section, its links by their paths, as an embed's) as a
+  reading-view payload resolved from the canvas, so a click is followed
+  from there; 200 note cards with their text, 5,000 cards at most. The
+  page (`Resources/notes/canvas.html`, `canvas.js`) is a `NoteReaderView`
+  on another page: it lays the cards out in the file's order over the
+  groups and edges, draws each card's Markdown through reader.js's own
+  renderer and DOMPurify (`OT.renderCard`), pans (drag, scroll) and zooms
+  (pinch, ⌘-scroll, + − 0, Fit). A file card opens its file in the
+  editor — a note in its reading view at the card's heading; an image is
+  drawn, a PDF framed, audio and video are players, all from the vault; a
+  link card is its address, never loaded, and opens where Settings ▸
+  Browser sends links (`EditorViewController.onOpenWebLink`, the window's
+  `openLink`). The index reads canvases beside the notes
+  (`NotesIndex.canvases`): a file card is a link to its file by its path
+  from the root, a text card's links are a note's — so a note's backlinks
+  list the canvas, as Obsidian's do. They are kept out of `notes`, so a
+  rename never rewrites a canvas (Obsidian would; Overterm doesn't write
+  them), and the graph, tags and tasks are the notes' alone.
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on

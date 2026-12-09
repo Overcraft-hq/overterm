@@ -128,6 +128,7 @@ extension E2ERunner {
         await outgoingLinkChecks(notes: notes, root: root)
         await taskFilterChecks(notes: notes)
         await readingView(notes: notes, root: root)
+        await notesCanvasChecks(notes: notes, root: root)
 
         // Renamed: every link to it written again, the open tab following.
         let welcome = root.appendingPathComponent("Welcome.md")
