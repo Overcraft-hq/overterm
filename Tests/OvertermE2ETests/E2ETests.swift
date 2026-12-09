@@ -440,7 +440,7 @@ final class E2ETests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-e2e-show-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        try run("showcase", env: ["OVERTERM_KUBECONFIG": dir.appendingPathComponent("fake.kubeconfig").path], timeout: 180)
+        try run("showcase", env: ["OVERTERM_KUBECONFIG": dir.appendingPathComponent("fake.kubeconfig").path], timeout: 300)
     }
     func testPalette() throws { try run("palette") }
     func testReorder() throws { try run("reorder") }

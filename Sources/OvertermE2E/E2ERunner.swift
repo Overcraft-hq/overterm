@@ -3631,8 +3631,9 @@ package final class E2ERunner {
     ///       ./Overterm.app/Contents/MacOS/Overterm
     ///
     /// writes `-window`, `-tabs`, `-changes`, `-peek`, `-editor`, `-kubernetes`
-    /// (with OVERTERM_KUBECONFIG, the fake's file) and `-terraform` beside that
-    /// path. Nothing is typed into the UI to arrange it: the scenario
+    /// (with OVERTERM_KUBECONFIG, the fake's file), `-terraform`, `-disk`,
+    /// `-disk-treemap`, `-pull-requests`, `-stacks`, `-bases`, `-mock` and
+    /// `-docker-domains` beside that path. Nothing is typed into the UI to arrange it: the scenario
     /// opens the tabs and panes through the same calls the menus use.
     /// The frame README's pictures are taken in: the same size every time,
     /// and the whole strip in it — five tabs and the chips do not fit in
@@ -3777,6 +3778,8 @@ package final class E2ERunner {
         app.editorItem?.isCollapsed = true
         await showcaseKubernetes()
         await showcaseTerraform()
+        // 2.0.0's new features (E2ERunner+ShowcaseFeatures).
+        await showcaseFeatures()
     }
 
     /// One of the showcase's pictures, named after what it shows.
@@ -7508,9 +7511,9 @@ package final class E2ERunner {
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         let menu = rightClick.flatMap { reveal.menu(for: $0) }
         check(
-            "its Open With menu: Reveal in Files, File History, the apps, the one in use ticked, then Other…",
-            menu?.items.map(\.title) == ["Reveal in Files", "File History", "", "Beta (default)", "Alpha", "", "Other…"] && menu?.items[4].state == .on
-                && menu?.items[3].state == .off,
+            "its Open With menu: Reveal in Files, File History, Run…, the apps, the one in use ticked, then Other…",
+            menu?.items.map(\.title) == ["Reveal in Files", "File History", "Run…", "", "Beta (default)", "Alpha", "", "Other…"]
+                && menu?.items[5].state == .on && menu?.items[4].state == .off,
             "\(menu?.items.map { "\($0.title) \($0.state.rawValue)" } ?? [])")
         menu?.items.first { $0.title == "Beta (default)" }.map { item in _ = (item.target as? NSObject)?.perform(item.action, with: item) }
         check("choosing another app from Open With opens it there", await opened(3, with: beta), "\(apps.opened)")
