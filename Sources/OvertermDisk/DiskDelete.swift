@@ -158,7 +158,7 @@ package enum DiskDelete {
             case .failure(let message): return stop(relative, "It couldn't be listed: \(message.text)")
             }
             // A repository inside: nothing more goes (the press looked first).
-            if names.contains(".git") {
+            if names.contains(where: DiskHeldFolder.isGit) {
                 return stop(relative.isEmpty ? ".git" : relative + "/.git", "A git repository is inside it: stopped before it.")
             }
             for name in names {
