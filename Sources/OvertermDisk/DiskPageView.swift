@@ -178,6 +178,9 @@ package struct DiskPageView: View {
             case .volume:
                 Button("Storage Settings…") { page.openStorageSettings() }.controlSize(.small)
                 Button("Disk Utility") { page.openDiskUtility() }.controlSize(.small)
+            case .agents:
+                Button("Measure Again") { page.measureAgents() }.controlSize(.small)
+                    .help("The agents' folders measured again — read only: their agents keep them, Overterm offers no cleaning here")
             }
             if page.section != .volume { filterField }
             Button {

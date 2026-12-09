@@ -12,7 +12,7 @@ import Foundation
 /// are Activity's ladder: the scope, Mac → Checkout → Tab. ⌥o is
 /// `DiskPageModel.pressOption`'s. Pure.
 package enum DiskKey: String, ResourceKey {
-    case checkouts, tools, folders, volume
+    case checkouts, tools, folders, volume, agents
     case open, up, filter, command, help, group, narrower, wider
     case trash, clean, tick, reveal, goTo, measure
     case sortSize, sortFrees, sortName, sortUsed
@@ -23,13 +23,14 @@ package enum DiskKey: String, ResourceKey {
         case .tools: .tools
         case .folders: .folders
         case .volume: .volume
+        case .agents: .agents
         default: nil
         }
     }
 
     package var sheetGroup: String? {
         switch self {
-        case .checkouts, .tools, .folders, .volume: "Sections"
+        case .checkouts, .tools, .folders, .volume, .agents: "Sections"
         case .open, .up, .filter, .command, .help, .narrower, .wider: "Navigation"
         case .reveal, .goTo, .measure: "The selection"
         case .group, .sortSize, .sortFrees, .sortName, .sortUsed: "The list"
@@ -43,6 +44,7 @@ package enum DiskKey: String, ResourceKey {
         case .tools: "2"
         case .folders: "3"
         case .volume: "4"
+        case .agents: "5"
         case .open: "↩"
         case .up: "Esc"
         case .filter: "/"
@@ -70,6 +72,7 @@ package enum DiskKey: String, ResourceKey {
         case .tools: "Tools: the caches and what cleans them — the tools' own commands, typed in a tab"
         case .folders: "Folders: a folder ranked by size, the scope's checkout unless you choose one"
         case .volume: "Volume: the disk's figures and where each comes from"
+        case .agents: "Agents: their transcripts and sessions, and the worktrees they made — read only"
         case .open: "Open a folder or a group — a checkout opens in Folders"
         case .up: "Up a folder, or close the group"
         case .filter: "Filter — name:api is:idle is:merged is:running class:build >1gb -word a|b"

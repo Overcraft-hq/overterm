@@ -34,6 +34,9 @@ package final class InboxModel: ObservableObject {
         /// An agent run left processes running (6.9, D-17): Show opens
         /// Activity's Left Behind.
         package var leftBehind = false
+        /// A command failed for want of space (disk 6.9): Show in Disk
+        /// opens the Disk page with what could go.
+        package var disk = false
         /// Its branch's CI failed (GIT-G5): Show Log and Ask an Agent to Fix It,
         /// kept until CI is green again, looked at or not.
         package var ci: CIFailure? = nil
@@ -65,7 +68,7 @@ package final class InboxModel: ObservableObject {
 
         package static func == (a: Entry, b: Entry) -> Bool {
             a.id == b.id && a.mark == b.mark && a.note == b.note && a.prompt == b.prompt && a.asksWhy == b.asksWhy && a.terraform == b.terraform
-                && a.leftBehind == b.leftBehind && a.ci == b.ci && a.approval == b.approval && a.goesOnItsOwn == b.goesOnItsOwn
+                && a.leftBehind == b.leftBehind && a.disk == b.disk && a.ci == b.ci && a.approval == b.approval && a.goesOnItsOwn == b.goesOnItsOwn
                 && a.askingAgent == b.askingAgent && a.since == b.since && a.hookTool == b.hookTool
         }
     }
@@ -108,7 +111,7 @@ package final class InboxModel: ObservableObject {
                 prompt: Self.choices(for: tab, asked: asked[tab.id] != nil, screen: { screen(tab) }),
                 // Since it began to wait, not since the list was read (AGT-U7).
                 since: tab.activity.mark == .waiting ? tab.activity.waitingSince ?? now : nil, asksWhy: !tab.kubeAlerts.isEmpty, terraform: tab.terraformAsk,
-                leftBehind: tab.activity.fromLeftBehind, ci: tab.ciFailure, approval: asked[tab.id],
+                leftBehind: tab.activity.fromLeftBehind, disk: tab.activity.fromDisk, ci: tab.ciFailure, approval: asked[tab.id],
                 goesOnItsOwn: Self.goesOnItsOwn(tab.activity), askingAgent: Self.askingAgent(of: tab),
                 hookTool: Self.hookTool(for: tab, hook: hook(tab), asked: asked[tab.id] != nil))
         }

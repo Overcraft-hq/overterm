@@ -709,6 +709,11 @@ package final class Settings: ObservableObject {
     /// The low-space line: free space under this many GB (Signalbox's
     /// default, 10).
     package var diskLowSpaceGB: Double { number("disk.lowSpaceGB") ?? 10 }
+    /// One notification a crossing of the low-space line (6.9).
+    package var diskLowSpaceNotifies: Bool { diskEnabled && bool("disk.lowSpaceNotifies") }
+    /// Agents' `disk_` reads (DiskMCP, design 8.2, D-13): held when edited
+    /// outside the page.
+    package var diskAgentAccess: Bool { diskEnabled && bool("disk.agentAccess") }
     /// Agents' `port_` and `proc_` reads (ActivityMCP, 8.2): held when
     /// edited outside the page.
     package var activityAgentAccess: Bool { activityEnabled && bool("activity.agentAccess") }

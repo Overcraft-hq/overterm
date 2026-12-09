@@ -17,7 +17,7 @@ package enum AgentToolsSummary {
     /// already running doesn't see change (MCP-U4, `MCPToolListings`).
     package static let keys: Set<String> = [
         "browser.agentControl", "browser.simulatorAgentAccess", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentWrites", "database.agentAccess", "database.agentWrites",
-        "docker.agentAccess", "docker.agentWrites", "kubernetes.agentAccess", "kubernetes.agentWrites", "activity.agentAccess", "activity.agentWrites", "terraform.agentAccess",
+        "docker.agentAccess", "docker.agentWrites", "kubernetes.agentAccess", "kubernetes.agentWrites", "activity.agentAccess", "activity.agentWrites", "terraform.agentAccess", "disk.agentAccess",
         "agents.gitAccess", "agents.coordination", "agents.openInFront",
     ]
 
@@ -47,6 +47,7 @@ package enum AgentToolsSummary {
             Row(feature: "Kubernetes", state: kubernetes, section: "Kubernetes"),
             Row(feature: "Activity", state: access("activity.agentAccess", "activity.agentWrites", writesSay: "asks to stop its own processes"), section: "Activity"),
             Row(feature: "Terraform", state: access("terraform.agentAccess"), section: "Terraform"),
+            Row(feature: "Disk", state: on("disk.agentAccess") ? "reads only" : "off", section: "Disk"),
             Row(feature: "Git and GitHub", state: access("agents.gitAccess"), section: "Agents"),
             Row(feature: "Status and questions", state: on("agents.coordination") ? "on" : "off", section: "Agents"),
             Row(feature: "Opening files and reviews for you", state: on("agents.openInFront") ? "on, never the keyboard" : "off", section: "Agents"),

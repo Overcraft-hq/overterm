@@ -107,6 +107,7 @@ extension TerminalWindowController {
         case .tools: "The tools' caches and what cleans them"
         case .folders: "A folder ranked by size"
         case .volume: "The disk's figures, and where each comes from"
+        case .agents: "The agents' transcripts and the worktrees they made"
         }
     }
 

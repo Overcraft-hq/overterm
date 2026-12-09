@@ -80,6 +80,8 @@ package final class E2ERunner {
         "disk": { await $0.diskInfo() },
         "diskPage": { await $0.diskPageScenario() },
         "diskReclaim": { await $0.diskReclaimScenario() },
+        "diskAgents": { await $0.diskAgentsScenario() },
+        "diskLow": { await $0.diskLowScenario() },
         "diskPerf": { await $0.diskPerfScenario() },
         "follow": { await $0.follow() },
         "spotlight": { await $0.spotlightScenario() },

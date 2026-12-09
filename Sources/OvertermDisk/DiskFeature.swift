@@ -1,11 +1,19 @@
 import Foundation
 
 /// Disk's hooks into the shell under it (`FeatureHooks`): its keys for
-/// Help ▸ Keys Here, and Overterm's own folders as a Tools source.
+/// Help ▸ Keys Here, Overterm's own folders as a Tools source, and its
+/// agents' `disk_` reads, offered last (design 8.2).
 package enum DiskFeature {
     package static func install() {
         KeySheet.pageKeysStorage.append(KeySheet.PageKeys(page: "Disk") { KeySheet.groups(of: DiskKey.self) })
         DiskSource.storage.append(overtermSource)
+        BrowserMCP.featuresStorage.append(
+            BrowserMCP.Provider(
+                handles: { DiskMCP.handles($0) }, enabled: { $0.diskAgentAccess },
+                unavailable: "Disk use isn't available to agents — Settings ▸ Disk.",
+                tools: { DiskMCP.tools }, instructions: { _ in DiskMCP.instructions },
+                call: { name, arguments, context in try await DiskMCP.call(name, arguments, pane: context.pane) },
+                said: { DiskMCP.scrubbed($0.localizedDescription) }))
     }
 
     /// Overterm's own support folder, a row a folder in it: Reveal only —

@@ -586,6 +586,7 @@ package enum BrowserMCP {
         let groups = AgentToolsSummary.rows { settings.value($0) }.filter { $0.state != "off" }.map(\.feature)
         return "This server is Overterm, the terminal you run in — named overterm-browser for history, it carries every tool Overterm gives agents, for this pane: "
             + groups.joined(separator: ", ") + "." + (groups.contains("Activity") ? " Activity's tools are the port_ and proc_ ones." : "")
+            + (groups.contains("Disk") ? " Disk's are the disk_ ones." : "")
     }
 
     /// A feature's agent tools (the databases', Docker's, Kubernetes',
