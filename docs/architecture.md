@@ -2894,13 +2894,22 @@ Library folder's own, a package, a link, a mount point, a partial or
 not-wholly-read row), read at the verb, at the question and again at the
 button with the row's identity (device and inode) compared with the
 scan's, a scan older than ten minutes read again before it asks; a Not recognised row of 1 GB or more asks its name typed (D-8);
-inside a known checkout (stage 3, 6.4 and 6.8) only the folder a rule
+inside a known checkout — matched by what the kernel says each folder
+is, whatever its spelling (a link, another case: `DiskReclaimContext.resolved`,
+`DiskReclaimCheck.place`) — (stage 3, 6.4 and 6.8) only the folder a rule
 itself names Build output or Dependencies — git ignoring it and
 tracking nothing in it — is offered: a part of one, Source (a folder
 HEAD has), State, a tool's cache, Not recognised, a file and an
 unclassed row each refused with why (`DiskReclaimCheck.classRefusal`);
-what runs in it, a container mounting it or a folder above or inside
-it, and a terraform run of Overterm's in its checkout refuse too
+inside a repository Overterm doesn't know (a `.git` above it, below the
+home — `DiskAncestor`, bounded) refused, as is a folder holding a
+repository (`DiskClassify.repositoriesInside`, bounded: past the bound
+refused too), and git failing never reads as "tracks nothing";
+for every row, what runs in it, a container mounting it or a folder
+above or inside it (the engine asked now; Docker connecting, or its
+engine there while it is off in Settings, refusing — only a socket
+nobody listens on is no engine), and a terraform write in its checkout
+(Overterm's plans queued or going, applies, a pane's write) refuse too
 (`liveRefusal`), read for the selection off the main thread
 (`TerminalWindowController+DiskReclaim`'s `diskLiveFacts`: one census,
 `WorktreeProcesses` with a tab's processes counted, Docker's list,
@@ -2915,9 +2924,11 @@ table, the Trash said; rows refused since they were ticked left out and
 listed; the name typed for more than ten folders, Dependencies in a
 checkout with a tab open, or a checkout with a production Terraform
 root or Kubernetes binding (`DiskReclaimCheck.typedName`); at the
-button what runs read again, then `DiskReclaim.run` reads the class
-again from the disk and git (`DiskClassify.classNow`) before the
-identity and the gate. What went leaves the tree without a scan, its
+button, one row at a time, what runs read again just before it, then
+`DiskReclaim.run` reads the scan's age, the never-list, the class again
+from the disk and git (`DiskClassify.classNow`; a folder inside State is
+State) before the identity and the gate, and skips the row if what runs
+was read more than `liveWindow` before its move. What went leaves the tree without a scan, its
 readings marked stale. Overterm's own Terraform plugin cache is a Tools
 row that goes to the Trash the same way (`DiskSourceRow.trash`, only
 strictly inside its roots; refused while a terraform run of Overterm's
