@@ -16,7 +16,7 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 ## Keys
 
 > **Decided — D-2 (issue-tracker#44), answer (c).** Only the structural
-> keys are aligned on Docker, Kubernetes and Activity: ↩ opens the detail,
+> keys are aligned on Docker, Kubernetes and Activity (and the Disk page, stage 2): ↩ opens the detail,
 > Space shows or hides it, Esc closes it, ⌫ is the page's destructive verb
 > (Activity's is `k`'s twin), the raw view is `y` (Docker's `i` still
 > works). The names stay (Inspect, YAML), Activity keeps htop's letters,
@@ -27,12 +27,19 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
 1. **↩, Space, Esc on a list.** ↩ opens the detail, Space shows or hides
    it, Esc closes it — Docker, Kubernetes and Activity alike. On Activity,
    going to a process's tab is `g` (↩ with the detail showing still goes
-   there in 1.6.9). *Tested:* `testTheStructuralKeysAreTheSameOnEveryList`.
+   there in 1.6.9). The Disk page has no detail: its ↩ opens a folder or
+   a group (a checkout opens in Folders), Esc goes up a folder or closes
+   the group, and Space is free. *Tested:* `testTheStructuralKeysAreTheSameOnEveryList`.
 2. **⌫ is the page's destructive verb**, asked as the verb asks: Docker's
-   Remove, Kubernetes' Delete, Activity's Stop (`k`'s). *Tested:* same.
+   Remove, Kubernetes' Delete, Activity's Stop (`k`'s), Disk's Move to
+   Trash… — on a checkout, Remove Worktree…, the window's own removal.
+   Disk has no `k`: it stayed Activity's when Disk became a page.
+   *Tested:* same, and `testDisksKeysAreTheSharedOnes`.
 3. **`/` the filter, `?` the keys, `:` the command bar, `G` the next
    grouping**, on every list that has them; a list without grouping
-   leaves `G` free (Docker). `:` names a section, then a filter
+   leaves `G` free (Docker); Disk's `G` groups Checkouts (repository,
+   class, tab group, flat) and `[` `]` are Activity's ladder (Mac,
+   Checkout, Tab). `:` names a section, then a filter
    (`ResourceCommandBar`, CON-G4) — Kubernetes' names a kind, its
    sections' kinds, and a context (k9s's).
    *Tested:* same. Inside the filter, a name means one thing on every
@@ -78,8 +85,8 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    Files' Move to Trash and Overgit's questions are `WriteConfirmation`s
    now (`destroys: true`) — CON-U2, CON-U3 (#60), P04 (#14), decision D-1
    (#43). *Tested:* `DestructiveSheetTests` (Return is Cancel's, a typed
-   name arms it, each ask says what it reaches). Activity ▸ Disk's Move to
-   Trash is one too. A removal that gives space back — Move to Trash,
+   name arms it, each ask says what it reaches). The Disk page's Move to
+   Trash and a cache's Clean are ones too. A removal that gives space back — Move to Trash,
    Remove Worktree…, Clean Up Merged, Finish Task, Archive Task — says how
    much in Disk's words (docs/design/disk/analysis.md, 6.2): "Frees about
    N", "at least" after a partial read, the build output named ("3.2 GB of
@@ -128,7 +135,9 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     in a Tab", "Terminal in This Root"; a button's short label is
     "Follow" or "Shell". A help's longer sentence may say more ("Follow its
     logs in a terminal tab"); a title doesn't. Ellipses stay as rule 9
-    has them (CON-U8, #60). *Tested:* `testATabsCommandIsTitledOneWay` —
+    has them (CON-U8, #60). The Disk page's "Clean in a New Tab…" types a
+    tool's own command (a simulator's `xcrun simctl …` too) and leaves it
+    for Return. *Tested:* `testATabsCommandIsTitledOneWay` —
     the old ways of saying it ("Log in a Tab", "Open a Shell on It in a
     Tab"…) fail as titles anywhere in the sources.
 12. **What needs you** — the strip's chip, the Inbox, the overview and the
@@ -150,7 +159,9 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     the browser's and the API client's, which act without a question,
     "Agents can use …" (CON-U10, #60; MCP-U3, #76; decision D-5, #47).
     *Tested:* `testAgentSettingsAreNamedAndHeld`, and the titles by
-    `SecurityPatchTests.testAgentSettingsReadAlike`.
+    `SecurityPatchTests.testAgentSettingsReadAlike`. Disk has no agent
+    setting yet: its agents' tools are stage 4's (`disk.enabled` and
+    `disk.lowSpaceGB` are its two settings).
 
 ## A list page's parts
 
