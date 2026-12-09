@@ -517,4 +517,107 @@ final class DiskStageSixTests: XCTestCase {
         XCTAssertTrue(DiskHeldFolder.isGit(".Git") && !DiskHeldFolder.isGit(".github"))
         XCTAssertTrue(DiskReclaimCheck.stateRefusal(name: ".SSH", parent: "/x") != nil)
     }
+
+    /// The re-review's case: the parent swapped after the held folder's
+    /// checks, just before the Trash resolves the path again — what landed
+    /// isn't the row: put back, said, the batch stopped.
+    func testAParentSwappedWhileItMovesIsPutBack() throws {
+        let tree = try tree("swap-mid-move")
+        let other = try self.tree("swap-mid-move-other")
+        try tree.file("web/dist/app.js", bytes: 2_000)
+        try tree.file("web/build/b.js", bytes: 2_000)
+        try other.file("dist/precious.js", bytes: 2_000)
+        let path = tree.path("web/dist")
+        let item = DiskReclaimItem(path: path, identity: DiskIdentity.read(path))
+        let next = DiskReclaimItem(path: tree.path("web/build"), identity: DiskIdentity.read(tree.path("web/build")))
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: tree.base.path, rootDevice: nil, partial: false))
+        let web = tree.path("web")
+        let moved = tree.path("web-real")
+        let target = other.base.path
+        DiskReclaim.beforeTrash = { _ in
+            try? FileManager.default.moveItem(atPath: web, toPath: moved)
+            try? FileManager.default.createSymbolicLink(atPath: web, withDestinationPath: target)
+        }
+        defer { DiskReclaim.beforeTrash = nil }
+        let outcome = DiskReclaim.run([item, next], context: context, live: [path: .quiet, next.path: .quiet])
+        XCTAssertEqual(outcome.moved, [], "\(outcome)")
+        XCTAssertTrue(outcome.changedWhileMoving)
+        XCTAssertTrue(outcome.skipped.first?.why.contains("put back") == true, "\(outcome)")
+        XCTAssertTrue(outcome.skipped.last?.why.contains("batch stopped") == true, "\(outcome)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path("dist/precious.js")), "the other folder is back where it was")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tree.path("web-real/dist/app.js")))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tree.path("web-real/build/b.js")), "the rest of the batch untouched")
+        let trashed = (try? FileManager.default.contentsOfDirectory(atPath: AppEnvironment.diskTrashDirectory.path)) ?? []
+        XCTAssertFalse(trashed.contains { $0.hasPrefix("dist") && FileManager.default.fileExists(atPath: AppEnvironment.diskTrashDirectory.appendingPathComponent($0 + "/precious.js").path) })
+    }
+
+    /// An execute-only folder (0711) on the way to a row is searched, not read: still moved.
+    func testAnExecuteOnlyFolderAboveIsOpened() throws {
+        let tree = try tree("search-only")
+        try tree.file("locked/web/dist/app.js", bytes: 2_000)
+        let path = tree.path("locked/web/dist")
+        let item = DiskReclaimItem(path: path, identity: DiskIdentity.read(path))
+        chmod(tree.path("locked"), 0o711)
+        lockedFolders.append(tree.path("locked"))
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: tree.base.path, rootDevice: nil, partial: false))
+        let outcome = DiskReclaim.run([item], context: context, live: [path: .quiet])
+        XCTAssertEqual(outcome.moved, [path], "\(outcome)")
+    }
+
+    /// disk_trash: the swap seen mid-move refuses the pane for the session,
+    /// even under Always Allow-like grants — no question, no second try.
+    func testDiskTrashRefusesAPaneAfterAFolderChangedWhileMoving() async throws {
+        let shop = try checkout("agent-trash-swap")
+        let decoy = try tree("agent-trash-swap-decoy")
+        try decoy.file(".build/decoy.bin", bytes: 1_000)
+        let top = DiskCensus.standard(shop.base.path)
+        let savedScene = DiskMCP.scene
+        let savedCensus = DiskMCP.census
+        let savedHost = DiskMCP.trashHost
+        let base = shop.base.path
+        let real = base + "-real"
+        defer {
+            DiskReclaim.beforeTrash = nil
+            if (try? FileManager.default.destinationOfSymbolicLink(atPath: base)) != nil {
+                try? FileManager.default.removeItem(atPath: base)
+                try? FileManager.default.moveItem(atPath: real, toPath: base)
+            }
+            DiskMCP.resetForTesting()
+            DiskMCP.scene = savedScene
+            DiskMCP.census = savedCensus
+            DiskMCP.trashHost = savedHost
+        }
+        DiskMCP.census = DiskCensus()
+        DiskMCP.scene = { _ in DiskMCP.Scene(checkout: top, tabNote: nil, known: [DiskKnownCheckout(path: top, repository: top, branch: "main", isMain: true)]) }
+        DiskMCP.trashHost = DiskMCP.TrashHost(
+            checkouts: { [top] }, live: { paths in Dictionary(uniqueKeysWithValues: paths.keys.map { ($0, DiskLiveFacts.quiet) }) }, tabsOpen: { [] },
+            production: { _ in [] })
+        AgentToolGate.shared.reset()
+        var asked = 0
+        AgentToolGate.shared.ask = { _ in
+            asked += 1
+            return AgentToolGate.allowSession
+        }
+        func text(_ result: [String: Any]) -> String { ((result["content"] as? [[String: Any]])?.first?["text"] as? String) ?? "" }
+        let decoyPath = decoy.base.path
+        DiskReclaim.beforeTrash = { _ in
+            try? FileManager.default.moveItem(atPath: base, toPath: real)
+            try? FileManager.default.createSymbolicLink(atPath: base, withDestinationPath: decoyPath)
+        }
+        let first = try await DiskMCP.call("disk_trash", ["paths": [".build"]], pane: "p9")
+        XCTAssertEqual(first["isError"] as? Bool, true, text(first))
+        XCTAssertTrue(text(first).contains("put back"), text(first))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: decoy.path(".build/decoy.bin")), "the decoy is back")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: real + "/.build/debug/app"), "the checked folder untouched")
+        DiskReclaim.beforeTrash = nil
+        try FileManager.default.removeItem(atPath: base)
+        try FileManager.default.moveItem(atPath: real, toPath: base)
+        let asks = asked
+        DiskMCP.lastAsked = [:]
+        let again = try await DiskMCP.call("disk_trash", ["paths": [".build"]], pane: "p9")
+        XCTAssertEqual(again["isError"] as? Bool, true)
+        XCTAssertTrue(text(again).contains("takes no more of these from this pane"), text(again))
+        XCTAssertEqual(asked, asks, "not asked: refused first")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: shop.path(".build/debug/app")))
+    }
 }
