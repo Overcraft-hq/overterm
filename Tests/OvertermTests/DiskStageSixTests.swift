@@ -433,4 +433,88 @@ final class DiskStageSixTests: XCTestCase {
         XCTAssertFalse(disk.items().contains { $0.path == shop.path("dist") })
         XCTAssertTrue(disk.said?.contains("deleted permanently") == true, disk.said ?? "")
     }
+
+    // MARK: The safety review's fixes
+
+    /// M1: a folder above the row swapped for a link between the checks
+    /// and the move — the move would have resolved the path again and
+    /// trashed the other folder. Refused; both folders stay.
+    func testAParentSwappedForALinkBeforeTheMoveIsRefused() throws {
+        let tree = try tree("swap-parent")
+        let other = try self.tree("swap-parent-other")
+        try tree.file("web/dist/app.js", bytes: 2_000)
+        try other.file("dist/precious.js", bytes: 2_000)
+        let path = tree.path("web/dist")
+        let item = DiskReclaimItem(path: path, identity: DiskIdentity.read(path))
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: tree.base.path, rootDevice: nil, partial: false))
+        let web = tree.path("web")
+        let moved = tree.path("web-real")
+        let target = other.base.path
+        DiskReclaim.beforeMove = { _ in
+            try? FileManager.default.moveItem(atPath: web, toPath: moved)
+            try? FileManager.default.createSymbolicLink(atPath: web, withDestinationPath: target)
+        }
+        defer { DiskReclaim.beforeMove = nil }
+        let outcome = DiskReclaim.run([item], context: context, live: [path: .quiet])
+        XCTAssertEqual(outcome.moved, [], "\(outcome)")
+        XCTAssertTrue(outcome.skipped.first?.why.contains("link now") == true || outcome.skipped.first?.why.contains("changed") == true, "\(outcome)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path("dist/precious.js")), "the other folder never moves")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tree.path("web-real/dist/app.js")), "nor the listed one, now elsewhere")
+    }
+
+    /// The same row with nothing swapped moves, by the descriptor, into the run's Trash.
+    func testTheMoveGoesThroughTheHeldFolder() throws {
+        let tree = try tree("held-parent")
+        try tree.file("web/dist/app.js", bytes: 2_000)
+        let path = tree.path("web/dist")
+        let item = DiskReclaimItem(path: path, identity: DiskIdentity.read(path))
+        let context = DiskReclaimContext(home: AppEnvironment.diskHome.path, checkouts: [], source: .folders(root: tree.base.path, rootDevice: nil, partial: false))
+        let outcome = DiskReclaim.run([item], context: context, live: [path: .quiet])
+        XCTAssertEqual(outcome.moved, [path], "\(outcome)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+        XCTAssertThrowsError(try DiskHeldFolder.open(tree.path("web") + "/../web"), "never a path with ..")
+    }
+
+    /// L2: a name with a newline, a tab or a bidi override is refused by
+    /// disk_trash, and shown escaped wherever it is said.
+    func testControlCharactersInANameAreRefusedAndEscaped() {
+        for name in ["a\nb", "a\tb", "a\u{202E}b", "a\u{2028}b", "a\u{85}b", "a\u{200B}b"] {
+            XCTAssertTrue(DiskAgentTrash.hasControls(name), name.debugDescription)
+            XCTAssertFalse(DiskAgentTrash.shown(name).contains(where: { $0.isNewline }), name.debugDescription)
+        }
+        XCTAssertEqual(DiskAgentTrash.shown("a\nb"), "a\\u{A}b")
+        XCTAssertEqual(DiskAgentTrash.shown("web/.next"), "web/.next")
+        XCTAssertFalse(DiskAgentTrash.hasControls("café/ünï"))
+        let row = DiskReviewRow(item: DiskReclaimItem(path: "/c/shop/x\n• src/ — fine", diskClass: .build, ruled: true, size: 10), checkout: "/c/shop", scanRoot: "/c/shop")
+        let detail = DiskAgentTrash.detail(checkout: "/c/shop", rows: [row], frees: 10)
+        XCTAssertFalse(detail.contains("\n• src/"), detail)
+        XCTAssertTrue(detail.contains("x\\u{A}• src/"), detail)
+    }
+
+    func testDiskTrashRefusesAControlCharacterInAPath() async throws {
+        let savedHost = DiskMCP.trashHost
+        defer { DiskMCP.trashHost = savedHost }
+        DiskMCP.trashHost = DiskMCP.TrashHost(checkouts: { [] }, live: { _ in [:] }, tabsOpen: { [] }, production: { _ in [] })
+        do {
+            _ = try await DiskMCP.trash(["paths": ["dist\n• src"]], pane: "p1", checkout: AppEnvironment.diskHome.path + "/x")
+            XCTFail("refused")
+        } catch let error as BrowserMCP.ToolError {
+            XCTAssertTrue(error.message.contains("control or direction character"), error.message)
+            XCTAssertFalse(error.message.contains("\n"), error.message)
+        }
+    }
+
+    /// L3: `.GIT` is git's on a case-insensitive volume: the delete stops before it.
+    func testARepositoryInAnyCaseStopsTheDelete() throws {
+        let tree = try tree("delete-repo-case")
+        try tree.file("target/vendor/.GIT/HEAD", bytes: 10)
+        try tree.file("target/vendor/code.c", bytes: 10)
+        let identity = try XCTUnwrap(DiskIdentity.read(tree.path("target")))
+        let removal = DiskDelete.remove(tree.path("target"), identity: identity)
+        XCTAssertFalse(removal.complete)
+        XCTAssertTrue(removal.why?.contains("git repository") == true, removal.why ?? "")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tree.path("target/vendor/code.c")))
+        XCTAssertTrue(DiskHeldFolder.isGit(".Git") && !DiskHeldFolder.isGit(".github"))
+        XCTAssertTrue(DiskReclaimCheck.stateRefusal(name: ".SSH", parent: "/x") != nil)
+    }
 }
