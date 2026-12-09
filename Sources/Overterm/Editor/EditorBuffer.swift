@@ -46,6 +46,8 @@ package final class EditorBuffer {
     package var drawingPart: AnyObject?
     /// That part is an Obsidian canvas (`.canvas`), read only, rather than a drawing.
     package var isCanvas = false
+    /// …or an Obsidian base (`.base`), read only, its views drawn.
+    package var isBase = false
     /// A `.sql` file: the console under it (connection, results).
     package var consolePart: (any EditorConsole)?
     /// A Kubernetes manifest — a cluster object's copy (`y`), a checkout's

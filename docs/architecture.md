@@ -1760,6 +1760,61 @@ the readers it uses are in `Sources/Overterm/Git/`.
   remote has — then pushing needs force. A rebase that stops on a conflict
   leaves the strip above.
 
+- **Stacked branches** (issue-tracker#62): a chain of branches, each built
+  on the one below, each with its own pull request whose base is the
+  branch below. Overterm keeps no file of its own for a stack: it is
+  derived (`BranchStacks`, pure, `Sources/OvertermCore/Git/BranchStack.swift`)
+  each time Branches is read, by `StackReader` (`Sources/Overterm/Git/`).
+  A branch's parent is, in order, its pull request's `baseRefName` (the
+  list `WorktreeModel` asks gh for anyway, `PullRequestSummary.base`,
+  handed to `OvergitModel.setPullRequests` with the value `@Published`
+  emitted — gh is never asked here); git config as the stack tools write
+  it, read in one call and never written — `branch.<name>.gh-merge-base`
+  (gh's own, which `gh pr create` reads), then git-town's
+  `git-town-branch.<name>.parent`; else the nearest other branch on its
+  first-parent commits the trunk hasn't (`StackAncestry`, one `log` a
+  branch, kept while no tip moves). GitHub's stacked pull requests
+  (gh-stack) keep their stack in `<common-dir>/gh-stack`, a file without a
+  documented format; the pull requests' bases they set are what is read.
+  The trunk is origin's HEAD, as `refs/remotes/origin/<name>`
+  (`StackTrunk`). A merged parent is stepped over: its child restacks onto
+  what is below it, and the child's pull request is offered a retarget
+  (`StackRetarget`, `gh pr edit <n> --base <branch>`, asked). "Needs
+  restack" is `merge-base --is-ancestor <onto> <branch>` failing, asked
+  only of branches standing on another branch (or on the trunk because
+  their parent merged), kept by both tips; a bottom branch behind main is
+  the Rebase command's, not a restack. Branches ▸ Stacks draws each stack
+  as an indented chain (`OvergitStacksView`): the pull request's number,
+  review and CI, "needs restack". Create Pull Request's base defaults to
+  the branch's parent where origin has it (`StackReader.parent(of:)`).
+- **Restack** (`Restack`, `TerminalWindowController+Stacks`): the stack
+  read again, the plan bottom up (`RestackPlan`: each branch that needs it
+  and everything on one rewritten), each branch's old base its parent's
+  fork point (`merge-base --fork-point`, the parent's reflog — the parent
+  amended since — else the merge base, else a merged parent's last head).
+  Refused (`RestackRefusal`) where a rewritten branch's checkout has
+  tracked changes (it never stashes), a merge or rebase half done, or an
+  agent or a running command in a tab there (`askableAgent`, Ghostty's
+  `needsConfirmClose` — processes outside tabs are not read: a census of
+  the worktree's folder is the removal's exception, not this one's). Then
+  asked on `WriteConfirmation`, every branch listed; one already pushed
+  (its upstream holds a commit made again) is named and the bottom's name
+  typed. Each rebase runs in a scratch worktree of Overterm's on a
+  detached HEAD (`git rebase --onto <new parent tip> <old base>`, hooks
+  off), so no checkout is touched while it runs and a branch checked out
+  in its own worktree is rebased like any other — `--update-refs` moves
+  none checked out elsewhere and leaves a half-moved stack when it stops.
+  Only once every rebase is done do the branches move, each against the
+  tip it had: `update-ref <new> <old>`, or `reset --keep` in its own clean
+  checkout; a move that fails puts the moved ones back. A conflict aborts
+  that rebase and moves nothing — the repository is as it was — and says
+  the branch, its files and the rebases to run by hand. Push Stack
+  (`StackPush`) is its own question: each branch `--force-with-lease`
+  against its upstream as last fetched (`GitFailure.forcePushArguments`),
+  one unpublished pushed with `--set-upstream`; never a bare `--force`,
+  never after a restack on its own. Agents read stacks with `git_stack`
+  (`GitMCP`, `StackText`); no tool of theirs writes.
+
 ## Claude sessions (sidebar)
 
 `ClaudeSessions.list` finds transcripts in `~/.claude/projects` for the
@@ -1949,6 +2004,11 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   line (`GitAgentText`, pure), the whole answer within 24 KB, and the
   bridge's `AgentText` gate scrubs it again. No write: commenting, pushing
   and Create Pull Request stay the person's.
+- Stacks: `git_stack` (in `GitMCP`) says the repository's stacked branches
+  as Overgit derives them (`StackReader`, `StackText`): each branch's
+  parent and where it came from, its pull request's number, state, review
+  and CI (from the same minute-old list), "needs restack", a retarget due.
+  Read only: Restack, Push Stack and Retarget are the person's.
 - Coordination (ERA-N8): `git_worktrees` (in `GitMCP`) lists the
   repository's worktrees — branch, ahead/behind the base, uncommitted and
   untracked counts, the last commit's age, the status line an agent set
@@ -5557,6 +5617,56 @@ one (below).
   list the canvas, as Obsidian's do. They are kept out of `notes`, so a
   rename never rewrites a canvas (Obsidian would; Overterm doesn't write
   them), and the graph, tags and tasks are the notes' alone.
+- **Bases** (`BaseFile`, `BaseExpr`, `BaseValue`, `BaseEvaluator`,
+  `BaseQuery`, `BaseRendering`, `EditorViewController+Base`): an Obsidian
+  `.base` (Bases, Obsidian 1.9+, as help.obsidian.md/bases documented it
+  in December 2026 — syntax, functions, views) is read only — Overterm never
+  writes one; the eye shows its YAML. `BaseFile` (pure, through
+  `YAMLReader`) reads `filters` (a statement, or `and`/`or`/`not` over a
+  list), `formulas`, `properties`' display names, `summaries` and `views` —
+  `type`, `name`, `filters`, `order`, `sort` (`{property, direction}`, as
+  Obsidian writes it), `groupBy`, `limit`, `summaries`, and the cards'
+  `image`, `imageFit`, `imageAspectRatio`, `cardSize` (the cards page names
+  these settings but not their keys: Obsidian's own files' keys); a
+  statement that can't be read is kept as its problem. `BaseExpr` (pure)
+  is the language — literals, lists, `/regex/`, `.member`, `[index]`,
+  calls, `!` `-`, `* / %`, `+ -`, comparisons, `== !=`, `&&`, `||`, in
+  JavaScript's order. `BaseEvaluator` (pure) runs it over the index:
+  `note.x`/`x` from the frontmatter (a `[[link]]` a link, a date's text a
+  date), `file.*` (name, basename, path, folder, ext, size, ctime, mtime —
+  `NotesIndex.facts`, read with the tree —, tags, links, embeds, backlinks,
+  properties), `formula.*` (once a row, never through itself), `this` (the
+  base opened, or the note it is embedded in), date arithmetic with
+  durations (`"1M"`, `"2 days"`), and the functions `BaseEvaluator.supported`
+  lists: if, now, today, date, duration, number, list, link, file, max, min,
+  escapeHTML; any value's isTruthy, isType, toString, isEmpty; a date's
+  fields, date, format (moment.js), time, relative; text's contains,
+  containsAll/Any, starts/endsWith, lower, title, trim, replace, repeat,
+  reverse, slice, split, length; a number's abs, ceil, floor, round,
+  toFixed; a list's contains…, filter, map, reduce, flat, join, reverse,
+  slice, sort, unique, length; a link's asFile, linksTo; a file's asLink,
+  hasLink, hasProperty, hasTag (nested tags count), inFolder; an object's
+  keys, values; a regex's matches. Anything else — html, image, icon,
+  random, an undocumented one like `mean` — is `.unsupported`: a cell says
+  "not supported here", the view names it, and a filter using one shows
+  no rows rather than wrong ones. `BaseQuery` (pure) runs a view: every
+  file of the vault the base's and the view's filters keep, sorted
+  (nothing last), cut to its `limit` (1,000 at most, said), grouped, each
+  row's cells for its `order` (a link a part that opens its file), the
+  default summaries (Average … Unique; a custom one said unsupported), a
+  card's cover from its `image` property — a vault image, a colour, or a
+  remote address named and never loaded; a view type not drawn here
+  (kanban, map, a plugin's) is said and shown as a table. The page
+  (`Resources/notes/base.html`, `base.js`) is a `NoteReaderView`: a tab a
+  view, a table whose headings sort the rows shown, cards, a list, every
+  value set as text (never HTML, never an attribute); a row or a link in
+  it opens its file (`openVaultFile`). In a note, a ```` ```base ```` block
+  (by its line) and `![[x.base]]`/`![[x.base#View]]` (resolved by
+  `LinkResolver`, so only the vault's) are run as the payload is made
+  (`NoteRenderPayload.bases`) and drawn by the same script after
+  DOMPurify. Agents read a view as text (`notes_base_query`, read only:
+  only files in the folders open to agents are rows or named, values
+  masked as a note's words are).
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on

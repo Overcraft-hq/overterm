@@ -91,6 +91,11 @@ extension EditorViewController {
         ])
         reader.onOpenLink = { [weak self] target, anchor, markdown, _ in self?.followNoteLink(target, anchor: anchor, markdown: markdown, from: .reader) }
         reader.onOpenURL = { [weak self] in self?.openNoteURL($0) }
+        // A base's row in the note: the file it names, in this note's vault.
+        reader.onOpenFile = { [weak self] path, anchor, _ in
+            guard let self else { return }
+            self.openVaultFile(path, anchor: anchor, in: self.notes)
+        }
         reader.onCodeText = { [weak self] in self?.openNoteCodeText($0) }
         reader.onToggleTask = { [weak self] line in self?.toggleNoteTask(line: line) }
         reader.onTag = { [weak self] tag in self?.onNoteTag?(tag) }
