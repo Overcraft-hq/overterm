@@ -4428,6 +4428,7 @@ extension E2ERunner {
         await dockerOverviewChecks(fake)
         await dockerNewResourceChecks(fake)
         await dockerEventsChecks(web: web)
+        await dockerDomainsChecks(fake, checkout: real)
         await remoteChecks(socket: socket, web: web, folder: folder)
         await dockerProductionChecks(fake, socket: socket)
         app.hideOverlay()
