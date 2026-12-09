@@ -18,7 +18,12 @@ extension E2ERunner {
         let right = tab.terminals[1]
         await eventually(2) { right.frame.width > 0 && left.frame.width > 0 }
         check("offered on a split", app.validateMenuItem(swap))
-        right.insertText("echo moved-pane-$((6*7))")
+        // A short prompt for what follows: moved to a wider tab, zsh draws
+        // its prompt again, clearing the lines it took at the old width —
+        // CI's prompt (its long hostname) wrapped in the half-width pane,
+        // and the redraw cleared the output above it. The shell's, not
+        // the move's.
+        right.insertText("PS1='%% '; echo moved-pane-$((6*7))")
         right.pressReturn()
         check("the right pane prints", await eventually(8) { (right.scrollbackText ?? "").contains("moved-pane-42") })
 
