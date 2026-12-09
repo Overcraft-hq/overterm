@@ -20,6 +20,10 @@ package struct ActivityTabProcess: Equatable, Sendable {
     package var shellRan = false
     /// Its parent is its pane's shell, in the foreground or not.
     package var childOfShell = false
+    /// In its shell's own process group: the shell ran it without job
+    /// control — a prompt's `$(…)`, a hook's — where a command line's job
+    /// gets a group of its own. No command's code is its.
+    package var inShellsGroup = false
     /// Its parent's name: the one that learns how it ended.
     package var parentName: String?
     /// The last census that listed it: it ended after this.
@@ -42,14 +46,15 @@ package struct ActivityTabProcess: Equatable, Sendable {
     /// `shellRan`, `parentName`: what its census said of its parent;
     /// `seen`, that census's date.
     package static func remembered(
-        _ row: ActivityProcessRow, before: ActivityTabProcess?, shellRan: Bool = false, childOfShell: Bool = false, parentName: String? = nil,
-        seen: Date? = nil
+        _ row: ActivityProcessRow, before: ActivityTabProcess?, shellRan: Bool = false, childOfShell: Bool = false, inShellsGroup: Bool = false,
+        parentName: String? = nil, seen: Date? = nil
     ) -> ActivityTabProcess {
         var kept = before ?? ActivityTabProcess(identity: row.identity, name: row.name, tab: row.tab, tabTitle: row.tabTitle, started: row.started)
         kept.name = row.name
         if case .pane(let tag)? = row.owner?.place { kept.pane = tag }
         kept.shellRan = shellRan
         kept.childOfShell = childOfShell || shellRan
+        kept.inShellsGroup = inShellsGroup
         kept.parentName = parentName ?? kept.parentName
         kept.lastSeen = seen ?? kept.lastSeen
         kept.tab = row.tab ?? kept.tab
@@ -261,12 +266,17 @@ package enum ActivityEnding: Equatable, Sendable {
         _ item: ActivityEndedProcess, finished: [Finished]?, others: [ActivityEndedProcess] = [], sent: Sent?, now: Date
     ) -> ActivityEnding? {
         let process = item.process
-        if process.shellRan, let finished {
-            // Its command: begun by the time it started, finished after the
-            // census that last listed it and soon after the one that missed it.
+        if process.shellRan, !process.inShellsGroup, let finished {
+            // Its command: begun by the time it started (`began` is when its
+            // end was heard less its seconds, so heard late it is late too),
+            // and its end heard after the census that last listed it — that
+            // census is stamped before it reads, and the shell says a command
+            // ended only once it has reaped it — and soon after the one that
+            // missed it. No slack past the end: a process the shell started
+            // after the command, its prompt's, was listed only after it.
             func ran(_ command: Finished, _ process: ActivityTabProcess, ended: Date) -> Bool {
-                command.began <= process.started.addingTimeInterval(2) && command.finished >= (process.lastSeen ?? process.started).addingTimeInterval(-1)
-                    && command.finished <= ended.addingTimeInterval(wait)
+                !process.inShellsGroup && command.began <= process.started.addingTimeInterval(2) && process.started <= command.finished
+                    && (process.lastSeen ?? process.started) <= command.finished && command.finished <= ended.addingTimeInterval(wait)
             }
             if let command = finished.last(where: { ran($0, process, ended: item.ended) }) {
                 // The shell's status is its pipeline's last process's: one of
@@ -288,6 +298,9 @@ package enum ActivityEnding: Equatable, Sendable {
             if now.timeIntervalSince(item.ended) < wait { return nil }
         }
         if let sent, sent.at >= process.started, sent.at <= item.ended { return .sent(sent.what) }
+        if process.shellRan, process.inShellsGroup {
+            return .unknown("its shell ran it in its own process group — for its prompt or a hook, not as a command line — so no command's code is its")
+        }
         if process.shellRan {
             return .unknown(finished == nil ? "its pane closed before its shell said" : "its shell said nothing of it (shell integration reports a command's end)")
         }

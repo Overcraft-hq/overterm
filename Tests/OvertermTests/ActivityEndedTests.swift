@@ -98,6 +98,44 @@ final class ActivityEndedTests: XCTestCase {
         XCTAssertEqual(later, .unknown("its shell said nothing of it (shell integration reports a command's end)"))
     }
 
+    /// The census that catches the shell's next child — its prompt's
+    /// `$(…)`, the next thing it runs — just after the command's end was
+    /// heard: that child is not given the command's code, nor does it take
+    /// the code from the process that ran the command.
+    func testOneStartedJustAfterItsCommandFinishedIsNotGivenItsCode() {
+        let ran = shellRan(9)
+        var next = shellRan(10)
+        next.process.name = "zsh"
+        next.process.started = Date(timeIntervalSince1970: 131.2)
+        next.process.lastSeen = Date(timeIntervalSince1970: 131.8)
+        next.ended = Date(timeIntervalSince1970: 132.8)
+        let now = Date(timeIntervalSince1970: 150)
+        XCTAssertEqual(
+            ActivityEnding.resolve(next, finished: [command(3)], others: [ran, next], sent: nil, now: now),
+            .unknown("its shell said nothing of it (shell integration reports a command's end)"))
+        XCTAssertEqual(ActivityEnding.resolve(ran, finished: [command(3)], others: [ran, next], sent: nil, now: now), .exited(3), "the one that ran it keeps its code")
+        // Started before the end was heard but listed only after it: after the command too.
+        next.process.started = Date(timeIntervalSince1970: 130.9)
+        XCTAssertNotEqual(ActivityEnding.resolve(next, finished: [command(3)], others: [ran, next], sent: nil, now: now), .exited(3))
+    }
+
+    /// One its shell ran in its own process group — a hook's, a prompt's —
+    /// while the command ran: neither its code nor the command's taken from it.
+    func testOneInItsShellsOwnGroupIsNoCommands() {
+        let ran = shellRan(9)
+        var hook = shellRan(10)
+        hook.process.name = "git"
+        hook.process.inShellsGroup = true
+        hook.process.started = Date(timeIntervalSince1970: 129)
+        hook.process.lastSeen = Date(timeIntervalSince1970: 130)
+        hook.ended = Date(timeIntervalSince1970: 133)
+        let now = Date(timeIntervalSince1970: 150)
+        XCTAssertEqual(
+            ActivityEnding.resolve(hook, finished: [command(3)], others: [ran, hook], sent: nil, now: now),
+            .unknown("its shell ran it in its own process group — for its prompt or a hook, not as a command line — so no command's code is its"))
+        XCTAssertEqual(ActivityEnding.resolve(ran, finished: [command(3)], others: [ran, hook], sent: nil, now: now), .exited(3))
+    }
+
     func testAPipelinesCodeIsNobodysInParticular() {
         let item = shellRan(9)
         let other = shellRan(10)

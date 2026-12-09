@@ -195,13 +195,14 @@ extension E2ERunner {
         let both = page.endedShown.map(\.process.identity)
         page.setFilter("exit:3", for: .processes)
         let three = page.endedShown.map(\.process.identity)
+        let threeWords = page.endedShown.map { "\($0.process.name) \($0.process.identity.pid)" }.joined(separator: ", ")
         page.setFilter("-is:ended", for: .processes)
         let none = page.endedShown.isEmpty
         page.setFilter("", for: .processes)
         check(
             "the filter: is:ended lists them, exit:3 the one, -is:ended none",
             both.contains { $0 == background } && both.contains { $0 == seen.identity } && three == [seen.identity].compactMap { $0 } && none,
-            "\(both.count), \(three.count), \(none)")
+            "\(both.count), \(three.count) (\(threeWords)), \(none)")
 
         // Drawn under the list, and a press shows its detail with its charts.
         // The scenario keeps the accessibility tree on for its whole run.

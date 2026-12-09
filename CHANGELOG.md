@@ -64,6 +64,7 @@ version is tagged `v<version>`.
 - Settings: what you type in the JSON view right after picking a section is kept, and Discard leaves no draft behind
 - Settings ▸ General: a Security settings history — every change to a setting held when settings.json is edited outside Overterm, kept or reverted from the banner or changed in Overterm (the page, its JSON view, Kubernetes' Context Settings, Terraform's Root Settings), with when, from and to; what a list or a set of entries added, removed or changed by name, masked
 - Notes: Export as PDF no longer quits the app
+- Activity: an ended process is given only its own command's exit code — a process the shell ran for its prompt, or one started just after the command, no longer shows that command's code
 - Window: Presentation Mode keeps the editor shut when it was still opening — a column shut at once mid-animation stays shut
 - Docker: an emulated container's box offers its arm64 rebuild or pull again, not Kill, and VoiceOver reaches the box's button
 - Notes: a checkout's docs/ folder opens as a second vault beside yours (the Notes panel's vault menu, This Checkout): its links, backlinks, reading view and graph as in a vault, labelled as the checkout's docs; nothing of Overterm's is written into it, and agents' notes tools don't reach it
