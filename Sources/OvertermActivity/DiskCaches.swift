@@ -128,26 +128,6 @@ package struct DiskCacheRow: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Sizes as Finder says them, and paths with `~`. Pure.
-package enum DiskBytes {
-    /// Finder's words for a size: decimal units, its own rounding.
-    package static func text(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: max(bytes, 0), countStyle: .file)
-    }
-
-    /// A change: "+1.2 GB", "−300 MB".
-    package static func delta(_ bytes: Int64) -> String {
-        (bytes < 0 ? "−" : "+") + text(bytes == .min ? .max : abs(bytes))
-    }
-
-    /// `path` with `home` said as `~`.
-    package static func tilde(_ path: String, home: String) -> String {
-        if path == home { return "~" }
-        let prefix = home.hasSuffix("/") ? home : home + "/"
-        return path.hasPrefix(prefix) ? "~/" + path.dropFirst(prefix.count) : path
-    }
-}
-
 /// The caches Activity ▸ Disk knows (Signalbox's list): each tool's
 /// folder where macOS installs put it, the command that cleans it, or the
 /// folders that go to the Trash. Only the ones whose folder is there are
@@ -301,7 +281,7 @@ package enum DiskCaches {
 
     /// `mise uninstall node@18.0.0 …`, each argument quoted where it must be.
     package static func miseUninstall(_ versions: [MiseVersion], dryRun: Bool = false) -> String {
-        "mise uninstall " + (dryRun ? "--dry-run " : "") + versions.map { quoted("\($0.tool)@\($0.version)") }.joined(separator: " ")
+        "mise uninstall " + (dryRun ? "--dry-run " : "") + versions.map { ShellWord.quoted("\($0.tool)@\($0.version)") }.joined(separator: " ")
     }
 
     /// Installers at the top of `folder` older than the cutoff, by their
@@ -323,14 +303,6 @@ package enum DiskCaches {
             .sorted()
     }
 
-    /// A word as zsh reads it: plain when it is only safe characters, else
-    /// single-quoted.
-    package static func quoted(_ word: String) -> String {
-        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./-_")
-        if !word.isEmpty, word.unicodeScalars.allSatisfy(safe.contains) { return word }
-        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
-
     /// Docker's four rows' sizes from the engine's `/system/df`, by row id.
     /// Pure.
     package static func dockerSizes(images: Int64, buildCache: Int64, containers: Int64, volumes: Int64) -> [String: Int64] {
@@ -338,76 +310,16 @@ package enum DiskCaches {
     }
 }
 
-/// A folder's size on disk, walked off the main thread and bounded: by
-/// time, by entries, never past a symbolic link (FileManager's walk
-/// doesn't follow one).
+/// A folder's size on disk: the one walk (`DiskWalk`), bounded by time
+/// and entries, never past a symbolic link, a hard link counted once.
+/// Blocking: called on Disk's GCD queues.
 package enum DiskSizer {
-    package struct Size: Equatable, Sendable {
-        package var bytes: Int64
-        package var files: Int
-        /// The walk stopped at a bound: at least this much.
-        package var partial: Bool
-        /// Folders it couldn't list (macOS's privacy protection, mostly):
-        /// at least this much too.
-        package var unreadable = 0
-    }
+    package typealias Size = DiskTotal
 
     /// The allocated bytes under `paths` (a file's own), or nil when none
     /// of them is there. `deadline` and `maxEntries` bound the walk.
-    package static func measure(_ paths: [String], deadline: Date, maxEntries: Int = 2_000_000, isCancelled: () -> Bool = { false }) -> Size? {
-        DiskWalkThread.withoutMaterialising { walk(paths, deadline: deadline, maxEntries: maxEntries, isCancelled: isCancelled) }
-    }
-
-    private static func walk(_ paths: [String], deadline: Date, maxEntries: Int, isCancelled: () -> Bool) -> Size? {
-        let fileManager = FileManager.default
-        let errors = DiskErrorCount()
-        let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
-        var size = Size(bytes: 0, files: 0, partial: false)
-        var found = false
-        var entries = 0
-        for path in paths {
-            var isFolder: ObjCBool = false
-            guard fileManager.fileExists(atPath: path, isDirectory: &isFolder) else { continue }
-            found = true
-            let url = URL(fileURLWithPath: path, isDirectory: isFolder.boolValue)
-            guard isFolder.boolValue else {
-                let values = try? url.resourceValues(forKeys: Set(keys))
-                size.bytes += Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
-                size.files += 1
-                continue
-            }
-            // An error is a folder not listed: counted, the walk goes on.
-            guard let walk = fileManager.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in errors.add() }) else { continue }
-            for case let item as URL in walk {
-                entries += 1
-                if entries % 2_048 == 0, Date() >= deadline || isCancelled() {
-                    size.partial = true
-                    return size
-                }
-                if entries >= maxEntries {
-                    size.partial = true
-                    return size
-                }
-                guard let values = try? item.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-                size.bytes += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
-                size.files += 1
-            }
-        }
-        size.unreadable = errors.count
-        return found ? size : nil
-    }
-}
-
-/// The folders a `FileManager` walk couldn't list, from its error handler.
-private final class DiskErrorCount: @unchecked Sendable {
-    private let lock = NSLock()
-    private var counted = 0
-
-    var count: Int { lock.withLock { counted } }
-
-    func add() -> Bool {
-        lock.withLock { counted += 1 }
-        return true
+    package static func measure(_ paths: [String], deadline: Date, maxEntries: Int = 2_000_000, isCancelled: @escaping () -> Bool = { false }) -> Size? {
+        DiskWalk.total(paths, deadline: deadline, maxEntries: maxEntries, isCancelled: isCancelled)
     }
 }
 

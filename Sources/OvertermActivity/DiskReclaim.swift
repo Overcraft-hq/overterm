@@ -285,25 +285,3 @@ package enum DiskReclaim {
         try FileManager.default.moveItem(at: url, to: target)
     }
 }
-
-/// The queue Disk's walks and moves run on: GCD threads, never a
-/// Swift-concurrency thread a walk would hold for minutes (CLAUDE.md:
-/// the cooperative pool starves). Its blocks are spelled `@Sendable`.
-package enum DiskQueues {
-    private static let key = DispatchSpecificKey<String>()
-    /// A scan, a catalogue, a move: one at a time.
-    package static let walk: DispatchQueue = {
-        let queue = DispatchQueue(label: "overterm.disk.walk", qos: .utility)
-        queue.setSpecific(key: key, value: "walk")
-        return queue
-    }()
-    /// The caches' sizes, four at a time (`ActivityDiskModel.measureWidth`).
-    package static let measure: DispatchQueue = {
-        let queue = DispatchQueue(label: "overterm.disk.measure", qos: .utility, attributes: .concurrent)
-        queue.setSpecific(key: key, value: "measure")
-        return queue
-    }()
-
-    /// The code runs on one of Disk's queues.
-    package static var onDiskQueue: Bool { DispatchQueue.getSpecific(key: key) != nil }
-}
