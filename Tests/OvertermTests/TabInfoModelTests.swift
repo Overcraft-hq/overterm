@@ -151,6 +151,41 @@ final class TabInfoModelTests: XCTestCase {
         XCTAssertEqual(model.processes.map(\.name), ["zsh"])
     }
 
+    /// ACT-G3: the Total row's strips are the census ring's — CPU and the
+    /// footprint, the tab's sum — read from the snapshots it is handed while
+    /// shown; a model not shown wants nothing of the census and reads nothing.
+    func testTheTotalsStripsAreTheRingsAndNothingIsReadWhileHidden() throws {
+        add(1, parent: 0, uid: 0, name: "launchd")
+        add(app, parent: 1, name: "Overterm")
+        let pane = TerminalView()
+        let tab = Tab(terminal: pane)
+        let login = add(1100, parent: app, uid: 0, name: "login")
+        add(1101, parent: 1100, name: "zsh")
+        let busy = add(1102, parent: 1101, name: "acme-build")
+        let context = ActivityContext(panes: [ActivityContext.Pane(tag: pane.processTag, tab: tab.id, login: login)], appPID: app)
+        let sampler = ActivitySampler(kernel: kernel)
+        let monitor = ActivityMonitor(sampler: sampler)
+        let model = TabInfoModel(tab: tab, monitor: monitor, claudeReader: ClaudeUsageReader())
+        XCTAssertTrue(monitor.demand.isEmpty, "not shown: nothing wanted of the census")
+        XCTAssertFalse(monitor.isTicking)
+        XCTAssertNil(model.cpuStrip)
+        XCTAssertNil(model.memoryStrip)
+        var last: ActivitySnapshot?
+        for _ in 0..<3 {
+            last = try XCTUnwrap(sampler.tickNow(ActivityDemand(.light(tabs: [tab.id])), context: context))
+            model.take(try XCTUnwrap(last))
+            kernel.advance(second)
+            burn(busy.pid, second / 2)
+        }
+        let snapshot = try XCTUnwrap(last)
+        XCTAssertEqual(model.cpuStrip, snapshot.history.cpuStrip(.tab(tab.id), now: snapshot.historyNow))
+        XCTAssertEqual(model.memoryStrip, snapshot.history.memoryStrip(.tab(tab.id), now: snapshot.historyNow), "the same ring, never a read of its own")
+        XCTAssertEqual(model.memoryStrip?.count, 60)
+        XCTAssertGreaterThanOrEqual((model.memoryStrip?.last ?? nil) ?? 0, Double(2 * (8 << 20)), "the tab's footprints summed: its shell's and its job's at least")
+        model.stop()
+        XCTAssertTrue(monitor.demand.isEmpty, "closed: nothing wanted")
+    }
+
     /// Ports as the census's sockets say: a process's v4 and v6 listeners
     /// on one port one entry, a wildcard `*`, v6 bracketed, a listener's
     /// only — what lsof printed, without lsof.

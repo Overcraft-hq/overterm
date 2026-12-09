@@ -24,6 +24,24 @@ package enum ShellWord {
         }
     }
 
+    /// `word` as zsh and bash read it back: plain when it holds only safe
+    /// characters, else single-quoted, else — a character the line would
+    /// act on — in ANSI-C quotes. The one quoting of a word Overterm types
+    /// (Disk's commands, design 9.7).
+    package static func quoted(_ word: String) -> String {
+        if hasControl(word) { return ansiC(word) }
+        if !word.isEmpty, word.unicodeScalars.allSatisfy(isPlain) { return word }
+        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private static func isPlain(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar {
+        case "a"..."z", "A"..."Z", "0"..."9": true
+        case "@", "%", "+", "=", ":", ",", ".", "/", "-", "_": true
+        default: false
+        }
+    }
+
     /// `word` in ANSI-C quotes: `\`, `'` and every character the line
     /// would act on escaped, the rest as it is.
     package static func ansiC(_ word: String) -> String {

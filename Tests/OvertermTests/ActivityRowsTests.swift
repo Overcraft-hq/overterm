@@ -482,8 +482,18 @@ final class ActivityRowsTests: XCTestCase {
         XCTAssertEqual(third.ended.map(\.process.name), ["acme-server"], "filtered out, and a tab's")
         XCTAssertEqual(third.ended.first?.process.tabTitle, "web")
         XCTAssertEqual(third.ended.first?.process.peakMemory, 8 << 20)
+        XCTAssertEqual(remembered.pane, "pane-a", "its pane: what says how its command ended")
+        XCTAssertEqual(remembered.parentName, "zsh")
+        XCTAssertNotNil(remembered.lastSeen)
+        XCTAssertEqual(third.ended.first?.cpuStrip?.count, 60, "its CPU strip from the ring")
+        XCTAssertEqual(third.ended.first?.memoryStrip?.compactMap { $0 }.last, Double(8 << 20), "and its footprint's")
         options.tabProcesses = third.tabProcesses
         XCTAssertTrue(ActivityRows.content(of: try full(sampler, context), options).ended.isEmpty, "once")
+        // The page's list carried: kept, never twice, its strips read again.
+        options.ended = third.ended
+        let fourth = ActivityRows.content(of: try full(sampler, context), options)
+        XCTAssertEqual(fourth.ended.map(\.process.name), ["acme-server"], "kept the 15 minutes")
+        XCTAssertNotNil(fourth.ended.first?.cpuStrip)
     }
 
     /// It holds the full level every second while open, its rows frozen
