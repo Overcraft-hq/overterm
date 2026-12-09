@@ -33,6 +33,8 @@ package final class APIWorkspace: ObservableObject {
     @Published package var baselines: [URL: APIBaseline] = [:]
     /// Requests in flight, by file.
     @Published package private(set) var sending: Set<URL> = []
+    /// The mock servers running, by collection folder (`APIWorkspace+Mock`).
+    @Published package var mocks: [String: APIMockSession] = [:]
     /// GraphQL schemas, by the endpoint they were read from: kept for the
     /// session, read again on Refresh.
     @Published package var graphQLSchemas: [String: GraphQLSchemaState] = [:]
@@ -243,6 +245,7 @@ package final class APIWorkspace: ObservableObject {
                 }
                 self.loadEnvironment()
                 self.discover()
+                self.refreshMocks()
             }
         }
     }
@@ -266,6 +269,7 @@ package final class APIWorkspace: ObservableObject {
         }
         loadEnvironment()
         if visible { discover() }
+        refreshMocks()
     }
 
     /// A request opened or sent while the panel was never shown (from

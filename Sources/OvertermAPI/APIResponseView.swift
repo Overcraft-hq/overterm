@@ -183,6 +183,19 @@ package struct APIResponseView: View {
                     }
                 }
             }
+            if model.canSaveExample, model.workspace?.actions?.confirm != nil {
+                // Bruno's example block, added to the request's file (asked).
+                Button {
+                    model.saveResponseAsExample()
+                } label: {
+                    Image(systemName: "bookmark").font(.system(size: ChromeMetrics.text(11)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text2)
+                .help("Save as Example… — kept in the request's .bru as Bruno keeps one; a mock server answers with it")
+                .accessibilityLabel(Text("Save as Example"))
+                .accessibilityIdentifier("apiSaveExample")
+            }
             if result.response != nil {
                 Button {
                     model.saveBody()

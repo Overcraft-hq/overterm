@@ -103,6 +103,7 @@ package struct MCPServersSection: View {
         case .connecting: .pending
         case .connected: .good
         case .failed: .failed
+        case .signIn: .pending
         }
     }
 
@@ -113,6 +114,7 @@ package struct MCPServersSection: View {
         case .connecting: "Connecting"
         case .connected: "Connected"
         case .failed: "Failed"
+        case .signIn: "Sign-in wanted"
         }
     }
 
@@ -122,6 +124,7 @@ package struct MCPServersSection: View {
         case .connecting: theme.orangeText
         case .connected: TabStatusStyle.done
         case .failed: DiffColors.removed
+        case .signIn: theme.orangeText
         }
     }
 }
@@ -235,6 +238,7 @@ package struct MCPPageView: View {
                     case .tools: tools
                     case .resources: resources
                     case .prompts: prompts
+                    case .server: MCPServerRequestsView(inspector: inspector, theme: theme)
                     case .log: log
                     }
                 case .connecting: note("Connecting to \(server.name)…")
@@ -245,6 +249,8 @@ package struct MCPPageView: View {
                         log
                     }
                     .padding(12)
+                case .signIn(let message, let issuer):
+                    MCPSignInView(inspector: inspector, theme: theme, server: server, message: message, issuer: issuer)
                 case .idle:
                     VStack {
                         Button("Connect") { inspector.connect(server) }
@@ -264,6 +270,7 @@ package struct MCPPageView: View {
         case .tools: "Tools \(inspector.tools.count)"
         case .resources: "Resources \(inspector.resources.count)"
         case .prompts: "Prompts \(inspector.prompts.count)"
+        case .server: inspector.waitingCount > 0 ? "From Server \(inspector.waitingCount)" : "From Server"
         case .log: "Log"
         }
     }
@@ -288,6 +295,16 @@ package struct MCPPageView: View {
             }
             Text(verbatim: "\(server.transport.kind) · \(server.transport.summary) · \(server.source.title)")
                 .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3).lineLimit(2).textSelection(.enabled)
+            if let said = inspector.authSummary[server.id] {
+                HStack(spacing: 6) {
+                    Image(systemName: "key").font(.system(size: ChromeMetrics.text(10)))
+                    Text(verbatim: said).font(.system(size: ChromeMetrics.text(10.5))).lineLimit(1)
+                    Button("Sign Out") { inspector.signOut(server) }.controlSize(.mini)
+                        .help("Forget this server's tokens (they are in your keychain) and disconnect")
+                        .accessibilityIdentifier("mcpSignOut")
+                }
+                .foregroundStyle(theme.text3)
+            }
             if let instructions = inspector.instructions, !instructions.isEmpty {
                 DisclosureGroup("Instructions") {
                     Text(verbatim: instructions).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).textSelection(.enabled)

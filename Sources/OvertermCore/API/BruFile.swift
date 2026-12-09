@@ -192,6 +192,16 @@ package struct BruFile: Equatable, Sendable {
         }
     }
 
+    /// Adds a block after the last of its name — a file may hold several
+    /// `example` blocks — else where Bruno's writer puts it; every other
+    /// byte of the file kept.
+    package mutating func append(_ block: BruBlock) {
+        guard let last = segments.lastIndex(where: { if case .block(let other) = $0 { other.name == block.name } else { false } }) else {
+            return set(block)
+        }
+        segments.insert(contentsOf: [.gap("\n"), .block(block)], at: last + 1)
+    }
+
     private func index(of name: String) -> Int? {
         segments.firstIndex { if case .block(let block) = $0 { block.name == name } else { false } }
     }
@@ -205,6 +215,8 @@ package struct BruFile: Equatable, Sendable {
         "body:graphql", "body:graphql:vars", "body:grpc", "body:ws",
         "vars", "vars:secret", "vars:pre-request", "vars:post-response", "assert",
         "script:pre-request", "script:post-response", "tests", "settings", "docs",
+        // Saved response examples, last, one block each (BruExample).
+        "example",
     ]
 
     private static func rank(of name: String) -> Int {
@@ -219,6 +231,9 @@ package struct BruFile: Equatable, Sendable {
         // gRPC's and WebSocket's messages are name and content pairs, not text.
         name.hasPrefix("body:") && !["body:form-urlencoded", "body:multipart-form", "body:file", "body:grpc", "body:ws"].contains(name)
             || name.hasPrefix("script:") || name == "tests" || name == "docs"
+            // An example's body is a grammar of its own (`request: {`,
+            // `response: {`): kept as its text, read by BruExample.
+            || name == "example"
     }
 
     private static func parse(_ text: String) -> [Segment] {
