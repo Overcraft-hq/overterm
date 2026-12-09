@@ -92,6 +92,15 @@ extension TerminalWindowController {
             self?.saveListFile(name, text) { [weak self] problem in self?.activityPage.exportProblem = problem }
         }
         activityPage.known = { Self.activityKnown() }
+        // How an ended process ended (ACT-N6): its pane's commands as its
+        // shell said them; nil for a pane no window has now.
+        activityPage.paneCommands = { tag in
+            guard let (controller, _, pane) = Self.activityPane(tag: tag) else { return nil }
+            return controller.blocks(of: pane).ledger.blocks.compactMap { block in
+                guard let finished = block.finishedAt, let seconds = block.seconds, let code = block.exit else { return nil }
+                return ActivityEnding.Finished(code: code, began: finished.addingTimeInterval(-seconds), finished: finished)
+            }
+        }
         activityPage.containers = { Self.activityContainers() }
         activityPage.contextFacts = { context in Self.activityContextFacts(&context) }
         let docker = ActivityDockerHold()

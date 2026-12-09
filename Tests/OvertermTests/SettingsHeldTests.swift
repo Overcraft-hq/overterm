@@ -61,6 +61,8 @@ final class SettingsHeldTests: XCTestCase {
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",
                 // DOCK-G1: each engine's class, writable and agents' writes.
                 "docker.engines",
+                // A listener on loopback, and a certificate authority when HTTPS.
+                "docker.domains",
                 // P11 (MCP-G1): where an agent's browser goes without asking.
                 "browser.agentHosts", "browser.agentScreenshotMasking", "browser.extensions",
                 // BROW-N1: agents' simulator tools.

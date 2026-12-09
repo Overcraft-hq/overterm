@@ -10,6 +10,8 @@ package enum DockerFeature {
         DatabaseModel.portMovesStorage = { checkout in ComposePortStore.databaseMoves(in: checkout) }
         // A Dockerfile's bar in the editor: Build in a Tab, Check (DOCK-N5).
         DockerfileEditor.install()
+        // Containers' names under .localhost: follows its setting, off by default.
+        Task { @MainActor in DockerDomains.shared.install() }
         KeySheet.pageKeysStorage.append(KeySheet.PageKeys(page: "Docker") { KeySheet.groups(of: DockerKey.self) })
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(

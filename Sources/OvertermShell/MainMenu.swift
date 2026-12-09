@@ -175,6 +175,9 @@ package enum MainMenu {
         git.addItem(.separator())
         command(git, "New Branch…", #selector(TerminalWindowController.gitNewBranch(_:)), "git.newBranch")
         command(git, "Check Out Branch…", #selector(TerminalWindowController.gitCheckOutBranch(_:)), "git.checkOut")
+        git.addItem(.separator())
+        // The inbox across every repository: a page, ⌃⌥⌘I again goes back.
+        command(git, "Pull Requests (Every Repository)", #selector(TerminalWindowController.togglePullRequestInbox(_:)), "pullRequests.inbox")
 
         let groups = submenu(viewMenu, "Groups")
         for n in 1...9 {

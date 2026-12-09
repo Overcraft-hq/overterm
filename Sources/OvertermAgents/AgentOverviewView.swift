@@ -370,6 +370,9 @@ private struct AgentCard: View {
             if let strip = usage.strip {
                 CPUStripView(percents: strip, dark: theme.isDark, track: theme.text3, identifier: "overview.cpuStrip")
             }
+            if let memory = usage.memoryStrip {
+                MemoryStripView(bytes: memory, dark: theme.isDark, track: theme.text3, identifier: "overview.memoryStrip")
+            }
             ForEach(usage.servers.prefix(4)) { server in
                 Button {
                     if let url = server.url { onOpen?(url) }

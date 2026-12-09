@@ -100,7 +100,9 @@ extension E2ERunner {
         app.copyDrawing(svg: false) { copied = $0 }
         _ = await eventually(10) { copied != nil }
         let png = GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD)?.data(forType: .png)
-        check("Copy Drawing as PNG puts a picture on the clipboard", copied == true && png?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true, "\(png?.count ?? 0) bytes")
+        check(
+            "Copy Drawing as PNG puts a picture on the clipboard", copied == true && png?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true,
+            "\(png?.count ?? 0) bytes, copied \(copied.map { "\($0)" } ?? "never answered"), \(reopened.view.lastLog ?? "nothing logged")")
 
         // Somebody else's edit (Obsidian, an agent): the canvas follows it.
         if let text = try? String(contentsOf: url, encoding: .utf8), let file = DrawingFile.parse(text, markdown: true) {

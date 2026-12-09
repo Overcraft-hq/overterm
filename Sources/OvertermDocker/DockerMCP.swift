@@ -370,6 +370,7 @@ package enum DockerMCP {
             if let run = testRun(of: container) { line += " — " + run }
             let ports = PublishedPort.of(container.Ports ?? [], remoteHost: remoteHost)
             if !ports.isEmpty { line += " — ports " + ports.map(\.spoken).joined(separator: ", ") }
+            if let url = DockerDomains.shared.url(for: container) { line += " — name \(url.absoluteString) (Overterm's proxy)" }
             if let emulated = emulation(container) { line += " — emulated: \(emulated.image.description) on this \(emulated.engine.description) engine" }
             if let whose = scope(container) { line += " — " + whose.listed }
             return line
@@ -403,6 +404,7 @@ package enum DockerMCP {
             lines += project.services.map { service in
                 "  - \(service.name): " + service.containers.map { "\($0.name) \($0.Status)" }.joined(separator: "; ")
                     + (service.dependsOn.isEmpty ? "" : " (after \(service.dependsOn.joined(separator: ", ")))")
+                    + (service.containers.compactMap { DockerDomains.shared.url(for: $0) }.first.map { " — \($0.absoluteString)" } ?? "")
             }
             if let kept = overrides[project.name] {
                 let command = upCommand(project)
@@ -452,6 +454,7 @@ package enum DockerMCP {
         lines.append("Command: " + scrub(DockerSecrets.maskArguments((detail.Config.Entrypoint ?? []) + (detail.Config.Cmd ?? [])).joined(separator: " ")))
         let ports = PublishedPort.of(container.Ports ?? [], remoteHost: remoteHost)
         if !ports.isEmpty { lines.append("Ports: " + ports.map(\.spoken).joined(separator: ", ")) }
+        if let url = DockerDomains.shared.url(for: container) { lines.append("Name: \(url.absoluteString) — Overterm's proxy to the port above") }
         for mount in detail.Mounts ?? [] { lines.append("Mount: \(mount.Name ?? mount.Source ?? "") → \(mount.Destination)") }
         if let networks = detail.NetworkSettings?.Networks {
             lines.append("Networks: " + networks.keys.sorted().map { "\($0) \(networks[$0]?.IPAddress ?? "")" }.joined(separator: ", "))
@@ -560,7 +563,7 @@ package enum DockerMCP {
         var tools = [
             tool(
                 "docker_containers",
-                "The user's Docker containers: name, image, status, compose project and service, the Testcontainers run it belongs to, published ports, and whether it is your checkout's or another's.",
+                "The user's Docker containers: name, image, status, compose project and service, the Testcontainers run it belongs to, published ports and, when Settings ▸ Docker ▸ Domains is on, the name Overterm serves it at (https://<service>.<checkout>.localhost:<port>), and whether it is your checkout's or another's.",
                 [
                     "project": ["type": "string", "description": "Only this compose project's."],
                     "all": ["type": "boolean", "description": "Stopped ones too (default true)."],

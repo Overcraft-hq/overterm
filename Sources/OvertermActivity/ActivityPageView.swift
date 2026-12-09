@@ -69,8 +69,6 @@ package struct ActivityPageView: View {
     package var focusList: () -> Void = {}
 
     @FocusState private var filterFocused: Bool
-    /// The Ended list's popover (ACT-N6).
-    @State private var showsEnded = false
 
     package init(page: ActivityPageModel, theme: ChromeTheme, held: ActivityHeld = ActivityHeld.shared, copy: @escaping ([String]) -> Void, focusList: @escaping () -> Void = {}) {
         self._page = ObservedObject(wrappedValue: page)
@@ -93,7 +91,11 @@ package struct ActivityPageView: View {
                     list
                     // After the list, so the list keeps its place in the view tree
                     // — the keyboard and the scroll with it — as it comes and goes.
-                    if page.showsDetail, let detail = page.detail {
+                    if page.showsDetail, page.selectedEnded != nil {
+                        ResourceDetailPane(theme: theme) {
+                            ActivityEndedDetailView(detail: page.endedDetail, theme: theme, copy: { copy([$0]) }) { tab in page.actions.goTo(tab, nil) }
+                        }
+                    } else if page.showsDetail, let detail = page.detail {
                         ResourceDetailPane(theme: theme) {
                             ActivityDetailView(detail: detail, theme: theme, page: page, verbs: page.verbs(for: page.selection, copy: copy), copy: { copy([$0]) })
                         }
@@ -210,22 +212,6 @@ package struct ActivityPageView: View {
                 }
                 .buttonStyle(.plain)
                 .help("A tree of parents and children, or flat and sorted (t)")
-                if !page.ended.isEmpty {
-                    Button {
-                        showsEnded.toggle()
-                    } label: {
-                        Text(verbatim: "Ended \(page.ended.count)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Your tabs' processes that ended in the last 15 minutes while the page read: how long each lived, its most CPU and memory. Kept in memory only")
-                    .accessibilityIdentifier("activity.endedButton")
-                    .popover(isPresented: $showsEnded, arrowEdge: .bottom) {
-                        ActivityEndedList(ended: page.ended, theme: theme) { tab in
-                            showsEnded = false
-                            page.actions.goTo(tab, nil)
-                        }
-                    }
-                }
             }
             Picker("", selection: Binding(get: { page.everyone ?? Settings.shared.activityEveryone }, set: { page.everyone = $0 })) {
                 Text("Yours").tag(false)
@@ -383,16 +369,18 @@ package struct ActivityPageView: View {
     }
 
     /// "1,297 processes · 864 yours · 23 listening · 2 zombies", or a test run's own.
-    private var counts: String { Self.counts(summary) }
+    private var counts: String { Self.counts(summary, ended: page.ended.count) }
 
-    package static func counts(_ summary: ActivitySummary) -> String {
+    /// `ended`: the tabs' processes that ended in the last 15 minutes (ACT-N6).
+    package static func counts(_ summary: ActivitySummary, ended: Int = 0) -> String {
         let number = { (value: Int) in value.formatted(.number.locale(Locale(identifier: "en_US"))) }
         let zombies = summary.zombies > 0 ? " · \(number(summary.zombies)) zombie\(summary.zombies == 1 ? "" : "s")" : ""
         if summary.scopedToRun {
             return "\(number(summary.shown)) of this test run's tabs · \(number(summary.processes)) on this Mac, counted only · \(summary.listening) listening"
-                + zombies
+                + zombies + (ended > 0 ? " · \(number(ended)) ended in 15 min" : "")
         }
-        return "\(number(summary.processes)) processes · \(number(summary.own)) yours · \(summary.listening) listening" + zombies
+        let gone = ended > 0 ? " · \(number(ended)) ended in 15 min" : ""
+        return "\(number(summary.processes)) processes · \(number(summary.own)) yours · \(summary.listening) listening" + zombies + gone
     }
 
     /// The tabs' and leftovers' stopped processes Activity didn't stop;
@@ -415,6 +403,15 @@ package struct ActivityPageView: View {
             // the detail, a verb's subject or "order held" leaves the table
             // and its cells alone.
             ActivityListView(list: page.list, page: page, theme: theme, copy: copy).equatable()
+            if page.section == .processes, page.hasRead {
+                let shown = page.endedShown
+                if !shown.isEmpty {
+                    Rectangle().fill(theme.border).frame(height: 1)
+                    ActivityEndedList(
+                        ended: shown, total: page.ended.count, folded: $page.endedFolded, selected: page.selectedEnded, theme: theme
+                    ) { id in page.selectEnded(page.selectedEnded == id ? nil : id) }
+                }
+            }
             if hasStatus {
                 Rectangle().fill(theme.border).frame(height: 1)
                 statusLine
@@ -818,60 +815,6 @@ package struct ActivityPortBlocksNote: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("activity.portBlocks")
         }
-    }
-}
-
-/// The tabs' processes that ended in the last 15 minutes (ACT-N6): name,
-/// tab, how long it lived, its most CPU and memory; a press goes to its
-/// tab while the tab is still open.
-package struct ActivityEndedList: View {
-    package let ended: [ActivityEndedProcess]
-    @ObservedObject package var theme: ChromeTheme
-    package let goTo: (UUID) -> Void
-
-    package init(ended: [ActivityEndedProcess], theme: ChromeTheme, goTo: @escaping (UUID) -> Void) {
-        self.ended = ended
-        self._theme = ObservedObject(wrappedValue: theme)
-        self.goTo = goTo
-    }
-
-    package var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Ended in the last 15 minutes").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-            Rectangle().fill(theme.border).frame(height: 1)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(ended) { item in
-                        Button {
-                            if let tab = item.process.tab { goTo(tab) }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(verbatim: item.process.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
-                                    Text(verbatim: "pid \(item.process.identity.pid)").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
-                                        .foregroundStyle(theme.text3)
-                                    if let title = item.process.tabTitle {
-                                        Text(verbatim: "“\(title)”").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
-                                    }
-                                }
-                                Text(verbatim: item.summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("activity.ended.\(item.id)")
-                    }
-                }
-            }
-            .frame(maxHeight: 360)
-        }
-        .frame(width: 420)
-        .background(theme.panelGround)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("activity.ended")
     }
 }
 

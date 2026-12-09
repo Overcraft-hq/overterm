@@ -70,6 +70,15 @@ extension E2ERunner {
         // The ring: drawn over the clicked button, in the app's world.
         BrowserAgentActions.ringDuration = 6
         let layout = "document.documentElement.scrollHeight + ',' + document.body.getBoundingClientRect().height + ',' + document.getElementById('tail').getBoundingClientRect().top"
+        // The page fills its view (no doctype), and the Agent tab opened
+        // above makes the view shorter: measured once that is laid out and
+        // the page has the view's height, or the resize reads as the ring's.
+        _ = await eventuallyAsync(5) {
+            // The console's height is a constraint: laid out at the next pass.
+            browser.view.layoutSubtreeIfNeeded()
+            guard let height = try? await session.evaluate("String(window.innerHeight)"), let inner = Double(height) else { return false }
+            return abs(inner - session.webView.bounds.height) < 1
+        }
         let before = (try? await session.evaluate(layout)) ?? "?"
         let ringsBefore = session.agentRingsDrawn
         let clicked = await tool("browser_click", ["ref": save])

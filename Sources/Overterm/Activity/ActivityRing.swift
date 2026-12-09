@@ -487,6 +487,21 @@ package struct ActivityRing: Sendable {
         }
     }
 
+    /// `key`'s footprint, bytes, a cell each as `cpuStrip`'s: each cell's
+    /// last footprint, nil where nothing was sampled or none was read.
+    package func memoryStrip(_ key: ActivityRingKey, now: UInt64? = nil) -> [Double?]? {
+        guard let strip = strips[key] else { return nil }
+        let current = (now ?? self.now) / Self.cellLength
+        return (0..<Self.cellCount).map { index in
+            let number = current + UInt64(index) + 1
+            guard number >= UInt64(Self.cellCount) else { return nil }
+            let cell = number - UInt64(Self.cellCount)
+            guard cell <= strip.newest, cell + UInt64(Self.cellCount) > strip.newest else { return nil }
+            let kept = self.cell(strip, cell)
+            return kept.isEmpty ? nil : kept.footprint
+        }
+    }
+
     /// When `key`'s strip began, when that is inside the 15 minutes shown:
     /// "since 13:40". Nil for one older than the window, or none.
     package func since(_ key: ActivityRingKey, now: UInt64? = nil) -> UInt64? {

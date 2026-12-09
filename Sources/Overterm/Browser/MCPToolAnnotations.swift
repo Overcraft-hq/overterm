@@ -57,7 +57,7 @@ package enum MCPToolAnnotations {
         set(.readsOutside, ["api_schema"])
         set(.actsOutside, ["api_send", "api_request", "api_run", "api_compare"])
         // Notes: agents only ever add.
-        set(.reads, ["notes_search", "notes_read", "notes_branch"])
+        set(.reads, ["notes_search", "notes_read", "notes_base_query", "notes_branch"])
         set(.changes, ["notes_add", "notes_draw"])
         // Databases: a query reads, or writes where the user allows it — asked.
         set(.reads, ["db_connections", "db_schema", "db_server", "db_activity", "db_slow_queries", "db_locks", "storage_connections", "storage_list", "storage_read"])
@@ -87,7 +87,7 @@ package enum MCPToolAnnotations {
         set(.destroys, ["proc_stop"])
         // Git and GitHub: what people wrote on GitHub comes as data.
         set(.reads, ["git_worktrees"])
-        set(.readsOutside, ["git_task_status", "pr_threads", "ci_failed_log"])
+        set(.readsOutside, ["git_task_status", "pr_threads", "ci_failed_log", "git_stack"])
         // Status and questions, hand-backs, opening things for the person: Overterm's own surface.
         set(.changes, ["set_status", "ask_user", "request_action", "ui_open_file", "ui_open_review"])
         return table

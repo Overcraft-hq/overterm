@@ -87,6 +87,7 @@ package final class E2ERunner {
         "cleanup": { await $0.cleanupScenario() },
         "splits": { await $0.splitsScenario() },
         "pullRequest": { await $0.pullRequestScenario() },
+        "pullRequestInbox": { await $0.pullRequestInboxScenario() },
         "keyboard": { await $0.keyboardScenario() },
         "accessibilityAudit": { await $0.accessibilityAuditScenario() },
         "editorBeside": { await $0.editorBesideScenario() },
@@ -121,6 +122,7 @@ package final class E2ERunner {
         "gitFailures": { await $0.gitFailuresScenario() },
         "gitCommands": { await $0.gitCommandsScenario() },
         "gitConflicts": { await $0.gitConflictsScenario() },
+        "stack": { await $0.stackScenario() },
         "simulator": { await $0.simulatorScenario() },
         "simulatorAgent": { await $0.simulatorAgentScenario() },
         "docker": { await $0.dockerScenario() },
@@ -3398,7 +3400,10 @@ package final class E2ERunner {
         check("an agent's turn keeps the Mac awake", await eventually { agent.activity.isWorking && awake.isHolding })
         check("Activity's Preventing Sleep reads it on Overterm's row", systemHeld())
         emit("777;notify;Claude Code;needs your permission", from: agent)
-        check("waiting on you gives it back", await eventually { agent.activity.mark == .waiting && !awake.isHolding })
+        check(
+            "waiting on you gives it back", await eventually { agent.activity.mark == .waiting && !awake.isHolding },
+            "mark \(agent.activity.mark), working \(agent.activity.isWorking), holding \(awake.isHolding), turns \(awake.turns), "
+                + "selected \(app.store.selected === agent), active \(NSApp.isActive)")
         emit("9;4;3;0", from: agent)
         check("the next turn takes it again", await eventually { awake.isHolding })
         Settings.shared.set("agents.keepAwake", .bool(false))
@@ -4326,6 +4331,15 @@ package final class E2ERunner {
                 "Tab Info's Total has the tab's CPU strip, its newest cell busy",
                 await eventually(5) { (model.cpuStrip?.last ?? nil).map { $0 > 10 } ?? false },
                 model.cpuStrip.map { "\($0.count { $0 != nil }) cells sampled" } ?? "no strip")
+            let memory = await eventually(5) { (model.memoryStrip?.last ?? nil).map { $0 > 0 } ?? false }
+            Self.accessibilityTree(true)
+            let memoryDrawn = await eventually(5) {
+                self.app.infoPopover?.contentViewController.flatMap { Self.accessibilityElement("info.memoryStrip", in: $0.view) } != nil
+            }
+            Self.accessibilityTree(false)
+            check(
+                "and its memory strip beside it, the tab's footprint from the same ring", memory && memoryDrawn,
+                (model.memoryStrip.map { "\($0.count { $0 != nil }) cells sampled" } ?? "no strip") + (memoryDrawn ? "" : ", not drawn"))
         } else {
             check("Tab Info opens on the other tab, with its busy loop", false)
         }

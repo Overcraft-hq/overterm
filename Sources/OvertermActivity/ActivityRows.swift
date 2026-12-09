@@ -561,8 +561,9 @@ package struct ActivityPageContent: Sendable {
     /// test's) has its rows mapped when asked.
     package var listRowsMade = false
     /// The tabs' processes as these rows remember them, for the next
-    /// build; and those the last build remembered that this census no
-    /// longer lists (ACT-N6).
+    /// build; and the last 15 minutes' ended ones (ACT-N6) — those the
+    /// last build remembered that this census no longer lists added, each
+    /// one's strips read again.
     package var tabProcesses: [ActivityTabProcess] = []
     package var ended: [ActivityEndedProcess] = []
 
@@ -715,6 +716,9 @@ package enum ActivityRows {
         /// The tabs' processes the last rows remembered (ACT-N6): one
         /// missing from this census ended.
         package var tabProcesses: [ActivityTabProcess] = []
+        /// The tabs' processes that ended in the last 15 minutes, as the
+        /// page keeps them: kept with this census's, their strips read again.
+        package var ended: [ActivityEndedProcess] = []
 
         package init(
             titles: [UUID: String] = [:], tabs: [UUID: ActivityTabFacts] = [:], context: ActivityContext = ActivityContext(), checkouts: [String] = [], runningApps: [pid_t: String] = [:],
@@ -965,11 +969,22 @@ package enum ActivityRows {
         // The tabs' processes remembered, and those remembered last time
         // that this census no longer lists: ended (ACT-N6).
         let remembered = Dictionary(options.tabProcesses.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
-        let tabProcesses = inScope.filter { $0.tab != nil && $0.isOwn }.map { ActivityTabProcess.remembered($0, before: remembered[$0.identity]) }
-        let ended = options.tabProcesses.filter { snapshot.table.process($0.identity) == nil }.map { process in
+        let tabProcesses = inScope.filter { $0.tab != nil && $0.isOwn }.map { row in
+            // Its shell ran it in the foreground: the shell says how it ends.
+            let parent = snapshot.table.parent(of: row.identity)
+            let childOfShell = parent.flatMap { attribution?[$0.identity]?.paneRole } == .shell
+            let shellRan = childOfShell && row.owner?.paneRole == .foreground
+            return ActivityTabProcess.remembered(
+                row, before: remembered[row.identity], shellRan: shellRan, childOfShell: childOfShell, parentName: parent.map { snapshot.name(of: $0.identity) ?? $0.shortName },
+                seen: snapshot.date)
+        }
+        let gone = options.tabProcesses.filter { snapshot.table.process($0.identity) == nil }.map { process in
             ActivityEndedProcess(
                 process: process.raised(by: snapshot.history.cellPoints(.process(process.identity), now: snapshot.historyNow)), ended: snapshot.date)
         }
+        // The last 15 minutes' with those, their strips read again from the ring.
+        let ended = ActivityEndedProcess.withStrips(
+            ActivityEndedProcess.kept(options.ended, adding: gone, now: snapshot.date), ring: snapshot.history, now: snapshot.historyNow)
         // What has gone since the rows shown last: once more, dimmed (6.7)
         // — never into what the detail, Listening or the busiest read.
         for var gone in options.previous where (options.repeatsEnded || !gone.ended) && snapshot.table.process(gone.identity) == nil {

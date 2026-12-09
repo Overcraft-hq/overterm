@@ -26,6 +26,9 @@ package struct PullRequestSummary: Equatable {
     /// From a fork (unknown counts as one): checked out detached through
     /// `gh`, never as a branch of this repository (GIT-G12).
     package var crossRepository = true
+    /// The branch it goes into (`baseRefName`): a stacked branch's is the
+    /// branch below it (`BranchStacks`). Nil where gh didn't say.
+    package var base: String? = nil
 
     package enum ReviewDecision: String, Equatable {
         case approved = "APPROVED", changesRequested = "CHANGES_REQUESTED", reviewRequired = "REVIEW_REQUIRED"
@@ -38,7 +41,7 @@ package struct PullRequestSummary: Equatable {
     /// `gh pr list` fields this parses. The review and merge fields come in
     /// the same call (GIT-G4): nothing more is asked a row.
     package static let listFields =
-        "number,title,headRefName,headRefOid,isCrossRepository,state,isDraft,url,statusCheckRollup,author,reviewDecision,reviewRequests,mergeable"
+        "number,title,headRefName,headRefOid,isCrossRepository,baseRefName,state,isDraft,url,statusCheckRollup,author,reviewDecision,reviewRequests,mergeable"
 
     /// Somebody asked `login` to review it.
     package func asks(_ login: String?) -> Bool {
@@ -358,6 +361,7 @@ package enum GH {
             summary.mergeable = mergeable.flatMap(PullRequestSummary.Mergeable.init(rawValue:))
             summary.reviewRequested = (reviewRequests ?? []).compactMap(\.login)
             summary.crossRepository = isCrossRepository ?? true
+            summary.base = baseRefName.flatMap { $0.isEmpty ? nil : $0 }
             return summary
         }
     }

@@ -39,6 +39,9 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
     /// A canvas's cards drawn, and PDFs shown in a frame — for the E2E run.
     package private(set) var canvasCardsDrawn = 0
     package private(set) var pdfsShown = 0
+    /// A base's rows drawn on its own page, the views drawn in a note — for the E2E run.
+    package private(set) var baseRowsDrawn = 0
+    package private(set) var basesDrawn = 0
     /// A canvas's file card pressed: its path from the vault's root, its
     /// `#heading`/`#^block`, whether ⌘ was down.
     package var onOpenFile: ((_ path: String, _ anchor: String?, _ newTab: Bool) -> Void)?
@@ -138,6 +141,13 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
         run("OT.canvas(\(json))")
     }
 
+    /// Draws a base (`BaseRendering`) — not again when nothing changed.
+    package func showBase(_ json: String) {
+        guard json != lastJSON else { return }
+        lastJSON = json
+        run("OT.base(\(json))")
+    }
+
     /// The call that draws, now or once the page is ready — and again if
     /// WebKit's process goes.
     private func run(_ call: String) {
@@ -184,7 +194,14 @@ package final class NoteReaderView: NSView, WKNavigationDelegate, WKScriptMessag
             return
         }
         if body["rendered"] != nil {
-            if let cards = body["canvas"] as? Int {
+            if let rows = body["baseRows"] as? Int {
+                baseRowsDrawn = rows
+                renderCount += 1
+            } else if let bases = body["bases"] as? Int {
+                basesDrawn = bases
+            } else if body["baseView"] != nil {
+                // A view switched on the page: nothing for the app to do.
+            } else if let cards = body["canvas"] as? Int {
                 canvasCardsDrawn = cards
                 renderCount += 1
             } else if let pdfs = body["pdfs"] as? Int {

@@ -1760,6 +1760,61 @@ the readers it uses are in `Sources/Overterm/Git/`.
   remote has — then pushing needs force. A rebase that stops on a conflict
   leaves the strip above.
 
+- **Stacked branches** (issue-tracker#62): a chain of branches, each built
+  on the one below, each with its own pull request whose base is the
+  branch below. Overterm keeps no file of its own for a stack: it is
+  derived (`BranchStacks`, pure, `Sources/OvertermCore/Git/BranchStack.swift`)
+  each time Branches is read, by `StackReader` (`Sources/Overterm/Git/`).
+  A branch's parent is, in order, its pull request's `baseRefName` (the
+  list `WorktreeModel` asks gh for anyway, `PullRequestSummary.base`,
+  handed to `OvergitModel.setPullRequests` with the value `@Published`
+  emitted — gh is never asked here); git config as the stack tools write
+  it, read in one call and never written — `branch.<name>.gh-merge-base`
+  (gh's own, which `gh pr create` reads), then git-town's
+  `git-town-branch.<name>.parent`; else the nearest other branch on its
+  first-parent commits the trunk hasn't (`StackAncestry`, one `log` a
+  branch, kept while no tip moves). GitHub's stacked pull requests
+  (gh-stack) keep their stack in `<common-dir>/gh-stack`, a file without a
+  documented format; the pull requests' bases they set are what is read.
+  The trunk is origin's HEAD, as `refs/remotes/origin/<name>`
+  (`StackTrunk`). A merged parent is stepped over: its child restacks onto
+  what is below it, and the child's pull request is offered a retarget
+  (`StackRetarget`, `gh pr edit <n> --base <branch>`, asked). "Needs
+  restack" is `merge-base --is-ancestor <onto> <branch>` failing, asked
+  only of branches standing on another branch (or on the trunk because
+  their parent merged), kept by both tips; a bottom branch behind main is
+  the Rebase command's, not a restack. Branches ▸ Stacks draws each stack
+  as an indented chain (`OvergitStacksView`): the pull request's number,
+  review and CI, "needs restack". Create Pull Request's base defaults to
+  the branch's parent where origin has it (`StackReader.parent(of:)`).
+- **Restack** (`Restack`, `TerminalWindowController+Stacks`): the stack
+  read again, the plan bottom up (`RestackPlan`: each branch that needs it
+  and everything on one rewritten), each branch's old base its parent's
+  fork point (`merge-base --fork-point`, the parent's reflog — the parent
+  amended since — else the merge base, else a merged parent's last head).
+  Refused (`RestackRefusal`) where a rewritten branch's checkout has
+  tracked changes (it never stashes), a merge or rebase half done, or an
+  agent or a running command in a tab there (`askableAgent`, Ghostty's
+  `needsConfirmClose` — processes outside tabs are not read: a census of
+  the worktree's folder is the removal's exception, not this one's). Then
+  asked on `WriteConfirmation`, every branch listed; one already pushed
+  (its upstream holds a commit made again) is named and the bottom's name
+  typed. Each rebase runs in a scratch worktree of Overterm's on a
+  detached HEAD (`git rebase --onto <new parent tip> <old base>`, hooks
+  off), so no checkout is touched while it runs and a branch checked out
+  in its own worktree is rebased like any other — `--update-refs` moves
+  none checked out elsewhere and leaves a half-moved stack when it stops.
+  Only once every rebase is done do the branches move, each against the
+  tip it had: `update-ref <new> <old>`, or `reset --keep` in its own clean
+  checkout; a move that fails puts the moved ones back. A conflict aborts
+  that rebase and moves nothing — the repository is as it was — and says
+  the branch, its files and the rebases to run by hand. Push Stack
+  (`StackPush`) is its own question: each branch `--force-with-lease`
+  against its upstream as last fetched (`GitFailure.forcePushArguments`),
+  one unpublished pushed with `--set-upstream`; never a bare `--force`,
+  never after a restack on its own. Agents read stacks with `git_stack`
+  (`GitMCP`, `StackText`); no tool of theirs writes.
+
 ## Claude sessions (sidebar)
 
 `ClaudeSessions.list` finds transcripts in `~/.claude/projects` for the
@@ -1949,6 +2004,11 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   line (`GitAgentText`, pure), the whole answer within 24 KB, and the
   bridge's `AgentText` gate scrubs it again. No write: commenting, pushing
   and Create Pull Request stay the person's.
+- Stacks: `git_stack` (in `GitMCP`) says the repository's stacked branches
+  as Overgit derives them (`StackReader`, `StackText`): each branch's
+  parent and where it came from, its pull request's number, state, review
+  and CI (from the same minute-old list), "needs restack", a retarget due.
+  Read only: Restack, Push Stack and Retarget are the person's.
 - Coordination (ERA-N8): `git_worktrees` (in `GitMCP`) lists the
   repository's worktrees — branch, ahead/behind the base, uncommitted and
   untracked counts, the last commit's age, the status line an agent set
@@ -2059,6 +2119,58 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   first — origin's HEAD, else the main worktree's branch —, 200 at most),
   a typed field when origin has none. Then `gh pr create`, and the pane
   shows the pull request.
+
+### The inbox: every repository's pull requests (⌃⌥⌘I)
+
+View ▸ Git ▸ Pull Requests (Every Repository), ⌃⌥⌘I or ⌘K's Pull Requests: a
+page over the body (`WorkspaceOverlay.pullRequests`, declared by
+`TerminalWindowController+PullRequestInbox`), not the right slot — the
+slot's Pull Request pane is one pull request of the selected tab's
+checkout, and the inbox is many repositories' at once, a list with
+columns that wants the window's width.
+
+- One question, one call: `PullRequestInbox` (pure, `OvertermCore/GitHub/`)
+  is one `gh api graphql` with four aliased searches —
+  `review-requested:@me` (a team of yours asked counts), `author:@me`,
+  `mentions:@me`, `assignee:@me`, each `is:pr is:open archived:false`,
+  50 a search, newest change first — and the viewer's login. Each row
+  (repository, number, title, author, review decision, the head commit's
+  CI rollup, mergeable, `mergeStateStatus`, `updatedAt`) is listed once
+  with every reason it came for, review requests first, then yours
+  (`standing`: draft, conflicts, CI failing, changes requested, blocked,
+  behind, ready to merge), then the rest. Never a call a row or a
+  repository.
+- Scope (`general.prInboxScope`, `general.prInboxOrgs`): all of GitHub by
+  default; or the open checkouts' repositories (`repo:` qualifiers), or
+  the organisations listed (`org:`). A name that isn't GitHub's shape
+  never goes into the query; a scope with nothing in it asks nothing and
+  says why.
+- Reads (`PullRequestInboxModel`, one for the app): only while some
+  window shows the page on screen (`setShown` by window) — on showing,
+  when the last answer is over a minute old, then every two minutes while
+  it stays — never while none does. The open checkouts' GitHub
+  repositories are their `git remote -v` (local, kept by folder, read
+  while shown), which say where a row opens.
+- Unread: a row never looked at, or whose `updatedAt` moved since, has a
+  dot. "Last looked" is `pull-request-inbox.json` in the support folder
+  (`AppEnvironment.pullRequestInboxFile`, `PullRequestInboxSeen`): each
+  pull request's id and the `updatedAt` it had — nothing of its content,
+  2,000 kept. Opening a row is looking at it; Mark as Read (`m`) and Mark
+  All Read too.
+- Opening (↩): where a tab is in a checkout of its repository, that
+  window comes to the front, the tab is selected and the pull request
+  opens in its Pull Request pane (picked, as Overgit's are — once the
+  tab's checkout and branch have arrived); `r` opens it as a review tab
+  (`ReviewSource.pullRequest`); `c` is the pane's Check Out in a New
+  Worktree…, asked (`checkOutPullRequest`). A repository open nowhere
+  opens on github.com in the default browser (`o`).
+- Agents get no `pr_inbox`: `GitMCP` answers for the pane's own checkout
+  only, and no tool there takes a repository; an inbox across every
+  repository would hand an agent in one checkout every repository's pull
+  requests.
+- Tests never reach github.com: `PullRequestInboxTests` over
+  `PullRequestInboxFixture`'s answers, and the `pullRequestInbox`
+  scenario over a stand-in gh (`GitHub.executableOverride`).
 
 ## Search (⌘F)
 
@@ -2456,7 +2568,16 @@ walks the closing panes' trees itself, on the main thread, at the close
   a section) drops a link still waiting, so it never takes the selection
   later. An Agents card also says its agent's CPU and memory — it and
   everything under it, from the census the card was made from
-  (`AgentOverviewModel.usage`) — and its servers as pills that open.
+  (`AgentOverviewModel.usage`) — and its servers as pills that open. Both
+  Tab Info's Total row and an Agents card draw that history as two small
+  strips beside the numbers (ACT-G3): CPU (`CPUStripView`) and the
+  footprint (`MemoryStripView`, each cell its share of the strip's own
+  peak — memory has no 100%), the ring's 60 cells of 15 s for the tab
+  (`ActivityRingKey.tab`) or the agent's subtree (`.agent`) through
+  `ActivityRing.cpuStrip` and `memoryStrip`, a gap where nothing was read.
+  No sampler of their own: the strips come with the snapshots their model
+  already takes while shown (`TabInfoModel.take`, the overview's refresh),
+  and neither wants anything of the census while hidden.
 - **Whose run it was** (stage 3's groundwork; 6.9, D-15). `OvertermRun`
   names this run — `<kind>.<pid>.<start µs>`, the kind `release` (the
   installed `Overterm.app`), `dev` (any other build) or `isolated` — and
@@ -2598,7 +2719,35 @@ walks the closing panes' trees itself, on the main thread, at the close
   when ticks are faster, whatever its age at the tick; one gone since is
   shown once more, dimmed, "ended" — never counted (a group's header, an
   agent's counts, Left Behind's and a bulk Stop's), never in Listening, the
-  detail or its verbs but Copy and Copy PID. Chips (`ActivityChips`, pure):
+  detail or its verbs but Copy and Copy PID. The tabs' processes that
+  ended are kept 15 minutes besides (ACT-N6, `ActivityEnded.swift`): each
+  build remembers the tabs' processes in scope, whatever the filter shows
+  (`ActivityTabProcess` — name, tab, start, peaks, its pane, whether its
+  pane's shell ran it in the foreground, its parent's name, the census
+  that last listed it); one missing from the next census joins
+  `ActivityPageModel.ended` (`ActivityEndedProcess.kept`: newest first,
+  none twice, ≤ 300, gone 15 minutes after it ended — memory only), its
+  CPU and memory strips read again from the ring each build
+  (`withStrips`). How it ended (`ActivityEnding`, pure) is known only
+  where Overterm hears it: a foreground command its pane's shell ran — the
+  shell's `COMMAND_FINISHED` code (`CommandBlock.finishedAt` less its
+  seconds; 128 + N a signal), matched by when it began and finished,
+  waited for 10 s, a pipeline's one code said to be nobody's in
+  particular — or a signal Activity sent it (`noteSent`, from every send
+  path in `TerminalWindowController+ActivitySignals`/`+ActivitySelection`);
+  anything else says why it isn't known (a background job, a parent that
+  isn't a pane's shell). Processes shows them as "Ended in the last 15 min"
+  under the list (`ActivityEndedList`: name, pid, tab, how long it ran,
+  how it ended, the two strips; folded by its header and kept so,
+  `endedFolded`), counted in the header ("N ended in 15 min") and filtered
+  by the page's filter (`ActivityFilter.matches(_: ActivityEndedProcess)`:
+  `is:ended`, `status:ended`, `exit:>0`, `is:killed`, `is:failed`, its
+  name, pid, tab, age and peaks; `is:ended` on the live list keeps only the
+  rows shown once more). A press shows its detail beside the list in place
+  of a live row's (`selectEnded`, `ActivityEndedDetailView`): how it
+  ended, its life and peaks, its tab, and its CPU and memory charts
+  (`ActivityEndedDetail`, made off the main thread from the ring —
+  `activity.chart.ended.<pid>.cpu`/`.memory`). Chips (`ActivityChips`, pure):
   a process of the user's that held a core (every cell's lowest 90% or more
   for 5 minutes), an agent burning 50% or more for 5 minutes while its tab
   waits — counted from the later of the two (`ActivityTabFacts.waitingSince`,
@@ -5530,6 +5679,56 @@ one (below).
   list the canvas, as Obsidian's do. They are kept out of `notes`, so a
   rename never rewrites a canvas (Obsidian would; Overterm doesn't write
   them), and the graph, tags and tasks are the notes' alone.
+- **Bases** (`BaseFile`, `BaseExpr`, `BaseValue`, `BaseEvaluator`,
+  `BaseQuery`, `BaseRendering`, `EditorViewController+Base`): an Obsidian
+  `.base` (Bases, Obsidian 1.9+, as help.obsidian.md/bases documented it
+  in December 2026 — syntax, functions, views) is read only — Overterm never
+  writes one; the eye shows its YAML. `BaseFile` (pure, through
+  `YAMLReader`) reads `filters` (a statement, or `and`/`or`/`not` over a
+  list), `formulas`, `properties`' display names, `summaries` and `views` —
+  `type`, `name`, `filters`, `order`, `sort` (`{property, direction}`, as
+  Obsidian writes it), `groupBy`, `limit`, `summaries`, and the cards'
+  `image`, `imageFit`, `imageAspectRatio`, `cardSize` (the cards page names
+  these settings but not their keys: Obsidian's own files' keys); a
+  statement that can't be read is kept as its problem. `BaseExpr` (pure)
+  is the language — literals, lists, `/regex/`, `.member`, `[index]`,
+  calls, `!` `-`, `* / %`, `+ -`, comparisons, `== !=`, `&&`, `||`, in
+  JavaScript's order. `BaseEvaluator` (pure) runs it over the index:
+  `note.x`/`x` from the frontmatter (a `[[link]]` a link, a date's text a
+  date), `file.*` (name, basename, path, folder, ext, size, ctime, mtime —
+  `NotesIndex.facts`, read with the tree —, tags, links, embeds, backlinks,
+  properties), `formula.*` (once a row, never through itself), `this` (the
+  base opened, or the note it is embedded in), date arithmetic with
+  durations (`"1M"`, `"2 days"`), and the functions `BaseEvaluator.supported`
+  lists: if, now, today, date, duration, number, list, link, file, max, min,
+  escapeHTML; any value's isTruthy, isType, toString, isEmpty; a date's
+  fields, date, format (moment.js), time, relative; text's contains,
+  containsAll/Any, starts/endsWith, lower, title, trim, replace, repeat,
+  reverse, slice, split, length; a number's abs, ceil, floor, round,
+  toFixed; a list's contains…, filter, map, reduce, flat, join, reverse,
+  slice, sort, unique, length; a link's asFile, linksTo; a file's asLink,
+  hasLink, hasProperty, hasTag (nested tags count), inFolder; an object's
+  keys, values; a regex's matches. Anything else — html, image, icon,
+  random, an undocumented one like `mean` — is `.unsupported`: a cell says
+  "not supported here", the view names it, and a filter using one shows
+  no rows rather than wrong ones. `BaseQuery` (pure) runs a view: every
+  file of the vault the base's and the view's filters keep, sorted
+  (nothing last), cut to its `limit` (1,000 at most, said), grouped, each
+  row's cells for its `order` (a link a part that opens its file), the
+  default summaries (Average … Unique; a custom one said unsupported), a
+  card's cover from its `image` property — a vault image, a colour, or a
+  remote address named and never loaded; a view type not drawn here
+  (kanban, map, a plugin's) is said and shown as a table. The page
+  (`Resources/notes/base.html`, `base.js`) is a `NoteReaderView`: a tab a
+  view, a table whose headings sort the rows shown, cards, a list, every
+  value set as text (never HTML, never an attribute); a row or a link in
+  it opens its file (`openVaultFile`). In a note, a ```` ```base ```` block
+  (by its line) and `![[x.base]]`/`![[x.base#View]]` (resolved by
+  `LinkResolver`, so only the vault's) are run as the payload is made
+  (`NoteRenderPayload.bases`) and drawn by the same script after
+  DOMPurify. Agents read a view as text (`notes_base_query`, read only:
+  only files in the folders open to agents are rows or named, values
+  masked as a note's words are).
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on
@@ -7828,6 +8027,57 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   files on this Mac, the check off) is typed at once; the rest about
   0.3 s later, the project's row busy meanwhile. Unit tests never look
   (`mayCheckPorts`) unless one asks with a stub `docker` of its own.
+- **Names for containers** (Settings ▸ Docker ▸ Domains, `docker.domains`,
+  off by default and held when edited outside; `DockerDomainNames`, pure;
+  `DockerDomains`, one for the app; `DockerDomainProxy`): a worktree's
+  stack on its own ports is still `web` at a stable name —
+  `https://web.<checkout>.localhost:8443` (or `http://…:8480`, HTTP only),
+  the checkout the project's folder's name, a service's label its name; a
+  container in no project `<name>.localhost`. Labels are DNS labels (lower
+  case, `-`, ≤ 63); a folder keeps the label it was first given
+  (`DockerDomainNameStore`, `Docker/domain-names.json` in the support
+  folder: folders and labels only), a second folder of the same name gets
+  `-2`, pruned at launch as the port overrides are. A name goes to the
+  first running replica's published TCP port, a web port inside first
+  (80, 8080, 3000…), never a database's or broker's, nor 443/8443 inside
+  (the proxy speaks plain HTTP to the container). `*.localhost` is
+  loopback by RFC 6761: macOS resolves every name under it to ::1 and
+  127.0.0.1 without `/etc/hosts` or a resolver file (checked on macOS 27),
+  Chrome and Firefox resolve it themselves; nothing of the system's DNS is
+  touched. The proxy (SwiftNIO) binds 127.0.0.1 and ::1 at the port — ::1
+  because clients try it first, so something else holding it there is said
+  — never another address; it runs only while the setting is on, the
+  engine is on this Mac and a named container runs, and stops at quit. It
+  reads a request's head for its Host (over TLS the ClientHello's SNI
+  first, `NIOTLS`' `SNIHandler`, and a Host that disagrees is a 421), then
+  relays the bytes both ways untouched (`DockerDomainGlue`: WebSockets and
+  streams pass, reads paced by the other side's writability); a name that
+  goes nowhere is a 404 listing the names served, a port that doesn't
+  answer a 502 naming the container. HTTPS: `DockerDomainCA`, made the
+  first time HTTPS is on — a P-256 key, X.509 written here (`DER`),
+  constrained to `localhost` by name constraints so even trusted it vouches
+  for nothing else — kept with its certificate in the login keychain as one
+  generic password item (`KeychainDockerDomainKeys`; an isolated run's and
+  a test's in memory), never in a file; a leaf per name minted in memory
+  as a ClientHello asks for it (30 days, made again after a week, 256
+  kept). Trusting it is the person's: the page's Domains card (`DockerDomainsCard`,
+  over the engine's) asks with a `WriteConfirmation` saying what changes,
+  then `SecTrustSettingsSetTrustSettings` in the user's domain, which
+  macOS asks the password for, after the certificate is added to the login
+  keychain; Remove Certificate Authority… (destructive, asked) takes the
+  trust, that copy and the key away and turns HTTPS off. An isolated run
+  and a test record instead (`RecordingDockerDomainTrust`): no test touches
+  the system's trust settings or the login keychain. Port 443 would need a
+  privileged helper or a launchd socket handed over (`launch_activate_socket`);
+  not here. App Transport Security lets plain HTTP through only to IP
+  addresses and a bare `localhost`, so the bundle's Info.plist
+  (`Scripts/make-app.sh`) exempts `localhost` and its subdomains from it —
+  nothing else — or HTTP names failed in the browser column and every
+  URLSession. The rows show the name as a link (`DockerDomainLink`, opened
+  as a port pill is, through `BrowserLinks`), in the rail in the image's
+  place, and the list's VoiceOver label says it ("…, at <url>"); `docker_containers`, `docker_projects` and `docker_inspect` tell
+  agents the name beside the port. Unit tests: `DockerDomainsTests`; the
+  `docker` scenario's `dockerDomainsChecks`.
 - **A project's detail** (`ProjectDetailView`, `ProjectSession`): a
   compose project's row selected shows its verbs, its services, and their
   logs merged by time — `docker compose logs -f`, in the app. Logs go

@@ -14,14 +14,18 @@ package struct CommandBlock: Identifiable, Equatable {
     /// Nil while it runs.
     package var exit: Int?
     package var seconds: Double?
+    /// When `COMMAND_FINISHED` came: with `seconds`, when it ran — what
+    /// tells Activity which command an ended process was (ACT-N6).
+    package var finishedAt: Date?
 
-    package init(id: Int, command: String, startRow: UInt64, endRow: UInt64, exit: Int? = nil, seconds: Double? = nil) {
+    package init(id: Int, command: String, startRow: UInt64, endRow: UInt64, exit: Int? = nil, seconds: Double? = nil, finishedAt: Date? = nil) {
         self.id = id
         self.command = command
         self.startRow = startRow
         self.endRow = endRow
         self.exit = exit
         self.seconds = seconds
+        self.finishedAt = finishedAt
     }
 
     package var isRunning: Bool { exit == nil && seconds == nil }
@@ -193,13 +197,14 @@ package struct CommandLedger: Equatable {
     /// — that happens when shell integration reports the exit of something
     /// it never announced, and inventing a block for it would put an
     /// unnamed frame on screen.
-    package mutating func finished(exitCode: Int?, seconds: Double) {
+    package mutating func finished(exitCode: Int?, seconds: Double, at now: Date = Date()) {
         guard let last = blocks.indices.last, blocks[last].isRunning || blocks[last].id == closedByPrompt else {
             return
         }
         closedByPrompt = nil
         blocks[last].exit = exitCode ?? 0
         blocks[last].seconds = seconds
+        blocks[last].finishedAt = now
         blocks[last].endRow = total > 0 ? max(total - 1, blocks[last].endRow) : blocks[last].startRow
     }
 
