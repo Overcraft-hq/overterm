@@ -157,6 +157,8 @@ package struct APIPanelView: View {
                         Button("New Folder…") { newFolder(in: workspace.collection?.root) }
                         Divider()
                         importItems
+                        Divider()
+                        mockItems
                         if workspace.askAgent != nil, workspace.root != nil {
                             Divider()
                             Button("Ask an Agent to Write Requests…") { workspace.askAgentToWriteRequests() }
@@ -186,6 +188,9 @@ package struct APIPanelView: View {
             }
             if let collection = workspace.collection {
                 pickers(collection)
+                if let mock = workspace.mock(for: collection) {
+                    APIMockStrip(session: mock, workspace: workspace, collection: collection, theme: theme)
+                }
                 if let notice = workspace.importNotice { importNoticeStrip(notice) }
                 searchField
                 tree(collection)
@@ -483,6 +488,40 @@ package struct APIPanelView: View {
                 Button("Import \(source.title)" as String) { importSource(source) }
             }
         }
+    }
+
+    /// Start or stop the picked collection's mock server.
+    @ViewBuilder private var mockItems: some View {
+        if let collection = workspace.collection {
+            if workspace.mock(for: collection) != nil {
+                Button("Stop Mock Server") { workspace.stopMock(collection.root) }
+            } else {
+                Button("Start Mock Server") { startMock(collection, openAPI: nil) }
+                    .help("Answers the collection's requests on 127.0.0.1 with their saved examples")
+                Button("Start Mock Server with an OpenAPI Document…") { startMockWithOpenAPI(collection) }
+                    .help("Also answers from the document's examples, or values made from its schemas, where a request has no example")
+            }
+        }
+    }
+
+    private func startMock(_ collection: BrunoCollection, openAPI: URL?) {
+        Task {
+            do {
+                try await workspace.startMock(collection, openAPI: openAPI)
+            } catch {
+                actions.report(error)
+            }
+        }
+    }
+
+    private func startMockWithOpenAPI(_ collection: BrunoCollection) {
+        let panel = NSOpenPanel()
+        panel.message = "The OpenAPI document (JSON or YAML) to answer from where a request has no saved example"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.directoryURL = workspace.root
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        startMock(collection, openAPI: url)
     }
 
     private static var clipboardHasCurl: Bool {

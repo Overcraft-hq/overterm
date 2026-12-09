@@ -77,8 +77,8 @@ final class ActivityDiskTests: XCTestCase {
         let old = DiskCaches.miseOldVersions(root: folder.appendingPathComponent(".local/share/mise/installs").path)
         XCTAssertEqual(old.map(\.version), ["9.0.0", "18.20.1"], "numeric order, not text's; mise's alias links left out; python's only one kept")
         XCTAssertEqual(DiskCaches.miseUninstall(old), "mise uninstall node@9.0.0 node@18.20.1")
-        XCTAssertEqual(DiskCaches.quoted("odd name"), "'odd name'")
-        XCTAssertEqual(DiskCaches.quoted("it's"), "'it'\\''s'")
+        XCTAssertEqual(ShellWord.quoted("odd name"), "'odd name'", "quoted by the one ShellWord (design 9.7)")
+        XCTAssertEqual(ShellWord.quoted("it's"), "'it'\\''s'")
     }
 
     func testTheSizeWalkIsBounded() throws {

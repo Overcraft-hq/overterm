@@ -49,7 +49,7 @@ env:
   # Mac: CPU, stalls and throughput, or thousands of fake objects timed.
   # Their budgets mean nothing on a debug build on a 3-core VM.
   E2E_SKIP_DEFAULT: >-
-    activityPerf,dockerPerf,kubernetesPerf,kubernetesScale,reviewPerf,terraformPerf,performance,throughput,bigFiles
+    activityPerf,diskPerf,dockerPerf,kubernetesPerf,kubernetesScale,reviewPerf,terraformPerf,performance,throughput,bigFiles
 
 jobs:
   # Has main moved since the last nightly that passed? A manual run always goes.
