@@ -17,6 +17,8 @@
   let drawingKeys = [];
   // Embedded PDFs, by index: their paths and pages.
   let pdfKeys = [];
+  // Bases shown in the note (```base, ![[x.base]]), by index: their keys in payload.bases.
+  let baseKeys = [];
 
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const vaultURL = (path) => payload.vault + path.split("/").map(encodeURIComponent).join("/");
@@ -74,6 +76,11 @@
     if (!resolved) return `<span class="embed missing">${escapeHtml(inner)}</span>`;
     if (payload.drawings && payload.drawings[link.target]) {
       return `<div class="embed drawing" data-drawing="${drawingKeys.push(link.target) - 1}"></div>`;
+    }
+    // A base: its views drawn by base.js once the HTML is sanitized.
+    if (resolved.kind === "base") {
+      const key = "embed:" + link.target + (link.anchor ? "#" + link.anchor : "");
+      return `<div class="base-embed" data-base="${baseKeys.push(key) - 1}"></div>`;
     }
     if (resolved.kind === "image") {
       let size = "";
@@ -310,6 +317,7 @@
         return `<div class="math-block">${renderMath(token.content, true)}</div>`;
       }
       if (language === "dataview" && line >= 0) return notesTable((payload.queries || {})[String(line)]);
+      if (language === "base" && line >= 0) return `<div class="base-embed" data-base="${baseKeys.push("line:" + line) - 1}"></div>`;
       const block = fallback(tokens, idx, options, env, self);
       if (runnable.has(language) && line >= 0) {
         return `<div class="runnable">${block}<button type="button" class="run-block" data-line="${line}" title="Asked first, then typed into the selected tab">▶ Run in terminal</button></div>`;
@@ -478,6 +486,7 @@
     mermaidSources = [];
     drawingKeys = [];
     pdfKeys = [];
+    baseKeys = [];
     const html = (depth ? "" : properties()) + md.render(next.text, { depth });
     main.innerHTML = window.DOMPurify ? DOMPurify.sanitize(html, purifyOptions) : html;
     callouts(main);
@@ -496,15 +505,36 @@
       const href = a.getAttribute("href");
       if (/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith("overterm-note:")) a.classList.add("external");
     }
-    extras = { keys: drawingKeys, drawings: payload.drawings || {}, pdfs: pdfKeys };
+    extras = { keys: drawingKeys, drawings: payload.drawings || {}, pdfs: pdfKeys, bases: baseKeys, baseData: payload.bases || {} };
   }
 
   /** What draws after the HTML is in: diagrams, drawings, PDFs. */
   function drawExtras(main) {
-    const { keys, drawings, pdfs } = extras;
+    const { keys, drawings, pdfs, bases, baseData } = extras;
     drawMermaid(main);
     drawDrawings(main, keys, drawings);
     framePDFs(main, pdfs);
+    drawBases(main, bases, baseData);
+  }
+
+  // MARK: Bases
+
+  /** Each base in the note drawn by base.js, from what the app ran — read only. */
+  function drawBases(root, keys, data) {
+    const holders = [...root.querySelectorAll(".base-embed[data-base]")];
+    if (!holders.length) return;
+    for (const holder of holders) {
+      const key = keys[Number(holder.dataset.base)];
+      holder.removeAttribute("data-base");
+      const base = key !== undefined ? data[key] : undefined;
+      if (!base || !window.OTBase) {
+        holder.className = "notes-table-error";
+        holder.textContent = "This base runs when the note is opened from the vault.";
+        continue;
+      }
+      window.OTBase.draw(holder, base, { post, vault: payload.vault });
+    }
+    post({ rendered: true, bases: document.querySelectorAll(".base-view").length });
   }
 
   // MARK: Embedded PDFs
@@ -728,6 +758,9 @@
     remoteImage,
     loadRemoteImages,
     remoteCount: () => document.querySelectorAll("button.remote-image").length,
+    baseInfo: () => (window.OTBase ? window.OTBase.info() : null),
+    /** A `.base` file's page (base.html): its views over the page. */
+    base: (data) => window.OTBase.page(data),
   };
   // Ready once the page is all there — a canvas's script comes after this one.
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => post({ ready: true }));

@@ -171,11 +171,28 @@ package struct NotesIndex: Sendable {
     /// Canvases by vault-relative path.
     package private(set) var canvases: [String: CanvasEntry] = [:]
 
+    /// What a base reads of a file that isn't in its text: its dates and size.
+    package struct FileFacts: Equatable, Sendable {
+        package var modified: Date
+        package var created: Date?
+        package var size: Int?
+
+        package init(modified: Date, created: Date? = nil, size: Int? = nil) {
+            self.modified = modified
+            self.created = created
+            self.size = size
+        }
+    }
+
+    /// Every file's facts, by vault-relative path — notes, attachments, all.
+    package private(set) var facts: [String: FileFacts] = [:]
+
     package init() {}
 
-    package init(notes: [String: Entry], files: [String], canvases: [String: CanvasEntry] = [:]) {
+    package init(notes: [String: Entry], files: [String], canvases: [String: CanvasEntry] = [:], facts: [String: FileFacts] = [:]) {
         self.notes = notes
         self.canvases = canvases
+        self.facts = facts
         relink(files: files)
     }
 
@@ -270,6 +287,7 @@ package struct NotesIndex: Sendable {
 
     package mutating func set(_ path: String, text: String, modified: Date) {
         notes[path] = Entry(document: NoteParser.parse(text), modified: modified)
+        facts[path, default: FileFacts(modified: modified)].modified = modified
         var files = resolver.files
         if !files.contains(path) { files.append(path) }
         relink(files: files)
@@ -278,6 +296,7 @@ package struct NotesIndex: Sendable {
     package mutating func remove(_ path: String) {
         notes[path] = nil
         canvases[path] = nil
+        facts[path] = nil
         relink(files: resolver.files.filter { $0 != path })
     }
 
@@ -321,9 +340,11 @@ package struct NotesIndex: Sendable {
         var notes: [String: Entry] = [:]
         var canvases: [String: CanvasEntry] = [:]
         var files: [String] = []
+        var facts: [String: FileFacts] = [:]
         for item in tree.allFiles {
             let path = vault.relativePath(of: item.url)
             files.append(path)
+            facts[path] = FileFacts(modified: item.modified, created: item.created, size: item.size)
             if item.kind == .canvas {
                 guard !item.isEvicted else { continue }
                 if let kept = previous.canvases[path], kept.modified == item.modified {
@@ -352,6 +373,6 @@ package struct NotesIndex: Sendable {
             guard let text = try? String(contentsOf: item.url, encoding: .utf8) else { continue }
             notes[path] = Entry(document: NoteParser.parse(text), modified: item.modified)
         }
-        return NotesIndex(notes: notes, files: files, canvases: canvases)
+        return NotesIndex(notes: notes, files: files, canvases: canvases, facts: facts)
     }
 }

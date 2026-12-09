@@ -58,6 +58,26 @@ final class NotesMCPTests: XCTestCase {
         XCTAssertTrue(section.contains("## Risks\nNone") && !section.contains("Ship"), section)
     }
 
+    /// A base's view as rows; the base itself never written.
+    func testBaseQueryReadsAViewsRows() async throws {
+        let base = "filters: 'file.inFolder(\"Projects\")'\nviews:\n  - type: table\n    name: Work\n    order: [file.name, tags]\n"
+        try base.write(to: dir.appendingPathComponent("Work.base"), atomically: true, encoding: .utf8)
+        let notes = NotesModel(vault: NotesVault(root: dir))
+        let rows = text(try await NotesMCP.call("notes_base_query", ["base": "Work"], notes: notes))
+        XCTAssertTrue(rows.contains("- Projects/Plan.md | file.name: Plan.md | tags: work"), rows)
+        XCTAssertFalse(rows.contains("Ideas.md"), rows)
+        let named = text(try await NotesMCP.call("notes_base_query", ["base": "Work.base#Work"], notes: notes))
+        XCTAssertTrue(named.contains("Projects/Plan.md"), named)
+        for (target, view) in [("Work", "Missing"), ("Plan", ""), ("../Work", "")] {
+            do {
+                _ = try await NotesMCP.call("notes_base_query", ["base": target, "view": view].filter { !$0.value.isEmpty }, notes: notes)
+                XCTFail("ran \(target) \(view)")
+            } catch {}
+        }
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("Work.base"), encoding: .utf8), base)
+        XCTAssertTrue(NotesMCP.readTools.contains { $0["name"] as? String == "notes_base_query" })
+    }
+
     func testNothingOutsideTheVaultIsRead() async {
         let notes = NotesModel(vault: NotesVault(root: dir))
         for target in ["../../etc/passwd", ".obsidian/app.json", "/etc/hosts", "Missing"] {

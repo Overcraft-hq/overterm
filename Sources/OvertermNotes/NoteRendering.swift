@@ -30,6 +30,10 @@ package struct NoteRenderPayload: Equatable, Sendable {
     package var drawings: [String: Drawing] = [:]
     /// Each ```dataview block's table, by the line (the file's) it opens on.
     package var queries: [Int: NoteQuery.Table] = [:]
+    /// Bases shown in the note, each with its views run: a ```base block by
+    /// `line:N` (the file's line it opens on), `![[x.base#View]]` by
+    /// `embed:` and the target and view as written.
+    package var bases: [String: BaseRendering] = [:]
 
     package struct Drawing: Equatable, Sendable {
         package var scene: String
@@ -38,12 +42,14 @@ package struct NoteRenderPayload: Equatable, Sendable {
 
     package static func == (a: Self, b: Self) -> Bool {
         a.path == b.path && a.text == b.text && a.lineOffset == b.lineOffset && a.links == b.links && a.embeds == b.embeds
-            && a.drawings == b.drawings && a.queries == b.queries
+            && a.drawings == b.drawings && a.queries == b.queries && a.bases == b.bases
             && a.properties.map { "\($0.0)\u{1}\($0.1)\u{1}\($0.2 ?? [])" } == b.properties.map { "\($0.0)\u{1}\($0.1)\u{1}\($0.2 ?? [])" }
     }
 
     /// Builds it; `read` gives an embedded note's text (nil when it can't).
-    package static func make(path: String, text: String, index: NotesIndex, read: (String) -> String?) -> NoteRenderPayload {
+    package static func make(
+        path: String, text: String, index: NotesIndex, now: Date = Date(), read: (String) -> String?
+    ) -> NoteRenderPayload {
         let doc = NoteParser.parse(text)
         let ns = text as NSString
         var body = text
@@ -71,6 +77,16 @@ package struct NoteRenderPayload: Equatable, Sendable {
                 }
                 guard link.isEmbed, depth < 3 else { continue }
                 let target = link.target.isEmpty ? source : index.resolver.resolve(link.target, from: source)
+                // A base of the vault: its views run, `this` the note it shows in.
+                if let target, target.lowercased().hasSuffix(".base") {
+                    let key = "embed:" + link.target + (link.heading.map { "#" + $0 } ?? "")
+                    if payload.bases[key] == nil {
+                        payload.bases[key] =
+                            read(target).map { BaseRendering.make(path: target, text: $0, view: link.heading, index: index, this: path, now: now) }
+                            ?? BaseRendering(path: target, problem: "The base can't be read.")
+                    }
+                    continue
+                }
                 // A drawing is embedded as its picture: its scene, not its markdown.
                 if let target, payload.drawings[link.target] == nil, Self.mayBeDrawing(target), let full = read(target) {
                     let url = URL(fileURLWithPath: target)
@@ -98,6 +114,9 @@ package struct NoteRenderPayload: Equatable, Sendable {
         // Notes tables: run over the index now, drawn by the page.
         for block in NoteQuery.blocks(in: body) {
             payload.queries[block.line + lineOffset] = NoteQuery.table(for: block.source, over: index)
+        }
+        for block in BaseFile.blocks(in: body) {
+            payload.bases["line:\(block.line + lineOffset)"] = BaseRendering.make(path: nil, text: block.source, index: index, this: path, now: now)
         }
         return payload
     }
@@ -177,6 +196,7 @@ package struct NoteRenderPayload: Equatable, Sendable {
                         ] as [String: Any]
                     )
                 }),
+            "bases": bases.mapValues { $0.object(vaultBase: vaultBase) },
         ]
         return object
     }
