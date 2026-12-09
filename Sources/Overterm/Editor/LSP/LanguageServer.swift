@@ -63,6 +63,8 @@ package final class LanguageServer: @unchecked Sendable {
         package var references = false
         package var documentSymbol = false
         package var formatting = false
+        /// `textDocument/foldingRange` (EDIT-N10).
+        package var foldingRange = false
         /// 0 none, 1 full text, 2 incremental (sent as full text too — legal).
         package var textDocumentSync = 1
         package var openClose = true
@@ -93,6 +95,7 @@ package final class LanguageServer: @unchecked Sendable {
             references = provided("referencesProvider")
             documentSymbol = provided("documentSymbolProvider")
             formatting = provided("documentFormattingProvider")
+            foldingRange = provided("foldingRangeProvider")
             switch json["textDocumentSync"] {
             case let kind as Int:
                 textDocumentSync = kind
@@ -394,6 +397,8 @@ package final class LanguageServer: @unchecked Sendable {
             "references": [:],
             "documentSymbol": ["hierarchicalDocumentSymbolSupport": true],
             "formatting": [:],
+            // Whole lines only: a fold hides lines, never part of one.
+            "foldingRange": ["lineFoldingOnly": true],
             "publishDiagnostics": ["relatedInformation": false, "versionSupport": false],
         ],
     ]
@@ -618,6 +623,13 @@ package final class LanguageServer: @unchecked Sendable {
         guard try await waitUntilReady().documentSymbol else { return [] }
         return try await request("textDocument/documentSymbol", ["textDocument": ["uri": .string(LSP.uri(for: url))]], as: LSP.Symbols.self)
             .items
+    }
+
+    /// What the server can fold (EDIT-N10): line ranges, 0-based.
+    package func foldingRanges(_ url: URL) async throws -> [LSP.FoldingRange] {
+        guard try await waitUntilReady().foldingRange else { return [] }
+        let params: JSONValue = ["textDocument": ["uri": .string(LSP.uri(for: url))]]
+        return try await request("textDocument/foldingRange", params, as: [LSP.Lenient<LSP.FoldingRange>]?.self)?.compactMap(\.value) ?? []
     }
 
     /// The edits that format the document; apply with `LSP.apply(_:to:)`.

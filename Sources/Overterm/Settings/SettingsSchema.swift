@@ -238,6 +238,9 @@ package struct SettingSpec: Identifiable, Sendable {
     /// (`helpText`) — never a key written into the help, which went wrong
     /// the moment the command was rebound (SET-N4).
     package var helpCommand: (title: String, id: String)? = nil
+    /// A `list` setting's only names: any other in the file is left out
+    /// and said on the page (`fitted`), the rest still applies.
+    package var allowedItems: [String]? = nil
 
     package var id: String { key }
 
@@ -315,6 +318,12 @@ package struct SettingSpec: Identifiable, Sendable {
     /// for `entries`; anything else comes back as it is. A typo in one
     /// field must not drop a context's hand-set class with it.
     package func fitted(_ value: SettingValue) -> (value: SettingValue, problems: [String]) {
+        if case .list = kind, let allowed = allowedItems, let items = value.list {
+            let unknown = items.filter { !allowed.contains($0) }
+            guard !unknown.isEmpty else { return (value, []) }
+            let problems = unknown.map { "\"\(key)\": \"\($0)\" isn't one of the names it takes; it is ignored." }
+            return (.list(items.filter(allowed.contains)), problems)
+        }
         guard case .entries(let kind) = self.kind, let entries = value.entries else { return (value, []) }
         var kept: [String: [String: SettingValue]] = [:]
         var problems: [String] = []
@@ -772,6 +781,11 @@ package enum SettingsSchema {
                     "Through MCP: ui_open_file opens a file of the agent's own checkout at a line in the editor, ui_open_review a review tab of that checkout — its branch against the base, what isn't committed, a range, or a pull request. Neither ever takes the keyboard or changes the selected tab: with its window in front and its tab the one you are looking at, a file opens in the editor beside the terminal and a review joins the strip unshown; anywhere else — another app, another tab, a page over the window, you typing in the editor — it waits as an Inbox card with the tab marked, and Open does it then. Only files inside the checkout (symlinks that lead out refused); at most six a minute from one pane. Nothing is read or written for the agent.",
                 kind: .toggle, defaultValue: .bool(true), heldWhenEditedOutside: true),
             SettingSpec(
+                key: AgentToolGate.settingKey, section: .agents, group: "Tools", title: "Agent tools always allowed",
+                help:
+                    "The browser's and the simulator's agent tools that act — navigate, click, type, press, evaluate, back, reload, scroll, hover, select, answer a dialog, open or close a tab; sim_open_url, sim_terminate, sim_tap, sim_type — ask before each call: Allow (that call), Allow for This Session (that tool, that pane, until Overterm quits), Always Allow (that tool, from any agent: added here), Deny. A tool listed here runs without asking; the browser's hosts and the simulator's guards still apply. Remove one to be asked again. Names other than those tools are ignored.",
+                kind: .list(placeholder: "browser_click"), defaultValue: .list([]), heldWhenEditedOutside: true, allowedItems: AgentToolGate.tools),
+            SettingSpec(
                 key: "agents.killGuard", section: .agents, group: "Denied at launch", title: "Start agents with mass process kills denied",
                 help:
                     "Claude Code started from Overterm (New Task, an agent tab, a resumed or restored one) gets --disallowedTools rules for that launch only: pkill and killall whatever their arguments, kill of a process group or of everything (kill -9 -1, kill -- -4242, kill 0), and kill of what a command or a pipe found (kill -9 $(lsof -ti :3000), lsof -ti :3000 | xargs kill) — one worktree's agent freeing its port that way kills every worktree's server. kill of a pid stays: Activity's port_holder and proc_mine name the pid to stop. Nothing is written to its settings. opencode gets the same as OPENCODE_PERMISSION deny rules, Gemini CLI as an --admin-policy file (not where an administrator's Gemini policies are installed); Codex and pi have no per-command deny, and their pane says \"kills not guarded\". Read against Claude Code's own matcher, not run: whether the rules hold under --dangerously-skip-permissions is its documentation's word. A seat belt, not a wall: a script, bash -c or make get around it.",
@@ -933,7 +947,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "browser.agentControl", section: .browser, group: "Agents", title: "Agents can use the browser",
             help:
-                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, scroll, hover, press keys, answer its dialogs, take a screenshot, read the console. Cookie values never; stored values and an evaluate that reads cookies or storage are asked first.",
+                "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, scroll, hover, press keys, answer its dialogs, take a screenshot, read the console. Each tool that acts is asked first unless you allowed it for the session or always (Settings ▸ Agents). Cookie values never; stored values and an evaluate that reads cookies or storage are asked first.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", heldWhenEditedOutside: true),
         SettingSpec(
             key: "browser.agentScreenshotMasking", section: .browser, group: "Agents", title: "Hide secrets in agents' screenshots",
@@ -959,7 +973,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "browser.simulatorAgentAccess", section: .browser, group: "Simulator", title: "Agents can use the simulator",
             help:
-                "Agents started from Overterm get MCP tools for the iOS simulator: sim_devices, sim_screenshot (the device's screen, masked as the browser's screenshots are; asked first on a production-pinned tab), sim_open_url, sim_launch and sim_terminate (a bundle identifier), sim_appearance — and, while the simulator shows beside the terminal and takes taps from Overterm, sim_tap and sim_type. Only a booted device: agents never boot, erase or install.",
+                "Agents started from Overterm get MCP tools for the iOS simulator: sim_devices, sim_screenshot (the device's screen, masked as the browser's screenshots are; asked first on a production-pinned tab), sim_open_url, sim_launch and sim_terminate (a bundle identifier), sim_appearance — and, while the simulator shows beside the terminal and takes taps from Overterm, sim_tap and sim_type. sim_open_url, sim_terminate, sim_tap and sim_type ask first unless allowed for the session or always (Settings ▸ Agents). Only a booted device: agents never boot, erase or install.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.simulator", heldWhenEditedOutside: true),
         SettingSpec(
             key: "browser.extensions", section: .browser, group: "Extensions", title: "Web extensions run in the browser's pages",

@@ -45,6 +45,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// A note's shell block to run: its command, for the window to ask
     /// about and type into the selected tab.
     package var onRunNoteBlock: ((String) -> Void)?
+    /// A web address a canvas's link card opens: where Settings ▸ Browser
+    /// says links go (`BrowserLinks`) — the window's.
+    package var onOpenWebLink: ((URL) -> Void)?
     /// The header's menu: Reveal in Files (the window's sidebar).
     package var onRevealInFiles: ((URL) -> Void)?
     /// A problem's hover's Ask an Agent (EDIT-N1): the window's Ask Agent sheet.
@@ -321,6 +324,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         let gutter = EditorGutter(textView: textView)
         gutter.theme = theme
         gutter.onChangeMark = { [weak self] line, rect in self?.showChange(atLine: line, from: rect) ?? false }
+        gutter.onFoldToggle = { [weak self] line in self?.toggleFold(atLine: line) }
+        gutter.onHoverChange = { [weak self] hovering in if hovering { self?.refreshGutterFolds() } }
         scrollView.verticalRulerView = gutter
         scrollView.hasVerticalRuler = true
         scrollView.rulersVisible = true
@@ -693,6 +698,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// old storage — another editor showing the same buffer would follow.
     private func attach(_ storage: NSTextStorage) {
         guard let layout, layout.textStorage !== storage else { return }
+        // The folds the layout reads are the new text's before it lays it out (EDIT-N10).
+        textView?.folds = buffers.first { $0.storage === storage }?.folds
+        gutter?.foldable = []
         isSwapping = true
         layout.textStorage?.removeLayoutManager(layout)
         storage.addLayoutManager(layout)
@@ -1223,6 +1231,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
                 }
                 self.paintVisible()
                 self.updateSticky()
+                if self.gutter.hovering { self.refreshGutterFolds() }
             }
         }
     }
@@ -1365,7 +1374,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             fileHost.isHidden = true
             preview.isHidden = true
             Self.notes?.hideReader(in: self)
-            header.setPreview(available: true, showing: buffer.showsPreview, kind: .drawing)
+            header.setPreview(available: true, showing: buffer.showsPreview, kind: buffer.isCanvas ? .canvas : .drawing)
             header.setNoteMode(nil)
             Self.notes?.showDrawing(of: buffer.showsPreview ? buffer : nil, in: self)
             return
@@ -1532,6 +1541,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     // MARK: Selection
 
     package func textViewDidChangeSelection(_ notification: Notification) {
+        // A caret or a selection's end moved into a fold — a find, a jump, a key — unfolds it (EDIT-N10).
+        revealFoldsAtSelection()
         if !settingSelection, vim?.isSettingSelection == false { vim?.selectionDidChange() }
         occurrenceWholeWord = occurrenceWholeWord && textView.selectedRanges.count > 1
         selectionDidChange()

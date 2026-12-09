@@ -123,6 +123,19 @@ keeps its lines as they were.
 - Colours come from `ChromeTheme`, one object per window built from libghostty's background and foreground and held by every SwiftUI root. Three grounds a step apart — `win` (between the cards), `card` (a panel), `term` (the terminal) — then text in three weights, fills, and the status colours. A theme picked in Settings ▸ Themes reloads the config, and `TerminalWindowController.applyTerminalColors` recomputes the object: the views observe it, and the layers nobody binds (the window's background, the cards' fills, the pane dividers) are repainted by hand.
 - **The sidebar's panels are a rail down its left edge** (`SidebarRail`, 44 pt): Files, Overgit, Sessions and Snippets, the open one marked by a bar on the edge the way VS Code's activity bar marks it, and Settings and Hide Sidebar at its foot. They were a row of icons across the top, which cost the panel a band of its height and read as part of whichever panel was open; the foot is somewhere for what belongs to no panel. The rail is chrome of a fixed width at every sidebar width, so the **column's minimum is the rail plus a panel that can still be read** (`SidebarRail.minimumSidebarWidth` = 44 + 176), not the old panel minimum with the rail taken out of it — that truncated every file name at the narrowest width. The `layout` scenario checks it.
 - **Run… on a file** (EDIT-N5, `TerminalWindowController+RunOnFile`): a file's row in Files, the editor header's menu and ⌘K's row for the editor's file open one sheet (`RunOnFileView`/`RunOnFileModel`) of the checkout's own entry points and the snippets about a file. The entry points are read when the sheet opens, off the main thread, from the checkout's files alone (`RepoTasks`, `Sources/OvertermCore/Snippets/`, pure parsers): GNU make's first Makefile — its runnable targets, not special targets, pattern rules, names made of variables, files in folders or a dotted file unless `.PHONY` names it, and never an included file —, package.json's scripts run by the manager its lockfile names (pnpm, yarn, bun, npm; else `packageManager`), and a justfile's public recipes with their parameters; each file opened `O_NOFOLLOW`, 512 KB at most, and nothing is run to list them (no `make -p`, no `just --list`). A snippet is about a file when it has `{{file}}`, `{{line}}` or `{{selection}}` (`FileSnippets`): the path relative to the checkout, the cursor's line and the selection fill them, each quoted as `ShellPaths` quotes a path, in one pass; any other placeholder is still asked in `SnippetFillView` (Insert only). The line chosen is typed into the selected tab the sheet names, in a subshell that goes to the checkout when its shell is elsewhere, and never run — Return is the person's; a tab at a Terraform ask (`terraformAsking`) is not typed into and the sheet says why instead; a window with no tab opens one in the checkout through `newTab(in:typing:)`. Scenario `runOnFile`.
+- **A repository's own snippets** (EDIT-N6): the selected tab's checkout's `.overterm/snippets.json` (`RepoSnippetFile`, `Sources/OvertermCore/Snippets/`, pure but for its one read and one write), committed and shared by the team. Strict JSON, one object, its list in the order shown:
+
+  ```json
+  {
+    "snippets": [
+      { "name": "Test one case", "command": "swift test --filter {{test}}",
+        "description": "Runs a single XCTest case", "group": "Tests" },
+      { "name": "Lint", "command": "make lint" }
+    ]
+  }
+  ```
+
+  `name` and `command` are required, `description` and `group` not; any other key is ignored. The command takes the global snippets' placeholders: `{{name}}` asked when used, `{{file}}`, `{{line}}` and `{{selection}}` filled by Run… on a file. Listed in the file's order under their groups — those with no group first, each group where it first appears (`RepoSnippetFile.grouped`). An entry without a name or a command is left out and said; a file whose JSON doesn't read is said in the panel at its line and column (the parser's byte offset, `RepoSnippetFile.Problem`), never blocking your own list. Read without following a link, 256 KB at most. `RepoSnippets` (one a window) follows `DiffModel.root` and the selected tab — a tab in no checkout has none —, reads and watches the checkout (`DirectoryWatcher`, only `.overterm/` acted on) only while the Snippets list is on screen (`updateRepoSnippetsVisibility`), and reads once when ⌘K (`repoSnippetPaletteItems`, rows `rs.…` labelled "<repository> · <command>") or Run… (the same file, its snippets about a file under "<repository>'s Snippets") asks. The panel lists them above My Snippets, the filter and the keyboard over both (`keySnippetList`). Writes are Save to This Repository… and Move to This Repository… on your snippet's menu and Add Snippet… in the repository's section (`TerminalWindowController+RepoSnippets`): a broken or linked file is said and nothing asked; else asked first (`RepoSnippets.question`, a `WriteConfirmation` naming the file, that it is committed and shared, and that it is made when it isn't there), then `RepoSnippetFile.add` — the new entry inserted after the last one in place, every other byte kept (the team's indentation, key order and other members), its own keys in a fixed order (name, command, description, group), and read back before it is written; a new file is `newFile`'s layout. Not `SettingsJSON`: that edits a key's value on its line, and this file only ever gains an entry, so inserting text keeps the commit's diff to that entry. It writes only `<root>/.overterm/snippets.json` — the folder and file must be a plain folder and file inside the checkout, never a link —, through a temporary file beside it renamed over it, and makes `.overterm/` only after that question. A Move takes the snippet out of yours only once it is written. Agents have no tool for the file. *Tested:* `RepoSnippetsTests`; the `snippets` scenario's `repoSnippetsChecks`.
 - Sidebar, diff panel, tab strip, pane headers, palette: SwiftUI in `NSHostingView`/`NSHostingController`. Terminal, editor text, editor header: AppKit.
 
 ## Windows
@@ -2771,6 +2784,36 @@ on what to do with it. Dismissed for that run (by its identity) only.
 Overterm never restarts the agent: that would end its session and type
 into the pane.
 
+**The `overterm` command** (MCP-U5's other half, issue-tracker#62):
+`Sources/OvertermCLIKit` (Foundation and URLSession only, no module of the
+app's) and its executable `Sources/OvertermCommand`, bundled by
+`Scripts/make-app.sh` as `Contents/Helpers/overterm` — a folder of its own,
+since `overterm` beside `Overterm` is the app on a case-insensitive volume —
+signed before the app's own seal, and given `@executable_path/../Frameworks`
+by `bundle-swift-libs.sh` as the app's binary is. `OvertermCLIPath` puts
+that folder first on each pane's PATH (`TerminalView`'s environment, the
+caller's PATH else the app's): Overterm's panes only — the app's own
+environment and what it starts outside a pane never have it, and nothing
+is installed elsewhere. The command reads `OVERTERM_MCP_URL` and
+`OVERTERM_MCP_TOKEN` from its environment and nothing else; without them it
+says to run it in an Overterm pane and exits 2, and it sends the token only
+to a loopback `http` address's `/mcp/` path, in the Authorization header —
+never printed (anything that carried it is redacted), never in argv. Every
+command is a JSON-RPC message to the pane's own path, no session
+(`tools/list`, `tools/call`), so a call passes every check an agent's
+does. `params._meta`'s `overterm/caller: cli` (`BrowserMCP.isFromCLI`) sets
+`MCPAsker.viaCLI` for the call: an ask says "Asked through the overterm
+command by <agent> in the tab …", a browser action's row "<agent> through
+the overterm command", Tab Info's calls "overterm command"
+(`MCPCallLog.Call.viaCLI`); its `tools/list` isn't counted as an agent's
+(`MCPToolListings`). `call`'s `key=value` is typed by the tool's schema,
+`key:=` is JSON, `--json '{…}'` (or `--json -`, from standard input) the
+whole object, a bare `--json` prints the answer as JSON; `note search|read`
+and `browser open|snapshot` are shortcuts. Exit 0 done, 1 the tool's own
+error result (refused, declined, failed — its sentence on stderr), 2 a wrong
+call or no pane, 3 Overterm didn't answer. `OvertermCLITests` (against the
+real bridge on its own port, and the built binary), scenario `overtermCLI`.
+
 **Kept awake during a turn** (ERA-N7, `AgentTurnAwake`): while any tab's
 agent works — its progress (OSC 9;4, `TabActivity.isWorking`) in a tab
 with an agent (`askableAgent`), not marked waiting — Overterm holds one
@@ -3872,7 +3915,34 @@ like Zed needs a GPU renderer.
   for. A press scrolls to the line and never takes the keyboard; a caret the
   text view moves under the pinned lines is scrolled clear
   (`keepCaretClearOfSticky`). Off for Markdown and notes, for what shows in
-  the text's place, and in an embedded editor. Folding is not built.
+  the text's place, and in an embedded editor. A folded block is one row:
+  `FoldedRows` maps the scopes' lines to rows, so a folded header is pinned
+  as any other and nothing inside a fold is.
+- **Folding** (EDIT-N10's second half, Zed's way): a range collapses to its
+  first line and a "⋯" (with its closing bracket when that is all its last
+  line holds); the buffer's text never changes. What folds is
+  `CodeFolding.merge` (pure, Core), one range per header line, the first
+  source that has one winning: tree-sitter (`SyntaxDocument.foldRanges`, on
+  its queue) — Helix's `folds.scm` where its pin ships one (HCL, Kotlin,
+  Lua), its `textobjects.scm` `function`/`class`/`test`/`comment` captures,
+  then the tree's nodes: what brackets open and close, a `_statement` or
+  `_clause`, a block or body under its parent's line —, then a language
+  server's `textDocument/foldingRange` (asked once a version, where offered;
+  a range is extended to a closing line), then the indentation (VS Code's
+  fallback), only where the language has neither query or the file is too
+  big for a tree. Folds are character ranges (`EditorFolds`, the buffer's),
+  not an attribute — the syntax painter and a theme change reset every
+  attribute; `EditorBuffer.noteEdit` moves them with each edit and drops one
+  an edit touches, which unfolds it. `EditorLineHeight` lays a hidden line
+  out as nothing (null glyphs, a zero-height fragment), as `.noteFolded`
+  does. The selection moving into a fold — a key, find, Go to Definition, a
+  problem, a search's jump — unfolds it (`revealFoldsAtSelection`).
+  `EditorGutter` draws a chevron on the foldable lines while the pointer is
+  over it, and always on a folded header; a press toggles. The commands are
+  `KeyCommands` (`editor.fold` ⌥⌘[, `editor.unfold` ⌥⌘], Fold All, Unfold
+  All, Fold Level 1–3) in ⌘K and the text view's Folding menu; vim's `za`
+  `zc` `zo` `zM` `zR` are `VimAction.fold`. Folds last while the buffer is
+  open; nothing is saved.
 - **Keys**: the editor's commands are `KeyCommands` with `editor: true` —
   Zed's (VS Code keymap) defaults, a scope of their own. `CodeTextView` takes
   them in `performKeyEquivalent` (⌘ keys, before the menu: ⌘D is Add Next
@@ -4816,6 +4886,29 @@ for that one layout, and keeps the window's frame. Room is
   A tool not in the table gets MCP's defaults, and
   `MCPToolAnnotationsTests` fails until it is classed. The answers keep
   their shapes (plain text; the database's tables; Activity's JSON).
+- **The acting tools ask first** (MCP-N10's follow-up; `AgentToolGate`):
+  the browser's page actions — navigate, click, type, press, evaluate,
+  back, reload, a new tab, scroll, hover, select, a dialog's answer —,
+  `browser_tab_close`, and the simulator's `sim_open_url`,
+  `sim_terminate`, `sim_tap` and `sim_type` ask before each call, in
+  `BrowserMCP.callTool` before the browser or the provider is reached and
+  on top of the hosts' guard below. The question is `MCPApprovals`' (the
+  sheet or the Inbox card, naming the tab and agent) with
+  `WriteConfirmation.choices`: Allow (the call), Allow for This Session
+  (the tool for that pane until quit or the pane closes — memory only,
+  `sessionGrants`), Always Allow (the tool for every agent, written to
+  `agents.alwaysAllowedTools` — a security setting: held when edited
+  outside, in the history, only the 17 names taken, any other ignored and
+  said on the page; its list in Settings ▸ Agents, each removable), Deny
+  (a tool result: "The person declined …: nothing was done", not a
+  protocol error). One question a tool a pane: a second call of the same
+  tool while it is open waits on its answer (Deny and the timeout end it
+  too; Allow alone asks it next); other tools don't wait — each has its
+  own question. Unanswered for `MCPApprovals.timeout` the call ends as any
+  asked write's does, nothing remembered. A call with no pane — never the
+  bridge's — isn't asked. The page's Agent tab says how an asked call got
+  through, or "denied"/"unanswered" (`BrowserAgentActions.Row.permission`);
+  `MCPToolAnnotations.unasked` is empty.
 - **Where an agent's browser goes** (P11, D-4 (b); `AgentHosts`,
   `AgentHostGate`): the column shares one cookie store with the person, so
   an agent able to open anything could act wherever they are signed in.
@@ -5024,16 +5117,74 @@ Gemini CLI's `~/.gemini/settings.json` (`mcpServers`: `httpUrl`, `url`,
 `command`; `$VAR` and `${VAR}`, an unset one left as written).
 Servers added here are Overterm's (`MCPAddedServers`, `API/MCPServers.json`
 in its folder), their headers' and env's values in the keychain — and
-nothing goes into a Bruno collection, which has no MCP request. The
-client offers roots when there is a checkout and answers `roots/list`
-with it; a server's `notifications/*/list_changed` reads the inspected
-server's lists again (API-G14). Sampling and elicitation, answered by
-hand, and OAuth are later steps; any other request is refused.
+nothing goes into a Bruno collection, which has no MCP request. A
+server's `notifications/*/list_changed` reads the inspected server's lists
+again (API-G14).
+
+**What a server asks of the client** (API-G14; MCP 2025-06-18 and
+2025-11-25 — the client asks for 2025-11-25 and speaks what the server
+answers). `initialize` advertises only what is answered
+(`MCPClient.Answers`, `capabilities`): roots with `listChanged`, sampling
+without `tools` or `context`, elicitation's form mode. `MCPClient` answers
+`ping` and `roots/list` itself — the roots the person keeps in the From
+Server tab (`MCPClient.Root`, memory only, empty by default and never the
+home folder; Add Checkout is a press, and a change sends
+`notifications/roots/list_changed`) — and refuses the rest: an unknown
+method -32601, elicitation's URL mode and sampling with tools -32602.
+`sampling/createMessage` and `elicitation/create` wait for the person
+(`MCPClient.Event`, `answer`/`refuse`): until `incomingTimeout` (5 min),
+answered then as elicitation's `cancel` or a -32001 error, or until the
+server's `notifications/cancelled` names it. While one waits, or progress
+comes, a request of ours isn't timed out (`expire`, at most 30 min).
+`MCPInspector` keeps each server's requests (`ServerRequest`: params,
+status, the answer sent) and its `notifications/message` and
+`notifications/progress` (`ServerNotice`; a tool call carries a
+`progressToken`), and `MCPServerRequestsView` shows them as one
+timeline: a sampling request's messages with a reply written by hand —
+model (from the server's first hint), role, text; no model is ever called
+(`MCPSamplingRequest`, pure; Decline is the spec's -1) — and an
+elicitation's `requestedSchema` as a form (`MCPElicitationForm`, pure:
+strings with format, lengths and pattern, numbers and integers with
+bounds, booleans, `enum`/`oneOf`/`enumNames` choices and multi-select
+arrays, defaults; Accept checks it first, Decline and Cancel send none).
+`logging/setLevel` is offered where the server has `logging`.
+
+**Signing in** (MCP authorization, 2025-11-25; the 2026-07-28 revision's
+client rules that fit a handshake client too). An HTTP or SSE server whose
+headers carry no `Authorization` gets an `MCPOAuthSession`; a 401's
+`WWW-Authenticate` (`MCPAuthChallenge`) turns the server's state to
+`signIn`, and Sign In… runs `MCPOAuthFlow`: the protected resource
+metadata (RFC 9728) from the challenge's `resource_metadata`, else the
+well-known URI with the path, then at the root; the first authorization
+server's metadata (RFC 8414, then OpenID Connect Discovery, in the spec's
+order), its issuer checked, `S256` required in
+`code_challenge_methods_supported`, every endpoint HTTPS but for the
+loopback; a client — one kept for that issuer, one typed by the person
+(the redirect `http://127.0.0.1:33418/callback`), or registered by RFC 7591
+(public, `application_type: native`, the loopback redirect); PKCE, `state`
+and `resource` (RFC 8707, the server's canonical URI) on the authorization
+request, opened in an `ASWebAuthenticationSession` (`MCPWebAuthenticationBrowser`:
+the system's sign-in sheet; the person's default browser if it can't
+start) and answered at `MCPLoopbackRedirect` (a listener on 127.0.0.1),
+which cancels the sheet once it has the answer; `state` and RFC 9207's
+`iss` checked before the code goes anywhere; the code exchanged with the
+verifier and `resource`. Tokens and clients are `MCPOAuthStore`'s: the
+keychain only (`MCPSecrets`, `oauth.tokens` and `oauth.client|<issuer>`),
+never a file, the log or the history — the log says what was done, never
+a token. A token within a minute of expiring is refreshed before it is
+sent; a 401 with one is refreshed once and sent again; a refused refresh
+forgets the tokens. Sign Out forgets them. An isolated run's browser is
+`MCPFetchBrowser`: the address fetched, its redirects followed, for the
+scenario's authorization server, which approves without a page
+(`E2EMCPServer.oauth`). A static bearer token or any header is the added
+server's headers (values in the keychain), as before.
 
 `MCPClient` (an actor) is JSON-RPC 2.0 over stdio (a process run with the
 user's shell environment, ended at quit), Streamable HTTP (its
 `Mcp-Session-Id`, answers as JSON or an event stream) or the 2024 SSE
-transport; `initialize`, then what `capabilities` says the server has. An
+transport; `initialize`, then what `capabilities` says the server has
+(no GET stream is opened: a server's requests come on a request's own
+stream, or stdio's). An
 event stream is read by `SSELines`, which keeps the empty lines that end
 events — `AsyncBytes.lines` drops them. A request unanswered in 60 s fails.
 `MCPInspector` (the API workspace's) lists tools, resources (and templates)
@@ -5249,13 +5400,46 @@ one (below).
   `notes.remoteImages`; a remote video or audio is a link to the browser.
   The vault's own audio and video embedded (`![[clip.m4a]]`) is a player
   (NOTE-G4), served by `NoteResources` by byte ranges
-  (`NoteResources.byteRange`, 206) as a player asks; a PDF embed and
-  `.canvas` files are still links. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
+  (`NoteResources.byteRange`, 206) as a player asks. A PDF embed
+  (`![[doc.pdf#page=2]]`) is a frame of WebKit's own PDF viewer at its
+  page: made by the script after DOMPurify (which takes every frame out),
+  its source the vault's file on `overterm-note:`, the page's policy
+  `frame-src overterm-note:`, and the navigation delegate letting a
+  subframe load only a vault PDF (`NoteReaderView.isEmbeddedPDF`). Live
+  Preview doesn't draw these embeds: it shows them as written, dimmed, as
+  it does every embed. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
   `notes.exportPDF`, no key; NOTE-G13) print this page —
   `EditorViewController.printNote`: the reading view switched to first and
   waited for, WebKit's `printOperation`, a PDF in pages by the print
   system's save; `reader.css`'s `@media print` puts ink on white whatever
   the theme.
+- **Canvases** (`CanvasFile`, `CanvasRendering`, `EditorViewController+Canvas`):
+  an Obsidian `.canvas` is JSON Canvas 1.0 (jsoncanvas.org), read only —
+  Overterm never writes one; the eye shows its JSON, the person's to edit
+  like any file's. `CanvasFile` (pure) reads text, file (a path from the
+  root, `#heading`/`#^block`), link and group cards and edges (sides,
+  ends — none at the start and an arrow at the end by default —, colours,
+  labels); what isn't the spec's is left out, and a colour is a preset
+  `1`–`6` or hex, nothing else, since it goes into the page's style.
+  `CanvasRendering` (pure) hands the page each text card and each note
+  card (its section, its links by their paths, as an embed's) as a
+  reading-view payload resolved from the canvas, so a click is followed
+  from there; 200 note cards with their text, 5,000 cards at most. The
+  page (`Resources/notes/canvas.html`, `canvas.js`) is a `NoteReaderView`
+  on another page: it lays the cards out in the file's order over the
+  groups and edges, draws each card's Markdown through reader.js's own
+  renderer and DOMPurify (`OT.renderCard`), pans (drag, scroll) and zooms
+  (pinch, ⌘-scroll, + − 0, Fit). A file card opens its file in the
+  editor — a note in its reading view at the card's heading; an image is
+  drawn, a PDF framed, audio and video are players, all from the vault; a
+  link card is its address, never loaded, and opens where Settings ▸
+  Browser sends links (`EditorViewController.onOpenWebLink`, the window's
+  `openLink`). The index reads canvases beside the notes
+  (`NotesIndex.canvases`): a file card is a link to its file by its path
+  from the root, a text card's links are a note's — so a note's backlinks
+  list the canvas, as Obsidian's do. They are kept out of `notes`, so a
+  rename never rewrites a canvas (Obsidian would; Overterm doesn't write
+  them), and the graph, tags and tasks are the notes' alone.
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on
@@ -15139,10 +15323,10 @@ clicks, drags, the wheel and the keyboard go to it.
   pane's `SimulatorInput`, so the person watches what is tapped. A tool
   acts on the device the pane's window shows, else the first booted; a
   `device` argument must be a UUID among `simctl list`'s and booted. Agents
-  never boot, erase or install. Asking follows the browser: nothing is
-  asked but a screenshot on a tab pinned to production (`MCPApprovals`,
-  like `browser_screenshot`) — the device is the Mac's own sandbox, in
-  view, as a page's clicks are. The calling pane's window is
+  never boot, erase or install. Asking follows the browser: `sim_open_url`,
+  `sim_terminate`, `sim_tap` and `sim_type` are asked first unless granted
+  (`AgentToolGate`, above), and a screenshot on a tab pinned to production
+  every time (`MCPApprovals`, like `browser_screenshot`). The calling pane's window is
   `TerminalWindowController.simulatorAgentScene(pane:)`; tests hand in
   `FakeSimulatorControl` and `FakeSimulatorScreen` (`SimulatorMCP.control`,
   `sceneStandIn`), so no simctl runs and no device is touched — unit tests

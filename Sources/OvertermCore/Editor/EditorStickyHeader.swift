@@ -107,7 +107,7 @@ package final class EditorStickyHeaderView: NSView {
                 let attributes: [NSAttributedString.Key: Any] = [.font: numberFont, .foregroundColor: theme.lineNumber]
                 let labelSize = label.size(withAttributes: attributes)
                 label.draw(
-                    at: NSPoint(x: gutterWidth - labelSize.width - 12, y: full.minY + (rowHeight - labelSize.height) / 2), withAttributes: attributes)
+                    at: NSPoint(x: gutterWidth - labelSize.width - EditorGutter.numberTrailing, y: full.minY + (rowHeight - labelSize.height) / 2), withAttributes: attributes)
             }
             NSGraphicsContext.restoreGraphicsState()
         }

@@ -123,16 +123,28 @@ package enum BrowserMCP {
     /// The server's title, as a client shows it (MCP-U8).
     package static let serverTitle = "Overterm"
 
+    /// Where a call says it came from the `overterm` command: `params._meta`'s
+    /// `overterm/caller`, `cli` (the command's `CLIBridge.callerKey`).
+    package nonisolated static let callerKey = "overterm/caller"
+
+    /// Whether `message` is the `overterm` command's (pure).
+    package nonisolated static func isFromCLI(_ message: [String: Any]) -> Bool {
+        (((message["params"] as? [String: Any])?["_meta"] as? [String: Any])?[callerKey] as? String) == "cli"
+    }
+
     /// The answer to one JSON-RPC message; nil for a notification. A
     /// pane's call runs with `MCPAsker.pane` set: every confirmation it
-    /// asks names that pane's tab and agent.
+    /// asks names that pane's tab and agent — and, for the `overterm`
+    /// command's call, says so (`MCPAsker.viaCLI`).
     package static func handle(
         _ message: [String: Any], browser: () -> AgentBrowser?, api: () -> AnyObject? = { nil }, pane: String? = nil, settings: Settings = .shared,
         kubernetes: (any Sendable)? = nil
     ) async -> [String: Any]? {
         guard let pane else { return await answer(message, browser: browser, api: api, pane: nil, settings: settings, kubernetes: kubernetes) }
         return await MCPAsker.$pane.withValue(pane) {
-            await answer(message, browser: browser, api: api, pane: pane, settings: settings, kubernetes: kubernetes)
+            await MCPAsker.$viaCLI.withValue(isFromCLI(message)) {
+                await answer(message, browser: browser, api: api, pane: pane, settings: settings, kubernetes: kubernetes)
+            }
         }
     }
 
@@ -167,7 +179,8 @@ package enum BrowserMCP {
         case "tools/list":
             let tools = await listedTools(pane: pane, settings: settings, kubernetes: kubernetes)
             // What this pane's agent was given, as of now (MCP-U4): a setting changed after it says so.
-            if let pane { MCPToolListings.shared.listed(pane: pane) }
+            // The overterm command reads the list at every call: it says nothing of an agent's.
+            if let pane, !MCPAsker.viaCLI { MCPToolListings.shared.listed(pane: pane) }
             return reply(["tools": tools])
         case "tools/call":
             guard let name = params["name"] as? String else { return failure(-32602, "No tool name.") }
@@ -183,7 +196,7 @@ package enum BrowserMCP {
                 return AgentText.scrubbing(
                     reply: await callTool(name, arguments, reply: reply, failure: failure, browser: browser, api: api, pane: nil, settings: settings, kubernetes: kubernetes))
             }
-            let logged = MCPCallLog.shared.begin(pane: pane, tool: name, arguments: arguments)
+            let logged = MCPCallLog.shared.begin(pane: pane, tool: name, arguments: arguments, viaCLI: MCPAsker.viaCLI)
             nonisolated(unsafe) let given = arguments
             let answered = AgentText.scrubbing(
                 reply: await MCPCallLog.$current.withValue((pane, logged)) {
@@ -231,6 +244,8 @@ package enum BrowserMCP {
             // Read by the one call it is handed to, then dropped.
             nonisolated(unsafe) let arguments = arguments
             do {
+                // The simulator's acting tools, asked first (AgentToolGate).
+                try await AgentToolGate.shared.check(name, arguments: arguments, pane: pane, settings: settings)
                 return reply(try await provider.call(name, arguments, Provider.Context(pane: pane, kubernetes: kubernetes, api: api())))
             } catch let error as ToolError {
                 return replying(to: error, reply: reply, failure: failure)
@@ -262,13 +277,22 @@ package enum BrowserMCP {
         nonisolated(unsafe) let given = arguments
         let answer: [String: Any]
         var refused: String?
+        // An asked tool's row says how it got through, or that it didn't (AgentToolGate).
+        var permission: String?
+        var asking = false
         do {
+            // A page action asked first, on top of the hosts' guard.
+            asking = true
+            permission = try await AgentToolGate.shared.check(
+                name, arguments: arguments, pane: pane, settings: settings, place: browser.currentURL.map(AgentHosts.shown))?.words
+            asking = false
             answer = reply(
                 try await BrowserAgentActions.$draft.withValue(draft) {
                     try await call(name, given, browser, hosts: settings.browserAgentHosts, maskScreenshots: settings.browserAgentScreenshotMasking)
                 })
         } catch let error as ToolError {
             // A declined or unanswered question reads as refused below; "not found" stays a failure.
+            if asking { permission = error.message == MCPApprovals.timedOutMessage ? "unanswered" : "denied" }
             answer = replying(to: error, reply: reply, failure: failure)
         } catch let error as AgentHostRefused {
             answer = reply(errorResult(error.message))
@@ -278,7 +302,8 @@ package enum BrowserMCP {
         }
         let outcome = BrowserAgentActions.outcome(of: answer, refusal: refused, asked: MCPCallLog.current.flatMap { MCPCallLog.shared.outcome(pane: $0.pane, id: $0.id) })
         (log ?? browser.agentActionLog)?.recordAgentAction(
-            tool: name, action: BrowserAgentActions.describe(tool: name, arguments: arguments, target: draft.target), asker: asker, outcome: outcome)
+            tool: name, action: BrowserAgentActions.describe(tool: name, arguments: arguments, target: draft.target), asker: asker, outcome: outcome,
+            permission: permission)
         return answer
     }
 
@@ -542,7 +567,7 @@ package enum BrowserMCP {
         var parts: [String] = []
         if settings.browserAgentControl {
             parts.append(
-                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests and browser_network_request one request's body (asked); browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. There is no viewport-size or emulated-media tool: the person can turn on Device Mode in the browser column (a phone or tablet size, pixel ratio, colour scheme, print media) and you read the page as it is then."
+                "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests and browser_network_request one request's body (asked); browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. The tools that act on the page (navigate, click, type, press, evaluate, back, reload, scroll, hover, select, dialog, opening and closing tabs) ask the person in Overterm first, unless they allowed that tool for your session or always: a call may wait for the answer, and a denied one says so — then don't call it again for the same thing; say what you wanted instead. There is no viewport-size or emulated-media tool: the person can turn on Device Mode in the browser column (a phone or tablet size, pixel ratio, colour scheme, print media) and you read the page as it is then."
             )
         }
         for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }

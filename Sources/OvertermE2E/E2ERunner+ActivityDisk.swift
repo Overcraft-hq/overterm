@@ -40,7 +40,12 @@ extension E2ERunner {
             "nothing of the user's home is listed",
             disk.caches.allSatisfy { $0.entry.paths.allSatisfy { $0.hasPrefix(home.standardizedFileURL.path) } }, "\(disk.caches.flatMap(\.entry.paths))")
         let view = app.pages.view(.activity)
-        check("the sidebar says the free space beside Disk", view.flatMap { Self.accessibilityElement("activity.section.disk.free", in: $0) } != nil)
+        // The row is a Button: SwiftUI makes its label one element, so the
+        // free space is read in the Disk button's own words, as VoiceOver
+        // says them ("Disk, 5 GB"), never from the Text inside it.
+        let free = DiskBytes.text(5_000_000_000)
+        let diskRow = view.flatMap { Self.accessibilityElement("activity.section.disk", in: $0)?.text } ?? ""
+        check("the sidebar says the free space beside Disk", diskRow.contains("Disk") && diskRow.contains(free), "\"\(diskRow)\", wanted \(free)")
         check(
             "under the threshold: the banner, with what could go",
             view.flatMap { Self.accessibilityElement("activity.disk.low", in: $0) } != nil

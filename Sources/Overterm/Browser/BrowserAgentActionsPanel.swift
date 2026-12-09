@@ -58,7 +58,7 @@ package final class BrowserAgentActionsPanel: NSScrollView {
                 case .refused: theme.warning
                 case .failed: theme.error
                 }
-            add("  — \(row.outcome.words)" + (row.outcome.reason.map { ": \($0)" } ?? ""), color)
+            add("  — \(row.outcome.words)" + (row.outcome.reason.map { ": \($0)" } ?? "") + (row.permission.map { " (\($0))" } ?? ""), color)
             add(" · \(row.asker)\n", dim)
             shown.append(BrowserAgentActions.line(row))
         }

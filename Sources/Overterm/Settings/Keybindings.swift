@@ -641,6 +641,15 @@ package enum KeyCommands {
         .init("editor.indent", "Indent", group: "Editor", key: "cmd+]", editor: true),
         .init("editor.outdent", "Outdent", group: "Editor", key: "cmd+[", editor: true),
         .init("editor.toggleSoftWrap", "Toggle Soft Wrap", group: "Editor", key: "alt+z", editor: true),
+        // EDIT-N10: Zed's and VS Code's ⌥⌘[ and ⌥⌘]; the rest are chords
+        // there (⌘K ⌘0…), so no default key here — bindable.
+        .init("editor.fold", "Fold", group: "Editor", key: "alt+cmd+[", editor: true),
+        .init("editor.unfold", "Unfold", group: "Editor", key: "alt+cmd+]", editor: true),
+        .init("editor.foldAll", "Fold All", group: "Editor", editor: true),
+        .init("editor.unfoldAll", "Unfold All", group: "Editor", editor: true),
+        .init("editor.foldLevel1", "Fold Level 1", group: "Editor", editor: true),
+        .init("editor.foldLevel2", "Fold Level 2", group: "Editor", editor: true),
+        .init("editor.foldLevel3", "Fold Level 3", group: "Editor", editor: true),
         .init("editor.toggleZoom", "Zoom Editor", group: "Editor", key: "shift+escape", editor: true),
         .init("editor.markdownPreview", "Toggle Markdown Preview", group: "Editor", key: "shift+cmd+v", editor: true),
         // NOTE-G3: Markdown's writing aids, the editor's alone. No key by
