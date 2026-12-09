@@ -43,7 +43,15 @@ extension E2ERunner {
             devices.text.contains("* \(phone.udid)  iPhone E2E — iOS 26.2  booted") && devices.text.contains("iPad E2E — iOS 18.6  shut down"),
             devices.text)
         let shot = await simCall("sim_screenshot", pane: pane)
-        check("sim_screenshot is a picture of the booted device", !shot.isError && shot.image && shot.text.contains("iPhone E2E"), shot.text)
+        if let why = await Self.screenshotOCRFailure() {
+            // CI's virtual Mac: the masking can't read, so no picture leaves.
+            check(
+                "where this Mac's OCR can't read, sim_screenshot gives no picture and says why",
+                shot.isError && !shot.image && shot.text.contains("No screenshot left Overterm") && shot.text.contains(why), shot.text)
+            unverifiedHere("sim_screenshot is a picture of the booted device", "this Mac's OCR can't read: \(why)")
+        } else {
+            check("sim_screenshot is a picture of the booted device", !shot.isError && shot.image && shot.text.contains("iPhone E2E"), shot.text)
+        }
         let launch = await simCall("sim_launch", ["bundle_id": "com.example.shop"], pane: pane)
         check("sim_launch is simctl's line on the booted device", fake.ran.last == ["simctl", "launch", phone.udid, "com.example.shop"], "\(launch.text) \(fake.ran)")
         let file = await simCall("sim_open_url", ["url": "file:///etc/hosts"], pane: pane)
