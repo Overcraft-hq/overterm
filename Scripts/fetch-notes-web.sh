@@ -12,6 +12,14 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 # name|registry path|sha256
+#
+# mermaid.min.js carries its own DOMPurify (12.4.1's is 3.4.17, under
+# GHSA-hrxw-jjj6-2g2j and GHSA-qm7q-q8h9-jg8q, both SAFE_FOR_TEMPLATES
+# bypasses). Kept until a mermaid release bundles 3.5 or later: mermaid
+# never sets SAFE_FOR_TEMPLATES itself (only a diagram's own
+# `dompurifyConfig` directive could), and the bypass only lets template
+# syntax through, which nothing on the reading view's page evaluates.
+# Never patch the minified file; bump mermaid here when one does.
 PACKAGES=(
   "markdown-it|markdown-it/-/markdown-it-15.0.3|98a7453983ab0e268c17dbd5260bf7190ba46b4cca912327fc1c1a2578e4b56d"
   "markdown-it-footnote|markdown-it-footnote/-/markdown-it-footnote-4.0.0|319e1c784b74a73b473e76a1bb725d3770c5a2e409dfd8c30c504f3a2712e272"
