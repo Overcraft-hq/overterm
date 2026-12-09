@@ -526,6 +526,7 @@ version is tagged `v<version>`.
 - Overgit: Older commits… pressed with ↩ while the panel was still reading moves the keyboard on to the first commit it brought, as it does otherwise — it was left on a row that had gone
 - Windows: on a screen the window fills, File ▸ New Window opens a step smaller and a step in, no longer exactly on top of the window before it
 - Git: a pull request inbox across every repository (View ▸ Git ▸ Pull Requests (Every Repository), ⌃⌥⌘I, ⌘K) — what awaits your review (a team's request too), yours with where they stand (CI failing, blocked, ready to merge), what mentions or is assigned to you — one gh call, read only while shown, a dot on what changed since you last looked; a row opens in its checkout's Pull Request pane or a review tab, else on GitHub, with Check Out in a New Worktree…; Settings ▸ General can limit it to the open checkouts' repositories or listed organisations
+- Notes: DOMPurify updated to 3.5.1 in drawings' Excalidraw build (GHSA-hrxw-jjj6-2g2j, GHSA-qm7q-q8h9-jg8q); mermaid diagrams keep mermaid 12.4.1's own 3.4.17 until a mermaid release carries 3.5
 
 ## 1.6.8 — 2026-11-26
 
