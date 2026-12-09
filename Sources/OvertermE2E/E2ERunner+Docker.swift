@@ -680,11 +680,11 @@ extension E2ERunner {
         page.volumeSelection = [volume.Name]
         let volumeVerbs = page.verbs(for: volume)
         check(
-            "a volume's detail has its verbs as buttons", titles(volumeVerbs, .button) == ["Browse Files", "Export…", "Clone…"],
+            "a volume's detail has its verbs as buttons", titles(volumeVerbs, .button) == ["Browse Files", "Export…", "Clone…", "Snapshot…"],
             "\(titles(volumeVerbs, .button))")
         check(
             "the rest behind More",
-            titles(volumeVerbs, .more) == ["Shell in a Tab", "Import Into a New Volume…", "New Volume…", "Copy Name", "Copy Mountpoint"],
+            titles(volumeVerbs, .more) == ["Restore from Snapshot", "Shell in a Tab", "Import Into a New Volume…", "New Volume…", "Copy Name", "Copy Mountpoint"],
             "\(titles(volumeVerbs, .more))")
         check("and removal last", titles(volumeVerbs, .remove) == ["Remove…"])
         volumeVerbs.first { $0.title == "Shell in a Tab" }?.perform()
