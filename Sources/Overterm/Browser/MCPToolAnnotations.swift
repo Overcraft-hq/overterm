@@ -57,7 +57,7 @@ package enum MCPToolAnnotations {
         set(.readsOutside, ["api_schema"])
         set(.actsOutside, ["api_send", "api_request", "api_run", "api_compare"])
         // Notes: agents only ever add.
-        set(.reads, ["notes_search", "notes_read", "notes_branch"])
+        set(.reads, ["notes_search", "notes_read", "notes_base_query", "notes_branch"])
         set(.changes, ["notes_add", "notes_draw"])
         // Databases: a query reads, or writes where the user allows it — asked.
         set(.reads, ["db_connections", "db_schema", "db_server", "db_activity", "db_slow_queries", "db_locks", "storage_connections", "storage_list", "storage_read"])
