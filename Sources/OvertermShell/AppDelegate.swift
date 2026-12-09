@@ -317,6 +317,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // Each database tunnel's ssh, or it outlives the app.
         SSHTunnel.closeAll()
         MCPClient.terminateAll()
+        // The API client's mock servers, whichever window started them.
+        APIMockServer.stopAll()
         // A volume's helpers, while a remote engine's forward is still open.
         DockerHelpers.removeAll(waiting: 2)
         // Every Kubernetes port-forward, before its kubectl is closed below:

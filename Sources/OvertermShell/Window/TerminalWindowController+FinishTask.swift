@@ -52,6 +52,8 @@ extension TerminalWindowController {
             worktrees.$statuses.map { _ in () }.eraseToAnyPublisher(),
             worktrees.$pullRequests.map { _ in () }.eraseToAnyPublisher(),
             DockerModel.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            // What the worktree frees, as the census reads it.
+            DiskCensus.shared.$readings.map { _ in () }.eraseToAnyPublisher(),
         ]
         Publishers.MergeMany(changes)
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
@@ -77,12 +79,23 @@ extension TerminalWindowController {
             }
         }
         let projects = DockerModel.shared.projects(in: worktree.path).filter { !$0.containers.isEmpty }
-        return FinishTask.Facts(
+        // The worktree's size from the census while the pane shows it (one
+        // walk, shared; read again only once its reading is a minute old).
+        var frees: String?
+        if !worktree.isMain {
+            let checkout = DiskCensus.standard(worktree.path.path)
+            DiskCensus.shared.unwant(finishTaskModel)
+            DiskCensus.shared.want(checkout, as: .checkout(top: checkout), owner: finishTaskModel)
+            frees = DiskCensus.shared.reading(of: checkout)?.report?.removalLine
+        }
+        var facts = FinishTask.Facts(
             name: worktree.displayName, path: worktree.path.path, branch: worktree.branch, isMain: worktree.isMain, base: status?.base,
             ahead: status?.ahead, files: status?.files ?? 0, insertions: status?.insertions ?? 0, deletions: status?.deletions ?? 0,
             pullRequest: pr, merged: merged, tabs: open.map(\.title), working: open.filter(\.activity.isWorking).count,
             stack: worktreeStack(worktree), stackUp: projects.contains { $0.running > 0 },
             archive: taskArchiveCommand().map { FinishTask.ArchiveScript(command: $0, state: finishTaskModel.archiveState(worktree.path)) })
+        facts.frees = frees
+        return facts
     }
 
     /// A step's button: the verb that already does it, asking as it does.

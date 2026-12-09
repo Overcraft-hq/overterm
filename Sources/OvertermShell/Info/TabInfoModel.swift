@@ -75,9 +75,17 @@ package final class TabInfoModel: ObservableObject {
     /// directory is hundreds of GB of walking).
     @Published package private(set) var disk: DiskReport?
     @Published package private(set) var measuringDisk = false
-    private var diskCancellation: Cancellation?
-    /// Recent measurements, so reopening the popover doesn't walk again.
-    private static var diskCache: [URL: (at: Date, report: DiskReport)] = [:]
+    /// The checkout by class (design 6.3), from the census's reading.
+    @Published package private(set) var diskClasses: DiskClassReport?
+    /// The volume the checkout is on: "40 GB available of 994 GB".
+    @Published package private(set) var diskVolume: DiskSpace?
+    /// What the agents hold for it: Claude's transcripts of this checkout,
+    /// and the worktrees New Task made from it.
+    @Published package private(set) var diskAgents: DiskAgentLines?
+    /// The census Tab Info reads through: the app's, a test's own.
+    package var census: DiskCensus = .shared
+    private var diskReadings: AnyCancellable?
+    /// A reading kept by the census is fresh this long.
     package static let diskCacheLifetime: TimeInterval = 60
     @Published package private(set) var location: Location?
     /// What runs in the containers its panes are in (`docker top`), read
@@ -168,7 +176,9 @@ package final class TabInfoModel: ObservableObject {
         loop = nil
         snapshots = nil
         monitor.unwant(self)
-        diskCancellation?.cancel()
+        // The walk stops unless another reader wants it (a window's Big Files).
+        census.unwant(self)
+        diskReadings = nil
     }
 
     /// Its tab at the light level, its rows in focus, every second.
@@ -254,29 +264,60 @@ package final class TabInfoModel: ObservableObject {
         }
     }
 
-    /// Walks the checkout in the background (cached for a minute).
+    /// The checkout wanted from the census (one walk the app shares, kept a
+    /// minute), classed; its volume's line and the agents' share beside it.
     package func measureDisk() {
         guard let root = location?.checkout else { return }
-        if let cached = Self.diskCache[root], Date().timeIntervalSince(cached.at) < Self.diskCacheLifetime {
-            disk = cached.report
-            return
+        let checkout = DiskCensus.standard(root.path)
+        // @Published emits before it changes: the emitted value.
+        diskReadings = census.$readings.combineLatest(census.$progress, census.$sizes).sink { [weak self] readings, progress, sizes in
+            self?.took(readings[checkout], measuring: progress[checkout] != nil, sizes: sizes, checkout: checkout)
         }
-        let cancellation = Cancellation()
-        diskCancellation = cancellation
-        measuringDisk = true
-        Task { [weak self] in
-            let report = await withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: .utility).async {
-                    continuation.resume(returning: DiskUsage.measure(root, cancellation: cancellation))
-                }
-            }
-            guard let self else { return }
-            self.measuringDisk = false
-            if let report {
-                Self.diskCache[root] = (Date(), report)
-                self.disk = report
+        census.want(checkout, as: .checkout(top: checkout), owner: self)
+        readVolume(at: root)
+        measureAgents(checkout)
+    }
+
+    private func took(_ reading: DiskCensus.Reading?, measuring: Bool, sizes: [String: DiskTotal], checkout: String) {
+        measuringDisk = reading == nil && measuring
+        if let reading {
+            let report = DiskReport(reading.result, root: URL(fileURLWithPath: reading.root))
+            if disk != report { disk = report }
+            if diskClasses != reading.report { diskClasses = reading.report }
+        }
+        guard var agents = diskAgents else { return }
+        agents.transcripts = sizes[DiskAgentLines.transcriptsKey(checkout)]
+        agents.worktreesSize = sizes[DiskAgentLines.worktreesKey(checkout)]
+        if agents != diskAgents { diskAgents = agents }
+    }
+
+    /// The guard's figure when the checkout is on the home's volume, else
+    /// one read of its own — never a walk.
+    private func readVolume(at root: URL) {
+        let home = AppEnvironment.diskHome
+        let guarded = DiskSpaceGuard.shared.space
+        let model = self
+        DiskQueues.measure.async { @Sendable in
+            let sameVolume = DiskIdentity.read(root.path)?.device == DiskIdentity.read(home.path)?.device
+            let space = AppEnvironment.isIsolated || (sameVolume && guarded != nil) ? guarded : DiskSpace.read(at: root)
+            Task { @MainActor in
+                if model.diskVolume != space { model.diskVolume = space }
             }
         }
+    }
+
+    /// Claude's transcripts of this checkout (a folder Claude names after
+    /// its path, sized, never opened) and the worktrees New Task made from
+    /// it, sized together by the census.
+    private func measureAgents(_ checkout: String) {
+        let transcripts = ClaudeUsageReader.projectsDirectory.appendingPathComponent(ClaudeUsageReader.projectFolder(for: checkout)).path
+        let worktrees = TaskRecords.shared.records.filter { DiskCensus.standard($0.repo) == checkout && !$0.isArchived && $0.worktree != checkout }
+            .map(\.worktree).filter { FileManager.default.fileExists(atPath: $0) }
+        var lines = DiskAgentLines(worktrees: worktrees.count)
+        lines.transcriptsExist = FileManager.default.fileExists(atPath: transcripts)
+        diskAgents = lines
+        if lines.transcriptsExist { census.size([transcripts], key: DiskAgentLines.transcriptsKey(checkout)) }
+        if !worktrees.isEmpty { census.size(worktrees, key: DiskAgentLines.worktreesKey(checkout)) }
     }
 
     /// Its processes' ports, as the latest snapshot that read the tab has

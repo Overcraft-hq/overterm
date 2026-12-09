@@ -34,6 +34,15 @@ extension TerminalWindowController {
         DiskSpaceGuard.shared.start()
     }
 
+    /// Tab Info's Show in Disk (design 6.3): Activity ▸ Disk ▸ Big Files at
+    /// `path`, the census's reading of it shown when fresh. Disk becomes a
+    /// page of its own only in stage 2 (D-1).
+    package func showInDisk(_ path: String) {
+        guard Settings.shared.activityEnabled else { return }
+        showActivityPage(.disk)
+        activityPage.disk.show(path)
+    }
+
     /// Docker's four rows from the engine's `/system/df`; nil when it
     /// hasn't answered. Pure.
     package nonisolated static func diskDockerSizes(_ usage: DockerDiskUsage?) -> [String: Int64]? {

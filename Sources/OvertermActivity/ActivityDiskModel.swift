@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 
 /// A row of the Disk section's list: a cache, an item of the folder Big
@@ -51,6 +52,24 @@ package struct DiskItemRow: Equatable, Sendable {
     package var otherVolume = false
     /// What it was at the scan: what Move to Trash compares at the button.
     package var identity: DiskIdentity?
+    /// Its class, inside a checkout the census classed (design 6.4).
+    package var diskClass: DiskClass?
+    /// What removing it frees, when the scan knows (design 7.4).
+    package var frees: Int64?
+
+    /// The Class column: "Build output", "Dependencies"…; nil unclassed.
+    package var classText: String? {
+        guard kind == .folder, let diskClass else { return nil }
+        return diskClass == .notRecognised ? "Not recognised" : diskClass.title
+    }
+
+    /// The Frees column: "about 1.2 GB", said only where it differs from
+    /// the size; nil else.
+    package var freesText: String? {
+        guard let frees, kind == .folder || kind == .file, !unread, notReadable == 0 else { return nil }
+        guard abs(frees - size) > max(size / 20, 0) else { return nil }
+        return "about " + DiskBytes.text(frees)
+    }
 
     /// Its size as the list says it: "≥" where not all of it was read.
     package var sizeText: String {
@@ -150,7 +169,8 @@ package final class ActivityDiskModel: ObservableObject {
     }
     @Published package private(set) var caches: [DiskCacheRow] = []
     /// When the caches were last measured: again when shown after 10 min.
-    package private(set) var measuredAt: Date?
+    /// Published: the tests wait on it, not on time.
+    @Published package private(set) var measuredAt: Date?
     /// Big Files' scan going: files and bytes seen so far.
     @Published package private(set) var scanning: (files: Int, bytes: Int64)?
     @Published package private(set) var scanned: DiskScanResult?
@@ -195,6 +215,15 @@ package final class ActivityDiskModel: ObservableObject {
     package var walkStarted: (@Sendable (Bool) -> Void)?
     /// Big Files' bounds (a test's own, smaller).
     package var scanLimits = DiskScanner.Limits()
+    /// The census Big Files reads through: the app's, a test's own.
+    package var census: DiskCensus = .shared {
+        didSet { followCensus() }
+    }
+    /// The root the census is walking for Big Files.
+    private var scanningRoot: String?
+    private var censusProgress: AnyCancellable?
+    /// What runs once the next scan is shown (a Move to Trash read again first).
+    private var afterScan: (@MainActor () -> Void)?
     private var wantsDocker = false
     /// Docker's sizes as the engine said them last, by row id.
     private var dockerSizes: [String: Int64]?
@@ -203,12 +232,22 @@ package final class ActivityDiskModel: ObservableObject {
     /// A measurement older than this is made again when Caches shows.
     package nonisolated static let stale: TimeInterval = 600
     /// Each cache's walk: at most this long.
-    package nonisolated static let measureSeconds: TimeInterval = 30
+    package nonisolated static let measureSeconds: TimeInterval = 60
     /// Caches measured at once: disk-bound, more is slower.
     package nonisolated static let measureWidth = 4
 
     package init() {
         if let raw = AppEnvironment.defaults.string(forKey: Self.partKey), let saved = Part(rawValue: raw) { part = saved }
+        followCensus()
+    }
+
+    /// Big Files' progress, as the census walks its root.
+    private func followCensus() {
+        censusProgress = census.$progress.sink { [weak self] progress in
+            // @Published emits before it changes: the emitted value.
+            guard let self, self.scanning != nil, let root = self.scanningRoot, let seen = progress[root] else { return }
+            self.scanning = (seen.files, seen.bytes)
+        }
     }
 
     private var home: String { AppEnvironment.diskHome.path }
@@ -267,7 +306,9 @@ package final class ActivityDiskModel: ObservableObject {
             let entries = DiskWalkThread.withoutMaterialising {
                 DiskCaches.catalog(home: home, docker: docker, downloads: downloads, pinned: MisePins.read(checkouts: checkouts))
             }
-            Task { @MainActor in model.listed(entries, cancel: cancel) }
+            // The main queue, not a Task: its order is the order sent, so the
+            // list comes before the rows and the rows before the end.
+            DispatchQueue.main.async { @Sendable in MainActor.assumeIsolated { model.listed(entries, cancel: cancel) } }
             let width = DispatchSemaphore(value: Self.measureWidth)
             let group = DispatchGroup()
             for entry in entries where entry.clean != .docker {
@@ -281,11 +322,11 @@ package final class ActivityDiskModel: ObservableObject {
                     }
                     guard !cancel.isCancelled else { return }
                     let row = Self.measured(entry, cancel: cancel)
-                    Task { @MainActor in model.took(row, cancel: cancel) }
+                    DispatchQueue.main.async { @Sendable in MainActor.assumeIsolated { model.took(row, cancel: cancel) } }
                 }
             }
             group.wait()
-            Task { @MainActor in model.finishedMeasuring(cancel: cancel) }
+            DispatchQueue.main.async { @Sendable in MainActor.assumeIsolated { model.finishedMeasuring(cancel: cancel) } }
         }
     }
 
@@ -296,7 +337,7 @@ package final class ActivityDiskModel: ObservableObject {
 
     /// One cache's row, measured: unreadable when its folder can't be
     /// listed; Downloads' unread row not measured at all. Blocking.
-    package nonisolated static func measured(_ entry: DiskCacheEntry, cancel: DiskCancel? = nil) -> DiskCacheRow {
+    package nonisolated static func measured(_ entry: DiskCacheEntry, cancel: DiskCancel? = nil, fresh: Bool = false) -> DiskCacheRow {
         if case .look = entry.clean { return DiskCacheRow(entry: entry, state: .measured) }
         let fileManager = FileManager.default
         for path in entry.paths {
@@ -306,7 +347,8 @@ package final class ActivityDiskModel: ObservableObject {
             }
         }
         guard !entry.paths.isEmpty else { return DiskCacheRow(entry: entry, bytes: 0, state: .measured) }
-        let size = DiskSizer.measure(entry.paths, deadline: Date().addingTimeInterval(measureSeconds), isCancelled: { cancel?.isCancelled ?? false })
+        // The census's: every window's Caches share one measurement.
+        let size = DiskCensus.sized(entry.paths, key: entry.id, seconds: measureSeconds, fresh: fresh, isCancelled: { cancel?.isCancelled ?? false })
         return DiskCacheRow(entry: entry, bytes: size?.bytes ?? 0, partial: size?.partial ?? false, state: .measured, unreadable: size?.unreadable ?? 0)
     }
 
@@ -424,19 +466,22 @@ package final class ActivityDiskModel: ObservableObject {
                 DiskWalkThread.withoutMaterialising {
                     DiskCaches.catalog(home: home, docker: docker, downloads: downloads, pinned: MisePins.read(checkouts: checkouts)).first { $0.id == id }
                 } ?? old
-            let row = Self.measured(entry, cancel: cancel)
+            let row = Self.measured(entry, cancel: cancel, fresh: true)
             Task { @MainActor in model.took(row, cancel: cancel) }
         }
     }
 
     // MARK: Big Files
 
-    /// Big Files' folder scanned, bounded, on Disk's GCD queue; compared
-    /// with an earlier whole scan of it, and kept for the next one — on
-    /// disk only for a folder inside a known checkout, else in memory for
-    /// the session (D-14). A partial scan is neither compared nor kept: it
-    /// would read as shrinking.
-    package func scan() {
+    /// Big Files' folder scanned, bounded — by the census (`DiskCensus`),
+    /// on Disk's GCD queue, its tree shared with Tab Info and other windows;
+    /// compared with an earlier whole scan of it, and kept for the next one
+    /// — on disk only for a folder inside a known checkout, else in memory
+    /// for the session (D-14). A partial scan is neither compared nor kept:
+    /// it would read as shrinking. `fresh`: walked again whatever the
+    /// census keeps (the person's Scan); else a reading under a minute old
+    /// is shown as it is (Show in Disk from Tab Info).
+    package func scan(fresh: Bool = true) {
         guard let root else { return }
         scanCancel.cancel()
         let cancel = DiskCancel()
@@ -444,29 +489,47 @@ package final class ActivityDiskModel: ObservableObject {
         scanning = (0, 0)
         said = nil
         factsCache = [:]
-        let home = home
+        if let walkStarted { census.walkStarted = walkStarted }
+        let kind = scanKind(root)
+        // Another folder: the one before is no longer Big Files' to want.
+        if let before = scanningRoot, before != root { census.unwant(self, root: before) }
+        scanningRoot = root
+        census.want(root, as: kind, owner: self)
+        census.await(root, as: kind, within: nil, fresh: fresh) { [weak self] reading in
+            guard let self, !cancel.isCancelled else { return }
+            guard let reading else {
+                if self.scanCancel === cancel { self.scanning = nil }
+                return
+            }
+            self.compare(reading, cancel: cancel)
+        }
+    }
+
+    /// How the census reads `root`: as the checkout it is in, classed, or
+    /// as a chosen folder.
+    private func scanKind(_ root: String) -> DiskCensus.Kind {
+        let checkout = actions.checkouts().map(DiskReclaimCheck.standard).filter { DiskReclaimCheck.isInside(root, $0) }.max { $0.count < $1.count }
+        guard let checkout else { return .folder(limits: scanLimits) }
+        return .checkout(top: checkout, limits: scanLimits == DiskScanner.Limits() ? .checkout : scanLimits)
+    }
+
+    /// A reading compared with the history, off the main thread.
+    private func compare(_ reading: DiskCensus.Reading, cancel: DiskCancel) {
+        let root = reading.root
+        let result = reading.result
         let directory = AppEnvironment.diskScansDirectory
         let onDisk = actions.checkouts().contains { DiskReclaimCheck.isInside(root, DiskReclaimCheck.standard($0)) }
         let kept = sessionHistory[root] ?? []
-        let limits = scanLimits
-        let observe = walkStarted
         let model = self
         DiskQueues.walk.async { @Sendable in
-            observe?(DiskQueues.onDiskQueue)
-            let progress: @Sendable (Int, Int64) -> Void = { files, bytes in
-                Task { @MainActor in
-                    guard !cancel.isCancelled, model.scanning != nil else { return }
-                    model.scanning = (files, bytes)
-                }
-            }
-            guard let result = DiskScanner.scan(root: root, home: home, limits: limits, isCancelled: { cancel.isCancelled }, progress: progress) else { return }
             var history = onDisk ? DiskHistory.load(for: root, in: directory) : kept
             var baseline: DiskSnapshot?
             var changes: [DiskChange]?
             if !result.partial {
                 baseline = DiskHistory.baseline(in: history, now: result.date)
                 changes = baseline.map { DiskHistory.changes(root: result.root, since: $0) }
-                history.append(DiskSnapshot(root: result.root, date: result.date))
+                // One reading compared once: a shared tree shown again is not a new scan.
+                if history.last?.date != result.date { history.append(DiskSnapshot(root: result.root, date: result.date)) }
                 if onDisk { DiskHistory.save(history, for: root, in: directory) }
             }
             let snapshots = Array(history.suffix(DiskHistory.keep))
@@ -489,11 +552,16 @@ package final class ActivityDiskModel: ObservableObject {
         if result.partial { words += " — stopped at its bound: at least this much, and not compared" }
         if result.unreadable > 0 { words += " · \(result.unreadable) folder\(result.unreadable == 1 ? "" : "s") not readable" }
         said = words + "."
+        if let then = afterScan {
+            afterScan = nil
+            then()
+        }
     }
 
     package func stopScan() {
         scanCancel.cancel()
         scanning = nil
+        census.unwant(self)
     }
 
     /// Another folder for Big Files, picked by the person, then scanned.
@@ -518,6 +586,23 @@ package final class ActivityDiskModel: ObservableObject {
         changes = nil
         baseline = nil
         scan()
+    }
+
+    /// Big Files at `path` (Tab Info's Show in Disk): the census's reading
+    /// of it shown if it is under a minute old, else read; it stays Big
+    /// Files' folder.
+    package func show(_ path: String) {
+        part = .bigFiles
+        let path = (path as NSString).standardizingPath
+        rootChosen = true
+        if root != path || scanned == nil {
+            root = path
+            scanned = nil
+            folder = nil
+            changes = nil
+            baseline = nil
+            scan(fresh: false)
+        }
     }
 
     /// The folder shown, as the scan has it.
@@ -590,6 +675,21 @@ package final class ActivityDiskModel: ObservableObject {
         }
     }
 
+    /// The scan says what its rows free: whole, and no shared table overflowed.
+    private var freesKnown: Bool { scanned?.freesKnown ?? false }
+
+    /// A folder inside a classed folder: its class's, said down the tree.
+    private func classOf(_ folder: DiskFolder) -> DiskClass? {
+        var at = folder.parent
+        var steps = 0
+        while let parent = at, steps < 64 {
+            if let diskClass = parent.diskClass, diskClass != .state { return diskClass }
+            at = parent.parent
+            steps += 1
+        }
+        return nil
+    }
+
     /// The folder shown's items: its folders, its files, the rest as one.
     private func items() -> [DiskItemRow] {
         guard let shown = shownFolder else { return [] }
@@ -600,7 +700,8 @@ package final class ActivityDiskModel: ObservableObject {
             rows.append(
                 DiskItemRow(
                     id: "item:" + child.path, name: child.name, path: child.path, kind: .folder, size: child.size, share: Double(child.size) / Double(total), delta: delta,
-                    unreadable: child.unreadable, unread: child.unread, notReadable: child.unreadableBelow, otherVolume: child.otherVolume, identity: child.identity))
+                    unreadable: child.unreadable, unread: child.unread, notReadable: child.unreadableBelow, otherVolume: child.otherVolume, identity: child.identity,
+                    diskClass: child.diskClass ?? classOf(child), frees: freesKnown ? child.frees : nil))
         }
         for file in shown.files {
             let path = (shown.path as NSString).appendingPathComponent(file.name)
@@ -631,7 +732,7 @@ package final class ActivityDiskModel: ObservableObject {
     ) -> [Item] {
         let sort = sort ?? ResourceSort(column: "size", ascending: false)
         switch sort.column {
-        case "name", "path": return sort.sorted(items) { name($0).lowercased() }
+        case "name", "path", "class": return sort.sorted(items) { name($0).lowercased() }
         case "change" where change != nil: return sort.sorted(items) { change?($0) }
         default: return sort.sorted(items) { size($0) }
         }
@@ -655,8 +756,10 @@ package final class ActivityDiskModel: ObservableObject {
             ]
         case .bigFiles:
             [
-                ResourceColumn(id: "name", title: "Name", width: 360, minWidth: 140),
+                ResourceColumn(id: "name", title: "Name", width: 320, minWidth: 140),
                 ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70),
+                ResourceColumn(id: "frees", title: "Frees", width: 110, minWidth: 60, help: "What moving it to the Trash would give back once emptied, where links or clones outside keep part"),
+                ResourceColumn(id: "class", title: "Class", width: 120, minWidth: 60, help: "What it is, by rule, inside a checkout: Build output, Dependencies, Cache, Source"),
                 ResourceColumn(id: "share", title: "Of Folder", width: 120, minWidth: 60, sortable: false),
                 ResourceColumn(id: "change", title: "Change", width: 110, minWidth: 70, help: "Since the scan compared with"),
             ]
@@ -787,6 +890,12 @@ package final class ActivityDiskModel: ObservableObject {
     /// scanning again.
     package func trash(_ item: DiskItemRow) {
         guard let context = trashContext(), trashRefusal(item) == nil else { return }
+        // A scan older than ten minutes is read again before anything is
+        // asked (design 6.1, row 1): the question says what is there now.
+        if let scanned, Date().timeIntervalSince(scanned.date) > Self.stale {
+            readAgainThenTrash(item)
+            return
+        }
         let size = item.size
         let reclaim = reclaimItem(item)
         actions.trash(
@@ -796,11 +905,31 @@ package final class ActivityDiskModel: ObservableObject {
             { [weak self] moved in
                 guard let self, let scanned = self.scanned else { return }
                 for path in moved { scanned.root.remove(path, size: size) }
+                self.census.changed(scanned.root.path)
                 self.selection = []
                 self.factsCache = [:]
                 self.revision += 1
                 if !moved.isEmpty { self.said = "“\(item.name)” moved to the Trash — \(DiskBytes.text(size)) once the Trash is emptied." }
             })
+    }
+
+    /// The scan read again, then `item` as it is now asked about — its
+    /// folder shown again; gone, said so.
+    private func readAgainThenTrash(_ item: DiskItemRow) {
+        let shown = folder
+        let path = item.path
+        let name = item.name
+        afterScan = { [weak self] in
+            guard let self, let scanned = self.scanned else { return }
+            if let shown, scanned.root.folder(at: shown) != nil { self.folder = shown }
+            guard let now = self.items().first(where: { $0.path == path && $0.kind == item.kind }) else {
+                self.said = "“\(name)” is no longer there: the folder was read again."
+                return
+            }
+            self.trash(now)
+        }
+        scan(fresh: true)
+        said = "Reading this folder again first: its scan is older than 10 minutes."
     }
 
     /// A key while the list has the keyboard: done, or why not (nil: it
@@ -866,16 +995,4 @@ package final class ActivityDiskModel: ObservableObject {
             }
         return ResourceSelection(subject: subject, verbs: verbs)
     }
-}
-
-/// A walk's stop flag, read from its threads.
-package final class DiskCancel: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cancelled = false
-
-    package init() {}
-
-    package var isCancelled: Bool { lock.withLock { cancelled } }
-
-    package func cancel() { lock.withLock { cancelled = true } }
 }
