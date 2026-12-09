@@ -427,7 +427,9 @@
       }
       if (!node.isConnected) continue;
       const drawn = mermaidCache.get(key);
-      if (drawn.svg) node.innerHTML = drawn.svg;
+      // Mermaid's own sanitizer is its bundled DOMPurify, which may lag ours:
+      // its SVG goes through ours too before it reaches the page.
+      if (drawn.svg) node.innerHTML = window.DOMPurify ? DOMPurify.sanitize(drawn.svg, svgPurifyOptions) : "";
       else node.innerHTML = `<div class="mermaid-error">${escapeHtml(drawn.error)}</div>`;
       node.removeAttribute("data-diagram");
     }
@@ -448,6 +450,17 @@
     FORBID_TAGS: ["style", "form", "iframe", "object", "embed"],
     // DOMPurify's own list, and the app's scheme the vault's images come by.
     ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|overterm-note):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+  };
+
+  // A diagram's SVG: its own <style> and the HTML labels in foreignObject
+  // kept, scripts, handlers and frames out as for a note.
+  const svgPurifyOptions = {
+    USE_PROFILES: { svg: true, svgFilters: true, html: true },
+    ADD_TAGS: ["foreignObject", "style"],
+    // HTML inside SVG only through foreignObject, where mermaid puts its labels.
+    HTML_INTEGRATION_POINTS: { foreignobject: true },
+    FORBID_TAGS: ["form", "iframe", "object", "embed", "script"],
+    ALLOWED_URI_REGEXP: purifyOptions.ALLOWED_URI_REGEXP,
   };
 
   // MARK: Showing

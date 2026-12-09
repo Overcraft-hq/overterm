@@ -59,7 +59,9 @@ final class DiskStageFiveTests: XCTestCase {
         let page = page()
         // The first scan, as the census read it.
         page.figures = [mainPath: figures(build: 1 * gb, deps: 2 * gb, source: gb / 2), path: figures(build: 2 * gb, deps: 1 * gb)]
-        let then = page.checkpointNow(at: Date().addingTimeInterval(-26 * 3600))
+        // Yesterday's noon, whatever the hour now: 26 hours back was two days
+        // ago between midnight and two.
+        let then = page.checkpointNow(at: Calendar.current.startOfDay(for: Date()).addingTimeInterval(-12 * 3600))
         XCTAssertEqual(then.checkouts.count, 2)
         XCTAssertEqual(then.checkouts.first { $0.path == path }?.classes["build"], 2 * gb)
         XCTAssertEqual(then.checkouts.first { $0.path == path }?.name, "shop · api", "said by its repository and branch")

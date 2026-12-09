@@ -6,6 +6,10 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.1 — 2026-12-09
+
+- A mermaid diagram in a note's reading view goes through the app's own DOMPurify too, not only the one mermaid bundles
+
 ## 2.0.0 — 2026-12-09
 
 Overterm 2.0 brings a Disk page, agents that can run in a sandbox or a Linux container, a browser with Safari's developer tools, a pull request inbox and stacked branches, Obsidian bases and canvases, a mock server for API collections, several windows, and a first launch that walks you in. It needs macOS 15.4 or later (it was 13).
