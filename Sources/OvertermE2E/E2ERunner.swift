@@ -3318,6 +3318,7 @@ package final class E2ERunner {
         await taskRecordChecks(repo: repo)
         await taskArchiveChecks(repo: repo)
         await agentComparisonChecks(repo: repo)
+        await taskCloneChecks(repo: repo)
     }
 
     /// Snippets: a first run is empty; Run types and executes; placeholders ask.

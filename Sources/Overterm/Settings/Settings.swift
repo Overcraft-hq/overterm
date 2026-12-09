@@ -501,6 +501,8 @@ package final class Settings: ObservableObject {
     package var worktreeLocation: WorktreeLocation { WorktreeLocation(rawValue: string("agents.worktreeLocation")) ?? .sibling }
     /// New Task's "From"; empty is the main worktree's branch.
     package var taskBase: String { string("agents.newTaskBase") }
+    /// New Task's Clone Dependencies, ticked as the sheet opens (`TaskDependencyClone`).
+    package var cloneDependencies: Bool { bool("agents.cloneDependencies") }
 
     /// Settings ▸ Agents' extra arguments for `agent`, as typed.
     package func userArguments(for agent: Agent) -> String { string(agent.argumentsKey) }

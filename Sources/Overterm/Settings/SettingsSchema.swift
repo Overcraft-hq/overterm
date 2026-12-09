@@ -773,6 +773,11 @@ package enum SettingsSchema {
                     .init(value: "inside", label: "Inside it — repo/.worktrees/branch"),
                 ]), defaultValue: .string("sibling")),
             SettingSpec(
+                key: "agents.cloneDependencies", section: .agents, group: "New Task", title: "Clone dependencies into a new worktree",
+                help:
+                    "New Task's Clone Dependencies starts ticked: once the worktree is made, the repository's dependency folders — node_modules, .venv, Pods… by Disk's rules, only those git ignores in both — are cloned into it on APFS, taking no space until they change. Never a copy, never over a folder the worktree has, never across volumes.",
+                kind: .toggle, defaultValue: .bool(true)),
+            SettingSpec(
                 key: "agents.gitAccess", section: .agents, group: "Tools", title: "Agents can read git and GitHub",
                 help:
                     "Agents started from Overterm can ask where their checkout's task stands — branch, base, ahead/behind, the pull request, its CI and review threads — read its conversation and a failed check's log, and see the repository's other worktrees — branch, ahead/behind, how many files changed, what their agents said —, through MCP (git_task_status, pr_threads, ci_failed_log, git_worktrees): read only, masked and capped; what people wrote on GitHub comes as data.",
