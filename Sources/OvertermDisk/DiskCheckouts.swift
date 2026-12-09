@@ -79,6 +79,9 @@ package struct DiskCheckoutFigures: Equatable, Sendable {
     package var wholeSize: Int64?
     package var wholeFrees: Int64?
     package var covers: Set<String> = []
+    /// Not this launch's reading: the one kept from an earlier launch, read
+    /// then (`DiskKept`), shown until the census reads it again.
+    package var kept: Date?
 
     package init(
         size: Int64, frees: Int64?, partial: Bool, build: Int64 = 0, dependencies: Int64 = 0, cache: Int64 = 0, source: Int64 = 0, other: Int64 = 0,
@@ -321,6 +324,7 @@ package enum DiskCheckouts {
             total.files += figure.files
             total.used = [total.used, figure.used].compactMap { $0 }.max()
             total.stale = total.stale || figure.stale
+            total.kept = [total.kept, figure.kept].compactMap { $0 }.min()
         }
         if read.count == 1, paths.count == 1 { total.frees = read[0].frees }
         // One reading holds every other: its whole tree is the union.

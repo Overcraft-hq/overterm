@@ -400,6 +400,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var taskReopenRecorder: ((String?) -> Void)?
     /// A scenario's: what New Task's setup didn't copy, said here.
     package var taskSetupRecorder: ((TaskSetupCopy.Report) -> Void)?
+    /// The scenarios' ear for New Task's Clone Dependencies, in place of its alert.
+    package var dependencyCloneRecorder: ((TaskDependencyClone.Report) -> Void)?
     /// Where an agent's CLI is, as a new tab's shell would find it
     /// (`AgentFinder`); a scenario's facts in its place.
     package var findAgent: (Agent) -> AgentFinder.Result = { AgentFinder.find($0) }
@@ -3171,7 +3173,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         try await self.createTask(
                             repo: repo, branch: request.branch, base: request.base, agent: request.agent, startStack: request.startStack,
                             kubeContext: request.kubeContext, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments,
-                            permissionMode: request.permissionMode, isolation: request.isolation, containerNetwork: request.containerNetwork)
+                            permissionMode: request.permissionMode, isolation: request.isolation, containerNetwork: request.containerNetwork,
+                            cloneDependencies: request.cloneDependencies)
                         close()
                         return nil
                     } catch let problem as AgentContainerNotOpened {
@@ -5161,7 +5164,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package func createTask(
         repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, task: String = "",
         setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = "", comparison: String? = nil, startAgent: Bool = true,
-        permissionMode: String? = nil, isolation: AgentIsolation = .none, containerNetwork: AgentContainerNetwork? = nil
+        permissionMode: String? = nil, isolation: AgentIsolation = .none, containerNetwork: AgentContainerNetwork? = nil,
+        cloneDependencies: Bool = false
     ) async throws -> Tab? {
         if let problem = TaskSetup.commandProblem(setup.command) { throw TaskSetupProblem(message: problem) }
         var checked: (pin: KubeTerminalPin, kubeconfigs: [URL])?
@@ -5179,6 +5183,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 let paths = setup.copy
                 DispatchQueue.global(qos: .utility).async { continuation.resume(returning: TaskSetupCopy.copy(paths, from: repo, into: path)) }
             }
+        // Its dependencies cloned from the repository's (Disk, stage 6), before
+        // anything runs in it: APFS clones, never a copy.
+        let cloned = cloneDependencies ? await cloneTaskDependencies(from: repo, into: path) : nil
         // Its roots read before its agent starts: a production one denies it Terraform's writes (3.4).
         if agent != nil, Settings.shared.terraformAgentWriteGuard { await TerraformAgentGuards.shared.decide(path) }
         // And where its kubectl goes: a production context denies it kubectl's and helm's writes (ERA-N6).
@@ -5225,6 +5232,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // A saved layout's tabs beside it, in the worktree, one island named after the branch (TERM-N2).
         if let layout, let tab = made { openLayout(layout, in: path, island: branch, joining: tab, isolation: contained ? .none : isolation) }
         if let copied, !copied.skipped.isEmpty { tellTaskSetupSkipped(copied, branch: branch) }
+        if let cloned { tellDependencyClone(cloned, branch: branch) }
         // Its text waits for the agent on its own: the sheet closes now. A
         // setup command (npm ci) may take a while before the agent starts.
         // Not into a container: its agent's start can't be seen from here yet.

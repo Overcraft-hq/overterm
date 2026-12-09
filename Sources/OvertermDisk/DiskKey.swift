@@ -17,6 +17,7 @@ package enum DiskKey: String, ResourceKey {
     case trash, clean, tick, reveal, goTo, measure
     case sortSize, sortFrees, sortName, sortUsed
     case earlier, later
+    case treemap
 
     package var section: DiskPageModel.Section? {
         switch self {
@@ -35,7 +36,7 @@ package enum DiskKey: String, ResourceKey {
         case .checkouts, .tools, .folders, .volume, .agents, .grew: "Sections"
         case .open, .up, .filter, .command, .help, .narrower, .wider: "Navigation"
         case .reveal, .goTo, .measure: "The selection"
-        case .group, .sortSize, .sortFrees, .sortName, .sortUsed, .earlier, .later: "The list"
+        case .group, .sortSize, .sortFrees, .sortName, .sortUsed, .earlier, .later, .treemap: "The list"
         case .trash, .clean, .tick: "Verbs — each asked first"
         }
     }
@@ -68,6 +69,7 @@ package enum DiskKey: String, ResourceKey {
         case .sortUsed: "U"
         case .earlier: "<"
         case .later: ">"
+        case .treemap: "m"
         }
     }
 
@@ -99,6 +101,7 @@ package enum DiskKey: String, ResourceKey {
         case .sortUsed: "Sort by when it was last changed"
         case .earlier: "What Grew: compare with an earlier checkpoint"
         case .later: "What Grew: compare with a later checkpoint"
+        case .treemap: "The treemap of a checkout's folder, above Folders' list — ← → the tile beside; in Checkouts, the selected checkout's"
         }
     }
 

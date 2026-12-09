@@ -35,6 +35,9 @@ extension DiskPageModel {
         for path in paths.subtracting(wantedCheckouts) { census.want(path, as: .checkout(top: path), owner: checkoutsOwner) }
         wantedCheckouts = paths
         readingsChanged(census.readings)
+        // Before this launch's reading, the last launch's, said with its age.
+        readKept()
+        showKept()
     }
 
     /// Hidden, or another section: nothing of Checkouts is wanted.
@@ -105,7 +108,7 @@ extension DiskPageModel {
 
     /// ← → on a row (`ResourceTable.fold`): a group folded or unfolded.
     package func fold(_ id: String, open: Bool) -> Bool {
-        guard section == .checkouts else { return false }
+        guard section == .checkouts else { return section == .folders && treemapStep(from: id, right: open) }
         let group = id.hasPrefix("group:") ? id : groupOf(id)
         guard let group else { return false }
         if open, folded.contains(group) {

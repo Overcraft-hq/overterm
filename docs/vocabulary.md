@@ -40,7 +40,9 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    say who keeps them and for how long, and only Reveal. What Grew
    (`6`, stage 5) has none either: ↩ shows where a line is read, `<` `>`
    pick the checkpoint, and a change is "+9.1 GB" — two readings of the
-   same thing, never a cause.
+   same thing, never a cause. The treemap (stage 6) is `m` — the pair
+   letters (`l` `t` `e` `a` `y`) mean other things on the other pages —
+   and ← → step between its tiles where the list has no folds.
    *Tested:* same, and `testDisksKeysAreTheSharedOnes`.
 3. **`/` the filter, `?` the keys, `:` the command bar, `G` the next
    grouping**, on every list that has them; a list without grouping

@@ -26,7 +26,8 @@ package enum DiskListRow: ResourceTableRow, Sendable {
 
     package var accessibilityLabel: String {
         switch self {
-        case .checkout(let row): "\(row.name), \(row.figures.map { DiskBytes.text($0.size) } ?? "not read yet")"
+        case .checkout(let row):
+            "\(row.name), \(row.figures.map { DiskBytes.text($0.size) + ($0.kept.map { " as read " + DiskPageModel.keptAge($0) } ?? "") } ?? "not read yet")"
         case .cache(let row): "\(row.entry.name), \(row.sizeText)"
         case .item(let row): "\(row.name), \(DiskBytes.text(row.size))"
         case .change(let row): "\(row.path), \(DiskBytes.delta(row.delta))"
@@ -331,6 +332,10 @@ package final class DiskPageModel: ObservableObject {
     /// What grew or shrank since the scan compared with; nil without one.
     @Published package private(set) var changes: [DiskChange]?
     @Published package private(set) var baseline: DiskSnapshot?
+    /// Folders' treemap asked for (`m`): drawn while the folder is a checkout's.
+    @Published package internal(set) var showsTreemap = false
+    /// The treemap's size as last drawn: where ← → and a press find a tile.
+    package var treemapSize = CGSize(width: 800, height: 260)
     @Published package var showsChanges = false {
         didSet { if showsChanges != oldValue { selection = [] } }
     }
@@ -359,6 +364,11 @@ package final class DiskPageModel: ObservableObject {
     @Published package internal(set) var checkpoints: [DiskCheckpoint] = []
     @Published package internal(set) var checkpointsRead = false
     var readingCheckpoints = false
+    /// The readings kept from an earlier launch (`DiskKept`), by path; read
+    /// once, the first time Checkouts or What Grew shows.
+    package internal(set) var keptReadings: [String: DiskKeptReading] = [:]
+    @Published package internal(set) var keptRead = false
+    var readingKept = false
     /// The checkpoint picked (`<` `>`, the header's menu), by its date;
     /// nil: the newest a day old, else the oldest.
     @Published package internal(set) var since: Date?
@@ -455,6 +465,7 @@ package final class DiskPageModel: ObservableObject {
         if let raw = defaults.string(forKey: Self.scopeKey), let saved = Scope(rawValue: raw), saved != .checkout { scope = saved }
         if let raw = defaults.string(forKey: Self.groupingKey), let saved = DiskCheckoutGrouping(rawValue: raw) { grouping = saved }
         if let saved = defaults.stringArray(forKey: Self.extrasKey) { shownExtras = Set(saved).intersection(Self.extraColumns) }
+        showsTreemap = defaults.bool(forKey: Self.treemapKey)
         followCensus()
     }
 
@@ -489,7 +500,10 @@ package final class DiskPageModel: ObservableObject {
         }
         // Checkouts and What Grew stop following the census: what they
         // read whole is kept as a checkpoint first (6.10).
-        if !shown || (section != .checkouts && section != .grew) { takeCheckpoint() }
+        if !shown || (section != .checkouts && section != .grew) {
+            takeCheckpoint()
+            keepReadings()
+        }
         guard shown else {
             measuring.cancel()
             agentsMeasuring.cancel()
@@ -1602,6 +1616,9 @@ package final class DiskPageModel: ObservableObject {
             return .success(())
         case .tick:
             if let why = tick() { return .failure(Refusal(why: why)) }
+            return .success(())
+        case .treemap:
+            if let why = toggleTreemap() { return .failure(Refusal(why: why)) }
             return .success(())
         case .trash, .clean, .reveal, .goTo:
             guard let verb = verb(key.key) else {

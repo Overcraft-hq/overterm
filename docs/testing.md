@@ -899,6 +899,18 @@ worktree, the wrong class, Source, a repository, live, stale, a typed
 name) and its call through the bridge's dispatch with the gate's
 question stubbed: refused rows unasked, Deny moving nothing, a second
 ask within the minute refused, Allow into the run's Trash.
+`DiskStageSixATests` (stage 6): the treemap's layout — tiles covering
+the rectangle by share, none overlapping, largest first, no sliver
+among equals, nothing for nothing — and its arrows; `m`'s refusals; the
+kept readings — only whole ones of this launch, merged by path, 30 days
+and 200 checkouts, the file 0600 in the run's own support folder with
+bytes by class and no folder's name, shown by a new page with its age,
+never a checkpoint's, replaced by a reading of this launch, gone with
+`disk.keptReadings` off —; Clone Dependencies over repositories the test
+makes: `node_modules` cloned (the same `fileContentIdentifier`), `dist`
+left, a folder the worktree has never overwritten, one it doesn't ignore
+refused, another volume or one that can't clone refused with nothing
+copied, the candidates by rule.
 
 The `diskPage` scenario (stage 2) builds a repository of the run's own
 with a worktree inside it: hidden, the page wants nothing of the census
@@ -910,6 +922,16 @@ command asked then typed and never run; Folders scans nothing unasked,
 refuses a repository and moves a folder only to the run's Trash;
 Volume reads the guard's stand-in and no snapshot, Storage Settings
 recorded; hidden again, every want given back; Activity's `4` opens it.
+Its stage-6 checks (`E2ERunner+DiskStageSixA`): `m` on the checkout opens
+it in Folders with the treemap drawn as one canvas over the list, its
+tiles the list's rows, → to the tile beside, no walk for it, hidden with
+Changes; leaving Checkouts keeps its reading, and a page of a new launch
+over a census that has read nothing shows it with its age until that
+census reads the checkout again. The `task` scenario's
+`E2ERunner+TaskClone` makes a task with Clone Dependencies — the
+repository's `node_modules` cloned (shared content), `dist` not, git
+seeing nothing new —, one without it (nothing), and a worktree with its
+own `node_modules` left as it is.
 
 The `diskReclaim` scenario (stage 3) builds a checkout of the run's own
 — `node_modules` and `dist` ignored with one file hard-linked between
