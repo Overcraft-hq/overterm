@@ -2060,6 +2060,58 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   a typed field when origin has none. Then `gh pr create`, and the pane
   shows the pull request.
 
+### The inbox: every repository's pull requests (⌃⌥⌘I)
+
+View ▸ Git ▸ Pull Requests (Every Repository), ⌃⌥⌘I or ⌘K's Pull Requests: a
+page over the body (`WorkspaceOverlay.pullRequests`, declared by
+`TerminalWindowController+PullRequestInbox`), not the right slot — the
+slot's Pull Request pane is one pull request of the selected tab's
+checkout, and the inbox is many repositories' at once, a list with
+columns that wants the window's width.
+
+- One question, one call: `PullRequestInbox` (pure, `OvertermCore/GitHub/`)
+  is one `gh api graphql` with four aliased searches —
+  `review-requested:@me` (a team of yours asked counts), `author:@me`,
+  `mentions:@me`, `assignee:@me`, each `is:pr is:open archived:false`,
+  50 a search, newest change first — and the viewer's login. Each row
+  (repository, number, title, author, review decision, the head commit's
+  CI rollup, mergeable, `mergeStateStatus`, `updatedAt`) is listed once
+  with every reason it came for, review requests first, then yours
+  (`standing`: draft, conflicts, CI failing, changes requested, blocked,
+  behind, ready to merge), then the rest. Never a call a row or a
+  repository.
+- Scope (`general.prInboxScope`, `general.prInboxOrgs`): all of GitHub by
+  default; or the open checkouts' repositories (`repo:` qualifiers), or
+  the organisations listed (`org:`). A name that isn't GitHub's shape
+  never goes into the query; a scope with nothing in it asks nothing and
+  says why.
+- Reads (`PullRequestInboxModel`, one for the app): only while some
+  window shows the page on screen (`setShown` by window) — on showing,
+  when the last answer is over a minute old, then every two minutes while
+  it stays — never while none does. The open checkouts' GitHub
+  repositories are their `git remote -v` (local, kept by folder, read
+  while shown), which say where a row opens.
+- Unread: a row never looked at, or whose `updatedAt` moved since, has a
+  dot. "Last looked" is `pull-request-inbox.json` in the support folder
+  (`AppEnvironment.pullRequestInboxFile`, `PullRequestInboxSeen`): each
+  pull request's id and the `updatedAt` it had — nothing of its content,
+  2,000 kept. Opening a row is looking at it; Mark as Read (`m`) and Mark
+  All Read too.
+- Opening (↩): where a tab is in a checkout of its repository, that
+  window comes to the front, the tab is selected and the pull request
+  opens in its Pull Request pane (picked, as Overgit's are — once the
+  tab's checkout and branch have arrived); `r` opens it as a review tab
+  (`ReviewSource.pullRequest`); `c` is the pane's Check Out in a New
+  Worktree…, asked (`checkOutPullRequest`). A repository open nowhere
+  opens on github.com in the default browser (`o`).
+- Agents get no `pr_inbox`: `GitMCP` answers for the pane's own checkout
+  only, and no tool there takes a repository; an inbox across every
+  repository would hand an agent in one checkout every repository's pull
+  requests.
+- Tests never reach github.com: `PullRequestInboxTests` over
+  `PullRequestInboxFixture`'s answers, and the `pullRequestInbox`
+  scenario over a stand-in gh (`GitHub.executableOverride`).
+
 ## Search (⌘F)
 
 `SpotlightModel` (`Sources/Overterm/Search/`), rows in this order:
@@ -2456,7 +2508,16 @@ walks the closing panes' trees itself, on the main thread, at the close
   a section) drops a link still waiting, so it never takes the selection
   later. An Agents card also says its agent's CPU and memory — it and
   everything under it, from the census the card was made from
-  (`AgentOverviewModel.usage`) — and its servers as pills that open.
+  (`AgentOverviewModel.usage`) — and its servers as pills that open. Both
+  Tab Info's Total row and an Agents card draw that history as two small
+  strips beside the numbers (ACT-G3): CPU (`CPUStripView`) and the
+  footprint (`MemoryStripView`, each cell its share of the strip's own
+  peak — memory has no 100%), the ring's 60 cells of 15 s for the tab
+  (`ActivityRingKey.tab`) or the agent's subtree (`.agent`) through
+  `ActivityRing.cpuStrip` and `memoryStrip`, a gap where nothing was read.
+  No sampler of their own: the strips come with the snapshots their model
+  already takes while shown (`TabInfoModel.take`, the overview's refresh),
+  and neither wants anything of the census while hidden.
 - **Whose run it was** (stage 3's groundwork; 6.9, D-15). `OvertermRun`
   names this run — `<kind>.<pid>.<start µs>`, the kind `release` (the
   installed `Overterm.app`), `dev` (any other build) or `isolated` — and
@@ -2598,7 +2659,35 @@ walks the closing panes' trees itself, on the main thread, at the close
   when ticks are faster, whatever its age at the tick; one gone since is
   shown once more, dimmed, "ended" — never counted (a group's header, an
   agent's counts, Left Behind's and a bulk Stop's), never in Listening, the
-  detail or its verbs but Copy and Copy PID. Chips (`ActivityChips`, pure):
+  detail or its verbs but Copy and Copy PID. The tabs' processes that
+  ended are kept 15 minutes besides (ACT-N6, `ActivityEnded.swift`): each
+  build remembers the tabs' processes in scope, whatever the filter shows
+  (`ActivityTabProcess` — name, tab, start, peaks, its pane, whether its
+  pane's shell ran it in the foreground, its parent's name, the census
+  that last listed it); one missing from the next census joins
+  `ActivityPageModel.ended` (`ActivityEndedProcess.kept`: newest first,
+  none twice, ≤ 300, gone 15 minutes after it ended — memory only), its
+  CPU and memory strips read again from the ring each build
+  (`withStrips`). How it ended (`ActivityEnding`, pure) is known only
+  where Overterm hears it: a foreground command its pane's shell ran — the
+  shell's `COMMAND_FINISHED` code (`CommandBlock.finishedAt` less its
+  seconds; 128 + N a signal), matched by when it began and finished,
+  waited for 10 s, a pipeline's one code said to be nobody's in
+  particular — or a signal Activity sent it (`noteSent`, from every send
+  path in `TerminalWindowController+ActivitySignals`/`+ActivitySelection`);
+  anything else says why it isn't known (a background job, a parent that
+  isn't a pane's shell). Processes shows them as "Ended in the last 15 min"
+  under the list (`ActivityEndedList`: name, pid, tab, how long it ran,
+  how it ended, the two strips; folded by its header and kept so,
+  `endedFolded`), counted in the header ("N ended in 15 min") and filtered
+  by the page's filter (`ActivityFilter.matches(_: ActivityEndedProcess)`:
+  `is:ended`, `status:ended`, `exit:>0`, `is:killed`, `is:failed`, its
+  name, pid, tab, age and peaks; `is:ended` on the live list keeps only the
+  rows shown once more). A press shows its detail beside the list in place
+  of a live row's (`selectEnded`, `ActivityEndedDetailView`): how it
+  ended, its life and peaks, its tab, and its CPU and memory charts
+  (`ActivityEndedDetail`, made off the main thread from the ring —
+  `activity.chart.ended.<pid>.cpu`/`.memory`). Chips (`ActivityChips`, pure):
   a process of the user's that held a core (every cell's lowest 90% or more
   for 5 minutes), an agent burning 50% or more for 5 minutes while its tab
   waits — counted from the later of the two (`ActivityTabFacts.waitingSince`,

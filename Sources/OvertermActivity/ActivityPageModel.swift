@@ -249,6 +249,24 @@ package final class ActivityPageModel: ObservableObject {
     @Published package private(set) var ended: [ActivityEndedProcess] = []
     /// What the last rows remembered of the tabs' processes.
     private var tabProcesses: [ActivityTabProcess] = []
+    /// The Ended group folded under Processes' list (ACT-N6), kept.
+    @Published package var endedFolded = false {
+        didSet { if endedFolded != oldValue { AppEnvironment.defaults.set(endedFolded, forKey: Self.endedFoldedKey) } }
+    }
+    /// The ended process selected: its detail beside the list, in place of
+    /// a live row's; nil with a live selection.
+    @Published package private(set) var selectedEnded: String?
+    /// Its detail: the row, and its charts from the ring made off the main
+    /// thread (`ActivityEndedDetail.read`); nil while they are made.
+    @Published package private(set) var endedDetail: ActivityEndedDetail?
+    private var endedDetailGeneration = 0
+    /// What Activity sent each process and when (`noteSent`): how an ended
+    /// one ended, where its shell can't say. The last 15 minutes'.
+    package private(set) var sent: [ActivityProcessID: ActivityEnding.Sent] = [:]
+    /// A pane's finished commands by its tag, nil for a pane gone: what
+    /// its shell said of how its commands ended (`CommandLedger`). Set by
+    /// the window.
+    package var paneCommands: @MainActor (String) -> [ActivityEnding.Finished]? = { _ in nil }
     /// Asks the filter field for the keyboard (`/`).
     @Published package var focusFilter = 0
     /// The keys' sheet (`?`).
@@ -323,6 +341,7 @@ package final class ActivityPageModel: ObservableObject {
     @Published package var selection: Set<String> = [] {
         didSet {
             guard selection != oldValue else { return }
+            if !selection.isEmpty, selectedEnded != nil { selectEnded(nil) }
             syncList()
             byHand()
             updateDetail()
@@ -462,6 +481,7 @@ package final class ActivityPageModel: ObservableObject {
         if let raw = defaults.string(forKey: Self.sectionKey), let saved = Section(rawValue: raw) { section = saved }
         if let raw = defaults.string(forKey: Self.groupingKey), let saved = ActivityGrouping(rawValue: raw) { grouping = saved }
         if defaults.object(forKey: Self.treeKey) != nil { tree = defaults.bool(forKey: Self.treeKey) }
+        endedFolded = defaults.bool(forKey: Self.endedFoldedKey)
         if let saved = Self.savedSort(forKey: Self.processSortKey) { processSort = saved }
         if let saved = Self.savedSort(forKey: Self.portSortKey) { portSort = saved }
         syncList(rows: true)
@@ -471,12 +491,13 @@ package final class ActivityPageModel: ObservableObject {
     package nonisolated static let sectionKey = "activity.page.section"
     package nonisolated static let groupingKey = "activity.page.grouping"
     package nonisolated static let treeKey = "activity.page.tree"
+    package nonisolated static let endedFoldedKey = "activity.page.endedFolded"
     package nonisolated static let processSortKey = "activity.page.sort.processes"
     package nonisolated static let portSortKey = "activity.page.sort.listening"
 
     /// The view's keys, forgotten: a test's page starts as a new one does.
     package nonisolated static func forgetView() {
-        for key in [sectionKey, groupingKey, treeKey, processSortKey, portSortKey] { AppEnvironment.defaults.removeObject(forKey: key) }
+        for key in [sectionKey, groupingKey, treeKey, processSortKey, portSortKey, endedFoldedKey] { AppEnvironment.defaults.removeObject(forKey: key) }
     }
 
     /// A sort as it is kept: `column:asc` or `column:desc`, "" for none.
@@ -617,8 +638,76 @@ package final class ActivityPageModel: ObservableObject {
     /// and those that ended added to the last 15 minutes' — memory only.
     private func noteEnded(_ made: ActivityPageContent) {
         tabProcesses = made.tabProcesses
-        let kept = ActivityEndedProcess.kept(ended, adding: made.ended, now: Date())
+        // An ending settled here since the build began is kept.
+        let settled = Dictionary(ended.compactMap { item in item.ending.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        var kept = ActivityEndedProcess.kept(made.ended, adding: [], now: Date())
+        for index in kept.indices where kept[index].ending == nil { kept[index].ending = settled[kept[index].id] }
+        kept = settleEndings(kept, now: Date())
         if kept != ended { ended = kept }
+        if let id = selectedEnded {
+            if kept.contains(where: { $0.id == id }) { readEndedDetail() } else { selectEnded(nil) }
+        }
+    }
+
+    /// How each that isn't settled ended (`ActivityEnding.resolve`): its
+    /// pane's commands as its shell said them, what Activity sent it.
+    package func settleEndings(_ list: [ActivityEndedProcess], now: Date) -> [ActivityEndedProcess] {
+        guard list.contains(where: { $0.ending == nil }) else { return list }
+        var commands: [String: [ActivityEnding.Finished]?] = [:]
+        var settled = list
+        for index in settled.indices where settled[index].ending == nil {
+            let item = settled[index]
+            var finished: [ActivityEnding.Finished]?
+            if let pane = item.process.pane {
+                if let read = commands[pane] {
+                    finished = read
+                } else {
+                    finished = paneCommands(pane)
+                    commands[pane] = finished
+                }
+            }
+            settled[index].ending = ActivityEnding.resolve(item, finished: finished, others: list, sent: sent[item.process.identity], now: now)
+        }
+        return settled
+    }
+
+    /// Activity sent `identity` this (`SIGTERM`, ⌃C, Quit) `now`: how it
+    /// ended, should it end. The last 15 minutes' kept.
+    package func noteSent(_ identity: ActivityProcessID, _ what: String, at now: Date = Date()) {
+        sent = sent.filter { now.timeIntervalSince($0.value.at) < ActivityEndedProcess.window }
+        sent[identity] = ActivityEnding.Sent(what: what, at: now)
+    }
+
+    /// The ended ones the filter leaves (`ActivityFilter.matches`), newest first.
+    package var endedShown: [ActivityEndedProcess] {
+        let filter = ActivityFilter(filter(.processes))
+        guard !filter.isEmpty else { return ended }
+        let now = Date()
+        return ended.filter { filter.matches($0, now: now) }
+    }
+
+    /// `id`'s detail beside the list, a live selection cleared; nil closes it.
+    package func selectEnded(_ id: String?) {
+        guard id != selectedEnded else { return }
+        if id != nil, !selection.isEmpty { selection = [] }
+        selectedEnded = id
+        endedDetail = nil
+        if id != nil {
+            showsDetail = true
+            readEndedDetail()
+        }
+    }
+
+    /// The selected ended one's detail, its charts made off the main thread.
+    private func readEndedDetail() {
+        guard let id = selectedEnded, let item = ended.first(where: { $0.id == id }), let snapshot = latest else { return }
+        endedDetailGeneration += 1
+        let generation = endedDetailGeneration
+        Task { [weak self] in
+            let made = await ActivityEndedDetail.read(item, in: snapshot)
+            guard let self, self.endedDetailGeneration == generation, self.selectedEnded == id else { return }
+            if made != self.endedDetail { self.endedDetail = made }
+        }
     }
 
     /// A saved filter (ACT-N8): its section shown, its text the filter.
@@ -914,6 +1003,7 @@ package final class ActivityPageModel: ObservableObject {
             options.shownAt = content.madeAt
             options.repeatsEnded = asked
             options.tabProcesses = tabProcesses
+            options.ended = ended
         }
         lastOptions = options
         // Held now: the rows shown go along, and the merge of the new values

@@ -481,6 +481,7 @@ version is tagged `v<version>`.
 - Activity: ⌃⌘A offers Free :N… under each port and Stop… under each process — the page's own question, asked without opening the page
 - Activity: Ask an Agent About This List… (the header's sparkles, or ⌘L with no one row selected) hands an agent the rows shown or selected as a masked summary — the busiest by CPU and memory, what listens, Left Behind, Overterm's notes — names, pids and usage only
 - Activity: Processes' Ended button lists your tabs' processes that ended in the last 15 minutes while the page read — how long each lived, its most CPU and memory — in memory only
+- Activity: the tabs' processes that ended in the last 15 minutes are a collapsible group under Processes' list, counted in the header — how long each ran, how it ended (its exit code or signal where its shell or Activity knows it, else why not), CPU and memory strips — with a detail of their charts and `is:ended`, `exit:` in the filter; Tab Info's Total row and each Agents card draw memory beside CPU
 - Activity: Notify When It Ends on a process, Tell Me When :N Is Free on a listener, and ⌘K's Tell Me When a Port Listens… (or Open a Port When It Listens…) mark the tab, the Inbox and a notification once it comes true — checked every 5 s, page shown or not
 - Tab groups: a group chip's tooltip says what its tabs' processes come to — processes, servers, memory, listening ports and the most CPU in 15 minutes — from Activity's last read
 - Activity: with Settings ▸ Activity ▸ Agents can ask to change their own processes (off by default), an agent may ask through proc_stop to stop a process it started — asked in its window every time, Cancel the default; KILL only after a TERM, the pid typed
@@ -511,6 +512,7 @@ version is tagged `v<version>`.
 - Database: after a statement that changes the schema — yours or an agent's, a CREATE, ALTER, DROP, RENAME or a migration's hundreds — the panel's tables and columns and the console's completion follow without a refresh: only what it touched is read again, once the statements stop, and only what the panel shows; a row written no longer drops the catalog
 - Overgit: Older commits… pressed with ↩ while the panel was still reading moves the keyboard on to the first commit it brought, as it does otherwise — it was left on a row that had gone
 - Windows: on a screen the window fills, File ▸ New Window opens a step smaller and a step in, no longer exactly on top of the window before it
+- Git: a pull request inbox across every repository (View ▸ Git ▸ Pull Requests (Every Repository), ⌃⌥⌘I, ⌘K) — what awaits your review (a team's request too), yours with where they stand (CI failing, blocked, ready to merge), what mentions or is assigned to you — one gh call, read only while shown, a dot on what changed since you last looked; a row opens in its checkout's Pull Request pane or a review tab, else on GitHub, with Check Out in a New Worktree…; Settings ▸ General can limit it to the open checkouts' repositories or listed organisations
 
 ## 1.6.8 — 2026-11-26
 
