@@ -85,6 +85,7 @@ package final class E2ERunner {
         "cleanup": { await $0.cleanupScenario() },
         "splits": { await $0.splitsScenario() },
         "pullRequest": { await $0.pullRequestScenario() },
+        "pullRequestInbox": { await $0.pullRequestInboxScenario() },
         "keyboard": { await $0.keyboardScenario() },
         "accessibilityAudit": { await $0.accessibilityAuditScenario() },
         "editorBeside": { await $0.editorBesideScenario() },

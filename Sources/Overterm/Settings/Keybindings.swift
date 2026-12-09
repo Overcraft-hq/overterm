@@ -403,6 +403,9 @@ package enum KeyCommands {
         .init("git.stash", "Stash Changes…", group: "Git", key: "ctrl+alt+cmd+s"),
         .init("git.newBranch", "New Branch…", group: "Git", key: "ctrl+alt+cmd+b"),
         .init("git.checkOut", "Check Out Branch…", group: "Git"),
+        // The pull request inbox (issue-tracker#62): ⌃⌥⌘ and a letter, as
+        // Git's (D-21) — neither Ghostty v1.4.0 nor the shell binds ⌃⌥⌘I.
+        .init("pullRequests.inbox", "Pull Requests (Every Repository)", group: "Git", key: "ctrl+alt+cmd+i"),
         .init("api.show", "API Client", group: "Panels", key: "alt+cmd+r"),
         .init("notes.show", "Notes", group: "Panels", key: "alt+cmd+n"),
         .init("database.show", "Database", group: "Panels", key: "alt+cmd+b"),

@@ -1051,6 +1051,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         wireTerraformPanel()
         wireBrowserPanel()
         wireTerraformPage()
+        wirePullRequestInbox()
         wireDockerPorts()
         wireDockerAttention()
         wireKubernetesAttention()
