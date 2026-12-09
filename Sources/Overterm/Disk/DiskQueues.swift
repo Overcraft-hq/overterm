@@ -11,7 +11,7 @@ package enum DiskQueues {
         queue.setSpecific(key: key, value: "walk")
         return queue
     }()
-    /// The caches' sizes, four at a time (`ActivityDiskModel.measureWidth`).
+    /// The caches' sizes, four at a time (`DiskPageModel.measureWidth`).
     package static let measure: DispatchQueue = {
         let queue = DispatchQueue(label: "overterm.disk.measure", qos: .utility, attributes: .concurrent)
         queue.setSpecific(key: key, value: "measure")

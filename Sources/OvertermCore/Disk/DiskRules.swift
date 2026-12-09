@@ -247,20 +247,51 @@ package struct DiskClassReport: Equatable, Sendable {
     /// `classes` by folder path (from `DiskRules`, read with git), laid
     /// over the scan: a classed folder's whole size to its class; the rest
     /// of a folder to Source when git tracks something in it, else to
-    /// Other. State is said with Source ("Source and git").
-    package init(_ result: DiskScanResult, classes: [String: DiskClass], tracksInside: (String) -> Bool) {
+    /// Other. State is said with Source ("Source and git"). `excluding`:
+    /// folders left out whole — another known checkout inside this one
+    /// (the Disk page's Checkouts, a worktree under `.worktrees/`), counted
+    /// on its own row; the total less them, and Frees not said for the
+    /// whole (what they share with the rest isn't apart). One under
+    /// `DiskScanner.keepMinimum` was folded by the walk into its parent:
+    /// it stays counted here, under 1 MB.
+    package init(_ result: DiskScanResult, classes: [String: DiskClass], tracksInside: (String) -> Bool, excluding: Set<String> = []) {
         var bytes: [DiskClass: Int64] = [:]
         var folders: [DiskClass: [(String, Int64)]] = [:]
         var paths: [DiskClass: [String]] = [:]
         let rootPath = result.root.path
         func relative(_ path: String) -> String { path.count > rootPath.count ? String(path.dropFirst(rootPath.count + 1)) : path }
         func shown(_ diskClass: DiskClass) -> DiskClass { diskClass == .state ? .source : diskClass }
+        var excluded: Int64 = 0
+        /// The excluded folders under `folder` (a classed one is counted
+        /// whole, so they come off it here): their sizes, added to `excluded`.
+        func excludedInside(_ folder: DiskFolder) -> Int64 {
+            var sum: Int64 = 0
+            for child in folder.children {
+                if excluding.contains(child.path) {
+                    sum += child.size
+                } else if excluding.contains(where: { $0.hasPrefix(child.path + "/") }) {
+                    sum += excludedInside(child)
+                }
+            }
+            return sum
+        }
         func visit(_ folder: DiskFolder) {
+            if !excluding.isEmpty, folder !== result.root, excluding.contains(folder.path) {
+                excluded += folder.size
+                return
+            }
             if folder !== result.root, let diskClass = classes[folder.path], diskClass != .source {
                 var size = folder.size
+                // A checkout left out inside a classed folder (a worktree
+                // under an ignored `.worktrees/`, classed with its `.git`).
+                if !excluding.isEmpty, excluding.contains(where: { $0.hasPrefix(folder.path + "/") }) {
+                    let inside = excludedInside(folder)
+                    excluded += inside
+                    size -= inside
+                }
                 // State holding classed folders (`.terraform`'s providers): those apart.
                 if diskClass == .state {
-                    for child in folder.children where classes[child.path].map({ $0 != .state && $0 != .source }) ?? false {
+                    for child in folder.children where !excluding.contains(child.path) && classes[child.path].map({ $0 != .state && $0 != .source }) ?? false {
                         size -= child.size
                         visit(child)
                     }
@@ -290,7 +321,9 @@ package struct DiskClassReport: Equatable, Sendable {
             if known, diskClass != .source, let classPaths = paths[diskClass] { frees = DiskSizes.of(classPaths, size: size, in: result.shared).frees }
             rows.append(Row(diskClass: diskClass, bytes: size, frees: frees, folders: named))
         }
-        self.init(total: result.root.size, frees: known ? result.root.frees : nil, partial: result.partial, rows: rows)
+        self.init(
+            total: result.root.size - excluded, frees: known && excluded == 0 ? result.root.frees : nil,
+            partial: result.partial, rows: rows)
     }
 
     /// Of the total, what a class holds: "3.2 GB of it build output".

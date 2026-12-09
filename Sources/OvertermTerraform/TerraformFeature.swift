@@ -10,6 +10,22 @@ package enum TerraformFeature {
             let (state, note) = TerraformAgentGuard.support(for: agent, geminiAdminPolicies: AgentLaunchFiles.geminiAdminPoliciesDefined())
             return (state, Settings.shared.terraformAgentWriteGuard ? note : note + " (off now: Settings ▸ Terraform)")
         }
+        // The Disk page's Tools: Overterm's own plugin cache, Reveal only —
+        // nothing Disk's stage 2 offers removes what stages 0–1 didn't.
+        DiskSource.storage.append(
+            DiskSource(
+                id: "terraform", name: "Terraform", roots: { [AppEnvironment.terraformDirectory.path] },
+                isAvailable: { FileManager.default.fileExists(atPath: AppEnvironment.terraformCacheDirectory.path) },
+                read: {
+                    let path = AppEnvironment.terraformCacheDirectory.path
+                    let size = DiskCensus.sized([path], key: "terraform-plugins", seconds: 60)
+                    return [
+                        DiskSourceRow(
+                            id: "plugins", name: "Terraform providers (Overterm's plugin cache)", bytes: size?.bytes, partial: size?.partial ?? false,
+                            note: "the providers Overterm's own runs cached — init downloads them again", path: path,
+                            why: "Nothing to do here: Reveal it — terraform keeps what a root's lock file names")
+                    ]
+                }))
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(
                 handles: { $0.hasPrefix(TerraformMCP.prefix) }, enabled: { $0.terraformAgentAccess },

@@ -575,14 +575,12 @@ package struct ActivityPageContent: Sendable {
             case .processes: return processRows
             case .listening: return portRows
             case .leftBehind: return leftBehindRows
-            case .disk: return ActivityListRows([])
             }
         }
         switch section {
         case .processes: return ActivityListRows(list.map(ActivityListRow.init))
         case .listening: return ActivityListRows(ports.map(ActivityListRow.port))
         case .leftBehind: return ActivityListRows(leftBehind.map(ActivityListRow.init))
-        case .disk: return ActivityListRows([])
         }
     }
 }

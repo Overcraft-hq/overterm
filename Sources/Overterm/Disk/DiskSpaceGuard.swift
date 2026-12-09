@@ -4,9 +4,8 @@ import notify
 
 /// The low-disk guard: the home's volume's free space, one statfs a
 /// minute while a window is on screen and on macOS's low-disk notice — never a walk —, said by the rail's
-/// Activity button and the Disk section when it is under
-/// `activity.lowDiskGB`. It deletes nothing: pressed, it opens Activity ▸
-/// Disk with what could go. An isolated run reads only `override`.
+/// Activity button and the Disk page when it is under `disk.lowSpaceGB`.
+/// It deletes nothing: pressed, it opens the Disk page with what could go. An isolated run reads only `override`.
 @MainActor
 package final class DiskSpaceGuard: ObservableObject {
     package static let shared = DiskSpaceGuard()
@@ -24,8 +23,8 @@ package final class DiskSpaceGuard: ObservableObject {
 
     /// Under the threshold now.
     package var level: DiskLevel {
-        guard let space, Settings.shared.activityEnabled else { return .ok }
-        return DiskLevel.of(free: space.free, thresholdGB: Settings.shared.activityLowDiskGB)
+        guard let space, Settings.shared.diskEnabled else { return .ok }
+        return DiskLevel.of(free: space.free, thresholdGB: Settings.shared.diskLowSpaceGB)
     }
 
     /// Windows on screen, by owner: the guard reads only while one is
@@ -86,7 +85,7 @@ package final class DiskSpaceGuard: ObservableObject {
             space = override
             return
         }
-        guard Settings.shared.activityEnabled, !reading else { return }
+        guard Settings.shared.diskEnabled, !reading else { return }
         reading = true
         let home = AppEnvironment.diskHome
         DiskQueues.measure.async { @Sendable in
@@ -104,7 +103,7 @@ package final class DiskSpaceGuard: ObservableObject {
         guard let space else { return nil }
         switch level {
         case .ok: return nil
-        case .low, .critical: return "Low disk: \(DiskBytes.text(space.free)) available — Activity ▸ Disk shows what could go"
+        case .low, .critical: return "Low disk: \(DiskBytes.text(space.free)) available — the Disk page shows what could go"
         }
     }
 }

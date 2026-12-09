@@ -166,14 +166,15 @@ final class MainMenuTests: XCTestCase {
     func testViewGroupsEachFeatureInASubmenu() throws {
         let view = try XCTUnwrap(menu("View", in: MainMenu.build()))
         let submenus = view.items.compactMap(\.submenu).map(\.title)
-        XCTAssertEqual(submenus, ["Develop", "Git", "Groups", "Panes", "Columns", "Docker", "Kubernetes", "Activity", "Terraform", "Notes"])
+        XCTAssertEqual(submenus, ["Develop", "Git", "Groups", "Panes", "Columns", "Docker", "Kubernetes", "Activity", "Disk", "Terraform", "Notes"])
         let top = Set(view.items.filter { $0.submenu == nil && !$0.isSeparatorItem }.compactMap(\.identifier?.rawValue))
         for id in ["palette.show", "inbox.show", "agents.overview", "sidebar.toggle", "changes.toggle", "browser.toggle", "review.branch", "tabs.peek", "view.presentation"] {
             XCTAssertTrue(top.contains(id), "\(id) stays at View's top level")
         }
         // 35 with the browser's Develop submenu (browser analysis, Stage 7);
-        // room for the inspector's beside it; 37 with the Browser Page (Stage 3).
-        XCTAssertLessThan(view.items.count, 38, "View is no longer one long list")
+        // room for the inspector's beside it; 37 with the Browser Page (Stage 3);
+        // 38 with Disk's submenu (docs/design/disk/analysis.md, stage 2).
+        XCTAssertLessThan(view.items.count, 39, "View is no longer one long list")
         let groups = try XCTUnwrap(view.items.first { $0.title == "Groups" }?.submenu)
         XCTAssertEqual(groups.items.filter { $0.identifier?.rawValue.hasPrefix("groups.goto") == true }.map(\.tag), Array(1...9))
     }

@@ -34,7 +34,7 @@ package struct ActivityListView: View, Equatable {
     private var sort: Binding<ResourceSort?> {
         let page = page
         return switch list.section {
-        case .processes, .leftBehind, .disk: Binding(get: { page.processSort }, set: { page.processSort = $0 })
+        case .processes, .leftBehind: Binding(get: { page.processSort }, set: { page.processSort = $0 })
         case .listening: Binding(get: { page.portSort }, set: { page.portSort = $0 })
         }
     }

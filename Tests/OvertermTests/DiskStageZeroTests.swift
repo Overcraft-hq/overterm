@@ -4,6 +4,7 @@ import XCTest
 
 @testable import Overterm
 @testable import OvertermActivity
+@testable import OvertermDisk
 @testable import OvertermShell
 
 /// Stage 0 of docs/design/disk/analysis.md (10.1): one check per finding
@@ -23,7 +24,7 @@ final class DiskStageZeroTests: XCTestCase {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: folder)
-        AppEnvironment.defaults.removeObject(forKey: ActivityDiskModel.partKey)
+        AppEnvironment.defaults.removeObject(forKey: DiskPageModel.sectionKey)
     }
 
     @discardableResult
@@ -101,8 +102,8 @@ final class DiskStageZeroTests: XCTestCase {
         try file("work/repo/.git/HEAD")
         try file("work/repo/blob.bin", bytes: 2 * 1_048_576)
         try file("work/plain/blob.bin", bytes: 2 * 1_048_576)
-        let disk = ActivityDiskModel()
-        disk.part = .bigFiles
+        let disk = DiskPageModel()
+        disk.section = .folders
         var asked: [DiskTrashRequest] = []
         disk.actions.trash = { request, _ in asked.append(request) }
         disk.scanFolder(path("work"))
@@ -111,11 +112,11 @@ final class DiskStageZeroTests: XCTestCase {
         disk.selection = ["item:" + path("work/repo")]
         let verb = disk.verbs(for: disk.selection).first { $0.title == "Move to Trash…" }
         XCTAssertTrue(verb?.unavailable?.contains("is a git repository") == true, "greyed, with why: \(verb?.unavailable ?? "nil")")
-        guard case .failure(let refusal) = disk.press(.stop) else { return XCTFail("k on a repository is refused") }
+        guard case .failure(let refusal) = disk.press(.trash) else { return XCTFail("k on a repository is refused") }
         XCTAssertTrue(refusal.why?.contains("git repository") == true)
         XCTAssertTrue(asked.isEmpty, "never asked")
         disk.selection = ["item:" + path("work/plain")]
-        guard case .success = disk.press(.stop) else { return XCTFail("a plain folder is asked") }
+        guard case .success = disk.press(.trash) else { return XCTFail("a plain folder is asked") }
         XCTAssertEqual(asked.first?.what, DiskReclaimCheck.notRecognised)
         XCTAssertNotNil(asked.first?.items.first?.identity, "its identity, from the scan, goes to the button")
     }
@@ -172,7 +173,7 @@ final class DiskStageZeroTests: XCTestCase {
         let row = try XCTUnwrap(entries.first { $0.id == DiskCaches.downloadsID })
         guard case .look = row.clean else { return XCTFail("Downloads' row waits to be pressed: \(row.clean)") }
         XCTAssertTrue(row.paths.isEmpty)
-        XCTAssertNil(ActivityDiskModel.measured(row).bytes, "and is not measured")
+        XCTAssertNil(DiskPageModel.measured(row).bytes, "and is not measured")
 
         let looked = DiskCaches.catalog(home: folder, docker: false, now: Date().addingTimeInterval(40 * 86_400), downloads: true, fileManager: recorder)
         XCTAssertTrue(recorder.touched.contains { $0.hasSuffix("/Downloads") }, "pressed: listed")
@@ -199,15 +200,15 @@ final class DiskStageZeroTests: XCTestCase {
     func testBigFilesFollowsTheTabsCheckoutAndScansNothingUnasked() async throws {
         let checkout = path("shop")
         try file("shop/.git/HEAD")
-        let disk = ActivityDiskModel()
+        let disk = DiskPageModel()
         disk.actions.selectedCheckout = { checkout }
-        disk.part = .bigFiles
+        disk.section = .folders
         disk.visible = true
         XCTAssertEqual(disk.root, checkout, "the selected tab's checkout, never the home (D-3)")
         XCTAssertNil(disk.scanning, "nothing scanned unasked")
         XCTAssertNil(disk.scanned)
-        let none = ActivityDiskModel()
-        none.part = .bigFiles
+        let none = DiskPageModel()
+        none.section = .folders
         none.visible = true
         XCTAssertNil(none.root, "no checkout: no folder")
         XCTAssertTrue(none.emptySentence.contains("isn't in a checkout"), none.emptySentence)
@@ -221,10 +222,10 @@ final class DiskStageZeroTests: XCTestCase {
         try file(".npm/_cacache/x", in: AppEnvironment.diskHome)
         try file("work/w.bin", bytes: 2 * 1_048_576)
         let seen = Seen()
-        let disk = ActivityDiskModel()
+        let disk = DiskPageModel()
         disk.walkStarted = { onQueue in seen.add(onQueue) }
         disk.measure()
-        disk.part = .bigFiles
+        disk.section = .folders
         disk.scanFolder(path("work"))
         let done = await eventually { seen.values.count >= 2 && disk.scanned != nil }
         XCTAssertTrue(done)
@@ -272,14 +273,14 @@ final class DiskStageZeroTests: XCTestCase {
 
     func testTheChangeColumnIsBlankBelowTheSnapshotAndAPartialScanComparesNothing() async throws {
         let baseline = DiskSnapshot(date: Date().addingTimeInterval(-2 * 86_400), sizes: ["a": 10, "a/b/c/d/e": 50])
-        XCTAssertEqual(ActivityDiskModel.change(of: 30, at: "a", since: baseline), 20)
-        XCTAssertEqual(ActivityDiskModel.change(of: 80, at: "a/b/c/d/e", since: baseline), 30)
-        XCTAssertNil(ActivityDiskModel.change(of: 80, at: "a/b/c/d/e/f", since: baseline), "deeper than the snapshot: not known, not growth")
-        XCTAssertNil(ActivityDiskModel.change(of: 80, at: "new", since: baseline), "absent from it")
+        XCTAssertEqual(DiskPageModel.change(of: 30, at: "a", since: baseline), 20)
+        XCTAssertEqual(DiskPageModel.change(of: 80, at: "a/b/c/d/e", since: baseline), 30)
+        XCTAssertNil(DiskPageModel.change(of: 80, at: "a/b/c/d/e/f", since: baseline), "deeper than the snapshot: not known, not growth")
+        XCTAssertNil(DiskPageModel.change(of: 80, at: "new", since: baseline), "absent from it")
 
         for index in 0..<20 { try file("tree/\(index)/x.bin", bytes: 1_048_576) }
-        let disk = ActivityDiskModel()
-        disk.part = .bigFiles
+        let disk = DiskPageModel()
+        disk.section = .folders
         disk.scanFolder(path("tree"))
         _ = await eventually { disk.scanned != nil && disk.scanning == nil }
         XCTAssertFalse(disk.scanned?.partial ?? true)
@@ -293,7 +294,8 @@ final class DiskStageZeroTests: XCTestCase {
 
     func testHidingMidMeasureThenReturningMeasuresAgain() async throws {
         try file(".npm/_cacache/hide", bytes: 64 * 1_024, in: AppEnvironment.diskHome)
-        let disk = ActivityDiskModel()
+        let disk = DiskPageModel()
+        disk.section = .tools
         disk.visible = true
         disk.visible = false
         XCTAssertNil(disk.measuredAt, "set when a measurement finishes, not when it starts")
@@ -330,7 +332,7 @@ final class DiskStageZeroTests: XCTestCase {
         XCTAssertEqual(pnpm.reclaimableText, "up to " + DiskBytes.text(3 * gb))
         XCTAssertEqual(go.reclaimableText, DiskBytes.text(gb))
 
-        let disk = ActivityDiskModel()
+        let disk = DiskPageModel()
         var typed: [(String, Bool)] = []
         disk.actions.type = { _, command, dryRun, _, done in
             typed.append((command, dryRun))
@@ -374,9 +376,9 @@ final class DiskStageZeroTests: XCTestCase {
         try file("repo/.git/HEAD")
         try file("repo/b/y.bin", bytes: 2 * 1_048_576)
         let directory = AppEnvironment.diskScansDirectory
-        let disk = ActivityDiskModel()
+        let disk = DiskPageModel()
         disk.actions.checkouts = { [self] in [path("repo")] }
-        disk.part = .bigFiles
+        disk.section = .folders
         disk.scanFolder(path("loose"))
         _ = await eventually { disk.scanned != nil && disk.scanning == nil }
         XCTAssertTrue(DiskHistory.load(for: path("loose"), in: directory).isEmpty, "outside every checkout: no names on disk (D-14)")

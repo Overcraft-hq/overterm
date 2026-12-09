@@ -293,6 +293,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⌥⌘J / ⌃⌘J | Kubernetes / a context, namespace or pod |
 | ⌥⌘E / ⌃⌘E | Terraform / a root |
 | ⌥⌘A / ⌃⌘A | Activity / a process or port |
+| ⌥⌘V | Disk: checkouts by what they would free, the tools' caches, a folder, the volume |
 | ⌥⌘T · ⌥⌘K | Today's note · the notes graph |
 | ⇧⌘B · ⌥⌘U | Browser · usage |
 | ⌥⌘L · ⌥⇧⌘N | The Browser Page (the window's own browser, no agent's) · a Private Page, kept nowhere |

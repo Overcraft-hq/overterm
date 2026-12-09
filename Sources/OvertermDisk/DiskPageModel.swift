@@ -2,15 +2,18 @@ import AppKit
 import Combine
 import Foundation
 
-/// A row of the Disk section's list: a cache, an item of the folder Big
-/// Files shows, or a folder that grew.
+/// A row of the Disk page's list: a checkout or its group (Checkouts), a
+/// tool's cache (Tools), an item of the folder Folders shows, or a folder
+/// that grew.
 package enum DiskListRow: ResourceTableRow, Sendable {
+    case checkout(DiskCheckoutRow)
     case cache(DiskCacheRow)
     case item(DiskItemRow)
     case change(DiskChange)
 
     package var id: String {
         switch self {
+        case .checkout(let row): row.id
         case .cache(let row): "cache:" + row.id
         case .item(let row): row.id
         case .change(let row): "change:" + row.path
@@ -21,6 +24,7 @@ package enum DiskListRow: ResourceTableRow, Sendable {
 
     package var accessibilityLabel: String {
         switch self {
+        case .checkout(let row): "\(row.name), \(row.figures.map { DiskBytes.text($0.size) } ?? "not read yet")"
         case .cache(let row): "\(row.entry.name), \(row.sizeText)"
         case .item(let row): "\(row.name), \(DiskBytes.text(row.size))"
         case .change(let row): "\(row.path), \(DiskBytes.delta(row.delta))"
@@ -28,7 +32,7 @@ package enum DiskListRow: ResourceTableRow, Sendable {
     }
 }
 
-/// An item of the folder Big Files shows: a folder, a file, or what is
+/// An item of the folder Folders shows: a folder, a file, or what is
 /// too small to list.
 package struct DiskItemRow: Equatable, Sendable {
     /// `notRead`: the protected folders the scan passed over, named in one row.
@@ -103,9 +107,9 @@ package struct DiskTrashRequest: Sendable {
     }
 }
 
-/// What the Disk section asks of the window: each change asked first
+/// What the Disk page asks of the window: each change asked first
 /// (`WriteConfirmation`), done there.
-package struct ActivityDiskActions {
+package struct DiskPageActions {
     /// Move these to the Trash, asked with each path, what it is and what
     /// they hold together; then `DiskReclaim` — read again, identity
     /// compared, gated —; `done` with the ones that went.
@@ -117,64 +121,171 @@ package struct ActivityDiskActions {
     }
     /// The checkouts Overterm knows: the window's tabs' and their worktrees'.
     package var checkouts: @MainActor () -> [String] = { [] }
-    /// The selected tab's checkout: Big Files' folder until another is chosen (D-3).
+    /// Every checkout every window knows, with what the windows say of it
+    /// (Checkouts, 6.5): its repository's worktrees listed by git where no
+    /// window lists them — `done` once, off nothing but git.
+    package var knownCheckouts: @MainActor (_ done: @escaping @MainActor ([DiskKnownCheckout]) -> Void) -> Void = { done in done([]) }
+    /// The selected tab's checkout: Folders' folder until another is chosen (D-3).
     package var selectedCheckout: @MainActor () -> String? = { nil }
+    /// Remove Worktree…, the window's own removal — asked there, never
+    /// `--force` from here.
+    package var removeWorktree: @MainActor (String) -> Void = { _ in }
+    /// Its tab brought forward, whichever window holds it; false: none.
+    package var goToTab: @MainActor (String) -> Bool = { _ in false }
+    /// The Files panel on the folder: false when it isn't in the window's tree.
+    package var showInFiles: @MainActor (String) -> Void = { _ in }
     /// Docker's Clean Up, on the Docker page.
     package var dockerCleanUp: @MainActor () -> Void = {}
-    /// Docker's sizes wanted while Caches shows (the engine's `/system/df`).
+    /// Docker's sizes wanted while Tools shows (the engine's `/system/df`).
     package var wantDocker: @MainActor (Bool) -> Void = { _ in }
     /// Docker is on in Settings.
     package var dockerEnabled: @MainActor () -> Bool = { false }
     package var reveal: @MainActor (String) -> Void = { path in NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-    /// A folder for Big Files, picked by the person.
+    /// Storage Settings, Disk Utility: an isolated run records them.
+    package var openExternal: @MainActor (URL) -> Void = { url in NSWorkspace.shared.open(url) }
+    /// A folder for Folders, picked by the person.
     package var chooseFolder: @MainActor (_ then: @escaping @MainActor (String) -> Void) -> Void = { _ in }
     package var copy: @MainActor (String) -> Void = { text in
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
+    /// A key whose verb can't be done now: beeped, its reason said.
+    package var beep: @MainActor () -> Void = {}
 
     package init() {}
 }
 
-/// Activity ▸ Disk (Signalbox's disk manager, Overterm's way): what takes
-/// space and what can go — the caches with their size and what cleans
-/// them, and Big Files, a folder ranked by size, compared with an earlier
-/// scan. It reads nothing while it isn't shown: the caches are measured
-/// when it shows, Big Files scans when asked, and both stop when it hides.
-/// Every walk is off the main thread and bounded. Nothing is cleaned or
-/// moved but by a verb, asked first; files go to the Trash.
+/// The Disk page (⌥⌘V; docs/design/disk/analysis.md, 6.5): what takes
+/// space and what can go — every checkout Overterm knows by what removing
+/// it would free (Checkouts), the tools' caches with what cleans them
+/// (Tools), a folder ranked by size and compared with an earlier scan
+/// (Folders), and the volume's figures (Volume). It reads nothing while it
+/// isn't the page on screen in a window that shows: Checkouts wants its
+/// checkouts of the census, Tools measures, Folders scans when asked, and
+/// all of it stops when it hides. Every walk is off the main thread and
+/// bounded. Nothing is cleaned or moved but by a verb, asked first; files
+/// go to the Trash, a worktree through the window's own removal.
 @MainActor
-package final class ActivityDiskModel: ObservableObject {
-    package enum Part: String, CaseIterable, Identifiable, Sendable {
-        case caches, bigFiles
+package final class DiskPageModel: ObservableObject {
+    package enum Section: String, CaseIterable, Identifiable, Sendable {
+        case checkouts, tools, folders, volume
 
         package var id: String { rawValue }
 
         package var title: String {
             switch self {
-            case .caches: "Caches"
-            case .bigFiles: "Big Files"
+            case .checkouts: "Checkouts"
+            case .tools: "Tools"
+            case .folders: "Folders"
+            case .volume: "Volume"
+            }
+        }
+
+        package var symbol: String {
+            switch self {
+            case .checkouts: "arrow.triangle.branch"
+            case .tools: "hammer"
+            case .folders: "folder"
+            case .volume: "internaldrive"
+            }
+        }
+
+        /// Its digit on the page.
+        package var key: String {
+            switch self {
+            case .checkouts: "1"
+            case .tools: "2"
+            case .folders: "3"
+            case .volume: "4"
+            }
+        }
+
+        /// Tools and Volume are the Mac's whatever the scope (6.5).
+        package var isScoped: Bool { self == .checkouts || self == .folders }
+    }
+
+    /// The ladder (6.5, `[` and `]`): every checkout, one, or the
+    /// selected tab's, following the selection.
+    package enum Scope: String, CaseIterable, Identifiable, Sendable {
+        case mac, checkout, tab
+
+        package var id: String { rawValue }
+
+        package var title: String {
+            switch self {
+            case .mac: "Mac"
+            case .checkout: "Checkout"
+            case .tab: "Tab"
             }
         }
     }
 
-    @Published package var part: Part = .caches {
+    @Published package var section: Section = .checkouts {
         didSet {
-            guard part != oldValue else { return }
-            AppEnvironment.defaults.set(part.rawValue, forKey: Self.partKey)
+            guard section != oldValue else { return }
+            AppEnvironment.defaults.set(section.rawValue, forKey: Self.sectionKey)
             selection = []
             said = nil
+            keySaid = nil
             updateReading()
         }
     }
+    @Published package private(set) var scope: Scope = .mac {
+        didSet {
+            guard scope != oldValue else { return }
+            AppEnvironment.defaults.set(scope.rawValue, forKey: Self.scopeKey)
+            selection = []
+            if !rootChosen { followSelectedCheckout() }
+            wantCheckouts()
+        }
+    }
+    /// The checkout the Checkout rung holds; the Tab rung's follows the tab.
+    @Published package private(set) var scopedCheckout: String?
+    @Published package private(set) var tabCheckout: String?
+    @Published package var grouping: DiskCheckoutGrouping = .repository {
+        didSet {
+            guard grouping != oldValue else { return }
+            AppEnvironment.defaults.set(grouping.rawValue, forKey: Self.groupingKey)
+            selection = []
+        }
+    }
+    /// Each section's filter field.
+    @Published package private(set) var filters: [Section: String] = [:]
+    @Published package var cheatSheet = false
+    @Published package var command: ResourceCommandBar?
+    /// Bumped: the filter field takes the keyboard (`/`).
+    @Published package private(set) var focusFilter = 0
+    /// Bumped: the list takes the keyboard back.
+    @Published package private(set) var focusList = 0
+    /// Why the last key did nothing (rule 6); gone at the next key.
+    @Published package internal(set) var keySaid: String?
+
+    // Checkouts
+    @Published package internal(set) var known: [DiskKnownCheckout] = []
+    /// Their figures from the census, by path.
+    @Published package internal(set) var figures: [String: DiskCheckoutFigures] = [:]
+    /// Being walked now, by path.
+    @Published package internal(set) var readingCheckouts: Set<String> = []
+    @Published package var folded: Set<String> = []
+    @Published package var checkoutSort = ResourceSort(column: "frees", ascending: false)
+    /// The known checkouts were asked for and answered at least once.
+    @Published package internal(set) var knownRead = false
+    /// The hidden columns shown (Files, Shared, Cache, Other, Path).
+    @Published package var shownExtras: Set<String> = [] {
+        didSet { AppEnvironment.defaults.set(Array(shownExtras).sorted(), forKey: Self.extrasKey) }
+    }
+
+    // Tools
     @Published package private(set) var caches: [DiskCacheRow] = []
     /// When the caches were last measured: again when shown after 10 min.
     /// Published: the tests wait on it, not on time.
     @Published package private(set) var measuredAt: Date?
-    /// Big Files' scan going: files and bytes seen so far.
+
+    // Folders
+    /// Folders' scan going: files and bytes seen so far.
     @Published package private(set) var scanning: (files: Int, bytes: Int64)?
     @Published package private(set) var scanned: DiskScanResult?
-    /// The folder Big Files shows, under the scan's.
+    /// The folder Folders shows, under the scan's.
     @Published package private(set) var folder: String?
     /// What grew or shrank since the scan compared with; nil without one.
     @Published package private(set) var changes: [DiskChange]?
@@ -182,25 +293,37 @@ package final class ActivityDiskModel: ObservableObject {
     @Published package var showsChanges = false {
         didSet { if showsChanges != oldValue { selection = [] } }
     }
-    /// The folder Big Files scans: the selected tab's checkout until the
-    /// person picks another (D-3) — never the home unasked; nil: none yet.
+    /// The folder Folders scans: the scope's checkout until the person
+    /// picks another (D-3) — never the home unasked; nil: none yet.
     @Published package private(set) var root: String?
     /// The person chose `root` (Choose Folder…, Scan Home…): it stays.
     package private(set) var rootChosen = false
     /// Downloads' row was pressed: listed from now on (D-9).
     @Published package private(set) var downloadsLooked = false
-    @Published package var selection: Set<String> = []
+
+    // Volume
+    @Published package private(set) var volume: DiskVolumeFacts?
+
+    @Published package var selection: Set<String> = [] {
+        didSet { if selection != oldValue { keySaid = nil } }
+    }
     @Published package var sort: ResourceSort? = ResourceSort(column: "size", ascending: false)
     /// What a verb or a scan said last, under the list.
     @Published package private(set) var said: String?
     /// The tree changed in place (a Move to Trash): the rows again.
     @Published package private(set) var revision = 0
 
-    package var actions = ActivityDiskActions()
-    /// It shows: the page's Disk section, on screen.
+    package var actions = DiskPageActions()
+    /// It is the page on screen (`WorkspacePage.visibilityChanged`).
     package var visible = false {
         didSet { if visible != oldValue { updateReading() } }
     }
+    /// Its window is on screen; an isolated run's always counts as shown.
+    package var windowVisible = true {
+        didSet { if windowVisible != oldValue { updateReading() } }
+    }
+    /// It reads: the page on screen in a window that shows.
+    package var isShown: Bool { visible && windowVisible }
 
     private var measuring = DiskCancel()
     private var scanCancel = DiskCancel()
@@ -213,23 +336,34 @@ package final class ActivityDiskModel: ObservableObject {
     /// of Disk's GCD queues (`DiskQueues`) — the tests' check that no walk
     /// holds a Swift-concurrency thread.
     package var walkStarted: (@Sendable (Bool) -> Void)?
-    /// Big Files' bounds (a test's own, smaller).
+    /// Folders' bounds (a test's own, smaller).
     package var scanLimits = DiskScanner.Limits()
-    /// The census Big Files reads through: the app's, a test's own.
+    /// The census the page reads through: the app's, a test's own.
     package var census: DiskCensus = .shared {
         didSet { followCensus() }
     }
-    /// The root the census is walking for Big Files.
+    /// The root the census is walking for Folders.
     private var scanningRoot: String?
-    private var censusProgress: AnyCancellable?
+    private var censusFollows: Set<AnyCancellable> = []
     /// What runs once the next scan is shown (a Move to Trash read again first).
     private var afterScan: (@MainActor () -> Void)?
     private var wantsDocker = false
     /// Docker's sizes as the engine said them last, by row id.
     private var dockerSizes: [String: Int64]?
+    /// Checkouts' want of the census: an owner apart from Folders' scan.
+    package let checkoutsOwner = DiskOwner()
+    /// The roots wanted for Checkouts now.
+    package internal(set) var wantedCheckouts: Set<String> = []
+    /// Figures made, by path, with what they were made from.
+    var figuresMade: [String: (at: Date, nested: [String])] = [:]
+    /// The volume read going.
+    private var readingVolume = false
 
-    package nonisolated static let partKey = "activity.disk.part"
-    /// A measurement older than this is made again when Caches shows.
+    package nonisolated static let sectionKey = "disk.page.section"
+    package nonisolated static let scopeKey = "disk.page.scope"
+    package nonisolated static let groupingKey = "disk.page.grouping"
+    package nonisolated static let extrasKey = "disk.page.columns"
+    /// A measurement older than this is made again when Tools shows.
     package nonisolated static let stale: TimeInterval = 600
     /// Each cache's walk: at most this long.
     package nonisolated static let measureSeconds: TimeInterval = 60
@@ -237,60 +371,162 @@ package final class ActivityDiskModel: ObservableObject {
     package nonisolated static let measureWidth = 4
 
     package init() {
-        if let raw = AppEnvironment.defaults.string(forKey: Self.partKey), let saved = Part(rawValue: raw) { part = saved }
+        let defaults = AppEnvironment.defaults
+        if let raw = defaults.string(forKey: Self.sectionKey), let saved = Section(rawValue: raw) { section = saved }
+        if let raw = defaults.string(forKey: Self.scopeKey), let saved = Scope(rawValue: raw), saved != .checkout { scope = saved }
+        if let raw = defaults.string(forKey: Self.groupingKey), let saved = DiskCheckoutGrouping(rawValue: raw) { grouping = saved }
+        if let saved = defaults.stringArray(forKey: Self.extrasKey) { shownExtras = Set(saved).intersection(Self.extraColumns) }
         followCensus()
     }
 
-    /// Big Files' progress, as the census walks its root.
+    /// Folders' progress, and Checkouts' readings, as the census walks.
     private func followCensus() {
-        censusProgress = census.$progress.sink { [weak self] progress in
+        censusFollows = []
+        census.$progress.sink { [weak self] progress in
             // @Published emits before it changes: the emitted value.
-            guard let self, self.scanning != nil, let root = self.scanningRoot, let seen = progress[root] else { return }
-            self.scanning = (seen.files, seen.bytes)
+            guard let self else { return }
+            if self.scanning != nil, let root = self.scanningRoot, let seen = progress[root] { self.scanning = (seen.files, seen.bytes) }
+            let walking = self.wantedCheckouts.intersection(progress.keys)
+            if walking != self.readingCheckouts { self.readingCheckouts = walking }
         }
+        .store(in: &censusFollows)
+        census.$readings.sink { [weak self] readings in self?.readingsChanged(readings) }.store(in: &censusFollows)
     }
 
     private var home: String { AppEnvironment.diskHome.path }
 
-    /// Shown: Caches measured (again when stale, or when a hide stopped a
-    /// measurement), Docker's sizes wanted; Big Files' folder the selected
-    /// tab's checkout unless the person chose one — nothing scanned
-    /// unasked. Hidden: every walk and scan stopped, Docker let go.
+    /// Shown: the section's reading — Checkouts wanted of the census,
+    /// Tools measured (again when stale, or when a hide stopped a
+    /// measurement) with Docker's sizes wanted, Folders' folder the scope's
+    /// checkout unless the person chose one — nothing scanned unasked —,
+    /// the volume read. Hidden: every walk and scan stopped, every want
+    /// given back, Docker let go.
     private func updateReading() {
-        let docker = visible && part == .caches && actions.dockerEnabled()
+        let shown = isShown
+        let docker = shown && section == .tools && actions.dockerEnabled()
         if docker != wantsDocker {
             wantsDocker = docker
             actions.wantDocker(docker)
         }
-        guard visible else {
+        guard shown else {
             measuring.cancel()
             if scanning != nil { stopScan() }
+            unwantCheckouts()
             return
         }
-        if part == .caches, measuredAt.map({ Date().timeIntervalSince($0) > Self.stale }) ?? true || caches.contains(where: { $0.state == .measuring }) {
-            measure()
+        switch section {
+        case .checkouts:
+            refreshKnown()
+        case .tools:
+            unwantCheckouts()
+            if measuredAt.map({ Date().timeIntervalSince($0) > Self.stale }) ?? true || caches.contains(where: { $0.state == .measuring }) {
+                measure()
+            }
+        case .folders:
+            unwantCheckouts()
+            followSelectedCheckout()
+        case .volume:
+            unwantCheckouts()
+            readVolume()
         }
-        if part == .bigFiles { followSelectedCheckout() }
     }
 
-    /// Big Files' folder: the selected tab's checkout, until one is chosen.
-    package func followSelectedCheckout() {
-        guard !rootChosen, scanning == nil else { return }
-        let checkout = actions.selectedCheckout().map { ($0 as NSString).standardizingPath }
-        guard checkout != root else { return }
-        root = checkout
-        scanned = nil
-        folder = nil
-        changes = nil
-        baseline = nil
-        factsCache = [:]
+    // MARK: The scope
+
+    /// `[`: one rung narrower — the Mac, the selected tab's checkout (held),
+    /// the tab (followed). Nil: why not.
+    @discardableResult
+    package func narrower() -> String? {
+        switch scope {
+        case .mac:
+            guard let checkout = actions.selectedCheckout() else { return Self.noCheckoutHere }
+            scopedCheckout = DiskCensus.standard(checkout)
+            scope = .checkout
+        case .checkout:
+            tabCheckout = actions.selectedCheckout().map(DiskCensus.standard)
+            scope = .tab
+        case .tab:
+            return "Already at the tab: ] goes back to the whole Mac"
+        }
+        return nil
     }
 
-    // MARK: Caches
+    /// `]`: back towards the whole Mac.
+    @discardableResult
+    package func wider() -> String? {
+        switch scope {
+        case .mac: return "Already the whole Mac"
+        case .checkout: scope = .mac
+        case .tab: scope = scopedCheckout == nil ? .mac : .checkout
+        }
+        return nil
+    }
+
+    /// The ladder's picker: a rung by name.
+    package func setScope(_ scope: Scope) {
+        switch scope {
+        case .mac: self.scope = .mac
+        case .checkout:
+            guard let checkout = scopedCheckout ?? actions.selectedCheckout() else { return say(Self.noCheckoutHere) }
+            scopedCheckout = DiskCensus.standard(checkout)
+            self.scope = .checkout
+        case .tab:
+            tabCheckout = actions.selectedCheckout().map(DiskCensus.standard)
+            self.scope = .tab
+        }
+    }
+
+    /// A link's: the page at `checkout`, at the Checkout rung, or at the
+    /// tab's, following it.
+    package func scope(to checkout: String?, followingTab: Bool) {
+        if followingTab {
+            tabCheckout = checkout.map(DiskCensus.standard)
+            scope = .tab
+        } else if let checkout {
+            scopedCheckout = DiskCensus.standard(checkout)
+            scope = .checkout
+        } else {
+            scope = .mac
+        }
+        wantCheckouts()
+    }
+
+    /// The selected tab changed (any window's selection in this window):
+    /// the Tab rung follows it, and Folders with it.
+    package func selectedCheckoutChanged(_ checkout: String?) {
+        let checkout = checkout.map(DiskCensus.standard)
+        guard scope == .tab, checkout != tabCheckout else { return }
+        tabCheckout = checkout
+        selection = []
+        if !rootChosen { followSelectedCheckout() }
+        wantCheckouts()
+    }
+
+    /// The checkout the scope narrows to; nil at the Mac's.
+    package var scopeCheckout: String? {
+        switch scope {
+        case .mac: nil
+        case .checkout: scopedCheckout
+        case .tab: tabCheckout
+        }
+    }
+
+    /// The ladder's words: "Mac", "Checkout: feature-x", "Tab: feature-x".
+    package var scopeTitle: String {
+        guard scope != .mac else { return "Mac" }
+        guard let path = scopeCheckout else { return scope == .tab ? "Tab: not in a checkout" : scope.title }
+        return scope.title + ": " + (known.first { $0.path == path }?.name ?? (path as NSString).lastPathComponent)
+    }
+
+    package nonisolated static let noCheckoutHere = "This tab isn't in a checkout: the scope stays the Mac"
+
+    // MARK: Tools
 
     /// Every cache listed, then each measured as its walk ends — four at
-    /// a time, on Disk's GCD queues. `measuredAt` is set when the last one
-    /// is in: a hide before then leaves it unset, so the next show measures.
+    /// a time, on Disk's GCD queues —, and every feature's rows
+    /// (`DiskSource`) read beside them. `measuredAt` is set when the last
+    /// one is in: a hide before then leaves it unset, so the next show
+    /// measures.
     package func measure() {
         measuring.cancel()
         let cancel = DiskCancel()
@@ -300,6 +536,7 @@ package final class ActivityDiskModel: ObservableObject {
         let downloads = downloadsLooked
         let checkouts = actions.checkouts()
         let observe = walkStarted
+        let sources = DiskSource.all
         let model = self
         DiskQueues.walk.async { @Sendable in
             observe?(DiskQueues.onDiskQueue)
@@ -325,9 +562,39 @@ package final class ActivityDiskModel: ObservableObject {
                     DispatchQueue.main.async { @Sendable in MainActor.assumeIsolated { model.took(row, cancel: cancel) } }
                 }
             }
+            for source in sources {
+                if cancel.isCancelled { break }
+                width.wait()
+                group.enter()
+                DiskQueues.measure.async { @Sendable in
+                    defer {
+                        width.signal()
+                        group.leave()
+                    }
+                    guard !cancel.isCancelled else { return }
+                    observe?(DiskQueues.onDiskQueue)
+                    let rows = DiskWalkThread.withoutMaterialising { source.checkedRows() }.map(Self.row)
+                    DispatchQueue.main.async { @Sendable in MainActor.assumeIsolated { model.sourced(source.id, rows, cancel: cancel) } }
+                }
+            }
             group.wait()
             DispatchQueue.main.async { @Sendable in MainActor.assumeIsolated { model.finishedMeasuring(cancel: cancel) } }
         }
+    }
+
+    /// A feature's row as Tools lists it: Reveal, or its command typed.
+    package nonisolated static func row(_ source: DiskSourceRow) -> DiskCacheRow {
+        let clean: DiskCacheClean = source.command.map { .command($0) } ?? .none(source.why.isEmpty ? "Reveal it in Finder" : source.why)
+        var note = source.note
+        if let used = source.lastUsed { note += (note.isEmpty ? "" : " · ") + "last used " + DiskPageModel.day(used) }
+        let entry = DiskCacheEntry(id: "source:" + source.id, name: source.name, paths: source.path.map { [$0] } ?? [], clean: clean, note: note, strong: source.strong)
+        return DiskCacheRow(entry: entry, bytes: source.bytes, partial: source.partial, state: source.bytes == nil ? .unreadable("not known") : .measured)
+    }
+
+    private func sourced(_ id: String, _ rows: [DiskCacheRow], cancel: DiskCancel) {
+        guard !cancel.isCancelled else { return }
+        let prefix = "source:\(id):"
+        caches = caches.filter { !$0.id.hasPrefix(prefix) } + rows
     }
 
     private func finishedMeasuring(cancel: DiskCancel) {
@@ -347,19 +614,23 @@ package final class ActivityDiskModel: ObservableObject {
             }
         }
         guard !entry.paths.isEmpty else { return DiskCacheRow(entry: entry, bytes: 0, state: .measured) }
-        // The census's: every window's Caches share one measurement.
+        // The census's: every window's Tools share one measurement.
         let size = DiskCensus.sized(entry.paths, key: entry.id, seconds: measureSeconds, fresh: fresh, isCancelled: { cancel?.isCancelled ?? false })
         return DiskCacheRow(entry: entry, bytes: size?.bytes ?? 0, partial: size?.partial ?? false, state: .measured, unreadable: size?.unreadable ?? 0)
     }
 
     private func listed(_ entries: [DiskCacheEntry], cancel: DiskCancel) {
         guard !cancel.isCancelled else { return }
-        caches = entries.map { entry in
-            if entry.clean == .docker { return dockerRow(entry) }
-            // What was measured stays until its new size comes.
-            if let old = caches.first(where: { $0.id == entry.id }), old.state == .measured { return DiskCacheRow(entry: entry, bytes: old.bytes, partial: old.partial, state: .measuring) }
-            return DiskCacheRow(entry: entry)
-        }
+        let sourced = caches.filter { $0.id.hasPrefix("source:") }
+        caches =
+            entries.map { entry in
+                if entry.clean == .docker { return dockerRow(entry) }
+                // What was measured stays until its new size comes.
+                if let old = caches.first(where: { $0.id == entry.id }), old.state == .measured {
+                    return DiskCacheRow(entry: entry, bytes: old.bytes, partial: old.partial, state: .measuring)
+                }
+                return DiskCacheRow(entry: entry)
+            } + sourced
     }
 
     private func took(_ row: DiskCacheRow, cancel: DiskCancel) {
@@ -447,9 +718,10 @@ package final class ActivityDiskModel: ObservableObject {
         remeasure(DiskCaches.downloadsID)
     }
 
-    /// One cache measured again.
+    /// One cache measured again; a feature's rows read again.
     package func remeasure(_ id: String) {
         guard let at = caches.firstIndex(where: { $0.id == id }) else { return }
+        if id.hasPrefix("source:") { return measure() }
         let home = AppEnvironment.diskHome
         let docker = actions.dockerEnabled()
         let old = caches[at].entry
@@ -467,13 +739,27 @@ package final class ActivityDiskModel: ObservableObject {
                     DiskCaches.catalog(home: home, docker: docker, downloads: downloads, pinned: MisePins.read(checkouts: checkouts)).first { $0.id == id }
                 } ?? old
             let row = Self.measured(entry, cancel: cancel, fresh: true)
-            Task { @MainActor in model.took(row, cancel: cancel) }
+            DispatchQueue.main.async { @Sendable in MainActor.assumeIsolated { model.took(row, cancel: cancel) } }
         }
     }
 
-    // MARK: Big Files
+    // MARK: Folders
 
-    /// Big Files' folder scanned, bounded — by the census (`DiskCensus`),
+    /// Folders' folder: the scope's checkout — at the Mac's, the selected
+    /// tab's —, until one is chosen.
+    package func followSelectedCheckout() {
+        guard !rootChosen, scanning == nil else { return }
+        let checkout = (scopeCheckout ?? actions.selectedCheckout()).map { ($0 as NSString).standardizingPath }
+        guard checkout != root else { return }
+        root = checkout
+        scanned = nil
+        folder = nil
+        changes = nil
+        baseline = nil
+        factsCache = [:]
+    }
+
+    /// Folders' folder scanned, bounded — by the census (`DiskCensus`),
     /// on Disk's GCD queue, its tree shared with Tab Info and other windows;
     /// compared with an earlier whole scan of it, and kept for the next one
     /// — on disk only for a folder inside a known checkout, else in memory
@@ -491,7 +777,7 @@ package final class ActivityDiskModel: ObservableObject {
         factsCache = [:]
         if let walkStarted { census.walkStarted = walkStarted }
         let kind = scanKind(root)
-        // Another folder: the one before is no longer Big Files' to want.
+        // Another folder: the one before is no longer Folders' to want.
         if let before = scanningRoot, before != root { census.unwant(self, root: before) }
         scanningRoot = root
         census.want(root, as: kind, owner: self)
@@ -533,9 +819,11 @@ package final class ActivityDiskModel: ObservableObject {
                 if onDisk { DiskHistory.save(history, for: root, in: directory) }
             }
             let snapshots = Array(history.suffix(DiskHistory.keep))
-            Task { @MainActor in
-                if !onDisk { model.sessionHistory[root] = snapshots }
-                model.scanned(result, baseline: baseline, changes: changes, cancel: cancel)
+            DispatchQueue.main.async { @Sendable in
+                MainActor.assumeIsolated {
+                    if !onDisk { model.sessionHistory[root] = snapshots }
+                    model.scanned(result, baseline: baseline, changes: changes, cancel: cancel)
+                }
             }
         }
     }
@@ -564,7 +852,7 @@ package final class ActivityDiskModel: ObservableObject {
         census.unwant(self)
     }
 
-    /// Another folder for Big Files, picked by the person, then scanned.
+    /// Another folder for Folders, picked by the person, then scanned.
     package func chooseFolder() {
         actions.chooseFolder({ [weak self] path in self?.scanFolder(path) })
     }
@@ -577,7 +865,7 @@ package final class ActivityDiskModel: ObservableObject {
     package nonisolated static let scanHomeHelp =
         "Ranks your home folder by size. Desktop, Documents, Downloads, iCloud Drive and the apps' own data are passed over and named — macOS asks before Overterm reads one of them, so choose one with Choose Folder… to scan it."
 
-    /// `path` scanned, the person's choice: it stays Big Files' folder.
+    /// `path` scanned, the person's choice: it stays Folders' folder.
     package func scanFolder(_ path: String) {
         rootChosen = true
         root = (path as NSString).standardizingPath
@@ -588,11 +876,11 @@ package final class ActivityDiskModel: ObservableObject {
         scan()
     }
 
-    /// Big Files at `path` (Tab Info's Show in Disk): the census's reading
-    /// of it shown if it is under a minute old, else read; it stays Big
-    /// Files' folder.
+    /// Folders at `path` (Tab Info's Show in Disk, a checkout's ↩): the
+    /// census's reading of it shown if it is under a minute old, else
+    /// read; it stays Folders' folder.
     package func show(_ path: String) {
-        part = .bigFiles
+        section = .folders
         let path = (path as NSString).standardizingPath
         rootChosen = true
         if root != path || scanned == nil {
@@ -633,9 +921,11 @@ package final class ActivityDiskModel: ObservableObject {
     package var crumbs: [(name: String, path: String)] {
         var out: [(name: String, path: String)] = []
         var at = shownFolder
-        while let folder = at {
+        var steps = 0
+        while let folder = at, steps < 256 {
             out.insert((folder.parent == nil ? DiskBytes.tilde(folder.path, home: home) : folder.name, folder.path), at: 0)
             at = folder.parent
+            steps += 1
         }
         return out
     }
@@ -654,24 +944,89 @@ package final class ActivityDiskModel: ObservableObject {
         return size - before
     }
 
+    // MARK: Volume
+
+    /// The volume's figures, read once off the main thread each time
+    /// Volume shows: the capacity keys, and the local snapshots where
+    /// tmutil answers without asking (D-19) — never in a test run.
+    package func readVolume() {
+        guard !readingVolume else { return }
+        readingVolume = true
+        let home = AppEnvironment.diskHome
+        let isolated = AppEnvironment.isIsolated || AppEnvironment.isUnitTest
+        let override = DiskSpaceGuard.shared.override
+        let model = self
+        DiskQueues.measure.async { @Sendable in
+            let facts = isolated ? DiskVolumeFacts.standIn(override) : DiskVolumeFacts.read(at: home)
+            DispatchQueue.main.async { @Sendable in
+                MainActor.assumeIsolated {
+                    model.readingVolume = false
+                    model.volume = facts
+                }
+            }
+        }
+    }
+
+    /// What Overterm lists of the volume — the checkouts and the tools,
+    /// as measured —, the rest Elsewhere (6.5).
+    package var listedBytes: Int64 {
+        let checkouts = known.compactMap { figures[$0.path]?.size }.reduce(0, +)
+        let tools = caches.filter { $0.entry.clean != .docker && $0.entry.id != "lib-caches" }.compactMap(\.bytes).reduce(0, +)
+        return checkouts + tools
+    }
+
+    package func openStorageSettings() {
+        actions.openExternal(URL(string: "x-apple.systempreferences:com.apple.settings.Storage")!)
+    }
+
+    package func openDiskUtility() {
+        actions.openExternal(URL(fileURLWithPath: "/System/Applications/Utilities/Disk Utility.app"))
+    }
+
     // MARK: Rows
 
-    /// The rows shown: the part's, filtered by name and sorted.
+    /// The section's filter field.
+    package func filter(_ section: Section) -> String { filters[section] ?? "" }
+
+    package func setFilter(_ text: String, for section: Section? = nil) {
+        let section = section ?? self.section
+        guard filter(section) != text else { return }
+        filters[section] = text
+    }
+
+    /// The rows shown: the section's, filtered and sorted.
     package func rows(filter: String) -> [DiskListRow] {
-        let words = filter.trimmingCharacters(in: .whitespaces).lowercased()
-        func matches(_ text: String) -> Bool { words.isEmpty || text.lowercased().contains(words) }
-        switch part {
-        case .caches:
-            let shown = caches.filter { matches($0.entry.name) || matches($0.entry.clean.said(home: home)) }
+        let parsed = DiskFilter(filter)
+        func matches(_ subject: DiskFilter.Subject) -> Bool { parsed.matches(subject) }
+        switch section {
+        case .checkouts:
+            return checkoutRows(filter: parsed).map(DiskListRow.checkout)
+        case .tools:
+            let shown = caches.filter { cache in
+                var flags: Set<String> = []
+                if cache.reclaimable != nil { flags.insert("regenerable") }
+                if cache.partial { flags.insert("partial") }
+                return matches(DiskFilter.Subject(name: cache.entry.name, path: cache.entry.clean.said(home: home), flags: flags, size: cache.bytes))
+            }
             return Self.sorted(shown, by: sort, name: { $0.entry.name }, size: { $0.bytes ?? -1 }).map(DiskListRow.cache)
-        case .bigFiles where showsChanges:
-            let shown = (changes ?? []).filter { matches($0.path) }
+        case .folders where showsChanges:
+            let shown = (changes ?? []).filter { matches(DiskFilter.Subject(name: $0.path, size: $0.size)) }
             return Self.sorted(shown, by: sort, name: { $0.path }, size: { $0.size }, change: { $0.delta }).map(DiskListRow.change)
-        case .bigFiles:
-            let shown = items().filter { $0.kind == .smaller || $0.kind == .notRead || matches($0.name) }
+        case .folders:
+            let shown = items().filter { item in
+                if item.kind == .smaller || item.kind == .notRead { return true }
+                var flags: Set<String> = []
+                if item.unread || item.notReadable > 0 { flags.insert("partial") }
+                if let frees = item.frees, item.size - frees > max(item.size / 20, 0) { flags.insert("shared") }
+                if let diskClass = item.diskClass, [.build, .dependencies, .cache].contains(diskClass) { flags.insert("regenerable") }
+                return matches(
+                    DiskFilter.Subject(name: item.name, path: item.path, flags: flags, classes: item.diskClass.map { [$0.rawValue] } ?? [], size: item.size))
+            }
             let last = shown.filter { $0.kind == .smaller || $0.kind == .notRead }
             return (Self.sorted(shown.filter { $0.kind != .smaller && $0.kind != .notRead }, by: sort, name: { $0.name }, size: { $0.size }, change: { $0.delta ?? 0 }) + last)
                 .map(DiskListRow.item)
+        case .volume:
+            return []
         }
     }
 
@@ -738,24 +1093,45 @@ package final class ActivityDiskModel: ObservableObject {
         }
     }
 
-    /// The columns of the part shown.
+    /// Checkouts' columns hidden by default (6.5), offered in the header's menu.
+    package nonisolated static let extraColumns: Set<String> = ["files", "shared", "cache", "other", "path"]
+
+    /// Every column Checkouts offers, in order.
+    package nonisolated static let checkoutColumns: [ResourceColumn] = [
+        ResourceColumn(id: "name", title: "Name", width: 240, minWidth: 120),
+        ResourceColumn(id: "size", title: "Size", width: 90, minWidth: 60),
+        ResourceColumn(id: "frees", title: "Frees", width: 90, minWidth: 60, help: "What removing it gives back once the Trash is emptied: clones and hard links outside keep part"),
+        ResourceColumn(id: "build", title: "Build", width: 80, minWidth: 50, help: "Build output, by rule: what a build makes again"),
+        ResourceColumn(id: "deps", title: "Deps", width: 80, minWidth: 50, help: "Dependencies, by rule: what an install downloads again"),
+        ResourceColumn(id: "used", title: "Used", width: 90, minWidth: 60, help: "The newest change under it"),
+        ResourceColumn(id: "where", title: "Where", width: 220, minWidth: 80, help: "Its tab, merged, no tab, the agent that made it — ● something runs in it"),
+        ResourceColumn(id: "files", title: "Files", width: 80, minWidth: 50),
+        ResourceColumn(id: "shared", title: "Shared", width: 80, minWidth: 50, help: "Of its size, what clones and hard links outside it keep"),
+        ResourceColumn(id: "cache", title: "Cache", width: 80, minWidth: 50),
+        ResourceColumn(id: "other", title: "Other", width: 80, minWidth: 50, help: "What no rule recognises and git doesn't track"),
+        ResourceColumn(id: "path", title: "Path", width: 280, minWidth: 80),
+    ]
+
+    /// The columns of the section shown.
     package var columns: [ResourceColumn] {
-        switch part {
-        case .caches:
-            [
-                ResourceColumn(id: "name", title: "Cache", width: 220, minWidth: 120),
+        switch section {
+        case .checkouts:
+            return Self.checkoutColumns.filter { !Self.extraColumns.contains($0.id) || shownExtras.contains($0.id) }
+        case .tools:
+            return [
+                ResourceColumn(id: "name", title: "Tool", width: 220, minWidth: 120),
                 ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70),
                 ResourceColumn(id: "clean", title: "What Clean Does", width: 320, minWidth: 120, sortable: false, help: "Exactly what runs, or what goes to the Trash — asked first"),
                 ResourceColumn(id: "note", title: "Note", width: 280, minWidth: 80, sortable: false),
             ]
-        case .bigFiles where showsChanges:
-            [
+        case .folders where showsChanges:
+            return [
                 ResourceColumn(id: "path", title: "Folder", width: 420, minWidth: 160),
                 ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70),
                 ResourceColumn(id: "change", title: "Change", width: 120, minWidth: 70),
             ]
-        case .bigFiles:
-            [
+        case .folders:
+            return [
                 ResourceColumn(id: "name", title: "Name", width: 320, minWidth: 140),
                 ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70),
                 ResourceColumn(id: "frees", title: "Frees", width: 110, minWidth: 60, help: "What moving it to the Trash would give back once emptied, where links or clones outside keep part"),
@@ -763,20 +1139,34 @@ package final class ActivityDiskModel: ObservableObject {
                 ResourceColumn(id: "share", title: "Of Folder", width: 120, minWidth: 60, sortable: false),
                 ResourceColumn(id: "change", title: "Change", width: 110, minWidth: 70, help: "Since the scan compared with"),
             ]
+        case .volume:
+            return []
         }
+    }
+
+    /// The header's column menu: a hidden column of Checkouts shown or not.
+    package func toggleColumn(_ id: String) {
+        guard Self.extraColumns.contains(id) else { return }
+        if shownExtras.contains(id) { shownExtras.remove(id) } else { shownExtras.insert(id) }
     }
 
     /// The empty list's one sentence.
     package var emptySentence: String {
-        switch part {
-        case .caches: return caches.isEmpty ? "No cache Overterm knows is on this Mac." : "Nothing matches."
-        case .bigFiles where showsChanges:
+        switch section {
+        case .checkouts:
+            if !knownRead { return "Reading…" }
+            if known.isEmpty { return "No checkouts are open — Disk lists the checkouts of your tabs and their worktrees." }
+            if scope != .mac, scopeCheckout == nil { return Self.noCheckoutHere + ": ] goes back to the whole Mac." }
+            return "Nothing matches."
+        case .tools: return caches.isEmpty ? "No cache Overterm knows is on this Mac." : "Nothing matches."
+        case .folders where showsChanges:
             guard changes != nil else { return "No earlier scan of this folder to compare with: the next scan will say what grew." }
             return "Nothing grew or shrank by 100 MB or more since \(baseline.map { Self.day($0.date) } ?? "the last scan")."
-        case .bigFiles:
+        case .folders:
             if scanning != nil { return "Scanning…" }
             guard let root else { return "This tab isn't in a checkout: choose a folder to rank what takes space in it, or scan your home folder." }
             return scanned == nil ? "Scan \(DiskBytes.tilde(root, home: home)) to rank what takes space." : "Nothing here."
+        case .volume: return ""
         }
     }
 
@@ -792,14 +1182,16 @@ package final class ActivityDiskModel: ObservableObject {
     package func verbs(for ids: Set<String>) -> [ResourceVerb] {
         guard ids.count == 1, let id = ids.first, let row = row(id) else { return [] }
         switch row {
+        case .checkout(let checkout): return checkoutVerbs(checkout)
         case .cache(let cache): return cacheVerbs(cache)
         case .item(let item): return itemVerbs(item)
         case .change(let change):
             guard let root = scanned?.root.path else { return [] }
             let path = (root as NSString).appendingPathComponent(change.path)
             return [
-                ResourceVerb(title: "Show in Big Files", symbol: "folder", place: .button, key: ActivityKey.showDetail.key, group: 0, perform: { [weak self] in self?.open(path) }),
-                ResourceVerb(title: "Reveal in Finder", symbol: "magnifyingglass", key: ActivityKey.reveal.key, group: 0, perform: { [weak self] in self?.actions.reveal(path) }),
+                ResourceVerb(title: "Show in Folders", symbol: "folder", place: .button, key: DiskKey.open.key, group: 0, perform: { [weak self] in self?.open(path) }),
+                ResourceVerb(title: "Show in Files", symbol: "sidebar.left", key: DiskKey.reveal.key, group: 0, perform: { [weak self] in self?.actions.showInFiles(path) }),
+                ResourceVerb(title: "Reveal in Finder", symbol: "magnifyingglass", key: "⌥o", group: 0, perform: { [weak self] in self?.actions.reveal(path) }),
                 ResourceVerb(title: "Copy Path", symbol: "doc.on.doc", group: 1, perform: { [weak self] in self?.actions.copy(path) }),
             ]
         }
@@ -825,10 +1217,17 @@ package final class ActivityDiskModel: ObservableObject {
             case .command where cache.entry.dryRun != nil && !cache.dryRunTyped: "Dry Run in a New Tab…"
             default: "Clean in a New Tab…"
             }
-        verbs.append(ResourceVerb(title: title, symbol: "trash", place: .remove, key: ActivityKey.stop.key, unavailable: unavailable, group: 0, perform: { [weak self] in self?.clean(id) }))
+        // ⌫ moves to the Trash; `c` types a tool's command, or Docker's page.
+        let key: String =
+            switch cache.entry.clean {
+            case .trash: DiskKey.trash.key
+            case .look: DiskKey.open.key
+            default: DiskKey.clean.key
+            }
+        verbs.append(ResourceVerb(title: title, symbol: "trash", place: .remove, key: key, unavailable: unavailable, group: 0, perform: { [weak self] in self?.clean(id) }))
         if let path = cache.entry.paths.first {
             verbs.append(
-                ResourceVerb(title: "Reveal in Finder", symbol: "magnifyingglass", place: .button, key: ActivityKey.reveal.key, group: 0, perform: { [weak self] in self?.actions.reveal(path) }))
+                ResourceVerb(title: "Reveal in Finder", symbol: "magnifyingglass", place: .button, key: "⌥o", group: 0, perform: { [weak self] in self?.actions.reveal(path) }))
         }
         if case .command(let command) = cache.entry.clean {
             verbs.append(ResourceVerb(title: "Copy Command", symbol: "doc.on.doc", group: 1, perform: { [weak self] in self?.actions.copy(command) }))
@@ -836,7 +1235,8 @@ package final class ActivityDiskModel: ObservableObject {
         if cache.entry.clean != .docker, !Self.isLook(cache.entry.clean) {
             verbs.append(
                 ResourceVerb(
-                    title: "Measure Again", symbol: "arrow.clockwise", unavailable: cache.state == .measuring ? "Still measuring" : nil, group: 1, perform: { [weak self] in self?.remeasure(id) }))
+                    title: "Measure Again", symbol: "arrow.clockwise", key: DiskKey.measure.key, unavailable: cache.state == .measuring ? "Still measuring" : nil, group: 1,
+                    perform: { [weak self] in self?.remeasure(id) }))
         }
         return verbs
     }
@@ -851,18 +1251,19 @@ package final class ActivityDiskModel: ObservableObject {
         let path = item.path
         var verbs: [ResourceVerb] = []
         if item.kind == .folder, !item.otherVolume {
-            verbs.append(ResourceVerb(title: "Open", symbol: "folder", place: .button, key: ActivityKey.showDetail.key, group: 0, perform: { [weak self] in self?.open(path) }))
+            verbs.append(ResourceVerb(title: "Open", symbol: "folder", place: .button, key: DiskKey.open.key, group: 0, perform: { [weak self] in self?.open(path) }))
         }
-        verbs.append(ResourceVerb(title: "Reveal in Finder", symbol: "magnifyingglass", place: .button, key: ActivityKey.reveal.key, group: 0, perform: { [weak self] in self?.actions.reveal(path) }))
+        verbs.append(ResourceVerb(title: "Reveal in Finder", symbol: "magnifyingglass", place: .button, key: "⌥o", group: 0, perform: { [weak self] in self?.actions.reveal(path) }))
+        verbs.append(ResourceVerb(title: "Show in Files", symbol: "sidebar.left", key: DiskKey.reveal.key, group: 0, perform: { [weak self] in self?.actions.showInFiles(path) }))
         verbs.append(ResourceVerb(title: "Copy Path", symbol: "doc.on.doc", group: 1, perform: { [weak self] in self?.actions.copy(path) }))
         verbs.append(
             ResourceVerb(
-                title: "Move to Trash…", symbol: "trash", place: .remove, key: ActivityKey.stop.key, unavailable: trashRefusal(item), group: 2,
+                title: "Move to Trash…", symbol: "trash", place: .remove, key: DiskKey.trash.key, unavailable: trashRefusal(item), group: 2,
                 perform: { [weak self] in self?.trash(item) }))
         return verbs
     }
 
-    /// Where a Move to Trash of a Big Files row comes from.
+    /// Where a Move to Trash of a Folders row comes from.
     private func trashContext() -> DiskReclaimContext? {
         guard let scanned else { return nil }
         return DiskReclaimContext(
@@ -884,7 +1285,7 @@ package final class ActivityDiskModel: ObservableObject {
         return DiskReclaimCheck.refusal(reclaimItem(item), facts: facts, context: context)
     }
 
-    /// A Big Files item to the Trash, asked with its path, what it is and
+    /// A Folders item to the Trash, asked with its path, what it is and
     /// its size — its name typed from 1 GB (D-8); the never-list and its
     /// identity read again at the button; the scan follows without
     /// scanning again.
@@ -932,20 +1333,130 @@ package final class ActivityDiskModel: ObservableObject {
         said = "Reading this folder again first: its scan is older than 10 minutes."
     }
 
-    /// A key while the list has the keyboard: done, or why not (nil: it
-    /// isn't the Disk section's, the list takes it).
-    package func press(_ key: ActivityKey) -> Result<Void, Refusal> {
+    /// A key while the list has the keyboard (`DiskKey`): whether it meant
+    /// something; anything else goes on to the list.
+    @discardableResult
+    package func press(_ characters: String) -> Bool {
+        guard let pressed = DiskKey.press(characters, sheetShowing: cheatSheet) else { return false }
+        keySaid = nil
+        switch pressed {
+        case .closeSheet: cheatSheet = false
+        case .section(let section): self.section = section
+        case .help: cheatSheet = true
+        case .filter: focusFilter += 1
+        case .key(.command): openCommand()
+        case .key(let key):
+            switch press(key) {
+            case .success: return true
+            case .failure(let refusal):
+                guard let why = refusal.why else { return false }
+                return refuse(why)
+            }
+        }
+        return true
+    }
+
+    /// ⌥o: Reveal in Finder.
+    package func pressOption(_ characters: String) -> Bool {
+        guard !cheatSheet, characters == "o" else { return false }
+        guard let verb = verb("⌥o") else { return refuse(selection.isEmpty ? Self.nothingSelected : Self.notForThisRow) }
+        if case .failure(let refusal) = perform(verb), let why = refusal.why { return refuse(why) }
+        return true
+    }
+
+    /// A key that can't act: said, as its greyed verb says it (rule 6).
+    @discardableResult
+    package func refuse(_ why: String) -> Bool {
+        keySaid = why
+        actions.beep()
+        return true
+    }
+
+    private func say(_ why: String) {
+        keySaid = why
+    }
+
+    /// A key: done, or why not (nil: the list takes it).
+    package func press(_ key: DiskKey) -> Result<Void, Refusal> {
         switch key {
-        case .showDetail:
-            guard let verb = verb(key.key) else { return .failure(Refusal(why: Self.openWhat)) }
+        case .open:
+            if section == .checkouts, let id = selection.first, selection.count == 1, id.hasPrefix("group:") {
+                toggleFold(id)
+                return .success(())
+            }
+            guard let verb = verb(key.key) else { return .failure(Refusal(why: section == .volume ? Self.volumeHasNoRows : Self.openWhat)) }
             return perform(verb)
-        case .closeDetail:
-            return up() ? .success(()) : .failure(Refusal(why: nil))
-        case .reveal, .stop:
-            guard let verb = verb(key.key) else { return .failure(Refusal(why: selection.isEmpty ? ActivityPageModel.nothingSelected : Self.notForThisRow)) }
+        case .up:
+            if section == .folders { return up() ? .success(()) : .failure(Refusal(why: nil)) }
+            if section == .checkouts, let id = selection.first, let group = groupOf(id) {
+                if !folded.contains(group) { toggleFold(group) }
+                selection = [group]
+                return .success(())
+            }
+            return .failure(Refusal(why: nil))
+        case .trash, .clean, .reveal, .goTo:
+            guard let verb = verb(key.key) else {
+                return .failure(Refusal(why: selection.isEmpty ? Self.nothingSelected : Self.notForKey(key, in: section)))
+            }
             return perform(verb)
-        default:
-            return .failure(Refusal(why: Self.notInDisk(key)))
+        case .measure:
+            if selection.isEmpty {
+                measureSection()
+                return .success(())
+            }
+            guard let verb = verb(key.key) else { return .failure(Refusal(why: Self.notForKey(key, in: section))) }
+            return perform(verb)
+        case .group:
+            guard section == .checkouts else { return .failure(Refusal(why: "G groups Checkouts (1)")) }
+            grouping = grouping.next
+            said = "Checkouts " + grouping.title.lowercased()
+            return .success(())
+        case .narrower:
+            if let why = narrower() { return .failure(Refusal(why: why)) }
+            return .success(())
+        case .wider:
+            if let why = wider() { return .failure(Refusal(why: why)) }
+            return .success(())
+        case .sortSize, .sortFrees, .sortName, .sortUsed:
+            return sortBy(key)
+        case .checkouts, .tools, .folders, .volume, .filter, .command, .help:
+            return .success(())
+        }
+    }
+
+    /// S F N U: Checkouts by each; Tools and Folders by size and name.
+    private func sortBy(_ key: DiskKey) -> Result<Void, Refusal> {
+        let column: String =
+            switch key {
+            case .sortFrees: "frees"
+            case .sortName: "name"
+            case .sortUsed: "used"
+            default: "size"
+            }
+        switch section {
+        case .checkouts:
+            checkoutSort = checkoutSort.column == column ? checkoutSort.clicked(column) : ResourceSort(column: column, ascending: column == "name")
+        case .tools, .folders:
+            guard column == "size" || column == "name" || (column == "frees" && section == .folders) else {
+                return .failure(Refusal(why: "\(key.key) sorts Checkouts (1): here S and N sort"))
+            }
+            let current = sort ?? ResourceSort(column: "size", ascending: false)
+            sort = current.column == column ? current.clicked(column) : ResourceSort(column: column, ascending: column == "name")
+        case .volume:
+            return .failure(Refusal(why: Self.volumeHasNoRows))
+        }
+        return .success(())
+    }
+
+    /// `r` with nothing selected: the section read again.
+    package func measureSection() {
+        switch section {
+        case .checkouts:
+            for path in wantedCheckouts { census.refresh(path, as: .checkout(top: path)) }
+            refreshKnown()
+        case .tools: measure()
+        case .folders: if root != nil { scan() }
+        case .volume: readVolume()
         }
     }
 
@@ -964,17 +1475,59 @@ package final class ActivityDiskModel: ObservableObject {
         return .success(())
     }
 
-    package nonisolated static let openWhat = "↩ opens a folder: select one in Big Files"
+    package nonisolated static let openWhat = "↩ opens a folder or a checkout: select one in Checkouts or Folders"
     package nonisolated static let notForThisRow = "Not for this row"
+    package nonisolated static let nothingSelected = "Select a row first"
+    package nonisolated static let volumeHasNoRows = "Volume has no rows: its figures are read when it shows"
 
-    package nonisolated static func notInDisk(_ key: ActivityKey) -> String {
-        "\(key.key) is for processes: Disk takes ↩, Esc, r and k (⌫)"
+    /// What a key says on a row it doesn't act on.
+    package nonisolated static func notForKey(_ key: DiskKey, in section: Section) -> String {
+        switch key {
+        case .clean: "c cleans a tool's cache: select one in Tools (2)"
+        case .goTo: "g goes to a checkout's tab: select one in Checkouts (1)"
+        case .trash: "⌫ moves a folder to the Trash, or removes a worktree: not for this row"
+        default: "\(key.key) is not for this row"
+        }
+    }
+
+    // MARK: The command bar
+
+    package static let commandSections: [ResourceCommandBar.Section] = Section.allCases.map {
+        ResourceCommandBar.Section(name: $0.rawValue, title: $0.title, aliases: $0 == .tools ? ["caches"] : $0 == .folders ? ["big", "bigfiles"] : [])
+    }
+
+    /// `:`: the bar over the page.
+    package func openCommand() {
+        cheatSheet = false
+        command = ResourceCommandBar(sections: Self.commandSections)
+    }
+
+    /// Esc: closed, the list has the keyboard again.
+    package func closeCommand() {
+        command = nil
+        focusList += 1
+    }
+
+    /// ↩: the section and the filter the bar says; when it names no
+    /// section, why, the bar left open.
+    package func runCommand() {
+        guard var bar = command else { return }
+        guard let said = bar.command() else {
+            command = bar
+            return
+        }
+        let section = said.section.flatMap { name in Section.allCases.first { $0.rawValue == name } } ?? self.section
+        self.section = section
+        if let filter = said.filter { setFilter(filter, for: section) }
+        closeCommand()
     }
 
     /// ⌘C: the selected rows, a line each — names, sizes, paths.
     package func lines(for ids: Set<String>) -> [String] {
         rows(filter: "").filter { ids.contains($0.id) }.map { row in
             switch row {
+            case .checkout(let checkout):
+                "\(checkout.name)\t\(checkout.figures.map { DiskBytes.text($0.size) } ?? "")\t\(checkout.checkout?.path ?? checkout.path)"
             case .cache(let cache): "\(cache.entry.name)\t\(cache.sizeText)\t\(cache.entry.clean.said(home: home))"
             case .item(let item): "\(item.path)\t\(item.sizeText)"
             case .change(let change): "\(change.path)\t\(DiskBytes.delta(change.delta))"
@@ -989,10 +1542,23 @@ package final class ActivityDiskModel: ObservableObject {
         guard !verbs.isEmpty else { return nil }
         let subject =
             switch row {
+            case .checkout(let checkout): checkout.name
             case .cache(let cache): cache.entry.name
             case .item(let item): item.name
             case .change(let change): change.path
             }
         return ResourceSelection(subject: subject, verbs: verbs)
     }
+
+    /// The page closed (its × in the strip, the window): what it read let go.
+    package func close() {
+        visible = false
+        cheatSheet = false
+        command = nil
+    }
+}
+
+/// An owner the census holds a want by.
+package final class DiskOwner {
+    package init() {}
 }

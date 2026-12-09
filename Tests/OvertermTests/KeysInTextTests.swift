@@ -28,6 +28,7 @@ final class KeysInTextTests: XCTestCase {
             keys: ["⌃C", "⌃Z"], path: nil,
             why: "Control characters typed into a terminal: the job's and the shell's, not a command of Overterm's."),
         Allowed(keys: ["⌥o", "⌥r"], path: "OvertermActivity/", why: "The Activity list's own keys (`ActivityKey`), fixed like j/k."),
+        Allowed(keys: ["⌥o"], path: "OvertermDisk/", why: "The Disk list's own Reveal in Finder (`DiskKey`, `WorkspacePage.optionPress`), fixed like Activity's."),
         Allowed(keys: ["⇧A"], path: "OvertermTerraform/TerraformPlanPaneView.swift", why: "The plan pane's own list key, fixed."),
         Allowed(keys: ["⇧T"], path: "OvertermTerraform/TerraformPanelKeys.swift", why: "The roots panel's own Test key (`TerraformPanelKey`), fixed."),
         Allowed(

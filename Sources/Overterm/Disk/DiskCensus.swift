@@ -124,6 +124,11 @@ package final class DiskCensus: ObservableObject {
         stopUnwanted()
     }
 
+    /// What `owner` wants now: the tests' check that a hidden page wants nothing.
+    package func wanted(by owner: AnyObject) -> Set<String> {
+        Set(wants[ObjectIdentifier(owner)]?.roots.keys.map { $0 } ?? [])
+    }
+
     /// Whether anybody wants `root` now.
     package func isWanted(_ root: String) -> Bool {
         prune()

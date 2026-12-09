@@ -15,6 +15,8 @@ package final class OvertermFeatures: NSObject {
         KubernetesFeature.install()
         TerraformFeature.install()
         ActivityFeature.install()
+        DiskFeature.install()
+        SimulatorDiskSource.install()
         SimulatorMCP.install(
             scene: { tag in TerminalWindowController.simulatorAgentScene(pane: tag) },
             screens: { TerminalWindowController.simulatorScreens() })

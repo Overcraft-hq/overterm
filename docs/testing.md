@@ -823,13 +823,15 @@ hoc signing.
 
 ### Disk
 
-Activity ▸ Disk and Tab Info's Disk section (docs/design/disk/analysis.md,
+The Disk page and Tab Info's Disk section (docs/design/disk/analysis.md,
 Section 10) walk only the test's own folders: `AppEnvironment.diskHome`
 is the run's, never the person's home, and the only Trash anything
-reaches is the run's own (`DiskGate`). `ActivityDiskTests` and
-`DiskStageZeroTests` are the merged section's and stage 0's checks;
-they run unchanged over the stage-1 walker (`DiskWalk`), except the
-catalogue's quoting, now `ShellWord.quoted`. `DiskStageOneTests` builds
+reaches is the run's own (`DiskGate`). `DiskPageTests` (the merged
+section's, `ActivityDiskTests` until the lift) and `DiskStageZeroTests`
+are the merged section's and stage 0's checks; they run over the
+stage-1 walker (`DiskWalk`) and, since stage 2, over `DiskPageModel`
+— renamed, their assertions kept, but for Activity's `4` (a link now)
+and Folders' Show in Files. `DiskStageOneTests` builds
 its trees with `DiskTreeBuilder` (files of random bytes, hard links,
 `clonefile` clones — skipped, saying so, on a volume without them —,
 symlinks pointing out): a hard-linked file counted once and freed only
@@ -842,12 +844,32 @@ nobody wants stopped, a question's wait bounded, every walk on a GCD
 queue (an injected `walker` stands in for the walk); a Move to Trash
 from a scan older than ten minutes read again first; Tab Info's words,
 the removals' line, Finish Task's and Archive Task's; the guard ticking
-only while a window is visible.
+only while a window is visible. `DiskStageTwoTests` (stage 2): the
+page's filter words; Checkouts grouped by repository with a group's
+Frees never a sum, the union's said where the main checkout's reading
+covers its worktrees, a checkout inside another left out of its report
+(`DiskClassReport(excluding:)`), `is:idle`, Remove Worktree…'s refusals;
+a feature's Tools rows checked (`DiskSourceCheck`: roots, `/../`, the
+two simctl commands exactly) and simctl's JSON read from a fixture,
+nonsense read as nothing; a hidden page asking nothing and wanting
+nothing of a census of its own; the ladder. `VocabularyTests` holds
+Disk's structural keys beside the other pages'.
+
+The `diskPage` scenario (stage 2) builds a repository of the run's own
+with a worktree inside it: hidden, the page wants nothing of the census
+and measures nothing; ⌥⌘V shows it; Checkouts lists both, the worktree
+left out of the repository's row and the group's Frees the union's; a
+refused ⌫ and `c` say why; `[` `]` narrow to the tab's checkout and
+back; Tools measures the run's caches and lets Checkouts go, a cache's
+command asked then typed and never run; Folders scans nothing unasked,
+refuses a repository and moves a folder only to the run's Trash;
+Volume reads the guard's stand-in and no snapshot, Storage Settings
+recorded; hidden again, every want given back; Activity's `4` opens it.
 
 The `disk` scenario opens Tab Info on a committed checkout with an
 ignored `node_modules`, a hard-linked file and a set volume figure
 (`DiskSpaceGuard.override`): its classes, the link counted once, the
-volume's line, then Show in Disk opening Activity ▸ Disk ▸ Big Files at
+volume's line, then Show in Disk opening the Disk page's Folders at
 the checkout from the same census reading, its rows classed.
 `diskPerf` writes a 200,000-file checkout and times the census reading
 it — under 2 s, the main thread's longest gap under 16 ms (2 ms ticks on
@@ -1044,7 +1066,7 @@ What makes it end-to-end without being dangerous:
 
 Scenarios: `terminal`, `tabs`, `rename`, `pin`, `close`, `editor`, `diff`,
 `branchDiff`, `why`, `diffStyle`, `layout`, `session`, `task`, `snippets`, `attention`,
-`marks`, `palette`, `reorder`, `info`, `activity`, `claude`, `disk`, `diskPerf`, `clipboard`,
+`marks`, `palette`, `reorder`, `info`, `activity`, `claude`, `disk`, `diskPage`, `diskPerf`, `clipboard`,
 `openWith`, `dropFiles`, `peek`, `groups`, `blocks`, `inbox`, `askAgent`,
 `dropSplit`, `settings`, `themes`, `browser` (the browser column, its tabs, a page's console,
 and the MCP server over real HTTP as an agent would use it), `fileActions` (the file tree's New File…, Rename…,

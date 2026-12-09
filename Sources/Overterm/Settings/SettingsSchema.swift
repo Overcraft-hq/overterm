@@ -374,7 +374,7 @@ package enum SettingsSchema {
     package static let terraformDefaultProductionPattern = ProductionNames.pattern
 
     package static let all: [SettingSpec] =
-        general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + clipboard + notifications
+        general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + disk + clipboard + notifications
         + updates
 
     package static let byKey: [String: SettingSpec] = Dictionary(uniqueKeysWithValues: all.map { ($0.key, $0) })
@@ -1264,6 +1264,22 @@ package enum SettingsSchema {
             kind: .text(placeholder: "busybox:1.36", monospaced: true), defaultValue: .string("busybox:1.36"), requires: "kubernetes.enabled"),
     ]
 
+    /// Settings ▸ Disk (docs/design/disk/analysis.md, 6.11): the page and
+    /// its low-space line — `activity.lowDiskGB` until 1.6.9, renamed
+    /// before that version was tagged.
+    private static let disk: [SettingSpec] = [
+        SettingSpec(
+            key: "disk.enabled", section: .disk, group: "Disk", title: "Disk in Overterm",
+            help:
+                "What takes space on this Mac — your checkouts by what removing them would free, the tools' caches, a folder ranked, the volume — on a page of its own (View ▸ Disk), read only while it shows. Off: no page, no low-space mark. Tab Info's Disk section stays.",
+            kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "disk.lowSpaceGB", section: .disk, group: "Disk", title: "Low space under",
+            help:
+                "Under this much free space the rail's Activity button says so, and pressed it opens the Disk page with what could go — nothing is ever cleaned on its own. Critical under half of it. Read once a minute while a window shows: the volume's free space, never a walk.",
+            kind: .integer(1...500, step: 1, unit: "GB"), defaultValue: .int(10), requires: "disk.enabled"),
+    ]
+
     /// Activity (docs/design/activity/analysis.md, 6.13).
     private static let activity: [SettingSpec] = [
         SettingSpec(
@@ -1301,11 +1317,6 @@ package enum SettingsSchema {
             help:
                 "When an agent finishes and leaves processes running — a server its tool started — the tab says so (\"Claude finished — left node :3001 running\"), in the Inbox too, with Show for Activity's Left Behind. Nothing is ever stopped on its own.",
             kind: .toggle, defaultValue: .bool(true)),
-        SettingSpec(
-            key: "activity.lowDiskGB", section: .activity, group: "Disk", title: "Low disk under",
-            help:
-                "Under this much free space the rail's Activity button says so, and pressed it opens Activity's Disk section with what could go — nothing is ever cleaned on its own. Critical under half of it. Read once a minute while Activity is on: the volume's free space, never a walk.",
-            kind: .integer(1...500, step: 1, unit: "GB"), defaultValue: .int(10), requires: "activity.enabled"),
         SettingSpec(
             key: "activity.agentAccess", section: .activity, group: "Agents", title: "Agents can read processes and ports",
             help:

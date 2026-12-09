@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// Settings' sections, as in the list on the page's left.
 package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
-    case general, appearance, themes, accessibility, terminal, agents, editor, browser, api, notes, database, docker, kubernetes, terraform, activity, clipboard, notifications, shortcuts, about
+    case general, appearance, themes, accessibility, terminal, agents, editor, browser, api, notes, database, docker, kubernetes, terraform, activity, disk, clipboard, notifications, shortcuts, about
 
     package var id: String { rawValue }
 
@@ -26,6 +26,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .kubernetes: "Kubernetes"
         case .terraform: "Terraform"
         case .activity: "Activity"
+        case .disk: "Disk"
         case .clipboard: "Clipboard"
         case .notifications: "Notifications"
         case .shortcuts: "Keyboard Shortcuts"
@@ -50,6 +51,7 @@ package enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .kubernetes: "steeringwheel"
         case .terraform: "square.stack.3d.up"
         case .activity: "cpu"
+        case .disk: "internaldrive"
         case .clipboard: "doc.on.clipboard"
         case .notifications: "bell"
         case .shortcuts: "keyboard"

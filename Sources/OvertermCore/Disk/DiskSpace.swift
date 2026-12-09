@@ -41,7 +41,7 @@ package struct DiskSpace: Equatable, Sendable {
     package var used: Double { total > 0 ? min(1, max(0, Double(total - free) / Double(total))) : 0 }
 }
 
-/// How low the free space is against `activity.lowDiskGB` (Signalbox's
+/// How low the free space is against `disk.lowSpaceGB` (Signalbox's
 /// guard): low under it, critical under half of it. Pure.
 package enum DiskLevel: String, Equatable, Sendable {
     case ok, low, critical
