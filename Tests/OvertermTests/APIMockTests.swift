@@ -274,6 +274,7 @@ final class APIMockTests: XCTestCase {
         let answer = APIMock.answer(APIMock.Request(method: "GET", target: "/user/7"), routes: routes)
         XCTAssertEqual(answer.status, 404)
         XCTAssertNil(answer.route)
+        XCTAssertTrue(String(decoding: answer.body, as: UTF8.self).contains("\"/users/:id\""), "paths written as they read, no \\/")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: answer.body) as? [String: Any])
         let nearest = try XCTUnwrap(body["nearest"] as? [[String: String]])
         XCTAssertEqual(nearest.count, 3)

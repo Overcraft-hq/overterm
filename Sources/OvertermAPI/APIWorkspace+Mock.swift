@@ -259,7 +259,7 @@ extension APIRequestModel {
             let example = Self.example(named: name, file: self.file, response: response)
             var detail =
                 "Adds Bruno's example block “\(name)” — \(response.status) \(response.statusText), \(APIResponse.formatSize(response.body.count)) — "
-                + "at the end of \(self.url.lastPathComponent). Nothing else in the file changes; it is saved with ⌘S, as any edit. "
+                + "at the end of \(self.url.lastPathComponent). Nothing else in the file changes; it is saved as any edit is. "
                 + "Mock servers answer this request with it; Bruno shows it under the request's examples."
             if self.workspace?.holdsSecret(example.text) == true {
                 detail += "\n\nThe response looks like it holds a secret: the file is committed with the code."

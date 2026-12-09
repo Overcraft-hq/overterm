@@ -504,7 +504,7 @@ package enum APIMock {
     }
 
     private static func json(_ status: Int, _ object: [String: Any], route: String?, reason: String) -> Answer {
-        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])) ?? Data()
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
         return Answer(
             status: status, headers: [(name: "Content-Type", value: "application/json")], body: data, delay: 0, route: route, example: nil, reason: reason)
     }

@@ -90,7 +90,7 @@ struct APIMockStrip: View {
             Button("Stop Using Mock") { workspace.stopUsingMock(session) }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.accentText)
-                .help("Gives {{\(variable)}} its own value back")
+                .help("Gives {{\(variable)}} its own value back" as String)
                 .accessibilityIdentifier("apiMockUse")
         } else {
             Menu {
