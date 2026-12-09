@@ -3631,8 +3631,9 @@ package final class E2ERunner {
     ///       ./Overterm.app/Contents/MacOS/Overterm
     ///
     /// writes `-window`, `-tabs`, `-changes`, `-peek`, `-editor`, `-kubernetes`
-    /// (with OVERTERM_KUBECONFIG, the fake's file) and `-terraform` beside that
-    /// path. Nothing is typed into the UI to arrange it: the scenario
+    /// (with OVERTERM_KUBECONFIG, the fake's file), `-terraform`, `-disk`,
+    /// `-disk-treemap`, `-pull-requests`, `-stacks`, `-bases`, `-mock` and
+    /// `-docker-domains` beside that path. Nothing is typed into the UI to arrange it: the scenario
     /// opens the tabs and panes through the same calls the menus use.
     /// The frame README's pictures are taken in: the same size every time,
     /// and the whole strip in it — five tabs and the chips do not fit in
@@ -3777,6 +3778,8 @@ package final class E2ERunner {
         app.editorItem?.isCollapsed = true
         await showcaseKubernetes()
         await showcaseTerraform()
+        // 2.0.0's new features (E2ERunner+ShowcaseFeatures).
+        await showcaseFeatures()
     }
 
     /// One of the showcase's pictures, named after what it shows.

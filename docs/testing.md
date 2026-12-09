@@ -1419,6 +1419,11 @@ and is taken against `FakeKubeAPI` and its Prometheus with no kubectl;
 its Terraform picture is the panel over a checkout it writes and a plan
 of `envs/prod` decoded from `show -json`'s shape, with no terraform, in
 a tab running a plain `bash` whose prompt names nobody's user or host.
+Its pictures of 2.0.0's features (`E2ERunner+ShowcaseFeatures.swift`,
+linked from CHANGELOG.md) are on fakes too: the Disk page over the run's
+own home, the pull request inbox and a stack in Overgit against stand-in
+gh scripts, an Obsidian base in the run's vault, a collection's mock
+server, and Docker's names over `FakeDockerEngine` with the proxy on HTTP.
 The captures are 2800 pixels wide; `docs/assets` keeps them at 1600
 (`sips -Z 1600`).
 
