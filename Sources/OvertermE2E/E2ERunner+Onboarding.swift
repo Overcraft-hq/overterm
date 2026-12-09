@@ -164,6 +164,37 @@ extension E2ERunner {
     /// on the card or a tip must not take it. That last check is the
     /// design's gate (risk 1); a real click is the person's to try
     /// (issue-tracker#132).
+    /// What `read` finds in the Getting Started card at every place it
+    /// scrolls to, top to bottom, united — then scrolled back to the top.
+    /// A card that fits (a tall window) is read once.
+    func startCardScrolledThrough<Found: Hashable>(root: NSView, _ read: () -> Set<Found>) async -> Set<Found> {
+        var found = read()
+        guard let card = Self.accessibilityElement("start.card", in: root)?.frame,
+            let scroll = Self.find(
+                NSScrollView.self, in: root,
+                where: { view in
+                    guard let window = view.window, let document = view.documentView else { return false }
+                    let shown = window.convertToScreen(view.convert(view.bounds, to: nil))
+                    return card.insetBy(dx: -2, dy: -2).contains(shown) && document.frame.height > view.contentView.bounds.height + 1
+                }),
+            let document = scroll.documentView
+        else { return found }
+        let clip = scroll.contentView
+        let end = document.frame.height - clip.bounds.height
+        var y: CGFloat = 0
+        while true {
+            clip.scroll(to: NSPoint(x: 0, y: min(y, end)))
+            scroll.reflectScrolledClipView(clip)
+            await pause(0.3)
+            found.formUnion(read())
+            if y >= end { break }
+            y += max(clip.bounds.height / 2, 10)
+        }
+        clip.scroll(to: .zero)
+        scroll.reflectScrolledClipView(clip)
+        return found
+    }
+
     func onboardingScenario() async {
         guard let root = window.contentView else { return check("the window's content", false) }
         let start = Start.shared
@@ -473,10 +504,13 @@ extension E2ERunner {
         check("the changes pane shows, the fifth step done", await eventually(3) { self.app.diffItem?.isCollapsed == false && start.state.allDone })
         check("the card says That's the loop.", await eventually(3) { present("start.doneTitle") && present("start.done") })
         let toggled = SidebarPanel.allCases.filter { $0.toggleKey != nil }
+        // The card scrolls in a short window (CI's 742 pt), and its grid of
+        // ticks makes only the rows it shows: read top to bottom.
+        let ticks = await startCardScrolledThrough(root: root) { Set(toggled.filter { present("start.panel.\($0.rawValue)") }) }
         check(
             "ten ticks, one for each panel with a switch (the Browser's too)",
-            toggled.count == 10 && toggled.allSatisfy { present("start.panel.\($0.rawValue)") },
-            "\(toggled.map(\.rawValue)), missing \(toggled.filter { !present("start.panel.\($0.rawValue)") }.map(\.rawValue))")
+            toggled.count == 10 && toggled.allSatisfy(ticks.contains),
+            "\(toggled.map(\.rawValue)), missing \(toggled.filter { !ticks.contains($0) }.map(\.rawValue))")
         check("each ticked as its setting says", toggled.allSatisfy { start.panels[$0] == Settings.shared.bool($0.toggleKey ?? "") })
         await keyboardStays("Show Changes")
         // The theme line (a fresh install's pair, chosen in step 1b), and its Change….
@@ -616,9 +650,13 @@ extension E2ERunner {
         check("the panels' tools are folded, and not read", app.setupPage.panels == .closed && !present("setup.row.kubectl"))
         check("opened", Self.accessibilityPress("setup.panels", in: root))
         check("their rows are the injected facts'", await eventually(3) { self.app.setupPage.panelRows == SetupCheck.panelRows(panels) })
-        let kube = Self.accessibilityElement("setup.detail.kubeconfig", in: root)?.text ?? ""
+        // The rows are drawn a turn after the model has them: waited for,
+        // as a slow machine (CI's) draws them later.
+        func detail(_ key: String) -> String { Self.accessibilityElement("setup.detail.\(key)", in: root)?.text ?? "" }
+        _ = await eventually(5) { !detail("kubeconfig").isEmpty && !detail("kubectl").isEmpty }
+        let kube = detail("kubeconfig")
         check("Kubernetes says its contexts, and how many are production", kube.contains("3 contexts, 1 production"), kube)
-        let kubectl = Self.accessibilityElement("setup.detail.kubectl", in: root)?.text ?? ""
+        let kubectl = detail("kubectl")
         check("kubectl not found, in the feature's own words", kubectl.contains("No kubectl found. Install it, or set Settings ▸ Kubernetes ▸ kubectl."), kubectl)
         app.performSetupAction(.panels(false))
         check("folded again", app.setupPage.panels == .closed)

@@ -33,11 +33,16 @@ extension TerminalWindowController {
     }
 
     /// `frame` moved 24 pt right and down — back to the area's top left
-    /// when that would leave it. Pure.
+    /// when that would leave it. A frame that fills the area (a small
+    /// screen's) is made a step smaller first: at its full size every
+    /// place it could go was the front window's own, so the new window
+    /// opened exactly on top of it. Pure.
     package nonisolated static func cascaded(_ frame: NSRect, within area: NSRect?, step: CGFloat = 24) -> NSRect {
-        var next = frame.offsetBy(dx: step, dy: -step)
-        guard let area else { return next }
-        if next.maxX > area.maxX || next.minY < area.minY {
+        guard let area else { return frame.offsetBy(dx: step, dy: -step) }
+        let width = min(frame.width, max(area.width - step, step))
+        let height = min(frame.height, max(area.height - step, step))
+        var next = NSRect(x: frame.minX + step, y: frame.maxY - step - height, width: width, height: height)
+        if next.maxX > area.maxX || next.minY < area.minY || next.maxY > area.maxY || next.minX < area.minX {
             next.origin = NSPoint(x: area.minX, y: area.maxY - next.height)
         }
         return next

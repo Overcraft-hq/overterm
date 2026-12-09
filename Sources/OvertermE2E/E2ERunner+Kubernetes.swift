@@ -2756,7 +2756,7 @@ extension E2ERunner {
     /// a line of its own or not: Vision reads a sidebar's rows, or a
     /// field and the list under it, as separate lines.
     private func drawn(_ texts: [String], _ timeout: TimeInterval = 15, file: StaticString = #fileID, line: UInt = #line) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = readDeadline(timeout)
         var lines: [String] = []
         repeat {
             lines = await readWindow().map(\.text)
@@ -2926,7 +2926,7 @@ extension E2ERunner {
     package func portDrawn(
         _ port: String, _ name: String, timeout: TimeInterval = 15, file: StaticString = #fileID, line: UInt = #line
     ) async -> (found: Bool, seen: String) {
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = readDeadline(timeout)
         var seen: [String] = []
         var read: [String] = []
         repeat {
