@@ -427,23 +427,29 @@ extension E2ERunner {
                 !request.isWatch && ["/apis/apps/v1/deployments", "/apis/apps/v1/statefulsets", "/apis/apps/v1/daemonsets", "/apis/argoproj.io/v1alpha1/rollouts"].contains(request.path)
             }
         }
-        /// Before a binding: the rail's pulse, following the checkout's
-        /// namespace while it has none, has made its reads (its list, then
-        /// its watch) — its list landing after `forgetRequests` was counted
-        /// against the binding made next.
-        func pulseSettled() async {
-            _ = await eventually(10) {
-                guard let scope = panel.pulse.scope, scope.hasPrefix("fake-dev · "), let namespace = scope.components(separatedBy: " · ").last else { return true }
-                return spoke.requests.contains { $0.isWatch && $0.path == "/api/v1/namespaces/\(namespace)/events" }
-            }
+        /// Where the rail's pulse reads just before a binding (`nil`: not
+        /// on the spoke, or not yet following). With no binding the pulse
+        /// follows the checkout's namespace (`followUnboundPulse`); the
+        /// binding stops it (`KubePanelPulse.follow` stops what it followed
+        /// before), but a list or watch of it already on its way lands
+        /// after `forgetRequests` — under load, a watch whose list was
+        /// counted before. Those reads are the pulse's, never the binding's.
+        func pulseNamespace() -> String? {
+            guard let scope = panel.pulse.scope, scope.hasPrefix("fake-dev · ") else { return nil }
+            return scope.components(separatedBy: " · ").last
         }
         /// What the rail may read: its bound namespace's rows, one object's GET there, option B's rows, discovery.
-        func checkReads(_ part: String, bound namespace: String) {
+        func checkReads(_ part: String, bound namespace: String, pulseBefore: String?) async {
+            check(
+                "\(part): the pulse follows the bound namespace", await eventually(10) { panel.pulse.scope == "fake-dev · \(namespace)" },
+                panel.pulse.scope ?? "nothing")
             let requests = spoke.requests.filter { !$0.isDiscovery }
-            // The page's own (its namespace picker, the CRDs it follows) aside.
+            // The page's own (its namespace picker, the CRDs it follows) aside, and the
+            // pulse's from before the binding, already on their way (`pulseNamespace`).
+            let earlierPulse = pulseBefore.flatMap { $0 == namespace ? nil : "/api/v1/namespaces/\($0)/events" }
             let outside = requests.filter { request in
                 !request.path.contains("/namespaces/\(namespace)/") && !listedAcross().contains(request) && request.path != "/api/v1/namespaces"
-                    && !request.path.hasSuffix("/customresourcedefinitions")
+                    && !request.path.hasSuffix("/customresourcedefinitions") && request.path != earlierPulse
             }
             check(
                 "\(part): only the bound namespace, one object's GET there, and the workloads' marks across the cluster", outside.isEmpty,
@@ -472,6 +478,7 @@ extension E2ERunner {
             panel.unbind()
             app.sidebarPanel.panel = .files
         }
+        let batchPulse = pulseNamespace()
         spoke.forgetRequests()
         let team = "team-3"
         check("bound to fake-dev/team-3", panel.bind(KubeBinding(checkout: real, context: "fake-dev", namespace: team, selector: "app=acme-batch")))
@@ -499,7 +506,7 @@ extension E2ERunner {
         }
         // Off production, option B listed at once: the app repository's manifest names nothing marked.
         check("off production, the marks listed across the cluster", await eventually(15) { !listedAcross().isEmpty })
-        checkReads("bound to team-3", bound: team)
+        await checkReads("bound to team-3", bound: team, pulseBefore: batchPulse)
         check("no GitOps verb on it", gitOps.ref(paused ?? KubePanelGitOps.Match(key: .init(kind: "Marks", namespace: nil, name: ""), whys: [])) == nil)
         // Ask Why on it (D6, gitops.md 14.2.6): Paused isn't Ready — the brief with the rail's own words.
         if let paused {
@@ -524,6 +531,7 @@ extension E2ERunner {
 
         // Bound to a Deployment its Argo Rollout scales to 0 (14.12's second
         // consequence): its app's health is its Rollout's phase, never a scaled-down app.
+        let bluePulse = pulseNamespace()
         spoke.forgetRequests()
         check("rebound to team-1's Rollout-run Deployment", panel.bind(KubeBinding(checkout: real, context: "fake-dev", namespace: "team-1", selector: "app=acme-blue")))
         check(
@@ -544,7 +552,7 @@ extension E2ERunner {
             "the Rollout's GET, none of the Deployment it scales",
             spoke.requests.contains { $0.path == teamRollouts + "/acme-blue" } && !spoke.requests.contains { $0.path == "/apis/apps/v1/namespaces/team-1/deployments/acme-blue" })
         check("nothing it keeps holds the sentinel", !railKept(gitOps).contains(FakeKubeAPI.gitOpsSentinel))
-        checkReads("bound to team-1", bound: "team-1")
+        await checkReads("bound to team-1", bound: "team-1", pulseBefore: bluePulse)
 
         // Open: its detail on the page, the section reading it.
         if let paused {
@@ -582,7 +590,7 @@ extension E2ERunner {
         let fleetReal = FileTreeModel.realPath(fleet.repo)
         check("the panel follows the config checkout", await eventually(10) { panel.checkout.map(FileTreeModel.realPath) == fleetReal })
         app.showKubernetesPanel(nil)
-        await pulseSettled()
+        let fleetPulse = pulseNamespace()
         spoke.forgetRequests()
         check(
             "bound to fake-dev/team-0, its Helm-installed agent",
@@ -606,7 +614,7 @@ extension E2ERunner {
         // Option B's rows across the cluster carry kubectl's last-applied copy, the sentinel in it.
         check("nothing kept of B's rows holds the sentinel", !railKept(gitOps).contains(FakeKubeAPI.gitOpsSentinel))
         check("nothing drawn of them holds it", await railNeverShows { $0.contains(FakeKubeAPI.gitOpsSentinel) })
-        checkReads("the config checkout", bound: "team-0")
+        await checkReads("the config checkout", bound: "team-0", pulseBefore: fleetPulse)
         check("nothing written", spoke.writes.isEmpty, "\(spoke.writes.map(\.description))")
 
         // A service deployed into three namespaces and named after its checkout (option C; gitops.md
@@ -625,7 +633,7 @@ extension E2ERunner {
         let relayReal = FileTreeModel.realPath(relay.repo)
         check("the panel follows the relay checkout", await eventually(10) { panel.checkout.map(FileTreeModel.realPath) == relayReal })
         app.showKubernetesPanel(nil)
-        await pulseSettled()
+        let relayPulse = pulseNamespace()
         spoke.forgetRequests()
         check(
             "the relay checkout bound to fake-dev/team-0, its Helm-installed agent",
@@ -645,7 +653,7 @@ extension E2ERunner {
             gitOps.marksSaid.elsewhere ?? "none")
         check("its app drawn, probably", await railShowsPhrase("May deploy this checkout (by name)"))
         check("the count drawn", await railShowsPhrase("2 more by name or image in other namespaces"))
-        checkReads("the relay checkout", bound: "team-0")
+        await checkReads("the relay checkout", bound: "team-0", pulseBefore: relayPulse)
         railScroll(to: 0)
     }
 
