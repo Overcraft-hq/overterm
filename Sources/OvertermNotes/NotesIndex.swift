@@ -147,10 +147,35 @@ package struct NotesIndex: Sendable {
     /// Links to notes not written yet, by what they name.
     package private(set) var unresolved: [String: [Backlink]] = [:]
 
+    /// A canvas's links (`.canvas`, JSON Canvas): its file cards by their
+    /// paths from the root, its text cards' links as a note's — Obsidian
+    /// counts both, so a note shows the canvas among its backlinks. Kept
+    /// apart from `notes`: a canvas has no tags, tasks or headings, and a
+    /// rename never writes one (Overterm never writes a canvas).
+    package struct CanvasEntry: Sendable {
+        package var cards: [NoteDocument.Link]
+        package var text: [NoteDocument.Link]
+        package var modified: Date
+
+        package init(cards: [NoteDocument.Link], text: [NoteDocument.Link], modified: Date) {
+            self.cards = cards
+            self.text = text
+            self.modified = modified
+        }
+
+        package init(_ canvas: CanvasFile, modified: Date) {
+            self.init(cards: canvas.cardLinks, text: canvas.textLinks, modified: modified)
+        }
+    }
+
+    /// Canvases by vault-relative path.
+    package private(set) var canvases: [String: CanvasEntry] = [:]
+
     package init() {}
 
-    package init(notes: [String: Entry], files: [String]) {
+    package init(notes: [String: Entry], files: [String], canvases: [String: CanvasEntry] = [:]) {
         self.notes = notes
+        self.canvases = canvases
         relink(files: files)
     }
 
@@ -252,6 +277,7 @@ package struct NotesIndex: Sendable {
 
     package mutating func remove(_ path: String) {
         notes[path] = nil
+        canvases[path] = nil
         relink(files: resolver.files.filter { $0 != path })
     }
 
@@ -269,6 +295,20 @@ package struct NotesIndex: Sendable {
                 }
             }
         }
+        for (source, entry) in canvases {
+            // A card names its file by its path from the root.
+            for link in entry.cards {
+                guard let target = resolver.resolve(link.target, from: ""), target != source else { continue }
+                incoming[target, default: []].append(Backlink(source: source, link: link))
+            }
+            for link in entry.text {
+                if let target = resolver.resolve(link.target, from: source) {
+                    incoming[target, default: []].append(Backlink(source: source, link: link))
+                } else {
+                    unresolved[link.target, default: []].append(Backlink(source: source, link: link))
+                }
+            }
+        }
         for key in incoming.keys { incoming[key]!.sort { ($0.source, $0.link.range.location) < ($1.source, $1.link.range.location) } }
     }
 
@@ -279,10 +319,24 @@ package struct NotesIndex: Sendable {
     package nonisolated static func build(_ vault: NotesVault, tree: NoteItem? = nil, previous: NotesIndex = NotesIndex()) -> NotesIndex {
         let tree = tree ?? NoteFiles.tree(of: vault)
         var notes: [String: Entry] = [:]
+        var canvases: [String: CanvasEntry] = [:]
         var files: [String] = []
         for item in tree.allFiles {
             let path = vault.relativePath(of: item.url)
             files.append(path)
+            if item.kind == .canvas {
+                guard !item.isEvicted else { continue }
+                if let kept = previous.canvases[path], kept.modified == item.modified {
+                    canvases[path] = kept
+                    continue
+                }
+                let size = (try? item.url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                guard size <= CanvasFile.readLimit, let text = try? String(contentsOf: item.url, encoding: .utf8),
+                    let canvas = CanvasFile.parse(text)
+                else { continue }
+                canvases[path] = CanvasEntry(canvas, modified: item.modified)
+                continue
+            }
             // A `.excalidraw.md` is a note to Obsidian too: its text elements
             // are searched, its links followed.
             guard item.kind == .note || (item.kind == .drawing && item.url.pathExtension.lowercased() == "md") else { continue }
@@ -298,6 +352,6 @@ package struct NotesIndex: Sendable {
             guard let text = try? String(contentsOf: item.url, encoding: .utf8) else { continue }
             notes[path] = Entry(document: NoteParser.parse(text), modified: item.modified)
         }
-        return NotesIndex(notes: notes, files: files)
+        return NotesIndex(notes: notes, files: files, canvases: canvases)
     }
 }

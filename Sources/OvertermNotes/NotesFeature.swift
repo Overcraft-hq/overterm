@@ -41,15 +41,25 @@ package final class NotesEditor: EditorNotes {
     package func attach(_ buffer: EditorBuffer, in editor: EditorViewController) {
         editor.attachNote(buffer)
         editor.attachDrawing(buffer)
+        editor.attachCanvas(buffer)
     }
 
     package func activated(_ buffer: EditorBuffer, in editor: EditorViewController) { editor.setLiveLayout(buffer.livePreview) }
-    package func closing(_ buffer: EditorBuffer, in editor: EditorViewController) { editor.closeDrawing(buffer) }
-    package func textChanged(_ buffer: EditorBuffer, in editor: EditorViewController) { editor.drawingTextChanged(buffer) }
+    package func closing(_ buffer: EditorBuffer, in editor: EditorViewController) {
+        editor.closeDrawing(buffer)
+        if let canvas = buffer.canvas, editor.shownDrawingStorage === canvas.view { editor.showOverText(nil) }
+    }
+
+    package func textChanged(_ buffer: EditorBuffer, in editor: EditorViewController) {
+        editor.drawingTextChanged(buffer)
+        // A canvas rewritten on disk (Obsidian, an agent), or its JSON typed: drawn again.
+        if let canvas = buffer.canvas, editor.shownDrawingStorage === canvas.view { editor.renderCanvas(buffer) }
+    }
     package func selectionChanged(in editor: EditorViewController) { editor.updateLivePreviewEditing() }
 
     package func themeChanged(dark: Bool, in editor: EditorViewController) {
         for buffer in editor.buffers { buffer.drawing?.view.setDark(dark) }
+        if let buffer = editor.active, let canvas = buffer.canvas, editor.shownDrawingStorage === canvas.view { editor.renderCanvas(buffer) }
     }
 
     package func invalidateReader(in editor: EditorViewController) -> Bool {
@@ -59,7 +69,9 @@ package final class NotesEditor: EditorNotes {
     }
 
     package func hideReader(in editor: EditorViewController) { editor.noteReader?.isHidden = true }
-    package func showDrawing(of buffer: EditorBuffer?, in editor: EditorViewController) { editor.showDrawing(buffer?.drawing) }
+    package func showDrawing(of buffer: EditorBuffer?, in editor: EditorViewController) {
+        if let buffer, buffer.canvas != nil { editor.showCanvas(of: buffer) } else { editor.showDrawing(buffer?.drawing) }
+    }
     package func showNote(_ buffer: EditorBuffer, in editor: EditorViewController) { editor.showNote(buffer) }
     package func toggleLivePreview(in editor: EditorViewController) { editor.toggleLivePreview() }
 

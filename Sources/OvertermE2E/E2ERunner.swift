@@ -132,6 +132,7 @@ package final class E2ERunner {
         "terraformRoots": { await $0.terraformRootsScenario() },
         "terraformAgents": { await $0.terraformAgentsScenario() },
         "agents": { await $0.agentsScenario() },
+        "overtermCLI": { await $0.overtermCLIScenario() },
         "terraformPlan": { await $0.terraformPlanScenario() },
         "terraformPerf": { await $0.terraformPerfScenario() },
         "terraformApply": { await $0.terraformApplyScenario() },

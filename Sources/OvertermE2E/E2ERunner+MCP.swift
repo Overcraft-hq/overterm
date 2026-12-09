@@ -41,6 +41,7 @@ extension E2ERunner {
             "\(String(describing: inspector.outcome)) \(inspector.error ?? "")")
         check("every message is in its log", inspector.log.contains { $0.direction == .sent && $0.text.contains("tools/call") })
         await mcpArgumentFormChecks(inspector)
+        await mcpServerRequestChecks(inspector)
         await pause(0.6)
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty {
             app.editorItem?.isCollapsed = true
@@ -66,6 +67,7 @@ extension E2ERunner {
         let written = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         check("kept in Overterm's folder, its secret not in the file", written.contains("mine") && !written.contains("secret-value"), written)
         check("nothing written into the checkout", (try? FileManager.default.contentsOfDirectory(atPath: checkout.path).sorted()) == [".mcp.json", "fake-mcp.sh"])
+        await mcpOAuthChecks(inspector)
         inspector.disconnectAll()
     }
 }

@@ -109,6 +109,17 @@ cp "$BIN_PATH" "$CONTENTS/MacOS/${APP_NAME}"
 # ssh features, and libghostty sets GHOSTTY_BIN_DIR to this folder: the
 # executable again, which runs +ssh and +ssh-cache alone (GhosttyCLI).
 ln -s "${APP_NAME}" "$CONTENTS/MacOS/ghostty"
+# The `overterm` command (Sources/OvertermCommand): a pane's tools from a
+# shell. In a folder of its own — on a case-insensitive volume `overterm`
+# beside `Overterm` would be the app — which each of Overterm's panes has
+# first on its PATH (OvertermCLIPath); nothing is installed elsewhere.
+CLI_PATH="$(dirname "$BIN_PATH")/OvertermCommand"
+if [[ ! -x "$CLI_PATH" ]]; then
+  echo "error: the overterm command was not built at $CLI_PATH" >&2
+  exit 1
+fi
+mkdir -p "$CONTENTS/Helpers"
+cp "$CLI_PATH" "$CONTENTS/Helpers/overterm"
 
 GHOSTTY_RES="$ROOT/Frameworks/GhosttyResources"
 if [[ ! -d "$GHOSTTY_RES" ]]; then
@@ -271,5 +282,8 @@ chmod u+w "$CONTENTS/Frameworks/libduckdb.dylib"
 # before 26 without them.
 "$ROOT/Scripts/bundle-swift-libs.sh" "$APP_DIR"
 
+# The command first, then the app over it: its seal covers Helpers.
+codesign --force --sign - "$CONTENTS/Helpers/overterm"
 codesign --force --deep --sign - "$APP_DIR"
+codesign --verify --strict "$CONTENTS/Helpers/overterm"
 echo "==> done: $APP_DIR"

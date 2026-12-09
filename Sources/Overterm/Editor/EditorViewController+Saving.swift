@@ -123,6 +123,7 @@ extension EditorViewController {
         buffer.manifestPart = nil
         buffer.terraformPart = nil
         buffer.drawingPart = nil
+        buffer.isCanvas = false
         buffer.isNote = false
         buffer.terraformDiagnostics = []
         Self.notes?.attach(buffer, in: self)

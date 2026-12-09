@@ -54,14 +54,18 @@ extension EditorViewController {
     }
 
     /// Puts `drawing`'s canvas over the text, or takes the one showing away.
-    package func showDrawing(_ drawing: DrawingModel?) {
-        guard shownDrawing !== drawing?.view else {
-            drawing.map { scrollView.isHidden = $0.view.superview != nil }
+    package func showDrawing(_ drawing: DrawingModel?) { showOverText(drawing?.view) }
+
+    /// `view` — a drawing's, or a `.canvas` file's — over the text, or
+    /// whatever shows there taken away.
+    package func showOverText(_ view: NSView?) {
+        guard shownDrawingStorage !== view else {
+            view.map { scrollView.isHidden = $0.superview != nil }
             return
         }
-        shownDrawing?.removeFromSuperview()
-        shownDrawing = drawing?.view
-        guard let view = drawing?.view, let container = scrollView.superview else {
+        shownDrawingStorage?.removeFromSuperview()
+        shownDrawingStorage = view
+        guard let view, let container = scrollView.superview else {
             scrollView.isHidden = active?.document.unavailable != nil && active != nil
             return
         }
@@ -73,7 +77,8 @@ extension EditorViewController {
             view.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
         ])
         scrollView.isHidden = true
-        view.window?.makeFirstResponder(view.webView)
+        let web = (view as? DrawingView)?.webView ?? (view as? NoteReaderView)?.webView
+        view.window?.makeFirstResponder(web)
     }
 
     /// The text changed under the canvas — reloaded from disk (Obsidian, an
@@ -106,7 +111,7 @@ extension EditorViewController {
     package func closeDrawing(_ buffer: EditorBuffer) {
         guard let model = buffer.drawing else { return }
         model.pendingSave?.cancel()
-        if shownDrawing === model.view { showDrawing(nil) }
+        if shownDrawingStorage === model.view { showOverText(nil) }
     }
 
     /// An element's link: a web address opens in the browser, anything
