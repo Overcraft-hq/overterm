@@ -853,7 +853,19 @@ a feature's Tools rows checked (`DiskSourceCheck`: roots, `/../`, the
 two simctl commands exactly) and simctl's JSON read from a fixture,
 nonsense read as nothing; a hidden page asking nothing and wanting
 nothing of a census of its own; the ladder. `VocabularyTests` holds
-Disk's structural keys beside the other pages'.
+Disk's structural keys beside the other pages'. `DiskStageThreeTests`
+(stage 3): the policy table — each class inside a checkout, ruled or a
+part of a ruled folder, a file, the never-list first, a folder outside
+every checkout and the catalogue's rows, each offered or refused with
+its reason —; what runs, mounts or writes refusing, and a read that
+didn't land refusing too; the typed names of 6.8; the review's Frees the
+union's over a hard-linked file, never the sum; the class read again at
+the press against a repository the test makes (a file committed since
+the scan makes it Source; a repository inside refuses); `DiskReclaim.run`
+moving only a quiet Dependencies folder, into the run's Trash; `x`
+ticking and ⌫ reviewing through the model; a process greying the verb
+with its name; a Tools row going to the Trash only strictly inside its
+roots.
 
 The `diskPage` scenario (stage 2) builds a repository of the run's own
 with a worktree inside it: hidden, the page wants nothing of the census
@@ -865,6 +877,19 @@ command asked then typed and never run; Folders scans nothing unasked,
 refuses a repository and moves a folder only to the run's Trash;
 Volume reads the guard's stand-in and no snapshot, Storage Settings
 recorded; hidden again, every want given back; Activity's `4` opens it.
+
+The `diskReclaim` scenario (stage 3) builds a checkout of the run's own
+— `node_modules` and `dist` ignored with one file hard-linked between
+them, `out` ignored with a file committed in it, `src` committed, an
+untracked `assets`, a tab whose shell runs in `.next`: Folders refuses
+`out` (git tracks a file), `src` (Source) and `assets` (no rule) with
+why, and `x` doesn't tick them; `.next`'s Move to Trash is greyed with
+the shell named, then offered once it has left; ⌫ on `node_modules`
+asks the review's question — the class and how it comes back, the
+Trash, the checkout's name to type with a tab open on it — and is
+cancelled; `x` ticks `node_modules` and `dist`, ⌫ reviews them with the
+union's Frees (more than the sum of theirs), "2 folders" typed, both go
+into the run's own Trash and nothing else moves.
 
 The `disk` scenario opens Tab Info on a committed checkout with an
 ignored `node_modules`, a hard-linked file and a set volume figure
@@ -1066,7 +1091,7 @@ What makes it end-to-end without being dangerous:
 
 Scenarios: `terminal`, `tabs`, `rename`, `pin`, `close`, `editor`, `diff`,
 `branchDiff`, `why`, `diffStyle`, `layout`, `session`, `task`, `snippets`, `attention`,
-`marks`, `palette`, `reorder`, `info`, `activity`, `claude`, `disk`, `diskPage`, `diskPerf`, `clipboard`,
+`marks`, `palette`, `reorder`, `info`, `activity`, `claude`, `disk`, `diskPage`, `diskReclaim`, `diskPerf`, `clipboard`,
 `openWith`, `dropFiles`, `peek`, `groups`, `blocks`, `inbox`, `askAgent`,
 `dropSplit`, `settings`, `themes`, `browser` (the browser column, its tabs, a page's console,
 and the MCP server over real HTTP as an agent would use it), `fileActions` (the file tree's New File…, Rename…,
