@@ -56,12 +56,51 @@ package struct DiskReclaimItem: Equatable, Sendable {
     package var identity: DiskIdentity?
     /// The row wasn't all read (a bound, a folder macOS refused).
     package var unreadWhole = false
+    /// Its class at the scan, inside a checkout the census classed (6.4);
+    /// nil: not classed.
+    package var diskClass: DiskClass?
+    /// A rule named this folder itself — not a folder inside one it named.
+    package var ruled = false
+    /// How it comes back, as its rule says ("cargo build").
+    package var comesBack: String?
+    /// Its Size at the scan; nil: not known.
+    package var size: Int64?
 
-    package init(path: String, identity: DiskIdentity? = nil, unreadWhole: Bool = false) {
+    package init(
+        path: String, identity: DiskIdentity? = nil, unreadWhole: Bool = false, diskClass: DiskClass? = nil, ruled: Bool = false, comesBack: String? = nil,
+        size: Int64? = nil
+    ) {
         self.path = path
         self.identity = identity
         self.unreadWhole = unreadWhole
+        self.diskClass = diskClass
+        self.ruled = ruled
+        self.comesBack = comesBack
+        self.size = size
     }
+
+    package var name: String { (path as NSString).lastPathComponent }
+}
+
+/// What is going on in and around a folder, read at the question and again
+/// at the press (design 6.8, checks 3–5): what runs in it or holds a file
+/// open in it, what container mounts it, a terraform write in its checkout.
+package struct DiskLiveFacts: Equatable, Sendable {
+    /// The processes, "name (pid N)"; nil: they couldn't be read in time.
+    package var processes: [String]?
+    /// The containers that bind-mount it, or a folder holding it.
+    package var mountedBy: [String] = []
+    /// A terraform write running in its checkout, said.
+    package var terraformWrite: String?
+
+    package init(processes: [String]?, mountedBy: [String] = [], terraformWrite: String? = nil) {
+        self.processes = processes
+        self.mountedBy = mountedBy
+        self.terraformWrite = terraformWrite
+    }
+
+    /// Nothing runs, mounts or writes there.
+    package static let quiet = DiskLiveFacts(processes: [])
 }
 
 /// Where a Move to Trash comes from: what decides what it may take (D-8).
@@ -87,10 +126,12 @@ package struct DiskReclaimContext: Equatable, Sendable {
     }
 }
 
-/// Whether Move to Trash may take a row, and why not (design 6.8, stage
-/// 0: the never-list; the classes inside a checkout come with stage 3, so
-/// until then a checkout's inside is Reveal only). Pure: the facts are
-/// read by the caller, the policy is a table.
+/// Whether Move to Trash may take a row, and why not (design 6.8): the
+/// never-list, then — inside a known checkout — the classes (stage 3):
+/// only a folder a rule names Build output or Dependencies, git tracking
+/// nothing in it and ignoring it; then what runs in it, mounts it or
+/// writes its checkout's state (`liveRefusal`). Pure: the facts are read
+/// by the caller, the policy is a table (`DiskStageThreeTests`).
 package enum DiskReclaimCheck {
     /// A Not recognised row this large asks for its name typed (D-8).
     package static let typedNameFrom: Int64 = 1_000_000_000
@@ -136,11 +177,62 @@ package enum DiskReclaimCheck {
             if let rootDevice, let device = facts.identity?.device, device != rootDevice { return "“\(name)” is on another volume than the scan's folder." }
             if partial { return "The scan stopped at its bound: Scan Again before moving anything." }
             if item.unreadWhole { return "Not all of “\(name)” was read: what it holds isn't known." }
-            if let checkout = context.checkouts.map(standard).first(where: { isInside(path, $0) }) {
-                return "Inside the checkout “\((checkout as NSString).lastPathComponent)”: Overterm doesn't tell build output from source yet — Reveal in Finder."
-            }
+            if let checkout = checkout(of: path, in: context) { return classRefusal(item, facts: facts, checkout: checkout) }
             return nil
         }
+    }
+
+    /// The known checkout `path` is inside — the innermost —, never itself.
+    package static func checkout(of path: String, in context: DiskReclaimContext) -> String? {
+        let path = standard(path)
+        return context.checkouts.map(standard).filter { isInside(path, $0) && path != $0 }.max { components($0).count < components($1).count }
+    }
+
+    /// Inside a checkout (6.8, check 2): only the folder a rule names Build
+    /// output or Dependencies — the class read at the scan; the press reads
+    /// it again (`DiskClassify.classNow`).
+    package static func classRefusal(_ item: DiskReclaimItem, facts: DiskPathFacts, checkout: String) -> String? {
+        let name = item.name
+        let inCheckout = "the checkout “\((checkout as NSString).lastPathComponent)”"
+        guard facts.isDirectory else {
+            return "“\(name)” is a file in \(inCheckout): only a folder a rule recognises as build output or dependencies goes to the Trash here."
+        }
+        switch item.diskClass {
+        case .build?, .dependencies?:
+            guard item.ruled else {
+                return "“\(name)” is part of a folder a rule recognises: move that whole folder, or nothing — a part of it is not offered."
+            }
+            return nil
+        case .source?:
+            return "Git tracks files in “\(name)”: it is source, never moved to the Trash here."
+        case .state?:
+            return "“\(name)” keeps state — data kept nowhere else: never moved to the Trash."
+        case .cache?:
+            return "“\(name)” is a tool's cache inside \(inCheckout): the tool clears it as it needs — Reveal in Finder."
+        case .notRecognised?:
+            return "No rule recognises “\(name)” as build output or dependencies — a rule needs its marker beside it and git ignoring it: Reveal in Finder."
+        case nil:
+            return "“\(name)” in \(inCheckout) isn't classed — git wasn't read, or it is too small to list: Measure Again."
+        }
+    }
+
+    /// Checks 3–5 of 6.8: nothing runs in it or holds a file open there, no
+    /// container mounts it, no terraform write runs in its checkout; what
+    /// couldn't be read in time refuses too — never taken for "nothing".
+    package static func liveRefusal(_ item: DiskReclaimItem, live: DiskLiveFacts?) -> String? {
+        let name = item.name
+        guard let live, let processes = live.processes else {
+            return "What runs in “\(name)” couldn't be read in time: try again."
+        }
+        if !processes.isEmpty {
+            let named = processes.prefix(3).joined(separator: ", ") + (processes.count > 3 ? ", …" : "")
+            return "“\(name)” is not offered: \(processes.count == 1 ? "1 process runs" : "\(processes.count) processes run") in it — \(named). Show in Activity."
+        }
+        if !live.mountedBy.isEmpty {
+            return "A container mounts “\(name)”: \(live.mountedBy.prefix(3).joined(separator: ", ")) — stop it on the Docker page first."
+        }
+        if let write = live.terraformWrite { return "A terraform write runs in its checkout (\(write)): wait for it to end." }
+        return nil
     }
 
     /// The state names, `.env*`, `*.tfstate`, a keychain, a database file,
@@ -156,11 +248,39 @@ package enum DiskReclaimCheck {
         return nil
     }
 
+    /// More folders than this at once ask "N folders" typed (6.8).
+    package static let typedCountFrom = 10
+
+    /// What is typed before a batch goes (6.8, rule 8's shape), nil: none —
+    /// a Not recognised folder of 1 GB or more (D-8, its name); more than
+    /// ten folders ("N folders"); Dependencies in a checkout with a tab
+    /// open, or anything in a checkout with a production Terraform root or
+    /// Kubernetes binding (the checkout's name). Several rows that ask one:
+    /// "N folders".
+    package static func typedName(
+        _ items: [DiskReclaimItem], context: DiskReclaimContext, tabsOpen: Set<String> = [], production: Set<String> = []
+    ) -> String? {
+        if items.count > typedCountFrom { return "\(items.count) folders" }
+        var asks: [String] = []
+        let tabsOpen = Set(tabsOpen.map(standard))
+        let production = Set(production.map(standard))
+        for item in items {
+            let checkout = checkout(of: item.path, in: context)
+            if case .folders = context.source, checkout == nil, (item.size ?? typedNameFrom) >= typedNameFrom { asks.append(item.name) }
+            guard let checkout else { continue }
+            let name = (checkout as NSString).lastPathComponent
+            if item.diskClass == .dependencies, tabsOpen.contains(checkout) { asks.append(name) }
+            if production.contains(checkout) { asks.append(name) }
+        }
+        guard let first = asks.first else { return nil }
+        return items.count == 1 ? first : "\(items.count) folders"
+    }
+
     /// A row's name typed before it goes (D-8): a Folders row of 1 GB or more.
     package static func typedName(for item: DiskReclaimItem, size: Int64?, context: DiskReclaimContext) -> String? {
-        guard case .folders = context.source else { return nil }
-        guard (size ?? typedNameFrom) >= typedNameFrom else { return nil }
-        return (item.path as NSString).lastPathComponent
+        var item = item
+        item.size = size
+        return typedName([item], context: context)
     }
 
     /// What the question says a Not recognised row is.
@@ -218,10 +338,13 @@ package struct DiskGate: Equatable, Sendable {
 }
 
 /// Move to Trash's one path (design 6.8): every row read again, the
-/// never-list asked again, its identity compared with what was listed,
-/// the gate, then `FileManager.trashItem` — and nothing else: no
-/// `removeItem`, no `rm`, no shell. A failure is said for its row and
-/// nothing falls back to a delete. Blocking: called on a GCD queue.
+/// never-list asked again — inside a checkout its class read again now
+/// (`DiskClassify.classNow`: its rule, git's tracked and ignored) and what
+/// runs in it, mounts it or writes there (`live`, read at the press) —,
+/// its identity compared with what was listed, the gate, then
+/// `FileManager.trashItem` — and nothing else: no `removeItem`, no `rm`,
+/// no shell. A failure is said for its row and nothing falls back to a
+/// delete. Blocking: called on a GCD queue, one row at a time.
 package enum DiskReclaim {
     package struct Outcome: Equatable, Sendable {
         package var moved: [String] = []
@@ -234,11 +357,16 @@ package enum DiskReclaim {
         package var why: String
     }
 
-    package static func run(_ items: [DiskReclaimItem], context: DiskReclaimContext, gate: DiskGate = .standard) -> Outcome {
+    /// `live`: by path, what the press read of each row (6.8, checks 3–5) —
+    /// a row inside a checkout without it is skipped; for any other row it
+    /// is asked where given.
+    package static func run(
+        _ items: [DiskReclaimItem], context: DiskReclaimContext, gate: DiskGate = .standard, git: DiskClassify.Git = .live, live: [String: DiskLiveFacts] = [:]
+    ) -> Outcome {
         var outcome = Outcome()
         for item in items {
             let facts = DiskPathFacts.read(item.path)
-            if let why = DiskReclaimCheck.refusal(item, facts: facts, context: context) {
+            if let why = recheck(item, facts: facts, context: context, git: git, live: live) {
                 outcome.skipped.append(Skipped(path: item.path, why: why))
                 continue
             }
@@ -258,6 +386,24 @@ package enum DiskReclaim {
             }
         }
         return outcome
+    }
+
+    /// The checks read again for one row at the press; nil: it may go.
+    package static func recheck(
+        _ item: DiskReclaimItem, facts: DiskPathFacts, context: DiskReclaimContext, git: DiskClassify.Git, live: [String: DiskLiveFacts]
+    ) -> String? {
+        if let why = DiskReclaimCheck.refusal(item, facts: facts, context: context) { return why }
+        guard case .folders = context.source, let checkout = DiskReclaimCheck.checkout(of: item.path, in: context) else {
+            return live[item.path].flatMap { DiskReclaimCheck.liveRefusal(item, live: $0) }
+        }
+        let now = DiskClassify.classNow(item.path, checkout: checkout, git: git)
+        if let why = now.why { return why }
+        var read = item
+        read.diskClass = now.diskClass
+        read.ruled = true
+        if let why = DiskReclaimCheck.classRefusal(read, facts: facts, checkout: checkout) { return "Read again now: " + why }
+        if now.diskClass != item.diskClass { return "Its class changed since the scan: Measure Again." }
+        return DiskReclaimCheck.liveRefusal(item, live: live[item.path])
     }
 
     package struct Refused: LocalizedError {

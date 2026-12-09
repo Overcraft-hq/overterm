@@ -79,6 +79,7 @@ package final class E2ERunner {
         "claude": { await $0.claudeInfo() },
         "disk": { await $0.diskInfo() },
         "diskPage": { await $0.diskPageScenario() },
+        "diskReclaim": { await $0.diskReclaimScenario() },
         "diskPerf": { await $0.diskPerfScenario() },
         "follow": { await $0.follow() },
         "spotlight": { await $0.spotlightScenario() },

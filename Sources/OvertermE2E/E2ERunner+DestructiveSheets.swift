@@ -8,7 +8,7 @@ import Foundation
 /// once it matches. Every sheet here is cancelled: nothing is removed.
 extension E2ERunner {
     /// The attached sheet's key for `title`'s button, nil when it has none.
-    private func key(of title: String) -> String? {
+    func key(of title: String) -> String? {
         sheetButtons.first { $0.title == title }.map(\.key)
     }
 

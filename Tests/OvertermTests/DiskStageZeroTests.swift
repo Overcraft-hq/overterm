@@ -83,7 +83,8 @@ final class DiskStageZeroTests: XCTestCase {
         let partial = DiskReclaimContext(home: home, checkouts: [], source: .folders(root: "/Users/a", rootDevice: 1, partial: true))
         XCTAssertTrue(refused("/Users/a/work/big", plain, partial)?.contains("stopped at its bound") == true, "a partial scan's row")
         XCTAssertTrue(refused("/Users/a/work/big", plain, unread: true)?.contains("Not all of") == true, "a row not read whole")
-        XCTAssertTrue(refused("/Users/a/code/src/shop/node_modules")?.contains("Inside the checkout “shop”") == true, "a checkout's inside is Reveal only until stage 3")
+        XCTAssertTrue(
+            refused("/Users/a/code/src/shop/node_modules")?.contains("isn't classed") == true, "a checkout's inside: only a folder its class lets go (stage 3)")
         XCTAssertTrue(refused("/elsewhere/x")?.contains("Only what the scan listed") == true)
         XCTAssertTrue(refused("/Users/a/work/gone", DiskPathFacts(identity: nil))?.contains("isn't there") == true)
         XCTAssertNil(refused("/Users/a/work/big"), "a Not recognised folder outside every checkout: asked")

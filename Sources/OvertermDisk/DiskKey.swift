@@ -6,14 +6,15 @@ import Foundation
 /// up, ⌫ is the page's destructive verb — Move to Trash…, asked —, `/` the
 /// filter, `:` the bar, `?` these keys, `G` the next grouping. The letters
 /// are Docker's and Kubernetes' where the verb is the same: `o` reveals,
-/// `g` goes to its tab, `r` reads again. Activity's `k`, which Disk
+/// `g` goes to its tab, `r` reads again; `x` ticks a row for the review
+/// (6.6), as a mark, never a verb that changes anything by itself. Activity's `k`, which Disk
 /// borrowed while it was Activity's section, went with the lift. `[` `]`
 /// are Activity's ladder: the scope, Mac → Checkout → Tab. ⌥o is
 /// `DiskPageModel.pressOption`'s. Pure.
 package enum DiskKey: String, ResourceKey {
     case checkouts, tools, folders, volume
     case open, up, filter, command, help, group, narrower, wider
-    case trash, clean, reveal, goTo, measure
+    case trash, clean, tick, reveal, goTo, measure
     case sortSize, sortFrees, sortName, sortUsed
 
     package var section: DiskPageModel.Section? {
@@ -32,7 +33,7 @@ package enum DiskKey: String, ResourceKey {
         case .open, .up, .filter, .command, .help, .narrower, .wider: "Navigation"
         case .reveal, .goTo, .measure: "The selection"
         case .group, .sortSize, .sortFrees, .sortName, .sortUsed: "The list"
-        case .trash, .clean: "Verbs — each asked first"
+        case .trash, .clean, .tick: "Verbs — each asked first"
         }
     }
 
@@ -52,6 +53,7 @@ package enum DiskKey: String, ResourceKey {
         case .wider: "]"
         case .trash: "⌫"
         case .clean: "c"
+        case .tick: "x"
         case .reveal: "o"
         case .goTo: "g"
         case .measure: "r"
@@ -76,7 +78,8 @@ package enum DiskKey: String, ResourceKey {
         case .group: "Group Checkouts by repository, by class, by tab group, or flat"
         case .narrower: "Narrower: the Mac, the selected tab's checkout, the tab"
         case .wider: "Wider, back to the whole Mac"
-        case .trash: "Move to Trash… — asked; a worktree: Remove Worktree…, the window's own removal"
+        case .trash: "Move to Trash… — asked; ticked rows reviewed together; a worktree: Remove Worktree…, the window's own removal"
+        case .tick: "Tick a checkout's build output or dependencies for the review — again unticks; ⌫ reviews them"
         case .clean: "Clean: the tool's own command typed in a new tab, left for your Return — its dry run first"
         case .reveal: "Reveal in the Files panel — ⌥o in Finder"
         case .goTo: "Go to its tab"

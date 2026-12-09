@@ -50,9 +50,12 @@ package enum WorktreeProcesses {
     /// resolved) in one sweep of each process's folder and descriptors.
     /// `kept`: what the person kept, never stopped here; `only`: a test
     /// run's own processes (`runsOwn`), the rest never read nor listed.
+    /// `appChildren`: what the app started counts too (the Disk page: a
+    /// dev server in a tab runs in the folder); a worktree's removal closes
+    /// its tabs itself, and leaves them out.
     package static func read(
         _ folders: [String], in snapshot: ActivitySnapshot, kernel: some ActivityKernel, app: pid_t, deadline: UInt64,
-        kept: Set<ActivityProcessID> = [], only: Set<ActivityProcessID>? = nil
+        kept: Set<ActivityProcessID> = [], only: Set<ActivityProcessID>? = nil, appChildren: Bool = false
     ) -> (found: [WorktreeProcess], complete: Bool) {
         var found: [WorktreeProcess] = []
         let helpers = Set(snapshot.helpers)
@@ -61,7 +64,7 @@ package enum WorktreeProcesses {
         for process in snapshot.table.processes {
             guard process.pid > 1, process.pid != app, process.isOwn(by: snapshot.uid), !process.isZombie, !helpers.contains(process.identity),
                 only?.contains(process.identity) ?? true,
-                !(appIdentity.map { snapshot.table.descends(process.identity, from: $0) } ?? false)
+                appChildren || !(appIdentity.map { snapshot.table.descends(process.identity, from: $0) } ?? false)
             else { continue }
             if kernel.uptime() > deadline { return (found, false) }
             var via: WorktreeProcess.Via?

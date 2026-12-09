@@ -55,6 +55,9 @@ extension TerminalWindowController {
         let disk = diskPage
         var actions = DiskPageActions()
         actions.trash = { [weak self] request, done in self?.diskTrash(request, done: done) }
+        actions.live = { [weak self] paths, done in
+            Task { @MainActor in done(await self?.diskLiveFacts(paths) ?? [:]) }
+        }
         actions.type = { [weak self] entry, command, dryRun, frees, typed in self?.diskType(entry, command, dryRun: dryRun, frees: frees, typed: typed) }
         actions.checkouts = { [weak self] in self?.diskKnownCheckouts() ?? [] }
         actions.knownCheckouts = { done in Self.diskEveryCheckout(done) }
@@ -265,6 +268,9 @@ extension TerminalWindowController {
     /// queue, which reads every row again and compares its identity.
     package func diskTrash(_ request: DiskTrashRequest, done: @escaping @MainActor ([String]) -> Void) {
         guard let window else { return }
+        // A checkout's folders: the review (stage 3).
+        if !request.review.isEmpty { return diskReview(request, done: done) }
+        if let why = request.stillRefused?() { return diskSay("Not moved to the Trash", [why]) }
         var items: [DiskReclaimItem] = []
         var refused: [String] = []
         for item in request.items {
@@ -283,7 +289,9 @@ extension TerminalWindowController {
             detail: Self.diskTrashDetail(paths, total: request.total, what: request.what, refused: refused), button: "Move to Trash", typedName: request.typedName,
             destroys: true)
         let context = request.context
+        let stillRefused = request.stillRefused
         asked.present(on: window) { [weak self] _ in
+            if let why = stillRefused?() { return self?.diskSay("Not moved to the Trash", [why]) ?? () }
             DiskQueues.walk.async { @Sendable in
                 let outcome = DiskReclaim.run(items, context: context)
                 Task { @MainActor in

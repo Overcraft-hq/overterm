@@ -10,8 +10,9 @@ package enum TerraformFeature {
             let (state, note) = TerraformAgentGuard.support(for: agent, geminiAdminPolicies: AgentLaunchFiles.geminiAdminPoliciesDefined())
             return (state, Settings.shared.terraformAgentWriteGuard ? note : note + " (off now: Settings ▸ Terraform)")
         }
-        // The Disk page's Tools: Overterm's own plugin cache, Reveal only —
-        // nothing Disk's stage 2 offers removes what stages 0–1 didn't.
+        // The Disk page's Tools: Overterm's own plugin cache, Move to Trash
+        // (disk design 6.7, "Overterm's own caches") — never while a run of
+        // Overterm's may be reading it; init downloads it again.
         DiskSource.storage.append(
             DiskSource(
                 id: "terraform", name: "Terraform", roots: { [AppEnvironment.terraformDirectory.path] },
@@ -23,8 +24,13 @@ package enum TerraformFeature {
                         DiskSourceRow(
                             id: "plugins", name: "Terraform providers (Overterm's plugin cache)", bytes: size?.bytes, partial: size?.partial ?? false,
                             note: "the providers Overterm's own runs cached — init downloads them again", path: path,
-                            why: "Nothing to do here: Reveal it — terraform keeps what a root's lock file names")
+                            trash: true)
                     ]
+                },
+                busy: {
+                    let registry = TerraformRunRegistry.shared
+                    let going = registry.runs.filter(\.isGoing).count + registry.goingApplies.count + TerraformRun.live.all.count
+                    return going == 0 ? nil : "A terraform run of Overterm's is going and may be reading its providers: wait for it to end."
                 }))
         BrowserMCP.featuresStorage.append(
             BrowserMCP.Provider(

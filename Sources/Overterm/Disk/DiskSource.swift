@@ -2,8 +2,9 @@ import Foundation
 
 /// A row a feature gives the Disk page's Tools (docs/design/disk/analysis.md,
 /// 6.5 and 7.9): what it is, its size, and the one thing Overterm offers
-/// for it — Reveal in Finder, or the tool's own command typed into a new
-/// tab and left for the person's Return (D-7). Nothing here removes.
+/// for it — Reveal in Finder, the tool's own command typed into a new tab
+/// and left for the person's Return (D-7), or, for one of Overterm's own
+/// caches (6.7), Move to Trash through `DiskReclaim`. Nothing here removes.
 package struct DiskSourceRow: Equatable, Sendable, Identifiable {
     package var id: String
     package var name: String
@@ -24,11 +25,15 @@ package struct DiskSourceRow: Equatable, Sendable, Identifiable {
     package var lastUsed: Date?
     /// Costs more than time: said in stronger words.
     package var strong = false
+    /// Overterm's own cache: `path` may go to the Trash (6.7), asked, only
+    /// where `DiskSourceCheck` finds it strictly inside the source's roots.
+    package var trash = false
 
     package init(
         id: String, name: String, bytes: Int64?, partial: Bool = false, note: String = "", path: String? = nil, command: String? = nil, why: String = "",
-        lastUsed: Date? = nil, strong: Bool = false
+        lastUsed: Date? = nil, strong: Bool = false, trash: Bool = false
     ) {
+        self.trash = trash
         self.id = id
         self.name = name
         self.bytes = bytes
@@ -55,11 +60,15 @@ package struct DiskSource: Sendable {
     package var roots: @Sendable () -> [String]
     package var isAvailable: @Sendable () -> Bool
     package var read: @Sendable () -> [DiskSourceRow]
+    /// Why its Move to Trash may not go now (a run of the tool's using
+    /// the cache); asked before the question and again at the button.
+    package var busy: (@MainActor @Sendable () -> String?)?
 
     package init(
         id: String, name: String, roots: @escaping @Sendable () -> [String], isAvailable: @escaping @Sendable () -> Bool = { true },
-        read: @escaping @Sendable () -> [DiskSourceRow]
+        read: @escaping @Sendable () -> [DiskSourceRow], busy: (@MainActor @Sendable () -> String?)? = nil
     ) {
+        self.busy = busy
         self.id = id
         self.name = name
         self.roots = roots
@@ -110,6 +119,18 @@ package enum DiskSourceCheck {
             } else {
                 row.path = standard
             }
+        }
+        // Move to Trash only for a folder strictly inside a root: never a
+        // root itself, never with a command beside it.
+        if row.trash {
+            let inside =
+                row.path.map { path in
+                    roots.contains { root in
+                        let root = (root as NSString).standardizingPath
+                        return path != root && DiskPaths.isInside(path, root)
+                    }
+                } ?? false
+            if !inside || row.command != nil { row.trash = false }
         }
         if let command = row.command, !isAllowed(command) {
             row.command = nil

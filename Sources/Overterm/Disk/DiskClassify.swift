@@ -15,11 +15,15 @@ package enum DiskClassify {
         package var tracked: Set<String> = []
         /// git answered: without it nothing is classed by rule.
         package var gitRead = false
+        /// Folder path → how it comes back, for the folders a rule named
+        /// (`DiskRule.comesBack`): what the question says.
+        package var comesBack: [String: String] = [:]
 
-        package init(byPath: [String: DiskClass] = [:], tracked: Set<String> = [], gitRead: Bool = false) {
+        package init(byPath: [String: DiskClass] = [:], tracked: Set<String> = [], gitRead: Bool = false, comesBack: [String: String] = [:]) {
             self.byPath = byPath
             self.tracked = tracked
             self.gitRead = gitRead
+            self.comesBack = comesBack
         }
     }
 
@@ -124,8 +128,69 @@ package enum DiskClassify {
         for candidate in candidates {
             classes.byPath[candidate.path] = DiskRules.decide(
                 candidate.rule, tracksInside: tracks.contains(candidate.relative), ignored: ignored.contains(candidate.relative))
+            classes.comesBack[candidate.path] = candidate.rule.comesBack
         }
         return classes
+    }
+
+    /// A folder classed again now, as the scan classed it (design 6.8, at
+    /// the press): its rule by its name and what is beside, inside and
+    /// above it up to the checkout — read from the disk now —, then git
+    /// asked again whether it tracks anything inside it and ignores it.
+    /// `why` when it can't be classed at all: not inside `checkout`, or
+    /// inside another repository below it. Blocking: on a GCD queue.
+    package static func classNow(_ path: String, checkout: String, git: Git = .live) -> (diskClass: DiskClass?, comesBack: String?, why: String?) {
+        let top = DiskCensus.standard(checkout)
+        let path = DiskCensus.standard(path)
+        let parts = (path as NSString).pathComponents
+        let topParts = (top as NSString).pathComponents
+        guard parts.count > topParts.count, Array(parts.prefix(topParts.count)) == topParts else {
+            return (nil, nil, "It is not inside the checkout it was listed in.")
+        }
+        let name = (path as NSString).lastPathComponent
+        if DiskRules.isState(name) { return (.state, nil, nil) }
+        let fileManager = FileManager.default
+        func listing(_ folder: String) -> Set<String> { Set((try? fileManager.contentsOfDirectory(atPath: folder)) ?? []) }
+        if let nested = nestedRepository(path, checkout: top, hasGit: { fileManager.fileExists(atPath: ($0 as NSString).appendingPathComponent(".git")) }) {
+            return (nil, nil, "It is inside “\((nested as NSString).lastPathComponent)”, another repository: its own git decides what is in it.")
+        }
+        let parent = (path as NSString).deletingLastPathComponent
+        let inside = Set(["CACHEDIR.TAG", "pyvenv.cfg"].filter { fileManager.fileExists(atPath: (path as NSString).appendingPathComponent($0)) })
+        // The folders from the parent's parent up to the checkout's top, by
+        // components — bounded, never above the top, never up to "/".
+        var above: [Set<String>] = []
+        var at = (parent as NSString).deletingLastPathComponent
+        var steps = 0
+        while steps < 32 {
+            let atParts = (at as NSString).pathComponents
+            guard atParts.count > 1, atParts.count >= topParts.count, Array(atParts.prefix(topParts.count)) == topParts else { break }
+            above.append(listing(at))
+            if atParts.count == topParts.count { break }
+            at = (at as NSString).deletingLastPathComponent
+            steps += 1
+        }
+        let parentName = (parent as NSString).lastPathComponent
+        let facts = DiskRules.Facts(name: name, beside: listing(parent), parentName: parentName, inside: inside, above: above, inTerraform: parentName == ".terraform")
+        guard let rule = DiskRules.rule(for: facts) else { return (.notRecognised, nil, nil) }
+        let relative = String(path.dropFirst(top.count + 1))
+        let tracks = git.tracksInside(top, [relative]).contains(relative)
+        let ignored = git.ignored(top, [relative]).contains(relative)
+        return (DiskRules.decide(rule, tracksInside: tracks, ignored: ignored), rule.comesBack, nil)
+    }
+
+    /// The folder between `path` and the checkout's top (both left out)
+    /// that has a `.git` of its own — a repository inside the checkout —,
+    /// nearest first; nil: none. Bounded by the components between them.
+    package static func nestedRepository(_ path: String, checkout: String, hasGit: (String) -> Bool) -> String? {
+        let topCount = (checkout as NSString).pathComponents.count
+        var at = (path as NSString).deletingLastPathComponent
+        var steps = 0
+        while steps < 64, (at as NSString).pathComponents.count > topCount {
+            if hasGit(at) { return at }
+            at = (at as NSString).deletingLastPathComponent
+            steps += 1
+        }
+        return nil
     }
 
     /// A folder's rule from what is beside it, inside it and above it up to
