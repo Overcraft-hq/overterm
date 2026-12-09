@@ -5022,6 +5022,45 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   after the document, nothing there is written over, and what differs
   or is gone is said in the import's strip. Insomnia, HAR and Postman
   environments are later steps.
+- **Mock server** (`BruExample`, `APIMock`, `APIMockServer`,
+  `APIWorkspace+Mock`): what a mock answers with is what the collection
+  keeps — Bruno's own saved examples, `example { … }` blocks after `docs`
+  in a request's `.bru`, one a block (bruno-lang's `example/` grammar:
+  `request: {`, `response: {`, keys with a colon before their brace).
+  `BruFile` keeps such a block as text (round-tripped byte for byte) and
+  `BruExample` reads and writes it. Start Mock Server (the panel's + menu)
+  serves the picked collection on 127.0.0.1 only — never 0.0.0.0 — at a
+  port of the system's, over SwiftNIO; "with an OpenAPI Document…" adds a
+  spec's `example`/`examples`, or a value made from its schema
+  (`OpenAPIImporter.sample`), where a request has none. A request is
+  routed by method and path (`APIMock.path`: the server — a scheme and
+  host, a leading `{{baseUrl}}` — and the query gone), `:param`, `{id}`
+  and `{{var}}` segments wildcards, literals first. Among a route's
+  examples: one the request names (`X-Mock-Example: <name>`,
+  `Prefer: example=<name>`), else one of the status it asks for
+  (`X-Mock-Status`, `Prefer: code=`), else the most specific whose
+  conditions it meets, a success first. Bruno refuses an example with a key
+  it doesn't know, so an example's conditions are lines of its description
+  — `mock-match: query, headers, body` (its request's values, a
+  `{{variable}}` matching anything, JSON bodies compared as JSON) and
+  `mock-delay: 300`. The answer carries `X-Mock-Example`; nothing matched is
+  a 404 with the three nearest routes (edit distance), a route without an
+  example a 501 saying how to make one. The panel's strip says where it
+  listens and what it answers from, and keeps a log (500) of what it was
+  sent and what it chose, and why. Use Mock points the collection's server
+  variable (the one most URLs start with) at it for the session — a
+  runtime value over the environment picked (`APISession.environmentOverrides`)
+  or a runtime variable — never written to the environment's file; given
+  back by Stop Using and when the mock stops. A mock stops with its window
+  (`stopAllMocks`) and at quit (`APIMockServer.stopAll`). Save as Example
+  on a response asks its name, then shows what it adds and asks again
+  (`WriteConfirmation`); the block — the request as the file writes it,
+  `{{variables}}` unresolved, the response's status, headers (no
+  `Set-Cookie`, nothing of the connection) and body — is appended to the
+  buffer's text through the request view (`replaceText`), every other byte
+  kept, saved with ⌘S. The routes are read again when the collection is.
+  Responses this session (`APIHistory`) are memory only and not served.
+  Agents have no mock tool yet.
 - **Agents** (`APIMCP`): the browser's MCP server carries the API client's
   tools too — `api_collections`, `api_send`, `api_request`, `api_run` —
   about the agent's own tab's checkout (`agentAPI(forPane:)`). The server
