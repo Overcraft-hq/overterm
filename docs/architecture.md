@@ -5074,6 +5074,45 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   after the document, nothing there is written over, and what differs
   or is gone is said in the import's strip. Insomnia, HAR and Postman
   environments are later steps.
+- **Mock server** (`BruExample`, `APIMock`, `APIMockServer`,
+  `APIWorkspace+Mock`): what a mock answers with is what the collection
+  keeps — Bruno's own saved examples, `example { … }` blocks after `docs`
+  in a request's `.bru`, one a block (bruno-lang's `example/` grammar:
+  `request: {`, `response: {`, keys with a colon before their brace).
+  `BruFile` keeps such a block as text (round-tripped byte for byte) and
+  `BruExample` reads and writes it. Start Mock Server (the panel's + menu)
+  serves the picked collection on 127.0.0.1 only — never 0.0.0.0 — at a
+  port of the system's, over SwiftNIO; "with an OpenAPI Document…" adds a
+  spec's `example`/`examples`, or a value made from its schema
+  (`OpenAPIImporter.sample`), where a request has none. A request is
+  routed by method and path (`APIMock.path`: the server — a scheme and
+  host, a leading `{{baseUrl}}` — and the query gone), `:param`, `{id}`
+  and `{{var}}` segments wildcards, literals first. Among a route's
+  examples: one the request names (`X-Mock-Example: <name>`,
+  `Prefer: example=<name>`), else one of the status it asks for
+  (`X-Mock-Status`, `Prefer: code=`), else the most specific whose
+  conditions it meets, a success first. Bruno refuses an example with a key
+  it doesn't know, so an example's conditions are lines of its description
+  — `mock-match: query, headers, body` (its request's values, a
+  `{{variable}}` matching anything, JSON bodies compared as JSON) and
+  `mock-delay: 300`. The answer carries `X-Mock-Example`; nothing matched is
+  a 404 with the three nearest routes (edit distance), a route without an
+  example a 501 saying how to make one. The panel's strip says where it
+  listens and what it answers from, and keeps a log (500) of what it was
+  sent and what it chose, and why. Use Mock points the collection's server
+  variable (the one most URLs start with) at it for the session — a
+  runtime value over the environment picked (`APISession.environmentOverrides`)
+  or a runtime variable — never written to the environment's file; given
+  back by Stop Using and when the mock stops. A mock stops with its window
+  (`stopAllMocks`) and at quit (`APIMockServer.stopAll`). Save as Example
+  on a response asks its name, then shows what it adds and asks again
+  (`WriteConfirmation`); the block — the request as the file writes it,
+  `{{variables}}` unresolved, the response's status, headers (no
+  `Set-Cookie`, nothing of the connection) and body — is appended to the
+  buffer's text through the request view (`replaceText`), every other byte
+  kept, saved with ⌘S. The routes are read again when the collection is.
+  Responses this session (`APIHistory`) are memory only and not served.
+  Agents have no mock tool yet.
 - **Agents** (`APIMCP`): the browser's MCP server carries the API client's
   tools too — `api_collections`, `api_send`, `api_request`, `api_run` —
   about the agent's own tab's checkout (`agentAPI(forPane:)`). The server
@@ -5132,16 +5171,74 @@ Gemini CLI's `~/.gemini/settings.json` (`mcpServers`: `httpUrl`, `url`,
 `command`; `$VAR` and `${VAR}`, an unset one left as written).
 Servers added here are Overterm's (`MCPAddedServers`, `API/MCPServers.json`
 in its folder), their headers' and env's values in the keychain — and
-nothing goes into a Bruno collection, which has no MCP request. The
-client offers roots when there is a checkout and answers `roots/list`
-with it; a server's `notifications/*/list_changed` reads the inspected
-server's lists again (API-G14). Sampling and elicitation, answered by
-hand, and OAuth are later steps; any other request is refused.
+nothing goes into a Bruno collection, which has no MCP request. A
+server's `notifications/*/list_changed` reads the inspected server's lists
+again (API-G14).
+
+**What a server asks of the client** (API-G14; MCP 2025-06-18 and
+2025-11-25 — the client asks for 2025-11-25 and speaks what the server
+answers). `initialize` advertises only what is answered
+(`MCPClient.Answers`, `capabilities`): roots with `listChanged`, sampling
+without `tools` or `context`, elicitation's form mode. `MCPClient` answers
+`ping` and `roots/list` itself — the roots the person keeps in the From
+Server tab (`MCPClient.Root`, memory only, empty by default and never the
+home folder; Add Checkout is a press, and a change sends
+`notifications/roots/list_changed`) — and refuses the rest: an unknown
+method -32601, elicitation's URL mode and sampling with tools -32602.
+`sampling/createMessage` and `elicitation/create` wait for the person
+(`MCPClient.Event`, `answer`/`refuse`): until `incomingTimeout` (5 min),
+answered then as elicitation's `cancel` or a -32001 error, or until the
+server's `notifications/cancelled` names it. While one waits, or progress
+comes, a request of ours isn't timed out (`expire`, at most 30 min).
+`MCPInspector` keeps each server's requests (`ServerRequest`: params,
+status, the answer sent) and its `notifications/message` and
+`notifications/progress` (`ServerNotice`; a tool call carries a
+`progressToken`), and `MCPServerRequestsView` shows them as one
+timeline: a sampling request's messages with a reply written by hand —
+model (from the server's first hint), role, text; no model is ever called
+(`MCPSamplingRequest`, pure; Decline is the spec's -1) — and an
+elicitation's `requestedSchema` as a form (`MCPElicitationForm`, pure:
+strings with format, lengths and pattern, numbers and integers with
+bounds, booleans, `enum`/`oneOf`/`enumNames` choices and multi-select
+arrays, defaults; Accept checks it first, Decline and Cancel send none).
+`logging/setLevel` is offered where the server has `logging`.
+
+**Signing in** (MCP authorization, 2025-11-25; the 2026-07-28 revision's
+client rules that fit a handshake client too). An HTTP or SSE server whose
+headers carry no `Authorization` gets an `MCPOAuthSession`; a 401's
+`WWW-Authenticate` (`MCPAuthChallenge`) turns the server's state to
+`signIn`, and Sign In… runs `MCPOAuthFlow`: the protected resource
+metadata (RFC 9728) from the challenge's `resource_metadata`, else the
+well-known URI with the path, then at the root; the first authorization
+server's metadata (RFC 8414, then OpenID Connect Discovery, in the spec's
+order), its issuer checked, `S256` required in
+`code_challenge_methods_supported`, every endpoint HTTPS but for the
+loopback; a client — one kept for that issuer, one typed by the person
+(the redirect `http://127.0.0.1:33418/callback`), or registered by RFC 7591
+(public, `application_type: native`, the loopback redirect); PKCE, `state`
+and `resource` (RFC 8707, the server's canonical URI) on the authorization
+request, opened in an `ASWebAuthenticationSession` (`MCPWebAuthenticationBrowser`:
+the system's sign-in sheet; the person's default browser if it can't
+start) and answered at `MCPLoopbackRedirect` (a listener on 127.0.0.1),
+which cancels the sheet once it has the answer; `state` and RFC 9207's
+`iss` checked before the code goes anywhere; the code exchanged with the
+verifier and `resource`. Tokens and clients are `MCPOAuthStore`'s: the
+keychain only (`MCPSecrets`, `oauth.tokens` and `oauth.client|<issuer>`),
+never a file, the log or the history — the log says what was done, never
+a token. A token within a minute of expiring is refreshed before it is
+sent; a 401 with one is refreshed once and sent again; a refused refresh
+forgets the tokens. Sign Out forgets them. An isolated run's browser is
+`MCPFetchBrowser`: the address fetched, its redirects followed, for the
+scenario's authorization server, which approves without a page
+(`E2EMCPServer.oauth`). A static bearer token or any header is the added
+server's headers (values in the keychain), as before.
 
 `MCPClient` (an actor) is JSON-RPC 2.0 over stdio (a process run with the
 user's shell environment, ended at quit), Streamable HTTP (its
 `Mcp-Session-Id`, answers as JSON or an event stream) or the 2024 SSE
-transport; `initialize`, then what `capabilities` says the server has. An
+transport; `initialize`, then what `capabilities` says the server has
+(no GET stream is opened: a server's requests come on a request's own
+stream, or stdio's). An
 event stream is read by `SSELines`, which keeps the empty lines that end
 events — `AsyncBytes.lines` drops them. A request unanswered in 60 s fails.
 `MCPInspector` (the API workspace's) lists tools, resources (and templates)
@@ -5357,13 +5454,46 @@ one (below).
   `notes.remoteImages`; a remote video or audio is a link to the browser.
   The vault's own audio and video embedded (`![[clip.m4a]]`) is a player
   (NOTE-G4), served by `NoteResources` by byte ranges
-  (`NoteResources.byteRange`, 206) as a player asks; a PDF embed and
-  `.canvas` files are still links. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
+  (`NoteResources.byteRange`, 206) as a player asks. A PDF embed
+  (`![[doc.pdf#page=2]]`) is a frame of WebKit's own PDF viewer at its
+  page: made by the script after DOMPurify (which takes every frame out),
+  its source the vault's file on `overterm-note:`, the page's policy
+  `frame-src overterm-note:`, and the navigation delegate letting a
+  subframe load only a vault PDF (`NoteReaderView.isEmbeddedPDF`). Live
+  Preview doesn't draw these embeds: it shows them as written, dimmed, as
+  it does every embed. View ▸ Notes ▸ Print Note… and Export Note as PDF… (`notes.print`,
   `notes.exportPDF`, no key; NOTE-G13) print this page —
   `EditorViewController.printNote`: the reading view switched to first and
   waited for, WebKit's `printOperation`, a PDF in pages by the print
   system's save; `reader.css`'s `@media print` puts ink on white whatever
   the theme.
+- **Canvases** (`CanvasFile`, `CanvasRendering`, `EditorViewController+Canvas`):
+  an Obsidian `.canvas` is JSON Canvas 1.0 (jsoncanvas.org), read only —
+  Overterm never writes one; the eye shows its JSON, the person's to edit
+  like any file's. `CanvasFile` (pure) reads text, file (a path from the
+  root, `#heading`/`#^block`), link and group cards and edges (sides,
+  ends — none at the start and an arrow at the end by default —, colours,
+  labels); what isn't the spec's is left out, and a colour is a preset
+  `1`–`6` or hex, nothing else, since it goes into the page's style.
+  `CanvasRendering` (pure) hands the page each text card and each note
+  card (its section, its links by their paths, as an embed's) as a
+  reading-view payload resolved from the canvas, so a click is followed
+  from there; 200 note cards with their text, 5,000 cards at most. The
+  page (`Resources/notes/canvas.html`, `canvas.js`) is a `NoteReaderView`
+  on another page: it lays the cards out in the file's order over the
+  groups and edges, draws each card's Markdown through reader.js's own
+  renderer and DOMPurify (`OT.renderCard`), pans (drag, scroll) and zooms
+  (pinch, ⌘-scroll, + − 0, Fit). A file card opens its file in the
+  editor — a note in its reading view at the card's heading; an image is
+  drawn, a PDF framed, audio and video are players, all from the vault; a
+  link card is its address, never loaded, and opens where Settings ▸
+  Browser sends links (`EditorViewController.onOpenWebLink`, the window's
+  `openLink`). The index reads canvases beside the notes
+  (`NotesIndex.canvases`): a file card is a link to its file by its path
+  from the root, a text card's links are a note's — so a note's backlinks
+  list the canvas, as Obsidian's do. They are kept out of `notes`, so a
+  rename never rewrites a canvas (Obsidian would; Overterm doesn't write
+  them), and the graph, tags and tasks are the notes' alone.
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on

@@ -6403,6 +6403,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         DatabaseModel.shared.setPanelVisible(false, for: self)
         for docs in NotesModel.openedDocs { docs.setVisible(false, for: self) }
         forgetKubernetesCheckouts()
+        // The API client's mock servers are this window's: they stop with it.
+        apiWorkspace.stopAllMocks()
+        agentAPIWorkspaces.values.forEach { $0.stopAllMocks() }
         for page in pages.all { page.windowClosing?() }
         // The Dock badge and the menu bar item count the windows still open.
         Self.attentionCountsChanged()

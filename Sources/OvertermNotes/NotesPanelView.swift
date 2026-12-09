@@ -464,7 +464,7 @@ private struct NoteRowView: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(isCurrent ? theme.text : theme.text2)
-        .opacity(item.kind == .note || item.kind == .drawing || item.isFolder ? 1 : 0.7)
+        .opacity(item.kind == .note || item.kind == .drawing || item.kind == .canvas || item.isFolder ? 1 : 0.7)
         .padding(.leading, 8 + CGFloat(row.depth) * 14)
         .padding(.trailing, 8)
         .frame(height: ChromeMetrics.row(26))
