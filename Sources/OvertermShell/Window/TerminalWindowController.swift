@@ -1001,6 +1001,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         owner.askWhy(onMarkOf: tab)
                     },
                     showLeftBehind: { [weak self] id in self?.holder(of: id).showLeftBehind(of: id) },
+                    showInDisk: { [weak self] id in self?.holder(of: id).showDiskPage(.tools) },
                     showCILog: { [weak self] id in self?.holder(of: id).showCILog(on: id) },
                     fixCI: { [weak self] id in self?.holder(of: id).askAgentToFixCI(on: id) },
                     dismiss: { [weak self] id in self?.dismissInboxEntry(id) },
@@ -1069,6 +1070,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         wireChangesTerraform()
         wireMCPApprovals()
         wireActivityMCP()
+        wireDiskAgents()
         wireGitMCP()
         wireTerraformPlan()
         watchDockerPalette().store(in: &cancellables)
@@ -1478,6 +1480,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 // — unless its agent is blocked on you.
                 self.notifyUnlessHeld(tab)  // T1 too, by any mark
             }
+            // A failure for want of space (disk 6.9): after the command's own mark.
+            if case .commandFinished(let exit, _) = event, let pane { self.diskCommandFinished(exit: exit, in: pane, of: tab) }
             if event == .bell, self.isVisible(tab), settings.bellSounds { NSSound.beep() }
             self.updateAttentionBadge()
         }

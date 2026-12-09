@@ -461,6 +461,11 @@ final class E2ETests: XCTestCase {
     /// Move to Trash by rule (disk stage 3): a checkout's build output and
     /// dependencies, one at a time and reviewed together.
     func testDiskReclaim() throws { try run("diskReclaim") }
+    /// Agents' disk reads and the Agents section (disk stage 4).
+    func testDiskAgents() throws { try run("diskAgents") }
+    /// A failed command marked when the disk is the reason, its label, and
+    /// one notification a crossing (disk stage 4).
+    func testDiskLow() throws { try run("diskLow") }
     /// The census at 7.5's size: 200,000 files read in under 2 s, the main
     /// thread never held over 16 ms.
     func testDiskPerf() throws {

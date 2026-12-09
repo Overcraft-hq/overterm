@@ -78,6 +78,8 @@ final class SettingsHeldTests: XCTestCase {
                 "terraform.tflintPath", "terraform.trivyPath", "terraform.checkovPath",
                 // GIT-N9: git's and GitHub's reads.
                 "agents.gitAccess",
+                // Disk's stage 4 (D-13): agents' disk_ reads.
+                "disk.agentAccess",
                 // ERA-N5: the spend caps and the stop offer.
                 "general.usageWarnAt", "general.usageDayBudget", "general.usageTaskBudget", "general.usageBudgetStop",
                 // NOTE-G5: the vault's folders agents reach.

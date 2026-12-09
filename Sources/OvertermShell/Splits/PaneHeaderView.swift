@@ -96,6 +96,7 @@ package struct PaneHeaderView: View {
             KubeRunWarningLabel(blocks: blocks, kubeconfig: pane.environment["KUBECONFIG"], pin: pane.kubePin, lost: pane.kubePinLost != nil)
             TerraformRunWarningLabel(tag: pane.processTag, pinnedRoot: pane.terraformRoot, agentGuard: pane.terraformAgentGuard)
             KillsNotGuardedLabel(guard: pane.killGuard, policy: pane.policyGuard)
+            DiskFullLabel(tag: pane.processTag, theme: theme)
             SandboxLabel(launch: pane.sandbox, agent: tab.resume(of: pane)?.agent ?? tab.agent, theme: theme)
             if let refusal = blocks.sandboxRefusal {
                 SandboxRefusalLabel(refusal: refusal, agent: tab.resume(of: pane)?.agent ?? tab.agent)
@@ -882,6 +883,40 @@ package struct KillsNotGuardedLabel: View {
 /// operation, white on red on production; amber when `TF_WORKSPACE` or
 /// `TF_DATA_DIR` in its environment decides silently. A pane opened as
 /// Terminal in this root says its root while nothing runs.
+/// "disk full — 180 MB" (disk design 6.9): this pane's command failed for
+/// want of space; gone when the volume has room again (`DiskLowWatch`).
+/// Pressed, the Disk page's Tools — what could go.
+package struct DiskFullLabel: View {
+    package let tag: String
+    @ObservedObject package var theme: ChromeTheme
+    @ObservedObject package var marks: DiskPaneMarks = .shared
+    /// The window's Show in Disk, set by the window.
+    package nonisolated(unsafe) static var showInDisk: (@MainActor () -> Void)?
+
+    package var body: some View {
+        if let mark = marks.marks[tag] {
+            Button {
+                DiskFullLabel.showInDisk?()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "externaldrive.badge.exclamationmark").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                    Text(verbatim: mark.label).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).lineLimit(1)
+                }
+                .foregroundStyle(theme.orangeText)
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .background(RoundedRectangle(cornerRadius: 5).fill(theme.orangeText.opacity(0.16)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help("A command here failed for want of space — the Disk page shows what could go; nothing is cleaned on its own")
+            .accessibilityLabel(Text(verbatim: mark.label))
+            .accessibilityIdentifier("pane.diskFull")
+        }
+    }
+}
+
 package struct TerraformRunWarningLabel: View {
     package let tag: String
     package let pinnedRoot: String?

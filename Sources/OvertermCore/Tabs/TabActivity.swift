@@ -448,6 +448,46 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func clipboardAnswered(_ text: String) -> Bool { mcpAnswered(text) }
 
+    /// The words a disk-full mark carries (`diskFull`, design 6.9): the
+    /// mark is the disk's while the note still says them.
+    package private(set) var diskNote: String?
+
+    /// The mark is the disk's (`diskFull`), nothing else's since.
+    package var fromDisk: Bool { diskNote != nil && note == diskNote && mark == .failed }
+
+    /// A pane's command failed for want of space (`DiskFailure`, disk
+    /// design 6.9): a failure that says so — over the command's own
+    /// "Command failed", never over a higher mark — while nobody looks; a
+    /// newer figure says itself over the last, quietly. True when the mark
+    /// became the disk's (the moment to notify).
+    @discardableResult
+    package mutating func diskFull(_ text: String, visible: Bool) -> Bool {
+        guard !visible else { return false }
+        guard Mark.failed > mark || (mark == .failed && note != text) else { return false }
+        let became = !fromDisk
+        mark = .failed
+        note = text
+        diskNote = text
+        fromCluster = false
+        fromTerraform = false
+        fromLeftBehind = false
+        fromScreen = false
+        fromCI = false
+        return became
+    }
+
+    /// The volume has room again: the disk's mark goes, unless something
+    /// else has marked the tab since.
+    @discardableResult
+    package mutating func diskRecovered() -> Bool {
+        guard fromDisk else {
+            diskNote = nil
+            return false
+        }
+        seen()
+        return true
+    }
+
     /// The words a mark from an agent's own hooks carries (ERA-G2,
     /// `AgentHooks`): the mark is the hook's while the note still says them.
     package private(set) var hookNote: String?
@@ -489,6 +529,7 @@ package struct TabActivity: Equatable {
 
     package mutating func seen() {
         hookNote = nil
+        diskNote = nil
         pageNote = nil
         fromMCP = false
         mark = .none

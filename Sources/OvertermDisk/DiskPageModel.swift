@@ -196,7 +196,7 @@ package struct DiskPageActions {
 @MainActor
 package final class DiskPageModel: ObservableObject {
     package enum Section: String, CaseIterable, Identifiable, Sendable {
-        case checkouts, tools, folders, volume
+        case checkouts, tools, folders, volume, agents
 
         package var id: String { rawValue }
 
@@ -206,6 +206,7 @@ package final class DiskPageModel: ObservableObject {
             case .tools: "Tools"
             case .folders: "Folders"
             case .volume: "Volume"
+            case .agents: "Agents"
             }
         }
 
@@ -215,6 +216,7 @@ package final class DiskPageModel: ObservableObject {
             case .tools: "hammer"
             case .folders: "folder"
             case .volume: "internaldrive"
+            case .agents: "person.2"
             }
         }
 
@@ -225,10 +227,11 @@ package final class DiskPageModel: ObservableObject {
             case .tools: "2"
             case .folders: "3"
             case .volume: "4"
+            case .agents: "5"
             }
         }
 
-        /// Tools and Volume are the Mac's whatever the scope (6.5).
+        /// Tools, Volume and Agents are the Mac's whatever the scope (6.5).
         package var isScoped: Bool { self == .checkouts || self == .folders }
     }
 
@@ -331,6 +334,14 @@ package final class DiskPageModel: ObservableObject {
 
     // Volume
     @Published package private(set) var volume: DiskVolumeFacts?
+
+    // Agents
+    /// The agents' transcripts and sessions, and the worktrees they made
+    /// (6.5, 4): read only — Reveal, never a cleaning verb.
+    @Published package internal(set) var agentRows: [DiskCacheRow] = []
+    /// When they were last measured: again when shown after 10 min.
+    @Published package internal(set) var agentsMeasuredAt: Date?
+    var agentsMeasuring = DiskCancel()
 
     @Published package var selection: Set<String> = [] {
         didSet {
@@ -457,6 +468,7 @@ package final class DiskPageModel: ObservableObject {
         }
         guard shown else {
             measuring.cancel()
+            agentsMeasuring.cancel()
             if scanning != nil { stopScan() }
             unwantCheckouts()
             return
@@ -475,6 +487,11 @@ package final class DiskPageModel: ObservableObject {
         case .volume:
             unwantCheckouts()
             readVolume()
+        case .agents:
+            unwantCheckouts()
+            if agentsMeasuredAt.map({ Date().timeIntervalSince($0) > Self.stale }) ?? true || agentRows.contains(where: { $0.state == .measuring }) {
+                measureAgents()
+            }
         }
     }
 
@@ -1093,6 +1110,11 @@ package final class DiskPageModel: ObservableObject {
                 .map(DiskListRow.item)
         case .volume:
             return []
+        case .agents:
+            let shown = agentRows.filter { row in
+                matches(DiskFilter.Subject(name: row.entry.name, path: row.entry.note, flags: row.partial ? ["partial"] : [], size: row.bytes))
+            }
+            return Self.sorted(shown, by: sort, name: { $0.entry.name }, size: { $0.bytes ?? -1 }).map(DiskListRow.cache)
         }
     }
 
@@ -1216,6 +1238,13 @@ package final class DiskPageModel: ObservableObject {
             ]
         case .volume:
             return []
+        case .agents:
+            return [
+                ResourceColumn(id: "name", title: "Agent's", width: 260, minWidth: 120),
+                ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70),
+                ResourceColumn(id: "clean", title: "Kept By", width: 340, minWidth: 120, sortable: false, help: "Who keeps it and for how long — Overterm offers no cleaning verb here"),
+                ResourceColumn(id: "note", title: "Note", width: 280, minWidth: 80, sortable: false),
+            ]
         }
     }
 
@@ -1242,6 +1271,7 @@ package final class DiskPageModel: ObservableObject {
             guard let root else { return "This tab isn't in a checkout: choose a folder to rank what takes space in it, or scan your home folder." }
             return scanned == nil ? "Scan \(DiskBytes.tilde(root, home: home)) to rank what takes space." : "Nothing here."
         case .volume: return ""
+        case .agents: return agentsMeasuredAt == nil && agentRows.isEmpty ? "Reading…" : agentRows.isEmpty ? Self.noAgentFiles : "Nothing matches."
         }
     }
 
@@ -1256,6 +1286,7 @@ package final class DiskPageModel: ObservableObject {
     /// The verbs of `ids`' rows: one list, the right-click menu's and ⌘K's.
     package func verbs(for ids: Set<String>) -> [ResourceVerb] {
         guard ids.count == 1, let id = ids.first, let row = row(id) else { return [] }
+        if section == .agents, case .cache(let agent) = row { return agentVerbs(agent) }
         switch row {
         case .checkout(let checkout): return checkoutVerbs(checkout)
         case .cache(let cache): return cacheVerbs(cache)
@@ -1554,7 +1585,7 @@ package final class DiskPageModel: ObservableObject {
             return .success(())
         case .sortSize, .sortFrees, .sortName, .sortUsed:
             return sortBy(key)
-        case .checkouts, .tools, .folders, .volume, .filter, .command, .help:
+        case .checkouts, .tools, .folders, .volume, .agents, .filter, .command, .help:
             return .success(())
         }
     }
@@ -1579,6 +1610,10 @@ package final class DiskPageModel: ObservableObject {
             sort = current.column == column ? current.clicked(column) : ResourceSort(column: column, ascending: column == "name")
         case .volume:
             return .failure(Refusal(why: Self.volumeHasNoRows))
+        case .agents:
+            guard column == "size" || column == "name" else { return .failure(Refusal(why: "\(key.key) sorts Checkouts (1): here S and N sort")) }
+            let current = sort ?? ResourceSort(column: "size", ascending: false)
+            sort = current.column == column ? current.clicked(column) : ResourceSort(column: column, ascending: column == "name")
         }
         return .success(())
     }
@@ -1592,6 +1627,7 @@ package final class DiskPageModel: ObservableObject {
         case .tools: measure()
         case .folders: if root != nil { scan() }
         case .volume: readVolume()
+        case .agents: measureAgents()
         }
     }
 

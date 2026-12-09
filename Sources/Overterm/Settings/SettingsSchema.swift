@@ -1278,6 +1278,16 @@ package enum SettingsSchema {
             help:
                 "Under this much free space the rail's Activity button says so, and pressed it opens the Disk page with what could go — nothing is ever cleaned on its own. Critical under half of it. Read once a minute while a window shows: the volume's free space, never a walk.",
             kind: .integer(1...500, step: 1, unit: "GB"), defaultValue: .int(10), requires: "disk.enabled"),
+        SettingSpec(
+            key: "disk.lowSpaceNotifies", section: .disk, group: "Disk", title: "Notify when space runs low",
+            help:
+                "One notification when a volume your checkouts are on goes under the line — not again until it has been above it. A command that fails for want of space marks its tab either way.",
+            kind: .toggle, defaultValue: .bool(true), requires: "disk.enabled"),
+        SettingSpec(
+            key: "disk.agentAccess", section: .disk, group: "Agents", title: "Agents can read disk use — their own checkout's and the volume's",
+            help:
+                "Agents started from Overterm can ask how much room the volume has and what in their own checkout takes it, through MCP (disk_free, disk_checkout, disk_worktrees) — sizes, classes and paths relative to their checkout; of their repository's other worktrees only names and totals. Read only: nothing is removed.",
+            kind: .toggle, defaultValue: .bool(true), requires: "disk.enabled", heldWhenEditedOutside: true),
     ]
 
     /// Activity (docs/design/activity/analysis.md, 6.13).

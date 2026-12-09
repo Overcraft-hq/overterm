@@ -2831,6 +2831,47 @@ the scope (but Checkout), the grouping and the shown columns are kept in
   where it comes from, what the page listed and the rest "Elsewhere";
   local snapshots by `tmutil listlocalsnapshots /` only outside a test run
   (D-19); Storage Settings and Disk Utility, recorded in an isolated run.
+- **Agents** (`5`, stage 4; `DiskPageModel+Agents`): what the agents
+  keep — Claude Code's transcripts a project
+  (`AppEnvironment.claudeProjectsDirectory`, named by the known checkout
+  `ClaudeUsageReader.projectFolder` maps to it), Codex's sessions a month
+  (`codexSessionsDirectory`), the worktrees agents made — measured as
+  Tools' rows are, while it shows. Read only: each row says who keeps it
+  and for how long (Claude Code's `cleanupPeriodDays`), its verbs Reveal,
+  Copy Path, Measure Again; an agent's memory is State, never offered.
+  Placed after Volume so `4` stays Volume.
+
+Stage 4, agents and the low-disk mark. `DiskMCP` (`OvertermDisk`, its
+`BrowserMCP.Provider` set in `DiskFeature.install`, behind
+`disk.agentAccess` — held, on by default, D-13): `disk_free` (the volume
+of the pane's checkout — available, total, purgeable, the line — and the
+tab's disk note), `disk_checkout` (its folders by class, largest first,
+what brings each back; `path` narrows, refused outside the checkout;
+`limit` 20, at most 100) and `disk_worktrees` (the repository's
+worktrees by name: size, Frees, last used, merged, a tab open — nothing
+inside another checkout). Read only (D-12). The text is `DiskAgentText`
+(Core, pure): paths relative to the checkout, sizes in one locale's
+words, through `Secrets`, capped at 8,000 characters. Sizes from the
+census: a reading under a minute old, else one read waited up to 10 s —
+the want held two minutes so a longer walk finishes for the next call —,
+else "still measuring". The pane's scene is the window's
+(`TerminalWindowController+DiskLow`, `diskMCPScene`). A pane's failed
+command (`.commandFinished` with an exit code not 0) is the disk's when
+the volume has under 1 GB or the screen's last 40 lines say `No space
+left on device`, `ENOSPC` or `errno 28` (`DiskFailure`, pure; the screen
+read only then): the tab is marked through `TabActivity.diskFull` ("disk
+full — 180 MB available", `fromDisk`), the pane's header shows
+`DiskFullLabel` from `DiskPaneMarks` (pressed, the page's Tools), the
+Inbox card offers Show in Disk; `DiskLowWatch` takes label and mark off
+when the volume has room again — above the line and 1 GB more than it
+had at the failure (`DiskPaneMarks.Mark.roomy`), so a failure with room
+already stays until it grows — (`diskRecovered`, unless something else
+marked the tab since). `DiskSpaceGuard` reads, with the
+home's, every other volume a known checkout is on (one `statfs` each,
+`DiskVolumeReading`, `reading(for:)` by device) and posts one
+notification a crossing (`DiskLowCrossings`, pure;
+`AttentionNotifier.notifyLowDisk`, its completion handler built
+nonisolated; `disk.lowSpaceNotifies`).
 
 One walker and one census under it
 (stage 1): `DiskWalk` (`Sources/OvertermCore/Disk/`, an `fts` walk —

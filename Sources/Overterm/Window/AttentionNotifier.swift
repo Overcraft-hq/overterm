@@ -231,6 +231,32 @@ package enum AttentionNotifier {
         }
     }
 
+    /// The low-disk notices an isolated run would have posted (disk 6.9), by title.
+    package static var lowDiskPosted: [String] = []
+
+    /// A volume went under the low-space line (disk design 6.9): one a
+    /// crossing (`DiskLowCrossings`), posted whether or not Overterm is in
+    /// front — it is about every tab —, under Notifications' switch and
+    /// `disk.lowSpaceNotifies`. The completion handler is `authorized(then:)`'s,
+    /// built outside the main actor.
+    package static func notifyLowDisk(title: String, body: String, volume: String) {
+        guard Settings.shared.notifications, Settings.shared.diskLowSpaceNotifies else { return }
+        if AppEnvironment.isIsolated {
+            lowDiskPosted.append(title)
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = Settings.shared.notificationSound ? .default : nil
+        let request = UNNotificationRequest(identifier: "low-disk-" + volume, content: content, trigger: nil)
+        if Start.shared.holdsNotificationAsk {
+            postUnlessNotAsked(request, options: [.alert, .sound])
+        } else {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound], completionHandler: authorized(then: request))
+        }
+    }
+
     /// A notice beside the tab's own (`notify(tab:note:mark:)`).
     private static func sideIdentifier(_ tab: Tab) -> String { tab.id.uuidString + "-cluster" }
 

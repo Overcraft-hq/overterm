@@ -85,6 +85,8 @@ package enum MCPToolAnnotations {
         // Activity: reads, and an agent's own process stopped, asked (ACT-N4).
         set(.reads, ["port_holder", "port_list", "proc_mine", "proc_left_behind", "proc_list"])
         set(.destroys, ["proc_stop"])
+        // Disk: sizes of the agent's own checkout and its volume, read only (D-12).
+        set(.reads, ["disk_free", "disk_checkout", "disk_worktrees"])
         // Git and GitHub: what people wrote on GitHub comes as data.
         set(.reads, ["git_worktrees"])
         set(.readsOutside, ["git_task_status", "pr_threads", "ci_failed_log", "git_stack"])
