@@ -44,6 +44,10 @@ package struct DiskPageView: View {
                 } else {
                     list
                 }
+                if page.section == .folders, let ticked = page.tickedSummary {
+                    Rectangle().fill(theme.border).frame(height: 1)
+                    footer(ticked, identifier: "disk.ticked")
+                }
                 if let keySaid = page.keySaid {
                     Rectangle().fill(theme.border).frame(height: 1)
                     footer(keySaid, identifier: "disk.keySaid")
@@ -518,6 +522,11 @@ package struct DiskPageView: View {
             }
         default:
             HStack(spacing: 6) {
+                if item.ticked {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text)
+                        .help(Text("Ticked for the review — ⌫ reviews the ticked rows, x unticks"))
+                        .accessibilityIdentifier("disk.tick")
+                }
                 Image(systemName: Self.symbol(item)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 Text(verbatim: item.name).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(item.kind == .smaller || item.kind == .notRead ? theme.text3 : theme.text)
                     .lineLimit(1).truncationMode(.middle)

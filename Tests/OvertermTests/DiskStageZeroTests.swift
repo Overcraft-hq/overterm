@@ -83,7 +83,8 @@ final class DiskStageZeroTests: XCTestCase {
         let partial = DiskReclaimContext(home: home, checkouts: [], source: .folders(root: "/Users/a", rootDevice: 1, partial: true))
         XCTAssertTrue(refused("/Users/a/work/big", plain, partial)?.contains("stopped at its bound") == true, "a partial scan's row")
         XCTAssertTrue(refused("/Users/a/work/big", plain, unread: true)?.contains("Not all of") == true, "a row not read whole")
-        XCTAssertTrue(refused("/Users/a/code/src/shop/node_modules")?.contains("Inside the checkout “shop”") == true, "a checkout's inside is Reveal only until stage 3")
+        XCTAssertTrue(
+            refused("/Users/a/code/src/shop/node_modules")?.contains("isn't classed") == true, "a checkout's inside: only a folder its class lets go (stage 3)")
         XCTAssertTrue(refused("/elsewhere/x")?.contains("Only what the scan listed") == true)
         XCTAssertTrue(refused("/Users/a/work/gone", DiskPathFacts(identity: nil))?.contains("isn't there") == true)
         XCTAssertNil(refused("/Users/a/work/big"), "a Not recognised folder outside every checkout: asked")
@@ -130,14 +131,14 @@ final class DiskStageZeroTests: XCTestCase {
         try FileManager.default.removeItem(atPath: target)
         try file("work/target/other.bin")
         let context = DiskReclaimContext(home: home, checkouts: [], source: .folders(root: path("work"), rootDevice: listed.device, partial: false))
-        let outcome = DiskReclaim.run([DiskReclaimItem(path: target, identity: listed)], context: context)
+        let outcome = DiskReclaim.run([DiskReclaimItem(path: target, identity: listed)], context: context, live: [target: .quiet])
         XCTAssertEqual(outcome.moved, [])
         XCTAssertTrue(outcome.skipped.first?.why.contains("changed since it was listed") == true, "\(outcome.skipped)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: target), "the new folder stays")
 
         // The same folder: it goes — to the run's own Trash.
         let now = try XCTUnwrap(DiskIdentity.read(target))
-        let moved = DiskReclaim.run([DiskReclaimItem(path: target, identity: now)], context: context)
+        let moved = DiskReclaim.run([DiskReclaimItem(path: target, identity: now)], context: context, live: [target: .quiet])
         XCTAssertEqual(moved.moved, [target])
         XCTAssertFalse(FileManager.default.fileExists(atPath: target))
         let trashed = try FileManager.default.contentsOfDirectory(atPath: AppEnvironment.diskTrashDirectory.path)
@@ -152,7 +153,7 @@ final class DiskStageZeroTests: XCTestCase {
         let root = outside.deletingLastPathComponent().path
         let context = DiskReclaimContext(home: home, checkouts: [], source: .folders(root: root, rootDevice: nil, partial: false))
         let permissive = DiskGate(guards: false, roots: ["/"])
-        let outcome = DiskReclaim.run([DiskReclaimItem(path: outside.path)], context: context, gate: permissive)
+        let outcome = DiskReclaim.run([DiskReclaimItem(path: outside.path)], context: context, gate: permissive, live: [outside.path: .quiet])
         XCTAssertEqual(outcome.moved, [])
         XCTAssertEqual(outcome.skipped.first?.why, "A test run moves only what is in its own folders.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))

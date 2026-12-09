@@ -60,6 +60,14 @@ package struct DiskItemRow: Equatable, Sendable {
     package var diskClass: DiskClass?
     /// What removing it frees, when the scan knows (design 7.4).
     package var frees: Int64?
+    /// A rule named this folder itself, not one above it (6.4).
+    package var ruled = false
+    /// How it comes back, as its rule says.
+    package var comesBack: String?
+    /// Files under it, as the scan counted.
+    package var files: Int?
+    /// Ticked for the review (`x`).
+    package var ticked = false
 
     /// The Class column: "Build output", "Dependencies"…; nil unclassed.
     package var classText: String? {
@@ -96,14 +104,29 @@ package struct DiskTrashRequest: Sendable {
     /// Asked typed before the button (D-8: a Not recognised row from 1 GB).
     package var typedName: String?
     package var context: DiskReclaimContext
+    /// A checkout's folders (stage 3): reviewed row by row, Frees over
+    /// their union from `tables` (each scan's shared table, by its root;
+    /// one missing: not known), the typed name the window's to decide with
+    /// what it knows of tabs and production (`DiskReclaimCheck.typedName`).
+    package var review: [DiskReviewRow] = []
+    package var tables: [String: DiskSharedTable] = [:]
+    /// Asked again just before the button acts: a reason it may not now
+    /// (a Terraform run going in the plugin cache).
+    package var stillRefused: (@MainActor @Sendable () -> String?)?
 
-    package init(title: String, items: [DiskReclaimItem], total: Int64?, what: String, typedName: String? = nil, context: DiskReclaimContext) {
+    package init(
+        title: String, items: [DiskReclaimItem], total: Int64?, what: String, typedName: String? = nil, context: DiskReclaimContext, review: [DiskReviewRow] = [],
+        tables: [String: DiskSharedTable] = [:], stillRefused: (@MainActor @Sendable () -> String?)? = nil
+    ) {
         self.title = title
         self.items = items
         self.total = total
         self.what = what
         self.typedName = typedName
         self.context = context
+        self.review = review
+        self.tables = tables
+        self.stillRefused = stillRefused
     }
 }
 
@@ -114,6 +137,11 @@ package struct DiskPageActions {
     /// they hold together; then `DiskReclaim` — read again, identity
     /// compared, gated —; `done` with the ones that went.
     package var trash: @MainActor (_ request: DiskTrashRequest, _ done: @escaping @MainActor ([String]) -> Void) -> Void = { _, _ in }
+    /// What runs in each folder, mounts it, or writes its checkout's state
+    /// (6.8, checks 3–5), by path — read off the main thread; a path left
+    /// out of the answer couldn't be read, and is refused. `paths`: each
+    /// folder and the known checkout it is in.
+    package var live: @MainActor (_ paths: [String: String], _ done: @escaping @MainActor ([String: DiskLiveFacts]) -> Void) -> Void = { _, done in done([:]) }
     /// A cache's own command (or its dry run), asked with the command,
     /// then typed into a new tab and left for Return (D-7); `typed` once it is.
     package var type: @MainActor (_ entry: DiskCacheEntry, _ command: String, _ dryRun: Bool, _ frees: String?, _ typed: @escaping @MainActor () -> Void) -> Void = {
@@ -305,13 +333,29 @@ package final class DiskPageModel: ObservableObject {
     @Published package private(set) var volume: DiskVolumeFacts?
 
     @Published package var selection: Set<String> = [] {
-        didSet { if selection != oldValue { keySaid = nil } }
+        didSet {
+            if selection != oldValue {
+                keySaid = nil
+                readLive()
+            }
+        }
     }
     @Published package var sort: ResourceSort? = ResourceSort(column: "size", ascending: false)
     /// What a verb or a scan said last, under the list.
-    @Published package private(set) var said: String?
+    @Published package internal(set) var said: String?
     /// The tree changed in place (a Move to Trash): the rows again.
-    @Published package private(set) var revision = 0
+    @Published package internal(set) var revision = 0
+    /// Rows ticked for the review (`x`, 6.6), in the order ticked.
+    @Published package internal(set) var ticked: [DiskReviewRow] = []
+    /// Each ticked row's scan's shared table, by the scan's root: Frees
+    /// over their union. A scan whose Frees isn't known has none.
+    var tickTables: [String: DiskSharedTable] = [:]
+    /// What runs in a folder and the rest (6.8, 3–5), read for the
+    /// selection; a path absent: not read yet.
+    @Published package internal(set) var liveFacts: [String: DiskLiveFacts] = [:]
+    var liveAsked: Set<String> = []
+    /// The classes of the scan shown: how each ruled folder comes back.
+    var scannedClasses: DiskClassify.Classes?
 
     package var actions = DiskPageActions()
     /// It is the page on screen (`WorkspacePage.visibilityChanged`).
@@ -331,7 +375,10 @@ package final class DiskPageModel: ObservableObject {
     /// in memory for the session, never written (D-14).
     private var sessionHistory: [String: [DiskSnapshot]] = [:]
     /// What the never-list reads of a row, kept for the scan shown.
-    private var factsCache: [String: DiskPathFacts] = [:]
+    var factsCache: [String: DiskPathFacts] = [:]
+    /// The checkouts' chains (`DiskReclaimContext.resolved`), read once for
+    /// the list they were read for.
+    var resolvedChains: (checkouts: [String], chains: [String: [DiskIdentity]])?
     /// Each walk calls this from where it runs, saying whether that is one
     /// of Disk's GCD queues (`DiskQueues`) — the tests' check that no walk
     /// holds a Swift-concurrency thread.
@@ -393,7 +440,7 @@ package final class DiskPageModel: ObservableObject {
         census.$readings.sink { [weak self] readings in self?.readingsChanged(readings) }.store(in: &censusFollows)
     }
 
-    private var home: String { AppEnvironment.diskHome.path }
+    var home: String { AppEnvironment.diskHome.path }
 
     /// Shown: the section's reading — Checkouts wanted of the census,
     /// Tools measured (again when stale, or when a hide stopped a
@@ -584,7 +631,8 @@ package final class DiskPageModel: ObservableObject {
 
     /// A feature's row as Tools lists it: Reveal, or its command typed.
     package nonisolated static func row(_ source: DiskSourceRow) -> DiskCacheRow {
-        let clean: DiskCacheClean = source.command.map { .command($0) } ?? .none(source.why.isEmpty ? "Reveal it in Finder" : source.why)
+        let clean: DiskCacheClean =
+            if source.trash, let path = source.path { .trash([path]) } else { source.command.map { .command($0) } ?? .none(source.why.isEmpty ? "Reveal it in Finder" : source.why) }
         var note = source.note
         if let used = source.lastUsed { note += (note.isEmpty ? "" : " · ") + "last used " + DiskPageModel.day(used) }
         let entry = DiskCacheEntry(id: "source:" + source.id, name: source.name, paths: source.path.map { [$0] } ?? [], clean: clean, note: note, strong: source.strong)
@@ -673,6 +721,14 @@ package final class DiskPageModel: ObservableObject {
     /// A cache's Clean, asked first: its command typed into a new tab and
     /// left for Return — its dry run first, where the tool has one —, its
     /// folders to the Trash, Docker's on its page.
+    /// The `DiskSource` a Tools row came from, its `busy`: "source:<id>:…".
+    static func sourceBusy(_ rowID: String) -> (@MainActor @Sendable () -> String?)? {
+        guard rowID.hasPrefix("source:") else { return nil }
+        let rest = rowID.dropFirst("source:".count)
+        guard let id = rest.split(separator: ":").first else { return nil }
+        return DiskSource.all.first { $0.id == String(id) }?.busy
+    }
+
     package func clean(_ id: String) {
         guard let row = caches.first(where: { $0.id == id }) else { return }
         switch row.entry.clean {
@@ -693,10 +749,16 @@ package final class DiskPageModel: ObservableObject {
                 })
         case .trash(let paths):
             let context = DiskReclaimContext(home: home, checkouts: actions.checkouts(), source: .catalog)
+            // A feature's own cache: what its source says may stop it now.
+            let busy = Self.sourceBusy(id)
+            if let why = busy?() {
+                said = "\(row.entry.name): \(why)"
+                return
+            }
             actions.trash(
                 DiskTrashRequest(
                     title: "Move “\(row.entry.name)” to the Trash?", items: paths.map { DiskReclaimItem(path: $0) }, total: row.partial || row.unreadable > 0 ? nil : row.bytes,
-                    what: row.entry.note, context: context),
+                    what: row.entry.note, context: context, stillRefused: busy),
                 { [weak self] moved in
                     guard let self else { return }
                     self.said = "\(row.entry.name): \(moved.count) item\(moved.count == 1 ? "" : "s") moved to the Trash — the space comes back once it is emptied."
@@ -757,6 +819,7 @@ package final class DiskPageModel: ObservableObject {
         changes = nil
         baseline = nil
         factsCache = [:]
+        resolvedChains = nil
     }
 
     /// Folders' folder scanned, bounded — by the census (`DiskCensus`),
@@ -775,6 +838,7 @@ package final class DiskPageModel: ObservableObject {
         scanning = (0, 0)
         said = nil
         factsCache = [:]
+        resolvedChains = nil
         if let walkStarted { census.walkStarted = walkStarted }
         let kind = scanKind(root)
         // Another folder: the one before is no longer Folders' to want.
@@ -806,6 +870,7 @@ package final class DiskPageModel: ObservableObject {
         let directory = AppEnvironment.diskScansDirectory
         let onDisk = actions.checkouts().contains { DiskReclaimCheck.isInside(root, DiskReclaimCheck.standard($0)) }
         let kept = sessionHistory[root] ?? []
+        let classes = reading.classes
         let model = self
         DiskQueues.walk.async { @Sendable in
             var history = onDisk ? DiskHistory.load(for: root, in: directory) : kept
@@ -822,6 +887,7 @@ package final class DiskPageModel: ObservableObject {
             DispatchQueue.main.async { @Sendable in
                 MainActor.assumeIsolated {
                     if !onDisk { model.sessionHistory[root] = snapshots }
+                    model.scannedClasses = classes
                     model.scanned(result, baseline: baseline, changes: changes, cancel: cancel)
                 }
             }
@@ -1045,8 +1111,16 @@ package final class DiskPageModel: ObservableObject {
         return nil
     }
 
+    /// A folder of a classed checkout scan no rule named, nor one above it
+    /// (6.4): Source where HEAD has it, else Not recognised; nil when git
+    /// wasn't read — not classed at all.
+    private func unruledClass(_ folder: DiskFolder) -> DiskClass? {
+        guard let classes = scannedClasses, classes.gitRead else { return nil }
+        return classes.tracked.contains(folder.path) ? .source : .notRecognised
+    }
+
     /// The folder shown's items: its folders, its files, the rest as one.
-    private func items() -> [DiskItemRow] {
+    package func items() -> [DiskItemRow] {
         guard let shown = shownFolder else { return [] }
         let total = max(shown.size, 1)
         var rows: [DiskItemRow] = []
@@ -1056,7 +1130,8 @@ package final class DiskPageModel: ObservableObject {
                 DiskItemRow(
                     id: "item:" + child.path, name: child.name, path: child.path, kind: .folder, size: child.size, share: Double(child.size) / Double(total), delta: delta,
                     unreadable: child.unreadable, unread: child.unread, notReadable: child.unreadableBelow, otherVolume: child.otherVolume, identity: child.identity,
-                    diskClass: child.diskClass ?? classOf(child), frees: freesKnown ? child.frees : nil))
+                    diskClass: child.diskClass ?? classOf(child) ?? unruledClass(child), frees: freesKnown ? child.frees : nil, ruled: child.diskClass != nil,
+                    comesBack: scannedClasses?.comesBack[child.path], files: child.fileCount, ticked: isTicked(child.path)))
         }
         for file in shown.files {
             let path = (shown.path as NSString).appendingPathComponent(file.name)
@@ -1260,30 +1335,80 @@ package final class DiskPageModel: ObservableObject {
             ResourceVerb(
                 title: "Move to Trash…", symbol: "trash", place: .remove, key: DiskKey.trash.key, unavailable: trashRefusal(item), group: 2,
                 perform: { [weak self] in self?.trash(item) }))
+        verbs.append(contentsOf: reclaimVerbs(item))
         return verbs
     }
 
     /// Where a Move to Trash of a Folders row comes from.
-    private func trashContext() -> DiskReclaimContext? {
+    func trashContext() -> DiskReclaimContext? {
         guard let scanned else { return nil }
-        return DiskReclaimContext(
-            home: home, checkouts: actions.checkouts(),
-            source: .folders(root: scanned.root.path, rootDevice: scanned.root.identity?.device, partial: scanned.partial))
+        let checkouts = actions.checkouts()
+        var context = DiskReclaimContext(
+            home: home, checkouts: checkouts, source: .folders(root: scanned.root.path, rootDevice: scanned.root.identity?.device, partial: scanned.partial))
+        if let resolvedChains, resolvedChains.checkouts == checkouts {
+            context.chains = resolvedChains.chains
+        } else {
+            context = context.resolved()
+            resolvedChains = (checkouts, context.chains)
+        }
+        return context
     }
 
-    private func reclaimItem(_ item: DiskItemRow) -> DiskReclaimItem {
-        DiskReclaimItem(path: item.path, identity: item.identity, unreadWhole: item.unread || item.unreadable || item.notReadable > 0)
+    /// The row's facts, kept for the scan.
+    func facts(_ path: String) -> DiskPathFacts {
+        if let known = factsCache[path] { return known }
+        let read = DiskPathFacts.read(path)
+        factsCache[path] = read
+        return read
     }
 
-    /// Why Move to Trash isn't offered for `item` (the never-list, D-8);
-    /// nil: it is asked. The facts are a few `lstat`s, kept for the scan.
+    /// The known checkout `path` is in — by path or by what the folder is
+    /// (a link's spelling, a case typed otherwise) —; nil outside one, and
+    /// inside a repository Overterm doesn't know (refused).
+    func knownCheckout(_ path: String, in context: DiskReclaimContext) -> String? {
+        if case .checkout(let checkout) = DiskReclaimCheck.place(of: path, facts: facts(path), in: context) { return checkout }
+        return nil
+    }
+
+    func reclaimItem(_ item: DiskItemRow) -> DiskReclaimItem {
+        DiskReclaimItem(
+            path: item.path, identity: item.identity, unreadWhole: item.unread || item.unreadable || item.notReadable > 0, diskClass: item.diskClass,
+            ruled: item.ruled, comesBack: item.comesBack, size: item.size, scanned: scanned?.date)
+    }
+
+    /// Why Move to Trash isn't offered for `item` (the never-list, D-8;
+    /// inside a checkout its class, 6.4, and what runs in it, 6.8); nil: it
+    /// is asked. The facts are a few `lstat`s, kept for the scan.
     package func trashRefusal(_ item: DiskItemRow) -> String? {
+        if let why = standingRefusal(item) { return why }
+        guard let context = trashContext(), knownCheckout(item.path, in: context) != nil else { return nil }
+        if !liveAsked.contains(item.path), liveFacts[item.path] == nil {
+            // A row the selection didn't read (a right-click): read now.
+            let id = item.id
+            DispatchQueue.main.async { [weak self] in self?.readLive([id]) }
+        }
+        guard let live = liveFacts[item.path] else { return Self.readingLive(item.name) }
+        return DiskReclaimCheck.liveRefusal(reclaimItem(item), live: live)
+    }
+
+    /// The never-list and, inside a checkout, the class and a repository
+    /// between it and the checkout — what doesn't change while it runs.
+    package func standingRefusal(_ item: DiskItemRow) -> String? {
         guard let context = trashContext() else { return Self.notForThisRow }
         if item.otherVolume { return "“\(item.name)” is another volume: not read, never moved." }
-        let facts = factsCache[item.path] ?? DiskPathFacts.read(item.path)
-        factsCache[item.path] = facts
-        return DiskReclaimCheck.refusal(reclaimItem(item), facts: facts, context: context)
+        if let why = DiskReclaimCheck.refusal(reclaimItem(item), facts: facts(item.path), context: context) { return why }
+        guard let checkout = knownCheckout(item.path, in: context) else { return nil }
+        let nested = DiskClassify.nestedRepository(item.path, checkout: checkout) { folder in
+            let key = folder + "/.git"
+            let known = self.factsCache[key] ?? DiskPathFacts(identity: DiskIdentity.read(key))
+            self.factsCache[key] = known
+            return known.identity != nil
+        }
+        if let nested { return "“\(item.name)” is inside “\((nested as NSString).lastPathComponent)”, another repository: its own git decides what is in it." }
+        return nil
     }
+
+    package nonisolated static func readingLive(_ name: String) -> String { "Reading what runs in “\(name)”…" }
 
     /// A Folders item to the Trash, asked with its path, what it is and
     /// its size — its name typed from 1 GB (D-8); the never-list and its
@@ -1296,6 +1421,10 @@ package final class DiskPageModel: ObservableObject {
         if let scanned, Date().timeIntervalSince(scanned.date) > Self.stale {
             readAgainThenTrash(item)
             return
+        }
+        // A checkout's folder: the review's question, one row (6.8).
+        if knownCheckout(item.path, in: context) != nil, let row = reviewRow(item) {
+            return review([row], tables: tickTablesNow())
         }
         let size = item.size
         let reclaim = reclaimItem(item)
@@ -1394,6 +1523,12 @@ package final class DiskPageModel: ObservableObject {
                 return .success(())
             }
             return .failure(Refusal(why: nil))
+        case .trash where section == .folders && !ticked.isEmpty:
+            reviewTicked()
+            return .success(())
+        case .tick:
+            if let why = tick() { return .failure(Refusal(why: why)) }
+            return .success(())
         case .trash, .clean, .reveal, .goTo:
             guard let verb = verb(key.key) else {
                 return .failure(Refusal(why: selection.isEmpty ? Self.nothingSelected : Self.notForKey(key, in: section)))
