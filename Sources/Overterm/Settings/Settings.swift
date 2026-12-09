@@ -680,6 +680,10 @@ package final class Settings: ObservableObject {
     package var dockerDebugImage: String { string("docker.debugImage").trimmingCharacters(in: .whitespaces).nonEmptyOr("nicolaka/netshoot") }
     package var dockerNotifyOnExit: Bool { dockerEnabled && bool("docker.notifyOnExit") }
     package var dockerCheckPorts: Bool { dockerEnabled && bool("docker.checkPorts") }
+    /// Containers' names under .localhost, served by Overterm's proxy (`DockerDomains`).
+    package var dockerDomains: Bool { dockerEnabled && bool("docker.domains") }
+    package var dockerDomainsHTTPS: Bool { string("docker.domainsScheme") != "http" }
+    package var dockerDomainsPort: Int { Int(number(dockerDomainsHTTPS ? "docker.domainsHTTPSPort" : "docker.domainsHTTPPort") ?? (dockerDomainsHTTPS ? 8443 : 8480)) }
     package var dockerAgentAccess: Bool { dockerEnabled && bool("docker.agentAccess") }
     package var dockerAgentWrites: Bool { dockerAgentAccess && bool("docker.agentWrites") }
     /// Activity's page, switcher and ⌘K items (docs/design/activity/analysis.md, 6.13).

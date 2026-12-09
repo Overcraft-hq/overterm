@@ -191,6 +191,24 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.4</string>
+    <!-- Docker's container names (Settings ▸ Docker ▸ Domains) over
+         HTTP: App Transport Security lets plain HTTP through to IP
+         addresses and bare "localhost" only, so http://web.app.localhost
+         failed in the browser column and every URLSession. Loopback by
+         RFC 6761; nothing else is exempted. -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>localhost</key>
+            <dict>
+                <key>NSIncludesSubdomains</key>
+                <true/>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <true/>
+            </dict>
+        </dict>
+    </dict>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>

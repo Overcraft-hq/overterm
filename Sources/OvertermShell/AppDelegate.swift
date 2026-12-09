@@ -319,6 +319,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         MCPClient.terminateAll()
         // The API client's mock servers, whichever window started them.
         APIMockServer.stopAll()
+        // The containers' names' proxy (Settings ▸ Docker ▸ Domains).
+        DockerDomains.shared.stop()
         // A volume's helpers, while a remote engine's forward is still open.
         DockerHelpers.removeAll(waiting: 2)
         // Every Kubernetes port-forward, before its kubectl is closed below:

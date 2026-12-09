@@ -7740,6 +7740,57 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   files on this Mac, the check off) is typed at once; the rest about
   0.3 s later, the project's row busy meanwhile. Unit tests never look
   (`mayCheckPorts`) unless one asks with a stub `docker` of its own.
+- **Names for containers** (Settings ▸ Docker ▸ Domains, `docker.domains`,
+  off by default and held when edited outside; `DockerDomainNames`, pure;
+  `DockerDomains`, one for the app; `DockerDomainProxy`): a worktree's
+  stack on its own ports is still `web` at a stable name —
+  `https://web.<checkout>.localhost:8443` (or `http://…:8480`, HTTP only),
+  the checkout the project's folder's name, a service's label its name; a
+  container in no project `<name>.localhost`. Labels are DNS labels (lower
+  case, `-`, ≤ 63); a folder keeps the label it was first given
+  (`DockerDomainNameStore`, `Docker/domain-names.json` in the support
+  folder: folders and labels only), a second folder of the same name gets
+  `-2`, pruned at launch as the port overrides are. A name goes to the
+  first running replica's published TCP port, a web port inside first
+  (80, 8080, 3000…), never a database's or broker's, nor 443/8443 inside
+  (the proxy speaks plain HTTP to the container). `*.localhost` is
+  loopback by RFC 6761: macOS resolves every name under it to ::1 and
+  127.0.0.1 without `/etc/hosts` or a resolver file (checked on macOS 27),
+  Chrome and Firefox resolve it themselves; nothing of the system's DNS is
+  touched. The proxy (SwiftNIO) binds 127.0.0.1 and ::1 at the port — ::1
+  because clients try it first, so something else holding it there is said
+  — never another address; it runs only while the setting is on, the
+  engine is on this Mac and a named container runs, and stops at quit. It
+  reads a request's head for its Host (over TLS the ClientHello's SNI
+  first, `NIOTLS`' `SNIHandler`, and a Host that disagrees is a 421), then
+  relays the bytes both ways untouched (`DockerDomainGlue`: WebSockets and
+  streams pass, reads paced by the other side's writability); a name that
+  goes nowhere is a 404 listing the names served, a port that doesn't
+  answer a 502 naming the container. HTTPS: `DockerDomainCA`, made the
+  first time HTTPS is on — a P-256 key, X.509 written here (`DER`),
+  constrained to `localhost` by name constraints so even trusted it vouches
+  for nothing else — kept with its certificate in the login keychain as one
+  generic password item (`KeychainDockerDomainKeys`; an isolated run's and
+  a test's in memory), never in a file; a leaf per name minted in memory
+  as a ClientHello asks for it (30 days, made again after a week, 256
+  kept). Trusting it is the person's: the page's Domains card (`DockerDomainsCard`,
+  over the engine's) asks with a `WriteConfirmation` saying what changes,
+  then `SecTrustSettingsSetTrustSettings` in the user's domain, which
+  macOS asks the password for, after the certificate is added to the login
+  keychain; Remove Certificate Authority… (destructive, asked) takes the
+  trust, that copy and the key away and turns HTTPS off. An isolated run
+  and a test record instead (`RecordingDockerDomainTrust`): no test touches
+  the system's trust settings or the login keychain. Port 443 would need a
+  privileged helper or a launchd socket handed over (`launch_activate_socket`);
+  not here. App Transport Security lets plain HTTP through only to IP
+  addresses and a bare `localhost`, so the bundle's Info.plist
+  (`Scripts/make-app.sh`) exempts `localhost` and its subdomains from it —
+  nothing else — or HTTP names failed in the browser column and every
+  URLSession. The rows show the name as a link (`DockerDomainLink`, opened
+  as a port pill is, through `BrowserLinks`), in the rail in the image's
+  place, and the list's VoiceOver label says it ("…, at <url>"); `docker_containers`, `docker_projects` and `docker_inspect` tell
+  agents the name beside the port. Unit tests: `DockerDomainsTests`; the
+  `docker` scenario's `dockerDomainsChecks`.
 - **A project's detail** (`ProjectDetailView`, `ProjectSession`): a
   compose project's row selected shows its verbs, its services, and their
   logs merged by time — `docker compose logs -f`, in the app. Logs go

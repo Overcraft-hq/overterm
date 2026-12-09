@@ -16,6 +16,8 @@ package struct DockerPageView: View {
     @ObservedObject package var theme: ChromeTheme
     /// Apple's `container`: whether its section is listed, and its count.
     @ObservedObject private var apple: AppleContainerModel
+    /// The containers' names (Settings ▸ Docker ▸ Domains): the rows say them.
+    @ObservedObject private var domains = DockerDomains.shared
     package let actions: DockerActions
 
     package enum Focus: Hashable { case list, filter }
@@ -110,6 +112,7 @@ package struct DockerPageView: View {
             .disabled(!docker.connection.isRunning)
             .help("What nothing uses, listed before it goes (c)")
             .accessibilityIdentifier("docker.cleanUp")
+            DockerDomainsCard(theme: theme, settings: actions.settings).padding(.bottom, 8)
             engine
         }
         .padding(12)
@@ -472,6 +475,7 @@ package struct DockerPageView: View {
             } else {
                 // An AppKit table of the same rows (DockerContainerTable): as a
                 // SwiftUI List, 160 containers took 39 ms a scroll step.
+                let named = domains.urlsByContainer
                 DockerContainerTable(
                     rows: DockerTableRow.rows(groups, collapsed: page.collapsed), selection: $page.selection,
                     cell: { row in rowView(row) }, verbs: { ids in listVerbs(ids, in: groups) },
@@ -480,7 +484,8 @@ package struct DockerPageView: View {
                         guard !names.isEmpty else { return }
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(names.joined(separator: "\n"), forType: .string)
-                    }, accessibilityIdentifier: "docker.list", accessibilityLabel: { $0.accessibilityLabel }
+                    }, accessibilityIdentifier: "docker.list",
+                    accessibilityLabel: { row in row.accessibilityLabel + (named[row.id].map { ", at " + $0 } ?? "") }
                 )
                 .with { $0.export = page.listExport }
             }
