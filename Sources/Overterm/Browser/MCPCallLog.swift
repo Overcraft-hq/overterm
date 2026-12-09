@@ -46,6 +46,8 @@ package final class MCPCallLog: ObservableObject {
         package var allowed = false
         /// The answer's size in bytes, once it came.
         package var bytes: Int?
+        /// Made by the `overterm` command, not an MCP client.
+        package var viaCLI = false
     }
 
     /// Each pane's calls, newest first, by its tag.
@@ -54,8 +56,8 @@ package final class MCPCallLog: ObservableObject {
     /// The call running in this task: what an approval it asks marks.
     @TaskLocal package static var current: (pane: String, id: UUID)?
 
-    package func begin(pane: String, tool: String, arguments: [String: Any]) -> UUID {
-        let call = Call(id: UUID(), at: Date(), tool: tool, arguments: Self.masked(arguments))
+    package func begin(pane: String, tool: String, arguments: [String: Any], viaCLI: Bool = false) -> UUID {
+        let call = Call(id: UUID(), at: Date(), tool: tool, arguments: Self.masked(arguments), viaCLI: viaCLI)
         var list = calls[pane] ?? []
         list.insert(call, at: 0)
         if list.count > Self.perPane { list.removeLast(list.count - Self.perPane) }

@@ -43,6 +43,10 @@ package final class EditorLanguage: @unchecked Sendable {
     package var injections: SyntaxQuery? { query("injections") }
     /// Definitions for ⇧⌘O where no language server answers.
     package var tags: SyntaxQuery? { query("tags") }
+    /// Folds (EDIT-N10): Helix's `folds.scm` where its pin ships one, and
+    /// its text objects — functions, classes, tests, comment runs.
+    package var folds: SyntaxQuery? { query("folds") }
+    package var textobjects: SyntaxQuery? { query("textobjects") }
 
     private func query(_ kind: String) -> SyntaxQuery? {
         lock.lock()

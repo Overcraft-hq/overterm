@@ -187,3 +187,88 @@ package enum StickyScroll {
         return max(0, Double(line - max(0, limit)))
     }
 }
+
+/// The rows a file's lines take with some folded (EDIT-N10): a folded line
+/// takes none, so the sticky headers count rows, not lines — a folded
+/// block's header is never pinned (its block shows nothing), and a block
+/// around a fold ends as many rows earlier as it hides.
+package struct FoldedRows: Equatable, Sendable {
+    /// The hidden lines, 0-based: sorted, disjoint.
+    package let hidden: [ClosedRange<Int>]
+
+    package init(hidden: [ClosedRange<Int>] = []) { self.hidden = hidden }
+
+    /// The hidden lines of the hidden characters `runs` (`EditorFolds.hidden`).
+    package init(runs: [NSRange], lineStarts: [Int]) {
+        var lines: [ClosedRange<Int>] = []
+        for run in runs where run.length > 0 {
+            let first = LineIndex.line(of: run.location, in: lineStarts) - 1
+            let last = LineIndex.line(of: NSMaxRange(run) - 1, in: lineStarts) - 1
+            guard last >= first else { continue }
+            if let previous = lines.last, previous.upperBound + 1 >= first {
+                lines[lines.count - 1] = previous.lowerBound...max(previous.upperBound, last)
+            } else {
+                lines.append(first...last)
+            }
+        }
+        hidden = lines
+    }
+
+    package var isEmpty: Bool { hidden.isEmpty }
+
+    /// The row line `line` is on; a hidden line is on its fold's header's.
+    package func row(of line: Int) -> Int {
+        var row = line
+        for run in hidden {
+            if run.upperBound < line {
+                row -= run.count
+            } else if run.lowerBound <= line {
+                row -= line - run.lowerBound + 1
+                break
+            } else {
+                break
+            }
+        }
+        return max(0, row)
+    }
+
+    /// The line row `row` shows.
+    package func line(of row: Int) -> Int {
+        var line = row
+        for run in hidden where run.lowerBound <= line { line += run.count }
+        return line
+    }
+
+    /// `scopes` in rows: a scope inside a fold, or whose lines under its
+    /// header are all folded, is none.
+    package func scopes(_ scopes: [StickyScroll.Scope]) -> [StickyScroll.Scope] {
+        guard !hidden.isEmpty else { return scopes }
+        func isHidden(_ line: Int) -> Bool {
+            var low = 0
+            var high = hidden.count
+            while low < high {
+                let middle = (low + high) / 2
+                if hidden[middle].upperBound < line { low = middle + 1 } else { high = middle }
+            }
+            return low < hidden.count && hidden[low].contains(line)
+        }
+        var place = [Int?](repeating: nil, count: scopes.count)
+        var result: [StickyScroll.Scope] = []
+        for (index, scope) in scopes.enumerated() {
+            guard !isHidden(scope.header) else { continue }
+            let header = row(of: scope.header)
+            let end = row(of: scope.end)
+            guard end > header else { continue }
+            // The nearest scope around it that is kept.
+            var parent = scope.parent
+            var steps = 0
+            while let current = parent, place[current] == nil, steps <= scopes.count {
+                parent = scopes[current].parent
+                steps += 1
+            }
+            place[index] = result.count
+            result.append(StickyScroll.Scope(header: header, end: end, parent: parent.flatMap { place[$0] }))
+        }
+        return result
+    }
+}

@@ -248,6 +248,7 @@ extension E2ERunner {
         await editorSavingChecks(editor, repo: repo)
         await editorOtherCheckoutChecks(editor, repo: repo)
         await editorStickyChecks(editor, repo: repo)
+        await editorFoldingChecks(editor, repo: repo)
     }
 
     /// EDIT-G13: a file of another checkout than the selected tab's says

@@ -25,11 +25,20 @@ package protocol VimBuffer: AnyObject {
     /// zz zt zb (relative to the line at `selection`) and ⌃e ⌃y / the page
     /// moves (by lines; positive is down). The engine moves the cursor itself.
     func scroll(_ request: VimScroll)
+    /// za zc zo zM zR (EDIT-N10): the editor folds at the line at
+    /// `selection`, or everywhere. The text is never changed.
+    func fold(_ request: VimFold)
     /// What `>>` and `o` after `{` add: a tab or the file's spaces.
     func indentUnit() -> String
     /// The system clipboard: Zed's `use_system_clipboard: always`, so the
     /// unnamed register is the clipboard.
     var clipboard: String? { get set }
+}
+
+/// A fold command: toggle (`za`), close (`zc`) and open (`zo`) the fold
+/// at the cursor's line, close (`zM`) and open (`zR`) every one.
+package enum VimFold: Equatable, Sendable {
+    case toggle, close, open, closeAll, openAll
 }
 
 package enum VimScroll: Equatable, Sendable {

@@ -1,0 +1,17 @@
+{
+	"nodes":[
+		{"id":"g1","type":"group","x":-60,"y":-80,"width":900,"height":520,"color":"6","label":"Release","background":"assets/board.png","backgroundStyle":"ratio"},
+		{"id":"t1","type":"text","text":"# Ship it\n\nSee [[Plan]] and [[Nowhere]].\n\n- [ ] tag the build","x":0,"y":0,"width":250,"height":160},
+		{"id":"f1","type":"file","file":"Projects/Plan.md","x":320,"y":0,"width":400,"height":300,"color":"#4a90e2"},
+		{"id":"f2","type":"file","file":"Projects/Plan.md","subpath":"#Risks","x":320,"y":340,"width":400,"height":120},
+		{"id":"f3","type":"file","file":"Welcome.md","subpath":"#^intro","x":0,"y":200,"width":250,"height":100},
+		{"id":"i1","type":"file","file":"assets/board.png","x":-400,"y":0,"width":300,"height":200},
+		{"id":"p1","type":"file","file":"docs/spec.pdf","subpath":"#page=2","x":-400,"y":240,"width":300,"height":400},
+		{"id":"l1","type":"link","url":"https://example.test/release","x":800,"y":0,"width":300,"height":120,"color":"3"}
+	],
+	"edges":[
+		{"id":"e1","fromNode":"t1","fromSide":"right","toNode":"f1","toSide":"left"},
+		{"id":"e2","fromNode":"f1","fromSide":"bottom","fromEnd":"arrow","toNode":"f2","toSide":"top","toEnd":"none","color":"1","label":"risks"},
+		{"id":"e3","fromNode":"f1","toNode":"l1"}
+	]
+}

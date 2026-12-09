@@ -24,6 +24,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// The checkout's history, branches, stashes, tags and remotes.
     package let overgit = OvergitModel()
     package let snippets = SnippetStore()
+    /// The selected tab's repository's own snippets (EDIT-N6).
+    package let repoSnippets = RepoSnippets()
     package private(set) var palette = PaletteModel()
     package private(set) var paletteView: NSView?
     /// What had the keyboard when ⌘K opened: a menu command chosen there
@@ -667,6 +669,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 overgit: overgit,
                 diff: diff,
                 snippets: snippets,
+                repoSnippets: repoSnippets,
                 history: history,
                 sessions: sessions,
                 api: apiWorkspace,
@@ -1030,6 +1033,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         split.addSplitViewItem(browserItem)
         wireBrowser()
         wireOvergit()
+        wireRepoSnippets()
         wireTabThemes()
         wireGroupFocus()
         wireAPI()
@@ -4948,6 +4952,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 symbol: worktree.isMain ? "house" : "arrow.triangle.branch"
             ) { [weak self] _, _ in self?.openWorktree(worktree) }
         }
+        // The repository's own first, labelled with its name (EDIT-N6).
+        items += repoSnippetPaletteItems()
         items += (Settings.shared.snippetsEnabled ? snippets.snippets : []).map { snippet in
             PaletteItem(
                 id: "s.\(snippet.id)", group: .snippet, title: snippet.name, subtitle: snippet.command,
@@ -5868,6 +5874,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         for pane in tab.terminals {
             MCPCallLog.shared.forget(pane: pane.processTag)
             MCPToolListings.shared.forget(pane: pane.processTag)
+            AgentToolGate.shared.forget(pane: pane.processTag)
             retireForLeftBehind(pane, of: tab)
             pane.close()
             pane.removeFromSuperview()

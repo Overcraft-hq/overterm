@@ -170,7 +170,16 @@ package final class MCPApprovals: ObservableObject {
         alert.beginSheetModal(for: window) { [weak self] response in
             MainActor.assumeIsolated {
                 guard let self, self.sheets.removeValue(forKey: id) != nil else { return }
-                self.finish(id, response == .alertFirstButtonReturn ? .allowed(field?.stringValue ?? "") : .declined)
+                let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+                let choices = request.confirmation.choices
+                // The first button, what was typed; a choice after it, its title; Cancel, declined.
+                if index == 0 {
+                    self.finish(id, .allowed(field?.stringValue ?? ""))
+                } else if choices.indices.contains(index - 1) {
+                    self.finish(id, .allowed(choices[index - 1]))
+                } else {
+                    self.finish(id, .declined)
+                }
             }
         }
     }

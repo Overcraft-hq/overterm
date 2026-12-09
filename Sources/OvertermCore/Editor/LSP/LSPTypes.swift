@@ -505,6 +505,20 @@ package enum LSP {
 
     /// Decodes to nil instead of failing, so one item a server got wrong
     /// doesn't lose the rest of an array.
+    /// One of `textDocument/foldingRange`'s answers: its lines, 0-based
+    /// (the client asks for whole lines; any characters are ignored).
+    package struct FoldingRange: Decodable, Hashable, Sendable {
+        package let startLine: Int
+        package let endLine: Int
+        package let kind: String?
+
+        package init(startLine: Int, endLine: Int, kind: String? = nil) {
+            self.startLine = startLine
+            self.endLine = endLine
+            self.kind = kind
+        }
+    }
+
     package struct Lenient<T: Decodable>: Decodable {
         package var value: T?
         package init(from decoder: Decoder) throws { value = try? T(from: decoder) }

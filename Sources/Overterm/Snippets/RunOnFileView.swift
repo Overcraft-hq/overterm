@@ -26,12 +26,14 @@ package struct RunOnFileChoice: Identifiable, Equatable {
         group = task.tool.label
     }
 
-    package init(snippet: Snippet, preview: String) {
+    /// `group`: the section — your snippets', or a repository's own
+    /// (EDIT-N6), named for it.
+    package init(snippet: Snippet, preview: String, group: String = "Snippets") {
         kind = .snippet(snippet)
         id = "snippet.\(snippet.id.uuidString)"
         title = snippet.name
         detail = preview
-        group = "Snippets"
+        self.group = group
     }
 }
 
