@@ -92,6 +92,15 @@ extension TerminalWindowController {
             self?.saveListFile(name, text) { [weak self] problem in self?.activityPage.exportProblem = problem }
         }
         activityPage.known = { Self.activityKnown() }
+        // How an ended process ended (ACT-N6): its pane's commands as its
+        // shell said them; nil for a pane no window has now.
+        activityPage.paneCommands = { tag in
+            guard let (controller, _, pane) = Self.activityPane(tag: tag) else { return nil }
+            return controller.blocks(of: pane).ledger.blocks.compactMap { block in
+                guard let finished = block.finishedAt, let seconds = block.seconds, let code = block.exit else { return nil }
+                return ActivityEnding.Finished(code: code, began: finished.addingTimeInterval(-seconds), finished: finished)
+            }
+        }
         activityPage.containers = { Self.activityContainers() }
         activityPage.contextFacts = { context in Self.activityContextFacts(&context) }
         let docker = ActivityDockerHold()
@@ -294,8 +303,11 @@ extension TerminalWindowController {
     /// windows: there the window says nothing about the run, and counts as
     /// shown, as Docker's page does.
     package func updateActivityWindowVisible() {
-        guard !AppEnvironment.isIsolated, let window else { return }
+        guard let window else { return }
         let shown = window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
+        // The low-disk guard reads while any window is on screen (design 6.9).
+        DiskSpaceGuard.shared.window(self, visible: shown)
+        guard !AppEnvironment.isIsolated else { return }
         if activityPage.windowVisible != shown { activityPage.windowVisible = shown }
     }
 

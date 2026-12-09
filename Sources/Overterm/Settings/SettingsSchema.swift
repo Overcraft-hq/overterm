@@ -415,6 +415,18 @@ package enum SettingsSchema {
                 "Runs the agent's own usage command every ten minutes while Overterm is in front, so the pane says what that command says. Off, it shows the last figures the agent wrote down and how old they are.",
             kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
+            key: "general.prInboxScope", section: .general, group: "Pull Requests", title: "The pull request inbox looks at",
+            help:
+                "What the inbox (View ▸ Git ▸ Pull Requests (Every Repository)) asks GitHub about, through gh: every repository you can see, only the repositories of the checkouts open in Overterm's windows, or only the organisations listed below. Review requests made of a team of yours count.",
+            kind: .choice([
+                .init(value: "all", label: "All of GitHub"), .init(value: "checkouts", label: "The open checkouts' repositories"),
+                .init(value: "orgs", label: "The organisations listed"),
+            ]), defaultValue: .string("all")),
+        SettingSpec(
+            key: "general.prInboxOrgs", section: .general, group: "Pull Requests", title: "Inbox organisations",
+            help: "GitHub organisations (or users) the inbox looks at when it is limited to the organisations listed.",
+            kind: .list(placeholder: "acme, acme-labs"), defaultValue: .list([])),
+        SettingSpec(
             key: "general.usageCost", section: .general, group: "Usage", title: "Work out what it would have cost",
             help:
                 "Prices the tokens in the agents' own logs at list API rates. An estimate of what the work would cost on the API — not your bill.",

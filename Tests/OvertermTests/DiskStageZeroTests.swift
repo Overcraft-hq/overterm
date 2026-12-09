@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 
@@ -296,10 +297,16 @@ final class DiskStageZeroTests: XCTestCase {
         disk.visible = true
         disk.visible = false
         XCTAssertNil(disk.measuredAt, "set when a measurement finishes, not when it starts")
+        // Waited on the model's own signal — `measuredAt`, set when the last
+        // row is in — never on a time: under load a timed wait failed here.
+        let finished = expectation(description: "measured")
+        let watch = disk.$measuredAt.dropFirst().compactMap { $0 }.first().sink { _ in finished.fulfill() }
         disk.visible = true
-        let measured = await eventually { !disk.caches.isEmpty && disk.caches.allSatisfy { $0.state != .measuring } }
-        XCTAssertTrue(measured, "\(disk.caches.map { "\($0.id) \($0.state)" })")
+        await fulfillment(of: [finished], timeout: 120)
+        watch.cancel()
         XCTAssertNotNil(disk.measuredAt)
+        XCTAssertFalse(disk.caches.isEmpty)
+        XCTAssertTrue(disk.caches.allSatisfy { $0.state != .measuring }, "\(disk.caches.map { "\($0.id) \($0.state)" })")
         disk.visible = false
     }
 

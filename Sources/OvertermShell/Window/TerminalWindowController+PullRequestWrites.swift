@@ -21,7 +21,15 @@ extension TerminalWindowController {
         let repository = GitRemoteURL(remote)?.path ?? GitRemoteURL.withoutUserinfo(remote)
         // The repository's default branch, as origin says it, else the main worktree's.
         let originHead = await git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).map { $0.hasPrefix("origin/") ? String($0.dropFirst(7)) : $0 }
-        let base = originHead ?? worktrees.main?.branch ?? "main"
+        let trunk = originHead ?? worktrees.main?.branch ?? "main"
+        // A stacked branch's pull request goes into the branch below it
+        // (BranchStacks) — where origin has that branch to go into.
+        var base = trunk
+        if let stackTrunk = await StackTrunk.read(in: root), let parent = await StackReader.parent(of: branch, trunk: stackTrunk, in: root),
+            await git(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/\(parent.name)"]) != nil
+        {
+            base = parent.name
+        }
         let upstream = await git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
         let unpushed = upstream == nil ? 0 : Int(await git(["rev-list", "--count", "@{u}..HEAD"]) ?? "") ?? 0
         // Against origin's base when there is one, else the local one.

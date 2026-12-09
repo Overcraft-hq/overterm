@@ -1760,6 +1760,61 @@ the readers it uses are in `Sources/Overterm/Git/`.
   remote has — then pushing needs force. A rebase that stops on a conflict
   leaves the strip above.
 
+- **Stacked branches** (issue-tracker#62): a chain of branches, each built
+  on the one below, each with its own pull request whose base is the
+  branch below. Overterm keeps no file of its own for a stack: it is
+  derived (`BranchStacks`, pure, `Sources/OvertermCore/Git/BranchStack.swift`)
+  each time Branches is read, by `StackReader` (`Sources/Overterm/Git/`).
+  A branch's parent is, in order, its pull request's `baseRefName` (the
+  list `WorktreeModel` asks gh for anyway, `PullRequestSummary.base`,
+  handed to `OvergitModel.setPullRequests` with the value `@Published`
+  emitted — gh is never asked here); git config as the stack tools write
+  it, read in one call and never written — `branch.<name>.gh-merge-base`
+  (gh's own, which `gh pr create` reads), then git-town's
+  `git-town-branch.<name>.parent`; else the nearest other branch on its
+  first-parent commits the trunk hasn't (`StackAncestry`, one `log` a
+  branch, kept while no tip moves). GitHub's stacked pull requests
+  (gh-stack) keep their stack in `<common-dir>/gh-stack`, a file without a
+  documented format; the pull requests' bases they set are what is read.
+  The trunk is origin's HEAD, as `refs/remotes/origin/<name>`
+  (`StackTrunk`). A merged parent is stepped over: its child restacks onto
+  what is below it, and the child's pull request is offered a retarget
+  (`StackRetarget`, `gh pr edit <n> --base <branch>`, asked). "Needs
+  restack" is `merge-base --is-ancestor <onto> <branch>` failing, asked
+  only of branches standing on another branch (or on the trunk because
+  their parent merged), kept by both tips; a bottom branch behind main is
+  the Rebase command's, not a restack. Branches ▸ Stacks draws each stack
+  as an indented chain (`OvergitStacksView`): the pull request's number,
+  review and CI, "needs restack". Create Pull Request's base defaults to
+  the branch's parent where origin has it (`StackReader.parent(of:)`).
+- **Restack** (`Restack`, `TerminalWindowController+Stacks`): the stack
+  read again, the plan bottom up (`RestackPlan`: each branch that needs it
+  and everything on one rewritten), each branch's old base its parent's
+  fork point (`merge-base --fork-point`, the parent's reflog — the parent
+  amended since — else the merge base, else a merged parent's last head).
+  Refused (`RestackRefusal`) where a rewritten branch's checkout has
+  tracked changes (it never stashes), a merge or rebase half done, or an
+  agent or a running command in a tab there (`askableAgent`, Ghostty's
+  `needsConfirmClose` — processes outside tabs are not read: a census of
+  the worktree's folder is the removal's exception, not this one's). Then
+  asked on `WriteConfirmation`, every branch listed; one already pushed
+  (its upstream holds a commit made again) is named and the bottom's name
+  typed. Each rebase runs in a scratch worktree of Overterm's on a
+  detached HEAD (`git rebase --onto <new parent tip> <old base>`, hooks
+  off), so no checkout is touched while it runs and a branch checked out
+  in its own worktree is rebased like any other — `--update-refs` moves
+  none checked out elsewhere and leaves a half-moved stack when it stops.
+  Only once every rebase is done do the branches move, each against the
+  tip it had: `update-ref <new> <old>`, or `reset --keep` in its own clean
+  checkout; a move that fails puts the moved ones back. A conflict aborts
+  that rebase and moves nothing — the repository is as it was — and says
+  the branch, its files and the rebases to run by hand. Push Stack
+  (`StackPush`) is its own question: each branch `--force-with-lease`
+  against its upstream as last fetched (`GitFailure.forcePushArguments`),
+  one unpublished pushed with `--set-upstream`; never a bare `--force`,
+  never after a restack on its own. Agents read stacks with `git_stack`
+  (`GitMCP`, `StackText`); no tool of theirs writes.
+
 ## Claude sessions (sidebar)
 
 `ClaudeSessions.list` finds transcripts in `~/.claude/projects` for the
@@ -1949,6 +2004,11 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   line (`GitAgentText`, pure), the whole answer within 24 KB, and the
   bridge's `AgentText` gate scrubs it again. No write: commenting, pushing
   and Create Pull Request stay the person's.
+- Stacks: `git_stack` (in `GitMCP`) says the repository's stacked branches
+  as Overgit derives them (`StackReader`, `StackText`): each branch's
+  parent and where it came from, its pull request's number, state, review
+  and CI (from the same minute-old list), "needs restack", a retarget due.
+  Read only: Restack, Push Stack and Retarget are the person's.
 - Coordination (ERA-N8): `git_worktrees` (in `GitMCP`) lists the
   repository's worktrees — branch, ahead/behind the base, uncommitted and
   untracked counts, the last commit's age, the status line an agent set
@@ -2060,6 +2120,58 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   a typed field when origin has none. Then `gh pr create`, and the pane
   shows the pull request.
 
+### The inbox: every repository's pull requests (⌃⌥⌘I)
+
+View ▸ Git ▸ Pull Requests (Every Repository), ⌃⌥⌘I or ⌘K's Pull Requests: a
+page over the body (`WorkspaceOverlay.pullRequests`, declared by
+`TerminalWindowController+PullRequestInbox`), not the right slot — the
+slot's Pull Request pane is one pull request of the selected tab's
+checkout, and the inbox is many repositories' at once, a list with
+columns that wants the window's width.
+
+- One question, one call: `PullRequestInbox` (pure, `OvertermCore/GitHub/`)
+  is one `gh api graphql` with four aliased searches —
+  `review-requested:@me` (a team of yours asked counts), `author:@me`,
+  `mentions:@me`, `assignee:@me`, each `is:pr is:open archived:false`,
+  50 a search, newest change first — and the viewer's login. Each row
+  (repository, number, title, author, review decision, the head commit's
+  CI rollup, mergeable, `mergeStateStatus`, `updatedAt`) is listed once
+  with every reason it came for, review requests first, then yours
+  (`standing`: draft, conflicts, CI failing, changes requested, blocked,
+  behind, ready to merge), then the rest. Never a call a row or a
+  repository.
+- Scope (`general.prInboxScope`, `general.prInboxOrgs`): all of GitHub by
+  default; or the open checkouts' repositories (`repo:` qualifiers), or
+  the organisations listed (`org:`). A name that isn't GitHub's shape
+  never goes into the query; a scope with nothing in it asks nothing and
+  says why.
+- Reads (`PullRequestInboxModel`, one for the app): only while some
+  window shows the page on screen (`setShown` by window) — on showing,
+  when the last answer is over a minute old, then every two minutes while
+  it stays — never while none does. The open checkouts' GitHub
+  repositories are their `git remote -v` (local, kept by folder, read
+  while shown), which say where a row opens.
+- Unread: a row never looked at, or whose `updatedAt` moved since, has a
+  dot. "Last looked" is `pull-request-inbox.json` in the support folder
+  (`AppEnvironment.pullRequestInboxFile`, `PullRequestInboxSeen`): each
+  pull request's id and the `updatedAt` it had — nothing of its content,
+  2,000 kept. Opening a row is looking at it; Mark as Read (`m`) and Mark
+  All Read too.
+- Opening (↩): where a tab is in a checkout of its repository, that
+  window comes to the front, the tab is selected and the pull request
+  opens in its Pull Request pane (picked, as Overgit's are — once the
+  tab's checkout and branch have arrived); `r` opens it as a review tab
+  (`ReviewSource.pullRequest`); `c` is the pane's Check Out in a New
+  Worktree…, asked (`checkOutPullRequest`). A repository open nowhere
+  opens on github.com in the default browser (`o`).
+- Agents get no `pr_inbox`: `GitMCP` answers for the pane's own checkout
+  only, and no tool there takes a repository; an inbox across every
+  repository would hand an agent in one checkout every repository's pull
+  requests.
+- Tests never reach github.com: `PullRequestInboxTests` over
+  `PullRequestInboxFixture`'s answers, and the `pullRequestInbox`
+  scenario over a stand-in gh (`GitHub.executableOverride`).
+
 ## Search (⌘F)
 
 `SpotlightModel` (`Sources/Overterm/Search/`), rows in this order:
@@ -2102,7 +2214,7 @@ A popover per tab, live while open (`TabInfoModel`, `Sources/Overterm/Info/`):
 | Running | The census's light slice for its tab (`ActivityMonitor`, docs/design/activity/analysis.md 6.12), every second while it is open — no scan of its own: each pane's tree under its `login` (paired to its surface by `SurfaceProcesses`, since libghostty doesn't expose the pid), and what carries the pane's `OVERTERM_TAB_ID` outside it. A split tab is a group a pane, labelled by what the pane runs (`CommandLedger.running`), else its title, masked; the shell its group's dimmed root; what left its terminal (nohup, disown) under its pane, marked ↗. CPU% since the census's last sample ("—" for a first one), a pane's baselines kept while its processes live, so a split tab reads every pane's; Memory the footprint, Activity Monitor's, real memory (RSS) in the tooltip. A row's tooltip: the command masked as it was read, its folder, its start. |
 | Listening | The census's socket walk of the tab's processes (`ListeningPorts.of(_:in:)`), no lsof — a process's sockets on one port one entry, with their families, scope and the holder's start; then its checkout's containers' and its forwards' ports, a forward's scope from the address kubectl listens on; the address said beside a port bound to one address that isn't loopback, and beside a forward that isn't this Mac's alone (`TabInfoView.address(of:)`: one to the whole network never looks like a loopback one); Open → where it listens (`ListeningPort.url`, Live ports and links); each row says "tcp · v4 + v6 · This Mac" (`TabInfoView.portWords`), its ⋯ Copy URL and Show in Activity. The header's gauge and a process's menu show it in Activity too (`showInActivity`); Tab Info itself signals nothing |
 | Agent session | The tab's agent (ACT-G4, `TabInfoModel.agentSession`): the first agent process in its panes, else the tab's own. Claude Code: `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id | Codex: its rollout (`TabInfoModel.codexRollout` — its id when the pane's resume knows it, else the newest of the last week whose `session_meta` names the folder), read backwards to the last `token_count` carrying `total_token_usage`, the session's running total (`CodexSessionUsage`, the cached part taken out of the input); the money at list prices, labelled an estimate; its quota window with the line's age, "rolled over" past its reset. opencode, pi and Gemini CLI: a sentence saying their usage isn't read |
-| Disk | `DiskUsage` of the checkout only, cancellable, cached 60 s |
+| Disk | The checkout from the disk census (`DiskCensus`, below): one walk the app shares with Activity ▸ Disk, kept a minute, stopped when the popover closes and nobody else wants it. By class — Build output, Dependencies, Cache, Source and git, Other (`DiskClassReport`) — with "frees about" where Frees differs from Size by more than 5%; "By Folder" for the root's largest entries; Claude's transcripts of the checkout and the worktrees New Task made from it, sized, never opened (`DiskAgentLines`); the volume's line, the guard's figure; Show in Disk opens Activity ▸ Disk ▸ Big Files at the checkout from the same reading. Read only |
 
 macOS hides the environment of Apple-signed binaries (zsh, sleep, git) from
 other processes, so the env tag alone can't find a shell — hence the tree.
@@ -2456,7 +2568,16 @@ walks the closing panes' trees itself, on the main thread, at the close
   a section) drops a link still waiting, so it never takes the selection
   later. An Agents card also says its agent's CPU and memory — it and
   everything under it, from the census the card was made from
-  (`AgentOverviewModel.usage`) — and its servers as pills that open.
+  (`AgentOverviewModel.usage`) — and its servers as pills that open. Both
+  Tab Info's Total row and an Agents card draw that history as two small
+  strips beside the numbers (ACT-G3): CPU (`CPUStripView`) and the
+  footprint (`MemoryStripView`, each cell its share of the strip's own
+  peak — memory has no 100%), the ring's 60 cells of 15 s for the tab
+  (`ActivityRingKey.tab`) or the agent's subtree (`.agent`) through
+  `ActivityRing.cpuStrip` and `memoryStrip`, a gap where nothing was read.
+  No sampler of their own: the strips come with the snapshots their model
+  already takes while shown (`TabInfoModel.take`, the overview's refresh),
+  and neither wants anything of the census while hidden.
 - **Whose run it was** (stage 3's groundwork; 6.9, D-15). `OvertermRun`
   names this run — `<kind>.<pid>.<start µs>`, the kind `release` (the
   installed `Overterm.app`), `dev` (any other build) or `isolated` — and
@@ -2598,7 +2719,35 @@ walks the closing panes' trees itself, on the main thread, at the close
   when ticks are faster, whatever its age at the tick; one gone since is
   shown once more, dimmed, "ended" — never counted (a group's header, an
   agent's counts, Left Behind's and a bulk Stop's), never in Listening, the
-  detail or its verbs but Copy and Copy PID. Chips (`ActivityChips`, pure):
+  detail or its verbs but Copy and Copy PID. The tabs' processes that
+  ended are kept 15 minutes besides (ACT-N6, `ActivityEnded.swift`): each
+  build remembers the tabs' processes in scope, whatever the filter shows
+  (`ActivityTabProcess` — name, tab, start, peaks, its pane, whether its
+  pane's shell ran it in the foreground, its parent's name, the census
+  that last listed it); one missing from the next census joins
+  `ActivityPageModel.ended` (`ActivityEndedProcess.kept`: newest first,
+  none twice, ≤ 300, gone 15 minutes after it ended — memory only), its
+  CPU and memory strips read again from the ring each build
+  (`withStrips`). How it ended (`ActivityEnding`, pure) is known only
+  where Overterm hears it: a foreground command its pane's shell ran — the
+  shell's `COMMAND_FINISHED` code (`CommandBlock.finishedAt` less its
+  seconds; 128 + N a signal), matched by when it began and finished,
+  waited for 10 s, a pipeline's one code said to be nobody's in
+  particular — or a signal Activity sent it (`noteSent`, from every send
+  path in `TerminalWindowController+ActivitySignals`/`+ActivitySelection`);
+  anything else says why it isn't known (a background job, a parent that
+  isn't a pane's shell). Processes shows them as "Ended in the last 15 min"
+  under the list (`ActivityEndedList`: name, pid, tab, how long it ran,
+  how it ended, the two strips; folded by its header and kept so,
+  `endedFolded`), counted in the header ("N ended in 15 min") and filtered
+  by the page's filter (`ActivityFilter.matches(_: ActivityEndedProcess)`:
+  `is:ended`, `status:ended`, `exit:>0`, `is:killed`, `is:failed`, its
+  name, pid, tab, age and peaks; `is:ended` on the live list keeps only the
+  rows shown once more). A press shows its detail beside the list in place
+  of a live row's (`selectEnded`, `ActivityEndedDetailView`): how it
+  ended, its life and peaks, its tab, and its CPU and memory charts
+  (`ActivityEndedDetail`, made off the main thread from the ring —
+  `activity.chart.ended.<pid>.cpu`/`.memory`). Chips (`ActivityChips`, pure):
   a process of the user's that held a core (every cell's lowest 90% or more
   for 5 minutes), an agent burning 50% or more for 5 minutes while its tab
   waits — counted from the later of the two (`ActivityTabFacts.waitingSince`,
@@ -2620,13 +2769,31 @@ walks the closing panes' trees itself, on the main thread, at the close
   (`3000`, `:3000`, `5353/udp` — `ActivityPageModel.typedPort`): the page
   on Listening at the Mac's scope, the port's row selected and its Free
   asked as `f` asks it, the holder read again as the sheet opens.
-- **Disk** (`4`; Signalbox's disk manager, ported; stage 0 of
-  docs/design/disk/analysis.md). `ActivityDiskModel` reads only while
+- **Disk** (`4`; Signalbox's disk manager, ported; stages 0 and 1 of
+  docs/design/disk/analysis.md). One walker and one census under it
+  (stage 1): `DiskWalk` (`Sources/OvertermCore/Disk/`, an `fts` walk —
+  never followed links, one volume by device, a hard-linked file counted
+  at its first name, clone facts read only for files `getattrlistbulk`
+  flags as maybe sharing blocks; `DiskScanner`, `DiskSizer` and
+  `DiskUsage` thin calls into it), `DiskSizes` (pure: Size, Frees and
+  Shared of any set of folders without counting a link or a clone family
+  twice — a family's blocks once only when every member is inside and
+  whole, else its private bytes; Frees of a union, never a sum), `DiskRules`
+  (pure: a folder's class by its name and a marker beside it, git asked
+  whether it holds a tracked file and is ignored — `DiskClassify`, on the
+  walk's thread through `Git.runBlocking`), and `DiskCensus`
+  (`Sources/Overterm/Disk/`, one for the app: readers want a root, keyed by
+  owner, and two windows' Big Files and a Tab Info share one walk and one
+  tree; nothing is read when nothing wants it; walks one at a time on
+  `DiskQueues.walk`, never in a `Task`; a reading kept a minute, stale on
+  `markStale`, never walked again by itself; a removal's question waits at
+  most 2 s for it, `await(_:as:within:)`; the caches' sizes shared through
+  `DiskCensus.sized`, ten minutes). `ActivityDiskModel` reads only while
   Disk is the section on screen (`updateDisk`), and opening it asks macOS
   nothing: shown, Caches measures each cache (`DiskCaches`' catalog of the
   tools' folders under `AppEnvironment.diskHome` — an isolated run's or a
   test's own folder, never the user's home —, `DiskSizer`, four walks at a
-  time, 30 s each, a folder it can't list counted and said "≥") and wants
+  time, 60 s each, a folder it can't list counted and said "≥") and wants
   Docker's `/system/df` for its four rows; Downloads, which macOS
   protects, is not so much as looked at until its row is pressed (D-9);
   mise's old versions leave out what a known checkout's `mise.toml` or
@@ -2638,10 +2805,11 @@ walks the closing panes' trees itself, on the main thread, at the close
   iCloud placeholder is never downloaded by a listing). Big Files' folder
   is the selected tab's checkout, or none, until the person picks one
   (Choose Folder…, or Scan Home…, a button saying what it passes over —
-  D-3); it scans when asked (`DiskScanner`: eight folders listed at once,
-  depth-first, a folder settled once everything under it is listed, the
+  D-3); it scans when asked, through the census (`DiskScanner`: one `fts`
+  walk, a folder settled once everything under it is listed, the
   small folded into one row; bounded by 3 minutes, 8 million entries and
-  depth 48, said as "at least"; never a link; a folder on another device
+  depth 48 — a checkout by 60 s and 2 million —, said as "at least"; inside
+  a known checkout its folders' rows carry their class and Frees; never a link; a folder on another device
   than the scan's is a row, never descended; the folders macOS protects
   — Desktop, Documents, Downloads, iCloud Drive, the apps' containers and
   data — passed over and named in one row unless the scan starts inside
@@ -2664,20 +2832,27 @@ walks the closing panes' trees itself, on the main thread, at the close
   not-wholly-read row; a checkout's inside is Reveal only until the
   classes come), read at the verb, at the question and again at the
   button with the row's identity (device and inode) compared with the
-  scan's; a Not recognised row of 1 GB or more asks its name typed (D-8);
+  scan's, a scan older than ten minutes read again before it asks; a Not recognised row of 1 GB or more asks its name typed (D-8);
   `FileManager.trashItem`, never `rm`; `DiskGate` keeps an isolated run or
   a unit test to its own folders and its own Trash
   (`AppEnvironment.guardsDisk`, `diskTrashDirectory`), checked twice; the
   scan follows without scanning again —, Docker's caches through the
   Docker page's Clean Up — what nothing uses listed, a read-only engine
   refused, production's name typed. `DiskSpaceGuard` reads the home's
-  volume once a minute while Activity is on (no walk): "available" —
+  volume once a minute while a window is on screen (`window(_:visible:)`,
+  from the window's occlusion) and at macOS's low-disk notice
+  (`com.apple.system.lowdiskspace`, its handler built nonisolated) — no
+  walk: "available" —
   macOS's figure for important use — and, when the plain figure is more
   than 1 GB lower, "about N of it purgeable"; beside Disk in the sidebar,
   in the meters, and under `activity.lowDiskGB` (10 GB) a dot on the
   rail's Activity button, which then opens Disk, the banner naming the
-  largest caches that could go. Not yet ported: Signalbox's Projects
-  (build artifacts in idle projects, worktrees safe to remove).
+  largest caches that could go. Remove Worktree…, Clean Up Merged,
+  Finish Task and Archive Task say what they give back ("Frees about 3.9
+  GB; 3.2 GB of it build output.", `TerminalWindowController+DiskFrees`)
+  from the census, left out when it isn't read within 2 s. Not yet
+  ported: Signalbox's Projects (build artifacts in idle projects,
+  worktrees safe to remove) — stage 2's Checkouts.
 
 ## Agents
 
@@ -5442,6 +5617,56 @@ one (below).
   list the canvas, as Obsidian's do. They are kept out of `notes`, so a
   rename never rewrites a canvas (Obsidian would; Overterm doesn't write
   them), and the graph, tags and tasks are the notes' alone.
+- **Bases** (`BaseFile`, `BaseExpr`, `BaseValue`, `BaseEvaluator`,
+  `BaseQuery`, `BaseRendering`, `EditorViewController+Base`): an Obsidian
+  `.base` (Bases, Obsidian 1.9+, as help.obsidian.md/bases documented it
+  in December 2026 — syntax, functions, views) is read only — Overterm never
+  writes one; the eye shows its YAML. `BaseFile` (pure, through
+  `YAMLReader`) reads `filters` (a statement, or `and`/`or`/`not` over a
+  list), `formulas`, `properties`' display names, `summaries` and `views` —
+  `type`, `name`, `filters`, `order`, `sort` (`{property, direction}`, as
+  Obsidian writes it), `groupBy`, `limit`, `summaries`, and the cards'
+  `image`, `imageFit`, `imageAspectRatio`, `cardSize` (the cards page names
+  these settings but not their keys: Obsidian's own files' keys); a
+  statement that can't be read is kept as its problem. `BaseExpr` (pure)
+  is the language — literals, lists, `/regex/`, `.member`, `[index]`,
+  calls, `!` `-`, `* / %`, `+ -`, comparisons, `== !=`, `&&`, `||`, in
+  JavaScript's order. `BaseEvaluator` (pure) runs it over the index:
+  `note.x`/`x` from the frontmatter (a `[[link]]` a link, a date's text a
+  date), `file.*` (name, basename, path, folder, ext, size, ctime, mtime —
+  `NotesIndex.facts`, read with the tree —, tags, links, embeds, backlinks,
+  properties), `formula.*` (once a row, never through itself), `this` (the
+  base opened, or the note it is embedded in), date arithmetic with
+  durations (`"1M"`, `"2 days"`), and the functions `BaseEvaluator.supported`
+  lists: if, now, today, date, duration, number, list, link, file, max, min,
+  escapeHTML; any value's isTruthy, isType, toString, isEmpty; a date's
+  fields, date, format (moment.js), time, relative; text's contains,
+  containsAll/Any, starts/endsWith, lower, title, trim, replace, repeat,
+  reverse, slice, split, length; a number's abs, ceil, floor, round,
+  toFixed; a list's contains…, filter, map, reduce, flat, join, reverse,
+  slice, sort, unique, length; a link's asFile, linksTo; a file's asLink,
+  hasLink, hasProperty, hasTag (nested tags count), inFolder; an object's
+  keys, values; a regex's matches. Anything else — html, image, icon,
+  random, an undocumented one like `mean` — is `.unsupported`: a cell says
+  "not supported here", the view names it, and a filter using one shows
+  no rows rather than wrong ones. `BaseQuery` (pure) runs a view: every
+  file of the vault the base's and the view's filters keep, sorted
+  (nothing last), cut to its `limit` (1,000 at most, said), grouped, each
+  row's cells for its `order` (a link a part that opens its file), the
+  default summaries (Average … Unique; a custom one said unsupported), a
+  card's cover from its `image` property — a vault image, a colour, or a
+  remote address named and never loaded; a view type not drawn here
+  (kanban, map, a plugin's) is said and shown as a table. The page
+  (`Resources/notes/base.html`, `base.js`) is a `NoteReaderView`: a tab a
+  view, a table whose headings sort the rows shown, cards, a list, every
+  value set as text (never HTML, never an attribute); a row or a link in
+  it opens its file (`openVaultFile`). In a note, a ```` ```base ```` block
+  (by its line) and `![[x.base]]`/`![[x.base#View]]` (resolved by
+  `LinkResolver`, so only the vault's) are run as the payload is made
+  (`NoteRenderPayload.bases`) and drawn by the same script after
+  DOMPurify. Agents read a view as text (`notes_base_query`, read only:
+  only files in the folders open to agents are rows or named, values
+  masked as a note's words are).
 - **Live Preview** (`NoteLivePreview`): the note's own text, styled with
   attributes — nothing inserted. Markup carries `.noteHidden`, which the
   layout manager's delegate (`EditorLineHeight`) lays out as nothing, on

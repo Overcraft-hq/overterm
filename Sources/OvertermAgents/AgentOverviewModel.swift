@@ -65,6 +65,8 @@ package final class AgentOverviewModel: ObservableObject {
         /// (ACT-G3): nil until the ring has a strip for it; a cell nothing
         /// sampled nil, drawn as a gap.
         package var strip: [Double?]? = nil
+        /// Its subtree's footprint over the same cells (ACT-G3).
+        package var memoryStrip: [Double?]? = nil
     }
 
     @Published package private(set) var cards: [Card] = []
@@ -239,7 +241,8 @@ package final class AgentOverviewModel: ObservableObject {
         }
         return AgentUsage(
             cpu: cpu, footprint: footprint, servers: ListeningPorts.of(members, in: snapshot),
-            strip: snapshot.history.cpuStrip(.agent(agent), now: snapshot.historyNow))
+            strip: snapshot.history.cpuStrip(.agent(agent), now: snapshot.historyNow),
+            memoryStrip: snapshot.history.memoryStrip(.agent(agent), now: snapshot.historyNow))
     }
 
     package nonisolated static func agent(of node: ProcessNode) -> Agent? {

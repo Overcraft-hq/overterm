@@ -78,6 +78,7 @@ package final class E2ERunner {
         "info": { await $0.info() },
         "claude": { await $0.claudeInfo() },
         "disk": { await $0.diskInfo() },
+        "diskPerf": { await $0.diskPerfScenario() },
         "follow": { await $0.follow() },
         "spotlight": { await $0.spotlightScenario() },
         "searchResults": { await $0.searchResultsScenario() },
@@ -85,6 +86,7 @@ package final class E2ERunner {
         "cleanup": { await $0.cleanupScenario() },
         "splits": { await $0.splitsScenario() },
         "pullRequest": { await $0.pullRequestScenario() },
+        "pullRequestInbox": { await $0.pullRequestInboxScenario() },
         "keyboard": { await $0.keyboardScenario() },
         "accessibilityAudit": { await $0.accessibilityAuditScenario() },
         "editorBeside": { await $0.editorBesideScenario() },
@@ -119,6 +121,7 @@ package final class E2ERunner {
         "gitFailures": { await $0.gitFailuresScenario() },
         "gitCommands": { await $0.gitCommandsScenario() },
         "gitConflicts": { await $0.gitConflictsScenario() },
+        "stack": { await $0.stackScenario() },
         "simulator": { await $0.simulatorScenario() },
         "simulatorAgent": { await $0.simulatorAgentScenario() },
         "docker": { await $0.dockerScenario() },
@@ -4324,6 +4327,15 @@ package final class E2ERunner {
                 "Tab Info's Total has the tab's CPU strip, its newest cell busy",
                 await eventually(5) { (model.cpuStrip?.last ?? nil).map { $0 > 10 } ?? false },
                 model.cpuStrip.map { "\($0.count { $0 != nil }) cells sampled" } ?? "no strip")
+            let memory = await eventually(5) { (model.memoryStrip?.last ?? nil).map { $0 > 0 } ?? false }
+            Self.accessibilityTree(true)
+            let memoryDrawn = await eventually(5) {
+                self.app.infoPopover?.contentViewController.flatMap { Self.accessibilityElement("info.memoryStrip", in: $0.view) } != nil
+            }
+            Self.accessibilityTree(false)
+            check(
+                "and its memory strip beside it, the tab's footprint from the same ring", memory && memoryDrawn,
+                (model.memoryStrip.map { "\($0.count { $0 != nil }) cells sampled" } ?? "no strip") + (memoryDrawn ? "" : ", not drawn"))
         } else {
             check("Tab Info opens on the other tab, with its busy loop", false)
         }
@@ -4505,24 +4517,72 @@ package final class E2ERunner {
         app.infoPopover?.close()
 
         let repo = scratch.appendingPathComponent("sized")
-        for sub in ["node_modules/pkg", "src"] {
+        for sub in ["node_modules/pkg", "node_modules/linked", "src", "store"] {
             try? FileManager.default.createDirectory(at: repo.appendingPathComponent(sub), withIntermediateDirectories: true)
         }
         try? Data(count: 900_000).write(to: repo.appendingPathComponent("node_modules/pkg/index.js"))
         try? Data(count: 30_000).write(to: repo.appendingPathComponent("src/app.ts"))
+        try? Data("{}".utf8).write(to: repo.appendingPathComponent("package.json"))
+        try? Data("node_modules\n".utf8).write(to: repo.appendingPathComponent(".gitignore"))
+        // A file of 1.5 MB with two names, one in the store and one in
+        // node_modules (pnpm's way): counted once.
+        var blob = Data(count: 1_500_000)
+        blob.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, 1_500_000) }
+        try? blob.write(to: repo.appendingPathComponent("store/blob.bin"))
+        link(repo.appendingPathComponent("store/blob.bin").path, repo.appendingPathComponent("node_modules/linked/blob.bin").path)
         try? await git(["init", "-q", "-b", "main"], in: repo)
+        // The store left untracked: committed, git's own copy of the blob
+        // would be a third 1.5 MB in .git.
+        try? await git(["add", "package.json", ".gitignore", "src"], in: repo)
+        try? await git(["-c", "user.email=e2e@example.com", "-c", "user.name=e2e", "commit", "-q", "-m", "init"], in: repo)
+        DiskSpaceGuard.shared.override = DiskSpace(free: 40_000_000_000, total: 994_000_000_000)
         app.newTab(in: repo)
         guard let tab = app.store.selected else { return }
         await eventually(3) { self.app.store.tabFrames[tab.id] != nil }
         app.showInfo(for: tab)
         guard let model = app.infoModel else { return check("popover", false) }
-        check("the checkout is measured", await eventually(8) { model.disk != nil })
+        check(
+            "the checkout is measured", await eventually(8) { model.disk != nil },
+            "checkout \(model.location?.checkout?.path ?? "none"), walks \(DiskCensus.shared.walks), read \(DiskCensus.shared.readings.keys.sorted()), walking \(DiskCensus.shared.progress.keys.sorted())"
+        )
         check("biggest first", model.disk?.largest.first?.name == "node_modules", model.disk?.largest.map(\.name).joined(separator: ",") ?? "nil")
         check("the total covers it", (model.disk?.total ?? 0) >= 930_000)
+        check(
+            "a hard-linked file is counted once", (model.disk?.total ?? 0) < 900_000 + 30_000 + 2 * 1_500_000,
+            "\(model.disk?.total ?? 0) bytes")
+        check("by class", await eventually(5) { model.diskClasses != nil }, "no classes")
+        let rows = model.diskClasses?.rows ?? []
+        check(
+            "node_modules is Dependencies",
+            rows.contains { $0.diskClass == .dependencies && $0.folders.first == "node_modules" }, rows.map { "\($0.title) \($0.folders)" }.joined(separator: "; "))
+        check("the checkout's own is Source and git", rows.contains { $0.title == "Source and git" })
+        check(
+            "the volume's line", await eventually(3) { model.diskVolume != nil } && DiskText.volume(model.diskVolume, name: nil) == "40 GB available of 994 GB",
+            DiskText.volume(model.diskVolume, name: nil) ?? "none")
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], let popoverWindow = app.infoPopover?.contentViewController?.view.window {
             await pause(0.8)
             app.captureWindow(to: png, window: popoverWindow)
         }
+        // Show in Disk: Activity ▸ Disk ▸ Big Files at the checkout, the tree
+        // Tab Info's census read shown — not walked again.
+        app.infoPopover?.close()
+        let walks = DiskCensus.shared.walks
+        app.showInDisk(model.disk?.root.path ?? repo.path)
+        let disk = app.activityPage.disk
+        check("Show in Disk opens Big Files", disk.part == .bigFiles && app.store.showingOverlay == .activity)
+        check(
+            "at the tab's checkout", await eventually(5) { disk.scanned?.root.path == DiskCensus.standard(model.disk?.root.path ?? "") },
+            disk.root ?? "no root")
+        check("from the same census reading", DiskCensus.shared.walks == walks, "\(DiskCensus.shared.walks - walks) more walks")
+        let classed = disk.rows(filter: "").compactMap { row -> DiskItemRow? in
+            if case .item(let item) = row { return item }
+            return nil
+        }
+        check(
+            "its rows carry their class", classed.contains { $0.name == "node_modules" && $0.classText == "Dependencies" },
+            classed.map { "\($0.name)=\($0.classText ?? "-")" }.joined(separator: " "))
+        app.togglePage(.activity)
+        DiskSpaceGuard.shared.override = nil
     }
 
     /// The sidebar and diff follow the tab's agent into a worktree (as
