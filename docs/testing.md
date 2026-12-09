@@ -872,7 +872,20 @@ refused, no absolute path, tokens masked, the cap —; `DiskFailure`
 settle it); one notice a crossing (`DiskLowCrossings`); `TabActivity`'s
 disk mark and its going; `DiskMCP` over a census of the test's own on a
 repository it makes; the Agents section's catalog over folders of the
-test's own, never `~/.claude` or `~/.codex`.
+test's own, never `~/.claude` or `~/.codex`. `DiskStageFiveTests`
+(stage 5): two fake scans — Checkouts' figures as the census gives them,
+a checkpoint of the first — compared by checkout and class, largest
+growth first, moves under 100 MB left out, the sentence "+9.1 GB of
+build output since yesterday"; a partial or changed reading never a
+checkpoint; tools, agents and Elsewhere compared only when both sides
+read them, a checkout not listed then sized with no change claimed; the
+bounds (one an hour merged, nothing written unchanged, hourly then daily,
+90 days, the caps, the baseline); the kept file in the run's own support
+folder, 0600, with the checkout's path and no folder below a class;
+`disk.history` off keeping the session's only and the file gone;
+Folders' kept scans dropped past 90 days and swept (only their own
+files); hiding What Grew taking a checkpoint of what it followed; `<`
+`>` saying why where they can't.
 
 The `diskPage` scenario (stage 2) builds a repository of the run's own
 with a worktree inside it: hidden, the page wants nothing of the census
@@ -912,6 +925,17 @@ header), the Inbox card offers Show in Disk, under 1 GB any failure is
 the disk's; one notification a crossing (`lowDiskPosted`), not again
 while under, the label and mark gone with room, another volume's crossing
 by its name, and none with `disk.lowSpaceNotifies` off.
+
+The `diskGrew` scenario (stage 5) opens What Grew (`6`) over a
+repository of the run's own with `.next` beside `package.json`: no
+checkpoint yet, said, and `<` says so; every known checkout wanted;
+hidden, a checkpoint kept in the run's own support folder with the
+checkout's path and no folder's name below a class, nothing wanted;
+`.next` grows by 150 MB; shown again and read again (`r`), the first
+line is the checkout's build output and the header says "+… of build
+output since today…", the checkpoint's menu drawn; `>` and `c` say why; ↩ shows the checkout
+in Checkouts; hidden again within the hour, the checkpoint is replaced,
+not added.
 
 The `disk` scenario opens Tab Info on a committed checkout with an
 ignored `node_modules`, a hard-linked file and a set volume figure

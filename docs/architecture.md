@@ -2780,15 +2780,15 @@ The Disk page (⌥⌘V, View ▸ Disk; `WorkspaceOverlay.disk`; the module
 `OvertermDisk`, stage 2 of docs/design/disk/analysis.md — Signalbox's disk
 manager, ported): what takes space and what can go. `DiskPageModel` and
 `DiskPageView`, wired by `TerminalWindowController+DiskPage` as a
-`WorkspacePage` like Activity's; four sections down the left, `DiskKey`'s
-keys (`1`–`4`, ↩ Esc ⌫ `/` `:` `?` `G` `[` `]`, `c` Clean, `o` Show in
+`WorkspacePage` like Activity's; six sections down the left, `DiskKey`'s
+keys (`1`–`6`, `<` `>` What Grew's checkpoint, ↩ Esc ⌫ `/` `:` `?` `G` `[` `]`, `c` Clean, `o` Show in
 Files, `g` Go to Tab, `r` measure again, `S` `F` `N` `U` sorts; ⌥o Reveal
 in Finder), `DiskFilter` (pure: `name:`, `is:` — idle, merged, running,
 shared, regenerable, stale, partial —, `class:`, `>1gb` `<500mb`, `-word`,
 `a|b`), `ResourceCommandBar` for `:`. The ladder (`[` `]`, the header's
 menu): the Mac's every checkout, one checkout held, or the selected tab's,
 followed (`selectedCheckoutChanged` from the window's `store.$selectedID`,
-the emitted value); Tools and Volume are always the Mac's. The section,
+the emitted value); Tools, Volume, Agents and What Grew are always the Mac's. The section,
 the scope (but Checkout), the grouping and the shown columns are kept in
 `AppEnvironment.defaults`. `showInDisk(_: DiskLink)` — `.tab`, `.checkout`,
 `.folder`, `.tool`, `.volume` — is every link's: Tab Info's Show in Disk
@@ -2840,6 +2840,36 @@ the scope (but Checkout), the grouping and the shown columns are kept in
   and for how long (Claude Code's `cleanupPeriodDays`), its verbs Reveal,
   Copy Path, Measure Again; an agent's memory is State, never offered.
   Placed after Volume so `4` stays Volume.
+- **What Grew** (`6`, stage 5, design 6.10; `DiskPageModel+Grew`,
+  `DiskGrew`, pure): now against an earlier checkpoint. A checkpoint
+  (`DiskCheckpoint`) is what the page read whole — each checkout's bytes
+  by class (build, dependencies, cache, source and git, other) and its
+  total, by its path and "repository · branch"; each Tools row's bytes by
+  id; Claude Code's transcripts and Codex's sessions summed; Elsewhere
+  (the guard's used space less what is listed) only when every known
+  checkout and Tools are in it — never a folder below a class. It is taken
+  from readings already made, never a walk: when Checkouts or What Grew
+  stops following the census (the page hidden, another section), the
+  checkouts it followed with a whole, unchanged reading, and Tools and
+  Agents measured in the last hour (`takeCheckpoint`, `checkpointNow`).
+  `DiskCheckpoints` (pure but its one file): at most one an hour — a
+  newer one within it is merged into the last, nothing written when
+  nothing changed —, hourly for two days then the newest of each day, 90
+  days, 150 kept, 200 checkouts and 100 tools a checkpoint, the largest;
+  `checkpoints.json` in `AppEnvironment.diskScansDirectory`, 0600, read
+  once and written on `DiskQueues.history` (serial, never behind a walk),
+  while `disk.history` is on (Settings ▸ Disk, default on) — off, the
+  session's are kept in memory and the file goes. Shown, What Grew is the
+  Mac's: every known checkout wanted, Tools and Agents measured where
+  stale, as their own sections would; `r` reads all of it again. The
+  lines (`DiskGrowth.rows`): each checkout's class, tool, agent and
+  Elsewhere that moved by 100 MB or more, largest growth first, then what
+  the checkpoint didn't list (its size, no change said); a part either
+  side didn't read whole says nothing. The header says the class that grew
+  most across the checkouts — "+9.1 GB of build output since yesterday"
+  (`DiskGrowth.summary`) — and picks the checkpoint (the newest a day old,
+  else the oldest; `<` `>` and its menu). Two readings of the same thing,
+  never a cause; ↩ shows the line's checkout, tool, agents or volume.
 
 Stage 4, agents and the low-disk mark. `DiskMCP` (`OvertermDisk`, its
 `BrowserMCP.Provider` set in `DiskFeature.install`, behind
@@ -2921,8 +2951,11 @@ compared with an earlier one a day old or more (`DiskHistory`: sizes by
 relative path, five levels deep — the Change column blank below that or
 for a folder the earlier scan hadn't —, eight scans kept), written to
 `AppEnvironment.diskScansDirectory` only for a folder inside a known
-checkout, else kept in memory for the session (D-14); a partial scan is
-neither compared nor kept. Nothing changes but by a verb, asked on
+checkout while `disk.history` is on, else kept in memory for the session
+(D-14); a scan older than 90 days is dropped when read, a file untouched
+for 90 days swept when a checkpoint is written, and every one with
+`disk.history` off (`DiskHistory.sweep`, only its own `bigfiles-*.json`);
+a partial scan is neither compared nor kept. Nothing changes but by a verb, asked on
 `WriteConfirmation` with exactly what is typed or goes and its size
 (`TerminalWindowController+DiskPage`): a tool's own command typed
 into a new tab and left for Return (`activityTerminal`, `run: false`;
