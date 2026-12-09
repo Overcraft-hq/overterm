@@ -1760,6 +1760,61 @@ the readers it uses are in `Sources/Overterm/Git/`.
   remote has — then pushing needs force. A rebase that stops on a conflict
   leaves the strip above.
 
+- **Stacked branches** (issue-tracker#62): a chain of branches, each built
+  on the one below, each with its own pull request whose base is the
+  branch below. Overterm keeps no file of its own for a stack: it is
+  derived (`BranchStacks`, pure, `Sources/OvertermCore/Git/BranchStack.swift`)
+  each time Branches is read, by `StackReader` (`Sources/Overterm/Git/`).
+  A branch's parent is, in order, its pull request's `baseRefName` (the
+  list `WorktreeModel` asks gh for anyway, `PullRequestSummary.base`,
+  handed to `OvergitModel.setPullRequests` with the value `@Published`
+  emitted — gh is never asked here); git config as the stack tools write
+  it, read in one call and never written — `branch.<name>.gh-merge-base`
+  (gh's own, which `gh pr create` reads), then git-town's
+  `git-town-branch.<name>.parent`; else the nearest other branch on its
+  first-parent commits the trunk hasn't (`StackAncestry`, one `log` a
+  branch, kept while no tip moves). GitHub's stacked pull requests
+  (gh-stack) keep their stack in `<common-dir>/gh-stack`, a file without a
+  documented format; the pull requests' bases they set are what is read.
+  The trunk is origin's HEAD, as `refs/remotes/origin/<name>`
+  (`StackTrunk`). A merged parent is stepped over: its child restacks onto
+  what is below it, and the child's pull request is offered a retarget
+  (`StackRetarget`, `gh pr edit <n> --base <branch>`, asked). "Needs
+  restack" is `merge-base --is-ancestor <onto> <branch>` failing, asked
+  only of branches standing on another branch (or on the trunk because
+  their parent merged), kept by both tips; a bottom branch behind main is
+  the Rebase command's, not a restack. Branches ▸ Stacks draws each stack
+  as an indented chain (`OvergitStacksView`): the pull request's number,
+  review and CI, "needs restack". Create Pull Request's base defaults to
+  the branch's parent where origin has it (`StackReader.parent(of:)`).
+- **Restack** (`Restack`, `TerminalWindowController+Stacks`): the stack
+  read again, the plan bottom up (`RestackPlan`: each branch that needs it
+  and everything on one rewritten), each branch's old base its parent's
+  fork point (`merge-base --fork-point`, the parent's reflog — the parent
+  amended since — else the merge base, else a merged parent's last head).
+  Refused (`RestackRefusal`) where a rewritten branch's checkout has
+  tracked changes (it never stashes), a merge or rebase half done, or an
+  agent or a running command in a tab there (`askableAgent`, Ghostty's
+  `needsConfirmClose` — processes outside tabs are not read: a census of
+  the worktree's folder is the removal's exception, not this one's). Then
+  asked on `WriteConfirmation`, every branch listed; one already pushed
+  (its upstream holds a commit made again) is named and the bottom's name
+  typed. Each rebase runs in a scratch worktree of Overterm's on a
+  detached HEAD (`git rebase --onto <new parent tip> <old base>`, hooks
+  off), so no checkout is touched while it runs and a branch checked out
+  in its own worktree is rebased like any other — `--update-refs` moves
+  none checked out elsewhere and leaves a half-moved stack when it stops.
+  Only once every rebase is done do the branches move, each against the
+  tip it had: `update-ref <new> <old>`, or `reset --keep` in its own clean
+  checkout; a move that fails puts the moved ones back. A conflict aborts
+  that rebase and moves nothing — the repository is as it was — and says
+  the branch, its files and the rebases to run by hand. Push Stack
+  (`StackPush`) is its own question: each branch `--force-with-lease`
+  against its upstream as last fetched (`GitFailure.forcePushArguments`),
+  one unpublished pushed with `--set-upstream`; never a bare `--force`,
+  never after a restack on its own. Agents read stacks with `git_stack`
+  (`GitMCP`, `StackText`); no tool of theirs writes.
+
 ## Claude sessions (sidebar)
 
 `ClaudeSessions.list` finds transcripts in `~/.claude/projects` for the
@@ -1949,6 +2004,11 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   line (`GitAgentText`, pure), the whole answer within 24 KB, and the
   bridge's `AgentText` gate scrubs it again. No write: commenting, pushing
   and Create Pull Request stay the person's.
+- Stacks: `git_stack` (in `GitMCP`) says the repository's stacked branches
+  as Overgit derives them (`StackReader`, `StackText`): each branch's
+  parent and where it came from, its pull request's number, state, review
+  and CI (from the same minute-old list), "needs restack", a retarget due.
+  Read only: Restack, Push Stack and Retarget are the person's.
 - Coordination (ERA-N8): `git_worktrees` (in `GitMCP`) lists the
   repository's worktrees — branch, ahead/behind the base, uncommitted and
   untracked counts, the last commit's age, the status line an agent set

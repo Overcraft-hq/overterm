@@ -75,6 +75,14 @@ package final class OvergitModel: ObservableObject {
     /// keyboard on the row goes on to its first commit then.
     private var olderAskedAt: Int?
     @Published package private(set) var branches: [BranchRef] = []
+    /// The stacks the branches make (`BranchStacks`): read with the
+    /// branches, only while Branches is open and the panel shows.
+    @Published package private(set) var stacks = StackSnapshot()
+    /// The window's pull requests by branch (`WorktreeModel`'s, the list it
+    /// asks gh for anyway): their bases place stacked branches. Set by the
+    /// window; never asked of gh here.
+    package private(set) var pullRequests: [String: PullRequestSummary] = [:]
+    private let stackReader = StackReader()
     @Published package private(set) var stashes: [Stash] = []
     @Published package private(set) var tags: [TagRef] = []
     @Published package private(set) var remotes: [Remote] = []
@@ -150,6 +158,7 @@ package final class OvergitModel: ObservableObject {
         olderPages = 0
         olderAskedAt = nil
         branches = []
+        stacks = StackSnapshot()
         stashes = []
         tags = []
         remotes = []
@@ -342,7 +351,12 @@ package final class OvergitModel: ObservableObject {
             hasOlderCommits = commits.count >= limit
             if let listed = olderAskedAt { keyPastOlderCommits(listed: listed) }
         }
-        if let output = read[.branches] { branches = Refs.parse(branches: output) }
+        if let output = read[.branches] {
+            branches = Refs.parse(branches: output)
+            let snapshot = await stackReader.read(branches: branches, pullRequests: pullRequests, in: root)
+            guard root.standardizedFileURL == self.root?.standardizedFileURL else { return }
+            if snapshot != stacks { stacks = snapshot }
+        }
         if let output = read[.stashes] { stashes = Stashes.parse(output) }
         if let output = read[.tags] { tags = Refs.parse(tags: output) }
         if let output = read[.remotes] { remotes = Refs.parse(remotes: output) }
@@ -459,6 +473,19 @@ package final class OvergitModel: ObservableObject {
             guard let self, !Task.isCancelled, root == self.root else { return }
             self.searchResults = found
             self.isSearching = false
+        }
+    }
+
+    /// The window's list changed (the value `@Published` emitted, never the
+    /// model read back): the stacks are placed again, while they are shown.
+    package func setPullRequests(_ list: [String: PullRequestSummary]) {
+        guard list != pullRequests else { return }
+        pullRequests = list
+        guard visible, isExpanded(.branches), let root, !branches.isEmpty else { return }
+        Task {
+            let snapshot = await stackReader.read(branches: branches, pullRequests: list, in: root)
+            guard root.standardizedFileURL == self.root?.standardizedFileURL else { return }
+            if snapshot != stacks { stacks = snapshot }
         }
     }
 

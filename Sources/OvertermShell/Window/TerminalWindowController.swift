@@ -348,6 +348,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var reviewNotesRecorder: ((String, [Tab]) -> Void)?
     /// A scenario's: where a conflict would open in the editor (path, line).
     package var conflictOpenRecorder: ((String, Int?) -> Void)?
+    /// A scenario's: Restack's, Push Stack's and Retarget's questions
+    /// answered here — the text typed, nil for Cancel — and what they said.
+    package var stackQuestionRecorder: ((WriteConfirmation) -> String?)?
+    package var stackOutcomeRecorder: ((String, String) -> Void)?
     /// The tests' stand-in for `m`'s menu: the titles it would show (GIT-U1).
     package var sidebarMenuRecorder: (([String]) -> Bool)?
 
@@ -372,6 +376,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             createPullRequest: { [weak self] in self?.createPullRequest(nil) }
         ).with(showStash: { [weak self] in self?.showStash($0) })
             .with(showRef: { [weak self] in self?.showRef($0) })
+            .with(stacks: stackActions)
             .with(newTaskFromPullRequest: { [weak self] pr in
                 self?.checkOutPullRequest(number: pr.number, branch: pr.branch, fork: pr.crossRepository)
             })
@@ -1033,6 +1038,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         split.addSplitViewItem(browserItem)
         wireBrowser()
         wireOvergit()
+        wireStacks()
         wireRepoSnippets()
         wireTabThemes()
         wireGroupFocus()

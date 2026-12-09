@@ -38,6 +38,14 @@ package struct OvergitActions {
     package var showRef: (String) -> Void = { _ in }
     /// A pull request's head in a worktree of its own, a tab there (GIT-G12).
     package var newTaskFromPullRequest: (PullRequestSummary) -> Void = { _ in }
+    /// Restack, Push Stack, Retarget (Branches ▸ Stacks).
+    package var stacks = StackActions()
+
+    package func with(stacks: StackActions) -> OvergitActions {
+        var actions = self
+        actions.stacks = stacks
+        return actions
+    }
 
     /// A conflicted file in the editor at its first conflict, and the
     /// conflicts to the checkout's agent — who that is, nil when several
@@ -317,6 +325,9 @@ package struct OvergitView: View {
         if model.branches.isEmpty {
             OvergitEmpty(text: "No branches", theme: theme)
         } else {
+            if model.branchQuery.isEmpty {
+                OvergitStacksView(snapshot: model.stacks, current: diff.branch, theme: theme, actions: actions, stackActions: actions.stacks)
+            }
             BranchSearchField(model: model, theme: theme)
             let found = BranchTree.matching(model.branches, query: model.branchQuery)
             // Searching, every folder a match is in is open: the matches show.

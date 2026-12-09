@@ -504,6 +504,7 @@ final class E2ETests: XCTestCase {
     func testOvergitWork() throws { try run("overgitWork") }
     func testGitFailures() throws { try run("gitFailures") }
     func testGitCommands() throws { try run("gitCommands") }
+    func testStack() throws { try run("stack") }
     func testGitConflicts() throws { try run("gitConflicts") }
     func testOvergitGit() throws { try run("overgitGit") }
     func testAppearance() throws { try run("appearance") }
