@@ -75,9 +75,9 @@ package enum DiskAgentTrash {
     /// The question's lines: each folder with its class, what brings it
     /// back, its size and Frees; the union's Frees; the Trash said.
     package static func detail(checkout: String, rows: [DiskReviewRow], frees: Int64?) -> String {
-        var lines = ["In your checkout “\((checkout as NSString).lastPathComponent)”:"]
+        var lines = ["In your checkout “\(shown((checkout as NSString).lastPathComponent))”:"]
         for row in rows {
-            let relative = relativePath(row.item.path, in: checkout)
+            let relative = shown(relativePath(row.item.path, in: checkout))
             var line = "• \(relative)/ — " + DiskReview.comesBack(row.item) + " " + (row.item.size.map(DiskBytes.text) ?? "size not known")
             if let frees = row.frees { line += ", frees about \(DiskBytes.text(frees))" }
             lines.append(line)
@@ -96,11 +96,11 @@ package enum DiskAgentTrash {
             lines.append("Nothing was moved to the Trash.")
         } else {
             lines.append("Moved to the Trash (the person can drag them back until it is emptied; nothing is freed until then):")
-            for row in moved { lines.append("• \(row.relative)/" + (row.size.map { " — \(DiskBytes.text($0))" } ?? "")) }
+            for row in moved { lines.append("• \(shown(row.relative))/" + (row.size.map { " — \(DiskBytes.text($0))" } ?? "")) }
         }
         if !refused.isEmpty {
             lines.append("Not moved:")
-            for row in refused { lines.append("• \(row.relative)/: \(mask(row.why, checkout: checkout, home: home))") }
+            for row in refused { lines.append("• \(shown(row.relative))/: \(shown(mask(row.why, checkout: checkout, home: home)))") }
         }
         lines.append("Nothing was deleted permanently; only the person deletes on the Disk page.")
         return DiskAgentText.scrub(lines.joined(separator: "\n"))
@@ -115,6 +115,31 @@ package enum DiskAgentTrash {
         }
         if !home.isEmpty { text = text.replacingOccurrences(of: home, with: "~") }
         return text
+    }
+
+    /// Whether `name` holds what could make a line of the question say
+    /// something it doesn't: a control character (a newline, a tab, C0,
+    /// C1), a format one (bidi overrides and isolates, zero-width), a line
+    /// or paragraph separator.
+    package static func hasControls(_ name: String) -> Bool {
+        name.unicodeScalars.contains { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: true
+            default: false
+            }
+        }
+    }
+
+    /// `name` as the question and the answer show it: every such
+    /// character written as `\u{…}`, never acted on.
+    package static func shown(_ name: String) -> String {
+        guard hasControls(name) else { return name }
+        return name.unicodeScalars.map { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: "\\u{" + String(scalar.value, radix: 16, uppercase: true) + "}"
+            default: String(scalar)
+            }
+        }.joined()
     }
 
     /// `path` relative to `checkout`, else its name.
@@ -158,7 +183,7 @@ extension DiskMCP {
     package static let trashTool: [String: Any] = [
         "name": "disk_trash",
         "description":
-            "Ask the person to move folders of your own checkout to the Trash — Build output or Dependencies Disk recognised by a rule (disk_checkout lists them), never a permanent delete. Each folder goes through Disk's checks: nothing running in it, no repository, not State or source, a reading under 10 minutes old. The person is asked every time unless they allowed it; the answer says what moved and what was refused, and why.",
+            "Ask the person to move folders of your own checkout to the Trash — Build output Disk recognised by a rule (disk_checkout lists them); Dependencies only when no tab is open in the checkout and it isn't production, which is rare (with your own tab open, the person moves them on the Disk page). Never a permanent delete. Each folder goes through Disk's checks: nothing running in it, no repository, not State or source, a reading under 10 minutes old. The person is asked every time unless they allowed it; the answer says what moved and what was refused, and why.",
         "inputSchema": [
             "type": "object",
             "properties": [
@@ -179,6 +204,10 @@ extension DiskMCP {
         for each in raw {
             guard let text = each as? String, let relative = DiskAgentText.relative(text), !relative.isEmpty else {
                 throw BrowserMCP.ToolError(message: "Each path is a folder inside your checkout, relative to it — never .., ~, the checkout itself or a folder outside it.")
+            }
+            if DiskAgentTrash.hasControls(relative) {
+                throw BrowserMCP.ToolError(
+                    message: "“\(DiskAgentTrash.shown(relative))” has a control or direction character in its name: Overterm doesn't ask about such a folder. Nothing was moved.")
             }
             if !relatives.contains(relative) { relatives.append(relative) }
         }
