@@ -39,7 +39,13 @@ extension TerminalWindowController {
         guard let window else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let facts = await self.archiveFacts(worktree)
+            var facts = await self.archiveFacts(worktree)
+            if !facts.isMain {
+                // What it gives back, from the census: at most two seconds' wait.
+                facts.frees = await withCheckedContinuation { continuation in
+                    self.diskFreesLine([worktree.path]) { continuation.resume(returning: $0) }
+                }
+            }
             if facts.isMain || facts.branch == nil, let refusal = TaskArchive.refusal(facts, commit: true) {
                 return self.tell("Can’t archive “\(facts.name)”", refusal)
             }

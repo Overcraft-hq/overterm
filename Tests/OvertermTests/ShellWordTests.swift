@@ -82,4 +82,16 @@ final class ShellWordTests: XCTestCase {
         run.asked = [DockerRunSpec.Ask(key: "TOKEN", from: "Secret " + word, secret: true)]
         XCTAssertFalse(Self.raw(run.line()))
     }
+
+    /// Disk's commands quote by this one function (design 9.7): plain,
+    /// single-quoted, or ANSI-C where a character would act on the line.
+    func testQuotedIsPlainSingleOrANSIC() {
+        XCTAssertEqual(ShellWord.quoted("node@20.1.0"), "node@20.1.0")
+        XCTAssertEqual(ShellWord.quoted("odd name"), "'odd name'")
+        XCTAssertEqual(ShellWord.quoted("a;rm -rf ~"), "'a;rm -rf ~'")
+        XCTAssertEqual(ShellWord.quoted("it's"), "'it'\\''s'")
+        XCTAssertEqual(ShellWord.quoted(""), "''")
+        XCTAssertEqual(ShellWord.quoted("x\u{15}y"), "$'x\\x15y'")
+        XCTAssertFalse(Self.raw(ShellWord.quoted(Self.hostile[0])))
+    }
 }

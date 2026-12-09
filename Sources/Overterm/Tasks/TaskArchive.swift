@@ -19,8 +19,11 @@ package enum TaskArchive {
         package var uncommitted: Int
         /// The repository's archive command, if it has one.
         package var archiveCommand: String?
+        /// What removing its worktree gives back (design 6.3); nil: not read.
+        package var frees: String?
 
-        package init(name: String, branch: String?, isMain: Bool = false, uncommitted: Int = 0, archiveCommand: String? = nil) {
+        package init(name: String, branch: String?, isMain: Bool = false, uncommitted: Int = 0, archiveCommand: String? = nil, frees: String? = nil) {
+            self.frees = frees
             self.name = name
             self.branch = branch
             self.isMain = isMain
@@ -44,6 +47,7 @@ package enum TaskArchive {
     /// The question's words.
     package static func question(_ facts: Facts) -> (title: String, detail: String) {
         var detail = "Removes its worktree. Its branch \(facts.branch ?? "") is kept, and the task stays on the board as archived, to restore later."
+        if let frees = facts.frees { detail += " " + frees }
         if let command = facts.archiveCommand { detail += " First “\(command)” runs in a tab of it." }
         if facts.uncommitted > 0 {
             detail += " It has \(files(facts.uncommitted)) not committed: tick the box to commit them to the branch, or cancel and commit them yourself."
