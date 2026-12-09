@@ -1374,7 +1374,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             fileHost.isHidden = true
             preview.isHidden = true
             Self.notes?.hideReader(in: self)
-            header.setPreview(available: true, showing: buffer.showsPreview, kind: buffer.isCanvas ? .canvas : .drawing)
+            header.setPreview(available: true, showing: buffer.showsPreview, kind: buffer.isBase ? .base : buffer.isCanvas ? .canvas : .drawing)
             header.setNoteMode(nil)
             Self.notes?.showDrawing(of: buffer.showsPreview ? buffer : nil, in: self)
             return

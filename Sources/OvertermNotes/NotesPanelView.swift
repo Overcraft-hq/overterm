@@ -433,6 +433,7 @@ private struct NoteRowView: View {
         case .note: return "doc.text"
         case .drawing: return "scribble.variable"
         case .canvas: return "rectangle.3.group"
+        case .base: return "tablecells"
         case .image: return "photo"
         case .pdf: return "doc.richtext"
         case .other: return "doc"
@@ -464,7 +465,7 @@ private struct NoteRowView: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(isCurrent ? theme.text : theme.text2)
-        .opacity(item.kind == .note || item.kind == .drawing || item.kind == .canvas || item.isFolder ? 1 : 0.7)
+        .opacity(item.kind == .note || item.kind == .drawing || item.kind == .canvas || item.kind == .base || item.isFolder ? 1 : 0.7)
         .padding(.leading, 8 + CGFloat(row.depth) * 14)
         .padding(.trailing, 8)
         .frame(height: ChromeMetrics.row(26))

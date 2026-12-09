@@ -32,7 +32,7 @@ extension EditorViewController {
         else { return }
         let model = CanvasModel()
         let view = model.view
-        view.onOpenFile = { [weak self] path, anchor, _ in self?.openCanvasCard(path, anchor: anchor, in: notes) }
+        view.onOpenFile = { [weak self] path, anchor, _ in self?.openVaultFile(path, anchor: anchor, in: notes) }
         view.onOpenLink = { [weak self] target, anchor, markdown, _ in self?.followNoteLink(target, anchor: anchor, markdown: markdown, from: .reader) }
         view.onOpenURL = { [weak self] url in self?.openCanvasURL(url) }
         view.onCodeText = { [weak self] in self?.openNoteCodeText($0) }
@@ -86,9 +86,10 @@ extension EditorViewController {
         }
     }
 
-    /// A file card pressed: the file in the editor — a note in its reading
-    /// view at the card's heading or block, as a link followed from there.
-    private func openCanvasCard(_ path: String, anchor: String?, in notes: NotesModel) {
+    /// A file card or a base's row pressed: the file in the editor — a note
+    /// in its reading view at the card's heading or block, as a link
+    /// followed from there.
+    package func openVaultFile(_ path: String, anchor: String?, in notes: NotesModel) {
         let url = notes.url(of: path)
         guard notes.vault.contains(url) else { return }
         open(url) { [weak self] opened in
