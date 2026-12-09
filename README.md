@@ -288,6 +288,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⌥⌘G · ⌥⌘N · ⌥⌘R · ⌥⌘B | Overgit · notes · API client · database |
 | ⌃⌥⌘F · ⌃⌥⌘P · ⌃⌥⇧⌘P · ⌃⌥⌘U | Git: fetch · pull · pull with rebase · push, in the tab's checkout |
 | ⌃⌥⌘C · ⌃⌥⌘S · ⌃⌥⌘B | Git: commit… · stash changes… · new branch… |
+| ⌃⌥⌘I | Pull requests across every repository: awaiting your review, yours, mentions |
 | ⌥⌘P / ⌃⌘P | Docker / find a container |
 | ⌥⌘J / ⌃⌘J | Kubernetes / a context, namespace or pod |
 | ⌥⌘E / ⌃⌘E | Terraform / a root |
