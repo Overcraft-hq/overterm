@@ -158,7 +158,7 @@ package enum NoteFiles {
         func walk(_ folder: URL, depth: Int, isExcluded: Bool = false) -> [NoteItem] {
             guard depth < 32,
                 let children = try? FileManager.default.contentsOfDirectory(
-                    at: folder, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [])
+                    at: folder, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey], options: [])
             else { return [] }
             var folders: [NoteItem] = []
             var files: [NoteItem] = []
@@ -176,8 +176,13 @@ package enum NoteFiles {
                     folder.isExcluded = excluded
                     folders.append(folder)
                 } else {
-                    let modified = (try? child.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                    var file = NoteItem(url: url, kind: NoteItem.Kind(url), modified: modified, isEvicted: evicted)
+                    let values = try? child.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey])
+                    var file = NoteItem(url: url, kind: NoteItem.Kind(url), modified: values?.contentModificationDate ?? .distantPast, isEvicted: evicted)
+                    // A placeholder's are its own, not the file's: unknown.
+                    if !evicted {
+                        file.created = values?.creationDate
+                        file.size = values?.fileSize
+                    }
                     file.isExcluded = excluded
                     files.append(file)
                 }
@@ -192,7 +197,7 @@ package enum NoteFiles {
 /// A folder or a file of the vault.
 package struct NoteItem: Identifiable, Equatable, Hashable, Sendable {
     package enum Kind: String, Sendable {
-        case folder, note, drawing, canvas, image, pdf, other
+        case folder, note, drawing, canvas, base, image, pdf, other
 
         package init(_ url: URL) {
             // Before `.md`: an Excalidraw drawing is markdown too.
@@ -203,6 +208,7 @@ package struct NoteItem: Identifiable, Equatable, Hashable, Sendable {
             switch url.pathExtension.lowercased() {
             case "md": self = .note
             case "canvas": self = .canvas
+            case "base": self = .base
             case "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "heic", "avif": self = .image
             case "pdf": self = .pdf
             default: self = .other
@@ -218,6 +224,9 @@ package struct NoteItem: Identifiable, Equatable, Hashable, Sendable {
     package var isEvicted = false
     /// Under Obsidian's "Excluded files": left out of the tree, kept in the index.
     package var isExcluded = false
+    /// When it was made and its bytes — a base's `file.ctime` and `file.size`.
+    package var created: Date?
+    package var size: Int?
 
     package init(url: URL, kind: Kind, children: [NoteItem]? = nil, modified: Date = .distantPast, isEvicted: Bool = false, isExcluded: Bool = false) {
         self.url = url

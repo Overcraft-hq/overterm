@@ -1,0 +1,43 @@
+filters:
+  and:
+    - file.inFolder("Books")
+    - file.ext == "md"
+formulas:
+  pages_left: "pages - read"
+  shout: 'title.upper()'
+  html: 'html("<b>x</b>")'
+properties:
+  note.author:
+    displayName: Author
+views:
+  - type: table
+    name: Reading
+    order:
+      - file.name
+      - author
+      - rating
+      - formula.pages_left
+    sort:
+      - property: rating
+        direction: DESC
+  - type: cards
+    name: Shelf
+    image: note.cover
+    imageFit: contain
+    imageAspectRatio: 1.5
+    cardSize: 180
+    order:
+      - file.name
+      - author
+  - type: list
+    name: Unread
+    filters:
+      not:
+        - "status == \"read\""
+    order:
+      - file.basename
+  - type: kanban
+    name: Board
+    groupBy:
+      property: status
+      direction: ASC
