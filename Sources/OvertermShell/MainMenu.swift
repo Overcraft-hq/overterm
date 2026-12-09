@@ -247,6 +247,9 @@ package enum MainMenu {
         command(activity, "Activity Switcher", #selector(TerminalWindowController.showActivitySwitcher(_:)), "activity.switch")
         command(activity, "Activity: Listening", #selector(TerminalWindowController.showActivityListening(_:)), "activity.listening")
         command(activity, "Free a Port…", #selector(TerminalWindowController.showActivityFreePort(_:)), "activity.freePort")
+        // The Disk page (D-1): ⌥⌘V again goes back to the terminal.
+        let disk = submenu(viewMenu, "Disk")
+        command(disk, "Show Disk", #selector(TerminalWindowController.toggleDiskPage(_:)), "disk.page")
         // The rail's Terraform panel; its switcher scopes the palette to the roots.
         let terraform = submenu(viewMenu, "Terraform")
         command(terraform, "Show Terraform", #selector(TerminalWindowController.showTerraformPanel(_:)), "terraform.show")

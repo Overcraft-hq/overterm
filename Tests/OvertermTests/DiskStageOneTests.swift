@@ -3,6 +3,7 @@ import XCTest
 
 @testable import Overterm
 @testable import OvertermActivity
+@testable import OvertermDisk
 @testable import OvertermShell
 
 /// Builds a tree in the test's own folder from a description (design
@@ -356,9 +357,9 @@ final class DiskStageOneTests: XCTestCase {
                 root: result.root, unreadable: result.unreadable, partial: result.partial, date: Date().addingTimeInterval(-660), passedOver: result.passedOver,
                 shared: result.shared, top: result.top, dataless: result.dataless)
         }
-        let disk = ActivityDiskModel()
+        let disk = DiskPageModel()
         disk.census = census
-        disk.part = .bigFiles
+        disk.section = .folders
         var asked: [String] = []
         disk.actions.trash = { request, done in
             asked.append(request.title)
@@ -385,8 +386,8 @@ final class DiskStageOneTests: XCTestCase {
         XCTAssertEqual(row.freesText, "about 1 GB")
         row.frees = 1_990_000_000
         XCTAssertNil(row.freesText, "within 5% of its size: not said")
-        let columns = ActivityDiskModel().columns.map(\.id)
-        XCTAssertTrue(columns.contains("class") || ActivityDiskModel().part == .caches)
+        let columns = DiskPageModel().columns.map(\.id)
+        XCTAssertTrue(columns.contains("class") || DiskPageModel().section == .tools)
     }
 
     // MARK: What it says

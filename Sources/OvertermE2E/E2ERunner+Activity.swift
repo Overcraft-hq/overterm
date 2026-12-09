@@ -145,7 +145,10 @@ extension E2ERunner {
         await activitySignalChecks(tab: tab)
         await activitySuspendChecks(tab: tab)
         await activityListenerSourceChecks(tab: tab)
-        await activityDiskChecks()
+        // `4` is a link now: the Disk page, at the Mac's scope (D-1).
+        check("4 opens the Disk page", page.press("4") && app.store.showingOverlay == .disk && app.diskPage.scope == .mac)
+        app.togglePage(.activity)
+        _ = await eventually(3) { self.app.store.showingOverlay == .activity }
         // `:` (CON-G4): a section by name, then a filter, drawn over the page.
         check(": opens the command bar", page.press(":") && page.command != nil)
         let barDrawn = await eventually(5) { self.app.pages.view(.activity).flatMap { Self.accessibilityElement("activity.command", in: $0) } != nil }

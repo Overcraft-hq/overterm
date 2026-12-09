@@ -176,11 +176,14 @@ let package = Package(
         // OvertermActivity: the Activity page (⌥⌘A) and its agents' tools;
         // what the rest reads of processes and ports stays in the shell.
         feature("OvertermActivity", over: ["Overterm"]),
+        // OvertermDisk: the Disk page (⌥⌘V) — Checkouts, Tools, Folders,
+        // Volume; the walker and the census under it stay in the shell.
+        feature("OvertermDisk", over: ["Overterm"]),
         feature(
             "OvertermShell",
             over: [
                 "OvertermTerraform", "OvertermOvergit", "OvertermNotes", "OvertermSimulator", "OvertermUsage", "OvertermSettingsPage",
-                "OvertermAgents", "OvertermActivity",
+                "OvertermAgents", "OvertermActivity", "OvertermDisk",
             ]),
         // The app: Sources/OvertermApp/main.swift starts the library. Its
         // product keeps the name the binary always had (make-app.sh, the

@@ -84,22 +84,18 @@ package struct ActivityPageView: View {
         HStack(spacing: 0) {
             sidebar.frame(width: 210).background(theme.panelGround)
             Rectangle().fill(theme.border).frame(width: 1)
-            if page.section == .disk {
-                ActivityDiskView(page: page, disk: page.disk, theme: theme, copy: copy, focusList: focusList)
-            } else {
-                // The header across the whole page, its controls never pushed
-                // aside by the detail; the detail beside the list under it.
-                VStack(spacing: 0) {
-                    header
-                    Rectangle().fill(theme.border).frame(height: 1)
-                    ResourceDetailSplit(page: "activity") {
-                        list
-                        // After the list, so the list keeps its place in the view tree
-                        // — the keyboard and the scroll with it — as it comes and goes.
-                        if page.showsDetail, let detail = page.detail {
-                            ResourceDetailPane(theme: theme) {
-                                ActivityDetailView(detail: detail, theme: theme, page: page, verbs: page.verbs(for: page.selection, copy: copy), copy: { copy([$0]) })
-                            }
+            // The header across the whole page, its controls never pushed
+            // aside by the detail; the detail beside the list under it.
+            VStack(spacing: 0) {
+                header
+                Rectangle().fill(theme.border).frame(height: 1)
+                ResourceDetailSplit(page: "activity") {
+                    list
+                    // After the list, so the list keeps its place in the view tree
+                    // — the keyboard and the scroll with it — as it comes and goes.
+                    if page.showsDetail, let detail = page.detail {
+                        ResourceDetailPane(theme: theme) {
+                            ActivityDetailView(detail: detail, theme: theme, page: page, verbs: page.verbs(for: page.selection, copy: copy), copy: { copy([$0]) })
                         }
                     }
                 }
@@ -464,8 +460,6 @@ package struct ActivityPageView: View {
                 return othersShown ? "Nothing listens on a port, yours or other users'." : "Nothing of yours listens on a port."
             case .reading, .unavailable, .blind, .failed: return "Nothing of yours listens on a port."
             }
-        case .disk:
-            return "Nothing to list."
         case .leftBehind:
             // ACT-G7: an orphan whose terminal closed and group leader died
             // is placed by its folder, read only for agents and the selection.
@@ -576,14 +570,7 @@ package struct ActivitySidebar: View, Equatable {
                         Image(systemName: section.symbol).frame(width: 18)
                         Text(section.title)
                         Spacer()
-                        if section == .disk {
-                            // Available space, as macOS counts it: orange under the threshold.
-                            if let disk {
-                                Text(verbatim: DiskBytes.text(disk.free))
-                                    .foregroundStyle(diskLevel == .ok ? theme.text3 : theme.orangeText).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
-                                    .accessibilityIdentifier("activity.section.disk.free")
-                            }
-                        } else if hasRead {
+                        if hasRead {
                             Text(verbatim: "\(section == .processes ? shown : section == .listening ? listening : leftBehind)")
                                 .foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                         }
@@ -601,6 +588,7 @@ package struct ActivitySidebar: View, Equatable {
                     exposedRow
                 }
             }
+            diskLink
             if !busiest.isEmpty {
                 caption("Busiest").padding(.top, 14)
                 ForEach(busiest, id: \.id) { busy in
@@ -626,7 +614,7 @@ package struct ActivitySidebar: View, Equatable {
             Spacer()
             ActivityMetersView(
                 meters: meters, processes: processes, threads: threads, history: history, energy: energy, copy: { copy([$0]) }, theme: theme, disk: disk,
-                diskLow: diskLevel != .ok)
+                diskLow: diskLevel != .ok, showDisk: { [page] in page.actions.showDisk() })
         }
         .padding(12)
     }
@@ -654,6 +642,33 @@ package struct ActivitySidebar: View, Equatable {
         .accessibilityIdentifier("activity.exposed")
     }
 
+    /// Disk, a link (D-1, stage 2): its own page (⌥⌘V), with the
+    /// available space as macOS counts it — orange under the threshold.
+    private var diskLink: some View {
+        Button {
+            page.actions.showDisk()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "internaldrive").frame(width: 18)
+                Text("Disk")
+                Image(systemName: "arrow.up.forward").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                Spacer()
+                if let disk {
+                    Text(verbatim: DiskBytes.text(disk.free))
+                        .foregroundStyle(diskLevel == .ok ? theme.text3 : theme.orangeText).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+                        .accessibilityIdentifier("activity.section.disk.free")
+                }
+            }
+            .foregroundStyle(theme.text2)
+            .padding(.horizontal, 10)
+            .frame(height: ChromeMetrics.row(30))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("The Disk page (4): what takes space and what can go")
+        .accessibilityIdentifier("activity.section.disk")
+    }
+
     private func caption(_ text: String) -> some View {
         Text(text).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             .padding(.horizontal, 10)
@@ -675,9 +690,10 @@ package struct ActivityMetersView: View {
     /// Copy Values as CSV, the charts' menu.
     package var copy: ((String) -> Void)? = nil
     @ObservedObject package var theme: ChromeTheme
-    /// The home's volume's free space (Activity ▸ Disk), orange when low.
+    /// The home's volume's free space, orange when low: a link to the Disk page.
     package var disk: DiskSpace? = nil
     package var diskLow = false
+    package var showDisk: (() -> Void)? = nil
     @StateObject private var cursor = TimeChartCursor()
 
     package var body: some View {
@@ -712,10 +728,17 @@ package struct ActivityMetersView: View {
                 if meters.lowPower { line("Low Power Mode", "on") }
             }
             if let disk {
-                line("Disk available", "\(DiskBytes.text(disk.free)) of \(DiskBytes.text(disk.total))", diskLow ? TabStatusStyle.signal : nil)
-                    .help(
-                        "The home's volume, as macOS counts what is available for important use: purgeable space counted in. Low under Settings ▸ Activity ▸ Disk's threshold — Disk (4) shows what could go"
-                    )
+                Button {
+                    showDisk?()
+                } label: {
+                    line("Disk available", "\(DiskBytes.text(disk.free)) of \(DiskBytes.text(disk.total))", diskLow ? TabStatusStyle.signal : nil).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(showDisk == nil)
+                .help(
+                    "The home's volume, as macOS counts what is available for important use: purgeable space counted in. Low under Settings ▸ Disk's threshold — the Disk page shows what could go"
+                )
+                .accessibilityIdentifier("activity.meters.disk")
             }
             if processes > 0 { line("Tasks", "\(processes) · \(threads) threads yours") }
             if let energy {

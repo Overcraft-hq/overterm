@@ -11,6 +11,7 @@ extension TerminalWindowController {
         case .docker: dockerPage.cheatSheet = true
         case .kubernetes: kubernetesPage.cheatSheet = true
         case .activity: activityPage.cheatSheet = true
+        case .disk: diskPage.cheatSheet = true
         default:
             if let review = shownReview {
                 review.showsKeys = true

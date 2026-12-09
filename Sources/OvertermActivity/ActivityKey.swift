@@ -29,7 +29,6 @@ package enum ActivityKey: String, ResourceKey {
         case .processes: .processes
         case .listening: .listening
         case .leftBehind: .leftBehind
-        case .disk: .disk
         default: nil
         }
     }
@@ -96,7 +95,7 @@ package enum ActivityKey: String, ResourceKey {
         case .processes: "Processes"
         case .listening: "Listening"
         case .leftBehind: "Left Behind: what outlived its tab, its agent or an earlier Overterm"
-        case .disk: "Disk: the caches and what cleans them, Big Files — there ↩ opens a folder, Esc goes up, r reveals, k (⌫) cleans or moves to the Trash, asked"
+        case .disk: "Disk: its own page now (View ▸ Disk) — checkouts, tools, folders, the volume"
         case .showDetail: "The detail of the selection — when it already shows, still its tab (now g), as before, this version only"
         case .detail: "Show or hide the detail"
         case .closeDetail: "Close the detail"

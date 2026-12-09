@@ -57,6 +57,7 @@ extension E2ERunner {
             ("Docker", .docker, { self.app.toggleDockerPage(nil) }),
             ("Kubernetes", .kubernetes, { self.app.toggleKubernetesPage(nil) }),
             ("Activity", .activity, { self.app.toggleActivityPage(nil) }),
+            ("Disk", .disk, { self.app.toggleDiskPage(nil) }),
             ("Terraform's roots", .terraform, { self.app.toggleTerraformPage(nil) }),
         ]
         for (name, overlay, toggle) in pages {

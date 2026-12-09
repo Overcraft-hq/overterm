@@ -8,6 +8,7 @@
 @_exported import OvertermSettingsPage
 @_exported import OvertermAgents
 @_exported import OvertermActivity
+@_exported import OvertermDisk
 
 /// The app's settings, not SwiftUI's scene of that name: imported from
 /// two modules here, the name needs saying once.

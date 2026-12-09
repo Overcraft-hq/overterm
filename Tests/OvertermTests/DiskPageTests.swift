@@ -3,16 +3,17 @@ import XCTest
 
 @testable import Overterm
 @testable import OvertermActivity
+@testable import OvertermDisk
 @testable import OvertermDocker
 @testable import OvertermShell
 
-/// Activity ▸ Disk (Signalbox's disk manager): the cache catalog over a
-/// home of the test's own, the bounded size walk, Big Files' scan, its
-/// ranking and what grew, the low-disk level, the section's key and what
-/// its questions say. Temporary folders only: nothing of the user's home
+/// The Disk page (Signalbox's disk manager): the cache catalog over a
+/// home of the test's own, the bounded size walk, Folders' scan, its
+/// ranking and what grew, the low-disk level, Activity's `4` and what its
+/// questions say. Temporary folders only: nothing of the user's home
 /// is read, and nothing goes to the Trash.
 @MainActor
-final class ActivityDiskTests: XCTestCase {
+final class DiskPageTests: XCTestCase {
     private var folder: URL!
 
     override func setUp() async throws {
@@ -22,7 +23,7 @@ final class ActivityDiskTests: XCTestCase {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: folder)
-        AppEnvironment.defaults.removeObject(forKey: ActivityDiskModel.partKey)
+        AppEnvironment.defaults.removeObject(forKey: DiskPageModel.sectionKey)
         ActivityPageModel.forgetView()
     }
 
@@ -94,7 +95,7 @@ final class ActivityDiskTests: XCTestCase {
         XCTAssertNil(DiskSizer.measure([folder.appendingPathComponent("absent").path], deadline: .distantFuture), "nothing there: no size")
 
         let entry = DiskCacheEntry(id: "x", name: "X cache", paths: [path], clean: .trash([path]))
-        let row = ActivityDiskModel.measured(entry)
+        let row = DiskPageModel.measured(entry)
         XCTAssertEqual(row.state, .measured)
         XCTAssertEqual(row.reclaimable, row.bytes)
         XCTAssertEqual(DiskCacheRow(entry: entry, bytes: 5_000_000_000, partial: true, state: .measured).sizeText, "≥ " + DiskBytes.text(5_000_000_000))
@@ -197,7 +198,7 @@ final class ActivityDiskTests: XCTestCase {
         let space = DiskSpace(free: 8 * gb, total: 500 * gb)
         XCTAssertEqual(space.used, 0.984, accuracy: 0.001)
         let row = DiskCacheRow(entry: DiskCacheEntry(id: "npm", name: "npm cache", paths: [], clean: .command("npm cache clean --force")), bytes: 3 * gb, state: .measured)
-        let words = ActivityDiskView.lowSentence(free: space, level: .low, thresholdGB: 10, suggestions: [row])
+        let words = DiskPageView.lowSentence(free: space, level: .low, thresholdGB: 10, suggestions: [row])
         XCTAssertTrue(words.hasPrefix("Low disk: \(DiskBytes.text(8 * gb)) available"), words)
         XCTAssertTrue(words.contains("npm cache \(DiskBytes.text(3 * gb))") && words.contains("each asked first"), words)
         XCTAssertEqual(DiskBytes.tilde("/Users/a/x", home: "/Users/a"), "~/x")
@@ -226,25 +227,32 @@ final class ActivityDiskTests: XCTestCase {
     func testFourIsDiskAndItsKeysSayWhatTheyDo() {
         XCTAssertEqual(ActivityKey.of("4"), .disk)
         XCTAssertTrue(ActivityKey.isWellFormed)
+        XCTAssertTrue(DiskKey.isWellFormed)
         let page = ActivityPageModel(monitor: ActivityMonitor(sampler: ActivitySampler(kernel: FakeActivityKernel(uid: 501))))
+        var opened = 0
+        page.actions.showDisk = { opened += 1 }
         XCTAssertTrue(page.press("4"))
-        XCTAssertEqual(page.section, .disk)
-        XCTAssertFalse(page.disk.visible, "the page isn't shown: Disk reads nothing")
-        XCTAssertTrue(page.press("t"), "a process key is taken, and said")
-        XCTAssertEqual(page.keySaid, ActivityDiskModel.notInDisk(.tree))
-        XCTAssertTrue(page.press("k"))
-        XCTAssertEqual(page.keySaid, ActivityPageModel.nothingSelected)
-        XCTAssertTrue(page.press("1"))
-        XCTAssertEqual(page.section, .processes)
-        XCTAssertTrue(ActivityPageModel.commandSections.contains { $0.name == "disk" }, ":disk names it")
+        XCTAssertEqual(opened, 1, "4 is a link to the Disk page now (D-1)")
+        XCTAssertEqual(page.section, .processes, "Activity keeps its sections")
+        XCTAssertFalse(ActivityPageModel.commandSections.contains { $0.name == "disk" }, ":disk is the Disk page's")
+        let disk = DiskPageModel()
+        XCTAssertFalse(disk.isShown && disk.visible, "the page isn't shown: Disk reads nothing")
+        XCTAssertTrue(disk.press("2"))
+        XCTAssertEqual(disk.section, .tools)
+        XCTAssertTrue(disk.press("k") == false, "k was Activity's: Disk's destructive key is ⌫")
+        XCTAssertTrue(disk.press("\u{7F}"))
+        XCTAssertEqual(disk.keySaid, DiskPageModel.nothingSelected)
+        XCTAssertTrue(disk.press("1"))
+        XCTAssertEqual(disk.section, .checkouts)
+        XCTAssertTrue(DiskPageModel.commandSections.contains { $0.name == "checkouts" }, ":checkouts names it")
     }
 
     func testBigFilesThroughTheModelFollowsAMoveToTrash() async throws {
         try file("scan/heavy/blob.bin", bytes: 3 * 1_048_576)
         try file("scan/light/blob.bin", bytes: 2 * 1_048_576)
         let root = folder.appendingPathComponent("scan").standardizedFileURL.path
-        let disk = ActivityDiskModel()
-        disk.part = .bigFiles
+        let disk = DiskPageModel()
+        disk.section = .folders
         var asked: [(String, [String], Int64?)] = []
         disk.actions.chooseFolder = { then in then(root) }
         // The question answered yes, nothing really moved: the test's own stand-in.
@@ -258,15 +266,15 @@ final class ActivityDiskTests: XCTestCase {
         XCTAssertEqual(disk.rows(filter: "").map(\.id), ["item:\(root)/heavy", "item:\(root)/light"], "largest first")
         XCTAssertEqual(disk.rows(filter: "lig").map(\.id), ["item:\(root)/light"])
         disk.selection = ["item:\(root)/heavy"]
-        XCTAssertEqual(disk.verbs(for: disk.selection).map(\.title), ["Open", "Reveal in Finder", "Copy Path", "Move to Trash…"])
-        guard case .success = disk.press(.stop) else { return XCTFail("k: Move to Trash, asked") }
+        XCTAssertEqual(disk.verbs(for: disk.selection).map(\.title), ["Open", "Reveal in Finder", "Show in Files", "Copy Path", "Move to Trash…"])
+        guard case .success = disk.press(.trash) else { return XCTFail("k: Move to Trash, asked") }
         XCTAssertEqual(asked.first?.0, "Move “heavy” to the Trash?")
         XCTAssertEqual(asked.first?.1, ["\(root)/heavy"])
         XCTAssertEqual(disk.rows(filter: "").map(\.id), ["item:\(root)/light"], "the scan follows without scanning again")
         disk.selection = ["item:\(root)/light"]
-        guard case .success = disk.press(.showDetail) else { return XCTFail("↩ opens the folder") }
+        guard case .success = disk.press(.open) else { return XCTFail("↩ opens the folder") }
         XCTAssertEqual(disk.folder, "\(root)/light")
-        guard case .success = disk.press(.closeDetail) else { return XCTFail("Esc goes up") }
+        guard case .success = disk.press(.up) else { return XCTFail("Esc goes up") }
         XCTAssertEqual(disk.folder, root)
         XCTAssertTrue(
             DiskHistory.load(for: root, in: AppEnvironment.diskScansDirectory).isEmpty,

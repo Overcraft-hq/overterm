@@ -439,6 +439,7 @@ package enum KeyCommands {
         // neither KeyCommands nor Ghostty v1.4.0's macOS defaults (⌥⌘ only
         // W, I and the arrows; ⌃⌘ the arrows, = and F).
         .init("activity.page", "Activity", group: "Panels", key: "alt+cmd+a"),
+        .init("disk.page", "Disk", group: "Panels", key: "alt+cmd+v"),
         .init("activity.switch", "Activity Switcher", group: "Panels", key: "ctrl+cmd+a"),
         // No key by default (6.3): the user can bind it.
         .init("activity.listening", "Activity: Listening", group: "Panels"),

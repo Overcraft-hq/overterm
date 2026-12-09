@@ -78,6 +78,7 @@ package final class E2ERunner {
         "info": { await $0.info() },
         "claude": { await $0.claudeInfo() },
         "disk": { await $0.diskInfo() },
+        "diskPage": { await $0.diskPageScenario() },
         "diskPerf": { await $0.diskPerfScenario() },
         "follow": { await $0.follow() },
         "spotlight": { await $0.spotlightScenario() },
@@ -4552,13 +4553,13 @@ package final class E2ERunner {
             await pause(0.8)
             app.captureWindow(to: png, window: popoverWindow)
         }
-        // Show in Disk: Activity ▸ Disk ▸ Big Files at the checkout, the tree
+        // Show in Disk: the Disk page's Folders at the checkout, the tree
         // Tab Info's census read shown — not walked again.
         app.infoPopover?.close()
         let walks = DiskCensus.shared.walks
-        app.showInDisk(model.disk?.root.path ?? repo.path)
-        let disk = app.activityPage.disk
-        check("Show in Disk opens Big Files", disk.part == .bigFiles && app.store.showingOverlay == .activity)
+        app.showInDisk(.folder(model.disk?.root.path ?? repo.path))
+        let disk = app.diskPage
+        check("Show in Disk opens Folders", disk.section == .folders && app.store.showingOverlay == .disk)
         check(
             "at the tab's checkout", await eventually(5) { disk.scanned?.root.path == DiskCensus.standard(model.disk?.root.path ?? "") },
             disk.root ?? "no root")
@@ -4570,7 +4571,7 @@ package final class E2ERunner {
         check(
             "its rows carry their class", classed.contains { $0.name == "node_modules" && $0.classText == "Dependencies" },
             classed.map { "\($0.name)=\($0.classText ?? "-")" }.joined(separator: " "))
-        app.togglePage(.activity)
+        app.togglePage(.disk)
         DiskSpaceGuard.shared.override = nil
     }
 

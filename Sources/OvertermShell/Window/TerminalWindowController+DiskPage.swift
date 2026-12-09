@@ -1,24 +1,71 @@
 import AppKit
+import SwiftUI
 
-/// Activity ▸ Disk's changes, as the window does them — each asked first
-/// on the shared sheet (`WriteConfirmation`), saying exactly what is typed
-/// or what goes and how much: a cache's own command typed into a new tab
-/// and left for Return (D-7), files to the Trash through `DiskReclaim`
-/// (the never-list read again, identity compared, gated; never `rm`),
-/// Docker's Clean Up through the Docker page and its engine's guards.
-/// Nothing here runs on its own.
+/// The Disk page (⌥⌘V; docs/design/disk/analysis.md, 6.5, 7.9), as the
+/// window wires it — a page over the body like Activity's, read only while
+/// it is the page on screen in a window that shows — and its changes, each
+/// asked first on the shared sheet (`WriteConfirmation`), saying exactly
+/// what is typed or what goes and how much: a cache's own command typed
+/// into a new tab and left for Return (D-7), files to the Trash through
+/// `DiskReclaim` (the never-list read again, identity compared, gated;
+/// never `rm`), Docker's Clean Up through the Docker page and its engine's
+/// guards, a worktree through the window's own Remove Worktree…. Nothing
+/// here runs on its own.
 extension TerminalWindowController {
-    package func wireActivityDisk() {
-        let disk = activityPage.disk
-        var actions = ActivityDiskActions()
+    package func diskWorkspacePage() -> WorkspacePage {
+        var page = WorkspacePage(.disk)
+        // Made the first time it opens.
+        page.makeView = { [weak self] in
+            guard let self, let theme = self.theme else { return nil }
+            return NSHostingView(
+                rootView: DiskPageView(
+                    page: self.diskPage, theme: theme,
+                    copy: { lines in
+                        guard !lines.isEmpty else { return }
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+                    },
+                    focusList: { [weak self] in self?.focusPageList(.disk) }))
+        }
+        // The emitted value: `showingOverlay` isn't set yet.
+        page.visibilityChanged = { [weak self] visible in self?.diskPage.visible = visible }
+        page.closed = { [weak self] in self?.diskPage.close() }
+        page.hasList = true
+        page.press = { [weak self] characters in self?.diskPage.press(characters) ?? false }
+        page.optionPress = { [weak self] characters in self?.diskPage.pressOption(characters) ?? false }
+        page.selectedVerbs = { [weak self] in self?.diskPage.selectedVerbs() }
+        page.paletteItems = { [weak self] in
+            guard Settings.shared.diskEnabled else { return [] }
+            return DiskPageModel.Section.allCases.map { section in
+                PaletteItem(
+                    id: "a.disk.\(section.rawValue)", group: .action, title: "Disk: \(section.title)", subtitle: Self.diskPaletteSubtitle(section), symbol: section.symbol,
+                    command: section == .checkouts ? "disk.page" : nil
+                ) { [weak self] _, _ in self?.showDiskPage(section) }
+            }
+        }
+        page.occlusionChanged = { [weak self] in self?.updateActivityWindowVisible() }
+        page.windowClosing = { [weak self] in self?.diskPage.close() }
+        return page
+    }
+
+    /// The page declared and its actions wired; the Tab rung follows this
+    /// window's selected tab.
+    package func wireDiskPage() {
+        declarePage(diskWorkspacePage())
+        let disk = diskPage
+        var actions = DiskPageActions()
         actions.trash = { [weak self] request, done in self?.diskTrash(request, done: done) }
         actions.type = { [weak self] entry, command, dryRun, frees, typed in self?.diskType(entry, command, dryRun: dryRun, frees: frees, typed: typed) }
         actions.checkouts = { [weak self] in self?.diskKnownCheckouts() ?? [] }
+        actions.knownCheckouts = { done in Self.diskEveryCheckout(done) }
         actions.selectedCheckout = { [weak self] in self?.store.selected.flatMap { self?.diskCheckout(of: $0) } }
+        actions.removeWorktree = { path in Self.diskRemoveWorktree(path) }
+        actions.goToTab = { path in Self.diskGoToTab(in: path) }
+        actions.showInFiles = { [weak self] path in self?.revealInFiles(URL(fileURLWithPath: path)) }
         actions.dockerCleanUp = { [weak self] in self?.diskDockerCleanUp() }
         actions.dockerEnabled = { Settings.shared.dockerEnabled }
         actions.wantDocker = { wanted in
-            // The engine's `/system/df`, while Caches shows.
+            // The engine's `/system/df`, while Tools shows.
             if wanted {
                 DockerModel.shared.want(.volumes)
             } else {
@@ -26,21 +73,159 @@ extension TerminalWindowController {
             }
         }
         actions.chooseFolder = { [weak self] then in self?.diskChooseFolder(then) }
+        actions.beep = { NSSound.beep() }
+        if AppEnvironment.isIsolated || AppEnvironment.isUnitTest {
+            // Storage Settings and Disk Utility: recorded, never opened.
+            actions.openExternal = { url in Self.diskOpened.append(url) }
+        }
         disk.actions = actions
         // The emitted value: `diskUsage` isn't set yet.
         DockerModel.shared.$diskUsage
             .sink { [weak disk] usage in disk?.setDocker(Self.diskDockerSizes(usage)) }
             .store(in: &cancellables)
+        // The Tab rung follows the selection: the emitted id.
+        store.$selectedID
+            .dropFirst()
+            .sink { [weak self] id in
+                guard let self, let tab = self.store.tabs.first(where: { $0.id == id }) else { return }
+                self.diskPage.selectedCheckoutChanged(self.diskCheckout(of: tab))
+            }
+            .store(in: &cancellables)
+        disk.$focusList
+            .dropFirst()
+            .sink { [weak self] _ in self?.focusPageList(.disk) }
+            .store(in: &cancellables)
         DiskSpaceGuard.shared.start()
     }
 
-    /// Tab Info's Show in Disk (design 6.3): Activity ▸ Disk ▸ Big Files at
-    /// `path`, the census's reading of it shown when fresh. Disk becomes a
-    /// page of its own only in stage 2 (D-1).
-    package func showInDisk(_ path: String) {
-        guard Settings.shared.activityEnabled else { return }
-        showActivityPage(.disk)
-        activityPage.disk.show(path)
+    package nonisolated static func diskPaletteSubtitle(_ section: DiskPageModel.Section) -> String {
+        switch section {
+        case .checkouts: "Every checkout, by what removing it would free"
+        case .tools: "The tools' caches and what cleans them"
+        case .folders: "A folder ranked by size"
+        case .volume: "The disk's figures, and where each comes from"
+        }
+    }
+
+    /// What Storage Settings and Disk Utility opened in an isolated run.
+    @MainActor package static var diskOpened: [URL] = []
+
+    /// ⌥⌘V: the Disk page, or its settings with Disk off.
+    @objc package func toggleDiskPage(_ sender: Any?) {
+        guard Settings.shared.diskEnabled else { return openSettings(.disk, focus: "disk.enabled") }
+        togglePage(.disk)
+    }
+
+    /// The page, shown (a link's, the rail's), on `section`.
+    package func showDiskPage(_ section: DiskPageModel.Section? = nil) {
+        guard Settings.shared.diskEnabled else { return openSettings(.disk, focus: "disk.enabled") }
+        if let section { diskPage.section = section }
+        if store.showingOverlay != .disk { togglePage(.disk) }
+    }
+
+    /// Show in Disk (6.12): Tab Info's, Activity's `4` and meters, the
+    /// rail's low-disk dot — the page at the link's place.
+    package func showInDisk(_ link: DiskLink) {
+        guard Settings.shared.diskEnabled else { return openSettings(.disk, focus: "disk.enabled") }
+        infoPopover?.close()
+        showDiskPage()
+        diskPage.show(link)
+    }
+
+    /// A `disk.` setting changed: off closes the page and stops its reading.
+    package func diskSettingsChanged() {
+        if !Settings.shared.diskEnabled { closeOverlay(.disk) }
+        DiskSpaceGuard.shared.read()
+    }
+
+    /// Every checkout every window knows (Checkouts, 6.5): each window's
+    /// tabs' checkouts and its repository's worktrees, with what the
+    /// window says of them — tabs, tab groups, merged, the agent, what
+    /// runs; a tab's checkout no window lists has its repository's
+    /// worktrees asked of git, off the main thread, without the window's
+    /// removal. `done` once.
+    package static func diskEveryCheckout(_ done: @escaping @MainActor ([DiskKnownCheckout]) -> Void) {
+        var known: [String: DiskKnownCheckout] = [:]
+        var order: [String] = []
+        var unlisted: [String] = []
+        func add(_ checkout: DiskKnownCheckout) {
+            if known[checkout.path] == nil { order.append(checkout.path) }
+            known[checkout.path] = checkout
+        }
+        let controllers = ((NSApp as NSApplication?)?.windows ?? []).compactMap { $0.windowController as? TerminalWindowController }
+        for controller in controllers {
+            let worktrees = controller.worktrees
+            guard let main = worktrees.main else { continue }
+            let repository = FileTreeModel.realPath(main.path)
+            for worktree in worktrees.worktrees where !worktree.isBare && !worktree.isPrunable {
+                let path = FileTreeModel.realPath(worktree.path)
+                var checkout = known[path] ?? DiskKnownCheckout(path: path, repository: repository, branch: worktree.branch, isMain: worktree.isMain)
+                checkout.removable = !worktree.isMain
+                checkout.merged = worktree.branch.flatMap { worktrees.merged[$0] }.map { "\($0)" }
+                checkout.agent = checkout.agent ?? DiskKnownCheckout.agent(byPath: path)
+                add(checkout)
+            }
+        }
+        for controller in controllers {
+            for tab in controller.store.tabs {
+                guard let path = controller.diskCheckout(of: tab) else { continue }
+                var checkout = known[path] ?? DiskKnownCheckout(path: path, repository: path, branch: nil, isMain: true)
+                if known[path] == nil { unlisted.append(path) }
+                checkout.tabs.append(tab.title)
+                if let group = controller.store.group(of: tab)?.name, !checkout.tabGroups.contains(group) { checkout.tabGroups.append(group) }
+                if let agent = tab.agent { checkout.agent = agent.name }
+                if tab.activity.isWorking { checkout.running = true }
+                add(checkout)
+            }
+        }
+        guard !unlisted.isEmpty else { return done(order.compactMap { known[$0] }) }
+        Task { @MainActor in
+            for top in unlisted.prefix(16) {
+                guard let listing = try? await Git.run(["worktree", "list", "--porcelain"], in: URL(fileURLWithPath: top), timeout: 5, outputLimit: 200_000) else {
+                    continue
+                }
+                let listed = Worktree.parse(porcelain: listing).filter { !$0.isBare && !$0.isPrunable }
+                let repository = listed.first(where: \.isMain).map { FileTreeModel.realPath($0.path) } ?? top
+                for worktree in listed {
+                    let path = FileTreeModel.realPath(worktree.path)
+                    var checkout = known[path] ?? DiskKnownCheckout(path: path, repository: repository, branch: worktree.branch, isMain: worktree.isMain)
+                    checkout.repository = repository
+                    checkout.branch = checkout.branch ?? worktree.branch
+                    checkout.isMain = worktree.isMain
+                    checkout.agent = checkout.agent ?? DiskKnownCheckout.agent(byPath: path)
+                    add(checkout)
+                }
+            }
+            done(order.compactMap { known[$0] })
+        }
+    }
+
+    /// Remove Worktree… for a Checkouts row: the window that lists it does
+    /// its own removal — asked there, its tabs refused, never `--force`
+    /// from here.
+    package static func diskRemoveWorktree(_ path: String) {
+        for window in (NSApp as NSApplication?)?.windows ?? [] {
+            guard let controller = window.windowController as? TerminalWindowController,
+                let worktree = controller.worktrees.worktrees.first(where: { !$0.isMain && DiskCensus.standard(FileTreeModel.realPath($0.path)) == DiskCensus.standard(path) })
+            else { continue }
+            window.makeKeyAndOrderFront(nil)
+            controller.removeWorktree(worktree)
+            return
+        }
+        NSSound.beep()
+    }
+
+    /// Go to Tab: the first tab in `path`, whichever window holds it.
+    package static func diskGoToTab(in path: String) -> Bool {
+        for window in (NSApp as NSApplication?)?.windows ?? [] {
+            guard let controller = window.windowController as? TerminalWindowController,
+                let tab = controller.store.tabs.first(where: { controller.diskCheckout(of: $0).map(DiskCensus.standard) == DiskCensus.standard(path) })
+            else { continue }
+            if controller.store.showingOverlay != nil { controller.hideOverlay(focus: false) }
+            controller.reveal(tabID: tab.id)
+            return true
+        }
+        return false
     }
 
     /// Docker's four rows from the engine's `/system/df`; nil when it
@@ -178,7 +363,7 @@ extension TerminalWindowController {
         if !dockerPage.refusedReadOnly("Clean Up") { dockerPage.cleaning = true }
     }
 
-    /// Big Files' folder, picked by the person.
+    /// Folders' folder, picked by the person.
     package func diskChooseFolder(_ then: @escaping @MainActor (String) -> Void) {
         guard let window else { return }
         let panel = NSOpenPanel()

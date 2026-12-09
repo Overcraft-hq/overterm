@@ -5,6 +5,7 @@ import XCTest
 @testable import OvertermActivity
 @testable import OvertermCore
 @testable import OvertermDatabase
+@testable import OvertermDisk
 @testable import OvertermDocker
 @testable import OvertermKubernetes
 @testable import OvertermTerraform
@@ -17,7 +18,7 @@ import XCTest
 final class VocabularyTests: XCTestCase {
     /// The three list pages, each key's meaning by name.
     private enum Page: String, CaseIterable {
-        case docker, kubernetes, activity
+        case docker, kubernetes, activity, disk
 
         /// The meaning a typed key has on this page, by the case's name.
         func meaning(of typed: String) -> String? {
@@ -25,6 +26,7 @@ final class VocabularyTests: XCTestCase {
             case .docker: DockerKey.of(typed)?.rawValue
             case .kubernetes: KubernetesKey.of(typed).map { "\($0)" }
             case .activity: ActivityKey.of(typed)?.rawValue
+            case .disk: DiskKey.of(typed)?.rawValue
             }
         }
     }
@@ -42,14 +44,14 @@ final class VocabularyTests: XCTestCase {
     /// D-2 (#44), decided (c): the structural keys aligned on the three
     /// pages — this table is that answer, and the doc says it too.
     private let structural: [KeyRow] = [
-        KeyRow(key: "↩", meaning: "the detail", cases: [.docker: "details", .kubernetes: "open", .activity: "showDetail"]),
-        KeyRow(key: "Space", meaning: "show or hide the detail", cases: [.docker: "toggleDetail", .kubernetes: "quickLook", .activity: "detail"]),
-        KeyRow(key: "Esc", meaning: "close the detail", cases: [.docker: "closeDetail", .kubernetes: "close", .activity: "closeDetail"]),
-        KeyRow(key: "⌫", meaning: "the page's destructive verb, asked", cases: [.docker: "remove", .kubernetes: "delete", .activity: "stop"]),
-        KeyRow(key: "/", meaning: "the filter", cases: [.docker: "filter", .kubernetes: "filter", .activity: "filter"]),
-        KeyRow(key: "?", meaning: "the keys", cases: [.docker: "help", .kubernetes: "help", .activity: "help"]),
-        KeyRow(key: ":", meaning: "the command bar", cases: [.docker: "command", .kubernetes: "command", .activity: "command"]),
-        KeyRow(key: "G", meaning: "the next grouping", cases: [.docker: nil, .kubernetes: "groupBy", .activity: "group"]),
+        KeyRow(key: "↩", meaning: "the detail", cases: [.docker: "details", .kubernetes: "open", .activity: "showDetail", .disk: "open"]),
+        KeyRow(key: "Space", meaning: "show or hide the detail", cases: [.docker: "toggleDetail", .kubernetes: "quickLook", .activity: "detail", .disk: nil]),
+        KeyRow(key: "Esc", meaning: "close the detail", cases: [.docker: "closeDetail", .kubernetes: "close", .activity: "closeDetail", .disk: "up"]),
+        KeyRow(key: "⌫", meaning: "the page's destructive verb, asked", cases: [.docker: "remove", .kubernetes: "delete", .activity: "stop", .disk: "trash"]),
+        KeyRow(key: "/", meaning: "the filter", cases: [.docker: "filter", .kubernetes: "filter", .activity: "filter", .disk: "filter"]),
+        KeyRow(key: "?", meaning: "the keys", cases: [.docker: "help", .kubernetes: "help", .activity: "help", .disk: "help"]),
+        KeyRow(key: ":", meaning: "the command bar", cases: [.docker: "command", .kubernetes: "command", .activity: "command", .disk: "command"]),
+        KeyRow(key: "G", meaning: "the next grouping", cases: [.docker: nil, .kubernetes: "groupBy", .activity: "group", .disk: "group"]),
     ]
 
     /// Docker's and Kubernetes' pair: the same verbs on the same letters.
@@ -108,6 +110,22 @@ final class VocabularyTests: XCTestCase {
         XCTAssertTrue(ActivityKey.footnote.hasPrefix(ActivityKey.foldHelp) && ActivityKey.footnote.hasSuffix(ActivityKey.htopNote), "under ← →")
         // Each letter named is Activity's own key.
         for letter in Self.activityHtopLetters { XCTAssertNotNil(Page.activity.meaning(of: letter), letter) }
+    }
+
+    /// The Disk page (stage 2): Docker's and Kubernetes' letters where
+    /// the verb is the same, Activity's ladder, and a key that can't act
+    /// says why (rule 6).
+    @MainActor
+    func testDisksKeysAreTheSharedOnes() {
+        XCTAssertTrue(DiskKey.isWellFormed)
+        XCTAssertEqual(Page.disk.meaning(of: "["), Page.activity.meaning(of: "["), "the ladder")
+        XCTAssertEqual(Page.disk.meaning(of: "]"), Page.activity.meaning(of: "]"))
+        XCTAssertNil(Page.disk.meaning(of: "k"), "Activity's k stayed Activity's")
+        for row in pair { XCTAssertNil(Page.disk.meaning(of: row.key), "\(row.key): Disk has no \(row.meaning)") }
+        let page = DiskPageModel()
+        XCTAssertTrue(page.press("\u{7F}"))
+        XCTAssertEqual(page.keySaid, DiskPageModel.nothingSelected)
+        AppEnvironment.defaults.removeObject(forKey: DiskPageModel.sectionKey)
     }
 
     /// Rule 6, on Docker's page: a key that can't act says why in the

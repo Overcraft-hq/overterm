@@ -210,6 +210,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var kubernetesPageHeld = false
     /// The Activity page's own state; its view is made the first time it opens.
     package let activityPage = ActivityPageModel()
+    /// The Disk page (⌥⌘V): what takes space and what can go.
+    package let diskPage = DiskPageModel()
     /// The Setup page's facts, read only while it shows (onboarding 7.7).
     package let setupPage = SetupPageModel()
     /// A scenario's: what Put in a New Tab on the Setup page would type, recorded instead.
@@ -1044,6 +1046,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         wireDockerPage()
         wireKubernetesPage()
         wireActivityPage()
+        wireDiskPage()
         declarePage(setupWorkspacePage())
         declarePage(browserWorkspacePage())
         wireDockerPanel()
@@ -3838,10 +3841,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     guard let self, let model else { return }
                     self.freeTabInfoPort(port, model: model)
                 },
-                showInDisk: Settings.shared.activityEnabled
+                showInDisk: Settings.shared.diskEnabled
                     ? { [weak self] path in
                         self?.infoPopover?.close()
-                        self?.showInDisk(path)
+                        self?.showInDisk(.folder(path))
                     } : nil))
         popover.delegate = self
         // Strip frames are top-left; the host is flipped, so that is its space.
@@ -5693,6 +5696,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 if keys.contains("agents.hooks") { BrowserBridge.shared.update() }
                 if keys.contains("activity.interval") { self.activityIntervalChanged() }
                 if keys.contains(where: { $0.hasPrefix("activity.") }) { self.activitySettingsChanged() }
+                if keys.contains(where: { $0.hasPrefix("disk.") }) { self.diskSettingsChanged() }
                 if !keys.isDisjoint(with: Self.sidebarPanelKeys) { self.sidebarPanelsChanged() }
                 if keys.contains("general.sidebarRail") { self.sizeSidebarColumn() }
                 let editorKeys = keys.filter { $0.hasPrefix("editor.") }

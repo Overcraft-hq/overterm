@@ -136,7 +136,12 @@ extension TerminalWindowController {
         ActivityWatches.shared.fired
             .sink { [weak self] watch, said in self?.activityWatchFired(watch, said) }
             .store(in: &cancellables)
-        wireActivityDisk()
+        // `4`, the sidebar's Disk and the meters' line: the Disk page (D-1).
+        activityPage.actions.showDisk = { [weak self] in
+            guard let self else { return }
+            self.showDiskPage()
+            if Settings.shared.diskEnabled { self.diskPage.setScope(.mac) }
+        }
     }
 
     /// Every window's tabs' titles, by id.
@@ -263,9 +268,14 @@ extension TerminalWindowController {
     /// Settings, the last puts the sidebar away.
     package func performRailAction(_ action: SidebarRailAction) {
         switch action {
-        // Under the low-disk threshold: Disk, with what could go — nothing
-        // goes on its own.
-        case .activity: showActivityPage(DiskSpaceGuard.shared.level == .ok ? nil : .disk)
+        // Under the low-disk threshold: the Disk page's Tools, with what
+        // could go — nothing goes on its own.
+        case .activity:
+            if DiskSpaceGuard.shared.level == .ok || !Settings.shared.diskEnabled {
+                showActivityPage()
+            } else {
+                showDiskPage(.tools)
+            }
         case .settings: openSettings()
         case .hide: toggleFileTree(nil)
         }
@@ -300,6 +310,7 @@ extension TerminalWindowController {
         DiskSpaceGuard.shared.window(self, visible: shown)
         guard !AppEnvironment.isIsolated else { return }
         if activityPage.windowVisible != shown { activityPage.windowVisible = shown }
+        if diskPage.windowVisible != shown { diskPage.windowVisible = shown }
     }
 
     /// An `activity.` setting changed: off closes the page and stops its

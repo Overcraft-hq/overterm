@@ -53,14 +53,16 @@ final class SettingsTests: XCTestCase {
             SettingsSchema.specs(in: .activity).map(\.key),
             [
                 "activity.enabled", "activity.interval", "activity.everyone", "activity.appServices", "activity.otherListeners", "activity.unixSockets", "activity.leftBehindNotice",
-                "activity.lowDiskGB", "activity.agentAccess", "activity.agentWrites",
+                "activity.agentAccess", "activity.agentWrites",
             ])
         XCTAssertTrue(
             settings.activityEnabled && settings.activityEveryone && settings.activityAppServices && settings.activityLeftBehindNotice
                 && settings.activityAgentAccess)
         XCTAssertFalse(settings.activityAgentWrites, "agents' proc_stop: off until the person turns it on (D-19)")
         XCTAssertEqual(settings.activityInterval, .seconds(2))
-        XCTAssertEqual(settings.activityLowDiskGB, 10, "Signalbox's default")
+        XCTAssertEqual(SettingsSchema.specs(in: .disk).map(\.key), ["disk.enabled", "disk.lowSpaceGB"], "the low-space line moved to Disk's section")
+        XCTAssertTrue(settings.diskEnabled)
+        XCTAssertEqual(settings.diskLowSpaceGB, 10, "Signalbox's default")
         settings.set("activity.interval", .string("1"))
         XCTAssertEqual(settings.activityInterval, .seconds(1))
         settings.set("activity.interval", .string("5"))
