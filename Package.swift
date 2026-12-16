@@ -212,7 +212,12 @@ let package = Package(
         .executableTarget(
             name: "OvertermCommand",
             dependencies: ["OvertermCLIKit"],
-            path: "Sources/OvertermCommand"
+            path: "Sources/OvertermCommand",
+            // bundle-swift-libs.sh adds @executable_path/../Frameworks to it:
+            // a small binary linked without room in its header refused that
+            // ("larger updated load commands do not fit") in a debug build,
+            // and the nightly's app was never made.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-headerpad_max_install_names"])]
         ),
         .testTarget(
             name: "OvertermTests",
