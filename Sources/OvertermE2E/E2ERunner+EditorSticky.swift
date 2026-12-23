@@ -184,6 +184,10 @@ extension E2ERunner {
             "a theme change reaches the pinned lines where they stand",
             header.theme.background == editor.theme.background && header.lines == deepPinned && !header.isHidden, "\(header.lines)")
 
+        // The colours painted since, and the text around laid out: still there.
+        await pause(1)
+        check("and it is still there a second later", abs(past() - place) < 1, "\(past()) from the line, \(place) before")
+
         // Settings ▸ Editor: off, and on again.
         Settings.shared.set("editor.stickyScroll", .bool(false))
         check("with the setting off nothing is pinned", await eventually(3) { header.isHidden })

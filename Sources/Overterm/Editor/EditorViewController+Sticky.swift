@@ -107,16 +107,24 @@ extension EditorViewController {
         return (character, top - textView.lineRect(at: character).minY)
     }
 
-    /// The text laid out again, `place` at the top as it was. Asked again
-    /// after the scroll, as `scrollSticky(line:rowsUnderTop:)` is.
+    /// The text laid out again, `place` at the top as it was. What is above
+    /// it is laid out for real first: left a guess, it was guessed better a
+    /// moment after the scroll, and the text moved again. In a text too
+    /// long for that, only what shows is, and the place asked for again.
     func scroll(backTo place: (character: Int, past: CGFloat)) {
-        guard place.character < (textView.string as NSString).length else { return }
-        for _ in 0..<3 {
+        guard place.character < (textView.string as NSString).length, let layout = textView.layoutManager, let container = textView.textContainer else { return }
+        if place.character <= Self.placeLaidOut { layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: place.character + 1)) }
+        for _ in 0..<5 {
             let y = textView.lineRect(at: place.character).minY + place.past
             if abs(stickyVisibleTop - y) < 0.5 { break }
             scrollSticky(toTop: y)
+            let origin = textView.textContainerOrigin
+            layout.ensureLayout(forBoundingRect: textView.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
         }
     }
+
+    /// The most characters laid out above a place to keep it.
+    private static let placeLaidOut = 500_000
 
     /// Scrolls line `line` to `rows` rows under the top. Far text is laid
     /// out only once it shows, its place a guess until then: asked again
