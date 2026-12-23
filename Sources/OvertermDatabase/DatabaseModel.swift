@@ -26,7 +26,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// The window Prometheus's, Loki's and Tempo's queries look at — every
     /// console of the connection's.
     @Published package var range = TimeRange.h1
-    private var loadingColumns: Set<String> = []
+    /// The schemas whose columns are being read: a second asker waits.
+    private var columnLoads: [String: Task<Void, Never>] = [:]
     /// A Redis connection's key browsers, by database.
     private var browsers: [Int: RedisBrowser] = [:]
     private var catalog: ObservabilityCatalog?
@@ -246,9 +247,17 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     /// Every column of a schema, once: the tree's and completion's.
     package func loadColumns(_ schema: String) async {
-        guard let driver, columns[schema] == nil, !loadingColumns.contains(schema) else { return }
-        loadingColumns.insert(schema)
-        defer { loadingColumns.remove(schema) }
+        // Being read already (the tree's, completion's): waited for, or an
+        // agent's db_schema gave every collection without its fields.
+        if let going = columnLoads[schema] { return await going.value }
+        guard let driver, columns[schema] == nil else { return }
+        let load = Task { await readColumns(schema, with: driver) }
+        columnLoads[schema] = load
+        await load.value
+        if columnLoads[schema] == load { columnLoads[schema] = nil }
+    }
+
+    private func readColumns(_ schema: String, with driver: any DatabaseDriver) async {
         for _ in 0..<3 {
             let generation = catalogGeneration
             catalogReads += 1

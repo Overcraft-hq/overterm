@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 2.0.1 — 2026-12-09
 
 - A mermaid diagram in a note's reading view goes through the app's own DOMPurify too, not only the one mermaid bundles
+- An agent's `db_schema` waits for a schema's columns already being read, where it answered every table without its columns
 
 ## 2.0.0 — 2026-12-09
 
