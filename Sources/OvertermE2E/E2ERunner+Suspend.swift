@@ -128,6 +128,8 @@ extension E2ERunner {
         }
         check("a daemon starts in the tab", await eventually(15) { pids().count == 2 })
         let found = pids()
+        // Its first process, exiting, gives it to launchd: a moment after the file.
+        _ = await eventually(10) { found.first.flatMap { ProcessInspector.kinfo($0) }?.parent == 1 }
         guard found.count == 2, let daemon = ProcessInspector.kinfo(found[0]), let child = ProcessInspector.kinfo(found[1]) else { return }
         let identities = [ActivityProcessID(pid: found[0], start: daemon.start), ActivityProcessID(pid: found[1], start: child.start)]
         // Ended by the identities read here, and only those.

@@ -174,8 +174,12 @@ extension E2ERunner {
         editor.focus()
 
         // The theme changing live: the pinned lines are drawn from the new colours.
-        scroll(toLine: deep + 1, plus: -3.5)
-        _ = await eventually(3) { header.lines == deepPinned }
+        // The find bar's inset can go after the bar says it is hidden, moving
+        // the text by its height: scrolled again until the lines are the ones.
+        _ = await eventually(5) {
+            scroll(toLine: deep + 1, plus: -3.5)
+            return header.lines == deepPinned
+        }
         editor.applyTerminalColors()
         check(
             "a theme change reaches the pinned lines where they stand",

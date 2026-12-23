@@ -3414,11 +3414,14 @@ package final class E2ERunner {
         emit("9;4;3;0", from: agent)
         check("an agent's turn keeps the Mac awake", await eventually { agent.activity.isWorking && awake.isHolding })
         check("Activity's Preventing Sleep reads it on Overterm's row", systemHeld())
+        // The progress comes before its command ends: typed at the next prompt.
+        _ = await eventually(15) { agent.terminal.needsConfirmClose == false }
         emit("777;notify;Claude Code;needs your permission", from: agent)
         check(
             "waiting on you gives it back", await eventually { agent.activity.mark == .waiting && !awake.isHolding },
             "mark \(agent.activity.mark), working \(agent.activity.isWorking), holding \(awake.isHolding), turns \(awake.turns), "
-                + "selected \(app.store.selected === agent), active \(NSApp.isActive)")
+                + "selected \(app.store.selected === agent), active \(NSApp.isActive), "
+                + "screen \(String((agent.terminal.visibleText ?? "").suffix(200)).debugDescription)")
         emit("9;4;3;0", from: agent)
         check("the next turn takes it again", await eventually { awake.isHolding })
         Settings.shared.set("agents.keepAwake", .bool(false))
@@ -5730,7 +5733,11 @@ package final class E2ERunner {
         app.showAgentOverview(nil)
         let read = await eventually(6) { self.app.overview.cards.first?.id == agentTab.id && self.app.overview.cards.first?.prompt != nil }
         check("the waiting card has its question's answers", read, "\(app.overview.cards.first.map { "\($0.title) \($0.prompt as Any)" } ?? "none")")
-        check("the highlight is on the first card", app.overview.highlighted == app.overview.cards.first?.id)
+        // Put there once the cards are read again: those above can be the last read's.
+        check(
+            "the highlight is on the first card",
+            await eventually(10) { self.app.overview.highlighted != nil && self.app.overview.highlighted == self.app.overview.cards.first?.id },
+            "\(app.overview.highlighted.map { "\($0)" } ?? "none"), reading \(app.overview.isRefreshing)")
         check("a card that asks nothing has none", app.overview.cards.first { $0.id == shell.id }?.prompt == nil)
         Self.accessibilityTree(true)
         let said = await eventually(4) {
@@ -6227,8 +6234,10 @@ package final class E2ERunner {
                     && Self.accessibilityElement("usage.close", in: pane)?.text.contains("Close Usage") == true,
                 Self.accessibilityElementTexts(pane).prefix(12).joined(separator: " | "))
             if let strip = app.window?.toolbar?.items.first?.view {
-                let chip = Self.accessibilityElement("strip.usage", in: strip)?.text ?? "not shown"
-                check("the strip's gauge is named Usage and says 88% near the limit", chip.contains("Usage") && chip.contains("88% used, near the limit"), chip)
+                func chip() -> String { Self.accessibilityElement("strip.usage", in: strip)?.text ?? "not shown" }
+                check(
+                    "the strip's gauge is named Usage and says 88% near the limit",
+                    await eventually(6) { chip().contains("Usage") && chip().contains("88% used, near the limit") }, chip())
             }
             Self.accessibilityTree(false)
         }
