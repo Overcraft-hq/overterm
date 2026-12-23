@@ -94,6 +94,30 @@ extension EditorViewController {
         scrollView.reflectScrolledClipView(clip)
     }
 
+    /// The character at the top of the text showing, and how far its line
+    /// is scrolled past it; nil at the top of the file.
+    func topPlace() -> (character: Int, past: CGFloat)? {
+        guard let layout = textView.layoutManager, let container = textView.textContainer, layout.numberOfGlyphs > 0 else { return nil }
+        let top = stickyVisibleTop
+        let origin = textView.textContainerOrigin
+        guard top > origin.y else { return nil }
+        let glyphs = layout.glyphRange(forBoundingRect: NSRect(x: 0, y: top - origin.y, width: 1, height: 1), in: container)
+        guard glyphs.location != NSNotFound, glyphs.location < layout.numberOfGlyphs else { return nil }
+        let character = layout.characterIndexForGlyph(at: glyphs.location)
+        return (character, top - textView.lineRect(at: character).minY)
+    }
+
+    /// The text laid out again, `place` at the top as it was. Asked again
+    /// after the scroll, as `scrollSticky(line:rowsUnderTop:)` is.
+    func scroll(backTo place: (character: Int, past: CGFloat)) {
+        guard place.character < (textView.string as NSString).length else { return }
+        for _ in 0..<3 {
+            let y = textView.lineRect(at: place.character).minY + place.past
+            if abs(stickyVisibleTop - y) < 0.5 { break }
+            scrollSticky(toTop: y)
+        }
+    }
+
     /// Scrolls line `line` to `rows` rows under the top. Far text is laid
     /// out only once it shows, its place a guess until then: asked again
     /// after the scroll, until it stays.

@@ -1171,6 +1171,9 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         if Self.notes?.invalidateReader(in: self) == true { updatePreview() }
         messageLabel.textColor = theme.text.withAlphaComponent(0.6)
         // The syntax colours are the theme's: every buffer is painted again.
+        // That lays the text out again, its lines above only guessed at: the
+        // one at the top is put back where it was.
+        let place = topPlace()
         let attributes = baseAttributes
         for buffer in buffers {
             buffer.storage.beginEditing()
@@ -1179,6 +1182,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             buffer.painted = IndexSet()
         }
         textView.typingAttributes = attributes
+        if let place { scroll(backTo: place) }
         paintVisible()
         gutter.needsDisplay = true
         updateSticky(force: true)
