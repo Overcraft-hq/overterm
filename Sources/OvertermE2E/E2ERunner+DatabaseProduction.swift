@@ -91,6 +91,8 @@ extension E2ERunner {
             counted.append(question)
             return false
         }
+        // The count above may still be running: a run asked for then is dropped.
+        _ = await eventually(10) { !console.isRunning }
         console.run(["DELETE FROM orders"])
         check(
             "a local connection is asked as before",
