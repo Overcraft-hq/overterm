@@ -260,8 +260,13 @@ package struct KubeDetailView: View {
                 ForEach(overview.sections) { section in
                     if !section.items.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            caption(section.title)
-                            items(section.items)
+                            if section.folds {
+                                foldedCaption(section)
+                                if page.unfolded.contains(section.title) { items(section.items) }
+                            } else {
+                                caption(section.title)
+                                items(section.items)
+                            }
                         }
                     }
                 }
@@ -436,6 +441,24 @@ package struct KubeDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.12)))
         .accessibilityIdentifier("kubernetes.detail.rollout")
+    }
+
+    /// A long section's title: a press shows its items, kept so on the next object too.
+    private func foldedCaption(_ section: KubeOverview.Section) -> some View {
+        let open = page.unfolded.contains(section.title)
+        return Button {
+            page.toggleFold(section.title)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                    .frame(width: 10)
+                caption("\(section.title) (\(section.items.count))")
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(open ? "expanded" : "collapsed")
+        .accessibilityIdentifier("kubernetes.detail.fold.\(section.title)")
     }
 
     private func caption(_ text: String) -> some View {

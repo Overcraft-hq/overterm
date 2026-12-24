@@ -555,6 +555,11 @@ package final class KubernetesPageModel: ObservableObject {
     package var writeChecks = 0
     @Published package private(set) var detail: KubeDetailSession?
     @Published package var detailTab: KubeDetailTab = .overview
+    /// The Overview's long sections shown open, by title: this page's, in memory.
+    @Published package private(set) var unfolded: Set<String> = []
+    package func toggleFold(_ title: String) {
+        if unfolded.remove(title) == nil { unfolded.insert(title) }
+    }
     /// The run the keyboard is on in a CronJob's Runs tab (Tab into them);
     /// nil: the list has the keyboard.
     @Published package var runFocus: String?
