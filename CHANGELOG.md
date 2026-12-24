@@ -12,6 +12,7 @@ version is tagged `v<version>`.
 - Kubernetes: several rows of any kind are deleted together — ⌘-click or ⇧-click them, then ⌫ — but namespaces, custom resource definitions and Argo CD or Flux objects, one at a time
 - Kubernetes: what fails is one press away — the count by a list's title, and an Overview card's, show only those (`is:failing` reads workloads, Jobs and nodes too); an empty list offers Clear Filter and All Namespaces, a failed detail Try Again, and `+` makes a new object from a template
 - Kubernetes: a column dragged to another place or width stays there, a kind at a time and across launches (the header's menu puts them back), and the filter's icon lists recent filters and the keys it reads
+- Kubernetes: a pod's and a workload's detail says each container's resources, probes, command, environment and mounts, the volumes and where it may be scheduled — a Secret, ConfigMap or claim named there opens, a value that looks secret is masked
 - Kubernetes: a workload's detail closed no longer reads the pinned contexts once more for its version map
 
 ## 2.0.1 — 2026-12-24

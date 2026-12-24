@@ -9535,7 +9535,12 @@ as any object's. Its tabs (and a pod's Logs, below):
   facts at the top and sections, tailored for Pods (phase, the reason,
   the node as a link, IPs, QoS, each container — init and ephemeral too —
   with its image, state, restarts and how it last ended: `OOMKilled (exit
-  137)`), Deployments, StatefulSets, DaemonSets and ReplicaSets
+  137)`; then its spec, a workload's template too, by `KubePodConfiguration`,
+  pure: a container's resources, probes, command and security, its
+  environment and mounts, the volumes, where it may be scheduled — a Secret,
+  ConfigMap or claim named there a link, none read, a value whose name looks
+  secret masked; the long ones folded with their count, `Section.folds`),
+  Deployments, StatefulSets, DaemonSets and ReplicaSets
   (desired/ready/updated/available, strategy, selector, images, and the
   rollout), Services (type, cluster IP, external addresses, ports,
   selector), Nodes (ready, roles, version, instance type and node group,
@@ -10326,8 +10331,8 @@ where a context is writable for agents (Agents' writes, below):
   (`KubeMCPText.table`).
 - `k8s_describe`: one object's GET, as the YAML tab strips it
   (`KubeObjectStrip.shown`: managed fields and last-applied out, env that
-  looks secret masked), said by its `KubeOverview` — facts, sections,
-  rollout — then the pods its selector picks (rows, 30) and its events.
+  looks secret masked), said by its `KubeOverview` — facts, sections
+  (the pod's configuration among them, scrubbed as the rest), rollout — then the pods its selector picks (rows, 30) and its events.
 - `k8s_logs`: a pod's container (kubectl's default, else named; checked
   against the pod's), `tail` (200, at most 2000), `since` (`30s`…`1d`, as
   `sinceTime`), `previous`, read once — `limitBytes` 1 MB, the last 512 KB

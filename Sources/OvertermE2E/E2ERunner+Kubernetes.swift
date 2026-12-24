@@ -135,6 +135,7 @@ extension E2ERunner {
                     "annotations": [KubeObjectStrip.lastApplied: "{\"kind\":\"Pod\"}"],
                 ]
             ])
+        fake.updatePod("web-7d9", namespace: "shop") { $0.emptyVolumes = ["scratch"] }
         fake.addEvent(about: "pods", "web-7d9", namespace: "shop", reason: "Scheduled", message: "Assigned shop/web-7d9 to fake-node-1", last: Date().addingTimeInterval(-900))
         fake.addEvent(about: "pods", "web-7d9", namespace: "shop", type: "Warning", reason: "Unhealthy", message: "Readiness probe failed: connection refused", count: 4)
         fake.add(
@@ -2283,6 +2284,19 @@ extension E2ERunner {
         check("drawn beside the list", await shownText(15) { $0.contains("web-7d9f") } != nil)
         // K8S-U2: the Overview follows the object while it shows, by the YAML's one watch.
         check("the Overview is followed while it shows", await eventually(10) { pod.isFollowed })
+
+        // Its spec without the YAML, the long parts folded.
+        let volumes = pod.overview?.section("Volumes")
+        check("its spec's volumes are said", volumes?.items.map(\.value) == ["Empty folder"], "\(volumes?.items.map(\.value) ?? [])")
+        check("folded until asked for", volumes?.folds == true && page.unfolded.isEmpty)
+        check("their caption is there to press", await overviewElement("kubernetes.detail.fold.Volumes", timeout: 10) != nil)
+        _ = await revealElement("kubernetes.detail.fold.Volumes")
+        check("closed, what they hold isn't drawn", await shownText(1) { $0.contains("Empty folder") } == nil)
+        page.toggleFold("Volumes")
+        await pause(0.3)
+        _ = await revealElement("kubernetes.detail.fold.Volumes")
+        check("open, what they hold is drawn", await shownText(15) { $0.contains("Empty folder") } != nil)
+        page.toggleFold("Volumes")
 
         // K8S-U1: the tabs by their keys, as the list has the keyboard.
         check("i shows the YAML tab", page.press("i") && page.detailTab == .yaml && page.detail === pod)

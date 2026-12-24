@@ -33,6 +33,8 @@ package struct KubeOverview: Equatable {
     package struct Section: Equatable, Identifiable {
         package var title: String
         package var items: [Item]
+        /// Long, and looked at now and then: its count shown, its items on a press.
+        package var folds = false
 
         package var id: String { title }
     }
@@ -207,6 +209,7 @@ package struct KubeOverview: Equatable {
             guard !containers.isEmpty else { continue }
             overview.sections.append(Section(title: title, items: containers.map { container(name: $0["name"] as? String ?? "", spec: $0, status: statuses[$0["name"] as? String ?? ""]) }))
         }
+        overview.sections += KubePodConfiguration.sections(spec, namespace: (object["metadata"] as? [String: Any])?["namespace"] as? String)
     }
 
     /// One container: its image, its state now, its restarts, how it last ended.
@@ -323,6 +326,8 @@ package struct KubeOverview: Equatable {
             shape.append(Item(label: "Image", value: container["image"] as? String ?? "", mono: true, detail: container["name"] as? String))
         }
         overview.sections.append(Section(title: "Spec", items: shape))
+        let template = (spec["template"] as? [String: Any])?["spec"] as? [String: Any] ?? [:]
+        overview.sections += KubePodConfiguration.sections(template, namespace: metadata["namespace"] as? String)
         if let selector, let namespace = metadata["namespace"] as? String { overview.pods = (namespace, selector) }
     }
 

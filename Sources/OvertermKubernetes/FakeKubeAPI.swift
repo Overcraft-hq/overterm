@@ -60,6 +60,8 @@ package final class FakeKubeAPI: @unchecked Sendable {
         package var env: [String: String] = [:]
         /// The first container's env taken from Secrets: name → the Secret and its key.
         package var secretEnv: [String: SecretKeyRef] = [:]
+        /// Its `emptyDir` volumes' names.
+        package var emptyVolumes: [String] = []
         /// The first container's declared ports (TCP).
         package var ports: [ContainerPort] = []
         /// Its `Ready` condition, when one is reported (nil: none, readiness
@@ -2049,6 +2051,7 @@ package final class FakeKubeAPI: @unchecked Sendable {
                 },
                 "nodeName": pod.node, "restartPolicy": "Always",
             ]
+            if !pod.emptyVolumes.isEmpty { spec["volumes"] = pod.emptyVolumes.map { ["name": $0, "emptyDir": [String: Any]()] as [String: Any] } }
             if !pod.initContainers.isEmpty { spec["initContainers"] = pod.initContainers.map { ["name": $0, "image": "busybox:1.36"] } }
             if !pod.ephemeralContainers.isEmpty { spec["ephemeralContainers"] = pod.ephemeralContainers.map { ["name": $0, "image": "busybox:1.36"] } }
             full["spec"] = spec
