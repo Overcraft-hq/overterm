@@ -34,9 +34,10 @@ on:
         required: false
         default: ""
 
-# One at a time; a manual run waits for the nightly rather than cancel it.
+# One at a time a branch; on main, a manual run waits for the nightly rather
+# than cancel it. A branch's doesn't wait for main's, hours long.
 concurrency:
-  group: e2e-nightly
+  group: e2e-nightly-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
