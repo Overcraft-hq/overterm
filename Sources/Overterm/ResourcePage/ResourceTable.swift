@@ -151,6 +151,8 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
     /// menu.
     package var columnChoices: [ResourceColumn]? = nil
     package var toggleColumn: ((String) -> Void)? = nil
+    /// The menu's last item: the list's own order and widths again. Nil: not offered.
+    package var resetColumns: (() -> Void)? = nil
     /// ← and → on the selected row (its id; true for →): whether it folded
     /// or unfolded something. False, or nil, leaves the key to the table.
     package var fold: ((String, Bool) -> Bool)? = nil
@@ -683,6 +685,12 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
                     item.state = shown.contains(choice.id) ? .on : .off
                     menu.addItem(item)
                 }
+                if view?.resetColumns != nil {
+                    menu.addItem(.separator())
+                    let item = NSMenuItem(title: "Reset Column Order and Widths", action: #selector(resetColumns(_:)), keyEquivalent: "")
+                    item.target = self
+                    menu.addItem(item)
+                }
                 return
             }
             guard let table, let view, rows.indices.contains(table.clickedRow) else { return }
@@ -690,6 +698,8 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
                 clicked: table.clickedRow, selected: table.selectedRowIndexes, ids: rows.map(\.id))
             for item in ResourceVerbMenuItem.items(view.verbs(ids) + (view.export?.verbs(for: ids) ?? [])) { menu.addItem(item) }
         }
+
+        @objc package func resetColumns(_ item: NSMenuItem) { view?.resetColumns?() }
 
         @objc package func toggleColumn(_ item: NSMenuItem) {
             guard let id = item.representedObject as? String else { return }

@@ -9339,7 +9339,12 @@ list's column ids — a server column's place in the Table, `c3`; the app's
 `KubernetesModel.listLayout`, kept in `AppEnvironment.defaults` under
 `kubernetes.page.lists.v1`, none in a unit test; a list left as it came is
 no entry, the oldest of 200 goes first), so Pods sorted by Restarts are so
-after a look at Deployments; the header's right-click menu offers every
+after a look at Deployments; a header dragged to another place or width is
+kept with them (`columnOrder`, `widths`; `KubeListLayout.arranged` puts a
+column the page adds later by the one it follows, `moved` keeps the hidden
+ones' places), the menu's Reset Column Order and Widths undoing it; the
+filter icon's menu has this page's recent filters (memory only) and the keys
+it reads; the header's right-click menu offers every
 column, wide's too — one picked while the list isn't wide makes it so —,
 never Name —, filtered by text (the name, the
 namespace, the Status — or that hint, or Type — cell), `name:`, `status:`

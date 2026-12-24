@@ -282,6 +282,52 @@ final class KubernetesPageTests: XCTestCase {
         XCTAssertEqual(KubeListLayouts.load(defaults), KubeListLayouts(), "an unreadable one is none")
     }
 
+    func testColumnsAreArrangedAsTheyWereDragged() throws {
+        let all = ["ns", "name", "ready", "ip", "age"]
+        XCTAssertEqual(KubeListLayout.arranged(all, order: []), all)
+        // Age dragged before Ready, the hidden IP where it was.
+        let order = KubeListLayout.moved(["name", "ready", "ip", "age"], shown: ["name", "age", "ready"])
+        XCTAssertEqual(order, ["name", "age", "ip", "ready"])
+        XCTAssertEqual(KubeListLayout.arranged(all, order: order), ["ns", "name", "age", "ip", "ready"], "a new column by the one it follows")
+        XCTAssertEqual(KubeListLayout.arranged(["name", "cpu", "age"], order: order), ["name", "cpu", "age"], "one gone is passed over")
+
+        // Kept before order and widths were: read as it was.
+        let old = Data(#"{"kinds":{"pods":{"sortColumn":"c3","ascending":false,"wide":true,"hidden":["c1"]}},"order":["pods"]}"#.utf8)
+        XCTAssertEqual(
+            try JSONDecoder().decode(KubeListLayouts.self, from: old).layout(of: "pods"),
+            KubeListLayout(sortColumn: "c3", ascending: false, wide: true, hidden: ["c1"]))
+    }
+
+    func testAKindsColumnsStayWhereTheyWereDragged() async throws {
+        let model = model([Self.context("fake-dev", namespace: "shop", settings: KubeContextSettings(writable: false))])
+        let page = KubernetesPageModel(model: model)
+        model.show()
+        defer { model.hide() }
+        try await until(5, "listed") { model.rows.count == 2 }
+        let own = page.columns
+        var dragged = own
+        dragged.swapAt(1, 2)
+        dragged[0].width = 333
+        page.columnsChanged(dragged)
+        XCTAssertEqual(page.columns, dragged, "echoed as the table holds them, so it isn't made again")
+        page.showKind(.deployments)
+        XCTAssertFalse(page.hasDraggedColumns, "Deployments' own")
+        page.showKind(.pods)
+        try await until(5, "Pods again") { page.columns == dragged }
+        page.resetColumns()
+        XCTAssertEqual(page.columns, own)
+        XCTAssertTrue(model.listLayout(of: "pods").isDefault)
+
+        // The filter's menu: keys typed, what was asked kept, newest first.
+        page.addFilterWord("status:")
+        page.addFilterWord("ns:")
+        XCTAssertEqual(page.filter, "status: ns:")
+        page.useFilter("web")
+        page.useFilter("api")
+        page.useFilter("web")
+        XCTAssertEqual(page.recentFilters, ["web", "api"])
+    }
+
     func testTheListKeepsEachKindsSortWideAndColumns() async throws {
         let model = model([Self.context("fake-dev", namespace: "shop", settings: KubeContextSettings(writable: false))])
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "KubeListLayouts.\(UUID().uuidString)"))
