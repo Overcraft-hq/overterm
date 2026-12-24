@@ -92,8 +92,7 @@ extension SimulatorViewController {
             guard let self else { return }
             if let refusal {
                 let said = SimulatorSetting.firstLine(refusal)
-                self.say(nil)
-                self.note("\(setting.failure): \(said.isEmpty ? "simctl gave no reason" : said)", action: nil)
+                self.say("\(setting.failure): \(said.isEmpty ? "simctl gave no reason" : said)")
                 return
             }
             self.say(setting.done(on: device.name))
@@ -102,12 +101,11 @@ extension SimulatorViewController {
         }
     }
 
-    /// A setting's result in the note line for eight seconds, whatever the
+    /// A setting's or a verb's result, or why it was refused, in the note line for eight seconds, whatever the
     /// status does meanwhile; then the status's own note again.
-    private func say(_ result: String?) {
+    func say(_ result: String) {
         settingResultToken += 1
         settingResult = result
-        guard let result else { return }
         note(result, action: nil)
         let token = settingResultToken
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in

@@ -233,6 +233,8 @@ final class SimulatorSettingTests: XCTestCase {
         XCTAssertEqual(
             simulator.noteText, "Couldn't clear the location: An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):",
             "simctl's first line")
+        simulator.showStatusAgain()
+        XCTAssertTrue(simulator.noteText.hasPrefix("Couldn't clear the location"), "the status said again leaves why")
     }
 
     /// Without a recorder an isolated run runs nothing: a test changes no device.
