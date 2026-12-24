@@ -180,21 +180,23 @@ package struct KubernetesPageView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: section.symbol).frame(width: 18)
-                    Text(section.title)
-                    Spacer()
-                    if section == .helm {
-                        KubeHelmCount(helm: page.helm, theme: theme)
-                    } else if section == .overview {
-                        KubeOverviewCount(session: page.clusterOverview)
-                    } else if section == .gitops {
-                        // No count: one would live only while the section shows.
-                        EmptyView()
-                    } else if !section.listsKinds {
-                        KubeForwardsCount(forwards: page.forwards, theme: theme)
-                    } else if !model.catalog.isEmpty {
-                        Text(verbatim: "\(kinds.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                    // One gap after the name, not a spacer's two: "Custom Resources" is whole beside a three-digit count.
+                    Text(section.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        if section == .helm {
+                            KubeHelmCount(helm: page.helm, theme: theme)
+                        } else if section == .overview {
+                            KubeOverviewCount(session: page.clusterOverview)
+                        } else if section == .gitops {
+                            // No count: one would live only while the section shows.
+                            EmptyView()
+                        } else if !section.listsKinds {
+                            KubeForwardsCount(forwards: page.forwards, theme: theme)
+                        } else if !model.catalog.isEmpty {
+                            Text(verbatim: "\(kinds.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                        }
+                        Text(verbatim: section.key).foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
                     }
-                    Text(verbatim: section.key).foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
                 }
                 .font(.system(size: ChromeMetrics.text(12.5)))
                 .foregroundStyle(shown ? theme.text : theme.text2)
