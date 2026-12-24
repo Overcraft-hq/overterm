@@ -2068,13 +2068,6 @@ extension E2ERunner {
         check(
             "asked of its group's path",
             fake.requests.contains { $0.path == "/apis/example.com/v1/namespaces/shop/widgets" && $0.query["includeObject"] == "None" })
-        // A custom resource's spec as rows, a password in it masked.
-        page.open(KubeObjectRef(context: "fake-dev", kind: model.kind, namespace: "shop", name: "blue-1"), from: .list)
-        page.showTab(.overview)
-        check("a custom resource's detail says its spec", await eventually(10) { page.detail?.overview?.item("finish")?.value == "varnished" })
-        check("drawn beside the list", await shownText(15) { $0.contains("varnished") } != nil)
-        check("a password in it is masked", page.detail?.overview?.item("admin.password")?.value.contains("hunter2") == false)
-        page.closeDetail()
         _ = page.press(":")
         page.command?.text = "nope"
         page.runCommand()
@@ -2396,6 +2389,19 @@ extension E2ERunner {
         check("] forward again", page.press("]") && page.detail?.ref.kind.fullName == "deployments.apps")
         check("[ back", page.press("[") && page.detail?.ref.name == "web-7d9f")
         check("read again for each", await eventually(10) { page.detail?.state == .loaded })
+
+        // A custom resource's spec as rows, a password in it masked. After the
+        // history's checks: it is a visit too.
+        if let widgets = model.catalog.kind(fullName: "widgets.example.com") {
+            page.open(KubeObjectRef(context: "fake-dev", kind: widgets, namespace: "shop", name: "blue-1"), from: .list)
+            page.showTab(.overview)
+            check("a custom resource's detail says its spec", await eventually(10) { page.detail?.overview?.item("finish")?.value == "varnished" })
+            check("drawn beside the list", await shownText(15) { $0.contains("varnished") } != nil)
+            check("a password in it is masked", page.detail?.overview?.item("admin.password")?.value.contains("hunter2") == false)
+            page.closeDetail()
+        } else {
+            check("the widgets' kind", false)
+        }
 
         // A deployment by a click, from its list: stuck.
         _ = page.press(":")
