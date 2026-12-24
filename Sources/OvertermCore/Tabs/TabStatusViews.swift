@@ -19,6 +19,7 @@ package enum TabStatusStyle {
     package static let done = Color(red: 0.36, green: 0.78, blue: 0.44)
     package static let doneNS = NSColor(srgbRed: 0.36, green: 0.78, blue: 0.44, alpha: 1)
     package static let failed = Color(red: 0.94, green: 0.36, blue: 0.34)
+    package static let failedNS = NSColor(srgbRed: 0.94, green: 0.36, blue: 0.34, alpha: 1)
     /// An agent gone quiet (AGT-N8): a muted grey-violet, calmer than any mark.
     package static let quiet = Color(red: 0.62, green: 0.6, blue: 0.78)
     /// GitHub's "merged" purple, so a merged worktree reads like its PR.

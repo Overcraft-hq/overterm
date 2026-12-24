@@ -60,7 +60,7 @@ struct APIMockStrip: View {
             .font(.system(size: ChromeMetrics.text(11)))
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+        .quietGround(theme)
         .padding(.horizontal, 8)
         .padding(.bottom, 4)
         .accessibilityElement(children: .contain)

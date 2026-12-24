@@ -432,7 +432,7 @@ package struct KubernetesPageView: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: 200, minHeight: 26, maxHeight: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+            .quietGround(theme)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -597,33 +597,23 @@ package struct KubernetesPageView: View {
             Toggle("Wide", isOn: $page.wide).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).fixedSize()
                 .help("What kubectl get -o wide adds (\(KubernetesKey.wide.key))" as String)
             namespaceChip
-            HStack(spacing: 4) {
-                filterMenu
-                TextField(page.section == .gitops ? "Filter  is: kind: tool: repo:  /" : "Filter  /", text: $page.filter)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: ChromeMetrics.text(12)))
-                    .focused($focus, equals: .filter)
-                    .onSubmit {
-                        page.submitFilter()
-                    }
-                    .onExitCommand {
-                        page.filter = ""
-                        page.giveListTheKeyboard()
-                    }
-                    .accessibilityIdentifier("kubernetes.filter")
-                if !page.filter.isEmpty {
-                    Button {
-                        page.clearFilter()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
-                    }
-                    .buttonStyle(.plain).help("Clear the filter").accessibilityLabel("Clear the filter")
-                    .accessibilityIdentifier("kubernetes.filter.clear")
+            FilterField(
+                page.section == .gitops ? "Filter  is: kind: tool: repo:  /" : "Filter  /", text: $page.filter, width: .fixed(240),
+                clear: .init(identifier: "kubernetes.filter.clear") { page.clearFilter() }, theme: theme,
+                leading: { filterMenu },
+                field: { field in
+                    field
+                        .focused($focus, equals: .filter)
+                        .onSubmit {
+                            page.submitFilter()
+                        }
+                        .onExitCommand {
+                            page.filter = ""
+                            page.giveListTheKeyboard()
+                        }
+                        .accessibilityIdentifier("kubernetes.filter")
                 }
-            }
-            .padding(.horizontal, 8)
-            .frame(width: 240, height: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+            )
             .help(ResourceFilterWord.tooltip(page.filterWords, example: ResourceKeys.filterExample(KubernetesKey.filter.title)))
             KubeSavedFilterMenu(page: page, theme: theme)
             KubeNewMenu(page: page, theme: theme)

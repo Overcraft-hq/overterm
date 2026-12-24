@@ -65,7 +65,7 @@ package struct ResourcePill: View {
     package var body: some View {
         HStack(spacing: 4) {
             if let symbol { Image(systemName: symbol).font(.system(size: ChromeMetrics.text(9), weight: .bold)) }
-            Text(verbatim: text).font(.system(size: ChromeMetrics.text(11), weight: .medium, design: monospaced ? .monospaced : .default)).lineLimit(1)
+            Text(verbatim: text).font(ChromeText.supporting.font(.medium, design: monospaced ? .monospaced : .default)).lineLimit(1)
         }
         .foregroundStyle(colour)
         .padding(.horizontal, 8)
@@ -97,7 +97,7 @@ package struct ResourceCardRow<Content: View>: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovered ? theme.rowHover : .clear))
+                .background(RoundedRectangle(cornerRadius: ChromeRadius.control, style: .continuous).fill(hovered ? theme.rowHover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

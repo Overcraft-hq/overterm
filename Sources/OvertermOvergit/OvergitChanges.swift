@@ -196,7 +196,7 @@ package struct OvergitChanges: View {
                     .font(.system(size: ChromeMetrics.text(12)))
                     .lineLimit(1...6)
                     .padding(7)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+                    .quietGround(theme)
                     .accessibilityIdentifier("overgitCommitMessage")
                     .focused($messageFocused)
                     // `c` from the keyboard: the field takes it once drawn.
@@ -417,7 +417,7 @@ package struct CommitSearchField: View {
         }
         .padding(.horizontal, 8)
         .frame(height: ChromeMetrics.row(24))
-        .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+        .quietGround(theme)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
     }
@@ -447,7 +447,7 @@ package struct BranchSearchField: View {
         }
         .padding(.horizontal, 8)
         .frame(height: ChromeMetrics.row(24))
-        .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+        .quietGround(theme)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
     }

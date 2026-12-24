@@ -11,8 +11,8 @@ import SwiftUI
 /// the "why it changed" strip — default to absent.
 
 package enum DiffColors {
-    package static let added = Color(red: 0.36, green: 0.78, blue: 0.44)
-    package static let removed = Color(red: 0.94, green: 0.36, blue: 0.34)
+    package static let added = TabStatusStyle.done
+    package static let removed = TabStatusStyle.failed
 }
 
 /// What a diff line's text is drawn with: the editor's syntax colours

@@ -126,7 +126,7 @@ package struct NotesGraphView: View {
         }
         .padding(.horizontal, 8)
         .frame(height: ChromeMetrics.row(24))
-        .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+        .quietGround(theme)
         .padding(.horizontal, 10)
         .padding(.bottom, 4)
         .help("Find a note by name — ↑↓ step through what it finds, Return opens it")

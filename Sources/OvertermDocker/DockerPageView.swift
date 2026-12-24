@@ -389,11 +389,8 @@ package struct DockerPageView: View {
                 Button("New Network…") { page.newNetworkAsking() }.font(.system(size: ChromeMetrics.text(12)))
                     .help("A bridge network, by a name you give").accessibilityIdentifier("docker.newNetwork")
             }
-            HStack(spacing: 4) {
-                Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
-                TextField("Filter  /", text: $page.filter)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: ChromeMetrics.text(12)))
+            FilterField("Filter  /", text: $page.filter, width: .fixed(240), theme: theme) { field in
+                field
                     .focused($focus, equals: .filter)
                     .onSubmit { focus = .list }
                     .onExitCommand {
@@ -403,9 +400,6 @@ package struct DockerPageView: View {
                     .accessibilityLabel(Text(verbatim: "Filter " + page.section.title))
                     .accessibilityIdentifier("docker.filter")
             }
-            .padding(.horizontal, 8)
-            .frame(width: 240, height: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
             .help(ResourceFilterWord.tooltip(DockerFilterKey.help, example: DockerKey.filterExample))
             Button {
                 page.cheatSheet.toggle()
