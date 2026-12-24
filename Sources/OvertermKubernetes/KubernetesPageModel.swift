@@ -1227,6 +1227,16 @@ package final class KubernetesPageModel: ObservableObject {
         "Your edits to \(KubeWriteOutcome.spoken(ref))'s YAML are kept, not applied: open it again to apply or revert them."
     }
 
+    /// The object whose read failed, asked for again: a session of its own,
+    /// since each of its tabs was told of the failure.
+    package func retryDetail() {
+        guard let detail, case .failed = detail.state else { return }
+        let ref = detail.ref
+        detail.cancel()
+        self.detail = nil
+        show(ref)
+    }
+
     private func show(_ ref: KubeObjectRef) {
         closeQuickLook()
         linkProblem = nil
@@ -1685,13 +1695,14 @@ package final class KubernetesPageModel: ObservableObject {
         filter.terms.removeAll { $0.key.isServers }
         let pods = isPods
         let hints = hasStatusHint
+        let kind = model.kind
         let anchors = model.anchors
         let now = Date()
         let rows = model.rows.sorted.map {
             KubeListRow(
                 row: $0, summary: pods ? KubePodSummary(row: $0, columns: columns) : nil, hint: hints ? KubeDeploymentHint(row: $0, columns: columns) : nil)
         }
-        .filter { Self.matches($0, filter, columns: columns, age: anchors[$0.row.id]?.age(at: now)) }
+        .filter { Self.matches($0, filter, columns: columns, kind: kind, age: anchors[$0.row.id]?.age(at: now)) }
         guard let sort else { return rows }
         return KubeSortOrder.sorted(rows, sort) { sortKey($0, sort.column, now: now) }
     }
@@ -1703,12 +1714,64 @@ package final class KubernetesPageModel: ObservableObject {
         return model.rows.sorted.compactMap { KubePodSummary(row: $0, columns: columns) }.filter(\.isFailing)
     }
 
+    /// How many rows of the kind shown are wrong — a pod failing, a
+    /// workload short of its replicas, a Job failed, a node not Ready —
+    /// whatever the filter shows: the header's, whose press is `showFailing`.
+    package var wrongCount: Int {
+        if isPods { return failing.count }
+        let columns = model.rows.columns
+        let kind = model.kind
+        guard Self.saysWrong(kind) else { return 0 }
+        return model.rows.sorted.reduce(0) { $0 + (Self.isWrong($1, columns: columns, kind: kind) ? 1 : 0) }
+    }
+
+    /// The filter's word for them, the same for every kind.
+    package static let failingFilter = "is:failing"
+
+    /// Only what fails, of the kind shown or of `kind` (an Overview card's
+    /// count); pressed again over the same list, every row.
+    package func showFailing(_ kind: KubeResourceKind? = nil) {
+        if let kind {
+            showKind(kind)
+            filter = Self.failingFilter
+        } else {
+            filter = filter == Self.failingFilter ? "" : Self.failingFilter
+        }
+        applySelector()
+        giveListTheKeyboard()
+    }
+
+    /// The filter emptied: its words, and what they asked of the server.
+    package func clearFilter() {
+        filter = ""
+        applySelector()
+        giveListTheKeyboard()
+    }
+
+    /// The kinds, but pods, whose row says whether it is wrong.
+    package static func saysWrong(_ kind: KubeResourceKind) -> Bool {
+        switch kind.fullName {
+        case "deployments.apps", "statefulsets.apps", "replicasets.apps", "daemonsets.apps", "jobs.batch", "nodes": true
+        default: false
+        }
+    }
+
+    /// As the Overview counts them: a workload by `KubeWorkloadState`, a
+    /// node by its Status' first word.
+    package static func isWrong(_ row: KubeRow, columns: [KubeColumn], kind: KubeResourceKind) -> Bool {
+        guard saysWrong(kind) else { return false }
+        guard kind.fullName == "nodes" else { return KubeWorkloadState.ready(row, columns: columns, kind: kind.resource) == false }
+        return KubeClusterOverview.isNotReady(node: row, columns: columns)
+    }
+
     /// Text matches the name, the namespace or the Status (a Deployment's
     /// read off its cells; for a kind with no Status, its Type: a Service's,
     /// a Secret's, an event's). `age:` compares `age`, the seconds since the
     /// object was made as the Age column counts them (K8S-U9); a row with
     /// none, or a value that isn't a time, matches nothing.
-    package static func matches(_ row: KubeListRow, _ filter: ResourceFilter<KubeFilterKey>, columns: [KubeColumn], age: TimeInterval? = nil) -> Bool {
+    package static func matches(
+        _ row: KubeListRow, _ filter: ResourceFilter<KubeFilterKey>, columns: [KubeColumn], kind: KubeResourceKind? = nil, age: TimeInterval? = nil
+    ) -> Bool {
         filter.matchesAny { term in
             let namespace = row.row.id.namespace?.lowercased() ?? ""
             let status =
@@ -1721,7 +1784,7 @@ package final class KubernetesPageModel: ObservableObject {
             case .status: return status.contains(term.value)
             case .flag:
                 switch term.value {
-                case "failing", "failed": return row.summary?.isFailing == true
+                case "failing", "failed": return row.summary?.isFailing ?? kind.map { isWrong(row.row, columns: columns, kind: $0) } ?? false
                 default: return status.contains(term.value)
                 }
             case .restarts: return row.summary?.restarts.map { term.compare($0) } ?? false

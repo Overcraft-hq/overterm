@@ -66,7 +66,8 @@ extension E2ERunner {
         check("its health checks read", await eventually(15) { page.health.state == .loaded }, "\(page.health.state)")
         fake.forgetRequests()
 
-        // What the cards say, from what was read.
+        // What the cards say, from what was read; a card's failing count opens that list, only those.
+        await kubernetesOverviewFailing(model, page)
         let overview = session.overview
         let rows = KubeOverviewCards.attention(overview)
         check("the node not ready first, worst first", rows.first?.title == "node/fake-node-3" && rows.first?.pill == "NotReady", "\(rows.map(\.title))")
@@ -313,6 +314,21 @@ extension E2ERunner {
             about: "pods", "queue-0", namespace: "shop", type: "Warning", reason: "FailedScheduling",
             message: "0/3 nodes are available: 1 node(s) had untolerated taint, 2 Insufficient memory.")
         fake.addEvent(about: "pods", "web-1", namespace: "shop", reason: "Scheduled", message: "Assigned shop/web-1 to fake-node-1")
+    }
+
+    private func kubernetesOverviewFailing(_ model: KubernetesModel, _ page: KubernetesPageModel) async {
+        guard let nodes = model.catalog.kind(fullName: "nodes") else { return check("nodes are served", false) }
+        page.showFailing(nodes)
+        check(
+            "a card's failing count shows that list, only what fails", await eventually(10) { page.rows.map(\.row.id.name) == ["fake-node-3"] && page.wrongCount == 1 },
+            "\(page.rows.map(\.id)) \(page.wrongCount)")
+        check("drawn beside the count", await shownText(15) { $0.contains("1 not ready") } != nil)
+        page.filter = "nosuchnode"
+        check("an empty list offers Clear Filter", await shownText(15) { $0.contains("Clear Filter") } != nil)
+        page.clearFilter()
+        check("which shows every row again", page.filter.isEmpty && page.rows.count == 3, "\(page.rows.count)")
+        page.showSection(.overview)
+        _ = await eventually(10) { page.clusterOverview.state == .live && page.clusterOverview.overview.pods == 12 }
     }
 }
 #endif
