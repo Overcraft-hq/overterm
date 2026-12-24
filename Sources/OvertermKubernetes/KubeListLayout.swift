@@ -1,7 +1,7 @@
 import Foundation
 
-/// How a person left a kind's list (K8S-U5): its sort, wide or not, and
-/// the columns they hid — kept a kind each, so Pods sorted by CPU are
+/// How a person left a kind's list (K8S-U5): its sort, wide or not, the
+/// columns they hid, the order and widths they gave them — kept a kind each, so Pods sorted by CPU are
 /// still sorted so after a look at Deployments, and kept across launches
 /// (`AppEnvironment.defaults`, `KubeListLayouts.key`; never in a unit
 /// test, which reads and writes none). Columns go by the list's own ids:
@@ -16,17 +16,59 @@ package struct KubeListLayout: Codable, Equatable, Sendable {
     package var wide = false
     /// The columns taken out by the header's menu.
     package var hidden: [String] = []
+    /// Every column in the order a header was dragged into, the hidden and
+    /// wide's in their places; empty: the list's own.
+    package var columnOrder: [String] = []
+    /// The widths, once a header was moved or resized.
+    package var widths: [String: Double] = [:]
 
-    package init(sortColumn: String? = nil, ascending: Bool = true, wide: Bool = false, hidden: [String] = []) {
+    package init(
+        sortColumn: String? = nil, ascending: Bool = true, wide: Bool = false, hidden: [String] = [], columnOrder: [String] = [], widths: [String: Double] = [:]
+    ) {
         self.sortColumn = sortColumn
         self.ascending = ascending
         self.wide = wide
         self.hidden = hidden
+        self.columnOrder = columnOrder
+        self.widths = widths
+    }
+
+    /// One kept before 2.0.2 has neither order nor widths.
+    package init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        sortColumn = try values.decodeIfPresent(String.self, forKey: .sortColumn)
+        ascending = try values.decodeIfPresent(Bool.self, forKey: .ascending) ?? true
+        wide = try values.decodeIfPresent(Bool.self, forKey: .wide) ?? false
+        hidden = try values.decodeIfPresent([String].self, forKey: .hidden) ?? []
+        columnOrder = try values.decodeIfPresent([String].self, forKey: .columnOrder) ?? []
+        widths = try values.decodeIfPresent([String: Double].self, forKey: .widths) ?? [:]
+    }
+
+    /// `ids` in `order`; one it doesn't name (a column the page adds
+    /// later, usage's) right after the one it follows in the list.
+    package static func arranged(_ ids: [String], order: [String]) -> [String] {
+        guard !order.isEmpty else { return ids }
+        let known = Set(order)
+        let there = Set(ids)
+        var arranged = order.filter { there.contains($0) }
+        for (index, id) in ids.enumerated() where !known.contains(id) {
+            let after = index > 0 ? arranged.firstIndex(of: ids[index - 1]) : nil
+            arranged.insert(id, at: after.map { $0 + 1 } ?? 0)
+        }
+        return arranged
+    }
+
+    /// The whole order once the shown columns were dragged into `shown`:
+    /// they take the places they held among `all`, the rest keep theirs.
+    package static func moved(_ all: [String], shown: [String]) -> [String] {
+        let moving = Set(shown)
+        var next = shown.filter(Set(all).contains).makeIterator()
+        return all.map { moving.contains($0) ? next.next() ?? $0 : $0 }
     }
 
     /// The list's way, as a person leaves a kind's list before ever
     /// changing it: kept as no entry at all.
-    package var isDefault: Bool { sortColumn == nil && !wide && hidden.isEmpty }
+    package var isDefault: Bool { sortColumn == nil && !wide && hidden.isEmpty && columnOrder.isEmpty && widths.isEmpty }
 }
 
 /// Every kind's layout, by the kind's full name (`deployments.apps`).
