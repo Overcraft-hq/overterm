@@ -537,7 +537,7 @@ package final class SimulatorViewController: NSViewController {
                 if case .install(let app) = verb, let bundle = SimulatorControl.bundleIdentifier(of: app) { self?.lastBundle = bundle }
                 return
             }
-            self?.note("\(verb.failure): \(refusal)", action: nil)
+            self?.say("\(verb.failure): \(refusal)")
         }
     }
 

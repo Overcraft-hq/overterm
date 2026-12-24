@@ -10,19 +10,49 @@ import XCTest
 /// The runs are isolated from the real app's state (AppEnvironment): own
 /// defaults suite, temp support dir, no notifications, never activated.
 ///
+/// A scenario that says nothing for `quietLimit` is stopped before its
+/// timeout, and one that can't even begin, twice, says the Mac is stuck:
+/// the scenarios after it are skipped (`stuck`).
+///
 /// For a run away from the owner's Mac (the nightly in CI, docs/testing.md,
-/// Nightly in CI), three switches, all off by default:
+/// Nightly in CI), switches, all off by default:
 /// - `OVERTERM_E2E_SKIP`: scenario names (`kubernetesPerf,throughput`),
 ///   skipped — the ones whose time budgets are a release build's on this
 ///   Mac, meaningless on a debug build on a 3-core VM;
 /// - `OVERTERM_E2E_TIMEOUT_SCALE`: each scenario's timeout multiplied (≥ 1),
 ///   for an unoptimised build on a slower machine;
 /// - `OVERTERM_E2E_LOGS`: a folder; each scenario's output and standard
-///   error are written there as `<scenario>.out.log` / `.stderr.log`.
+///   error are written there as `<scenario>.out.log` / `.stderr.log`, and
+///   where it stood when it was stopped as `<scenario>.sample.txt`;
+/// - `OVERTERM_E2E_SAMPLE_WINDOW_SERVER=1`: the window server's stacks
+///   beside them (`sudo -n`: the runner's user needs no password);
+/// - `OVERTERM_E2E_QUIET`: `quietLimit`, in seconds;
+/// - `OVERTERM_E2E_APP`: another executable in the app's place — a stand-in
+///   that hangs, to try this harness itself.
 final class E2ETests: XCTestCase {
-    private static let app = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Overterm.app/Contents/MacOS/Overterm")
+    private static let app: URL = {
+        if let path = ProcessInfo.processInfo.environment["OVERTERM_E2E_APP"], !path.isEmpty { return URL(fileURLWithPath: path) }
+        return URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Overterm.app/Contents/MacOS/Overterm")
+    }()
+
+    /// The longest a scenario may go without a line: past it, it hangs.
+    /// Two nights `kubernetes` stopped at a read of the window and waited
+    /// out its 40 minutes.
+    private static let quietLimit: TimeInterval = {
+        guard let text = ProcessInfo.processInfo.environment["OVERTERM_E2E_QUIET"], let limit = Double(text), limit.isFinite, limit > 0 else { return 300 }
+        return limit
+    }()
+
+    /// The longest until a scenario's first line (`E2E RUN`), printed as
+    /// soon as the app has its window.
+    private static var beginLimit: TimeInterval { min(60 * timeoutScale, quietLimit) }
+
+    /// The scenario at which the app couldn't begin, twice: the Mac is
+    /// stuck (its window server or its display's driver — no app opens),
+    /// and every scenario after it would only wait out its timeout.
+    nonisolated(unsafe) private static var stuck: String?
 
     /// `OVERTERM_E2E_SKIP`'s names, split at commas and white space.
     private static let skipped: Set<String> = {
@@ -75,6 +105,7 @@ final class E2ETests: XCTestCase {
         -> String
     {
         if Self.skipped.contains(scenario) { throw XCTSkip("\(scenario): skipped by OVERTERM_E2E_SKIP") }
+        if let stuck = Self.stuck { throw XCTSkip("\(scenario): not run — the Mac was stuck since \(stuck)") }
         let limit = timeout * Self.timeoutScale
         // Its standard error kept beside its output when the logs are asked for.
         let named = stderr
@@ -132,14 +163,32 @@ final class E2ETests: XCTestCase {
         let started = E2ELeftovers.kinfo(process.processIdentifier)?.start ?? 0
 
         let deadline = Date().addingTimeInterval(limit)
-        while process.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+        var hang: Hang?
+        while process.isRunning, hang == nil {
+            Thread.sleep(forTimeInterval: 0.1)
+            let quiet = collected.quiet
+            if collected.isEmpty, quiet >= Self.beginLimit {
+                hang = .neverBegan
+            } else if quiet >= Self.quietLimit {
+                hang = .quiet
+            } else if Date() >= deadline {
+                hang = .timedOut
+            }
+        }
         var left: [pid_t] = []
-        if process.isRunning {
+        if let hang, process.isRunning {
+            // Where it stands, before it is ended.
+            Self.sample(process.processIdentifier, scenario: scenario, attempt: attempt)
             // What it started (each context's kubectl proxy, in a group of
             // its own) outlives a terminated app: found first, by parent.
             left = Self.descendants(of: process.processIdentifier)
             process.terminate()
-            XCTFail("\(scenario): timed out after \(Int(limit)) s")
+            switch hang {
+            case .timedOut: XCTFail("\(scenario): timed out after \(Int(limit)) s")
+            case .quiet: XCTFail("\(scenario): hung — not a line for \(Int(Self.quietLimit)) s, after: \(collected.lastLine)")
+            // Tried once more below before it is a failure.
+            case .neverBegan: print("\(scenario): not a line \(Int(Self.beginLimit)) s after its launch")
+            }
             // An app that doesn't end at SIGTERM (Ghostty's crash handler
             // catches it, and once hung there) held the whole nightly for two
             // hours: given 15 s, then killed — this pid, which is ours.
@@ -180,6 +229,13 @@ final class E2ETests: XCTestCase {
             for one in left { XCTFail("\(scenario): left running after the app quit — \(one.name) (pid \(one.pid)): \(one.why)") }
             E2ELeftovers.stop(left)
         }
+        if hang == .neverBegan {
+            if attempt == 0 { return try run(scenario, env: extra, timeout: timeout, stderr: named, attempt: 1) }
+            Self.stuck = scenario
+            XCTFail("\(scenario): the Mac is stuck — the app was launched twice and never began; no scenario after it is run")
+            return printed
+        }
+        print("\(scenario): longest without a line \(Int(collected.longestQuiet)) s")
         let lines = printed.split(separator: "\n").map(String.init).filter { $0.hasPrefix("E2E ") }
         // Dead before a line, by a signal: launched in quick succession,
         // macOS's LaunchServices connection can trap in NSApplication's
@@ -204,6 +260,44 @@ final class E2ETests: XCTestCase {
         XCTAssertFalse(passed.isEmpty, "\(scenario): no checks ran")
         print("\(scenario): \(passed.count) checks passed")
         return printed
+    }
+
+    /// Why a scenario was stopped.
+    private enum Hang { case neverBegan, quiet, timedOut }
+
+    /// Where the app's threads stand (and the window server's, asked for),
+    /// kept in the logs' folder: what a hang waited on is otherwise a guess.
+    private static func sample(_ pid: pid_t, scenario: String, attempt: Int) {
+        guard let logs else { return }
+        let name = attempt == 0 ? scenario : "\(scenario)-again"
+        bounded("/usr/bin/sample", ["\(pid)", "3", "-file", logs.appendingPathComponent("\(name).sample.txt").path])
+        guard ProcessInfo.processInfo.environment["OVERTERM_E2E_SAMPLE_WINDOW_SERVER"] == "1" else { return }
+        // To its output, not a file of root's: the artifact's upload reads it.
+        bounded(
+            "/usr/bin/sudo", ["-n", "/usr/bin/sample", "WindowServer", "3"],
+            output: logs.appendingPathComponent("\(name).windowserver.sample.txt"))
+    }
+
+    /// A tool given 30 s: on a stuck Mac it may hang as well.
+    private static func bounded(_ tool: String, _ arguments: [String], output: URL? = nil) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        if let output {
+            FileManager.default.createFile(atPath: output.path, contents: nil)
+            if let handle = try? FileHandle(forWritingTo: output) {
+                process.standardOutput = handle
+                process.standardError = handle
+            }
+        }
+        guard (try? process.run()) != nil else { return }
+        let given = Date().addingTimeInterval(30)
+        while process.isRunning, Date() < given { Thread.sleep(forTimeInterval: 0.1) }
+        // Not waited for: sudo's is root's, which no signal of ours ends.
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
     }
 
     /// `TerraformGuards.isCredential`'s rule, by name (this target doesn't
@@ -574,11 +668,41 @@ final class E2ETests: XCTestCase {
 private final class Collected: @unchecked Sendable {
     private let lock = NSLock()
     private var bytes = Data()
+    /// Uptime, not the clock: a Mac put to sleep isn't a scenario hanging.
+    private var last = ProcessInfo.processInfo.systemUptime
+    private var longest: TimeInterval = 0
 
     func append(_ data: Data) {
         lock.lock()
         bytes.append(data)
+        let now = ProcessInfo.processInfo.systemUptime
+        longest = max(longest, now - last)
+        last = now
         lock.unlock()
+    }
+
+    /// How long since the last output (or since the launch).
+    var quiet: TimeInterval {
+        lock.lock()
+        defer { lock.unlock() }
+        return ProcessInfo.processInfo.systemUptime - last
+    }
+
+    var longestQuiet: TimeInterval {
+        lock.lock()
+        defer { lock.unlock() }
+        return longest
+    }
+
+    var isEmpty: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return bytes.isEmpty
+    }
+
+    /// The last line it printed, cut short.
+    var lastLine: String {
+        String(String(decoding: data.suffix(2000), as: UTF8.self).split(separator: "\n").last ?? "nothing").prefix(200).description
     }
 
     var data: Data {
