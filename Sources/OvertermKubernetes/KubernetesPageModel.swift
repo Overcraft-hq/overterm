@@ -306,9 +306,16 @@ package struct KubeListRow: ResourceTableRow {
 package final class KubernetesPageModel: ObservableObject {
     /// The section shown: the kind's, else one picked whose kinds aren't
     /// known yet (discovery not read) or that has none.
+    /// The sidebar's filter over every kind (`KubeSidebarKinds`).
+    @Published package var kindFilter = ""
+    /// The sections their chevron unfolded: they stay so whatever shows. The one shown is unfolded besides (`isOpen`).
+    @Published package var openSections: Set<KubeSection> = []
+    /// The section shown, folded by its chevron: until it is gone to again.
+    @Published package var shownSectionFolded = false
     @Published package private(set) var section: KubeSection = .workloads {
         didSet {
             guard section != oldValue else { return }
+            shownSectionFolded = false
             closeQuickLook()
             updateHelmReading()
             updateGitOpsReading()
@@ -825,6 +832,8 @@ package final class KubernetesPageModel: ObservableObject {
             self.section = section
             return
         }
+        // Gone to again after its chevron folded it: unfolded.
+        shownSectionFolded = false
         let kinds = model.catalog.kinds(in: section)
         if let kind = lastKind[section].flatMap({ name in kinds.first { $0.fullName == name } }) ?? kinds.first {
             showKind(kind)

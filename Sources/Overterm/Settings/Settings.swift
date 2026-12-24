@@ -764,6 +764,7 @@ package final class Settings: ObservableObject {
     /// The setting's extra kubeconfig files and folders, as written (`~` unexpanded).
     package var kubernetesKubeconfigs: [String] { value("kubernetes.kubeconfigs")?.list ?? [] }
     package var kubernetesPinnedContexts: [String] { value("kubernetes.pinnedContexts")?.list ?? [] }
+    package var kubernetesFavoriteKinds: [String] { value("kubernetes.favoriteKinds")?.list ?? [] }
     package var kubernetesAgentWrites: [String] {
         (value("kubernetes.agentWrites")?.list ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }

@@ -15,6 +15,7 @@ version is tagged `v<version>`.
 - Kubernetes: a column dragged to another place or width stays there, a kind at a time and across launches (the header's menu puts them back), and the filter's icon lists recent filters and the keys it reads
 - Kubernetes: a pod's and a workload's detail says each container's resources, probes, command, environment and mounts, the volumes and where it may be scheduled — a Secret, ConfigMap or claim named there opens, a value that looks secret is masked
 - Kubernetes: a detail says what more kinds do — an HPA's metrics against their targets, what a role allows and a binding gives to whom, a StorageClass, admission webhooks — and any other kind's spec and status, a custom resource's too, credentials masked
+- Kubernetes: a star beside a kind keeps it in Favourites on top of the sidebar (`kubernetes.favoriteKinds`), Find a kind searches every kind by title, full or short name, and a section unfolded by its chevron stays so
 - Kubernetes: a workload's detail closed no longer reads the pinned contexts once more for its version map
 
 ## 2.0.1 — 2026-12-24

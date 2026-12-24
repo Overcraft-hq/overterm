@@ -204,6 +204,41 @@ final class KubeContextSettingsDraftTests: XCTestCase {
         XCTAssertNil(entry["favouriteNamespaces"])
     }
 
+    /// A kind's star, through the store: the file edited in place, the others' order kept.
+    func testAFavouriteKindThroughTheStore() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "{\n  // mine\n  \"kubernetes.favoriteKinds\": [\"secrets\"]\n}\n".write(to: url, atomically: true, encoding: .utf8)
+        let settings = Settings(url: url, watch: false)
+        let page = page(settings, [context("fake-dev", KubeContextSettings(), false)])
+        page.setFavorite(.pods, true)
+        page.setFavorite(.pods, true)
+        XCTAssertEqual(settings.kubernetesFavoriteKinds, ["secrets", "pods"], "last, and once")
+        XCTAssertEqual(KubernetesModel.Configuration(settings).favoriteKinds, ["secrets", "pods"])
+        XCTAssertTrue(text().contains("// mine"), text())
+        page.setFavorite(.pods, false)
+        XCTAssertEqual(settings.kubernetesFavoriteKinds, ["secrets"])
+
+        try "{ not json".write(to: url, atomically: true, encoding: .utf8)
+        page.setFavorite(.pods, true)
+        XCTAssertEqual(text(), "{ not json", "a file that doesn't parse is left as it is")
+        XCTAssertNotNil(page.writeStatus)
+    }
+
+    func testASectionFoldsAndGoingToItUnfoldsIt() {
+        let page = page(Settings(url: url, watch: false), [context("fake-dev", KubeContextSettings(), false)])
+        func open() -> [KubeSection] { KubeSection.allCases.filter { page.isOpen($0) } }
+        XCTAssertEqual(open(), [.workloads], "the one shown")
+        page.toggleSection(.config)
+        XCTAssertEqual(open(), [.workloads, .config], "unfolded beside it")
+        XCTAssertEqual(page.section, .workloads, "and not gone to")
+        page.toggleSection(.workloads)
+        XCTAssertEqual(open(), [.config])
+        page.showSection(.workloads)
+        XCTAssertEqual(open(), [.workloads, .config], "gone to again")
+        page.showSection(.helm)
+        XCTAssertEqual(open(), [.config, .helm], "one only gone to folds when left; the chevron's stays")
+    }
+
     /// K8S-U7: pinned from the context's menu or the sheet, through the store —
     /// settings.json edited in place, the others' order kept.
     func testPinnedThroughTheStore() throws {

@@ -1212,6 +1212,11 @@ package enum SettingsSchema {
                 "At the top of the context picker and in the palette, in this order. While the Kubernetes Overview shows, each pinned context — production too — is read in the background every 30 seconds for its card (one page of pods, workloads and nodes; reads only), in a connection nothing else needs.",
             kind: .list(placeholder: "a context's name"), defaultValue: .list([]), requires: "kubernetes.enabled"),
         SettingSpec(
+            key: "kubernetes.favoriteKinds", section: .kubernetes, group: "Contexts", title: "Favourite kinds",
+            help:
+                "At the top of the Kubernetes page's kinds, in this order, on every context that serves them: kubectl's full names, such as deployments.apps. The star beside a kind adds and removes it.",
+            kind: .list(placeholder: "deployments.apps"), defaultValue: .list([]), requires: "kubernetes.enabled"),
+        SettingSpec(
             key: "kubernetes.maxProxies", section: .kubernetes, group: "Connections", title: "Contexts connected at once",
             help:
                 "Each context in use has one kubectl proxy, and kubectl keeps its credentials; a context whose Prometheus charts show has a second, for them, and it counts here too. One is always kept for the page's context; past this many, the least recently used idle one closes.",
