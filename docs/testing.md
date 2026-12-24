@@ -1455,6 +1455,13 @@ window (`window.sendEvent`), so its hit-testing is checked; only
 frontmost app, to try this — gives `link`'s ⌘-click to the terminal
 itself, after checking the window would hand it there.
 
+What is typed on the keyboard never reaches a run (`E2ERealKeys`): its
+window can end up in front while a person writes elsewhere, and their
+words pressed the app's keys. A key event not made by the run's own
+process is dropped before anything hears it, and the first one said in the
+log — so a run's shortcuts, ⌘Q too, don't answer a person. The mouse's
+clicks still arrive.
+
 The display is kept awake while `E2ETests` runs (`beginActivity` with
 `idleDisplaySleepDisabled`, released at the end): a full run takes about
 14 minutes, and a display that slept at 10 would leave every later
