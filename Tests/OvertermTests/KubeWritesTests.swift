@@ -147,7 +147,9 @@ final class KubeWritesTests: XCTestCase {
         let prod = Self.context("fake-prod")
         let delete = KubeWriteCheck.rule(.delete, for: prod, kind: .pods)
         XCTAssertNil(delete.refused)
-        XCTAssertTrue(delete.typedName)
+        XCTAssertFalse(delete.typedName, "a delete is asked, nothing typed (2.0.2)")
+        XCTAssertTrue(KubeAgentWrites.typesName(.delete, on: prod), "but an agent's")
+        XCTAssertFalse(KubeAgentWrites.typesName(.delete, on: Self.context("kind-fake")) || KubeAgentWrites.typesName(.restart, on: prod))
         XCTAssertTrue(KubeWriteCheck.rule(.scale, for: prod, kind: Self.deployments, replicas: 0).typedName)
         XCTAssertTrue(KubeProcessCheck.rule(.drain, for: prod).typedName)
         XCTAssertTrue(KubeProcessCheck.rule(.terminal, for: prod).confirm)
@@ -165,21 +167,20 @@ final class KubeWritesTests: XCTestCase {
             KubeAgentWrites.refused(readOnly, agentWrites: ["fake-prod"]), "fake-prod is read-only for Overterm (its writable setting), so for agents too.")
     }
 
-    /// Rule 4: the typed name — on production a delete, a recreate, scaling
-    /// to 0; force delete and finalizers on every class (Section 2.4), and
-    /// a namespace's delete everywhere.
+    /// Rule 4: the typed name — on production scaling to 0; finalizers on
+    /// every class (Section 2.4); a delete of any kind nowhere (2.0.2).
     func testTheTypedNameWhereRuleFourSays() {
         let kind = Self.context("kind-fake")
         let prod = Self.context("fake-prod")
         func typed(_ verb: KubeWriteVerb, _ context: KubeContext, _ of: KubeResourceKind, replicas: Int? = nil) -> Bool {
             KubeWriteCheck.rule(verb, for: context, kind: of, replicas: replicas).typedName
         }
-        XCTAssertFalse(typed(.delete, kind, .pods))
-        XCTAssertTrue(typed(.delete, prod, .pods))
-        XCTAssertTrue(typed(.delete, kind, .namespaces), "a namespace on every class")
-        XCTAssertFalse(typed(.recreate, kind, .pods))
-        XCTAssertTrue(typed(.recreate, prod, .pods))
-        XCTAssertTrue(typed(.forceDelete, kind, .pods))
+        for context in [kind, prod] {
+            XCTAssertFalse(typed(.delete, context, .pods))
+            XCTAssertFalse(typed(.delete, context, .namespaces))
+            XCTAssertFalse(typed(.recreate, context, .pods))
+            XCTAssertFalse(typed(.forceDelete, context, .pods))
+        }
         XCTAssertTrue(typed(.removeFinalizers, kind, Self.configmaps))
         XCTAssertFalse(typed(.evict, prod, .pods))
         XCTAssertFalse(typed(.restart, prod, Self.deployments))
@@ -287,13 +288,17 @@ final class KubeWritesTests: XCTestCase {
         XCTAssertEqual(confirmation.title, "Delete pod shop/web-1?")
         XCTAssertEqual(confirmation.scope, "PRODUCTION · fake-prod · namespace shop")
         XCTAssertTrue(confirmation.detail.contains("Equals: kubectl delete po web-1 --context fake-prod -n shop"), confirmation.detail)
-        XCTAssertTrue(confirmation.detail.hasSuffix("Type web-1 to confirm."))
-        XCTAssertEqual(confirmation.typedName, "web-1")
-        XCTAssertTrue(confirmation.production)
-        XCTAssertFalse(confirmation.accepts(""))
-        XCTAssertFalse(confirmation.accepts("web-2"))
-        XCTAssertFalse(confirmation.accepts("WEB-1"), "names are case-sensitive")
-        XCTAssertTrue(confirmation.accepts(" web-1\n"))
+        XCTAssertNil(confirmation.typedName)
+        XCTAssertFalse(confirmation.detail.contains("to confirm."), confirmation.detail)
+        XCTAssertTrue(confirmation.production && confirmation.destroys, "in red, Return on Cancel")
+        XCTAssertTrue(confirmation.accepts(""))
+        let zero = KubeWriteConfirmation.make(
+            .scale, Self.deployment(), context: prod, rule: KubeWriteCheck.rule(.scale, for: prod, kind: Self.deployments, replicas: 0), from: 2, to: 0)
+        XCTAssertTrue(zero.detail.hasSuffix("Type web to confirm."), zero.detail)
+        XCTAssertFalse(zero.accepts(""))
+        XCTAssertFalse(zero.accepts("wbe"))
+        XCTAssertFalse(zero.accepts("WEB"), "names are case-sensitive")
+        XCTAssertTrue(zero.accepts(" web\n"))
 
         let kind = Self.context("kind-fake")
         let scale = KubeWriteConfirmation.make(
@@ -314,7 +319,7 @@ final class KubeWritesTests: XCTestCase {
         XCTAssertTrue(evict.detail.contains("no kubectl command evicts one pod"))
         let force = KubeWriteConfirmation.make(.forceDelete, Self.pod(), context: kind, rule: KubeWriteCheck.rule(.forceDelete, for: kind, kind: .pods))
         XCTAssertTrue(force.detail.contains("⚠︎ Force deleting doesn't wait"), force.detail)
-        XCTAssertEqual(force.typedName, "web-1")
+        XCTAssertNil(force.typedName)
     }
 
     func testTheOutcomeIsSaidPlainly() {
@@ -509,12 +514,12 @@ extension KubeWritesTests {
         (0..<count).map { ["kind": "ConfigMap", "version": "v1", "name": "c\($0)", "namespace": namespaces[$0 % namespaces.count], "status": "Synced"] }
     }
 
-    func testTheNameIsTypedOnEveryClassForTheThreeKinds() {
+    func testAGitOpsDeleteWarnsAndTypesNothing() {
         let dev = Self.context("fake-dev", settings: KubeContextSettings(writable: true))
         let kind = Self.context("kind-fake")
+        let prod = Self.context("fake-prod")
         for cascading in [KubeGitOpsTests.applications, KubeGitOpsTests.kustomizations, KubeGitOpsTests.helmReleases] {
-            XCTAssertTrue(KubeWriteCheck.rule(.delete, for: dev, kind: cascading).typedName, cascading.fullName)
-            XCTAssertTrue(KubeWriteCheck.rule(.delete, for: kind, kind: cascading).typedName, cascading.fullName)
+            for context in [dev, kind, prod] { XCTAssertFalse(KubeWriteCheck.rule(.delete, for: context, kind: cascading).typedName, cascading.fullName) }
             XCTAssertNotNil(KubeWriteCheck.rule(.delete, for: kind, kind: cascading).warning, "never no sentence: \(cascading.fullName)")
         }
         XCTAssertFalse(KubeWriteCheck.rule(.delete, for: dev, kind: Self.applicationSets).typedName, "an ApplicationSet as any custom resource")
@@ -631,7 +636,7 @@ extension KubeWritesTests {
         XCTAssertTrue(probably.said.hasSuffix(" Probably Argo CD Application acme-root manages it: it may be recreated."), probably.said)
     }
 
-    func testTheConfirmationOfAGitOpsDeleteNamesWhatGoesAndAsksTheName() throws {
+    func testTheConfirmationOfAGitOpsDeleteNamesWhatGoes() throws {
         let dev = Self.context("fake-dev", settings: KubeContextSettings(writable: true))
         let facts = try Self.gitOps(
             KubeGitOpsTests.applications,
@@ -639,11 +644,10 @@ extension KubeWritesTests {
         let ref = KubeObjectRef(context: "fake-dev", kind: KubeGitOpsTests.applications, namespace: "argocd", name: "acme-shop")
         let rule = KubeWriteCheck.rule(.delete, for: dev, kind: ref.kind, gitOps: facts)
         let confirmation = KubeWriteConfirmation.make(.delete, ref, context: dev, rule: rule)
-        XCTAssertEqual(confirmation.typedName, "acme-shop")
+        XCTAssertNil(confirmation.typedName)
         XCTAssertEqual(confirmation.scope, "fake-dev · namespace argocd")
         XCTAssertTrue(confirmation.detail.contains("⚠︎ Argo CD deletes the 42 resources it manages with it"), confirmation.detail)
-        XCTAssertTrue(confirmation.detail.hasSuffix("Type acme-shop to confirm."), confirmation.detail)
-        XCTAssertTrue(confirmation.destroys, "a delete's sheet leaves Return on Cancel until the name matches (D-1)")
+        XCTAssertTrue(confirmation.destroys, "a delete's sheet leaves Return on Cancel (D-1)")
     }
 
     /// Values, parameters, manifests and annotations are never decoded:

@@ -143,7 +143,7 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
         let becomes = resolvedClass.title.lowercased()
         let writes =
             (writable ?? true)
-            ? "its changes are no longer asked as production's — no name typed for a delete or a scale to 0"
+            ? "its changes are no longer asked as production's — no name typed for a scale to 0 or a drain"
             : "it stays read-only until Writes says otherwise"
         return "\(context) is production. Saved as \(becomes), it no longer is: \(writes), its page and tabs lose the red band"
             + (agentWrites ? ", and agents may change it (kubernetes.agentWrites)" : "")

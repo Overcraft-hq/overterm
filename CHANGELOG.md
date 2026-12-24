@@ -6,6 +6,11 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.2 — 2026-12-24
+
+- Kubernetes: a delete no longer asks for the name typed, on production too — it is still asked, and says what goes with it (helm uninstall and a force delete the same)
+- Kubernetes: several rows of any kind are deleted together — ⌘-click or ⇧-click them, then ⌫ — but namespaces, custom resource definitions and Argo CD or Flux objects, one at a time
+
 ## 2.0.1 — 2026-12-24
 
 - A mermaid diagram in a note's reading view goes through the app's own DOMPurify too, not only the one mermaid bundles

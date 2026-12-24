@@ -137,7 +137,7 @@ that says nothing (opencode) still marks its tab.
       Your kubeconfig's contexts, production marked in red everywhere. Every
       kind live in the server's own columns, k9s's keys, an Overview of the
       cluster; logs, a pod's shell and port-forwards in your terminals. Writes
-      are confirmed naming the context — the name typed where they destroy —
+      are confirmed naming the context, several rows deleted together,
       and <code>writable: false</code> in <code>kubernetes.contexts</code>
       makes a context read-only. Metrics from metrics-server or Prometheus,
       Argo CD and Flux on one screen, Ask Why for an agent, and

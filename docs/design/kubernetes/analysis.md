@@ -181,7 +181,7 @@ Every kind gets the generic view: the server's Table, and a detail with metadata
 |---|---|---|---|---|---|
 | Namespace multi-select filter | Yes | Yes (shared across lists) | Picker (`n`): several at once, favourites (per context, in `kubernetes.contexts`), "all". Defaults to the context's namespace; a typed name works when listing is refused | Watch | 1a |
 | Namespace list, labels, status | Yes | Yes | Generic table | Watch | 1b |
-| Create and delete | Yes | Yes | Create on writable contexts. Delete always asks for the typed name | API | 2a |
+| Create and delete | Yes | Yes | Create on writable contexts. Delete is always asked, nothing typed (the owner's decision, 2.0.2); several rows of any kind together, but namespaces, CRDs and GitOps objects one at a time | API | 2a |
 | Quotas and limit ranges in the detail | Yes | Yes | The namespace's detail lists them | API | 1b |
 | Hierarchical namespaces (HNC) tree | — | removed in v2 | **Out** | — | Out |
 | Namespaces grouped as a project (Headlamp's idea) | — | — | A checkout's binding plays this part (3.1) | Local | 3a |
@@ -210,7 +210,7 @@ Every kind gets the generic view: the server's Table, and a detail with metadata
 | Shell, with container choice | Yes | Yes | `kubectl exec -it … -- sh -c 'command -v bash >/dev/null && exec bash \|\| exec sh'` in a tab, after `kubectl auth can-i`. On production it is confirmed (rule 5) | Tab | 1d |
 | Default-container annotation | Yes | Yes | Yes: `kubectl.kubernetes.io/default-container`, else the first container. Logs, shells and attach all use it | Local | 1c |
 | Delete | Yes | Yes | Writable contexts only; on production the name is typed | API | 2a |
-| Force delete, remove finalizers | — | Yes | Writable contexts only, always with the name typed | API | 2a |
+| Force delete, remove finalizers | — | Yes | Writable contexts only; finalizers always with the name typed, a force delete asked with its warning (2.0.2) | API | 2a |
 | Evict | Yes | — | The `eviction` subresource, which respects PDBs | API | 2a |
 | In-place resize | — | Yes | The `resize` subresource, where discovery lists it | API | 3b |
 | Ephemeral debug container | — (shows existing ones only) | — (#962) | `kubectl debug -it --image=<debugImage> --target=<c>` in a tab, the image per context, else `kubernetes.debugImage`. It adds an ephemeral container, which is a write, so it is refused on read-only contexts | Tab | 2a |
@@ -1004,7 +1004,7 @@ A shell or attach changes no object, but inside the container it can do anything
    - for apply, the dry-run diff and the fields' other owners.
 
    Each write ships with its access review and its confirmation in the same commit, never before them.
-4. **Destructive actions on production ask for the object's name to be typed**, GitHub's pattern for deleting a repository. These are: delete, scale to 0, force delete, removing finalizers, drain, `rollout undo`, a debug container (it stays in the pod's spec until the pod goes), deleting a namespace, node shell, Helm rollback, Helm uninstall, and apply. Deleting a namespace and uninstalling a Helm release ask for the name on every class.
+4. **Destructive actions on production ask for the object's name to be typed**, GitHub's pattern for deleting a repository. These are: scale to 0, removing finalizers, drain, `rollout undo`, a debug container (it stays in the pod's spec until the pod goes), node shell, Helm rollback, and apply. A person's delete isn't among them any more (the owner's decision, 2.0.2): a delete of any kind, a force delete, a namespace's and a Helm uninstall are asked on every class, warned of what goes with them, Return left on Cancel, and nothing is typed. An agent's `k8s_delete_pod` on production still has the name typed by the person.
 5. **A shell or attach on production is confirmed** with the context, namespace and pod, once per pod and session. It runs in a tab whose header carries the red band. The verb is enabled only after `kubectl auth can-i` says yes. A context's `shells` turned off refuses every shell Overterm would open there: exec, attach, a debug container (it is attached to) and a node shell.
 6. **The context is visible all the time.** On production the page carries a red band with the context's name. A "Terminal in this context" tab on production carries it in its header. From stage 3b, the pane header shows "⎈ <context>" when a kubectl-family command runs against production in any tab (3.11).
 7. **Overterm never writes a kubeconfig and never changes the current context.** Every command carries `--context` (`--kube-context` for helm) and `-n`, built by `KubeCommands`. A tab's pinned context is a separate small file of Overterm's that holds no secret (3.11).
@@ -1162,7 +1162,7 @@ Each key lands with its verb's stage; the last column says which.
 | `h` | History (change timeline) | — | 3b |
 | `w` | Wide columns (`priority > 0`) | — | 1a |
 | `k` | Copy as kubectl | — | 1b |
-| ⌫ | Delete (asked; typed name on production) | same | 2a |
+| ⌫ | Delete (asked), several rows together | same | 2a |
 | `:` | Command mode | — | 1b |
 | `/` | Filter: text (1a); `ns:`, `status:`, `label:app=web`, `field:spec.nodeName=…`, `node:`, `owner:deploy/api`, `restarts:>3`, `-status:Running` (1b) | same | 1a / 1b |
 | `n` / `c` | Namespace picker / context picker | — | 1a |
@@ -1282,7 +1282,7 @@ All of them are built; Section 15 says where the build departs from this plan. E
 | **2c. Helm, reading** | Releases (Secret and ConfigMap storage), history, values and manifest masked, notes | Releases without `helm` in a terminal | A release's values masked; a forbidden Secret list degrades | MINOR |
 | **2d. Metrics and overview** | metrics.k8s.io columns, polled while shown, with ages. The Overview section, workload counts, Applications grouping, cluster warnings. The context's `metrics` setting (`none` skips the check) | Load and health at a glance | Columns with a dash when metrics-server is absent | MINOR |
 | **2e. Merged logs** | stern's merge, the cap, new pods joined, include and exclude regexes | A Deployment's logs as one | Two pods merged on timestamps | MINOR |
-| **2f. Helm writes** | Rollback to a chosen revision and uninstall, in a tab with `--kube-context` and `-n`. Refused on read-only contexts; typed name on production for rollback, on every class for uninstall | Fixing a bad release without leaving the page | Both recorded, not typed, on `kind-fake`; refused on `fake-dev`; typed name asked on writable `fake-prod`, nothing turned on first | MINOR |
+| **2f. Helm writes** | Rollback to a chosen revision and uninstall, in a tab with `--kube-context` and `-n`. Refused on read-only contexts; typed name on production for rollback, none for uninstall (2.0.2) | Fixing a bad release without leaving the page | Both recorded, not typed, on `kind-fake`; refused on `fake-dev`; typed name asked on writable `fake-prod`, nothing turned on first | MINOR |
 | **3a. The checkout** | Bindings (3.1). The rail panel and the right slot. Attention marks within their budget, pods and Deployments (3.13). The deployed commit (3.2). Helm upgrade and `helm template` diff from the checkout's chart | The cluster joined to the work | A bound checkout's tab marked on a crash and on a stuck rollout; the rail reads nothing while hidden; a background proxy closed when the page needs its slot | MINOR |
 | **3b. Depth** | The change timeline (3.6), the dependency tree (3.7), health checks (3.9), diff across contexts (3.10), revision diffs. The pane-header warning and New Task pinning (3.11). Templates, Argo and Flux trees, Kubernetes snippets, saved filters, a health view across pinned contexts, node shell, in-place resize | Each item ships alone | One scenario check per item | MINOR each |
 | **4. Optional** | Prometheus per context, through its own proxy: charts with a time range, PVC usage, the Overview's requests and limits against allocatable (2.1). Flux and Argo verbs. The cluster's API docs in the editor (3.15). Pod files (`kubectl cp` in a tab). Scan and Run locally on the Docker page (3.12). Streaming lists where the server supports them | — | — | MINOR each |

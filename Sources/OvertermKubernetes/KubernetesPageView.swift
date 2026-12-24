@@ -10,7 +10,7 @@ import SwiftUI
 /// context over the page (`KubePicker`), `:` names a kind (`KubeCommandBar`).
 /// Its writes (stage 2a) are verbs like any other — only on a writable
 /// context, each through the page's guard path; production's each asked
-/// in red, a destructive one by its name.
+/// in red.
 package struct KubernetesPageView: View {
     @ObservedObject package var page: KubernetesPageModel
     @ObservedObject package var model: KubernetesModel

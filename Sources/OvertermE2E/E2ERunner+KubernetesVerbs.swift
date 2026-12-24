@@ -136,21 +136,19 @@ extension E2ERunner {
             await eventually(10) { page.verbs(for: [name]).first { $0.title == "Delete…" }.map { $0.unavailable == nil } == true })
         check("the list has the keyboard for ⌫", await eventually(3) { self.app.kubernetesListHasKeyboard() })
         check("⌫ is the list's", await pressKubernetesKey("\u{7F}", keyCode: 51))
-        check("the delete is asked in the window", await eventually(10) { self.window.attachedSheet != nil && self.typedNameField() != nil })
+        check("the delete is asked in the window", await eventually(10) { self.window.attachedSheet != nil })
         let delete = sheetTexts().joined(separator: "\n")
         check("naming it and what goes with it", delete.contains("Delete namespace \(name) and everything in it?"), delete)
         check("what it holds, counted", delete.contains("Among the kinds Overterm counts, it holds 1 pod."), delete)
-        check("asking for its name on a local context too", delete.contains("Type \(name) to confirm."), delete)
-        typedNameField()?.stringValue = "scratch"
-        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
-        check("a wrong name sends nothing", await eventually(5) { page.writeStatus == .failed("The name typed wasn't \(name): nothing was changed.") })
-        check("it is still there", fake.names("namespaces").contains(name) && !fake.writes.contains { $0.method == "DELETE" && $0.path.hasSuffix("/\(name)") })
+        check("no name to type", typedNameField() == nil && !delete.contains("to confirm."), delete)
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertSecondButtonReturn) }
+        await pause(0.3)
+        check("cancelled, it is still there", fake.names("namespaces").contains(name) && !fake.writes.contains { $0.method == "DELETE" && $0.path.hasSuffix("/\(name)") })
         check("⌫ again", await pressKubernetesKey("\u{7F}", keyCode: 51))
-        check("asked again", await eventually(10) { self.window.attachedSheet != nil && self.typedNameField() != nil })
-        typedNameField()?.stringValue = name
+        check("asked again", await eventually(10) { self.window.attachedSheet != nil })
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
         check(
-            "its name typed, it goes with what it held",
+            "confirmed, it goes with what it held",
             await eventually(10) { !fake.names("namespaces").contains(name) && fake.pod("tmp-0", namespace: name) == nil })
         check("by the watch", await eventually(10) { model.rows[KubeRowID(namespace: nil, name: name)] == nil })
 

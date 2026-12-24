@@ -14,8 +14,8 @@ import Foundation
 /// 3. a rollback's revision, picked from the release's history (or the
 ///    one its History row named);
 /// 4. the confirmation in the window naming the context and namespace and
-///    the command; the release's name typed for a rollback on production
-///    and an uninstall everywhere, checked here;
+///    the command; the release's name typed for a rollback on production,
+///    checked here;
 /// 5. the class check again, then the command typed into a new tab pinned
 ///    to the context — in a scenario, recorded instead.
 extension KubernetesPageModel {
@@ -60,7 +60,7 @@ extension KubernetesPageModel {
     /// ↑ ↓ move it off the one opened —, else the one opened.
     package var helmPicked: KubeHelmRelease? { helm.selectedRelease ?? helm.opened?.release }
 
-    /// ⌫ in the Helm section: the release highlighted, uninstalled — asked, its name typed.
+    /// ⌫ in the Helm section: the release highlighted, uninstalled — asked.
     package func helmDeleteKey() -> Bool {
         guard let release = helmPicked else { return false }
         runHelmWrite(.helmUninstall, on: release)

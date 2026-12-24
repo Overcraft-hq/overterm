@@ -165,7 +165,8 @@ package enum KubeProcessCheck {
             if verb == .debug, settings.shells == false { return KubeProcessRule(refused: shellsOff) }
             let typed: Bool =
                 switch verb {
-                case .helmUninstall: true
+                // As any delete a person asks for (2.0.2): asked, nothing typed.
+                case .helmUninstall: false
                 // Rule 4; a debug container too, which stays in the pod's spec.
                 // An upgrade from the checkout's chart too (stage 3a): it changes what the release runs.
                 case .drain, .rolloutUndo, .debug, .helmRollback, .helmUpgrade: production
