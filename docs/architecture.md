@@ -9473,9 +9473,11 @@ CRDs) says so over the list (`waitingForSection`) and takes its first
 kind once it has one — a CRD added while it shows. The section follows
 the kind, whoever picked it (another window, the switcher).
 
-In the sidebar (`KubeSidebarKinds`, pure) a section gone to unfolds and
-stays so until its chevron folds it (`KubernetesPageModel.openSections`, a
-page's, not kept); the chevron goes nowhere. Over the sections are the
+In the sidebar (`KubeSidebarKinds`) the section shown is unfolded, and
+those whose chevron unfolded them stay so whatever shows
+(`KubernetesPageModel.isOpen`, `openSections`, a page's, not kept): were
+every one gone to left unfolded, a walk by the digits would push the last
+ones off the window. The chevron goes nowhere. Over the sections are the
 Favourites — `kubernetes.favoriteKinds`, kubectl's full names in their
 order, those the shown context serves — which a kind's star, or its menu,
 adds to and takes from (`setFavorite`, through the store as a context's pin

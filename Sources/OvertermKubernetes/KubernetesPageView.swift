@@ -171,7 +171,7 @@ package struct KubernetesPageView: View {
 
     private func sectionRow(_ section: KubeSection) -> some View {
         let shown = page.section == section
-        let open = page.openSections.contains(section)
+        let open = page.isOpen(section)
         let kinds = model.catalog.kinds(in: section)
         return VStack(alignment: .leading, spacing: 1) {
             Button {

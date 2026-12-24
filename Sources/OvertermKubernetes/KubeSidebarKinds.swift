@@ -72,8 +72,15 @@ extension KubernetesPageModel {
         giveListTheKeyboard()
     }
 
+    /// Whether the sidebar shows a section's kinds: the section shown, and those a chevron unfolded.
+    package func isOpen(_ section: KubeSection) -> Bool {
+        openSections.contains(section) || (section == self.section && !shownSectionFolded)
+    }
+
     /// A section folded or unfolded without going to it.
     package func toggleSection(_ section: KubeSection) {
-        if openSections.contains(section) { openSections.remove(section) } else { openSections.insert(section) }
+        let open = isOpen(section)
+        if open { openSections.remove(section) } else { openSections.insert(section) }
+        if section == self.section { shownSectionFolded = open }
     }
 }

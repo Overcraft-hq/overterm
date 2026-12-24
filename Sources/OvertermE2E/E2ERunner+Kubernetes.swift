@@ -2023,10 +2023,10 @@ extension E2ERunner {
             check("a kind starred is a favourite", await eventually(5) { page.favoriteKinds.map(\.fullName) == ["services"] })
             check("drawn on top", await shownText(15) { $0.contains("Favourites") } != nil)
             page.toggleSection(.config)
-            check("a section unfolds from its chevron, the list as it was", page.openSections.contains(.config) && page.section == .workloads)
+            check("a section unfolds from its chevron, the list as it was", page.isOpen(.config) && page.section == .workloads)
             check("its kinds drawn", await shownText(15) { $0.contains("Limit Ranges") || $0.contains("Config Maps") || $0.contains("ConfigMaps") } != nil)
             page.toggleSection(.config)
-            check("and folds", !page.openSections.contains(.config))
+            check("and folds", !page.isOpen(.config))
             page.kindFilter = "widg"
             check("the filter finds a custom resource's kind", page.foundKinds?.map(\.fullName) == ["widgets.example.com"])
             check("drawn with its group", await shownText(15) { $0.contains("example.com") } != nil)

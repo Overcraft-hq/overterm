@@ -308,12 +308,14 @@ package final class KubernetesPageModel: ObservableObject {
     /// known yet (discovery not read) or that has none.
     /// The sidebar's filter over every kind (`KubeSidebarKinds`).
     @Published package var kindFilter = ""
-    /// The sections unfolded in the sidebar: one gone to unfolds and stays so until its chevron folds it.
-    @Published package var openSections: Set<KubeSection> = [.workloads]
+    /// The sections their chevron unfolded: they stay so whatever shows. The one shown is unfolded besides (`isOpen`).
+    @Published package var openSections: Set<KubeSection> = []
+    /// The section shown, folded by its chevron: until it is gone to again.
+    @Published package var shownSectionFolded = false
     @Published package private(set) var section: KubeSection = .workloads {
         didSet {
             guard section != oldValue else { return }
-            openSections.insert(section)
+            shownSectionFolded = false
             closeQuickLook()
             updateHelmReading()
             updateGitOpsReading()
@@ -831,7 +833,7 @@ package final class KubernetesPageModel: ObservableObject {
             return
         }
         // Gone to again after its chevron folded it: unfolded.
-        openSections.insert(section)
+        shownSectionFolded = false
         let kinds = model.catalog.kinds(in: section)
         if let kind = lastKind[section].flatMap({ name in kinds.first { $0.fullName == name } }) ?? kinds.first {
             showKind(kind)

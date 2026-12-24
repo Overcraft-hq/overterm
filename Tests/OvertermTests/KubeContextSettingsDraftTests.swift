@@ -226,14 +226,17 @@ final class KubeContextSettingsDraftTests: XCTestCase {
 
     func testASectionFoldsAndGoingToItUnfoldsIt() {
         let page = page(Settings(url: url, watch: false), [context("fake-dev", KubeContextSettings(), false)])
-        XCTAssertEqual(page.openSections, [.workloads])
+        func open() -> [KubeSection] { KubeSection.allCases.filter { page.isOpen($0) } }
+        XCTAssertEqual(open(), [.workloads], "the one shown")
         page.toggleSection(.config)
-        XCTAssertEqual(page.openSections, [.workloads, .config], "unfolded beside the one shown")
+        XCTAssertEqual(open(), [.workloads, .config], "unfolded beside it")
         XCTAssertEqual(page.section, .workloads, "and not gone to")
         page.toggleSection(.workloads)
-        XCTAssertEqual(page.openSections, [.config])
+        XCTAssertEqual(open(), [.config])
         page.showSection(.workloads)
-        XCTAssertEqual(page.openSections, [.config, .workloads])
+        XCTAssertEqual(open(), [.workloads, .config], "gone to again")
+        page.showSection(.helm)
+        XCTAssertEqual(open(), [.config, .helm], "one only gone to folds when left; the chevron's stays")
     }
 
     /// K8S-U7: pinned from the context's menu or the sheet, through the store —
