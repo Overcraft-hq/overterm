@@ -206,6 +206,9 @@ jobs:
           # report. A plain file where its cache folder would be.
           XDG_CACHE_HOME: ${{ runner.temp }}/no-crash-handler
           OVERTERM_E2E_LOGS: ${{ env.E2E_LOGS }}
+          # Where the window server stood too when a scenario hung: two
+          # nights no app could open after one did.
+          OVERTERM_E2E_SAMPLE_WINDOW_SERVER: "1"
           # A picture of the window when a read of it fails (never while a
           # Secret's value may show: E2ERunner.pictureOfFailure).
           OVERTERM_E2E_READ_DIR: ${{ env.E2E_LOGS }}/pictures
@@ -247,6 +250,12 @@ jobs:
                 echo
                 while read -r name; do echo "- \`$name\`"; done <<<"$failed"
                 echo
+                # Skipped because the Mac was stuck, never run: not passed.
+                unrun="$(grep -cE "Test skipped - .*: not run — the Mac was stuck" "$log" || true)"
+                if (( unrun > 0 )); then
+                  echo "**The runner itself was stuck**: $unrun scenarios after it were not run. Where it stood is in the artifact's \`*.sample.txt\`."
+                  echo
+                fi
                 echo "First failing checks:"
                 echo
                 echo '```'

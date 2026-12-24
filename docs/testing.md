@@ -1389,6 +1389,20 @@ suspects:
   until its 180 minutes ran out (21 scenarios never ran). A real crash is
   now macOS's `.ips`, in the artifact's `crash` folder; and an app that
   outlives SIGTERM by 15 s is killed, by its pid, and failed.
+- **The runner itself gets stuck.** On 19 and 20 December 2026 `kubernetes`
+  stopped midway, at a different check each night, both times where the next
+  step reads the window's picture as text; after it was ended no app could
+  print its first line, not even `layout`'s, and the step's 180 minutes ran
+  out. The window server or the virtual display's driver is suspected, not
+  shown: nothing recorded where the app stood. So a scenario without a line
+  for 5 minutes (`OVERTERM_E2E_QUIET`) is stopped as hung, its last line
+  named; before any scenario is stopped its stacks are kept
+  (`<scenario>.sample.txt`, and `.windowserver.sample.txt` with
+  `OVERTERM_E2E_SAMPLE_WINDOW_SERVER=1`); and one that can't print its first
+  line within a minute (doubled at night), launched twice, says the Mac is
+  stuck — the scenarios after it are skipped, "not run", and the issue says
+  how many. Each scenario says its longest silence. `OVERTERM_E2E_APP` puts a
+  stand-in in the app's place, to try the harness itself.
 - **Time budgets left in**: `kubernetesCharts` (its chart budget),
   `activity` (its table and history), `docker`; and every scenario's
   `eventually` deadlines under an unoptimised build.
