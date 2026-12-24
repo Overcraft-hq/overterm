@@ -18,8 +18,8 @@ package struct KubeNetworkView: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Text("Reachability").font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text)
+            HStack(spacing: 8) {
+                Text("Reachability").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
                 if !session.policies.isEmpty {
                     Text(verbatim: "\(session.policies.count) NetworkPolic\(session.policies.count == 1 ? "y" : "ies")")
                         .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
@@ -33,7 +33,7 @@ package struct KubeNetworkView: View {
                 Button("Refresh", action: refresh).disabled(session.state == .loading)
             }
             .buttonStyle(.link)
-            .font(.system(size: ChromeMetrics.text(11.5)))
+            .font(.system(size: ChromeMetrics.text(11)))
             switch session.state {
             case .idle, .loading:
                 Text(verbatim: KubeReachability.scope).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
@@ -45,7 +45,7 @@ package struct KubeNetworkView: View {
                 Text(verbatim: why).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(TabStatusStyle.failed).fixedSize(horizontal: false, vertical: true)
             case .loaded:
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(session.lines.enumerated()), id: \.offset) { index, line in
                             Text(verbatim: line.isEmpty ? " " : line)
                                 .font(.system(size: ChromeMetrics.text(index == 0 ? 11 : 12), weight: line.hasSuffix(":") && !line.hasPrefix(" ") ? .semibold : .regular))
@@ -58,7 +58,7 @@ package struct KubeNetworkView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityIdentifier("kubernetes.detail.network")
     }

@@ -97,7 +97,7 @@ package struct KubeExpandedChartView: View {
             Divider().opacity(0.3)
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: live == nil ? KubeExpandedChart.stale(since: expanded.updated) : shown.caption ?? "")
-                    .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(live == nil ? theme.text2 : theme.text3).lineLimit(3)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(live == nil ? theme.text2 : theme.text3).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(Self.identifier + ".caption")
                 if live != nil, let window = page.metricsWindow {

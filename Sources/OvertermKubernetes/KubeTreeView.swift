@@ -18,9 +18,9 @@ package struct KubeTreeView: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(verbatim: title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                Text(verbatim: title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                 if let problems = tree.tree?.problems.count, problems > 0 {
-                    Text(verbatim: "\(problems) broken").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(TabStatusStyle.failed)
+                    Text(verbatim: "\(problems) broken").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(TabStatusStyle.failed)
                         .accessibilityIdentifier("kubernetes.detail.tree.problems")
                 }
                 Spacer(minLength: 0)
@@ -38,10 +38,10 @@ package struct KubeTreeView: View {
             case .idle, .loading:
                 ProgressView().controlSize(.small)
             case .failed(let reason):
-                Text(verbatim: reason).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).textSelection(.enabled)
+                Text(verbatim: reason).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).textSelection(.enabled)
             case .loaded:
                 if let built = tree.tree {
-                    LazyVStack(alignment: .leading, spacing: 3) {
+                    LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(built.rows.dropFirst(), id: \.node.id) { row in
                             KubeTreeRow(page: page, node: row.node, depth: row.depth - 1, theme: theme)
                         }
@@ -125,10 +125,10 @@ private struct KubeTreeRow: View {
     /// How it is reached (a source's path and branch) and what it is now.
     @ViewBuilder private var qualifiers: some View {
         if let how = node.how {
-            Text(verbatim: how).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.tail)
+            Text(verbatim: how).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.tail)
         }
         if let status = node.status {
-            Text(verbatim: status).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(node.health.isProblem ? TabStatusStyle.failed : theme.text2).lineLimit(2)
+            Text(verbatim: status).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(node.health.isProblem ? TabStatusStyle.failed : theme.text2).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

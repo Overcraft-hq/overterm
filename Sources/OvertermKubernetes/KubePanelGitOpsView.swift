@@ -22,7 +22,7 @@ package struct KubePanelGitOpsView: View {
         if gitOps.shows {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
-                    Text("GitOps").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                    Text("GitOps").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                     Spacer(minLength: 0)
                     // Read, failed, or neither tool served: always a way to read again.
                     if gitOps.canRefresh {
@@ -37,21 +37,21 @@ package struct KubePanelGitOpsView: View {
                         .accessibilityIdentifier("kubernetes.panel.gitops.refresh")
                     }
                 }
-                .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4)
+                .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
                 // What a verb asked from here did, above the rows it may be about.
                 if let status = gitOps.status {
-                    Text(verbatim: status.text).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(status.isFailure ? TabStatusStyle.failed : theme.text2)
+                    Text(verbatim: status.text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(status.isFailure ? TabStatusStyle.failed : theme.text2)
                         .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 2)
                         .accessibilityIdentifier("kubernetes.panel.gitops.status")
                 }
                 if case .waiting(let reads) = gitOps.state {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Button("Find What Deploys This") { gitOps.find() }
                             .buttonStyle(.link).font(.system(size: ChromeMetrics.text(11)))
                             .help("On production nothing is listed across the cluster until asked")
                             .accessibilityIdentifier("kubernetes.panel.gitops.find")
                         if !reads.isEmpty {
-                            Text(verbatim: reads).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                            Text(verbatim: reads).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 2)
@@ -68,7 +68,7 @@ package struct KubePanelGitOpsView: View {
                 if let nothing = gitOps.marksSaid.nothing {
                     // What was compared, whole: it is all a nothing found may say.
                     // Its notes carry the API server's own words: the hover capped, as every hover here.
-                    Text(verbatim: nothing).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(8)
+                    Text(verbatim: nothing).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(8)
                         .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 2).help(KubeMarkedSection.capped(nothing))
                         .accessibilityIdentifier("kubernetes.panel.gitops.nothing")
                 }
@@ -87,7 +87,7 @@ package struct KubePanelGitOpsView: View {
         let probable = gitOps.matches.filter { $0.marked?.probable == true }
         if !probable.isEmpty || gitOps.marksSaid.tooMany != nil {
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: "May deploy this checkout (by name)").font(.system(size: ChromeMetrics.text(10.5), weight: .medium)).foregroundStyle(theme.text3)
+                Text(verbatim: "May deploy this checkout (by name)").font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text3)
                     .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 2)
                 if let tooMany = gitOps.marksSaid.tooMany { line(tooMany, failed: false) }
                 ForEach(probable) { match in
@@ -120,14 +120,14 @@ package struct KubePanelGitOpsView: View {
                 Spacer(minLength: 0)
             }
             Text(verbatim: "\(health.word): \(health.why)" + age)
-                .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(health.state.mark == .bad ? TabStatusStyle.failed : theme.text2).lineLimit(2)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(health.state.mark == .bad ? TabStatusStyle.failed : theme.text2).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("kubernetes.panel.gitops.marked.health")
             small(marked.scope.said(now: now), failed: false, id: "kubernetes.panel.gitops.marked.scope")
             small(marked.place.said(context: gitOps.contextName ?? ""), failed: false, id: "kubernetes.panel.gitops.marked.place")
-            Text(verbatim: match.why).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(3)
+            Text(verbatim: match.why).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button("Open") { gitOps.openMarked(match) }
                     .help("Its detail on the page: its objects as Argo CD would draw them, each with its health")
                     .accessibilityIdentifier("kubernetes.panel.gitops.marked.open")
@@ -148,7 +148,7 @@ package struct KubePanelGitOpsView: View {
     }
 
     private func line(_ text: String, failed: Bool) -> some View {
-        Text(verbatim: text).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(failed ? TabStatusStyle.failed : theme.text3).lineLimit(3)
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(failed ? TabStatusStyle.failed : theme.text3).lineLimit(3)
             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 2)
     }
 
@@ -173,14 +173,14 @@ package struct KubePanelGitOpsView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: reach.deployed.text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("kubernetes.panel.gitops.deployed")
-            Text(verbatim: reach.source).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: reach.source).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
             if let attempted = reach.attempted { small(attempted, failed: true, id: "kubernetes.panel.gitops.attempted") }
             if let fetched = reach.fetched { small(fetched, failed: false, id: "kubernetes.panel.gitops.fetched") }
             if let unchanged = reach.unchanged { small(unchanged, failed: false, id: "kubernetes.panel.gitops.unchanged") }
             if let changed = reach.changed {
                 if changed.review != nil {
                     Button(changed.text) { gitOps.reviewChanged(match) }
-                        .buttonStyle(.link).font(.system(size: ChromeMetrics.text(10.5)))
+                        .buttonStyle(.link).font(.system(size: ChromeMetrics.text(11))).multilineTextAlignment(.leading)
                         // No key: ⇧⌘R reviews the whole branch, not these files.
                         .help("A review tab of these files, from where this branch left \(changed.against)" as String)
                         .accessibilityIdentifier("kubernetes.panel.gitops.changed")
@@ -216,7 +216,7 @@ package struct KubePanelGitOpsView: View {
     }
 
     @ViewBuilder private func small(_ text: String, failed: Bool, id: String?) -> some View {
-        let view = Text(verbatim: text).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(failed ? TabStatusStyle.failed : theme.text2).lineLimit(3)
+        let view = Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(failed ? TabStatusStyle.failed : theme.text2).lineLimit(3)
             .fixedSize(horizontal: false, vertical: true)
         if let id { view.accessibilityIdentifier(id) } else { view }
     }
@@ -246,10 +246,10 @@ package struct KubePanelGitOpsView: View {
                 let revision = KubeGitOpsRevision.column(object)
                 let age = object.stateSince.map { " · \(KubeAge.format(now.timeIntervalSince($0)))" } ?? ""
                 Text(verbatim: "\(object.state.word): \(object.why)" + (revision.isEmpty ? "" : " · \(revision)") + age)
-                    .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(object.state.mark == .bad ? TabStatusStyle.failed : theme.text2).lineLimit(2)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(object.state.mark == .bad ? TabStatusStyle.failed : theme.text2).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(verbatim: ([match.why] + [match.tracks].compactMap { $0 }).joined(separator: " · ")).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+            Text(verbatim: ([match.why] + [match.tracks].compactMap { $0 }).joined(separator: " · ")).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             if let reach = match.reach { reachLines(match, reach) }
             if object != nil {
@@ -257,8 +257,8 @@ package struct KubePanelGitOpsView: View {
                 // into the rail's width, a row of four broke each title a
                 // letter or two to a line.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { verbs(match) }
-                    VStack(alignment: .leading, spacing: 3) { verbs(match) }
+                    HStack(spacing: 8) { verbs(match) }
+                    VStack(alignment: .leading, spacing: 4) { verbs(match) }
                 }
                 .buttonStyle(.link)
                 .font(.system(size: ChromeMetrics.text(11)))

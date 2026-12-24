@@ -12,13 +12,13 @@ package struct KubeCronJobRunsView: View {
 
     package var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(verbatim: nextLine(context.date)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
                         .accessibilityIdentifier("kubernetes.runs.next")
                 }
                 Spacer(minLength: 4)
-                Button("Refresh") { page.detail?.showRuns(again: true) }.font(.system(size: ChromeMetrics.text(11.5))).disabled(runs.state == .loading)
+                Button("Refresh") { page.detail?.showRuns(again: true) }.font(.system(size: ChromeMetrics.text(11))).disabled(runs.state == .loading)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -35,11 +35,11 @@ package struct KubeCronJobRunsView: View {
                                     Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(TabStatusStyle.failed)
                                     Text(verbatim: "\(finding.check.code) · \(finding.sentence)").foregroundStyle(TabStatusStyle.failed).textSelection(.enabled)
                                 }
-                                .font(.system(size: ChromeMetrics.text(11.5)))
+                                .font(.system(size: ChromeMetrics.text(11)))
                                 .accessibilityIdentifier("kubernetes.runs.finding")
                             }
                             ForEach(runs.notes, id: \.self) { note in
-                                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.waiting).fixedSize(horizontal: false, vertical: true)
+                                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.waiting).fixedSize(horizontal: false, vertical: true)
                             }
                             Text(verbatim: keptLine).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                             if runs.runs.isEmpty {
@@ -48,7 +48,7 @@ package struct KubeCronJobRunsView: View {
                             ForEach(runs.runs) { run in row(run).id(run.id) }
                         }
                     }
-                    .padding(14)
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .onChange(of: page.runFocus) { _, focus in if let focus { reader.scrollTo(focus, anchor: .center) } }
@@ -91,7 +91,7 @@ package struct KubeCronJobRunsView: View {
                         Text(verbatim: run.name).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: 0)
-                        Text(verbatim: run.outcome.word).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(color(run.outcome))
+                        Text(verbatim: run.outcome.word).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(color(run.outcome))
                     }
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Text(verbatim: detail(run, now: context.date)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)

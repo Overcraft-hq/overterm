@@ -15,27 +15,27 @@ package struct KubeTimelineView: View {
 
     package var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                 Spacer(minLength: 4)
                 if timeline.diffing != nil { ProgressView().controlSize(.mini) }
-                Button("Refresh") { page.detail?.showHistory(again: true) }.font(.system(size: ChromeMetrics.text(11.5))).disabled(timeline.state == .loading)
+                Button("Refresh") { page.detail?.showHistory(again: true) }.font(.system(size: ChromeMetrics.text(11))).disabled(timeline.state == .loading)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             Rectangle().fill(theme.border).frame(height: 1)
             ScrollViewReader { reader in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         switch timeline.state {
                         case .idle, .loading: ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                         case .failed(let reason): Text(verbatim: reason).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(TabStatusStyle.failed)
                         case .loaded:
                             if let problem = timeline.diffProblem {
-                                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).textSelection(.enabled)
+                                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).textSelection(.enabled)
                             }
                             ForEach(timeline.notes, id: \.self) { note in
-                                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.waiting).fixedSize(horizontal: false, vertical: true)
+                                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.waiting).fixedSize(horizontal: false, vertical: true)
                             }
                             compare
                             if timeline.entries.isEmpty {
@@ -47,7 +47,7 @@ package struct KubeTimelineView: View {
                             ForEach(timeline.entries) { entry in row(entry).id(entry.id) }
                         }
                     }
-                    .padding(14)
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // A chart's marker opened it: there.
@@ -78,7 +78,7 @@ package struct KubeTimelineView: View {
     @ViewBuilder private var compare: some View {
         if timeline.templateRevisions.count > 1 || timeline.helmRevisions.count > 1 {
             HStack(spacing: 8) {
-                Text("Compare").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                Text("Compare").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 if timeline.templateRevisions.count > 1 && timeline.helmRevisions.count > 1 {
                     Picker("", selection: $comparesHelm) {
                         Text("Template").tag(false)
@@ -91,14 +91,14 @@ package struct KubeTimelineView: View {
                     }
                 }
                 picker(selection: Binding(get: { compareFrom ?? defaultFrom }, set: { compareFrom = $0 }))
-                Text(verbatim: "→").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                Text(verbatim: "→").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 picker(selection: Binding(get: { compareTo ?? revisions.last ?? 0 }, set: { compareTo = $0 }))
                 Button("Diff") {
                     let from = compareFrom ?? defaultFrom
                     let to = compareTo ?? revisions.last ?? 0
                     page.openChange(usesHelm ? .helm(from: from, to: to) : .template(from: from, to: to))
                 }
-                .font(.system(size: ChromeMetrics.text(11.5)))
+                .font(.system(size: ChromeMetrics.text(11)))
                 .disabled(timeline.diffing != nil || (compareFrom ?? defaultFrom) == (compareTo ?? revisions.last ?? 0))
                 .help("The two revisions against each other in the changes pane, masked")
                 .accessibilityIdentifier("kubernetes.timeline.compare")
@@ -145,7 +145,7 @@ package struct KubeTimelineView: View {
                     }
                 }
                 if let detail = entry.detail {
-                    Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).textSelection(.enabled)
+                    Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -208,7 +208,7 @@ package struct KubeChangeDiffContent: View {
             .frame(height: 34)
             Divider().opacity(0.3)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: change.label).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("kubernetes.change.label")
                     if change.diff.withheld > 0 {

@@ -11,7 +11,7 @@ package struct KubeNamespaceChangesView: View {
 
     package var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                 Spacer(minLength: 4)
                 Picker("", selection: Binding(get: { changes.window }, set: { changes.show(window: $0) })) {
@@ -20,19 +20,19 @@ package struct KubeNamespaceChangesView: View {
                 .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
                 .help("How far back the feed looks")
                 .accessibilityIdentifier("kubernetes.namespaceChanges.window")
-                Button("Refresh") { page.detail?.showHistory(again: true) }.font(.system(size: ChromeMetrics.text(11.5))).disabled(changes.state == .loading)
+                Button("Refresh") { page.detail?.showHistory(again: true) }.font(.system(size: ChromeMetrics.text(11))).disabled(changes.state == .loading)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             Rectangle().fill(theme.border).frame(height: 1)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 8) {
                     switch changes.state {
                     case .idle, .loading: ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                     case .failed(let reason): Text(verbatim: reason).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(TabStatusStyle.failed)
                     case .loaded:
                         ForEach(changes.notes, id: \.self) { note in
-                            Text(verbatim: note).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.waiting).fixedSize(horizontal: false, vertical: true)
+                            Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.waiting).fixedSize(horizontal: false, vertical: true)
                         }
                         if changes.changes.isEmpty {
                             Text(verbatim: "Nothing changed here in the last \(KubeNamespaceChanges.windowSaid(changes.window)) that the cluster still keeps.")
@@ -41,7 +41,7 @@ package struct KubeNamespaceChangesView: View {
                         ForEach(changes.changes) { change in row(change) }
                     }
                 }
-                .padding(14)
+                .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -80,7 +80,7 @@ package struct KubeNamespaceChangesView: View {
                     }
                 }
                 if let detail = change.detail {
-                    Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).textSelection(.enabled)
+                    Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).textSelection(.enabled)
                         .lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
             }

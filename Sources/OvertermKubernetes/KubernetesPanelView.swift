@@ -79,23 +79,23 @@ package struct KubernetesPanelView: View {
             if panel.guessing {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
-                    Text("Looking for Kubernetes files…").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                    Text("Looking for Kubernetes files…").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 }
             } else if let guess = panel.guess, !guess.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: "Found \(guess.said)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: "Found \(guess.said)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     if let release = guess.release { fact("release", release) }
                     if let namespace = guess.namespace { fact("namespace", namespace) }
                     if let selector = guess.selector { fact("labels", selector) }
                     if !guess.workloads.isEmpty { fact("workloads", guess.workloads.joined(separator: ", ")) }
                 }
             } else if panel.guess != nil {
-                Text("No chart, kustomization or manifest found in it.").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                Text("No chart, kustomization or manifest found in it.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             }
             Button {
                 panel.beginEdit()
             } label: {
-                Label("Bind to a Context and Namespace…", systemImage: "link").font(.system(size: ChromeMetrics.text(11.5)))
+                Label("Bind to a Context and Namespace…", systemImage: "link").font(.system(size: ChromeMetrics.text(11)))
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.accentText)
@@ -116,7 +116,7 @@ package struct KubernetesPanelView: View {
 
     private func fact(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(label).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).frame(width: 64, alignment: .leading)
+            Text(label).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).frame(width: 64, alignment: .leading)
             Text(verbatim: value).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text).lineLimit(2).truncationMode(.middle)
         }
     }
@@ -143,7 +143,7 @@ package struct KubernetesPanelView: View {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 12)
                 case .live:
                     ForEach(panel.problems, id: \.self) { problem in
-                        Text(verbatim: problem).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
+                        Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 2)
                     }
                     deployedLine
@@ -158,7 +158,7 @@ package struct KubernetesPanelView: View {
                         Button {
                             openPage()
                         } label: {
-                            Text(verbatim: "and \(panel.podsHidden) more on the page…").font(.system(size: ChromeMetrics.text(11.5)))
+                            Text(verbatim: "and \(panel.podsHidden) more on the page…").font(.system(size: ChromeMetrics.text(11)))
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(theme.accentText)
@@ -187,7 +187,7 @@ package struct KubernetesPanelView: View {
                     .lineLimit(1).truncationMode(.middle)
             }
             if let selector = binding.selector {
-                Text(verbatim: selector).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3).lineLimit(1)
+                Text(verbatim: selector).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3).lineLimit(1)
             }
         }
         .padding(.horizontal, 12)
@@ -197,8 +197,8 @@ package struct KubernetesPanelView: View {
 
     /// The bound release and the checkout's chart: its diff, its upgrade.
     private func helmLine(_ release: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
                 Button("Diff Chart") { panel.diffChart() }
                     .help(
                         "Diff Chart with Release: helm template of the checkout's chart with \(release)'s values — no cluster asked — against what the release has, masked, in the changes pane"
@@ -222,12 +222,12 @@ package struct KubernetesPanelView: View {
     @ViewBuilder private var deployedLine: some View {
         if let headline = panel.headline {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: headline.answer.text).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: headline.answer.text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("kubernetes.panel.deployed")
                 if let source = headline.answer.sourceSaid {
-                    Text(verbatim: "\(headline.workload.ref.said), \(source)").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1)
+                    Text(verbatim: "\(headline.workload.ref.said), \(source)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                 }
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     if let found = headline.answer.found, !found.isHead || found.elsewhere > 0 {
                         Button("Diff Deployed…Current") { panel.reviewDeployed(found) }
                             // No key: ⇧⌘R reviews against the base branch, not the deployed commit.
@@ -243,7 +243,7 @@ package struct KubernetesPanelView: View {
                 .buttonStyle(.link)
                 .font(.system(size: ChromeMetrics.text(11)))
                 if let problem = panel.lookUpProblem {
-                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 12)
@@ -257,14 +257,14 @@ package struct KubernetesPanelView: View {
                 workload.failing ? .failed : .good, color: workload.failing ? TabStatusStyle.failed : TabStatusStyle.done,
                 label: workload.failing ? "Failing" : "Healthy")
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: workload.ref.said).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text).lineLimit(1)
+                Text(verbatim: workload.ref.said).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(verbatim: workload.health).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(workload.failing ? TabStatusStyle.failed : theme.text3)
+                    Text(verbatim: workload.health).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(workload.failing ? TabStatusStyle.failed : theme.text3)
                     if let found = panel.deployed[workload.id]?.found {
-                        Text(verbatim: found.short).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                        Text(verbatim: found.short).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                     } else if let tag = Self.tag(workload.images.first) {
                         // What runs, when no commit is known: its image's tag.
-                        Text(verbatim: tag).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                        Text(verbatim: tag).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                     }
                 }
                 .lineLimit(1)
@@ -295,12 +295,12 @@ package struct KubernetesPanelView: View {
                 let kind: StatusDotKind = failing ? .failed : summary.isReady || summary.isCompleted ? .good : .pending
                 StatusDot(kind, color: DockerStatusStyle.color(kind, idle: theme.text3), label: summary.status)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: pod.id.name).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: pod.id.name).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                     HStack(spacing: 6) {
                         Text(verbatim: summary.status).foregroundStyle(failing ? TabStatusStyle.failed : theme.text3)
                         if let restarts = summary.restarts, restarts > 0 { Text(verbatim: "↻ \(restarts)").foregroundStyle(theme.text3) }
                     }
-                    .font(.system(size: ChromeMetrics.text(10.5)))
+                    .font(.system(size: ChromeMetrics.text(11)))
                     .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -327,12 +327,12 @@ package struct KubernetesPanelView: View {
     }
 
     private func section(_ title: String) -> some View {
-        Text(title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4)
+        Text(title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
     }
 
     private func quiet(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).padding(.horizontal, 12).padding(.vertical, 2)
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 12).padding(.vertical, 2)
     }
 
     private func note(_ text: String) -> some View {
@@ -365,7 +365,7 @@ package struct KubeBindingForm: View {
                     set: { text in
                         panel.draft?.workloads = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                     }), "deploy/web, sts/db (empty: all)")
-            if let problem = panel.store.problem { Text(verbatim: problem).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(TabStatusStyle.failed) }
+            if let problem = panel.store.problem { Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed) }
             HStack(spacing: 8) {
                 Button("Cancel") { panel.cancelEdit() }
                 if panel.binding != nil { Button("Unbind") { panel.unbind() } }
@@ -376,7 +376,7 @@ package struct KubeBindingForm: View {
             }
             .controlSize(.small)
             Text("Kept in Overterm's own folder, keyed by this checkout — nothing is written into the repository.")
-                .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
@@ -393,8 +393,8 @@ package struct KubeBindingForm: View {
 
     private func labelled(_ label: String, _ text: Binding<String>, _ placeholder: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
-            TextField(placeholder, text: text).textFieldStyle(.roundedBorder).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).controlSize(.small)
+            Text(label).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+            TextField(placeholder, text: text).textFieldStyle(.roundedBorder).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).controlSize(.small)
         }
     }
 }
@@ -431,7 +431,7 @@ private struct KubeSlotPodView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(verbatim: "pod/\(session.ref.name)").font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
+                Text(verbatim: "pod/\(session.ref.name)").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                 Spacer(minLength: 4)
                 Picker("", selection: Binding(get: { panel.slotTab }, set: { panel.pickTab($0) })) {
                     ForEach(KubernetesPanelModel.SlotTab.allCases) { Text($0.rawValue).tag($0) }
@@ -457,7 +457,7 @@ private struct KubeSlotPodView: View {
     @ViewBuilder private var overview: some View {
         switch session.state {
         case .failed(let reason):
-            Text(verbatim: reason).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).padding(12)
+            Text(verbatim: reason).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).padding(12)
         case .loading, .withheld:
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 20)
         case .loaded:
@@ -466,19 +466,19 @@ private struct KubeSlotPodView: View {
                     ForEach(session.overview?.facts ?? []) { item in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(verbatim: item.label).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).frame(width: 90, alignment: .leading)
-                            Text(verbatim: item.value).font(.system(size: ChromeMetrics.text(11.5), design: item.mono ? .monospaced : .default)).foregroundStyle(theme.text)
+                            Text(verbatim: item.value).font(.system(size: ChromeMetrics.text(11), design: item.mono ? .monospaced : .default)).foregroundStyle(theme.text)
                                 .textSelection(.enabled)
                         }
                     }
                     ForEach(session.overview?.sections ?? []) { section in
-                        Text(section.title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3).padding(.top, 8)
+                        Text(section.title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3).padding(.top, 8)
                         ForEach(section.items) { item in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(verbatim: item.label).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).frame(width: 90, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(verbatim: item.value).font(.system(size: ChromeMetrics.text(11.5), design: item.mono ? .monospaced : .default)).foregroundStyle(theme.text)
+                                    Text(verbatim: item.value).font(.system(size: ChromeMetrics.text(11), design: item.mono ? .monospaced : .default)).foregroundStyle(theme.text)
                                     if let detail = item.detail {
-                                        Text(verbatim: detail).font(.system(size: ChromeMetrics.text(10.5), design: item.detailMono ? .monospaced : .default)).foregroundStyle(theme.text3)
+                                        Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11), design: item.detailMono ? .monospaced : .default)).foregroundStyle(theme.text3)
                                     }
                                 }
                                 .textSelection(.enabled)
@@ -510,13 +510,13 @@ package struct KubePulseSection: View {
                     }
                     Spacer(minLength: 4)
                 }
-                .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 2)
+                .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 2)
                 if let scope = pulse.scope {
                     Text(verbatim: scope + " · last hour").font(.system(size: ChromeMetrics.text(10), design: .monospaced)).foregroundStyle(theme.text3)
                         .lineLimit(1).truncationMode(.middle).padding(.horizontal, 12).padding(.bottom, 4)
                 }
                 if let problem = pulse.problem {
-                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(3)
+                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12)
                 } else if pulse.warnings.isEmpty {
                     Text("None — quiet.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 12)
@@ -524,7 +524,7 @@ package struct KubePulseSection: View {
                 ForEach(pulse.warnings.prefix(KubePanelPulse.shown)) { warning in row(warning) }
                 if pulse.warnings.count > KubePanelPulse.shown {
                     Button(action: openPage) {
-                        Text(verbatim: "and \(pulse.warnings.count - KubePanelPulse.shown) more on the page…").font(.system(size: ChromeMetrics.text(11.5)))
+                        Text(verbatim: "and \(pulse.warnings.count - KubePanelPulse.shown) more on the page…").font(.system(size: ChromeMetrics.text(11)))
                     }
                     .buttonStyle(.plain).foregroundStyle(theme.accentText).padding(.horizontal, 12).padding(.vertical, 2)
                 }
@@ -537,19 +537,19 @@ package struct KubePulseSection: View {
         Button(action: openPage) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(verbatim: warning.reason).font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.orangeText)
+                    Text(verbatim: warning.reason).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.orangeText)
                         .lineLimit(1)
                     if let count = warning.count, count > 1 {
-                        Text(verbatim: "×\(count)").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                        Text(verbatim: "×\(count)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     }
                     Spacer(minLength: 4)
                     if let age = warning.age {
-                        Text(verbatim: KubeAge.format(age)).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                        Text(verbatim: KubeAge.format(age)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     }
                 }
                 Text(verbatim: warning.object).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2)
                     .lineLimit(1).truncationMode(.middle)
-                Text(verbatim: warning.message).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(2)
+                Text(verbatim: warning.message).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2)
             }
             .padding(.horizontal, 12).padding(.vertical, 4)
             .contentShape(Rectangle())

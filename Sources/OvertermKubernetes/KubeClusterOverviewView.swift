@@ -41,7 +41,7 @@ package struct KubeClusterOverviewView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ResourceCardCaption(text: "Not read", theme: theme)
                         ForEach(session.problems.sorted { $0.key.title < $1.key.title }, id: \.key) { part, why in
-                            Text(verbatim: "\(part.title): \(why)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).textSelection(.enabled)
+                            Text(verbatim: "\(part.title): \(why)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -107,7 +107,7 @@ package struct KubeClusterOverviewView: View {
         let nodes = session.state == .idle ? nil : "\(overview.nodes) node\(overview.nodes == 1 ? "" : "s")"
         let context = model.selected
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: context?.displayName ?? model.selectedName ?? "Overview")
                     .font(.system(size: ChromeMetrics.text(20), weight: .semibold)).foregroundStyle(context?.isProduction == true ? KubernetesPageView.production : theme.text)
                     .lineLimit(1).truncationMode(.middle)
@@ -148,12 +148,12 @@ package struct KubeClusterOverviewView: View {
         case .loading:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
-                Text(verbatim: "Reading the cluster…").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                Text(verbatim: "Reading the cluster…").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             }
         case .live:
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 dot(.done, label: "Live").accessibilityHidden(true)
-                Text(verbatim: "Live").font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.text2)
+                Text(verbatim: "Live").font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text2)
             }
             .help("Followed while the Overview shows")
         case .idle:
@@ -184,6 +184,8 @@ package struct KubeClusterOverviewView: View {
         // What fails is a press of its own, over the card's: that list, only those.
         let line = Text(verbatim: kind.line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(worst == .failed ? words(.failed) : theme.text3)
             .lineLimit(2, reservesSpace: true).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+            // Two lines reserved measure a little less than two drawn.
+            .frame(minHeight: ChromeMetrics.row(30), alignment: .top)
         return KubeOverviewKindCard(theme: theme) {
             if kind.resource == KubeResourceKind.pods.fullName {
                 page.showKind(.pods)
@@ -193,13 +195,13 @@ package struct KubeClusterOverviewView: View {
         } content: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Text(verbatim: kind.title).font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.text2)
+                    Text(verbatim: kind.title).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text2)
                     Spacer(minLength: 0)
                     if worst == .failed || worst == .waiting {
                         dot(worst, label: worst == .failed ? "Failing" : "Progressing")
                     }
                 }
-                Text(verbatim: "\(kind.total)").font(.system(size: ChromeMetrics.text(26), weight: .semibold, design: .rounded)).foregroundStyle(theme.text)
+                Text(verbatim: "\(kind.total)").font(.system(size: ChromeMetrics.text(20), weight: .semibold, design: .rounded)).foregroundStyle(theme.text)
                     .monospacedDigit()
                 KubeOverviewBar(segments: kind.bar.map { (fill($0.tone), $0.count) }, track: theme.rowHover)
                     .frame(height: 4)
@@ -224,13 +226,13 @@ package struct KubeClusterOverviewView: View {
 
     /// Pods by the server's phase, as a legend under the cards.
     private func phases(_ overview: KubeClusterOverview) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Text(verbatim: "Pods by phase").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             ForEach(KubeClusterOverview.phases, id: \.self) { phase in
                 if let count = overview.phases[phase] {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         dot(tone(phase), label: phase).accessibilityHidden(true)
-                        Text(verbatim: "\(phase) \(count)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).monospacedDigit()
+                        Text(verbatim: "\(phase) \(count)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).monospacedDigit()
                     }
                 }
             }
@@ -295,9 +297,9 @@ package struct KubeClusterOverviewView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("kubernetes.overview.attention")
         } else if session.state == .live {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "checkmark.seal.fill").font(.system(size: ChromeMetrics.text(20))).foregroundStyle(TabStatusStyle.done)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: "All fine").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
                     Text(verbatim: "Nothing fails: every pod, workload and node is fine, and no warning in the last hour.")
                         .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
@@ -314,7 +316,7 @@ package struct KubeClusterOverviewView: View {
             page.openFromOverview(kind: row.resource, row.row)
         } content: {
             HStack(spacing: 8) {
-                Image(systemName: row.symbol).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(fill(row.tone)).frame(width: 16)
+                Image(systemName: row.symbol).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(fill(row.tone)).frame(width: 16)
                 Text(verbatim: row.title).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.text)
                     .lineLimit(1).truncationMode(.middle).layoutPriority(1)
                 if let namespace = row.namespace {
@@ -335,7 +337,7 @@ package struct KubeClusterOverviewView: View {
             let history = page.chartsFromPrometheus ? [] : page.clusterHistory
             VStack(alignment: .leading, spacing: 12) {
                 Text(verbatim: "Usage of allocatable").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
-                HStack(alignment: .top, spacing: 18) {
+                HStack(alignment: .top, spacing: 16) {
                     meter(
                         "CPU", used: KubeMetricsFormat.cpu(usage.used.cpu), of: usage.allocatable.map { KubeMetricsFormat.cpu($0.cpu) },
                         percent: KubeMetricsFormat.percent(usage.used.cpu, of: usage.allocatable?.cpu), history: history.map(\.usage.cpu),
@@ -358,10 +360,10 @@ package struct KubeClusterOverviewView: View {
         } else if let note {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: "Usage of allocatable").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
-                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).textSelection(.enabled)
+                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if model.metrics.isRefused(.nodes) {
-                    Button("Try Again") { model.retry() }.buttonStyle(.plain).foregroundStyle(theme.accentText).font(.system(size: ChromeMetrics.text(11.5), weight: .medium))
+                    Button("Try Again") { model.retry() }.buttonStyle(.plain).foregroundStyle(theme.accentText).font(.system(size: ChromeMetrics.text(11), weight: .medium))
                         .help("Ask metrics-server again: access may have been granted since")
                         .accessibilityIdentifier("kubernetes.overview.usage.retry")
                 }
@@ -375,16 +377,16 @@ package struct KubeClusterOverviewView: View {
     /// A share now, its bar, and the samples since shown drawn against `top` (allocatable).
     private func meter(_ title: String, used: String, of total: String?, percent: Int?, history: [Double], top: Double?) -> some View {
         let tone = percent.map(KubeOverviewCards.usageTone) ?? .neutral
-        return VStack(alignment: .leading, spacing: 5) {
-            Text(verbatim: title).font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.text2)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: title).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text2)
             Text(verbatim: percent.map { "\($0)%" } ?? used)
-                .font(.system(size: ChromeMetrics.text(26), weight: .semibold, design: .rounded)).foregroundStyle(percent == nil ? theme.text : words(tone))
+                .font(.system(size: ChromeMetrics.text(20), weight: .semibold, design: .rounded)).foregroundStyle(percent == nil ? theme.text : words(tone))
                 .monospacedDigit()
             if let percent {
                 KubeOverviewBar(segments: [(fill(tone), percent), (.clear, max(0, 100 - percent))], track: theme.rowHover).frame(height: 5)
             }
             Text(verbatim: used + (total.map { " of \($0)" } ?? ""))
-                .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1).minimumScaleFactor(0.8)
+                .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1).minimumScaleFactor(0.8)
             if history.count >= 2 {
                 KubeSparkline(values: history, color: theme.accentText, top: top).frame(height: 28).padding(.top, 2)
             }
@@ -410,7 +412,7 @@ package struct KubeClusterOverviewView: View {
 
     @ViewBuilder private func applications(_ overview: KubeClusterOverview) -> some View {
         if !overview.systems.isEmpty || overview.unlabelled > 0 {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Text(verbatim: "Applications").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
                     Text(verbatim: "by app.kubernetes.io labels").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
@@ -418,9 +420,9 @@ package struct KubeClusterOverviewView: View {
                 ForEach(overview.systems) { system in
                     VStack(alignment: .leading, spacing: 6) {
                         if let partOf = system.partOf {
-                            Text(verbatim: partOf).font(.system(size: ChromeMetrics.text(11.5), weight: .semibold)).foregroundStyle(theme.text2)
+                            Text(verbatim: partOf).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text2)
                         }
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
                             ForEach(system.applications) { application in applicationCard(application) }
                         }
                     }
@@ -443,7 +445,7 @@ package struct KubeClusterOverviewView: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 dot(tone, label: notReady > 0 ? "Not ready" : "Ready").accessibilityHidden(true)
-                Text(verbatim: application.name).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
+                Text(verbatim: application.name).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                 Spacer(minLength: 4)
                 Text(verbatim: notReady > 0 ? "\(notReady) not ready" : "ready").font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(words(tone))
             }
@@ -457,7 +459,7 @@ package struct KubeClusterOverviewView: View {
             Text(verbatim: members.joined(separator: ", ")).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2)
                 .lineLimit(1).truncationMode(.tail)
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.rowHover))
         .overlay(
@@ -490,10 +492,10 @@ package struct KubeClusterOverviewView: View {
     }
 
     private func warningRow(_ warning: KubeClusterOverview.Warning) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: warning.age.map(KubeAge.format) ?? "").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                 .frame(width: 44, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     ResourcePill(text: warning.reason, colour: words(.waiting))
                     Text(verbatim: (warning.namespace.map { "\($0)/" } ?? "") + warning.object).font(.system(size: ChromeMetrics.text(12), design: .monospaced))
@@ -507,7 +509,7 @@ package struct KubeClusterOverviewView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
     }
 }
 
@@ -629,12 +631,12 @@ package struct KubeOverviewGitOpsCard: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: KubeSection.gitops.symbol).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text2)
-                    Text(verbatim: line.title).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
+                    Text(verbatim: line.title).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                     ForEach(line.counts, id: \.text) { pill in
                         ResourcePill(text: pill.text, colour: pill.tone == .failed ? TabStatusStyle.failed : theme.orangeText)
                     }
                     Spacer(minLength: 8)
-                    Text(verbatim: "press \(KubeSection.gitops.key) for what deploys here").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                    Text(verbatim: "press \(KubeSection.gitops.key) for what deploys here").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                         .lineLimit(1)
                     Image(systemName: "chevron.right").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
                 }

@@ -26,9 +26,9 @@ package struct KubeMyAccessView: View {
         @ObservedObject var theme: ChromeTheme
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("My Access").font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+                    Text("My Access").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
                     Spacer()
                     Picker("", selection: $session.tab) {
                         ForEach(KubeMyAccessSession.Tab.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -36,7 +36,7 @@ package struct KubeMyAccessView: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                     .accessibilityIdentifier("kubernetes.myAccess.tab")
                 }
-                Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text2)
+                Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2)
                     .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                     .accessibilityIdentifier("kubernetes.myAccess.who")
                 switch session.tab {
@@ -44,7 +44,7 @@ package struct KubeMyAccessView: View {
                 case .holders: holders
                 }
                 HStack {
-                    Text(verbatim: footnote).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    Text(verbatim: footnote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("Refresh") { session.load(again: true) }.disabled(session.state == .loading)
@@ -113,7 +113,7 @@ package struct KubeMyAccessView: View {
 
         private func row(row: KubeMyAccess.Row) -> some View {
             HStack(spacing: 8) {
-                Text(verbatim: KubeMyAccessView.title(row.kind)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text)
+                Text(verbatim: KubeMyAccessView.title(row.kind)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text)
                     .lineLimit(1).truncationMode(.middle).frame(width: 190, alignment: .leading)
                 ForEach(Array(row.cells.enumerated()), id: \.offset) { _, cell in
                     Group {
@@ -123,7 +123,7 @@ package struct KubeMyAccessView: View {
                             Text(verbatim: session.state == .loading ? "…" : "?").foregroundStyle(theme.text3)
                         }
                     }
-                    .font(.system(size: ChromeMetrics.text(11.5))).lineLimit(1).frame(width: 120, alignment: .leading)
+                    .font(.system(size: ChromeMetrics.text(11))).lineLimit(1).frame(width: 120, alignment: .leading)
                 }
                 Spacer(minLength: 0)
             }

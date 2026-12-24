@@ -26,19 +26,19 @@ package struct KubeNamespaceCompareView: View {
         @ObservedObject var theme: ChromeTheme
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text(verbatim: "Compare Namespace").font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+                    Text(verbatim: "Compare Namespace").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
                     Text(verbatim: session.title).font(.system(size: ChromeMetrics.text(12), design: .monospaced))
                         .foregroundStyle(session.here.production || session.there.production ? KubernetesPageView.production : theme.text2)
                         .lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
                     Toggle("Show the same too", isOn: Binding(get: { !session.differencesOnly }, set: { session.differencesOnly = !$0 }))
-                        .toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).fixedSize()
+                        .toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).fixedSize()
                     Button("Close") { page.closeNamespaceCompare() }.keyboardShortcut(.cancelAction)
                 }
                 Text(verbatim: session.reading ? "Reading…" : KubeNamespaceCompare.summary(session.sections))
-                    .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     .accessibilityIdentifier("kubernetes.namespaceCompare.summary")
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -48,7 +48,7 @@ package struct KubeNamespaceCompareView: View {
                 }
                 .frame(maxHeight: 460)
                 Text(verbatim: "Workloads, Services and HPAs compared as Compare with… does, without what each cluster assigns; ConfigMaps by their keys, Secrets by name — no value is read for this.")
-                    .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)
             .frame(width: 640)
@@ -60,9 +60,9 @@ package struct KubeNamespaceCompareView: View {
 
         private func sectionView(_ section: KubeNamespaceCompare.Section) -> some View {
             let items = session.differencesOnly ? section.items.filter { $0.verdict != .same && $0.verdict != .bothNamed } : section.items
-            return VStack(alignment: .leading, spacing: 3) {
+            return VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: "\(section.kind.title) · \(section.differences) differ of \(section.items.count)")
-                    .font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                    .font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                 ForEach(section.notes, id: \.self) { note in
                     Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 }

@@ -20,7 +20,7 @@ package struct KubeDetailView: View {
             tabs
             Rectangle().fill(theme.border).frame(height: 1)
             if let problem = page.linkProblem {
-                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).padding(.horizontal, 16).padding(.vertical, 6)
+                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).padding(.horizontal, 16).padding(.vertical, 6)
             }
             switch session.state {
             case .withheld where session.secret == nil: withheld
@@ -101,14 +101,14 @@ package struct KubeDetailView: View {
             Text(verbatim: session.ref.name).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).lineLimit(2)
                 .truncationMode(.middle).textSelection(.enabled)
                 .accessibilityIdentifier("kubernetes.detail.name")
-            Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
             // Every object can be edited and compared (3.10): its verbs always show.
             KubePodActions(
                 page: page, access: page.model.access, writeAccess: page.model.writeAccess, forwards: page.forwards, ref: session.ref, theme: theme
             ).padding(.top, 4)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
     }
 
     /// A pod's tab verbs as buttons — the same list as its right-click
@@ -168,7 +168,7 @@ package struct KubeDetailView: View {
                     Text(item.title)
                         .font(.system(size: ChromeMetrics.text(12), weight: page.detailTab == item ? .semibold : .regular))
                         .foregroundStyle(page.detailTab == item ? theme.text : theme.text2)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .frame(height: 24)
                         .background(RoundedRectangle(cornerRadius: 6).fill(page.detailTab == item ? theme.selected : .clear))
                         .contentShape(Rectangle())
@@ -179,14 +179,14 @@ package struct KubeDetailView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.bottom, 8)
     }
 
     // MARK: States
 
     private var withheld: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill").foregroundStyle(theme.text3)
                 Text("Not read").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
@@ -202,8 +202,8 @@ package struct KubeDetailView: View {
     }
 
     private func failed(_ reason: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: ChromeMetrics.text(24), weight: .light)).foregroundStyle(theme.text3)
+        VStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: ChromeMetrics.text(20), weight: .light)).foregroundStyle(theme.text3)
             Text(verbatim: reason).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).textSelection(.enabled)
                 .frame(maxWidth: 360)
             Button("Try Again") { page.retryDetail() }.accessibilityIdentifier("kubernetes.detail.retry")
@@ -272,7 +272,7 @@ package struct KubeDetailView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -295,7 +295,7 @@ package struct KubeDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(10)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 8).fill(color(mark).opacity(0.12)))
             .accessibilityElement(children: .combine)
@@ -402,14 +402,14 @@ package struct KubeDetailView: View {
                         Button {
                             page.actions?.copy(detail.conditionsText)
                         } label: {
-                            Image(systemName: "doc.on.doc").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text2).frame(width: 18, height: 18).contentShape(Rectangle())
+                            Image(systemName: "doc.on.doc").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).frame(width: 18, height: 18).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Copy the conditions")
                         .accessibilityIdentifier("kubernetes.detail.gitops.copyConditions")
                     }
                     ForEach(Array(detail.conditionLines.enumerated()), id: \.offset) { _, line in
-                        Text(verbatim: line).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text2).textSelection(.enabled)
+                        Text(verbatim: line).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -437,7 +437,7 @@ package struct KubeDetailView: View {
             Text(verbatim: rollout.message).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.12)))
         .accessibilityIdentifier("kubernetes.detail.rollout")
@@ -449,8 +449,8 @@ package struct KubeDetailView: View {
         return Button {
             page.toggleFold(section.title)
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+            HStack(spacing: 6) {
+                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
                     .frame(width: 10)
                 caption("\(section.title) (\(section.items.count))")
             }
@@ -462,7 +462,7 @@ package struct KubeDetailView: View {
     }
 
     private func caption(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
     }
 
     private func color(_ tone: KubeOverview.Tone) -> Color {
@@ -476,10 +476,10 @@ package struct KubeDetailView: View {
     }
 
     private func items(_ items: [KubeOverview.Item]) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: item.label).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).lineLimit(2).truncationMode(.middle)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: item.label).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2).truncationMode(.middle)
                         .frame(width: 128, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         value(item)
@@ -513,8 +513,8 @@ package struct KubeDetailView: View {
                 Button {
                     page.portForward(session.ref, port: port.port)
                 } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "arrow.left.arrow.right").font(.system(size: ChromeMetrics.text(8), weight: .semibold))
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.left.arrow.right").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                         Text(verbatim: port.name.map { "\(port.port) (\($0))" } ?? "\(port.port)").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                     }
                     .padding(.horizontal, 6)
@@ -536,9 +536,9 @@ package struct KubeDetailView: View {
             Button {
                 page.follow(link)
             } label: {
-                HStack(spacing: 3) {
+                HStack(spacing: 4) {
                     Text(verbatim: item.value).font(font).underline()
-                    Image(systemName: "arrow.up.right").font(.system(size: ChromeMetrics.text(8), weight: .semibold))
+                    Image(systemName: "arrow.up.right").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                 }
                 .foregroundStyle(theme.accentText)
                 .contentShape(Rectangle())
@@ -556,7 +556,7 @@ package struct KubeDetailView: View {
             caption("Pods it selects")
             switch session.pods {
             case .idle, .loading: ProgressView().controlSize(.small)
-            case .failed(let reason): Text(verbatim: reason).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed)
+            case .failed(let reason): Text(verbatim: reason).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed)
             case .loaded(let rows) where rows.isEmpty: Text("None.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
             case .loaded(let rows):
                 ForEach(rows, id: \.id) { row in
@@ -570,7 +570,7 @@ package struct KubeDetailView: View {
                         .accessibilityIdentifier("kubernetes.detail.pod.\(row.row.id.name)")
                         if let summary = row.summary {
                             Text(verbatim: summary.isFailing ? (summary.exitReason ?? summary.status) : summary.status)
-                                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(summary.isFailing ? TabStatusStyle.failed : theme.text2)
+                                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(summary.isFailing ? TabStatusStyle.failed : theme.text2)
                         }
                         Spacer(minLength: 0)
                     }
@@ -583,7 +583,7 @@ package struct KubeDetailView: View {
 
     @ViewBuilder private var yaml: some View {
         if let secret = session.secret, session.state == .withheld {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("A Secret's YAML is read with its values: Show reads them, and the YAML shows them masked.")
                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                 if secret.state == .hidden || secret.state == .confirming {
@@ -606,7 +606,7 @@ package struct KubeDetailView: View {
 
     private var objectYAML: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(
                     verbatim: (session.showsHidden ? "As the server sent it" : "Without managedFields and the last-applied annotation")
                         + (session.secret != nil ? " · every value masked" : " · secret-looking env values hidden")
@@ -614,10 +614,10 @@ package struct KubeDetailView: View {
                 .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                 Spacer(minLength: 4)
                 if session.hasHidden {
-                    Toggle(page.yamlEditor == nil ? "Show them" : "As served", isOn: $session.showsHidden).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11.5)))
+                    Toggle(page.yamlEditor == nil ? "Show them" : "As served", isOn: $session.showsHidden).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11)))
                         .accessibilityIdentifier("kubernetes.detail.showHidden")
                 }
-                Button("Copy") { page.actions?.copy(session.yaml) }.font(.system(size: ChromeMetrics.text(11.5)))
+                Button("Copy") { page.actions?.copy(session.yaml) }.font(.system(size: ChromeMetrics.text(11)))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -645,21 +645,21 @@ package struct KubeDetailView: View {
 
     private var events: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 // Asked again while it shows; how old the list is, said (K8S-U2).
                 TimelineView(.periodic(from: .now, by: 5)) { context in
                     Text(verbatim: eventsNote + (KubeReadAge.said(session.eventsReadAt, now: context.date).map { " · " + $0 } ?? ""))
                         .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Button("Refresh") { session.loadEvents(again: true) }.font(.system(size: ChromeMetrics.text(11.5))).disabled(session.events == .loading)
+                Button("Refresh") { session.loadEvents(again: true) }.font(.system(size: ChromeMetrics.text(11))).disabled(session.events == .loading)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             Rectangle().fill(theme.border).frame(height: 1)
             ScrollViewReader { reader in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         switch session.events {
                         case .idle, .loading: ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                         case .failed(let reason): Text(verbatim: reason).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(TabStatusStyle.failed)
@@ -669,7 +669,7 @@ package struct KubeDetailView: View {
                             ForEach(events) { event in eventRow(event).id("event/\(event.id)") }
                         }
                     }
-                    .padding(14)
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // A chart's marker opened it: there.
@@ -705,7 +705,7 @@ package struct KubeDetailView: View {
                 }
                 Text(verbatim: event.message).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                if !event.source.isEmpty { Text(verbatim: event.source).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3) }
+                if !event.source.isEmpty { Text(verbatim: event.source).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3) }
             }
         }
         .padding(marked ? 6 : 0)
@@ -737,7 +737,7 @@ package struct KubePodLogsView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if logs.containers.count > 1 {
                 Picker("", selection: Binding(get: { logs.container ?? "" }, set: { logs.pick(container: $0) })) {
                     ForEach(logs.containers) { container in
@@ -750,11 +750,11 @@ package struct KubePodLogsView: View {
                 .help("The container whose log shows: the pod's default one first")
                 .accessibilityIdentifier("kubernetes.logs.container")
             } else if let name = logs.container {
-                Text(verbatim: name).font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.text2)
+                Text(verbatim: name).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text2)
             }
             if logs.shown?.hasPrevious == true {
                 Toggle("Previous", isOn: Binding(get: { logs.previous }, set: { logs.pick(previous: $0) }))
-                    .toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11.5)))
+                    .toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11)))
                     .help("The last terminated instance's log" + (logs.shown?.lastTerminated.map { ": \($0)" } ?? ""))
                     .accessibilityIdentifier("kubernetes.logs.previous")
             }
@@ -783,7 +783,7 @@ package struct KubePodLogsView: View {
             if let note { Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(noteColor).lineLimit(1).truncationMode(.tail) }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 5)
+        .padding(.vertical, 6)
     }
 
     private var note: String? {
@@ -820,10 +820,10 @@ package struct KubePodUsageView: View {
     package var body: some View {
         if let lines = page.containerUsage(of: session.ref, object: session.object?.json), !lines.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: "Usage").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                Text(verbatim: "Usage").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                 ForEach(lines, id: \.container) { line in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(verbatim: line.container).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: line.container).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
                             .frame(width: 128, alignment: .leading)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: "cpu \(line.cpu)").font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.text)
@@ -842,7 +842,7 @@ package struct KubePodUsageView: View {
                         sparkline("cpu", history.map(\.usage.cpu))
                         sparkline("memory", history.map(\.usage.memory))
                     }
-                    Text(verbatim: "The pod's total over \(span)").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    Text(verbatim: "The pod's total over \(span)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                         .accessibilityIdentifier("kubernetes.detail.usage.history")
                 }
             }
@@ -863,7 +863,7 @@ package struct KubePodUsageView: View {
 
     private func sparkline(_ title: String, _ values: [Double]) -> some View {
         HStack(spacing: 6) {
-            Text(verbatim: title).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+            Text(verbatim: title).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             KubeSparkline(values: values, color: theme.accentText).frame(width: 120, height: 18)
         }
     }

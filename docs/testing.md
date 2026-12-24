@@ -319,7 +319,8 @@ test — a temporary file the scenario writes once `FakeKubeAPI` listens
 - `kubernetesCharts` — the Metrics tabs: a pod's, a workload's, a node's,
   a namespace's, sampled and over `FakePromQL`'s Prometheus;
 - `kubernetesOverview` — the Overview's cards, dark, light and narrow
-  (`OVERTERM_DUMP_PNG` captures each);
+  (`OVERTERM_DUMP_PNG` captures each, and the lists: pods, a detail
+  beside them, Deployments, nodes, Helm);
 - `kubernetesPerf` — 5,000 pods: the first draw, a burst of 500 events,
   the scroll;
 - `kubernetesScale` — 5,000 pods across 50 namespaces with their

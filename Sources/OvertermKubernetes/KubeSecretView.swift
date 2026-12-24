@@ -11,13 +11,13 @@ package struct KubeSecretView: View {
     @ObservedObject package var theme: ChromeTheme
 
     package var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: secret.state == .shown ? "lock.open.fill" : "lock.fill").foregroundStyle(theme.text3)
-                Text(verbatim: headline).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text)
+                Text(verbatim: headline).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
                 Spacer(minLength: 0)
                 if secret.state == .shown {
-                    Button("Hide") { secret.drop(.asked) }.font(.system(size: ChromeMetrics.text(11.5))).accessibilityIdentifier("kubernetes.secret.hide")
+                    Button("Hide") { secret.drop(.asked) }.font(.system(size: ChromeMetrics.text(11))).accessibilityIdentifier("kubernetes.secret.hide")
                 }
             }
             switch secret.state {
@@ -53,7 +53,7 @@ package struct KubeSecretView: View {
     private var hidden: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let note = secret.droppedNote {
-                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.waiting).accessibilityIdentifier("kubernetes.secret.dropped")
+                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.waiting).accessibilityIdentifier("kubernetes.secret.dropped")
             }
             Text(
                 verbatim:
@@ -68,14 +68,14 @@ package struct KubeSecretView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: "\(secret.ref.context) is a production context. Show reads every value of this Secret at once.")
                 .font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(TabStatusStyle.failed).fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: "Asked once for \(secret.ref.context) until Overterm quits.").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+            Text(verbatim: "Asked once for \(secret.ref.context) until Overterm quits.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             HStack(spacing: 8) {
                 Button("Show Values") { secret.confirm() }.accessibilityIdentifier("kubernetes.secret.confirm")
                 Button("Cancel") { secret.cancelConfirmation() }.accessibilityIdentifier("kubernetes.secret.cancel")
             }
             .font(.system(size: ChromeMetrics.text(12)))
         }
-        .padding(10)
+        .padding(12)
         .background(RoundedRectangle(cornerRadius: 6).strokeBorder(TabStatusStyle.failed.opacity(0.6)))
     }
 
@@ -97,7 +97,7 @@ package struct KubeSecretView: View {
                 Text(verbatim: entry.key).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                     .frame(width: 140, alignment: .leading)
                 if !isRevealed {
-                    Text(verbatim: entry.masked).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                    Text(verbatim: entry.masked).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                         .accessibilityIdentifier("kubernetes.secret.masked.\(entry.key)")
                 }
                 Spacer(minLength: 0)
@@ -124,14 +124,14 @@ package struct KubeSecretView: View {
             }
             if isRevealed, let text = secret.revealedText {
                 ScrollView {
-                    Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text)
+                    Text(verbatim: text).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text)
                         .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxHeight: 160)
                 .padding(6)
                 .background(RoundedRectangle(cornerRadius: 4).fill(theme.text.opacity(0.05)))
                 .accessibilityIdentifier("kubernetes.secret.value")
-                if entry.isBinary { Text("Binary: shown as base64").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3) }
+                if entry.isBinary { Text("Binary: shown as base64").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3) }
             }
         }
     }
@@ -147,16 +147,16 @@ package struct KubeSecretView: View {
             case .expired: ("expired", TabStatusStyle.failed)
             case .notYetValid: ("not valid yet", TabStatusStyle.waiting)
             }
-        return VStack(alignment: .leading, spacing: 5) {
-            Text("Certificate (tls.crt)").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3).padding(.top, 6)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Certificate (tls.crt)").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3).padding(.top, 6)
             fact("Subject", certificate.subject)
             fact("Issuer", certificate.isSelfSigned ? "self-signed" : certificate.issuer)
             if !certificate.alternativeNames.isEmpty { fact("Names", certificate.alternativeNames.joined(separator: ", ")) }
             fact("Valid from", certificate.notBefore.formatted(date: .abbreviated, time: .shortened))
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 label("Valid until")
                 Text(verbatim: certificate.notAfter.formatted(date: .abbreviated, time: .shortened)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text)
-                Text(verbatim: said).font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(color)
+                Text(verbatim: said).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(color)
                     .accessibilityIdentifier("kubernetes.secret.certificate.validity")
             }
             if certificate.isCA { fact("CA", "yes") }
@@ -166,11 +166,11 @@ package struct KubeSecretView: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).frame(width: 128, alignment: .leading)
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).frame(width: 128, alignment: .leading)
     }
 
     private func fact(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             label(title)
             Text(verbatim: value).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }

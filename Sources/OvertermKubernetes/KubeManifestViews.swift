@@ -90,7 +90,7 @@ package struct KubeManifestBar: View {
                     .accessibilityIdentifier("kubernetes.manifest.status")
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(theme.strip)
@@ -136,7 +136,7 @@ package struct KubeResourceBanner: View {
         if let change = resource.clusterChange {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(Self.warning)
-                Text(verbatim: Self.said(change, resource)).font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
+                Text(verbatim: Self.said(change, resource)).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 4)
                 if case .changed = change {
@@ -148,11 +148,11 @@ package struct KubeResourceBanner: View {
                     .help("Your edits against the object as the cluster has it now — a server-side dry run")
                     .accessibilityIdentifier("kubernetes.manifest.diffAgainst")
             }
-            .font(.system(size: ChromeMetrics.text(11.5)))
+            .font(.system(size: ChromeMetrics.text(11)))
             .controlSize(.small)
             .padding(.horizontal, 8)
             .frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Self.warning.opacity(0.14)))
+            .background(RoundedRectangle(cornerRadius: 4).fill(Self.warning.opacity(0.14)))
             .accessibilityIdentifier("kubernetes.manifest.banner")
         }
     }
@@ -338,7 +338,7 @@ package struct KubeManifestDiffContent: View {
 
     private func content(_ result: KubeManifestDiffResult) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: result.label)
                     .font(.system(size: ChromeMetrics.text(11), weight: result.isServerSide ? .regular : .semibold))
                     .foregroundStyle(result.isServerSide ? theme.dimText : Self.warning)

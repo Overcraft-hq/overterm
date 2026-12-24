@@ -340,16 +340,16 @@ package struct TimeChartView: View {
     /// Up to three series, the legend sits on the header's line; more wrap under it.
     private var header: some View {
         let wraps = data.legendSeries.count > 3
-        return VStack(alignment: .leading, spacing: 3) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: data.title).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                Text(verbatim: data.title).font(ChromeText.body.font()).foregroundStyle(theme.text2)
                 if let value = headline ?? TimeChartSummary.totals(data).last.map({ data.unit.format($0.value) }) {
-                    Text(verbatim: value).font(.system(size: ChromeMetrics.text(12), weight: .medium, design: .monospaced)).foregroundStyle(theme.text)
+                    Text(verbatim: value).font(ChromeText.emphasis.font(.semibold, design: .monospaced)).foregroundStyle(theme.text)
                 }
                 ForEach(chips, id: \.text) { chip in
-                    Text(verbatim: chip.text).font(.system(size: ChromeMetrics.text(10.5), weight: chip.alert ? .semibold : .regular))
+                    Text(verbatim: chip.text).font(.system(size: ChromeMetrics.text(11), weight: chip.alert ? .semibold : .regular))
                         .foregroundStyle(chip.alert ? TabStatusStyle.failed : theme.text2)
-                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(RoundedRectangle(cornerRadius: 4).fill((chip.alert ? TabStatusStyle.failed : theme.text3).opacity(0.12)))
                         .fixedSize()
                         .accessibilityIdentifier(data.identifier + ".chip")
@@ -372,14 +372,14 @@ package struct TimeChartView: View {
 
     @ViewBuilder private var legend: some View {
         let usage = data.legendSeries
-        ChartFlowLayout(spacing: 8, lineSpacing: 3) {
+        ChartFlowLayout(spacing: 8, lineSpacing: 4) {
             if usage.count > 1 {
                 ForEach(Array(usage.enumerated()), id: \.element.id) { index, series in
                     legendItem(series, colour: colours[index % colours.count])
                 }
             }
             if let note = data.markerNote {
-                Text(verbatim: note).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).fixedSize()
+                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize()
                     .help("The cluster keeps events about an hour: older warnings and scaling are marked only where a History has them")
                     .accessibilityIdentifier(data.identifier + ".markerNote")
             }
@@ -395,7 +395,7 @@ package struct TimeChartView: View {
                             context.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         }
                         .frame(width: 12, height: 6)
-                        Text(verbatim: "Lines").font(.system(size: ChromeMetrics.text(10.5))).fixedSize()
+                        Text(verbatim: "Lines").font(.system(size: ChromeMetrics.text(11))).fixedSize()
                     }
                     .foregroundStyle(hideReferences ? theme.text3.opacity(0.5) : theme.text3)
                 }
@@ -424,7 +424,7 @@ package struct TimeChartView: View {
         } label: {
             HStack(spacing: 4) {
                 RoundedRectangle(cornerRadius: 2).fill(colour).frame(width: 8, height: 8)
-                Text(verbatim: series.name).font(.system(size: ChromeMetrics.text(10.5))).lineLimit(1).fixedSize()
+                Text(verbatim: series.name).font(.system(size: ChromeMetrics.text(11))).lineLimit(1).fixedSize()
             }
             .foregroundStyle(hidden.contains(series.id) ? theme.text3.opacity(0.5) : theme.text3)
         }
@@ -550,7 +550,7 @@ package struct TimeChartView: View {
                 RoundedRectangle(cornerRadius: 2).fill(TimeChartPalette.marker(marker.kind, dark: theme.isDark).color).frame(width: 8, height: 8)
                 Text(verbatim: marker.kind.label).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text2)
                 Spacer(minLength: 8)
-                Text(verbatim: TimeChartTime.full(marker.time)).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                Text(verbatim: TimeChartTime.full(marker.time)).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
             }
             Text(verbatim: marker.title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -586,10 +586,10 @@ package struct TimeChartView: View {
     /// The markers past the cap, the oldest, folded at the left edge.
     private func earlier(_ plot: TimePlot) -> some View {
         Text(verbatim: "+\(data.earlierMarkers) earlier")
-            .font(.system(size: ChromeMetrics.text(9), weight: .medium)).foregroundStyle(theme.text3)
+            .font(.system(size: ChromeMetrics.text(10), weight: .medium)).foregroundStyle(theme.text3)
             .fixedSize()
-            .padding(.horizontal, 3)
-            .background(RoundedRectangle(cornerRadius: 3).fill(theme.border.opacity(0.6)))
+            .padding(.horizontal, 4)
+            .background(RoundedRectangle(cornerRadius: 4).fill(theme.border.opacity(0.6)))
             .position(x: plot.frame.minX + 30, y: plot.frame.maxY - 20)
             .help("\(data.earlierMarkers) older change\(data.earlierMarkers == 1 ? "" : "s") in this window aren't marked: only the newest \(KubeChartMarker.cap) are" as String)
             .accessibilityIdentifier(data.identifier + ".earlier")
@@ -599,7 +599,7 @@ package struct TimeChartView: View {
     private func bandTips(_ plot: TimePlot) -> some View {
         ForEach(plot.bands, id: \.band.id) { placed in
             Text(verbatim: placed.band.title)
-                .font(.system(size: ChromeMetrics.text(9), weight: .medium)).foregroundStyle(Color.orange).lineLimit(1)
+                .font(.system(size: ChromeMetrics.text(10), weight: .medium)).foregroundStyle(Color.orange).lineLimit(1)
                 .frame(width: max(placed.maxX - placed.minX, 1), height: 12, alignment: .leading)
                 .clipped()
                 .help("\(placed.band.title) since \(TimeChartTime.clock(placed.band.start))" as String)
@@ -613,7 +613,7 @@ package struct TimeChartView: View {
         ZStack(alignment: .topLeading) {
             ForEach(plot.yTicks, id: \.self) { tick in
                 Text(verbatim: plot.unit.format(tick))
-                    .font(.system(size: ChromeMetrics.text(9), design: .monospaced)).foregroundStyle(theme.text3)
+                    .font(.system(size: ChromeMetrics.text(10), design: .monospaced)).foregroundStyle(theme.text3)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .frame(width: TimePlot.gutter - 6, alignment: .trailing)
                     .position(x: (TimePlot.gutter - 6) / 2, y: min(max(plot.y(of: tick), 6), plot.size.height - 6))
@@ -622,7 +622,7 @@ package struct TimeChartView: View {
             // another's; lines that coincide said once (`TimePlot.labelled`).
             ForEach(plot.references.filter { !$0.label.isEmpty }, id: \.id) { reference in
                 Text(verbatim: reference.label)
-                    .font(.system(size: ChromeMetrics.text(9))).foregroundStyle(referenceColour(reference.role))
+                    .font(.system(size: ChromeMetrics.text(10))).foregroundStyle(referenceColour(reference.role))
                     .fixedSize()
                     .frame(width: 160, alignment: .trailing)
                     .position(x: reference.labelAt.x - 82, y: reference.labelY)
@@ -638,7 +638,7 @@ package struct TimeChartView: View {
                 ZStack(alignment: .topLeading) {
                     ForEach(plot.timeTicks, id: \.self) { tick in
                         Text(verbatim: TimeChartTime.tick(tick, interval: interval))
-                            .font(.system(size: ChromeMetrics.text(9), design: .monospaced)).foregroundStyle(theme.text3)
+                            .font(.system(size: ChromeMetrics.text(10), design: .monospaced)).foregroundStyle(theme.text3)
                             .fixedSize()
                             .position(x: min(max(plot.x(of: tick), 16), plot.size.width - 16), y: 6)
                     }
@@ -679,9 +679,9 @@ package struct TimeChartView: View {
             for line in plot.lines {
                 let colour = colours[line.colour % colours.count]
                 let alpha = highlighted == nil || highlighted == line.id ? 1.0 : 0.25
-                if let fill = line.fill { context.fill(Path(fill.cgPath), with: .color(colour.opacity(0.15 * alpha))) }
+                if let fill = line.fill { context.fill(Path(fill.cgPath), with: .color(colour.opacity(0.12 * alpha))) }
                 context.stroke(
-                    Path(line.stroke.cgPath), with: .color(colour.opacity(alpha)), style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+                    Path(line.stroke.cgPath), with: .color(colour.opacity(alpha)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             }
             for reference in plot.references {
                 context.stroke(
@@ -760,7 +760,7 @@ package struct TimeChartOverlay: View {
         let card = VStack(alignment: .leading, spacing: 1) {
             Text(verbatim: tip.time).font(.system(size: ChromeMetrics.text(10), weight: .medium)).foregroundStyle(theme.text)
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     if let colour = row.colour {
                         Circle().fill(colours[colour % max(colours.count, 1)]).frame(width: 6, height: 6)
                     } else {
@@ -776,8 +776,8 @@ package struct TimeChartOverlay: View {
             }
         }
         .padding(6)
-        .background(RoundedRectangle(cornerRadius: 5).fill(theme.menu))
-        .overlay(RoundedRectangle(cornerRadius: 5).stroke(theme.menuEdge, lineWidth: 0.5))
+        .background(RoundedRectangle(cornerRadius: 4).fill(theme.menu))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.menuEdge, lineWidth: 0.5))
         .fixedSize()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(Self.scope(of: id) + ".chart.tooltip")

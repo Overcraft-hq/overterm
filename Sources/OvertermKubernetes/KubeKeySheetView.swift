@@ -21,13 +21,13 @@ package struct KubeKeySheetView: View {
                     Spacer()
                     Text("Esc").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 Divider().opacity(0.4)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 12) {
                         ForEach(groups) { group in
-                            VStack(alignment: .leading, spacing: 5) {
+                            VStack(alignment: .leading, spacing: 6) {
                                 Text(verbatim: group.title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text3)
                                     .accessibilityIdentifier("kubernetes.keys.\(group.id)")
                                 ForEach(group.rows) { row in
@@ -42,7 +42,7 @@ package struct KubeKeySheetView: View {
                             }
                         }
                         let filter = KeySheet.filterWords(page.filterWords)
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 6) {
                             Text(verbatim: filter.title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text3)
                                 .accessibilityIdentifier("kubernetes.keys.filter")
                             ForEach(filter.rows) { row in
@@ -56,7 +56,7 @@ package struct KubeKeySheetView: View {
                         }
                         Text(verbatim: ResourceKeys.listNote(keys: keybindings)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     }
-                    .padding(18)
+                    .padding(16)
                 }
                 .frame(maxHeight: 520)
                 .fixedSize(horizontal: false, vertical: true)

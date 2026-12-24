@@ -14,7 +14,7 @@ package struct KubeVersionMapView: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(verbatim: "Across pinned contexts").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase)
+                Text(verbatim: "Across pinned contexts").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase)
                     .foregroundStyle(theme.text3)
                 Spacer(minLength: 0)
                 Button("Refresh") { map.refresh() }.buttonStyle(.plain).foregroundStyle(theme.accentText).font(.system(size: ChromeMetrics.text(11)))
@@ -42,7 +42,7 @@ package struct KubeVersionMapView: View {
                 state(cell, here: here)
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 3)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -52,7 +52,7 @@ package struct KubeVersionMapView: View {
     }
 
     @ViewBuilder private func state(_ cell: KubeVersionMap.Cell, here: KubeVersionMap.Running?) -> some View {
-        let small = Font.system(size: ChromeMetrics.text(11.5))
+        let small = Font.system(size: ChromeMetrics.text(11))
         switch cell.state {
         case .waiting: Text("Reading…").font(small).foregroundStyle(theme.text3)
         case .held:
@@ -60,7 +60,7 @@ package struct KubeVersionMapView: View {
         case .absent: Text(verbatim: "not there").font(small).foregroundStyle(theme.text3)
         case .notRead(let why): Text(verbatim: "Not read: \(why)").font(small).foregroundStyle(theme.text3).lineLimit(2)
         case .read(let running):
-            Text(verbatim: running.said.isEmpty ? "no image" : running.said).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+            Text(verbatim: running.said.isEmpty ? "no image" : running.said).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                 .foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
             if let commit = running.commit {
                 Text(verbatim: commit).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2)

@@ -13,6 +13,8 @@ package struct KubeContextSettingsSheetView: View {
 
     package static let identifier = "kubernetes.contextSettings"
 
+    private static let titleWidth: CGFloat = 150
+
     package var body: some View {
         if let draft = page.contextSettingsDraft {
             ZStack(alignment: .top) {
@@ -32,15 +34,15 @@ package struct KubeContextSettingsSheetView: View {
     }
 
     private func row(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).frame(width: 150, alignment: .trailing)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).frame(width: Self.titleWidth, alignment: .trailing)
             content()
         }
     }
 
     private func note(_ text: String) -> some View {
         Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, 160)
+            .padding(.leading, Self.titleWidth + ChromeSpace.regular)
     }
 
     private func field(_ placeholder: String, _ path: WritableKeyPath<KubeContextSettingsDraft, String>, id: String) -> some View {
@@ -67,10 +69,10 @@ package struct KubeContextSettingsSheetView: View {
 
     private func card(_ draft: KubeContextSettingsDraft) -> some View {
         let production = draft.isProduction
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Context Settings").font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Context Settings").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
             Text(verbatim: (production ? KubeWriteConfirmation.productionMark : "") + draft.context)
-                .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
+                .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
                 .textSelection(.enabled)
             row("Shown as") { field("its own name", \.displayName, id: "displayName") }
             row("Class") {
@@ -134,7 +136,7 @@ package struct KubeContextSettingsSheetView: View {
             let lessStrict = draft.confirmingLessStrict && draft.lessStrict(entry: nil)
             if lessStrict {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: draft.lessStrictSaid).font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(KubernetesPageView.production)
+                    Text(verbatim: draft.lessStrictSaid).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(KubernetesPageView.production)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("kubernetes.contextSettings.lessStrict")
                     TextField(draft.context, text: binding(\.typedName, ""))
@@ -142,16 +144,16 @@ package struct KubeContextSettingsSheetView: View {
                         .font(.system(size: ChromeMetrics.text(12), design: .monospaced))
                         .accessibilityIdentifier("kubernetes.contextSettings.typedName")
                 }
-                .padding(10)
+                .padding(12)
                 .background(RoundedRectangle(cornerRadius: 8).stroke(KubernetesPageView.production))
             }
             if let problem = draft.problem ?? draft.validation {
-                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed)
+                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("kubernetes.contextSettings.problem")
             }
             HStack {
-                Button("More in Settings…") { page.openKubernetesSettings() }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(11.5)))
+                Button("More in Settings…") { page.openKubernetesSettings() }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(11)))
                 Spacer()
                 Button("Cancel") { page.closeContextSettings() }.keyboardShortcut(.cancelAction)
                 Button(lessStrict ? "Make It \(draft.resolvedClass.title)" : "Save") { page.saveContextSettings() }.keyboardShortcut(.defaultAction)

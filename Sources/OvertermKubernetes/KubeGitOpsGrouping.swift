@@ -106,7 +106,7 @@ package enum KubeGitOpsListRow: ResourceTableRow {
 
     package var height: CGFloat {
         switch self {
-        case .group: 28
+        case .group: KubeListCells.rowHeight
         case .object(let row): row.height
         }
     }

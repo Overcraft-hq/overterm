@@ -304,7 +304,7 @@ package struct TimePlot: Sendable {
     }
 
     /// The height a reference's label takes, so that two never overlap.
-    package static let labelHeight: CGFloat = 11
+    package static let labelHeight: CGFloat = 12
 
     /// The right-end labels laid out: lines at the same height said once
     /// (`allocatable = capacity`), each label above its line or under it
@@ -357,7 +357,7 @@ package struct TimePlot: Sendable {
         package var values: [Double]
     }
 
-    package static let gutter: CGFloat = 40
+    package static let gutter: CGFloat = 44
     package static let topInset: CGFloat = 8
     package static let rightInset: CGFloat = 4
 
@@ -479,7 +479,8 @@ package struct TimePlot: Sendable {
                 }
                 fill.closeSubpath()
             }
-            let filled = data.stacked || shown.count == 1
+            // Not stacked, only the first: areas over one another muddy every line.
+            let filled = data.stacked || series.id == shown.first?.id
             lines.append(
                 Line(
                     id: series.id, name: series.name, role: series.role, colour: colours[series.id] ?? 0, stroke: TimePlotPath(cgPath: stroke.copy() ?? stroke),

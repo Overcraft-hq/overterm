@@ -35,11 +35,11 @@ package struct KubeCommandBarView: View {
                 )
                 .accessibilityIdentifier("kubernetes.command.field")
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .frame(height: 42)
             if let problem = bar.problem {
                 Divider().opacity(0.4)
-                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).padding(.horizontal, 14).padding(.vertical, 6)
+                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).padding(.horizontal, 12).padding(.vertical, 6)
                     .accessibilityIdentifier("kubernetes.command.problem")
             }
             if !results.isEmpty {
@@ -64,13 +64,13 @@ package struct KubeCommandBarView: View {
 
     private func row(_ completion: KubeCommandBar.Completion, highlighted: Bool) -> some View {
         HStack(spacing: 8) {
-            Text(verbatim: completion.text).font(.system(size: ChromeMetrics.text(12.5), design: .monospaced)).foregroundStyle(theme.text).lineLimit(1)
+            Text(verbatim: completion.text).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.text).lineLimit(1)
             Spacer(minLength: 8)
             Text(verbatim: completion.detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: 26)
-        .background(RoundedRectangle(cornerRadius: 7).fill(highlighted ? theme.selected : .clear))
+        .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? theme.selected : .clear))
         .contentShape(Rectangle())
     }
 }

@@ -71,7 +71,7 @@ extension KubernetesPageModel {
     package static var volumeColumnSpec: ResourceColumn {
         ResourceColumn(
             id: volumeColumn, title: "Used", width: 180, minWidth: 40,
-            help: "What the volume holds against its capacity, from Prometheus (kubelet_volume_stats_used_bytes and _capacity_bytes). Read every minute while shown.")
+            help: "What the volume holds against its capacity, from Prometheus (kubelet_volume_stats_used_bytes and _capacity_bytes). Read every minute while shown.", numeric: true)
     }
 
     package func volumeUsage(of row: KubeListRow) -> KubeUsageCell {

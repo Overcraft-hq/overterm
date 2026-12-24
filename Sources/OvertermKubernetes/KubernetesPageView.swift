@@ -33,6 +33,15 @@ package struct KubernetesPageView: View {
     /// Production's colour: the band, the context's dot, its card's edge.
     package static let production = ProductionColor.color
 
+    /// Where what floats over the page stands: under its header.
+    private static let floatTop: CGFloat = 70
+    /// A kind's name, under its section's.
+    private static let kindIndent: CGFloat = 42
+    /// The favourite's star, at a kind's right end.
+    private static let starRoom: CGFloat = 28
+    /// A sentence in an empty list, clear of its header.
+    package static var underHeader: CGFloat { ChromeMetrics.row(32) + ChromeSpace.wide }
+
     package var body: some View {
         VStack(spacing: 0) {
             if let band = page.band, model.enabled {
@@ -58,31 +67,31 @@ package struct KubernetesPageView: View {
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
         .overlay { if page.cheatSheet { KubeKeySheetView(page: page, theme: theme) } }
         .overlay(alignment: .top) {
-            if page.picker != nil { KubePickerView(page: page, theme: theme).padding(.top, 70) }
+            if page.picker != nil { KubePickerView(page: page, theme: theme).padding(.top, Self.floatTop) }
         }
         .overlay(alignment: .top) {
-            if page.command != nil { KubeCommandBarView(page: page, theme: theme).padding(.top, 70) }
+            if page.command != nil { KubeCommandBarView(page: page, theme: theme).padding(.top, Self.floatTop) }
         }
         .overlay(alignment: .top) {
-            if page.forwardDraft != nil { KubeForwardSheetView(page: page, theme: theme).padding(.top, 70) }
+            if page.forwardDraft != nil { KubeForwardSheetView(page: page, theme: theme).padding(.top, Self.floatTop) }
         }
         .overlay(alignment: .top) {
-            if page.scaleDraft != nil { KubeScaleSheetView(page: page, theme: theme).padding(.top, 70) }
+            if page.scaleDraft != nil { KubeScaleSheetView(page: page, theme: theme).padding(.top, Self.floatTop) }
         }
         .overlay(alignment: .top) {
-            if page.resizeDraft != nil { KubeResizeSheetView(page: page, theme: theme).padding(.top, 70) }
+            if page.resizeDraft != nil { KubeResizeSheetView(page: page, theme: theme).padding(.top, Self.floatTop) }
         }
         .overlay(alignment: .top) {
-            if page.namespaceDraft != nil { KubeNamespaceSheetView(page: page, theme: theme).padding(.top, 70) }
+            if page.namespaceDraft != nil { KubeNamespaceSheetView(page: page, theme: theme).padding(.top, Self.floatTop) }
         }
         .overlay(alignment: .top) {
-            if page.contextSettingsDraft != nil { KubeContextSettingsSheetView(page: page, theme: theme).padding(.top, 70) }
+            if page.contextSettingsDraft != nil { KubeContextSettingsSheetView(page: page, theme: theme).padding(.top, Self.floatTop) }
         }
         .overlay(alignment: .top) {
-            if page.myAccess != nil { KubeMyAccessView(page: page, theme: theme).padding(.top, 70) }
+            if page.myAccess != nil { KubeMyAccessView(page: page, theme: theme).padding(.top, Self.floatTop) }
         }
         .overlay(alignment: .top) {
-            if page.namespaceCompare != nil { KubeNamespaceCompareView(page: page, theme: theme).padding(.top, 70) }
+            if page.namespaceCompare != nil { KubeNamespaceCompareView(page: page, theme: theme).padding(.top, Self.floatTop) }
         }
         .onChange(of: page.focusFilter) { _, _ in focus = .filter }
         // A table with no columns refuses the keyboard: given it while the
@@ -104,7 +113,7 @@ package struct KubernetesPageView: View {
             if model.enabled, !model.contexts.contexts.isEmpty {
                 caption("Contexts")
                 contextList
-                caption("Resources").padding(.top, 10)
+                caption("Resources").padding(.top, 12)
                 kindFilterField
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
@@ -140,7 +149,7 @@ package struct KubernetesPageView: View {
                             Text(verbatim: group.heading.title)
                                 .font(.system(size: ChromeMetrics.text(10), weight: .medium))
                                 .foregroundStyle(theme.text3)
-                                .padding(.leading, 10)
+                                .padding(.leading, 12)
                                 .padding(.top, group.id == listing.groups.first?.id ? 0 : 6)
                                 .padding(.bottom, 1)
                                 .accessibilityIdentifier("kubernetes.contextGroup.\(group.id)")
@@ -156,9 +165,9 @@ package struct KubernetesPageView: View {
                     page.showHiddenContexts.toggle()
                 } label: {
                     Text(verbatim: page.showHiddenContexts ? "Hide \(listing.hidden.count) Hidden" : "Show \(listing.hidden.count) Hidden")
-                        .font(.system(size: ChromeMetrics.text(10.5)))
+                        .font(.system(size: ChromeMetrics.text(11)))
                         .foregroundStyle(theme.text3)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 12)
                         .frame(height: 20)
                         .contentShape(Rectangle())
                 }
@@ -193,16 +202,16 @@ package struct KubernetesPageView: View {
                         } else if !section.listsKinds {
                             KubeForwardsCount(forwards: page.forwards, theme: theme)
                         } else if !model.catalog.isEmpty {
-                            Text(verbatim: "\(kinds.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                            Text(verbatim: "\(kinds.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                         }
-                        Text(verbatim: section.key).foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                        Text(verbatim: section.key).foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                     }
                 }
-                .font(.system(size: ChromeMetrics.text(12.5)))
+                .font(.system(size: ChromeMetrics.text(12)))
                 .foregroundStyle(shown ? theme.text : theme.text2)
                 // Before the symbol, the chevron's place: after the name it cut "Custom Resources" short.
                 .padding(.leading, 16)
-                .padding(.trailing, 10)
+                .padding(.trailing, 12)
                 .frame(height: 28)
                 .contentShape(Rectangle())
             }
@@ -214,7 +223,7 @@ package struct KubernetesPageView: View {
                         page.toggleSection(section)
                     } label: {
                         Image(systemName: open ? "chevron.down" : "chevron.right")
-                            .font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                            .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                             .foregroundStyle(theme.text3)
                             .frame(width: 16, height: 28)
                             .contentShape(Rectangle())
@@ -229,13 +238,13 @@ package struct KubernetesPageView: View {
                 ForEach(Array(kinds.enumerated()), id: \.element.fullName) { offset, kind in
                     // Custom resources by API group, each named once.
                     if section == .custom, offset == 0 || kinds[offset - 1].group != kind.group {
-                        Text(verbatim: kind.group).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).padding(.leading, 42).padding(.top, 4)
+                        Text(verbatim: kind.group).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).padding(.leading, Self.kindIndent).padding(.top, 4)
                     }
                     kindRow(kind)
                 }
                 if kinds.isEmpty {
                     Text(verbatim: model.catalog.isEmpty ? (model.discoveryProblem ?? "Reading what the cluster serves…") : "None here.")
-                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.leading, 42).padding(.vertical, 4)
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.leading, Self.kindIndent).padding(.vertical, 4)
                 }
             }
         }
@@ -268,7 +277,7 @@ package struct KubernetesPageView: View {
         .font(.system(size: ChromeMetrics.text(12)))
         .padding(.horizontal, 8)
         .frame(height: 26)
-        .background(RoundedRectangle(cornerRadius: 7).fill(theme.selected.opacity(0.5)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(theme.selected.opacity(0.5)))
         .padding(.bottom, 4)
     }
 
@@ -276,10 +285,10 @@ package struct KubernetesPageView: View {
     private func foundRows(_ found: [KubeResourceKind]) -> some View {
         if found.isEmpty {
             Text(verbatim: "No kind matches \"\(page.kindFilter)\".")
-                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 10).padding(.vertical, 4)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 12).padding(.vertical, 4)
         }
         ForEach(found, id: \.fullName) { kind in
-            kindRow(kind, indent: 10, beside: kind.group.isEmpty ? "core" : kind.group, from: "found")
+            kindRow(kind, indent: ChromeSpace.wide, beside: kind.group.isEmpty ? "core" : kind.group, from: "found")
         }
     }
 
@@ -291,7 +300,7 @@ package struct KubernetesPageView: View {
                 Image(systemName: "star").frame(width: 18)
                 Text("Favourites")
             }
-            .font(.system(size: ChromeMetrics.text(12.5)))
+            .font(.system(size: ChromeMetrics.text(12)))
             .foregroundStyle(theme.text2)
             .padding(.leading, 16)
             .frame(height: 28)
@@ -301,7 +310,7 @@ package struct KubernetesPageView: View {
 
     /// `beside`: what tells a found kind from another of its name. `from`:
     /// the list the row is in, as a kind may be in two at once.
-    private func kindRow(_ kind: KubeResourceKind, indent: CGFloat = 42, beside: String? = nil, from list: String = "kind") -> some View {
+    private func kindRow(_ kind: KubeResourceKind, indent: CGFloat = KubernetesPageView.kindIndent, beside: String? = nil, from list: String = "kind") -> some View {
         let shown = model.kind.fullName == kind.fullName && page.showsSection
         let favorite = page.isFavorite(kind)
         let row = "\(list).\(kind.fullName)"
@@ -314,19 +323,19 @@ package struct KubernetesPageView: View {
             HStack(spacing: 6) {
                 Text(verbatim: title).lineLimit(1).truncationMode(.middle).layoutPriority(1)
                 if let beside {
-                    Text(verbatim: beside).foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5))).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: beside).foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(11))).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 4)
                 if shown, model.listState == .live {
-                    Text(verbatim: "\(model.rows.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                    Text(verbatim: "\(model.rows.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                 }
             }
             .font(.system(size: ChromeMetrics.text(12)))
             .foregroundStyle(shown ? theme.text : theme.text2)
             .padding(.leading, indent)
-            .padding(.trailing, 28)
+            .padding(.trailing, Self.starRoom)
             .frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 7).fill(shown ? theme.selected : .clear))
+            .background(RoundedRectangle(cornerRadius: 6).fill(shown ? theme.selected : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -358,7 +367,7 @@ package struct KubernetesPageView: View {
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3).padding(.horizontal, 10)
+        Text(text).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3).padding(.horizontal, 12)
             .padding(.bottom, 2)
     }
 
@@ -398,9 +407,9 @@ package struct KubernetesPageView: View {
             }
             .font(.system(size: ChromeMetrics.text(12)))
             .foregroundStyle(picked ? theme.text : hidden ? theme.text3 : theme.text2)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 7).fill(picked ? theme.selected : .clear))
+            .background(RoundedRectangle(cornerRadius: 6).fill(picked ? theme.selected : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -422,13 +431,13 @@ package struct KubernetesPageView: View {
         return Button {
             page.openPicker(.namespace)
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: "square.dashed").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
                 Text(verbatim: page.scopeLabel).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                 if page.scopeNote != nil {
                     Image(systemName: "exclamationmark.circle").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
                 }
-                Image(systemName: "chevron.down").font(.system(size: ChromeMetrics.text(8), weight: .semibold)).foregroundStyle(theme.text3)
+                Image(systemName: "chevron.down").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: 200, minHeight: 26, maxHeight: 26)
@@ -444,15 +453,15 @@ package struct KubernetesPageView: View {
 
     /// The context: its class, how it signs in, its server, whether it can be written to.
     private func contextCard(_ context: KubeContext) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 DockerStatusDot(kind: .idle, color: classColor(context), label: classWord(context))
                 Text(verbatim: page.classLabel ?? "").font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
             }
-            Text(verbatim: context.name).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(2)
+            Text(verbatim: context.name).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(2)
                 .truncationMode(.middle).textSelection(.enabled)
             Text(verbatim: [context.auth.map { "\($0)" }, context.server].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(2).truncationMode(.middle)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2).truncationMode(.middle)
             // The user's own kubectl, pinned to this context: not read-only.
             Button {
                 page.openTerminal()
@@ -485,7 +494,7 @@ package struct KubernetesPageView: View {
             .help("What you may do here, kind by kind in the namespaces shown, and who holds which role — read from the cluster's RBAC.")
             .accessibilityIdentifier("kubernetes.myAccess.open")
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(theme.rowHover.opacity(0.6)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(context.isProduction ? Self.production : .clear, lineWidth: 1.5))
@@ -532,7 +541,7 @@ package struct KubernetesPageView: View {
     /// Prometheus on…").
     @ViewBuilder private var metricsNoteBar: some View {
         if let note = page.metricsNote {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2).truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true).help(note)
                     .accessibilityIdentifier("kubernetes.metricsNote")
@@ -550,7 +559,7 @@ package struct KubernetesPageView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Text(verbatim: page.title).font(.system(size: ChromeMetrics.text(20), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1).fixedSize()
                 .accessibilityIdentifier("kubernetes.title")
             if page.allPinnedShows {
@@ -566,7 +575,7 @@ package struct KubernetesPageView: View {
                         page.showFailing()
                     } label: {
                         Text(verbatim: "\(failing) \(page.isPods ? "failing" : "not ready")")
-                            .font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(TabStatusStyle.failed).lineLimit(1).fixedSize()
+                            .font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(TabStatusStyle.failed).lineLimit(1).fixedSize()
                             .padding(.horizontal, 8).padding(.vertical, 2)
                             .background(Capsule().fill(TabStatusStyle.failed.opacity(only ? 0.28 : 0.14)))
                             .contentShape(Capsule())
@@ -578,14 +587,14 @@ package struct KubernetesPageView: View {
             }
             if page.detail == nil, let problem = page.commandProblem {
                 // Two lines before it is cut: a refusal's reason is the point of it.
-                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).lineLimit(2).truncationMode(.tail)
+                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).lineLimit(2).truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true).help(problem).accessibilityIdentifier("kubernetes.commandProblem")
             } else if page.detail == nil, let status = page.writeStatus {
-                Text(verbatim: status.text).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(status.isFailure ? TabStatusStyle.failed : theme.text2)
+                Text(verbatim: status.text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(status.isFailure ? TabStatusStyle.failed : theme.text2)
                     .lineLimit(1).truncationMode(.tail).help(status.text).accessibilityIdentifier("kubernetes.writeStatus")
             } else if page.detail == nil, let status = page.compareStatus {
                 // Compare with… from a row's menu, no detail open: said here.
-                Text(verbatim: status.text).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                Text(verbatim: status.text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     .lineLimit(1).truncationMode(.tail).help(status.text).accessibilityIdentifier("kubernetes.compareStatus")
             }
             Spacer(minLength: 12)
@@ -734,6 +743,7 @@ package struct KubernetesPageView: View {
                 }
             )
             .with {
+                $0.header = ResourceHeaderLook(theme)
                 $0.export = page.listExport
                 $0.columnChoices = page.columnChoices
                 $0.toggleColumn = { [weak page] id in page?.toggleColumn(id) }
@@ -777,7 +787,7 @@ package struct KubernetesPageView: View {
                     }
                 }
                 .font(.system(size: ChromeMetrics.text(12)))
-                .padding(.horizontal, 20).padding(.top, 34)
+                .padding(.horizontal, 20).padding(.top, Self.underHeader)
             }
             if let quickLook = page.quickLook {
                 KubeQuickLookView(page: page, session: quickLook, theme: theme).id(ObjectIdentifier(quickLook))
@@ -824,16 +834,16 @@ package struct KubernetesPageView: View {
         }
     }
 
-    /// A cell as the server wrote it — a failing pod's Status in red with
-    /// its reason, an age kept moving.
+    /// A cell as the server wrote it — a status with its dot, coloured words
+    /// only for one that fails or waits, numbers against the right edge, an
+    /// age kept moving.
     private func cell(_ row: KubeListRow, _ column: ResourceColumn?) -> AnyView {
         let view: AnyView
         if column?.id == KubernetesPageModel.namespaceColumn {
             view = AnyView(Text(verbatim: row.row.id.namespace ?? "").foregroundStyle(theme.text2))
         } else if let column, let measure = KubernetesPageModel.measure(of: column.id) {
             let usage = page.usage(measure, of: row)
-            let text = Text(verbatim: usage.text).font(.system(size: ChromeMetrics.text(12), design: .monospaced))
-                .foregroundStyle(usage.sort == nil ? theme.text3 : theme.text2)
+            let text = Text(verbatim: usage.text).foregroundStyle(usage.sort == nil ? theme.text3 : theme.text2)
             if let strip = page.heatStrip(measure, of: row) {
                 // A node's: its last 15 minutes beside the number (metrics.md 2.1).
                 view = AnyView(
@@ -853,23 +863,15 @@ package struct KubernetesPageView: View {
             let color: Color =
                 switch KubePodShares.level(share, cell) {
                 case .over: TabStatusStyle.failed
-                case .near: TabStatusStyle.waiting
+                case .near: theme.orangeText
                 case .normal: cell.sort == nil ? theme.text3 : theme.text2
                 }
-            view = AnyView(
-                Text(verbatim: cell.text).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(color)
-                    .help(cell.help ?? share.help))
+            view = AnyView(Text(verbatim: cell.text).foregroundStyle(color).help(cell.help ?? share.help))
         } else if column?.id == KubernetesPageModel.volumeColumn {
             let usage = page.volumeUsage(of: row)
-            view = AnyView(
-                Text(verbatim: usage.text).font(.system(size: ChromeMetrics.text(12), design: .monospaced))
-                    .foregroundStyle(usage.sort == nil ? theme.text3 : theme.text2)
-                    .help(usage.help ?? ""))
+            view = AnyView(Text(verbatim: usage.text).foregroundStyle(usage.sort == nil ? theme.text3 : theme.text2).help(usage.help ?? ""))
         } else if column?.id == KubeDeploymentHint.column {
-            let hint = row.hint
-            view = AnyView(
-                Text(verbatim: hint?.text ?? "")
-                    .foregroundStyle(hint?.isBad == true ? TabStatusStyle.failed : hint?.isDone == true ? theme.text : TabStatusStyle.waiting))
+            view = row.hint.map { AnyView(KubeStatusCell(KubeStatusTone($0), $0.text, theme: theme)) } ?? AnyView(EmptyView())
         } else if let column, let (index, server) = page.column(column.id) {
             let text = index < row.row.cells.count ? row.row.cells[index].text : ""
             switch server.name.lowercased() {
@@ -882,34 +884,36 @@ package struct KubernetesPageView: View {
             case "status" where row.summary?.isFailing == true:
                 view = AnyView(
                     HStack(spacing: 4) {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(10)))
-                        Text(verbatim: row.summary?.exitReason ?? text).layoutPriority(1)
+                        KubeStatusCell(.failed, row.summary?.exitReason ?? text, theme: theme).layoutPriority(1)
                             .help("\(row.row.id.name): \(row.summary?.exitReason ?? text)" as String)
                         Spacer(minLength: 4)
                         askWhyButton(row).fixedSize()
-                    }
-                    .foregroundStyle(TabStatusStyle.failed))
-            case "status" where row.summary != nil:
-                let done = row.summary?.isReady == true || row.summary?.isCompleted == true
-                view = AnyView(Text(verbatim: text).foregroundStyle(done ? theme.text : TabStatusStyle.waiting).help(text))
+                    })
             case "status":
-                // A node's (Ready,SchedulingDisabled), anything without a summary: whole on hover too.
-                view = AnyView(Text(verbatim: text).foregroundStyle(theme.text2).help(text))
+                // A pod's by its summary; a node's (Ready,SchedulingDisabled), a Job's by its word; else plain, whole on hover too.
+                if let tone = row.summary.map(KubeStatusTone.init) ?? KubeStatusTone(status: text, of: model.kind) {
+                    view = AnyView(KubeStatusCell(tone, text, theme: theme))
+                } else {
+                    view = AnyView(Text(verbatim: text).foregroundStyle(theme.text2).help(text))
+                }
             case "name":
                 view = AnyView(Text(verbatim: text).foregroundStyle(theme.text))
             default:
-                view = AnyView(Text(verbatim: text).foregroundStyle(theme.text2))
+                let missing = column.numeric && (text.isEmpty || text == "<none>")
+                view = AnyView(Text(verbatim: missing ? KubeListCells.missing : text).foregroundStyle(missing ? theme.text3 : theme.text2))
             }
         } else {
             view = AnyView(EmptyView())
         }
+        let numeric = column?.numeric == true
         return AnyView(
             view
-                .font(.system(size: ChromeMetrics.text(12)))
+                .font(numeric ? ChromeText.supporting.font(design: .monospaced) : ChromeText.body.font())
                 .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .padding(.horizontal, 6)
+                // A number cut keeps its beginning: `14…` of `14 (40s ago)`.
+                .truncationMode(numeric ? .tail : .middle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: numeric ? .trailing : .leading)
+                .padding(.horizontal, ResourceHeaderView.inset)
                 .environment(\.colorScheme, theme.isDark ? .dark : .light))
     }
 
@@ -920,10 +924,10 @@ package struct KubernetesPageView: View {
             page.askWhy(row: row.id)
         } label: {
             HStack(spacing: 2) {
-                Image(systemName: "sparkles").font(.system(size: ChromeMetrics.text(9)))
+                Image(systemName: "sparkles").font(.system(size: ChromeMetrics.text(10)))
                 Text("Why").font(.system(size: ChromeMetrics.text(11)))
             }
-            .padding(.horizontal, 5)
+            .padding(.horizontal, 6)
             .frame(height: 18)
             .background(Capsule().fill(TabColor.purple.color.opacity(0.18)))
             .contentShape(Capsule())
@@ -1014,7 +1018,7 @@ package struct KubeOverviewCount: View {
 
     package var body: some View {
         if session.state != .idle, session.overview.problems > 0 {
-            Text(verbatim: "\(session.overview.problems)").foregroundStyle(TabStatusStyle.failed).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+            Text(verbatim: "\(session.overview.problems)").foregroundStyle(TabStatusStyle.failed).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
         }
     }
 }
