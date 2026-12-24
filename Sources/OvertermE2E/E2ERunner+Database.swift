@@ -109,6 +109,8 @@ extension E2ERunner {
         try? model.store.save(reader)
         console.use(reader)
         console.confirm = { _, _ in true }
+        // One thing at a time: a result shows a moment before its run ends.
+        _ = await eventually(10) { !console.isRunning }
         console.run(["INSERT INTO orders VALUES (4, 1, 'x')"])
         check(
             "a read-only connection refuses a write", await eventually(5) { console.current?.error?.contains("only reads") == true },

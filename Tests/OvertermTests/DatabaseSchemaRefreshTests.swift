@@ -71,6 +71,21 @@ final class DatabaseSchemaRefreshTests: XCTestCase {
         XCTAssertEqual(session.columns(of: "orders", in: "main").map(\.name), ["id", "note", "total"])
     }
 
+    /// Completion reading a schema's columns while an agent's db_schema
+    /// asks for them: the second waits for the read, never goes on without
+    /// — it answered every table with no columns.
+    func testASecondAskerOfTheColumnsWaitsForTheFirstsRead() async {
+        await run("ALTER TABLE orders ADD COLUMN total REAL")
+        XCTAssertNil(session.columns["main"])
+        let reads = session.catalogReads
+        let first = Task { await session.loadColumns("main") }
+        while session.catalogReads == reads { await Task.yield() }
+        await session.loadColumns("main")
+        XCTAssertEqual(session.columns(of: "orders", in: "main").map(\.name), ["id", "note", "total"])
+        await first.value
+        XCTAssertEqual(session.catalogReads, reads + 1, "read once for both")
+    }
+
     func testOnlyWhatTheStatementTouchedIsDropped() async {
         await run("ATTACH DATABASE '\(file.path)-other' AS other", "CREATE TABLE other.logs (a)")
         await session.loadTables("main")

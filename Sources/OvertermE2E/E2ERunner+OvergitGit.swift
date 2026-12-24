@@ -424,8 +424,10 @@ extension E2ERunner {
         // The Reflog: where HEAD has been, Reset Here… to one of them.
         if !model.isExpanded(.reflog) { model.toggle(.reflog) }
         await model.refresh([.reflog])
+        // Asked while another read runs (the Undo's own), it is read after that one.
         check(
-            "the Reflog section reads HEAD's moves", model.reflog.contains { $0.subject == "commit: u2 again" } && model.reflog.contains { $0.subject.hasPrefix("reset: moving to") },
+            "the Reflog section reads HEAD's moves",
+            await eventually(10) { model.reflog.contains { $0.subject == "commit: u2 again" } && model.reflog.contains { $0.subject.hasPrefix("reset: moving to") } },
             "\(model.reflog.prefix(4).map(\.subject))")
         if let earlier = model.reflog.first(where: { $0.sha == tip }) {
             let reset = await app.overgit(.resetHere(earlier.sha), confirmed: true)

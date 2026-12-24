@@ -126,7 +126,9 @@ extension E2ERunner {
             labels: [KubeApplications.nameLabel: "cart", KubeApplications.instanceLabel: "cart", KubeApplications.partOfLabel: "acme-shop"])
         fake.setFields("nodes", "fake-node-1", ["status": ["allocatable": ["cpu": "4", "memory": "8Gi"], "capacity": ["cpu": "4", "memory": "8Gi"]]])
         fake.setNodeMetrics("fake-node-1", cpu: "1", memory: "2Gi")
-        let watches = fake.openWatches
+        // The page's own follow of the CRDs opens when it can, not the Overview's.
+        func follows() -> Int { fake.watched.filter { $0 != KubernetesModel.crdName }.count }
+        let watches = follows()
         check("1 is the Overview", page.press("1") && page.section == .overview && page.title == "Overview")
         let overview = page.clusterOverview
         check(
@@ -166,12 +168,12 @@ extension E2ERunner {
             await eventually(15) { KubeHeatStripRegistry.shared.strip(KubeClusterCharts.stripIdentifier("fake-node-1", .cpu), in: scope).map { $0.filled > 0 && $0.sampled } == true },
             KubeHeatStripRegistry.shared.lines(in: scope).joined(separator: "; "))
         check("no node read of its own for them", !fake.requests.contains { $0.path.hasPrefix("/apis/metrics.k8s.io/v1beta1/nodes/") })
-        check("while it shows, its lists are watched", fake.openWatches > watches, "\(fake.openWatches) open, \(watches) before")
+        check("while it shows, its lists are watched", follows() > watches, "\(follows()) open, \(watches) before")
         check("the list's verbs aren't keys here", !page.press("r"))
         check("2 is Workloads again", page.press("2") && page.section == .workloads)
         check(
-            "its follows end", await eventually(10) { fake.openWatches <= watches && overview.state == .idle },
-            "\(fake.openWatches) open, \(watches) before: \(fake.watched); \(overview.state)")
+            "its follows end", await eventually(10) { follows() <= watches && overview.state == .idle },
+            "\(follows()) open, \(watches) before: \(fake.watched); \(overview.state)")
         check("Workloads' last kind, its usage again", model.kind.fullName == "pods" && page.columns.map(\.title).contains("CPU"))
 
         // Hidden: no usage asked.

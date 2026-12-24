@@ -77,6 +77,7 @@ extension E2ERunner {
         console.run(["SELECT count(*) FROM scratch"])
         check("with the wrong name typed, nothing was dropped", await eventually(5) { console.current?.result?.rows == [["0"]] }, console.current?.error ?? "-")
         console.confirmNamed = { $0.typedName }
+        _ = await eventually(10) { !console.isRunning }
         console.run(["DROP TABLE scratch"])
         _ = await eventually(10) { !console.isRunning }
         console.run(["SELECT count(*) FROM scratch"])

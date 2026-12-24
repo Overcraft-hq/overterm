@@ -1,11 +1,25 @@
 #if E2E
 import AppKit
+import WebKit
 import GhosttyKit
 
 /// Notes ▸ New Drawing: an Excalidraw canvas in the editor, written as
 /// Obsidian Excalidraw writes it — elements drawn are in the file, the
 /// file reopened shows them, and one changed on disk is redrawn.
 extension E2ERunner {
+    /// What the page's WebKit makes of a small canvas with nothing of
+    /// Excalidraw's in it: "png", or "none".
+    private func plainCanvasAsPNG(_ webView: WKWebView) async -> String {
+        let script = """
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 16;
+            canvas.getContext("2d").fillRect(0, 0, 8, 8);
+            const blob = await new Promise((done) => canvas.toBlob(done, "image/png"));
+            return blob && blob.size > 0 ? "png" : "none";
+            """
+        return (try? await webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)) as? String ?? "no answer"
+    }
+
     package func drawingScenario() async {
         let notes = app.notes
         let root = notes.vault.root
@@ -100,9 +114,16 @@ extension E2ERunner {
         app.copyDrawing(svg: false) { copied = $0 }
         _ = await eventually(10) { copied != nil }
         let png = GhosttyRuntime.pasteboard(GHOSTTY_CLIPBOARD_STANDARD)?.data(forType: .png)
-        check(
-            "Copy Drawing as PNG puts a picture on the clipboard", copied == true && png?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true,
-            "\(png?.count ?? 0) bytes, copied \(copied.map { "\($0)" } ?? "never answered"), \(reopened.view.lastLog ?? "nothing logged")")
+        // CI's VM: its WebKit encodes no canvas at all, of any size — asked
+        // of a plain one here, so only that is let through.
+        let plain = copied == true ? "" : await plainCanvasAsPNG(reopened.view.webView)
+        if plain == "none" {
+            unverifiedHere("Copy Drawing as PNG puts a picture on the clipboard", "this Mac's WebKit makes no PNG of any canvas")
+        } else {
+            check(
+                "Copy Drawing as PNG puts a picture on the clipboard", copied == true && png?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true,
+                "\(png?.count ?? 0) bytes, copied \(copied.map { "\($0)" } ?? "never answered"), \(reopened.view.lastLog ?? "nothing logged"); a plain canvas: \(plain)")
+        }
 
         // Somebody else's edit (Obsidian, an agent): the canvas follows it.
         if let text = try? String(contentsOf: url, encoding: .utf8), let file = DrawingFile.parse(text, markdown: true) {

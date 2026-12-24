@@ -34,9 +34,10 @@ on:
         required: false
         default: ""
 
-# One at a time; a manual run waits for the nightly rather than cancel it.
+# One at a time a branch; on main, a manual run waits for the nightly rather
+# than cancel it. A branch's doesn't wait for main's, hours long.
 concurrency:
-  group: e2e-nightly
+  group: e2e-nightly-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -54,7 +55,8 @@ env:
 jobs:
   # Has main moved since the last nightly that passed? A manual run always goes.
   gate:
-    if: github.ref == 'refs/heads/main'
+    # By hand on any branch too: a fix for the runner is tried there first.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -275,7 +277,7 @@ jobs:
   # On its own machine and token: only this job may write issues.
   report:
     needs: e2e
-    if: failure() && needs.e2e.result == 'failure'
+    if: failure() && needs.e2e.result == 'failure' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -176,10 +176,17 @@ extension E2ERunner {
         // The theme changing live: the pinned lines are drawn from the new colours.
         scroll(toLine: deep + 1, plus: -3.5)
         _ = await eventually(3) { header.lines == deepPinned }
+        func past() -> CGFloat { editor.stickyVisibleTop - textView.lineRect(at: starts[deep + 1]).minY }
+        let place = past()
         editor.applyTerminalColors()
+        check("a theme change leaves the text where it was", abs(past() - place) < 1, "\(past()) from the line, \(place) before")
         check(
             "a theme change reaches the pinned lines where they stand",
             header.theme.background == editor.theme.background && header.lines == deepPinned && !header.isHidden, "\(header.lines)")
+
+        // The colours painted since, and the text around laid out: still there.
+        await pause(1)
+        check("and it is still there a second later", abs(past() - place) < 1, "\(past()) from the line, \(place) before")
 
         // Settings ▸ Editor: off, and on again.
         Settings.shared.set("editor.stickyScroll", .bool(false))

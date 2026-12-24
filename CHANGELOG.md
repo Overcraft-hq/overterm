@@ -6,9 +6,11 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
-## 2.0.1 — 2026-12-09
+## 2.0.1 — 2026-12-24
 
 - A mermaid diagram in a note's reading view goes through the app's own DOMPurify too, not only the one mermaid bundles
+- An agent's `db_schema` waits for a schema's columns already being read, where it answered every table without its columns
+- A theme change no longer moves the text in the editor, far down a long file on a screen that isn't Retina
 
 ## 2.0.0 — 2026-12-09
 
