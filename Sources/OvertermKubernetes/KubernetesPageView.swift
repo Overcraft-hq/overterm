@@ -195,18 +195,18 @@ package struct KubernetesPageView: View {
                         Text(verbatim: "\(kinds.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
                     }
                     Text(verbatim: section.key).foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
-                    // The chevron's place: the button is over it, not in this one.
-                    if section.listsKinds { Color.clear.frame(width: 12, height: 1) }
                 }
                 .font(.system(size: ChromeMetrics.text(12.5)))
                 .foregroundStyle(shown ? theme.text : theme.text2)
-                .padding(.horizontal, 10)
+                // Before the symbol, the chevron's place: after the name it cut "Custom Resources" short.
+                .padding(.leading, 16)
+                .padding(.trailing, 10)
                 .frame(height: 28)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("kubernetes.section.\(section.rawValue)")
-            .overlay(alignment: .trailing) {
+            .overlay(alignment: .leading) {
                 if section.listsKinds {
                     Button {
                         page.toggleSection(section)
@@ -214,7 +214,7 @@ package struct KubernetesPageView: View {
                         Image(systemName: open ? "chevron.down" : "chevron.right")
                             .font(.system(size: ChromeMetrics.text(9), weight: .semibold))
                             .foregroundStyle(theme.text3)
-                            .frame(width: 24, height: 28)
+                            .frame(width: 16, height: 28)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -227,13 +227,13 @@ package struct KubernetesPageView: View {
                 ForEach(Array(kinds.enumerated()), id: \.element.fullName) { offset, kind in
                     // Custom resources by API group, each named once.
                     if section == .custom, offset == 0 || kinds[offset - 1].group != kind.group {
-                        Text(verbatim: kind.group).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).padding(.leading, 36).padding(.top, 4)
+                        Text(verbatim: kind.group).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).padding(.leading, 42).padding(.top, 4)
                     }
                     kindRow(kind)
                 }
                 if kinds.isEmpty {
                     Text(verbatim: model.catalog.isEmpty ? (model.discoveryProblem ?? "Reading what the cluster serves…") : "None here.")
-                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.leading, 36).padding(.vertical, 4)
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.leading, 42).padding(.vertical, 4)
                 }
             }
         }
@@ -291,7 +291,7 @@ package struct KubernetesPageView: View {
             }
             .font(.system(size: ChromeMetrics.text(12.5)))
             .foregroundStyle(theme.text2)
-            .padding(.horizontal, 10)
+            .padding(.leading, 16)
             .frame(height: 28)
             ForEach(favorites, id: \.fullName) { kind in kindRow(kind, from: "favorite") }
         }
@@ -299,7 +299,7 @@ package struct KubernetesPageView: View {
 
     /// `beside`: what tells a found kind from another of its name. `from`:
     /// the list the row is in, as a kind may be in two at once.
-    private func kindRow(_ kind: KubeResourceKind, indent: CGFloat = 36, beside: String? = nil, from list: String = "kind") -> some View {
+    private func kindRow(_ kind: KubeResourceKind, indent: CGFloat = 42, beside: String? = nil, from list: String = "kind") -> some View {
         let shown = model.kind.fullName == kind.fullName && page.showsSection
         let favorite = page.isFavorite(kind)
         let row = "\(list).\(kind.fullName)"
