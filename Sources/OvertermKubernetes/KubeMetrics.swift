@@ -168,8 +168,13 @@ package enum KubeMetricsReader {
 
     /// A HorizontalPodAutoscaler (autoscaling/v2), as its status says it.
     package static func hpa(_ data: Data) throws -> KubeHPAStatus {
-        let object = try object(data)
-        guard let name = (object["metadata"] as? [String: Any])?["name"] as? String else { throw Malformed(detail: "no HorizontalPodAutoscaler") }
+        guard let status = hpa(try object(data)) else { throw Malformed(detail: "no HorizontalPodAutoscaler") }
+        return status
+    }
+
+    /// The same from the object already read (its Overview's); nil without a name.
+    package static func hpa(_ object: [String: Any]) -> KubeHPAStatus? {
+        guard let name = (object["metadata"] as? [String: Any])?["name"] as? String else { return nil }
         let spec = object["spec"] as? [String: Any] ?? [:]
         let status = object["status"] as? [String: Any] ?? [:]
         func int(_ value: Any?) -> Int? { (value as? NSNumber)?.intValue }

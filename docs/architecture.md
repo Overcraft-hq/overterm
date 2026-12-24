@@ -9547,7 +9547,12 @@ as any object's. Its tabs (and a pod's Logs, below):
   system, capacity · allocatable, taints), Jobs and CronJobs (active jobs
   as links), Ingresses (each rule to its Service, as a link; TLS),
   ConfigMaps (keys and values — they are not secret), PVCs, PVs and
-  Namespaces; and for every kind the object (namespace, created, deleting,
+  Namespaces; HPAs (each metric now of its target), Roles and their
+  bindings (what is allowed, to whom), StorageClasses and admission
+  webhooks; any other kind's spec and status as rows (`KubeKindOverview`,
+  `anyKind`: three levels down, 40 rows, deeper as a count, a value masked
+  by its path's names and by its own shape — a Secret's data never), its pod
+  template as a workload's; and for every kind the object (namespace, created, deleting,
   finalizers, uid), its owners as links, its status conditions where it
   has them (a node's pressure conditions are bad when True), labels and
   annotations — the last-applied one left out. A selector (a workload's,
