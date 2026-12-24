@@ -66,6 +66,28 @@ final class KubeDetailFollowTests: XCTestCase {
         XCTAssertFalse(detail.isFollowed, "hidden: nothing followed")
     }
 
+    /// A detail's view goes a turn after its detail: what it asks then
+    /// neither reads another context nor is kept.
+    func testAClosedDetailNoLongerFillsTheVersionMap() async throws {
+        let model = model(pinned: ["fake-stage"])
+        let page = KubernetesPageModel(model: model)
+        api.add("deployments.apps", "web", namespace: "shop", values: ["Ready": "1/1"])
+        model.show()
+        defer { model.hide() }
+        page.visible = true
+        try await until("the pod") { model.rows.count == 1 }
+        page.open(KubeObjectRef(context: "fake-dev", kind: .deployments, namespace: "shop", name: "web"), from: .list)
+        let detail = try XCTUnwrap(page.detail)
+        try await until("read") { detail.state == .loaded }
+        page.showVersionMap(detail)
+        XCTAssertEqual(page.versionMap.ref, detail.ref)
+        page.closeDetail()
+        XCTAssertTrue(page.versionMap.cells.isEmpty)
+        page.showVersionMap(detail)
+        XCTAssertNil(page.versionMap.ref)
+        XCTAssertTrue(page.versionMap.cells.isEmpty)
+    }
+
     func testADetailThatCouldntBeReadIsAskedForAgain() async throws {
         let model = model()
         let page = KubernetesPageModel(model: model)
@@ -166,14 +188,18 @@ final class KubeDetailFollowTests: XCTestCase {
 
     // MARK: Helpers
 
-    private func model() -> KubernetesModel {
+    private func model(pinned: [String] = []) -> KubernetesModel {
         let context = KubeContext(
             name: "fake-dev", cluster: "fake-dev", server: "http://127.0.0.1:1", namespace: "shop", user: "anonymous", auth: KubeAuth.none, file: nil,
             contextClass: KubeClassifier.classify(context: "fake-dev", cluster: "fake-dev", set: nil), settings: KubeContextSettings())
         let model = KubernetesModel(proxies: KubeProxies())
         let list = KubeContextList(contexts: [context], current: "fake-dev")
         model.load = { _ in list }
-        model.readConfiguration = { KubernetesModel.Configuration() }
+        model.readConfiguration = {
+            var configuration = KubernetesModel.Configuration()
+            configuration.pinned = pinned
+            return configuration
+        }
         model.watchesSettings = false
         model.remembersSelection = false
         model.flushInterval = .milliseconds(20)

@@ -478,14 +478,13 @@ package struct KubernetesPageView: View {
                 .help("What kubectl get -o wide adds (\(KubernetesKey.wide.key))" as String)
             namespaceChip
             HStack(spacing: 4) {
-                Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                filterMenu
                 TextField(page.section == .gitops ? "Filter  is: kind: tool: repo:  /" : "Filter  /", text: $page.filter)
                     .textFieldStyle(.plain)
                     .font(.system(size: ChromeMetrics.text(12)))
                     .focused($focus, equals: .filter)
                     .onSubmit {
-                        page.applySelector()
-                        page.giveListTheKeyboard()
+                        page.submitFilter()
                     }
                     .onExitCommand {
                         page.filter = ""
@@ -535,6 +534,36 @@ package struct KubernetesPageView: View {
         }
         .padding(.horizontal, 20)
         .frame(height: 56)
+    }
+
+    /// The field's own menu: what was filtered by before, and the keys it
+    /// reads — one picked is typed, the field left waiting for its value.
+    private var filterMenu: some View {
+        Menu {
+            if !page.recentFilters.isEmpty {
+                Section("Recent") {
+                    ForEach(page.recentFilters, id: \.self) { text in Button(action: { page.useFilter(text) }) { Text(verbatim: text) } }
+                }
+            }
+            Section("Filter by") {
+                ForEach(page.filterWords) { word in
+                    Button {
+                        page.addFilterWord(word.name)
+                        focus = .filter
+                    } label: {
+                        Text(verbatim: "\(word.name)  \(word.takes)")
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Recent filters, and the keys the filter reads")
+        .accessibilityLabel("Filter keys")
+        .accessibilityIdentifier("kubernetes.filter.menu")
     }
 
     /// The list keeps its place in the view tree whatever it shows — loading,
@@ -598,6 +627,8 @@ package struct KubernetesPageView: View {
                 $0.export = page.listExport
                 $0.columnChoices = page.columnChoices
                 $0.toggleColumn = { [weak page] id in page?.toggleColumn(id) }
+                $0.columnsChanged = { [weak page] columns in page?.columnsChanged(columns) }
+                $0.resetColumns = page.hasDraggedColumns ? { [weak page] in page?.resetColumns() } : nil
             }
             if page.section == .overview {
                 KubeClusterOverviewView(page: page, session: page.clusterOverview, model: model, theme: theme)
