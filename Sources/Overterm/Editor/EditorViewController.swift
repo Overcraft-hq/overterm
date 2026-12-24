@@ -1153,6 +1153,10 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
     /// the next time it is asked for.
     package func applyTerminalColors() {
         guard isViewLoaded else { return }
+        // The colours set below lay the text out again, its lines above only
+        // guessed at: the one at the top is put back where it was. Asked for
+        // before any of them, `textColor` too.
+        let place = topPlace()
         theme = Self.makeTheme()
         textView.theme = theme
         textView.backgroundColor = theme.background
@@ -1171,9 +1175,6 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         if Self.notes?.invalidateReader(in: self) == true { updatePreview() }
         messageLabel.textColor = theme.text.withAlphaComponent(0.6)
         // The syntax colours are the theme's: every buffer is painted again.
-        // That lays the text out again, its lines above only guessed at: the
-        // one at the top is put back where it was.
-        let place = topPlace()
         let attributes = baseAttributes
         for buffer in buffers {
             buffer.storage.beginEditing()
@@ -1330,10 +1331,14 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             if style.strikethrough { styled.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: local) }
         }
         if buffer.livePreview { Self.notes?.styleLive(styled, at: range.location, in: buffer, editor: self) }
+        // Laid out again where a colour changed: the text stays where it was
+        // (`applyTerminalColors`). Live Preview's lines change height.
+        let place = buffer === active && !buffer.livePreview ? topPlace() : nil
         storage.beginEditing()
         Self.write(styled, at: range.location, into: storage)
         storage.endEditing()
         buffer.painted.insert(integersIn: range.location..<NSMaxRange(range))
+        if let place { scroll(backTo: place) }
         if buffer === active {
             // Recolouring mustn't move the caret or the selection.
             if textView.selectedRanges != selection { textView.selectedRanges = selection }
