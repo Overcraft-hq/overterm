@@ -9473,6 +9473,16 @@ CRDs) says so over the list (`waitingForSection`) and takes its first
 kind once it has one — a CRD added while it shows. The section follows
 the kind, whoever picked it (another window, the switcher).
 
+In the sidebar (`KubeSidebarKinds`, pure) a section gone to unfolds and
+stays so until its chevron folds it (`KubernetesPageModel.openSections`, a
+page's, not kept); the chevron goes nowhere. Over the sections are the
+Favourites — `kubernetes.favoriteKinds`, kubectl's full names in their
+order, those the shown context serves — which a kind's star, or its menu,
+adds to and takes from (`setFavorite`, through the store as a context's pin
+is). Find a kind filters every kind by title, full name or short name, a
+short name typed whole first; its group stands beside each. ↩ shows the
+first, Esc empties it.
+
 **The `:` bar** (k9s's; `KubeCommand`, `KubeKinds`, `KubeCommandBar`, pure,
 and `KubeCommandBarView`): `:<kind>[ <namespace>|all|-A][ /<filter>][ <label=value,…>][ @<context>]`
 — `:deploy`, `:po shop`, `:svc @fake-dev`, `:widgets /blue`,

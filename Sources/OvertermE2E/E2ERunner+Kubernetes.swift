@@ -2016,6 +2016,30 @@ extension E2ERunner {
                 && model.catalog.kinds(in: .custom).map(\.fullName) == ["widgets.example.com"], "\(model.catalog.all.map(\.fullName))")
         check("and drawn down the left", await drawn(["Custom Resources", "Deployments"]))
 
+        // Favourites, the filter over every kind, a section unfolded where one is.
+        if let services = model.catalog.kind(fullName: "services") {
+            check("no Favourites yet", page.favoriteKinds.isEmpty)
+            page.setFavorite(services, true)
+            check("a kind starred is a favourite", await eventually(5) { page.favoriteKinds.map(\.fullName) == ["services"] })
+            check("drawn on top", await shownText(15) { $0.contains("Favourites") } != nil)
+            page.toggleSection(.config)
+            check("a section unfolds from its chevron, the list as it was", page.openSections.contains(.config) && page.section == .workloads)
+            check("its kinds drawn", await shownText(15) { $0.contains("Limit Ranges") || $0.contains("Config Maps") || $0.contains("ConfigMaps") } != nil)
+            page.toggleSection(.config)
+            check("and folds", !page.openSections.contains(.config))
+            page.kindFilter = "widg"
+            check("the filter finds a custom resource's kind", page.foundKinds?.map(\.fullName) == ["widgets.example.com"])
+            check("drawn with its group", await shownText(15) { $0.contains("example.com") } != nil)
+            page.kindFilter = "svc"
+            page.submitKindFilter()
+            check("↩ shows the first, by its short name", model.kind.fullName == "services" && page.section == .network && page.kindFilter.isEmpty)
+            page.setFavorite(services, false)
+            check("unstarred, it is gone", await eventually(5) { page.favoriteKinds.isEmpty })
+            page.showSection(.workloads)
+        } else {
+            check("the services' kind", false)
+        }
+
         // `:` by the key as the window takes it.
         page.giveListTheKeyboard()
         _ = await eventually(3) { self.app.kubernetesListHasKeyboard() }

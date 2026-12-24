@@ -204,6 +204,38 @@ final class KubeContextSettingsDraftTests: XCTestCase {
         XCTAssertNil(entry["favouriteNamespaces"])
     }
 
+    /// A kind's star, through the store: the file edited in place, the others' order kept.
+    func testAFavouriteKindThroughTheStore() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "{\n  // mine\n  \"kubernetes.favoriteKinds\": [\"secrets\"]\n}\n".write(to: url, atomically: true, encoding: .utf8)
+        let settings = Settings(url: url, watch: false)
+        let page = page(settings, [context("fake-dev", KubeContextSettings(), false)])
+        page.setFavorite(.pods, true)
+        page.setFavorite(.pods, true)
+        XCTAssertEqual(settings.kubernetesFavoriteKinds, ["secrets", "pods"], "last, and once")
+        XCTAssertEqual(KubernetesModel.Configuration(settings).favoriteKinds, ["secrets", "pods"])
+        XCTAssertTrue(text().contains("// mine"), text())
+        page.setFavorite(.pods, false)
+        XCTAssertEqual(settings.kubernetesFavoriteKinds, ["secrets"])
+
+        try "{ not json".write(to: url, atomically: true, encoding: .utf8)
+        page.setFavorite(.pods, true)
+        XCTAssertEqual(text(), "{ not json", "a file that doesn't parse is left as it is")
+        XCTAssertNotNil(page.writeStatus)
+    }
+
+    func testASectionFoldsAndGoingToItUnfoldsIt() {
+        let page = page(Settings(url: url, watch: false), [context("fake-dev", KubeContextSettings(), false)])
+        XCTAssertEqual(page.openSections, [.workloads])
+        page.toggleSection(.config)
+        XCTAssertEqual(page.openSections, [.workloads, .config], "unfolded beside the one shown")
+        XCTAssertEqual(page.section, .workloads, "and not gone to")
+        page.toggleSection(.workloads)
+        XCTAssertEqual(page.openSections, [.config])
+        page.showSection(.workloads)
+        XCTAssertEqual(page.openSections, [.config, .workloads])
+    }
+
     /// K8S-U7: pinned from the context's menu or the sheet, through the store —
     /// settings.json edited in place, the others' order kept.
     func testPinnedThroughTheStore() throws {

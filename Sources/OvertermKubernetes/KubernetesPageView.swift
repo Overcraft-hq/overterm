@@ -19,8 +19,10 @@ package struct KubernetesPageView: View {
     /// The filter field's focus. The list's is the window's to give
     /// (`giveListTheKeyboard`, `focusPageList`): a `FocusState` no view is
     /// bound to takes the keyboard from the table and leaves it with the window.
-    package enum Focus: Hashable { case filter }
+    package enum Focus: Hashable { case filter, kinds }
     @FocusState private var focus: Focus?
+    /// The sidebar's row under the pointer: its star shows.
+    @State private var hoveredKind: String?
 
     package init(page: KubernetesPageModel, model: KubernetesModel, theme: ChromeTheme) {
         self._page = ObservedObject(wrappedValue: page)
@@ -103,11 +105,17 @@ package struct KubernetesPageView: View {
                 caption("Contexts")
                 contextList
                 caption("Resources").padding(.top, 10)
+                kindFilterField
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
-                        // GitOps where Argo CD or Flux is served, or the rows showed Argo CD's marks (gitops.md 2.1, 14.2.1).
-                        ForEach(KubeSection.allCases.filter { $0 != .gitops || page.gitOpsListed }) { section in
-                            sectionRow(section)
+                        if let found = page.foundKinds {
+                            foundRows(found)
+                        } else {
+                            favoriteRows
+                            // GitOps where Argo CD or Flux is served, or the rows showed Argo CD's marks (gitops.md 2.1, 14.2.1).
+                            ForEach(KubeSection.allCases.filter { $0 != .gitops || page.gitOpsListed }) { section in
+                                sectionRow(section)
+                            }
                         }
                     }
                 }
@@ -162,7 +170,8 @@ package struct KubernetesPageView: View {
     }
 
     private func sectionRow(_ section: KubeSection) -> some View {
-        let open = page.section == section
+        let shown = page.section == section
+        let open = page.openSections.contains(section)
         let kinds = model.catalog.kinds(in: section)
         return VStack(alignment: .leading, spacing: 1) {
             Button {
@@ -186,15 +195,34 @@ package struct KubernetesPageView: View {
                         Text(verbatim: "\(kinds.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
                     }
                     Text(verbatim: section.key).foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                    // The chevron's place: the button is over it, not in this one.
+                    if section.listsKinds { Color.clear.frame(width: 12, height: 1) }
                 }
                 .font(.system(size: ChromeMetrics.text(12.5)))
-                .foregroundStyle(open ? theme.text : theme.text2)
+                .foregroundStyle(shown ? theme.text : theme.text2)
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("kubernetes.section.\(section.rawValue)")
+            .overlay(alignment: .trailing) {
+                if section.listsKinds {
+                    Button {
+                        page.toggleSection(section)
+                    } label: {
+                        Image(systemName: open ? "chevron.down" : "chevron.right")
+                            .font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                            .foregroundStyle(theme.text3)
+                            .frame(width: 24, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(open ? "Fold \(section.title)" : "Unfold \(section.title), staying where you are" as String)
+                    .accessibilityLabel(open ? "Fold \(section.title)" : "Unfold \(section.title)" as String)
+                    .accessibilityIdentifier("kubernetes.section.\(section.rawValue).fold")
+                }
+            }
             if open, section.listsKinds {
                 ForEach(Array(kinds.enumerated()), id: \.element.fullName) { offset, kind in
                     // Custom resources by API group, each named once.
@@ -211,14 +239,81 @@ package struct KubernetesPageView: View {
         }
     }
 
-    private func kindRow(_ kind: KubeResourceKind) -> some View {
+    /// Every kind by its title, full name or short name: ↩ shows the first, Esc empties it.
+    private var kindFilterField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(theme.text3)
+            TextField("Find a kind", text: $page.kindFilter)
+                .textFieldStyle(.plain)
+                .focused($focus, equals: .kinds)
+                .onSubmit { page.submitKindFilter() }
+                .onExitCommand {
+                    page.kindFilter = ""
+                    page.giveListTheKeyboard()
+                }
+                .accessibilityIdentifier("kubernetes.kindFilter")
+            if !page.kindFilter.isEmpty {
+                Button {
+                    page.kindFilter = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(theme.text3)
+                }
+                .buttonStyle(.plain)
+                .help("Clear")
+                .accessibilityLabel("Clear the kinds' filter")
+            }
+        }
+        .font(.system(size: ChromeMetrics.text(12)))
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .background(RoundedRectangle(cornerRadius: 7).fill(theme.selected.opacity(0.5)))
+        .padding(.bottom, 4)
+    }
+
+    @ViewBuilder
+    private func foundRows(_ found: [KubeResourceKind]) -> some View {
+        if found.isEmpty {
+            Text(verbatim: "No kind matches \"\(page.kindFilter)\".")
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 10).padding(.vertical, 4)
+        }
+        ForEach(found, id: \.fullName) { kind in
+            kindRow(kind, indent: 10, beside: kind.group.isEmpty ? "core" : kind.group, from: "found")
+        }
+    }
+
+    @ViewBuilder
+    private var favoriteRows: some View {
+        let favorites = page.favoriteKinds
+        if !favorites.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "star").frame(width: 18)
+                Text("Favourites")
+            }
+            .font(.system(size: ChromeMetrics.text(12.5)))
+            .foregroundStyle(theme.text2)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            ForEach(favorites, id: \.fullName) { kind in kindRow(kind, from: "favorite") }
+        }
+    }
+
+    /// `beside`: what tells a found kind from another of its name. `from`:
+    /// the list the row is in, as a kind may be in two at once.
+    private func kindRow(_ kind: KubeResourceKind, indent: CGFloat = 36, beside: String? = nil, from list: String = "kind") -> some View {
         let shown = model.kind.fullName == kind.fullName && page.showsSection
+        let favorite = page.isFavorite(kind)
+        let row = "\(list).\(kind.fullName)"
+        let title = KubeKindCatalog.title(of: kind)
         return Button {
+            page.kindFilter = ""
             page.showKind(kind)
             page.giveListTheKeyboard()
         } label: {
             HStack(spacing: 6) {
-                Text(verbatim: KubeKindCatalog.title(of: kind)).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: title).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                if let beside {
+                    Text(verbatim: beside).foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5))).lineLimit(1).truncationMode(.middle)
+                }
                 Spacer(minLength: 4)
                 if shown, model.listState == .live {
                     Text(verbatim: "\(model.rows.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
@@ -226,15 +321,38 @@ package struct KubernetesPageView: View {
             }
             .font(.system(size: ChromeMetrics.text(12)))
             .foregroundStyle(shown ? theme.text : theme.text2)
-            .padding(.leading, 36)
-            .padding(.trailing, 10)
+            .padding(.leading, indent)
+            .padding(.trailing, 28)
             .frame(height: 24)
             .background(RoundedRectangle(cornerRadius: 7).fill(shown ? theme.selected : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("\(kind.fullName) · \(kind.groupVersion)\(kind.shortNames.isEmpty ? "" : " · :" + kind.shortNames.joined(separator: ", :"))" as String)
-        .accessibilityIdentifier("kubernetes.kind.\(kind.fullName)")
+        .accessibilityIdentifier("kubernetes.\(row)")
+        .overlay(alignment: .trailing) {
+            // Always there for VoiceOver; drawn for a favourite, or under the pointer.
+            Button {
+                page.setFavorite(kind, !favorite)
+            } label: {
+                Image(systemName: favorite ? "star.fill" : "star")
+                    .font(.system(size: ChromeMetrics.text(10)))
+                    .foregroundStyle(theme.text3)
+                    .opacity(favorite || hoveredKind == row ? 1 : 0)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(favorite ? "Remove from Favourites" : "Add to Favourites")
+            .accessibilityLabel(favorite ? "Remove \(title) from Favourites" : "Add \(title) to Favourites" as String)
+            .accessibilityIdentifier("kubernetes.\(row).star")
+        }
+        .onHover { inside in
+            if inside { hoveredKind = row } else if hoveredKind == row { hoveredKind = nil }
+        }
+        .contextMenu {
+            Button(favorite ? "Remove from Favourites" : "Add to Favourites") { page.setFavorite(kind, !favorite) }
+        }
     }
 
     private func caption(_ text: String) -> some View {

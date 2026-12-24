@@ -193,6 +193,29 @@ final class KubeKindsTests: XCTestCase {
         XCTAssertEqual(api.names(KubernetesModel.crdName), [])
     }
 
+    // MARK: The sidebar's favourites and filter
+
+    func testTheSidebarFindsKinds() async throws {
+        addWidgets()
+        let catalog = KubeKindCatalog(try await discover())
+        func found(_ text: String) -> [String] { KubeSidebarKinds.matches(text, in: catalog).map(\.fullName) }
+        XCTAssertEqual(found("po").first, "pods", "a short name typed whole first")
+        XCTAssertEqual(found("svc"), ["services"])
+        XCTAssertEqual(found("HPA").first, "horizontalpodautoscalers.autoscaling", "by its title, whatever the case")
+        XCTAssertEqual(found("example.com"), ["widgets.example.com"], "by its group")
+        XCTAssertEqual(found("wid example"), ["widgets.example.com"], "every word")
+        XCTAssertTrue(found("sets").contains("daemonsets.apps"), "anywhere in the name")
+        XCTAssertEqual(found("nope"), [])
+        XCTAssertEqual(found("  "), [])
+    }
+
+    func testTheFavouritesAreTheOnesServedInTheirOrder() async throws {
+        let catalog = KubeKindCatalog(try await discover())
+        XCTAssertEqual(
+            KubeSidebarKinds.favorites(["services", "widgets.example.com", "pods", "services"], in: catalog).map(\.fullName), ["services", "pods"],
+            "one not served here is left out, a double shown once")
+    }
+
     // MARK: Sections
 
     func testTheSectionsOfferWhatCanBeListedAndWatched() async throws {

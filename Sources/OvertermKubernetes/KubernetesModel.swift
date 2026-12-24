@@ -70,6 +70,8 @@ package final class KubernetesModel: ObservableObject {
         package var extraKubeconfigs: [String] = []
         package var contexts: [String: KubeContextSettings] = [:]
         package var pinned: [String] = []
+        /// `kubernetes.favoriteKinds`: kubectl's full names.
+        package var favoriteKinds: [String] = []
         package var proxies = KubeProxies.Configuration()
         /// The contexts where agents get write tools, while they are writable for agents (`KubeAgentWrites`).
         package var agentWrites: [String] = []
@@ -78,7 +80,8 @@ package final class KubernetesModel: ObservableObject {
 
         package init(
             enabled: Bool = true, extraKubeconfigs: [String] = [], contexts: [String: KubeContextSettings] = [:], pinned: [String] = [],
-            proxies: KubeProxies.Configuration = KubeProxies.Configuration(), agentWrites: [String] = [], debugImage: String = KubeCommands.defaultDebugImage
+            proxies: KubeProxies.Configuration = KubeProxies.Configuration(), agentWrites: [String] = [], debugImage: String = KubeCommands.defaultDebugImage,
+            favoriteKinds: [String] = []
         ) {
             self.enabled = enabled
             self.extraKubeconfigs = extraKubeconfigs
@@ -87,6 +90,7 @@ package final class KubernetesModel: ObservableObject {
             self.proxies = proxies
             self.agentWrites = agentWrites
             self.debugImage = debugImage
+            self.favoriteKinds = favoriteKinds
         }
     }
 
@@ -417,6 +421,8 @@ package final class KubernetesModel: ObservableObject {
     /// `kubernetes.pinnedContexts`, as the settings said them last:
     /// published, so an Overview showing reads the new list's cards.
     @Published package private(set) var pinnedContexts: [String] = []
+    /// `kubernetes.favoriteKinds`, as the settings said them last.
+    @Published package private(set) var favoriteKinds: [String] = []
     /// The pinned contexts' cards: the app's, whichever windows show them.
     package let pinnedHealth = KubePinnedHealthSession()
 
@@ -492,6 +498,7 @@ package final class KubernetesModel: ObservableObject {
         configuration = new
         if enabled != new.enabled { enabled = new.enabled }
         if pinnedContexts != new.pinned { pinnedContexts = new.pinned }
+        if favoriteKinds != new.favoriteKinds { favoriteKinds = new.favoriteKinds }
         let proxies = self.proxies
         Task { await proxies.configure(new.proxies) }
     }
@@ -1298,6 +1305,6 @@ extension KubernetesModel.Configuration {
         self.init(
             enabled: settings.kubernetesEnabled, extraKubeconfigs: settings.kubernetesKubeconfigs, contexts: settings.kubernetesContexts,
             pinned: settings.kubernetesPinnedContexts, proxies: settings.kubernetesProxyConfiguration, agentWrites: settings.kubernetesAgentWrites,
-            debugImage: settings.kubernetesDebugImage)
+            debugImage: settings.kubernetesDebugImage, favoriteKinds: settings.kubernetesFavoriteKinds)
     }
 }
