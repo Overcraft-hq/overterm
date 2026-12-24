@@ -267,7 +267,7 @@ package enum KubernetesKey: String, ResourceKey {
         case .newNamespace: return "New namespace — its name, then asked first; on a writable context"
         case .debug:
             return "Debug container in a tab (kubectl debug --target); on a node, a node shell (a privileged pod, its nodeShell setting on, the name typed) — writable contexts only, asked first"
-        case .delete: return "Delete — asked first; on production (and a namespace, an Application, a Kustomization or a HelmRelease anywhere, warned what goes with it) the name typed"
+        case .delete: return "Delete — asked first, warned what goes with it; several rows picked (⌘-click, ⇧-click), all of them at once"
         case .edit:
             return "Edit the YAML in the editor — Overterm's copy, values masked; Diff with Cluster there, then Apply on a writable context, asked first"
         case .back: return "Back in the detail's history (⌘[ too)"
@@ -1571,7 +1571,7 @@ package final class KubernetesPageModel: ObservableObject {
     package var band: String? {
         guard let context = model.selected, context.isProduction else { return nil }
         guard context.isWritable else { return "PRODUCTION · \(context.displayName) · read-only: Overterm changes nothing here (its writable setting)" }
-        return "PRODUCTION · \(context.displayName) · each change asked, a destructive one by its name"
+        return "PRODUCTION · \(context.displayName) · each change asked"
     }
 
     /// The selected context's class and whether Overterm may write there.

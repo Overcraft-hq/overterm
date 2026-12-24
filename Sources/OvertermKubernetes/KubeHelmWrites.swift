@@ -10,7 +10,7 @@ import Foundation
 /// where it can be (the release's records, and the kinds its manifest
 /// names once it was read), confirmed in the window naming the context
 /// and namespace — the release's name typed for a rollback on production
-/// and for an uninstall on every class (rule 4) —, then typed into the tab
+/// (rule 4) —, then typed into the tab
 /// with `--kube-context` and `-n` always (rule 7), every word not ours
 /// quoted for zsh. A release kept in ConfigMaps says so to helm
 /// (`HELM_DRIVER=configmap`); Helm 2's (Tiller's) are refused. Pure.

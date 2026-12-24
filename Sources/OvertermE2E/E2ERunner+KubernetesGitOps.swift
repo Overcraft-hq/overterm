@@ -279,7 +279,7 @@ extension E2ERunner {
                 await eventually(10) { page.verbs(for: [cascade.description]).first { $0.title == KubeWriteVerb.delete.title }.map { $0.unavailable == nil } == true })
             page.giveListTheKeyboard()
             check("⌫ is the list's", await pressKubernetesKey("\u{7F}", keyCode: 51))
-            check("the delete is asked with its name", await eventually(10) { self.window.attachedSheet != nil && self.typedNameField() != nil })
+            check("the delete is asked", await eventually(10) { self.window.attachedSheet != nil })
             let delete = sheetTexts().joined(separator: "\n")
             check("naming it", delete.contains("Delete application shop/acme-cascade?") && delete.contains("kind-fake · namespace shop"), delete)
             check(
@@ -287,13 +287,10 @@ extension E2ERunner {
                 delete.contains("Argo CD deletes the 3 resources it manages with it, across 2 namespaces (its resources-finalizer.argocd.argoproj.io/background finalizer)."),
                 delete)
             check("who makes it again", delete.contains("Managed by Kustomization flux-system/acme-apps: it will be recreated."), delete)
-            check("its name asked on a local context too", delete.contains("Type acme-cascade to confirm."), delete)
-            typedNameField()?.stringValue = "acme-cascad"
-            confirmSheet()
-            check(
-                "a wrong name sends nothing",
-                await eventually(5) { page.writeStatus == .failed("The name typed wasn't acme-cascade: nothing was changed.") }
-                    && !fake.writes.contains { $0.method == "DELETE" }, "\(String(describing: page.writeStatus))")
+            check("no name to type", typedNameField() == nil && !delete.contains("to confirm."), delete)
+            if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertSecondButtonReturn) }
+            await pause(0.3)
+            check("cancelled, nothing sent", !fake.writes.contains { $0.method == "DELETE" }, "\(String(describing: page.writeStatus))")
             check("it is still there", fake.object("applications.argoproj.io", cascade.name, namespace: "shop") != nil)
         }
         page.writeStatus = nil

@@ -310,14 +310,14 @@ package enum KubeWriteCheck {
         if verb == .resize, !KubeResize.supported(kind) { return KubeWriteRule(refused: KubeResize.unsupported) }
         guard context.isWritable else { return KubeWriteRule(refused: readOnly(context)) }
         let production = context.isProduction
-        let namespace = kind.group.isEmpty && kind.resource == "namespaces"
         let typed: Bool =
             switch verb {
-            // Section 2.4: always with the name typed.
-            case .forceDelete, .removeFinalizers: true
-            // An Application, a Kustomization, a HelmRelease: their controller deletes what they manage (gitops.md, decision 13).
-            case .delete: production || namespace || KubeGitOpsDelete.cascades(kind)
-            case .recreate: production
+            // Section 2.4: always with the name typed — it isn't a delete, but a controller's cleanup skipped.
+            case .removeFinalizers: true
+            // A person's delete is asked, warned of what goes with it, and
+            // nothing typed, on every class (the owner's decision, 2.0.2).
+            // An agent's is: `KubeAgentWrites.typesName`.
+            case .delete, .recreate, .forceDelete: false
             case .scale: production && replicas == 0
             // Not in rule 4's list: each is undone by its opposite (a
             // triggered Job by deleting it), and asked all the same.

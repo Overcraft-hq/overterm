@@ -161,20 +161,18 @@ extension E2ERunner {
         check("⌫ asks", page.press("\u{7F}"))
         check("in the window", await eventually(10) { self.window.attachedSheet != nil })
         check("PRODUCTION, the context and namespace", sheetTexts().contains { $0.contains("PRODUCTION · fake-prod · namespace payments") }, "\(sheetTexts())")
-        check("asking for the name", sheetTexts().contains { $0.contains("Type api-0 to confirm.") } && typedNameField() != nil)
+        check("no name to type", !sheetTexts().contains { $0.contains("to confirm.") } && typedNameField() == nil)
         check(
             "the context and namespace in production's red",
             Self.find(NSTextField.self, in: window.attachedSheet?.contentView) { $0.accessibilityIdentifier() == "write.scope" }?.textColor
                 == WriteConfirmation.productionRed)
-        typedNameField()?.stringValue = "api-1"
-        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
-        check("a wrong name sends nothing", await eventually(5) { page.writeStatus == .failed("The name typed wasn't api-0: nothing was changed.") })
-        check("the pod is still there", fake.pod("api-0", namespace: "payments") != nil && !fake.writes.contains { $0.method == "DELETE" && $0.path.hasSuffix("/api-0") })
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertSecondButtonReturn) }
+        await pause(0.3)
+        check("cancelled, the pod is still there", fake.pod("api-0", namespace: "payments") != nil && !fake.writes.contains { $0.method == "DELETE" && $0.path.hasSuffix("/api-0") })
         check("⌫ again", page.press("\u{7F}"))
-        check("asked again", await eventually(10) { self.window.attachedSheet != nil && self.typedNameField() != nil })
-        typedNameField()?.stringValue = "api-0"
+        check("asked again", await eventually(10) { self.window.attachedSheet != nil })
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
-        check("the name typed, it lands", await eventually(10) { fake.pod("api-0", namespace: "payments") == nil }, "\(String(describing: page.writeStatus))")
+        check("confirmed, it lands", await eventually(10) { fake.pod("api-0", namespace: "payments") == nil }, "\(String(describing: page.writeStatus))")
         check("by the watch", await eventually(10) { model.rows[KubeRowID(namespace: "payments", name: "api-0")] == nil })
         if kubectl == nil {
             note("no kubectl: the socket's own refusal of read-only fake-prod's writes is not checked here, only Overterm's")
@@ -263,6 +261,15 @@ extension E2ERunner {
                 return fake.writes.filter { $0.method == "PATCH" }.count == patches + 2 && restarts.count >= 2
             }, "\(fake.writes.map(\.description))")
         check("and said", await eventually(10) { page.writeStatus == .done("Restarted 2 deployments.") }, "\(String(describing: page.writeStatus))")
+        // Any kind's rows deleted together: the two Deployments, one question.
+        check("Delete 2 is offered", await eventually(10) { page.verbs(for: two).first { $0.title == "Delete 2" }.map { $0.unavailable == nil } == true })
+        check("⌫ asks", page.press("\u{7F}"))
+        check("for both, once", await eventually(10) { self.window.attachedSheet != nil })
+        let deleting = sheetTexts().joined(separator: "\n")
+        check("naming both", deleting.contains("Delete 2 deployments?") && deleting.contains("• batch\n• batch-b"), deleting)
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertSecondButtonReturn) }
+        await pause(0.3)
+        check("cancelled, both kept", two.allSatisfy { id in page.rows.contains { $0.id == id } } && !fake.writes.contains { $0.method == "DELETE" && $0.path.contains("/deployments/batch") })
         // K8S-U4: one object's verbs stay, greyed with why; `+` says it over the list.
         let oneAtATime = "One object at a time, 2 selected"
         let menu = page.verbs(for: two)

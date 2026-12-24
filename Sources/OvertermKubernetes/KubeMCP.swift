@@ -779,7 +779,8 @@ package enum KubeMCP {
             }
             if from == replicas { return KubeMCPText.finished(target.header(kind: kind) + "\n\(object) has \(replicas ?? 0) replicas already: nothing was changed.") }
         }
-        let rule = KubeWriteCheck.rule(verb, for: target.context, kind: kind, replicas: replicas)
+        var rule = KubeWriteCheck.rule(verb, for: target.context, kind: kind, replicas: replicas)
+        if KubeAgentWrites.typesName(verb, on: target.context) { rule.typedName = true }
         let confirmation = KubeWriteConfirmation.make(
             verb, ref, context: target.context, rule: rule, from: from, to: replicas, discovery: known(for: target, kubernetes: kubernetes))
         guard let typed = try await ask(confirmation, pane: pane) else {
@@ -1372,6 +1373,11 @@ package enum KubeAgentWrites {
         }
         return nil
     }
+
+    /// Whether the name is typed for an agent's write whatever a person's
+    /// asks: its delete on production — a person's types nothing (2.0.2),
+    /// but this one they didn't pick.
+    package static func typesName(_ verb: KubeWriteVerb, on context: KubeContext) -> Bool { verb.destroys && context.isProduction }
 
     /// The confirmation's title: who asks, the context and namespace, then
     /// what — `An agent asks, in kind-fake · namespace shop: Scale …?`.

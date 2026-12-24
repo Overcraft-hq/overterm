@@ -3,8 +3,9 @@ import XCTest
 @testable import OvertermCore
 @testable import OvertermKubernetes
 
-/// K8S-G1: several rows' writes, narrow — pods and Jobs deleted, workloads
-/// restarted — asked once for all of them, the count typed on production.
+/// K8S-G1: several rows' writes — any kind deleted but those whose delete
+/// takes more than themselves, workloads restarted — asked once for all of
+/// them, a restart's count typed on production.
 final class KubeBulkWriteTests: XCTestCase {
     private let pods = KubeResourceKind(
         group: "", version: "v1", resource: "pods", kind: "Pod", singular: "pod", namespaced: true, verbs: ["get", "list", "watch", "delete", "patch"],
@@ -27,11 +28,22 @@ final class KubeBulkWriteTests: XCTestCase {
             settings: KubeContextSettings())
     }
 
-    func testOnlyTheNarrowVerbsAreOffered() {
+    func testAnyKindIsDeletedTogetherButThoseThatTakeOthers() {
         XCTAssertEqual(KubeBulkWrite.verbs(for: pods), [.delete])
         XCTAssertEqual(KubeBulkWrite.verbs(for: jobs), [.delete])
-        XCTAssertEqual(KubeBulkWrite.verbs(for: deployments), [.restart], "a Deployment is restarted together, not deleted")
-        XCTAssertEqual(KubeBulkWrite.verbs(for: services), [], "nothing else yet")
+        XCTAssertEqual(KubeBulkWrite.verbs(for: deployments), [.restart, .delete])
+        XCTAssertEqual(KubeBulkWrite.verbs(for: services), [.delete])
+        var listed = services
+        listed.verbs = ["get", "list"]
+        XCTAssertEqual(KubeBulkWrite.verbs(for: listed), [], "discovery says it isn't deleted")
+        let definitions = KubeResourceKind(
+            group: "apiextensions.k8s.io", version: "v1", resource: "customresourcedefinitions", kind: "CustomResourceDefinition",
+            singular: "customresourcedefinition", namespaced: false, verbs: ["get", "list", "delete"])
+        for kind in [.namespaces, definitions, KubeGitOpsTests.applications, KubeGitOpsTests.kustomizations, KubeGitOpsTests.helmReleases, KubeWritesTests.applicationSets] {
+            XCTAssertTrue(kind.verbs.contains("delete"), kind.fullName)
+            XCTAssertEqual(KubeBulkWrite.verbs(for: kind), [], "one at a time, warned of what goes with it: \(kind.fullName)")
+            XCTAssertNotNil(KubeBulkWrite.refusal(.delete, refs(kind, ["a", "b"])))
+        }
     }
 
     func testTheRowsAreOneContextOneKindAndBounded() {
@@ -61,7 +73,18 @@ final class KubeBulkWriteTests: XCTestCase {
         XCTAssertTrue(KubeBulkWrite.confirmation(.delete, many, context: local, rule: KubeWriteRule()).detail.contains("…and 8 more."))
     }
 
-    func testOnProductionTheCountIsTyped() {
+    func testOnProductionADeleteOfSeveralTypesNothing() {
+        let prod = context("fake-prod", production: true)
+        let two = refs(services, ["api", "web"], context: "fake-prod")
+        let asked = KubeBulkWrite.confirmation(.delete, two, context: prod, rule: KubeWriteCheck.rule(.delete, for: prod, kind: services))
+        XCTAssertEqual(asked.title, "Delete 2 services?")
+        XCTAssertNil(asked.typedName)
+        XCTAssertFalse(asked.detail.contains("to confirm."), asked.detail)
+        XCTAssertTrue(asked.detail.contains("• api\n• web"), asked.detail)
+        XCTAssertTrue(asked.production && asked.destroys && asked.scope.hasPrefix(KubeWriteConfirmation.productionMark))
+    }
+
+    func testOnProductionARestartsCountIsTyped() {
         let prod = context("fake-prod", production: true)
         let two = refs(deployments, ["api", "worker"], context: "fake-prod")
         let asked = KubeBulkWrite.confirmation(.restart, two, context: prod, rule: KubeWriteCheck.rule(.restart, for: prod, kind: deployments))

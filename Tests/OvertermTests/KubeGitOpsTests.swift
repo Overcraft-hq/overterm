@@ -837,9 +837,8 @@ final class KubeGitOpsPageTests: XCTestCase {
     }
 
     /// ⌫ on an Application with Argo CD's finalizer: reviewed, read, then
-    /// asked with its count and its name typed on a local context; a wrong
-    /// name sends nothing, the right one one DELETE.
-    func testDeletingAnApplicationReadsItThenTypesItsName() async throws {
+    /// asked with its count, nothing typed; confirmed, one DELETE.
+    func testDeletingAnApplicationReadsItThenSaysWhatGoes() async throws {
         cascadingApplication()
         let (page, box) = try await page(current: "kind-fake")
         defer { page.model.hide() }
@@ -853,24 +852,19 @@ final class KubeGitOpsPageTests: XCTestCase {
         XCTAssertLessThan(review, read, "reviewed before it is read")
         XCTAssertTrue(reviewed().contains(["verb": "delete", "resource": "applications", "group": "argoproj.io", "namespace": "flux-system"]), "\(reviewed())")
         let confirmation = box.confirmations[0].0
-        XCTAssertEqual(confirmation.typedName, "shop", "typed off production too")
+        XCTAssertNil(confirmation.typedName)
         XCTAssertTrue(
             confirmation.detail.contains(
                 "⚠︎ Argo CD deletes the 2 resources it manages with it, across 2 namespaces (its resources-finalizer.argocd.argoproj.io/background finalizer)."),
             confirmation.detail)
         XCTAssertFalse(confirmation.detail.contains("s3cr3t-sentinel"))
         XCTAssertEqual(written(), [], "nothing before the button")
-        box.confirmations[0].1("shp")
-        XCTAssertEqual(page.writeStatus, .failed("The name typed wasn't shop: nothing was changed."))
-        XCTAssertEqual(written(), [])
-        XCTAssertTrue(page.deleteKey())
-        try await until("asked again") { box.confirmations.count == 2 }
-        box.confirmations[1].1("shop")
+        box.confirmations[0].1("")
         try await until("deleted") { self.written().count == 1 }
         XCTAssertEqual(written().map(\.description), ["DELETE /apis/argoproj.io/v1alpha1/namespaces/flux-system/applications/shop"])
     }
 
-    /// The object's read refused: the worst case said, the name still typed.
+    /// The object's read refused: the worst case said.
     func testADeleteWhoseReadFailsGivesTheWorstCase() async throws {
         let (page, box) = try await page(current: "kind-fake")
         defer { page.model.hide() }
@@ -879,7 +873,7 @@ final class KubeGitOpsPageTests: XCTestCase {
         XCTAssertTrue(page.deleteKey())
         try await until("asked") { box.confirmations.count == 1 }
         let confirmation = box.confirmations[0].0
-        XCTAssertEqual(confirmation.typedName, "shop")
+        XCTAssertNil(confirmation.typedName)
         XCTAssertTrue(confirmation.detail.contains("Flux may delete everything it applied with it."), confirmation.detail)
         XCTAssertTrue(confirmation.detail.contains("Couldn't read it ("), confirmation.detail)
         XCTAssertEqual(written(), [])
@@ -899,7 +893,7 @@ final class KubeGitOpsPageTests: XCTestCase {
             detail.contains(
                 "⚠︎ Everything in the namespace is deleted with it. And the Application in it with Argo CD's resources finalizer and the pruning "
                     + "Kustomization in it delete what they manage: 2 objects across 2 namespaces."), detail)
-        XCTAssertEqual(box.confirmations[0].0.typedName, "flux-system")
+        XCTAssertNil(box.confirmations[0].0.typedName)
         let paths = api.requests.filter { $0.method == "GET" }.map(\.path)
         XCTAssertTrue(paths.contains("/apis/argoproj.io/v1alpha1/namespaces/flux-system/applications"), "\(paths)")
         XCTAssertTrue(paths.contains("/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations"), "\(paths)")

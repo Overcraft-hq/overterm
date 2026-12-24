@@ -3,7 +3,7 @@ import Foundation
 /// Several rows' writes (K8S-G1, `KubeBulkWrite`): the same guard path as
 /// one row's (`write`), for all of them at once — the class check, an
 /// access review for each namespace (one no stops all of it), one
-/// confirmation naming every object, the count typed on production, the
+/// confirmation naming every object (a restart's count typed on production), the
 /// context checked again before anything is sent, then a request each,
 /// what came of each said.
 extension KubernetesPageModel {

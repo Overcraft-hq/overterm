@@ -1,23 +1,29 @@
 import Foundation
 
-/// A write on several rows at once (K8S-G1), narrow by design: pods and
-/// Jobs deleted, Deployments, StatefulSets and DaemonSets restarted — the
-/// two people do by the dozen. Scale and Flux's suspend stay one at a time.
-/// It goes the one guard path's way, all at once: the class check, an
-/// access review for each namespace, one confirmation naming every object,
-/// the count typed on production, then a request each, said one by one.
-/// Pure.
+/// A write on several rows at once (K8S-G1): any kind deleted but those
+/// whose delete takes more than themselves (`takesOthers`), Deployments,
+/// StatefulSets and DaemonSets restarted. Scale and Flux's suspend stay one
+/// at a time. It goes the one guard path's way, all at once: the class
+/// check, an access review for each namespace, one confirmation naming
+/// every object (a restart's count typed on production), then a request
+/// each, said one by one. Pure.
 package enum KubeBulkWrite {
     /// The most rows one write takes: past it, said, nothing sent.
     package static let maxObjects = 50
 
     /// The verbs several rows of `kind` are offered.
     package static func verbs(for kind: KubeResourceKind) -> [KubeWriteVerb] {
-        let deletes = (kind.group.isEmpty && kind.resource == "pods") || (kind.group == "batch" && kind.resource == "jobs")
         var verbs: [KubeWriteVerb] = []
         if KubeWriteCheck.offered(.restart, on: kind) { verbs.append(.restart) }
-        if deletes, KubeWriteCheck.offered(.delete, on: kind) { verbs.append(.delete) }
+        if !takesOthers(kind), KubeWriteCheck.offered(.delete, on: kind) { verbs.append(.delete) }
         return verbs
+    }
+
+    /// Kinds deleted one at a time: a namespace and everything in it, a
+    /// custom resource's definition and every object of it, what Argo CD or
+    /// Flux deploys from one — each says what goes with it first.
+    package static func takesOthers(_ kind: KubeResourceKind) -> Bool {
+        KubeWriteCheck.isNamespace(kind) || KubeGitOpsDelete.tool(kind) != nil || kind.fullName == "customresourcedefinitions.apiextensions.k8s.io"
     }
 
     /// Why these rows can't take `verb` together; nil when they can. One
@@ -50,7 +56,7 @@ package enum KubeBulkWrite {
 
     /// The one question for all of them: every object named (the first
     /// `listed`, then how many more), where, the kubectl it equals, the
-    /// rule's warning; on production the count typed.
+    /// rule's warning; a restart on production, the count typed.
     package static func confirmation(
         _ verb: KubeWriteVerb, _ refs: [KubeObjectRef], context: KubeContext, rule: KubeWriteRule, discovery: KubeDiscovery? = nil
     ) -> KubeWriteConfirmation {
@@ -74,8 +80,9 @@ package enum KubeBulkWrite {
             button = "Delete \(refs.count)"
         }
         let kubectl = spaces.count == 1 ? line(verb, refs, discovery: discovery) : "One kubectl a namespace: \(line(verb, Array(refs.prefix(1)), discovery: discovery))…"
-        // Rule 4 on production: the count typed, a name standing for all of them.
-        let typed = context.isProduction || rule.typedName ? "\(refs.count)" : nil
+        // Rule 4 on production: the count typed, a name standing for all of
+        // them — but for a delete, which types nothing (2.0.2).
+        let typed = (context.isProduction && !verb.destroys) || rule.typedName ? "\(refs.count)" : nil
         // As one object's question is laid out: what it does, the warning, what it equals, what to type.
         var lines = [what, names.map { "• \($0)" }.joined(separator: "\n") + more]
         if let warning = rule.warning { lines.append("⚠︎ " + warning) }

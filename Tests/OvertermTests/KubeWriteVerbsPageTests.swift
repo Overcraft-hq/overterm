@@ -325,8 +325,8 @@ final class KubeWriteVerbsPageTests: XCTestCase {
     }
 
     /// ⌫ on a namespace: what it holds counted from Tables (rows alone),
-    /// the name typed on a local context too; a wrong one sends nothing.
-    func testANamespacesDeleteWarnsAndAsksForItsName() async throws {
+    /// nothing typed; nothing sent before the button.
+    func testANamespacesDeleteWarnsOfWhatGoes() async throws {
         api.addNamespace("scratch")
         api.addPod("a-1", namespace: "scratch")
         api.addPod("a-2", namespace: "scratch")
@@ -340,19 +340,14 @@ final class KubeWriteVerbsPageTests: XCTestCase {
         try await until("asked") { box.confirmations.count == 1 }
         let (confirmation, then) = box.confirmations[0]
         XCTAssertEqual(confirmation.title, "Delete namespace scratch and everything in it?")
-        XCTAssertEqual(confirmation.typedName, "scratch", "a namespace's name on every class")
+        XCTAssertNil(confirmation.typedName)
         XCTAssertTrue(confirmation.detail.hasPrefix("Among the kinds Overterm counts, it holds 2 pods and 1 secret."), confirmation.detail)
         let counted = api.requests.filter { $0.method == "GET" && $0.path.hasPrefix("/api/v1/namespaces/scratch/") }
         XCTAssertFalse(counted.isEmpty)
         XCTAssertTrue(counted.allSatisfy { $0.query["includeObject"] == "None" && $0.accept.contains("as=Table") }, "rows alone, never an object")
         XCTAssertFalse(api.requests.contains { $0.path == "/api/v1/namespaces/scratch/secrets/token" }, "no Secret read")
-        then("scratc")
-        XCTAssertEqual(page.writeStatus, .failed("The name typed wasn't scratch: nothing was changed."))
-        try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(written(), [])
-        XCTAssertTrue(page.press("\u{7F}"))
-        try await until("asked again") { box.confirmations.count == 2 }
-        box.confirmations[1].1("scratch")
+        then("")
         try await until("gone, with what it held") { !self.api.names("namespaces").contains("scratch") && self.api.pod("a-1", namespace: "scratch") == nil }
         XCTAssertEqual(written().map(\.description), ["DELETE /api/v1/namespaces/scratch"])
         try await until("the list follows") { page.model.rows.count == 1 }
@@ -438,20 +433,20 @@ final class KubeWriteVerbsPageTests: XCTestCase {
         XCTAssertEqual(box.confirmations[1].0.scope, "PRODUCTION · fake-prod · namespace shop")
         XCTAssertTrue(box.confirmations[1].0.production)
         XCTAssertNil(box.confirmations[1].0.typedName)
-        // A namespace's delete: its name typed, as on every class.
+        // A namespace's delete: warned of what goes, no name to type.
         _ = try await show(page, "ns", rows: 1)
         page.selection = ["shop"]
         XCTAssertTrue(page.press("\u{7F}"))
         try await until("the delete asked") { box.confirmations.count == 3 }
         XCTAssertEqual(box.confirmations[2].0.scope, "PRODUCTION · fake-prod · cluster-wide")
-        XCTAssertEqual(box.confirmations[2].0.typedName, "shop")
-        XCTAssertTrue(box.confirmations[2].0.detail.contains("Type shop to confirm."), box.confirmations[2].0.detail)
+        XCTAssertNil(box.confirmations[2].0.typedName)
+        XCTAssertTrue(box.confirmations[2].0.detail.contains("Everything in the namespace is deleted with it."), box.confirmations[2].0.detail)
         contexts.setReadOnly("fake-prod", true)
         page.model.reloadContexts()
         try await until("read-only") { page.model.selected?.isWritable == false }
-        for (index, typed) in [(0, ""), (1, ""), (2, "shop")] {
+        for index in 0..<3 {
             page.writeStatus = nil
-            box.confirmations[index].1(KubeWriteAnswer(typed: typed))
+            box.confirmations[index].1(KubeWriteAnswer(typed: ""))
             XCTAssertEqual(
                 page.writeStatus, .failed("This context is read-only: Overterm changes nothing here (its writable setting)."), "checked again at the button")
         }
@@ -477,13 +472,11 @@ final class KubeWriteVerbsPageTests: XCTestCase {
         let why = "One object at a time, 2 selected"
         XCTAssertEqual(verbs.first { $0.unavailable == why }?.title, why, "the reason is the first greyed line")
         XCTAssertEqual(verbs.first { $0.title == "Trigger Now…" }?.unavailable, why)
-        XCTAssertEqual(verbs.first { $0.title == KubeWriteVerb.delete.title }?.unavailable, why, "no delete of several CronJobs: greyed")
+        XCTAssertNil(verbs.first { $0.title == KubeWriteVerb.delete.title }, "one object's delete gives way to theirs")
+        XCTAssertNotNil(verbs.first { $0.title == "Delete 2" }, "several of any kind are deleted together")
         XCTAssertEqual(verbs.first { $0.title == "Copy Names" }?.unavailable, nil, "the copies still work")
         XCTAssertTrue(verbs.filter { $0.unavailable == why }.allSatisfy { $0.children.isEmpty })
         XCTAssertTrue(page.press("s"))
-        XCTAssertEqual(page.writeStatus, .failed(why))
-        page.writeStatus = nil
-        XCTAssertTrue(page.press("\u{7F}"), "⌫ says it too")
         XCTAssertEqual(page.writeStatus, .failed(why))
         // Two Deployments: Restart 2 is theirs, the reason still the menu's first line; + is Scale's, said.
         api.add(
@@ -513,6 +506,35 @@ final class KubeWriteVerbsPageTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(box.confirmations.isEmpty)
         XCTAssertEqual(written(), [])
+    }
+
+    /// Two CronJobs, ⌫: one question naming both, then a DELETE each. Two
+    /// namespaces: one at a time, said, nothing asked.
+    func testSeveralRowsOfAnyKindAreDeletedTogether() async throws {
+        api.add(
+            "cronjobs.batch", "weekly", namespace: "shop", values: ["Schedule": "0 4 * * 0", "Timezone": "<none>", "Active": 0, "Last Schedule": "<none>"],
+            fields: ["spec": ["schedule": "0 4 * * 0"]])
+        api.addNamespace("scratch")
+        let (page, box) = try await page(current: "kind-fake")
+        defer { page.model.hide() }
+        _ = try await show(page, "ns", rows: 2)
+        page.selection = ["shop", "scratch"]
+        XCTAssertTrue(page.press("\u{7F}"))
+        XCTAssertEqual(page.writeStatus, .failed("One object at a time, 2 selected"))
+        XCTAssertTrue(box.confirmations.isEmpty)
+        page.writeStatus = nil
+        _ = try await show(page, "cj", rows: 2)
+        page.selection = ["shop/nightly", "shop/weekly"]
+        XCTAssertTrue(page.press("\u{7F}"))
+        try await until("asked once") { box.confirmations.count == 1 }
+        XCTAssertEqual(box.confirmations[0].0.title, "Delete 2 cronjobs?")
+        XCTAssertNil(box.confirmations[0].0.typedName)
+        XCTAssertEqual(written(), [], "nothing before the button")
+        box.confirmations[0].1(KubeWriteAnswer(typed: ""))
+        try await until("both gone") { page.writeStatus == .done("Deleted 2 cronjobs.") }
+        XCTAssertEqual(
+            Set(written().map(\.description)),
+            ["DELETE /apis/batch/v1/namespaces/shop/cronjobs/nightly", "DELETE /apis/batch/v1/namespaces/shop/cronjobs/weekly"])
     }
 
     /// The rows' own verbs (a key they share) aren't greyed twice; with

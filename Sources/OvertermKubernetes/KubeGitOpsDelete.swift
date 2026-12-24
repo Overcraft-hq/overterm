@@ -77,13 +77,6 @@ package struct KubeGitOpsDelete: Equatable, Sendable {
         }
     }
 
-    /// The three kinds whose delete has their controller delete what they
-    /// manage: the name typed on every class (decision 13).
-    package static func cascades(_ kind: KubeResourceKind) -> Bool {
-        guard let tool = tool(kind) else { return false }
-        return tool != .applicationSet
-    }
-
     /// Unread: the worst case.
     package static func unread(_ tool: Tool, _ why: String) -> KubeGitOpsDelete { KubeGitOpsDelete(tool: tool, unread: why) }
 

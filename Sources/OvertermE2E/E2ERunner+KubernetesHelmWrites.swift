@@ -131,26 +131,26 @@ extension E2ERunner {
             "the page says so", page.writeStatus == .done("Rolling back Helm release shop/web to revision 1 in a new tab, in kind-fake."),
             "\(String(describing: page.writeStatus))")
 
-        // Uninstall: the name asked even on a local context; a wrong one runs nothing.
+        // Uninstall: asked, no name to type; cancelled, nothing runs.
         back()
         page.writeStatus = nil
         check(
             "its uninstall is offered once reviewed", await eventually(10) { verb(.helmUninstall, web).map { $0.unavailable == nil } == true },
             verb(.helmUninstall, web)?.unavailable ?? "none")
         verb(.helmUninstall, web)?.perform()
-        check("the uninstall is asked", await eventually(10) { self.window.attachedSheet != nil && self.typedNameField() != nil }, "\(String(describing: page.writeStatus))")
+        check("the uninstall is asked", await eventually(10) { self.window.attachedSheet != nil }, "\(String(describing: page.writeStatus))")
+        check("no name to type", typedNameField() == nil)
         let uninstallLine = secretPrefix + " helm uninstall web --kube-context kind-fake -n shop"
         check(
             "naming the release and the helm it runs",
             sheetTexts().contains { $0.contains("Uninstall Helm release shop/web?") } && sheetTexts().contains { $0.contains(uninstallLine) }, "\(sheetTexts())")
-        typedNameField()?.stringValue = "wbe"
-        answer(.alertFirstButtonReturn)
-        check("a wrong name runs nothing", await eventually(10) { page.writeStatus == .failed("The name typed wasn't web: nothing was run.") } && recorded.count == 1)
+        answer(.alertSecondButtonReturn)
+        await pause(0.3)
+        check("cancelled, nothing runs", recorded.count == 1)
         verb(.helmUninstall, web)?.perform()
-        check("asked again", await eventually(10) { self.typedNameField() != nil })
-        typedNameField()?.stringValue = "web"
+        check("asked again", await eventually(10) { self.window.attachedSheet != nil })
         answer(.alertFirstButtonReturn)
-        check("its name typed, recorded", await eventually(10) { recorded.count == 2 } && recorded.last?.command == uninstallLine, recorded.last?.command ?? "")
+        check("confirmed, recorded", await eventually(10) { recorded.count == 2 } && recorded.last?.command == uninstallLine, recorded.last?.command ?? "")
 
         // A ConfigMap-stored release: helm told its driver. Cancelled: nothing.
         back()

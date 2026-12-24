@@ -151,7 +151,7 @@ final class KubeWriteVerbsTests: XCTestCase {
         ] {
             XCTAssertFalse(KubeWriteCheck.rule(verb, for: prod, kind: kind).typedName, "\(verb)")
         }
-        XCTAssertTrue(KubeWriteCheck.rule(.delete, for: KubeWritesTests.context("kind-fake"), kind: .namespaces).typedName, "a namespace's delete, everywhere")
+        XCTAssertFalse(KubeWriteCheck.rule(.delete, for: prod, kind: .namespaces).typedName, "a namespace's delete: warned of, nothing typed")
         var readOnly = KubeWritesTests.cronjobs
         readOnly.verbs = ["get", "list", "watch"]
         XCTAssertFalse(KubeWriteCheck.offered(.suspend, on: readOnly))
@@ -212,7 +212,7 @@ final class KubeWriteVerbsTests: XCTestCase {
             contents: KubeNamespaceContents(counts: [.init(kind: .pods, count: 2)]))
         XCTAssertEqual(confirmation.title, "Delete namespace scratch and everything in it?")
         XCTAssertEqual(confirmation.scope, "kind-fake · cluster-wide")
-        XCTAssertEqual(confirmation.typedName, "scratch")
+        XCTAssertNil(confirmation.typedName)
         XCTAssertEqual(confirmation.button, "Delete Namespace")
         XCTAssertTrue(confirmation.detail.hasPrefix("Among the kinds Overterm counts, it holds 2 pods."), confirmation.detail)
         XCTAssertTrue(confirmation.detail.contains("⚠︎ Everything in the namespace is deleted with it."), confirmation.detail)
