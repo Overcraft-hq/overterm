@@ -14,6 +14,10 @@ extension KubernetesPageModel {
     /// production's, which waits for a press.
     package func showVersionMap(_ detail: KubeDetailSession) {
         let ref = detail.ref
+        // A detail closed, or given way to another, its view not gone yet:
+        // it asked here once more, and the map of an object no longer open
+        // was read and kept.
+        guard self.detail === detail else { return }
         guard visible, windowVisible, versionMapOffered(ref) else {
             versionMap.hide(ref)
             return

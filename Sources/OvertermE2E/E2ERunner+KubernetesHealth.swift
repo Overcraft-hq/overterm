@@ -307,7 +307,7 @@ extension E2ERunner {
         let map = page.versionMap
         func cell(_ name: String) -> KubeVersionMap.Cell? { map.cells.first { $0.context == name } }
         check(
-            "fake-dev's own, fake-stage's read", await eventually(15) { cell("fake-dev")?.running != nil && cell("fake-stage")?.running != nil },
+            "fake-dev's own, fake-stage's read", await eventually(15) { map.ref == ref && cell("fake-dev")?.running != nil && cell("fake-stage")?.running != nil },
             "\(map.cells.map { "\($0.context) \($0.state)" })")
         check("fake-dev runs nginx:1.25", cell("fake-dev")?.running?.said == "nginx:1.25", cell("fake-dev")?.running?.said ?? "")
         check(
