@@ -345,9 +345,13 @@ package final class KubernetesPageModel: ObservableObject {
     @Published package private(set) var hiddenColumns: Set<String> = [] {
         didSet { if hiddenColumns != oldValue { keepLayout() } }
     }
-    /// The kind whose layout `sort`, `wide` and `hiddenColumns` hold.
+    /// The order and widths the header's columns were dragged into. Kept a kind each.
+    @Published package private(set) var columnOrder: [String] = []
+    @Published package private(set) var columnWidths: [String: Double] = [:]
+    /// The kind whose layout `sort`, `wide`, `hiddenColumns` and the two above hold.
     private var layoutKind: String?
     private var restoringLayout = false
+    @Published package private(set) var recentFilters: [String] = []
     @Published package var cheatSheet = false
     /// `n` or `c`: the namespace or context picker over the page.
     @Published package var picker: KubePicker?
@@ -860,6 +864,8 @@ package final class KubernetesPageModel: ObservableObject {
         sort = layout.sortColumn.map { ResourceSort(column: $0, ascending: layout.ascending) }
         wide = layout.wide
         hiddenColumns = Set(layout.hidden)
+        columnOrder = layout.columnOrder
+        columnWidths = layout.widths
     }
 
     private func keepLayout() {
@@ -867,7 +873,33 @@ package final class KubernetesPageModel: ObservableObject {
         let kind = layoutKind ?? model.kind.fullName
         layoutKind = kind
         model.keepListLayout(
-            KubeListLayout(sortColumn: sort?.column, ascending: sort?.ascending ?? true, wide: wide, hidden: hiddenColumns.sorted()), for: kind)
+            KubeListLayout(
+                sortColumn: sort?.column, ascending: sort?.ascending ?? true, wide: wide, hidden: hiddenColumns.sorted(), columnOrder: columnOrder,
+                widths: columnWidths), for: kind)
+    }
+
+    /// A header dragged to another place or width: kept for the kind.
+    package func columnsChanged(_ shown: [ResourceColumn]) {
+        let natural = allColumns.map(\.id)
+        let all = KubeListLayout.arranged(natural, order: columnOrder)
+        let order = KubeListLayout.moved(all, shown: shown.map(\.id))
+        var widths = columnWidths
+        for column in shown { widths[column.id] = Double(column.width) }
+        guard order != all || widths != columnWidths else { return }
+        // In the list's own order still: none is kept.
+        columnOrder = order == natural ? [] : order
+        columnWidths = widths
+        keepLayout()
+    }
+
+    /// Whether the header's columns were dragged, and the list's own order
+    /// and widths again.
+    package var hasDraggedColumns: Bool { !columnOrder.isEmpty || !columnWidths.isEmpty }
+
+    package func resetColumns() {
+        columnOrder = []
+        columnWidths = [:]
+        keepLayout()
     }
 
     /// The header's menu: every column the kind's list may show — the
@@ -1605,7 +1637,15 @@ package final class KubernetesPageModel: ObservableObject {
     /// — across several too.
     package var columns: [ResourceColumn] {
         let hidden = hiddenColumns
-        return columnsShown(wide: wide).filter { !hidden.contains($0.id) || Self.isNameColumn($0) }
+        let shown = columnsShown(wide: wide).filter { !hidden.contains($0.id) || Self.isNameColumn($0) }
+        guard hasDraggedColumns else { return shown }
+        // Placed among every column, so one that follows a hidden one keeps its place.
+        let place = Dictionary(uniqueKeysWithValues: KubeListLayout.arranged(allColumns.map(\.id), order: columnOrder).enumerated().map { ($1, $0) })
+        return shown.sorted { (place[$0.id] ?? .max) < (place[$1.id] ?? .max) }.map { column in
+            var column = column
+            if let width = columnWidths[column.id] { column.width = max(column.minWidth, CGFloat(width)) }
+            return column
+        }
     }
 
     /// Every column the list may show, wide's too: the header menu's.
@@ -1741,8 +1781,37 @@ package final class KubernetesPageModel: ObservableObject {
         giveListTheKeyboard()
     }
 
+    /// The filters asked for with ↩ or cleared, newest first, this page's
+    /// alone and in memory; `KubeSavedFilters` are the ones kept.
+    private func noteFilter() {
+        let text = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        recentFilters.removeAll { $0 == text }
+        recentFilters.insert(text, at: 0)
+        if recentFilters.count > 8 { recentFilters.removeLast() }
+    }
+
+    /// ↩ in the field: its `label:` and `field:` asked of the server, the list the keyboard's.
+    package func submitFilter() {
+        noteFilter()
+        applySelector()
+        giveListTheKeyboard()
+    }
+
+    /// The field's menu: one filtered by before, as it was.
+    package func useFilter(_ text: String) {
+        filter = text
+        submitFilter()
+    }
+
+    /// The field's menu: a key (`status:`) typed after what is there, its value to follow.
+    package func addFilterWord(_ word: String) {
+        filter = filter.isEmpty || filter.hasSuffix(" ") ? filter + word : filter + " " + word
+    }
+
     /// The filter emptied: its words, and what they asked of the server.
     package func clearFilter() {
+        noteFilter()
         filter = ""
         applySelector()
         giveListTheKeyboard()
