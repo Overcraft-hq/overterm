@@ -78,7 +78,7 @@ package struct OpsChrome {
                     .buttonStyle(.plain).foregroundStyle(theme.text2).help("Copy")
                 }
                 .padding(8)
-                .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+                .quietGround(theme)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

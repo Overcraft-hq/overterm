@@ -286,7 +286,7 @@ package struct KubeManifestDiffContent: View {
     @State private var folded: Set<String> = []
 
     private var palette: DiffPalette { DiffPalette(text: theme.textNS) }
-    private static let warning = Color(red: 0.93, green: 0.6, blue: 0.2)
+    private static let warning = ProductionColor.warning
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {

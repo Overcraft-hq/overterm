@@ -8,7 +8,7 @@ package enum LogStyle {
 
     package static func color(_ level: LogLine.Level?) -> NSColor? {
         switch level {
-        case .fatal, .error: NSColor(srgbRed: 0.94, green: 0.36, blue: 0.34, alpha: 1)
+        case .fatal, .error: TabStatusStyle.failedNS
         case .warning: TabStatusStyle.waitingNS
         case .debug, .trace: nil
         default: nil

@@ -57,7 +57,7 @@ package struct WriteConfirmation {
     }
 
     /// Production's colour, as the Kubernetes page draws it.
-    package static let productionRed = NSColor(srgbRed: 0.86, green: 0.17, blue: 0.17, alpha: 1)
+    package static let productionRed = ProductionColor.colorNS
     /// The asker's line's identifier, for the scenario.
     package static let askerLabel = "write.asker"
     /// The typed-name field's identifier, for the scenario.

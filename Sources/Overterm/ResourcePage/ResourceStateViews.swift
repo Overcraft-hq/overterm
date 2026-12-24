@@ -50,9 +50,9 @@ package struct ResourceStateView: View {
     package var body: some View {
         VStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: ChromeMetrics.text(34), weight: .light)).foregroundStyle(theme.text3)
-            Text(verbatim: title).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
+            Text(verbatim: title).font(ChromeText.sectionTitle.font(.semibold)).foregroundStyle(theme.text)
             sentence
-                .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 440)
+                .font(ChromeText.body.font()).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 440)
             if !actions.isEmpty {
                 HStack(spacing: 10) {
                     ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
@@ -109,7 +109,7 @@ package struct ResourceBanner: View {
     package var body: some View {
         HStack(spacing: 8) {
             Image(systemName: tone == .failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(colour)
-            Text(verbatim: text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(3).textSelection(.enabled)
+            Text(verbatim: text).font(ChromeText.body.font()).foregroundStyle(theme.text).lineLimit(3).textSelection(.enabled)
             Spacer()
             if tone == .failed {
                 button("Copy", help: "Copies what it says") { copy(text) }
@@ -126,7 +126,7 @@ package struct ResourceBanner: View {
     }
 
     private func button(_ title: String, help: String?, _ action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.plain).foregroundStyle(theme.accentText).font(.system(size: ChromeMetrics.text(12))).help(help ?? "")
+        Button(title, action: action).buttonStyle(.plain).foregroundStyle(theme.accentText).font(ChromeText.body.font()).help(help ?? "")
     }
 }
 
@@ -146,7 +146,7 @@ package struct ResourceLoadingView: View {
     package var body: some View {
         VStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text(verbatim: text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
+            Text(verbatim: text).font(ChromeText.body.font()).foregroundStyle(theme.text3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)

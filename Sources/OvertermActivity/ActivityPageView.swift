@@ -342,11 +342,8 @@ package struct ActivityPageView: View {
     }
 
     private var filterField: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
-            TextField("Filter  /", text: Binding(get: { page.filter(page.section) }, set: { page.setFilter($0) }))
-                .textFieldStyle(.plain)
-                .font(.system(size: ChromeMetrics.text(12)))
+        FilterField("Filter  /", text: Binding(get: { page.filter(page.section) }, set: { page.setFilter($0) }), width: .upTo(200), theme: theme) { field in
+            field
                 .focused($filterFocused)
                 .onSubmit { focusList() }
                 .onExitCommand {
@@ -355,10 +352,6 @@ package struct ActivityPageView: View {
                 }
                 .accessibilityIdentifier("activity.filter")
         }
-        .padding(.horizontal, 8)
-        // Narrower before the controls beside it are pushed out (ACT-U1).
-        .frame(minWidth: 110, idealWidth: 200, maxWidth: 200, minHeight: 24, maxHeight: 24)
-        .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
         .help(ResourceFilterWord.tooltip(ActivityFilterKey.help, example: ActivityKey.filterExample))
     }
 

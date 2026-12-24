@@ -93,7 +93,7 @@ package struct DockerFolderList<Browser: DockerFolderBrowsing>: View {
             }
             .padding(.horizontal, 8)
             .frame(height: ChromeMetrics.row(24))
-            .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+            .quietGround(theme)
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
             Rectangle().fill(theme.border).frame(height: 1)

@@ -182,7 +182,7 @@ package struct DatabasePanelView: View {
         }
         .padding(.horizontal, 8)
         .frame(height: ChromeMetrics.row(24))
-        .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
+        .quietGround(theme)
         .padding(.horizontal, 8)
         .padding(.bottom, 4)
     }

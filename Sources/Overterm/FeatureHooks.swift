@@ -17,11 +17,3 @@ package enum FeatureHooks {
 
     package static func ensure() { _ = installed }
 }
-
-/// The red the Kubernetes page draws production in, wherever the shell
-/// says production too (a tab pinned to it).
-package enum ProductionColor {
-    package static let color = Color(red: 0.86, green: 0.17, blue: 0.17)
-    /// A held change's and an edited object's banner (`KubeResourceBanner`).
-    package static let warning = Color(red: 0.93, green: 0.6, blue: 0.2)
-}
