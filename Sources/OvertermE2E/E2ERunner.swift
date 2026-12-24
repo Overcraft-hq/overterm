@@ -180,6 +180,7 @@ package final class E2ERunner {
 
     package static func start(_ name: String, app: TerminalWindowController) {
         let runner = E2ERunner(app: app)
+        E2ERealKeys.keepOut()
         Task { @MainActor in
             try? FileManager.default.createDirectory(at: runner.scratch, withIntermediateDirectories: true)
             runner.announceRun()
@@ -2177,6 +2178,7 @@ package final class E2ERunner {
 
     /// Dividers can be grabbed next to the 1 pt line and dragged.
     private func layout() async {
+        realKeysAreKeptOut()
         if app.sidebarItem?.isCollapsed == true { app.toggleFileTree(nil) }
         await pause(0.5)
         let splitView = app.split.splitView

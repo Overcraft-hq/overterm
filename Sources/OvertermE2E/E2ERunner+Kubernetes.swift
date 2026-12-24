@@ -155,7 +155,9 @@ extension E2ERunner {
         fake.addCRD(
             group: "example.com", version: "v1", plural: "widgets", kind: "Widget", shortNames: ["wd"],
             columns: [FakeKubeAPI.Column(name: "Color"), FakeKubeAPI.Column(name: "Size", type: "integer"), FakeKubeAPI.Column(name: "Owner", priority: 1)])
-        fake.add("widgets.example.com", "blue-1", namespace: "shop", values: ["Color": "blue", "Size": 3, "Owner": "team-a"])
+        fake.add(
+            "widgets.example.com", "blue-1", namespace: "shop", values: ["Color": "blue", "Size": 3, "Owner": "team-a"],
+            fields: ["spec": ["finish": "varnished", "admin": ["password": "hunter2-widget"]]])
         fake.add("widgets.example.com", "red-1", namespace: "shop", values: ["Color": "red", "Size": 5, "Owner": "team-b"])
         do {
             try Self.fakeKubeconfig(port: port).write(to: kubeconfig, atomically: true, encoding: .utf8)
@@ -2387,6 +2389,19 @@ extension E2ERunner {
         check("] forward again", page.press("]") && page.detail?.ref.kind.fullName == "deployments.apps")
         check("[ back", page.press("[") && page.detail?.ref.name == "web-7d9f")
         check("read again for each", await eventually(10) { page.detail?.state == .loaded })
+
+        // A custom resource's spec as rows, a password in it masked. After the
+        // history's checks: it is a visit too.
+        if let widgets = model.catalog.kind(fullName: "widgets.example.com") {
+            page.open(KubeObjectRef(context: "fake-dev", kind: widgets, namespace: "shop", name: "blue-1"), from: .list)
+            page.showTab(.overview)
+            check("a custom resource's detail says its spec", await eventually(10) { page.detail?.overview?.item("finish")?.value == "varnished" })
+            check("drawn beside the list", await shownText(15) { $0.contains("varnished") } != nil)
+            check("a password in it is masked", page.detail?.overview?.item("admin.password")?.value.contains("hunter2") == false)
+            page.closeDetail()
+        } else {
+            check("the widgets' kind", false)
+        }
 
         // A deployment by a click, from its list: stuck.
         _ = page.press(":")

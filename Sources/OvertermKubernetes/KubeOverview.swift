@@ -84,7 +84,15 @@ package struct KubeOverview: Equatable {
         case ("", "ResourceQuota"): resourceQuota(object, into: &overview)
         case ("", "LimitRange"): limitRange(object, into: &overview)
         case ("policy", "PodDisruptionBudget"): disruptionBudget(object, into: &overview)
-        default: break
+        case ("autoscaling", "HorizontalPodAutoscaler"): autoscaler(object, into: &overview)
+        case ("rbac.authorization.k8s.io", "Role"), ("rbac.authorization.k8s.io", "ClusterRole"): role(object, into: &overview)
+        case ("rbac.authorization.k8s.io", "RoleBinding"), ("rbac.authorization.k8s.io", "ClusterRoleBinding"): binding(object, into: &overview)
+        case ("storage.k8s.io", "StorageClass"): storageClass(object, into: &overview)
+        case ("admissionregistration.k8s.io", "ValidatingWebhookConfiguration"), ("admissionregistration.k8s.io", "MutatingWebhookConfiguration"):
+            webhooks(object, into: &overview)
+        // A GitOps object's detail has its own header; a Secret's its own view.
+        case ("argoproj.io", "Application"), ("argoproj.io", "ApplicationSet"), ("kustomize.toolkit.fluxcd.io", _), ("helm.toolkit.fluxcd.io", _), ("", "Secret"): break
+        default: anyKind(object, into: &overview)
         }
         generic(object, metadata: metadata, now: now, into: &overview)
         return overview
