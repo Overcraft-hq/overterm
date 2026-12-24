@@ -9343,7 +9343,10 @@ after a look at Deployments; the header's right-click menu offers every
 column, wide's too — one picked while the list isn't wide makes it so —,
 never Name —, filtered by text (the name, the
 namespace, the Status — or that hint, or Type — cell), `name:`, `status:`
-(`state:`, `s:`), `is:failing`, `restarts:>3`, `age:<10m` (K8S-U9: the
+(`state:`, `s:`), `is:failing` (a pod failing; else a workload short of its
+replicas, a Job failed, a node not Ready — `isWrong`, as the Overview counts
+them; the count by the title, `wrongCount`, and an Overview card's press it,
+`showFailing`), `restarts:>3`, `age:<10m` (K8S-U9: the
 seconds the Age column counts, s m h d as Activity's `age:` reads them —
 `ResourceFilterQuantity`), `ns:`,
 `label:`, `field:`, `node:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`).

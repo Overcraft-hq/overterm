@@ -181,6 +181,9 @@ package struct KubeClusterOverviewView: View {
 
     private func kindCard(_ kind: KubeOverviewCards.Kind) -> some View {
         let worst = kind.bar.map(\.tone).max() ?? .neutral
+        // What fails is a press of its own, over the card's: that list, only those.
+        let line = Text(verbatim: kind.line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(worst == .failed ? words(.failed) : theme.text3)
+            .lineLimit(2, reservesSpace: true).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
         return KubeOverviewKindCard(theme: theme) {
             if kind.resource == KubeResourceKind.pods.fullName {
                 page.showKind(.pods)
@@ -200,11 +203,23 @@ package struct KubeClusterOverviewView: View {
                     .monospacedDigit()
                 KubeOverviewBar(segments: kind.bar.map { (fill($0.tone), $0.count) }, track: theme.rowHover)
                     .frame(height: 4)
-                Text(verbatim: kind.line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(worst == .failed ? words(.failed) : theme.text3)
-                    .lineLimit(2, reservesSpace: true).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+                line.opacity(worst == .failed ? 0 : 1).accessibilityHidden(worst == .failed)
             }
         }
         .help("Show the \(kind.title) list" as String)
+        .overlay(alignment: .bottomLeading) {
+            if worst == .failed {
+                Button {
+                    if let found = kind.resource == KubeResourceKind.pods.fullName ? .pods : model.catalog.kind(fullName: kind.resource) { page.showFailing(found) }
+                } label: {
+                    line.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(12)
+                .help("Show only the \(kind.title) that fail" as String)
+                .accessibilityIdentifier("kubernetes.overview.failing.\(kind.resource)")
+            }
+        }
     }
 
     /// Pods by the server's phase, as a legend under the cards.

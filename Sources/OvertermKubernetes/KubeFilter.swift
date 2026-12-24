@@ -26,7 +26,7 @@ package enum KubeFilterKey: ResourceFilterKey {
             word(.name, "name", "the object's name"),
             word(.namespace, "ns", "its namespace, whole: ns:shop"),
             word(.status, "status", "its Status (or Type) holding it: crashloopbackoff, running, pending"),
-            word(.flag, "is", "failing (a pod's container failing or exited); else a status"),
+            word(.flag, "is", "failing (a pod failing, a workload short of its replicas, a Job failed, a node not Ready); else a status"),
             word(.restarts, "restarts", "a pod's restarts compared: restarts:>3"),
             word(.age, "age", "time since it was made, s m h d: age:<10m"),
             word(.label, "label", "asked of the server: label:app=web, -label:app"),

@@ -66,6 +66,28 @@ final class KubeDetailFollowTests: XCTestCase {
         XCTAssertFalse(detail.isFollowed, "hidden: nothing followed")
     }
 
+    func testADetailThatCouldntBeReadIsAskedForAgain() async throws {
+        let model = model()
+        let page = KubernetesPageModel(model: model)
+        model.show()
+        defer { model.hide() }
+        page.visible = true
+        try await until("the pod") { model.rows.count == 1 }
+        api.failingResources = ["pods"]
+        page.selection = ["shop/web-1"]
+        XCTAssertTrue(page.openSelected())
+        try await until("failed") { if case .failed = page.detail?.state { true } else { false } }
+        let first = page.detail
+        api.failingResources = []
+        page.retryDetail()
+        XCTAssertFalse(page.detail === first, "a session of its own")
+        XCTAssertEqual(page.detail?.ref.name, "web-1")
+        try await until("read") { page.detail?.state == .loaded }
+        let read = page.detail
+        page.retryDetail()
+        XCTAssertTrue(page.detail === read, "nothing to try again")
+    }
+
     func testWithoutAFollowARowMovedOrAWriteReadsItAgain() async throws {
         let model = model()
         let page = KubernetesPageModel(model: model)
