@@ -409,6 +409,15 @@ final class KubeKindsTests: XCTestCase {
         page.wide = false
         XCTAssertTrue(api.requests.contains { $0.path == "/apis/apps/v1/namespaces/shop/deployments" && $0.query["includeObject"] == "None" })
         XCTAssertEqual(page.failing, [], "only pods are read for failures")
+        // What is short of its replicas, counted and shown alone by one press; pressed again, every row.
+        api.update("deployments.apps", "worker", namespace: "shop", values: ["Ready": "0/1", "Available": 0])
+        try await until(5, "worker short") { page.wrongCount == 1 }
+        page.showFailing()
+        XCTAssertEqual(page.filter, "is:failing")
+        XCTAssertEqual(page.rows.map(\.id), ["shop/worker"])
+        page.showFailing()
+        XCTAssertEqual(page.filter, "")
+        XCTAssertEqual(page.rows.count, 2)
         api.add("deployments.apps", "cache", namespace: "shop", values: ["Ready": "1/1"])
         api.update("deployments.apps", "worker", namespace: "shop", values: ["Ready": "1/1", "Available": 1])
         try await until(5, "watched") {

@@ -8794,7 +8794,7 @@ kubectl keeps the credentials (Reaching a cluster). Over that one client:
   port-forwards are managed processes;
 - **writes** through one guard path: a writable context, the cluster's
   access review, a confirmation in the window naming the context and
-  namespace, the name typed where it destroys; a manifest in the editor
+  namespace and what goes with a delete; a manifest in the editor
   diffed with its cluster before it is applied, the cluster's own API
   docs on its fields;
 - **the checkout**: bound to the context and namespace it deploys to —
@@ -9343,7 +9343,10 @@ after a look at Deployments; the header's right-click menu offers every
 column, wide's too — one picked while the list isn't wide makes it so —,
 never Name —, filtered by text (the name, the
 namespace, the Status — or that hint, or Type — cell), `name:`, `status:`
-(`state:`, `s:`), `is:failing`, `restarts:>3`, `age:<10m` (K8S-U9: the
+(`state:`, `s:`), `is:failing` (a pod failing; else a workload short of its
+replicas, a Job failed, a node not Ready — `isWrong`, as the Overview counts
+them; the count by the title, `wrongCount`, and an Overview card's press it,
+`showFailing`), `restarts:>3`, `age:<10m` (K8S-U9: the
 seconds the Age column counts, s m h d as Activity's `age:` reads them —
 `ResourceFilterQuantity`), `ns:`,
 `label:`, `field:`, `node:`, `a|b` and `-` (`KubeFilterKey`, through `ResourceFilter`).
@@ -9393,8 +9396,9 @@ under it. The right-click menu
 only copies — names, Copy as kubectl, Copy List as kubectl, Copy Rows as
 TSV or CSV — and exports the list, and has the object's writes, each
 greyed with why where it can't be done (Writes, below). Several rows
-picked (K8S-U4): what they take together — the copies, Delete N and
-Restart N (`KubeBulkWrite`) — then one object's verbs, the first row's,
+picked (K8S-U4): what they take together — the copies, Delete N (any
+kind but a namespace, a CRD, an Argo CD or Flux object, whose delete
+takes more than itself) and Restart N (`KubeBulkWrite`, 50 at most) — then one object's verbs, the first row's,
 greyed with "One object at a time, N selected", that sentence the menu's
 first line (`KubernetesPageModel.oneAtATime`, pure); a key of one
 object's (`+`, `s`, `e`, ⌫ on a kind with no bulk delete…) says the same
@@ -10456,9 +10460,13 @@ other group on, the endpoint gone), and on again back in its `tools/list`.
   writable by default: the owner decided (1.6.0) that whoever wants to
   fix something there may, with nothing to turn on first — the session
   switch it once had is gone. What stays is confirmation, not a lock:
-  the red band ("each change asked, a destructive one by its name"), the
+  the red band ("each change asked"), the
   access review, the `WriteConfirmation` naming the context and its
-  kubectl, the name typed where rule 4 says. `writable: false` makes any
+  kubectl, the name typed where rule 4 says — never for a person's delete
+  of any kind, force delete and `helm uninstall` included (the owner's
+  decision, 2.0.2), whose sheet warns of what goes with it and leaves
+  Return on Cancel; an agent's delete on production still types it
+  (`KubeAgentWrites.typesName`). `writable: false` makes any
   context read-only — production included — and its socket then refuses
   every write too (`KubeProxyFlags`), so it stays doubly locked.
 - **The proxies decide for every class** (`KubeProxies.update`): the
@@ -10538,8 +10546,8 @@ other group on, the endpoint gone), and on again back in its `tools/list`.
   production's red on production —, the kubectl it equals, the
   warning; the sheet is `WriteConfirmation`, the one every write is
   asked with: DockerMCP's `allow` and the page's other asks too) with the object's name typed where rule 4
-  asks — on production a delete, recreate or scale to 0; force delete,
-  finalizers and a namespace's delete on every class — which the page
+  asks — on production a scale to 0; finalizers on every class; a
+  person's delete never — which the page
   checks (`accepts`), a wrong name sending nothing; the context checked
   once more as the button is pressed; then the request, its outcome said
   over the list or under the detail's buttons (`KubeWriteStatus`), the
@@ -10937,7 +10945,7 @@ one helm keeps by default (`KubeHelmWrite.choices`) —, or the one its
 History row's button names, any kept one but the latest
 (`canRollBack`); the confirmation naming the context
 and namespace and the helm the tab runs, the release's name typed for a
-rollback on production and an uninstall on every class (rule 4); then
+rollback on production (rule 4), an uninstall's never (2.0.2); then
 the command typed into a tab whose `KUBECONFIG` is the pin then exactly
 Overterm's files (`runKubernetesCommand`), recorded in a scenario. The
 opened release's header has Roll Back and Uninstall (`helmWriteVerbs`,

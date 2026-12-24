@@ -182,6 +182,11 @@ package struct KubeClusterOverview: Equatable, Sendable {
     /// What fails, in all: the first things shown.
     package var problems: Int { failingPods.count + workloads.reduce(0) { $0 + $1.notReady.count } + notReadyNodes.count }
 
+    /// A node's Status is `Ready`, `NotReady`, `Ready,SchedulingDisabled`…
+    package static func isNotReady(node row: KubeRow, columns: [KubeColumn]) -> Bool {
+        (row.cell("Status", in: columns)?.text ?? "").split(separator: ",").first.map(String.init) != "Ready"
+    }
+
     /// How recent a warning must be to be shown.
     package static let recent: TimeInterval = 3600
     package static let maxWarnings = 50
@@ -228,11 +233,7 @@ package struct KubeClusterOverview: Equatable, Sendable {
         overview.systems = KubeApplications.group(members)
         if let nodes = input.nodes {
             overview.nodes = nodes.count
-            overview.notReadyNodes = nodes.sorted.filter { row in
-                let status = row.cell("Status", in: nodes.columns)?.text ?? ""
-                return status.split(separator: ",").first.map(String.init) != "Ready"
-            }
-            .map(\.id.name)
+            overview.notReadyNodes = nodes.sorted.filter { isNotReady(node: $0, columns: nodes.columns) }.map(\.id.name)
         }
         if let events = input.warnings {
             let columns = events.columns

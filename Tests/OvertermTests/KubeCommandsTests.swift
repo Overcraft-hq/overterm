@@ -153,7 +153,7 @@ final class KubeCommandsTests: XCTestCase {
         XCTAssertEqual(session, KubeProcessRule(confirm: true, typedName: true))
         XCTAssertTrue(KubeProcessCheck.rule(.helmUpgrade, class: .production, writable: true, settings: settings).typedName, "an upgrade on production")
         XCTAssertFalse(KubeProcessCheck.rule(.helmUpgrade, class: .local, writable: true, settings: settings).typedName)
-        XCTAssertTrue(KubeProcessCheck.rule(.helmUninstall, class: .local, writable: true, settings: settings).typedName, "every class")
+        XCTAssertFalse(KubeProcessCheck.rule(.helmUninstall, class: .production, writable: true, settings: settings).typedName, "a delete: asked, not typed")
         XCTAssertFalse(KubeProcessCheck.rule(.drain, class: .local, writable: true, settings: settings).typedName)
         XCTAssertTrue(KubeProcessCheck.rule(.argoSync, class: .production, writable: true, settings: settings).typedName, "a sync on production")
         XCTAssertFalse(KubeProcessCheck.rule(.argoSync, class: .local, writable: true, settings: settings).typedName)

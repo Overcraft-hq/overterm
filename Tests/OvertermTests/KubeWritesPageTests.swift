@@ -170,33 +170,28 @@ final class KubeWritesPageTests: XCTestCase {
         XCTAssertEqual(api.writes, [], "nothing but GETs: no write, no review")
     }
 
-    /// Production: writable with no switch (the owner's decision) — each
-    /// destructive write asks for the name, which the page checks; set
-    /// read-only by its setting, greyed, and the client refuses.
-    func testProductionIsWritableWithTheTypedNameUntilItsSettingSaysNo() async throws {
+    /// Production: writable with no switch (the owner's decision) — a
+    /// delete asked, nothing typed (2.0.2); set read-only by its setting,
+    /// greyed, and the client refuses.
+    func testProductionIsWritableAskedEachTimeUntilItsSettingSaysNo() async throws {
         let (page, box) = try await page(current: "fake-prod")
         defer { page.model.hide() }
         try await until("listed") { page.model.rows.count == 2 }
         page.selection = ["shop/api-1"]
         XCTAssertEqual(page.model.selected?.isWritable, true)
-        XCTAssertEqual(page.band, "PRODUCTION · fake-prod · each change asked, a destructive one by its name")
+        XCTAssertEqual(page.band, "PRODUCTION · fake-prod · each change asked")
         XCTAssertTrue(box.confirms.isEmpty, "no switch asked for")
 
-        // A delete asks for the name.
+        // A delete is asked; no name to type.
         XCTAssertTrue(page.press("\u{7F}"))
         try await until("asked") { box.confirmations.count == 1 }
         let (confirmation, then) = box.confirmations[0]
         XCTAssertTrue(confirmation.production)
-        XCTAssertEqual(confirmation.typedName, "api-1")
+        XCTAssertNil(confirmation.typedName)
         XCTAssertEqual(confirmation.scope, "PRODUCTION · fake-prod · namespace shop")
         XCTAssertFalse(reviews().isEmpty, "reviewed before it is asked")
-        then("api-2")
-        XCTAssertEqual(page.writeStatus, .failed("The name typed wasn't api-1: nothing was changed."))
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(written(), [], "the wrong name sends nothing")
-        XCTAssertTrue(page.press("\u{7F}"))
-        try await until("asked again") { box.confirmations.count == 2 }
-        box.confirmations[1].1("api-1")
+        XCTAssertEqual(written(), [], "nothing sent before the button")
+        then("")
         try await until("deleted") { self.api.pod("api-1", namespace: "shop") == nil }
         XCTAssertEqual(written().map(\.description), ["DELETE /api/v1/namespaces/shop/pods/api-1"])
 
@@ -333,11 +328,11 @@ final class KubeWritesPageTests: XCTestCase {
         box.confirmations[5].1("api-1")
         try await until("patched") { self.written().last?.contentType == "application/json-patch+json" }
 
-        // Force delete: grace 0, the name typed.
+        // Force delete: grace 0, asked.
         page.write(.forceDelete, on: api1)
         try await until("asked") { box.confirmations.count == 7 }
-        XCTAssertEqual(box.confirmations[6].0.typedName, "api-1")
-        box.confirmations[6].1("api-1")
+        XCTAssertNil(box.confirmations[6].0.typedName)
+        box.confirmations[6].1("")
         try await until("gone") { self.api.pod("api-1", namespace: "shop") == nil }
         XCTAssertEqual((written().last?.json as? [String: Any])?["gracePeriodSeconds"] as? Int, 0)
         XCTAssertTrue(written().allSatisfy { !$0.path.contains("/exec") && !$0.path.contains("/portforward") })

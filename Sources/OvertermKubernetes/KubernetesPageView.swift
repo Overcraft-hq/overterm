@@ -10,7 +10,7 @@ import SwiftUI
 /// context over the page (`KubePicker`), `:` names a kind (`KubeCommandBar`).
 /// Its writes (stage 2a) are verbs like any other — only on a writable
 /// context, each through the page's guard path; production's each asked
-/// in red, a destructive one by its name.
+/// in red.
 package struct KubernetesPageView: View {
     @ObservedObject package var page: KubernetesPageModel
     @ObservedObject package var model: KubernetesModel
@@ -436,10 +436,25 @@ package struct KubernetesPageView: View {
             if page.allPinnedShows {
                 KubeAllPinnedCount(page: page, read: page.allPinnedRead, theme: theme)
             } else if page.showsSection, model.listState == .live || model.rows.count > 0 {
-                let failing = page.failing.count
-                Text(verbatim: "\(model.rows.count) · \(model.kind.namespaced ? page.scopeLabel : "cluster-wide")" + (failing > 0 ? " · \(failing) failing" : ""))
-                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(failing > 0 ? TabStatusStyle.failed : theme.text3)
+                Text(verbatim: "\(model.rows.count) · \(model.kind.namespaced ? page.scopeLabel : "cluster-wide")")
+                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
                     .accessibilityIdentifier("kubernetes.counts")
+                let failing = page.wrongCount
+                let only = page.filter == KubernetesPageModel.failingFilter
+                if failing > 0 || only {
+                    Button {
+                        page.showFailing()
+                    } label: {
+                        Text(verbatim: "\(failing) \(page.isPods ? "failing" : "not ready")")
+                            .font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(TabStatusStyle.failed).lineLimit(1).fixedSize()
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .background(Capsule().fill(TabStatusStyle.failed.opacity(only ? 0.28 : 0.14)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(only ? "Show every row again" : "Show only these (\(KubernetesPageModel.failingFilter))")
+                    .accessibilityIdentifier("kubernetes.failing")
+                }
             }
             if page.detail == nil, let problem = page.commandProblem {
                 // Two lines before it is cut: a refusal's reason is the point of it.
@@ -477,12 +492,22 @@ package struct KubernetesPageView: View {
                         page.giveListTheKeyboard()
                     }
                     .accessibilityIdentifier("kubernetes.filter")
+                if !page.filter.isEmpty {
+                    Button {
+                        page.clearFilter()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                    }
+                    .buttonStyle(.plain).help("Clear the filter").accessibilityLabel("Clear the filter")
+                    .accessibilityIdentifier("kubernetes.filter.clear")
+                }
             }
             .padding(.horizontal, 8)
             .frame(width: 240, height: 26)
             .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.7)))
             .help(ResourceFilterWord.tooltip(page.filterWords, example: ResourceKeys.filterExample(KubernetesKey.filter.title)))
             KubeSavedFilterMenu(page: page, theme: theme)
+            KubeNewMenu(page: page, theme: theme)
             Button {
                 page.copyKubectl()
             } label: {
@@ -596,10 +621,22 @@ package struct KubernetesPageView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .allowsHitTesting(false)
             } else if rows.isEmpty {
-                Text(verbatim: page.filter.isEmpty ? emptyNote : "Nothing matches “\(page.filter)”.")
-                    .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
-                    .padding(.horizontal, 20).padding(.top, 34)
-                    .allowsHitTesting(false)
+                HStack(spacing: 12) {
+                    Text(verbatim: page.filter.isEmpty ? emptyNote : "Nothing matches “\(page.filter)”.")
+                        .foregroundStyle(theme.text3).allowsHitTesting(false)
+                        .accessibilityIdentifier("kubernetes.empty")
+                    if !page.filter.isEmpty {
+                        Button("Clear Filter") { page.clearFilter() }.buttonStyle(.plain).foregroundStyle(theme.accentText)
+                            .accessibilityIdentifier("kubernetes.empty.clear")
+                    }
+                    if model.kind.namespaced, model.scope != .all {
+                        Button("All Namespaces") { model.setScope(.all) }.buttonStyle(.plain).foregroundStyle(theme.accentText)
+                            .help("The same list across every namespace (\(KubernetesKey.allNamespaces.key))" as String)
+                            .accessibilityIdentifier("kubernetes.empty.all")
+                    }
+                }
+                .font(.system(size: ChromeMetrics.text(12)))
+                .padding(.horizontal, 20).padding(.top, 34)
             }
             if let quickLook = page.quickLook {
                 KubeQuickLookView(page: page, session: quickLook, theme: theme).id(ObjectIdentifier(quickLook))
@@ -838,6 +875,35 @@ package struct KubeOverviewCount: View {
         if session.state != .idle, session.overview.problems > 0 {
             Text(verbatim: "\(session.overview.problems)").foregroundStyle(TabStatusStyle.failed).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
         }
+    }
+}
+
+/// `+`: a new object from a template (`KubeTemplates`), as ⌘K's New
+/// Kubernetes rows make it — a copy in the editor, applied from there.
+package struct KubeNewMenu: View {
+    @ObservedObject package var page: KubernetesPageModel
+    @ObservedObject package var theme: ChromeTheme
+    /// Read as the page appears, not at each redraw: files.
+    @State private var templates: [KubeTemplate] = []
+
+    package var body: some View {
+        Menu {
+            Section("New in \(page.templateNamespace)" as String) {
+                ForEach(templates) { template in
+                    Button(template.isUsers ? "\(template.kind) — \(template.name)" : template.kind) { page.newFromTemplate(template) }
+                }
+            }
+        } label: {
+            Image(systemName: "plus").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(templates.isEmpty || page.model.selected == nil)
+        .help("New from a template: opens in the editor, nothing sent until Apply…")
+        .accessibilityLabel("New from a template")
+        .accessibilityIdentifier("kubernetes.new")
+        .onAppear { templates = KubeTemplates.list() }
     }
 }
 

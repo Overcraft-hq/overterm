@@ -513,8 +513,8 @@ These go through `KubeScope.namespaces`, so `KubeScopeMerge` names any namespace
 
 | Row | Verbs (key) | Name typed |
 |---|---|---|
-| Application | Refresh (`r`), Sync in a Tab… (`s`, `argoSync`), Delete (right-click and `⌫`, through `detailVerbs`) | Refresh: never. Sync: on production, as today. Delete: on every class (G0b). |
-| Kustomization, HelmRelease | Reconcile (`r`), Suspend/Resume (`p`; the object read after the review decides which), Reconcile with Source in a Tab… (`s`, `fluxReconcile`), Delete | Reconcile, Suspend: never. Resume: on production when `spec.prune` is true (G0d). Delete: every class (G0b). |
+| Application | Refresh (`r`), Sync in a Tab… (`s`, `argoSync`), Delete (right-click and `⌫`, through `detailVerbs`) | Refresh: never. Sync: on production, as today. Delete: never since 2.0.2, warned of what goes with it (G0b). |
+| Kustomization, HelmRelease | Reconcile (`r`), Suspend/Resume (`p`; the object read after the review decides which), Reconcile with Source in a Tab… (`s`, `fluxReconcile`), Delete | Reconcile, Suspend: never. Resume: on production when `spec.prune` is true (G0d). Delete: never since 2.0.2 (G0b). |
 | Source kinds | Reconcile (`r`), Suspend/Resume (`p`) | Never |
 | ApplicationSet | Open, Copy as kubectl, Delete | Delete: as any custom resource; the warning says its generated Applications go with it, through their finalizers |
 | Any of the four, by apply or YAML | `KubeApply`, `KubeResourceBuffer`'s save, `k8s_apply` | When prune, destination, source or suspend changes: every class (G0d). `k8s_apply` on these kinds: always, by the person. |
@@ -883,7 +883,7 @@ Each stage is one commit.
 | 10 | Hide Ready | **On above 50 rows**, counted on its chip | Problems first is the point. A small scope shows everything. |
 | 11 | The rail's reads | **Owners first, by GET; lists across the cluster on show off production, on a press on production; cached 5 minutes in memory**; Kustomizations and HelmReleases listed only when a Flux Source matched | The common case answers with no list. Production gets no automatic read across the cluster. Unbound reads nothing. |
 | 12 | The deployed commit's source | **`KubeCommitSource.gitopsRevision`, asked separately, shown as a "manifests" line beside the image's** | It is the manifests' commit, not the build's. Ranking them in one list would hide one of the answers. |
-| 13 | Delete on GitOps objects | **Kept, the name typed on every class, with what goes with it said**, fixed in the existing path first (G0b), namespaces included | It is a gap today, in the generic list too. Leaving it out of the menu would leave the list's ⌫ unguarded. |
+| 13 | Delete on GitOps objects | **Kept, with what goes with it said** (the name typed on every class until 2.0.2, when the owner took it off every delete), fixed in the existing path first (G0b), namespaces included | It is a gap today, in the generic list too. Leaving it out of the menu would leave the list's ⌫ unguarded. |
 | 14 | New verbs | **None in 1.6.0** (Hard Refresh and Terminate later); the existing apply and Resume made to say what they do (G0d) | Every needed verb exists. The gaps are in what the existing ones say. |
 | 15 | What is kept of an object | **An allow-list that is the decoder (`KubeGitOpsWire`)**; `kept` fixed for the Overview | A deny-list missed `extVars`, `tlas`, patches, `substitute`, generator elements and Argo's status copies. A decoder that never parses them can't leak them. |
 | 16 | Agents | **`k8s_gitops`, read-only and bounded; `checkout` fenced to the binding; no list across a production cluster unpressed**; Ask Why and `k8s_why` gain GitOps objects; `k8s_apply` on these kinds has the person type the name | An agent's "is it deployed yet?" after a push is the common question. Writes stay with `KubeAgentWrites`. |

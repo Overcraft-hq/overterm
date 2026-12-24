@@ -206,8 +206,10 @@ package struct KubeDetailView: View {
             Image(systemName: "exclamationmark.triangle").font(.system(size: ChromeMetrics.text(24), weight: .light)).foregroundStyle(theme.text3)
             Text(verbatim: reason).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).textSelection(.enabled)
                 .frame(maxWidth: 360)
+            Button("Try Again") { page.retryDetail() }.accessibilityIdentifier("kubernetes.detail.retry")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("kubernetes.detail.failed")
     }
 

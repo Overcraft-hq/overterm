@@ -110,7 +110,7 @@ final class KubeHelmWritesTests: XCTestCase {
         XCTAssertNil(KubeHelmWrite.refusal(.configMap))
     }
 
-    func testTheNameIsTypedForARollbackOnProductionAndAnUninstallEverywhere() {
+    func testTheNameIsTypedForARollbackOnProductionAndNoUninstall() {
         let local = context("kind-fake")
         let prod = context("fake-prod")
         let dev = context("fake-dev", settings: KubeContextSettings(writable: true))
@@ -118,9 +118,8 @@ final class KubeHelmWritesTests: XCTestCase {
         XCTAssertFalse(KubeProcessCheck.rule(.helmRollback, for: dev).typedName)
         XCTAssertTrue(KubeProcessCheck.rule(.helmRollback, for: prod).typedName)
         for writable in [local, dev, prod] {
-            XCTAssertTrue(KubeProcessCheck.rule(.helmUninstall, for: writable).typedName, writable.name)
             XCTAssertTrue(KubeProcessCheck.rule(.helmUninstall, for: writable).confirm)
-            XCTAssertEqual(uninstall.confirmation(context: writable, rule: KubeProcessCheck.rule(.helmUninstall, for: writable)).typedName, "web")
+            XCTAssertNil(uninstall.confirmation(context: writable, rule: KubeProcessCheck.rule(.helmUninstall, for: writable)).typedName, writable.name)
         }
         XCTAssertNil(rollback.confirmation(context: local, rule: KubeProcessCheck.rule(.helmRollback, for: local)).typedName)
         XCTAssertEqual(rollback.confirmation(context: prod, rule: KubeProcessCheck.rule(.helmRollback, for: prod)).typedName, "web")
@@ -142,9 +141,8 @@ final class KubeHelmWritesTests: XCTestCase {
         XCTAssertEqual(gone.scope, "PRODUCTION · fake-prod · namespace shop")
         XCTAssertTrue(gone.production)
         XCTAssertTrue(gone.detail.contains("(2 revisions): it can't be rolled back after"), gone.detail)
-        XCTAssertTrue(gone.detail.hasSuffix("Type web to confirm."), gone.detail)
-        XCTAssertFalse(gone.accepts("we"))
-        XCTAssertTrue(gone.accepts(" web "))
+        XCTAssertFalse(gone.detail.contains("to confirm."), gone.detail)
+        XCTAssertTrue(gone.destroys, "Return is Cancel's")
         let cm = KubeHelmWrite.uninstall(release: "cache", namespace: "shop", storage: .configMap, revisions: 1)
         XCTAssertTrue(cm.confirmation(context: local, rule: KubeProcessCheck.rule(.helmUninstall, for: local)).detail.contains("HELM_DRIVER=configmap"))
         XCTAssertEqual(rollback.opened(context: "kind-fake"), "Rolling back Helm release shop/web to revision 1 in a new tab, in kind-fake.")
@@ -369,21 +367,17 @@ final class KubeHelmWritesPageTests: XCTestCase {
             reviewed().contains(["verb": "patch", "resource": "deployments", "group": "apps", "namespace": "shop"]), "the manifest's Deployment: \(reviewed())")
     }
 
-    func testAnUninstallAsksForTheNameEvenLocally() async throws {
+    func testAnUninstallIsAskedNothingTyped() async throws {
         let (page, box) = try await page(current: "kind-fake")
         defer { page.model.hide() }
         page.helm.selection = try XCTUnwrap(release(page, "cache")).id
         XCTAssertEqual(page.helmPress("\u{7F}"), true, "⌫ uninstalls the release picked")
         try await until("asked") { box.confirmations.count == 1 }
         XCTAssertTrue(reviewed().contains(["verb": "delete", "resource": "configmaps", "group": "", "namespace": "shop"]), "\(reviewed())")
-        XCTAssertEqual(box.confirmations[0].0.typedName, "cache")
+        XCTAssertNil(box.confirmations[0].0.typedName)
         XCTAssertEqual(box.confirmations[0].0.kubectl, "\(KubeHelmWritesTests.env) HELM_DRIVER=configmap helm uninstall cache --kube-context kind-fake -n shop")
-        box.confirmations[0].1("cach")
-        XCTAssertEqual(page.writeStatus, .failed("The name typed wasn't cache: nothing was run."))
-        XCTAssertTrue(box.commands.isEmpty)
-        XCTAssertTrue(page.helmPress("\u{7F}") == true)
-        try await until("asked again") { box.confirmations.count == 2 }
-        box.confirmations[1].1("cache")
+        XCTAssertTrue(box.commands.isEmpty, "nothing run before the button")
+        box.confirmations[0].1("")
         XCTAssertEqual(box.commands.map(\.0), ["\(KubeHelmWritesTests.env) HELM_DRIVER=configmap helm uninstall cache --kube-context kind-fake -n shop"])
     }
 
@@ -424,7 +418,7 @@ final class KubeHelmWritesPageTests: XCTestCase {
         XCTAssertEqual(page.helmPress("\u{7F}"), true)
         try await until("asked") { box.confirmations.count == 1 }
         XCTAssertEqual(box.confirmations[0].0.title, "Uninstall Helm release shop/cache?")
-        XCTAssertEqual(box.confirmations[0].0.typedName, "cache")
+        XCTAssertNil(box.confirmations[0].0.typedName)
         XCTAssertTrue(page.helmCommand.contains("cache"), page.helmCommand)
     }
 

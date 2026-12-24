@@ -87,7 +87,7 @@ extension KubernetesPageModel {
 
     /// A key while the Helm section shows: ↑ ↓ along the releases, ↩
     /// opens one, Esc closes it, `k` copies its helm command, ⌫ uninstalls
-    /// it (asked, its name typed) — and the
+    /// it (asked) — and the
     /// page's own keys (sections, `n`, `c`, `:`, `0`, `?`, `/`) as ever.
     /// The list's verbs would act on the kind under the section: refused.
     /// Nil: not Helm's, the page's to decide — every key while `?` shows.
@@ -114,7 +114,7 @@ extension KubernetesPageModel {
             return true
         default:
             guard case .key(let key) = KubernetesKey.press(characters, sheetShowing: cheatSheet) else { return nil }
-            // ⌫: the release picked uninstalled — asked, its name typed (stage 2f).
+            // ⌫: the release picked uninstalled — asked (stage 2f).
             if key == .delete { return helmDeleteKey() }
             return [.command, .namespace, .context, .allNamespaces].contains(key) ? nil : false
         }
