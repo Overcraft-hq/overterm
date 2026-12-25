@@ -386,6 +386,11 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         Task { await UpdateChecker.shared.check() }
     }
 
+    /// The Dock icon's menu: the tabs that need you, the most urgent first.
+    package func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        DockMenu.menu(tabs: WindowList.tabs(first: windowController)) { id in WindowList.owner(ofTab: id)?.reveal(tabID: id) }
+    }
+
     /// Finder's Open With, or a drop on the Dock icon.
     package func application(_ application: NSApplication, open urls: [URL]) {
         windowController?.open(urls)
