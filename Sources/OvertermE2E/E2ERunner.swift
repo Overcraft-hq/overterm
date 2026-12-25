@@ -6613,15 +6613,17 @@ package final class E2ERunner {
             let clear = KeyCommands.byID["terminal.clear"]
         else { return check("the commands", false) }
         check("a menu item starts with its command's key", menuItem("tabs.new")?.keyEquivalent.lowercased() == "t")
-        keys.set(newTab, to: KeyCombo("cmd+y"))
+        // A key nobody has: AppKit takes one off the item that had it first
+        // (⌘Y became Browser History's).
+        keys.set(newTab, to: KeyCombo("cmd+u"))
         check(
-            "a new key goes on the menu item", menuItem("tabs.new")?.keyEquivalent.lowercased() == "y",
+            "a new key goes on the menu item", menuItem("tabs.new")?.keyEquivalent.lowercased() == "u",
             menuItem("tabs.new")?.keyEquivalent ?? "nil")
         let bindings = (try? String(contentsOf: keys.url, encoding: .utf8)) ?? ""
-        check("keybindings.json holds it", bindings.contains("{ \"key\": \"cmd+y\", \"command\": \"tabs.new\" }"), bindings)
+        check("keybindings.json holds it", bindings.contains("{ \"key\": \"cmd+u\", \"command\": \"tabs.new\" }"), bindings)
         check(
             "Ghostty lets go of the old key and the new one",
-            await eventually(3) { overrides().contains("keybind = super+t=unbind") && overrides().contains("keybind = super+y=unbind") },
+            await eventually(3) { overrides().contains("keybind = super+t=unbind") && overrides().contains("keybind = super+u=unbind") },
             overrides())
         // A terminal-only command is bound in Ghostty itself.
         keys.set(clear, to: KeyCombo("ctrl+alt+l"))
