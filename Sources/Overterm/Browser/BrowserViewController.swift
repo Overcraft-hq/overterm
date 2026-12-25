@@ -1620,7 +1620,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     /// The pages under the toolbar, beside the address, or folded into `N ▾`.
     package func applyTabRow() {
-        guard fieldTrailing != nil else { return }
+        guard let fieldTrailing else { return }
         let layout = wantedTabLayout
         tabLayout = layout
         NSLayoutConstraint.deactivate(tabSeparate + tabInline + tabFolded + [fieldTrailing])

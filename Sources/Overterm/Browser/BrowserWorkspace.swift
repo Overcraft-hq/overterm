@@ -69,8 +69,9 @@ package final class BrowserWorkspace: ObservableObject {
         // opens (`holdAgentGuard`) — never the person's other pages.
         if guardHolds > 0, configuration != nil { guardedPages.insert(ObjectIdentifier(page)) }
         insert(page, select: select)
-        // What it starts as — ✦ or 🔒 — the window's to say (`browser.newPageAccess`).
-        onNewPage?(page, guardHolds > 0 ? .agent : origin)
+        // What it starts as — ✦ or 🔒 — the window's to say (`browser.newPageAccess`);
+        // a session's pages come back as they were.
+        if !restoring { onNewPage?(page, guardHolds > 0 ? .agent : origin) }
         if select { wakeActive() }
         if let url { page.load(url) }
         changed.send()
@@ -80,6 +81,8 @@ package final class BrowserWorkspace: ObservableObject {
     /// A page made here, and where it came from: the window locks it, or
     /// marks it to ask, as `browser.newPageAccess` says (browser UX).
     package var onNewPage: ((BrowserSession, BrowserAccess.Origin) -> Void)?
+    /// A session's pages being made again: no new page's rule applies.
+    private var restoring = false
 
     /// `page` made one of this workspace's: what it tells goes to this
     /// workspace, it goes after the one showing — after the kept and pinned
@@ -146,11 +149,15 @@ package final class BrowserWorkspace: ObservableObject {
             return self.guardHolds > 0 && self.guardedPages.contains(id)
         }
         let isPrivate = page.isPrivate
-        page.onOpenPage = { [weak self] configuration, url in
+        page.onOpenPage = { [weak self, weak page] configuration, url in
             // window.open hands the page its URL itself; a plain _blank link
             // has nothing to load until WebKit does. A private page's popup
-            // is private: its opener's store, and marked so.
-            self?.newPage(nil, configuration: configuration, isPrivate: isPrivate).webView
+            // is private: its opener's store, and marked so. A locked page's
+            // popup is locked too (browser UX).
+            guard let self else { return nil }
+            let popup = self.newPage(nil, configuration: configuration, isPrivate: isPrivate)
+            if page?.isKept == true, !popup.isKept { self.setKept(popup, true) }
+            return popup.webView
         }
     }
 
@@ -409,6 +416,8 @@ package final class BrowserWorkspace: ObservableObject {
     /// when `showing` (it was when the session was saved), else the page
     /// showing here keeps showing.
     package func restoreKept(_ saved: BrowserSavedPages, showing: Bool) {
+        restoring = true
+        defer { restoring = false }
         var restored: [BrowserSession] = []
         for (index, url) in saved.urls.enumerated() {
             let mark = saved.mark(at: index)
@@ -494,6 +503,8 @@ package final class BrowserWorkspace: ObservableObject {
     /// A session's pages back, none loaded twice: each address a page, `active` showing.
     /// Each made the showing one in turn, so the next goes after it: in order.
     package func restore(_ urls: [URL], active: Int, marks: [BrowserPageMark] = []) {
+        restoring = true
+        defer { restoring = false }
         var restored: [BrowserSession] = []
         let showing = urls.isEmpty ? 0 : min(max(active, 0), urls.count - 1)
         for (index, url) in urls.enumerated() {
