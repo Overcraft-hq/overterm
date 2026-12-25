@@ -83,7 +83,11 @@ package struct SQLConsoleView: View {
                 ForEach(store.connections) { connection in
                     Button(connection.name) { console.use(connection) }
                 }
-                if !store.connections.isEmpty { Divider() }
+                // Those of this run only, said so.
+                ForEach(model.unsaved) { connection in
+                    Button("\(connection.name) (not saved)" as String) { console.use(connection) }
+                }
+                if model.hasConnections { Divider() }
                 Button("New Connection…", action: newConnection)
                 if console.connection != nil { Button("No Connection") { console.use(nil) } }
             } label: {

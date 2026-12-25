@@ -52,6 +52,15 @@ package struct DatabaseActions {
     /// A command typed into a new tab in a folder, never run (DB-N6).
     package var typeInTab: (_ command: String, _ folder: String) -> Void = { _, _ in }
 
+    /// Found Here's: the form filled in; connected to without being saved;
+    /// its container on Docker's page.
+    package var openFound: (FoundDatabase) -> Void = { _ in }
+    package var connectFound: (FoundDatabase) -> Void = { _ in }
+    package var showFound: (FoundDatabase) -> Void = { _ in }
+    /// A connection of this run only: the form that saves it; asked, then let go.
+    package var saveUnsaved: (DatabaseConnection) -> Void = { _ in }
+    package var forget: (DatabaseConnection) -> Void = { _ in }
+
     package init(
         edit: @escaping (DatabaseConnection?, DatabaseKind?) -> Void, delete: @escaping (DatabaseConnection) -> Void, console: @escaping (DatabaseConnection) -> Void,
         run: @escaping (DatabaseConnection, String) -> Void, openObject: @escaping (StorageSession, String, StorageObject) -> Void = { _, _, _ in },
@@ -108,7 +117,7 @@ package struct DatabasePanelView: View {
             ForEach([store.fileNote].compactMap { $0 } + model.fileNotes, id: \.self) { note in
                 fileNote(note).accessibilityIdentifier("databaseFileNote")
             }
-            if store.connections.isEmpty {
+            if !model.hasConnections {
                 empty
             } else {
                 filterField
@@ -138,6 +147,7 @@ package struct DatabasePanelView: View {
                                     }
                                 }
                             }
+                            foundRows
                         }
                         .padding(.vertical, 4)
                     }
@@ -166,6 +176,7 @@ package struct DatabasePanelView: View {
     private var header: some View {
         PanelHeader(title: "Database", group: nil, theme: theme) {
             Menu {
+                foundMenu
                 kindMenu
             } label: {
                 Image(systemName: "plus").font(.system(size: ChromeMetrics.text(11))).frame(width: 22, height: 22)
@@ -199,35 +210,56 @@ package struct DatabasePanelView: View {
         .padding(.bottom, 4)
     }
 
+    /// Nothing saved: what was found running first, then a new one by hand.
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("No connections yet").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
-            // From the kinds' list, never a sentence that ages (DB-U4).
-            Text(verbatim: DatabaseKind.emptySentence)
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
-            ForEach(DatabaseKind.featured) { kind in
-                Button {
-                    actions.edit(nil, kind)
-                } label: {
-                    Label(kind.title, systemImage: "plus").font(.system(size: ChromeMetrics.text(11.5)))
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text("No connections yet").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+                    .padding(.horizontal, 12).padding(.top, 8)
+                Text(verbatim: "Passwords and keys stay in your keychain.")
+                    .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 8)
+                foundRows
+                VStack(alignment: .leading, spacing: 12) {
+                    emptyVerb("New Connection…", symbol: "plus") { actions.edit(nil, nil) }.accessibilityIdentifier("databaseEmptyNew")
+                    emptyVerb("Import URLs…", symbol: "square.and.arrow.down", action: importURLs).accessibilityIdentifier("databaseEmptyImport")
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.accentText)
+                .padding(.horizontal, 12).padding(.vertical, 8)
             }
-            Menu {
-                kindMenu
-            } label: {
-                Label("More…", systemImage: "ellipsis.circle").font(.system(size: ChromeMetrics.text(11.5)))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .foregroundStyle(theme.accentText)
-            .accessibilityIdentifier("databaseMoreKinds")
-            Spacer()
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
+    }
+
+    private func emptyVerb(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: symbol).font(.system(size: ChromeMetrics.text(12))) }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.accentText)
+    }
+
+    /// The databases running beside the saved ones, under their own header.
+    @ViewBuilder private var foundRows: some View {
+        let found = model.listedFound()
+        if !found.isEmpty {
+            groupHeader(DatabaseDiscovery.sectionTitle, count: found.count, production: false)
+            if !model.collapsedGroups.contains(DatabaseDiscovery.sectionTitle) {
+                ForEach(found) { one in FoundRow(found: one, model: model, theme: theme, actions: actions) }
+            }
+        }
+    }
+
+    /// The "+" menu's first: what was found, each to its form.
+    @ViewBuilder private var foundMenu: some View {
+        let found = model.listedFound()
+        if !found.isEmpty {
+            Section(DatabaseDiscovery.sectionTitle) {
+                ForEach(found) { one in
+                    Button {
+                        actions.openFound(one)
+                    } label: {
+                        Text(verbatim: "\(one.name) — \(one.detail)")
+                    }
+                }
+            }
+        }
     }
 
     /// New Connection's kinds, a section a family.
@@ -291,6 +323,53 @@ package struct DatabasePanelView: View {
                 DatabaseError.failed(
                     "\(found.count) connection\(found.count == 1 ? "" : "s") added; \(skipped.count) not read — Overterm reads postgres://, mysql://, mariadb://, redshift:// and clickhouse:// URLs."))
         }
+    }
+}
+
+/// A database found: its name, and beneath it what it is and whether it can
+/// be reached — wrapped, so a narrow panel still says the whole state.
+private struct FoundRow: View {
+    let found: FoundDatabase
+    @ObservedObject var model: DatabaseModel
+    @ObservedObject var theme: ChromeTheme
+    let actions: DatabaseActions
+    @State private var hovering = false
+
+    var body: some View {
+        let keyed = model.keyRow == found.key
+        HStack(spacing: 4) {
+            Color.clear.frame(width: 10, height: 1)
+            Image(systemName: found.kind.symbol).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).frame(width: 14)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: found.name).font(.system(size: ChromeMetrics.text(12)))
+                    .foregroundStyle(found.state == .running ? theme.text : theme.text2).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: found.detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .frame(minHeight: ChromeMetrics.row(36))
+        .background(
+            RoundedRectangle(cornerRadius: ChromeRadius.control)
+                .fill(hovering ? theme.rowHover : .clear)
+                .overlay(RoundedRectangle(cornerRadius: ChromeRadius.control).strokeBorder(theme.accentText.opacity(keyed ? 0.8 : 0), lineWidth: 1.5))
+                .padding(.horizontal, 4)
+        )
+        .background { if keyed { RowMenuAnchor(model.keyAnchor) } }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture {
+            model.press(found.key)
+            actions.openFound(found)
+        }
+        .help("\(found.name) — \(found.detail). Click for its connection, filled in." as String)
+        .id(found.key)
+        .contextMenu { RowMenuEntries(DatabaseRowMenus.found(found, actions: actions)) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("databaseFound-\(found.name)")
     }
 }
 

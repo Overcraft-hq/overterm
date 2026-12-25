@@ -1,8 +1,7 @@
 import Foundation
 
 /// The kinds by what they are (DB-U4): how New Connection's menu groups
-/// them and what the empty panel names — both from `DatabaseKind.allCases`,
-/// so a kind added is listed without anyone writing it in a sentence.
+/// them — from `DatabaseKind.allCases`, so a kind added is listed.
 extension DatabaseKind {
     package enum Family: CaseIterable {
         case sql, documents, search, timeSeries, streams, storage
@@ -68,20 +67,5 @@ extension DatabaseKind {
     package func insertStyle(types: [String]) -> ResultExport.InsertStyle {
         let dialect = exportDialect
         return ResultExport.InsertStyle(identifier: dialect.identifier, literal: dialect.literal, types: types)
-    }
-
-    /// The few the empty panel offers as buttons; the rest are under More….
-    package static let featured: [DatabaseKind] = [.postgres, .mysql, .sqlite, .redis, .mongodb, .kafka]
-
-    /// The empty panel's sentence: the featured kinds, how many more there
-    /// are, and the buckets. Pure.
-    package static var emptySentence: String {
-        let databases = allCases.filter { !$0.isStorage }
-        let named = featured.filter { !$0.isStorage }.map(\.title)
-        let more = databases.count - named.count
-        let storage = allCases.filter(\.isStorage).map(\.title)
-        let list = named.joined(separator: ", ") + (more > 0 ? " and \(more) more kinds" : "")
-        let buckets = storage.isEmpty ? "" : " — and \(storage.joined(separator: " or ")) buckets"
-        return list + buckets + ". Passwords and keys stay in your keychain."
     }
 }

@@ -24,6 +24,8 @@ package enum DatabaseEditor {
     package static func install() {
         EditorViewController.hooksStorage.attach.append { editor, buffer in editor.attachConsole(buffer) }
         EditorViewController.hooksStorage.show.append { editor, buffer in editor.showConsole(buffer) }
+        // The console of a connection of this run only: no session keeps it.
+        EditorViewController.hooksStorage.ephemeral.append { _, buffer in DatabaseModel.isRunConsole(buffer.url) }
         // A CSV's, a TSV's or a JSON Lines file's rows in the editor (EDIT-N4): the results' grid, read only.
         EditorViewController.hooksStorage.fileTable.append { editor, table, name in
             AnyView(ResultGrid(result: QueryResult(table), theme: editor.chrome, table: name))

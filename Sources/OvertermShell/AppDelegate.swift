@@ -506,6 +506,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         LanguageServers.shared.stopAll()
         // The camera buttons' screenshots were kept to be dragged out until now.
         PaneScreenshot.removeAll()
+        // The consoles of the database connections that weren't saved.
+        DatabaseModel.removeRunConsoles()
         // Each database tunnel's ssh, or it outlives the app.
         SSHTunnel.closeAll()
         MCPClient.terminateAll()

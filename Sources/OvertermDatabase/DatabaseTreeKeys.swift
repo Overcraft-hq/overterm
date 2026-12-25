@@ -19,6 +19,8 @@ package struct DatabaseTreeRow {
         case object(bucket: String, object: StorageObject, parent: String)
         /// A part that couldn't be read, its row the reason and Retry.
         case unread(DatabaseUnread)
+        /// Found Here's: a database running beside the saved ones.
+        case found(FoundDatabase)
     }
 
     package let key: String
@@ -93,6 +95,14 @@ extension DatabaseModel {
                     }
                     unread(.structure(table))
                 }
+            }
+        }
+        if !collapsedGroups.contains(DatabaseDiscovery.sectionTitle) {
+            for found in listedFound() {
+                rows.append(
+                    DatabaseTreeRow(
+                        key: found.key, parent: nil, connection: found.address ?? DatabaseConnection(name: found.name, kind: found.kind), role: .found(found),
+                        expandable: false))
             }
         }
         return rows
@@ -174,7 +184,7 @@ extension DatabaseModel {
         guard !filter.isEmpty else { return [] }
         func hit(_ name: String) -> Bool { name.localizedCaseInsensitiveContains(filter) }
         var keys = Set<String>()
-        for connection in store.connections {
+        for connection in store.connections + unsaved {
             let key = connection.id.uuidString
             if saved(for: connection.id).contains(where: { hit($0.name) }) { keys.formUnion([key, "\(key)/saved"]) }
             if let session = sessions[connection.id], session.isOpen, !connection.kind.isRedis, !connection.kind.isObservability {
@@ -274,7 +284,7 @@ extension DatabaseModel {
         case .folder(let bucket, let prefix):
             let storage = self.storage(connection)
             Task { await storage.load(bucket, prefix) }
-        case .saved, .savedQuery, .column, .object, .unread:
+        case .saved, .savedQuery, .column, .object, .unread, .found:
             break
         }
     }

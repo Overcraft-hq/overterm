@@ -36,7 +36,7 @@ extension TerminalWindowController {
     package func showDatabaseConnection(_ id: UUID) {
         let model = DatabaseModel.shared
         showDatabase(nil)
-        guard model.store.connections.contains(where: { $0.id == id }) else { return }
+        guard model.store.connection(id) != nil || model.isUnsaved(id) else { return }
         model.filter = ""
         model.keyRow = id.uuidString
     }

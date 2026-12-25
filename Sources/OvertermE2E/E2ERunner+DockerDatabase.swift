@@ -7,7 +7,7 @@ import Carbon.HIToolbox
 /// and its connection listed; a second `d` that makes no copy.
 extension E2ERunner {
     /// The window's sheet, or the window, as a picture where pictures are asked for.
-    private func databasePicture(_ name: String, sheet: Bool = false) async {
+    func databasePicture(_ name: String, sheet: Bool = false) async {
         guard let folder = ProcessInfo.processInfo.environment["OVERTERM_E2E_READ_DIR"], !folder.isEmpty else { return }
         await pause(0.5)
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)

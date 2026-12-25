@@ -8,6 +8,8 @@ package enum DockerFeature {
         SettingsSchema.entryFieldsStorage["docker.engines"] = DockerEngineSettings.fields
         // A checkout's stack on ports of its own: its saved connections derived there (DB-N5).
         DatabaseModel.portMovesStorage = { checkout in ComposePortStore.databaseMoves(in: checkout) }
+        // The database containers, listed by the Database panel while it shows.
+        DatabaseModel.discoveryStorage = { tell in DockerDatabaseDiscovery.follow(.shared, tell) }
         // A Dockerfile's bar in the editor: Build in a Tab, Check (DOCK-N5).
         DockerfileEditor.install()
         // Containers' names under .localhost: follows its setting, off by default.

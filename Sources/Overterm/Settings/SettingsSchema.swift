@@ -1325,6 +1325,11 @@ package enum SettingsSchema {
             help: "PostgreSQL, MySQL, SQLite, Redshift, ClickHouse and BigQuery: connections, their schemas, a console with completion, results in a grid. Passwords and keys stay in your keychain.",
             kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
+            key: "database.discover", section: .database, group: "Database", title: "List the databases running in Docker",
+            help:
+                "The Database panel's Found Here: database containers that aren't saved yet, this checkout's first. Read from Docker's list of containers while the panel shows; none is connected to until you ask, and agents don't see them.",
+            kind: .toggle, defaultValue: .bool(true), requires: "database.enabled"),
+        SettingSpec(
             key: "database.rowLimit", section: .database, group: "Queries", title: "Rows fetched for a result",
             help: "A query's first this many rows are shown; the grid says when there were more.", kind: .integer(100...100_000, step: 100, unit: "rows"),
             defaultValue: .int(500), requires: "database.enabled"),

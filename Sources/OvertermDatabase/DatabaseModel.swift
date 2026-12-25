@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// One connection, open: its driver, what it is doing, and its catalog as
@@ -14,7 +15,10 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     package nonisolated var id: UUID { connection.id }
     private(set) var driver: (any DatabaseDriver)?
     private var tunnel: SSHTunnel?
-    private let secrets: DatabaseSecrets
+    /// The store's; a connection of this run only has the run's until it is saved.
+    var secrets: DatabaseSecrets
+    /// Of this run only: said where a saved one would be edited.
+    var unsaved = false
     /// The tests' driver, opened in place of the kind's own.
     private let standIn: (any DatabaseDriver)?
 
@@ -137,11 +141,13 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// password nobody gave says only `authMechanismRequiresPassword`; why
     /// there was none — none saved, or the keychain wouldn't hand it over —
     /// is ours to say.
-    package static func explain(_ error: Error, passwordGiven: Bool, readProblem: String?) -> String {
+    /// `unsaved`: a connection of this run only.
+    package static func explain(_ error: Error, passwordGiven: Bool, readProblem: String?, unsaved: Bool = false) -> String {
         let said = error.localizedDescription
         let asksForOne = String(describing: error).contains("authMechanismRequiresPassword") || said.contains("authMechanismRequiresPassword")
         guard asksForOne, !passwordGiven else { return said }
         if let readProblem { return "The server asks for a password, and the saved one couldn't be read. \(readProblem)" }
+        if unsaved { return "The server asks for a password, and none was found for it — Save… in the row's menu to enter it." }
         return "The server asks for a password, and none is saved for this connection — Edit Connection… to enter it."
     }
 
@@ -184,7 +190,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             tunnel = nil
             state = .failed(
                 DatabaseAgentBrief.masked(
-                    Self.explain(error, passwordGiven: password != nil, readProblem: secrets.readProblem(.password, for: connection.secretsOwner))))
+                    Self.explain(error, passwordGiven: password != nil, readProblem: secrets.readProblem(.password, for: connection.secretsOwner), unsaved: unsaved)))
             return
         }
         self.driver = driver
@@ -479,7 +485,7 @@ package final class DatabaseModel: ObservableObject {
 
     package let store: DatabaseStore
     // Not published: a session is made the first time the panel draws its row.
-    package private(set) var sessions: [UUID: DatabaseSession] = [:]
+    package internal(set) var sessions: [UUID: DatabaseSession] = [:]
     /// Storage connections' sessions, as `sessions` for the databases.
     package var storageSessions: [UUID: StorageSession] = [:]
     /// Open folders of the tree: connection ids, `id/schema`, `id/schema/table`.
@@ -567,6 +573,24 @@ package final class DatabaseModel: ObservableObject {
     /// The checkout each derived connection seen was derived for (`anyConnection`).
     var derivedCheckouts: [UUID: String] = [:]
 
+    // MARK: Found, and not saved (DatabaseDiscovery, DatabaseUnsaved)
+
+    /// The databases found, all of them: `listedFound` is what the panel lists.
+    @Published package internal(set) var found: [FoundDatabase] = []
+    var discovering: AnyCancellable?
+    /// The tests' in place of `discoveryStorage`, and of the setting.
+    var discovery: Discovery?
+    var discovers: @MainActor () -> Bool = { Settings.shared.databaseDiscover }
+    /// Connections of this run only.
+    @Published package internal(set) var unsaved: [DatabaseConnection] = []
+    /// Which found database each is of.
+    var unsavedOrigins: [UUID: String] = [:]
+    /// Every id that is or was one and wasn't saved: nothing of it is written.
+    var runOnly: Set<UUID> = []
+    let runSecrets = MemoryDatabaseSecrets()
+    /// The files run on one, by path: never in the defaults.
+    var runAttachments: [String: UUID] = [:]
+
     package init(store: DatabaseStore? = nil) {
         self.store = store ?? DatabaseStore.shared
         bindings = bindingsFile.map(of: [String].self)
@@ -578,8 +602,9 @@ package final class DatabaseModel: ObservableObject {
         if let session = sessions[connection.id], session.connection == connection { return session }
         // A connection edited since: the old session goes.
         if let stale = sessions[connection.id] { Task { await stale.close() } }
-        let session = DatabaseSession(connection, secrets: store.secrets)
+        let session = DatabaseSession(connection, secrets: secrets(for: connection.id))
         let id = connection.id
+        session.unsaved = isUnsaved(id)
         session.shownInPanel = { [weak self] schema, table in self?.shows(id, schema: schema, table: table) ?? false }
         sessions[connection.id] = session
         return session
@@ -598,6 +623,7 @@ package final class DatabaseModel: ObservableObject {
     package func setPanelVisible(_ visible: Bool, for owner: AnyObject) {
         let was = panelVisible
         if visible { showing.insert(ObjectIdentifier(owner)) } else { showing.remove(ObjectIdentifier(owner)) }
+        if panelVisible != was { updateDiscovery() }
         guard panelVisible, !was else { return }
         for session in sessions.values where session.isOpen { Task { await session.rereadShown() } }
     }
@@ -678,12 +704,24 @@ package final class DatabaseModel: ObservableObject {
     /// `by`: an agent's call, in MCPAsker's words; nil for the person.
     /// `refused`: an agent's statement refused or declined, kept as one (DB-N9).
     package func record(_ sql: String, on connection: UUID, rows: Int?, error: String?, by agent: String? = nil, refused: Bool = false) {
+        // One forgotten while its statement ran leaves nothing.
+        if runOnly.contains(connection), !isUnsaved(connection) { return }
         history.insert(
             HistoryItem(
                 connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error, agent: agent, refused: refused ? true : nil),
             at: 0)
         history = Self.capped(history)
-        historyFile.write(history)
+        if !runOnly.contains(connection) { historyFile.write(keptHistory) }
+    }
+
+    /// What the history's file has: a connection's of this run only is in
+    /// memory alone.
+    var keptHistory: [HistoryItem] { runOnly.isEmpty ? history : history.filter { !runOnly.contains($0.connection) } }
+
+    /// A connection of this run let go: what it ran and its queries, from memory.
+    func dropRunRecords(of connection: UUID) {
+        history.removeAll { $0.connection == connection }
+        saved.removeAll { $0.connection == connection }
     }
 
     /// Statements kept a connection (DB-U9): a busy one never pushes out
@@ -715,7 +753,8 @@ package final class DatabaseModel: ObservableObject {
 
     // MARK: Saved queries
 
-    private func writeSaved() { savedFile.write(saved) }
+    /// Those of a connection of this run only stay in memory.
+    func writeSaved() { savedFile.write(saved.filter { !runOnly.contains($0.connection) }) }
 
     /// A connection's, by name.
     package func saved(for connection: UUID) -> [SavedQuery] {
@@ -753,29 +792,47 @@ package final class DatabaseModel: ObservableObject {
 
     /// A connection's console: a `.sql` file of its own in Overterm's folder,
     /// opened in the editor and kept between launches, as DataGrip's are.
+    /// One of this run only has it in the run's own folder.
     package func console(for connection: DatabaseConnection) -> URL {
-        let folder = AppEnvironment.supportDirectory.appendingPathComponent("Database/Consoles", isDirectory: true)
-        let safe = connection.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        let url = folder.appendingPathComponent("\(safe) — \(connection.id.uuidString.prefix(8)).sql")
+        let ofRun = isUnsaved(connection.id)
+        let folder = ofRun ? AppEnvironment.runConsolesDirectory : Self.consolesDirectory
+        let url = consoleFile(for: connection, in: folder)
         if !FileManager.default.fileExists(atPath: url.path) {
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(
+                at: folder, withIntermediateDirectories: true, attributes: ofRun ? [.posixPermissions: 0o700] : nil)
             try? Data((connection.kind.consoleText?.help ?? "").utf8).write(to: url)
         }
         attach(url, to: connection.id)
         return url
     }
 
+    static var consolesDirectory: URL { AppEnvironment.supportDirectory.appendingPathComponent("Database/Consoles", isDirectory: true) }
+
+    func consoleFile(for connection: DatabaseConnection, in folder: URL) -> URL {
+        let safe = connection.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        return folder.appendingPathComponent("\(safe) — \(connection.id.uuidString.prefix(8)).sql")
+    }
+
     /// Which connection a `.sql` file runs on: remembered by its path.
     private static let attachmentsKey = "databaseFileConnections"
 
     package func attach(_ file: URL, to connection: UUID?) {
+        let path = file.standardizedFileURL.path
+        // One of this run only: what the file ran on before is back at the next.
+        if let connection, runOnly.contains(connection) {
+            runAttachments[path] = connection
+            objectWillChange.send()
+            return
+        }
+        runAttachments[path] = nil
         var map = AppEnvironment.defaults.dictionary(forKey: Self.attachmentsKey) as? [String: String] ?? [:]
-        map[file.standardizedFileURL.path] = connection?.uuidString
+        map[path] = connection?.uuidString
         AppEnvironment.defaults.set(map, forKey: Self.attachmentsKey)
         objectWillChange.send()
     }
 
     package func connection(for file: URL) -> DatabaseConnection? {
+        if let id = runAttachments[file.standardizedFileURL.path] { return anyConnection(id) }
         let map = AppEnvironment.defaults.dictionary(forKey: Self.attachmentsKey) as? [String: String] ?? [:]
         return map[file.standardizedFileURL.path].flatMap(UUID.init(uuidString:)).flatMap(anyConnection)
     }
