@@ -280,12 +280,15 @@ final class DockerOpenInDatabaseTests: XCTestCase {
         byHand.port = 55432
         byHand.user = "admin"
         try store.save(byHand)
-        XCTAssertEqual(store.saved(like: guess)?.id, byHand.id, "localhost is 127.0.0.1")
+        XCTAssertNil(store.saved(like: guess), "another project's on the same port isn't this one")
         var own = guess
         own.id = UUID()
         own.name = "renamed"
         try store.save(own)
-        XCTAssertEqual(store.saved(like: guess)?.id, own.id, "its own user's over another's")
+        XCTAssertEqual(store.saved(like: guess)?.id, own.id)
+        own.host = "localhost"
+        try store.save(own)
+        XCTAssertEqual(store.saved(like: guess)?.id, own.id, "localhost is 127.0.0.1")
         var other = guess
         other.port = 55433
         XCTAssertNil(store.saved(like: other))

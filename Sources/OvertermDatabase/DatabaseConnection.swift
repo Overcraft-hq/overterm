@@ -656,11 +656,11 @@ package final class DatabaseStore: ObservableObject {
 
     package func connection(_ id: UUID?) -> DatabaseConnection? { connections.first { $0.id == id } }
 
-    /// The one saved for the server `new` is of; among several, the one
-    /// with its user and database, else its user.
+    /// The one saved for the server `new` is of, with its user and
+    /// database. The address alone isn't enough: two projects' databases
+    /// take turns on one port, and the other's would open.
     package func saved(like new: DatabaseConnection) -> DatabaseConnection? {
-        let same = connections.filter { $0.isSameServer(as: new) }
-        return same.first { $0.user == new.user && $0.database == new.database } ?? same.first { $0.user == new.user } ?? same.first
+        connections.first { $0.isSameServer(as: new) && $0.user == new.user && $0.database == new.database }
     }
 
     /// One place up (-1) or down (+1) among its group's (DB-G13).
