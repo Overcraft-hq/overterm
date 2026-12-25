@@ -130,7 +130,8 @@ private struct TabListRowView: View {
                     .truncationMode(question == nil ? .middle : .tail)
                 if row.isMuted { MutedGlyph(color: theme.text3) }
                 Spacer(minLength: 4)
-                Text(verbatim: row.state).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(stateColor(row)).lineLimit(1)
+                // With the question here, the state is beside the title below.
+                if question == nil { state(row) }
             }
             if row.branch != nil || row.pullRequest != nil || row.ports != nil {
                 HStack(spacing: 6) {
@@ -154,12 +155,20 @@ private struct TabListRowView: View {
             }
             if question != nil {
                 // The question took the title's place: which tab it is goes under it.
-                Text(verbatim: row.title)
-                    .font(.system(size: ChromeMetrics.text(10)))
-                    .foregroundStyle(theme.text3)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.leading, indent)
+                // The tab's own name first: in a narrow panel the state gives
+                // way, the mark and the question's colour say it already.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        name(row)
+                        Spacer(minLength: 4)
+                        state(row)
+                    }
+                    HStack(spacing: 0) {
+                        name(row)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(.leading, indent)
             } else if let notice = row.notice, !SplitHostView.presenting {
                 Text(verbatim: notice)
                     .font(.system(size: ChromeMetrics.text(10)))
@@ -184,6 +193,18 @@ private struct TabListRowView: View {
         .accessibilityAction(.default, open)
         .accessibilityIdentifier("tabs.row.\(row.title)")
         .task(id: placeKey) { place = await Self.place(of: tab) }
+    }
+
+    private func name(_ row: TabList.Row) -> some View {
+        Text(verbatim: row.title)
+            .font(.system(size: ChromeMetrics.text(10)))
+            .foregroundStyle(theme.text3)
+            .lineLimit(1)
+            .truncationMode(.middle)
+    }
+
+    private func state(_ row: TabList.Row) -> some View {
+        Text(verbatim: row.state).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(stateColor(row)).lineLimit(1)
     }
 
     /// Under the title: past the icon, or the dot.
