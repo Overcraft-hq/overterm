@@ -8354,7 +8354,7 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   drawn again) filled by one follower a container (`LogFollower` over a
   `DockerLogSource`: the tail, then the stream, again after a restart from
   where it stopped, nothing twice); a project's lines are merged in time
-  order, at the end when they are the newest, else merged and drawn again.
+  order, at the end when they are the newest, else among the last ones.
   Each service's name has a colour of its own. The feed, the follower, the
   pane and the text view are shared (Logs, below). As a pod's (DOCK-U1),
   a container's and a project's log keep their options for the window —
@@ -8797,18 +8797,24 @@ A log tab's pieces, whoever writes the log (`Sources/Overterm/Logs/`):
   line's `level`, Pino's numbers, `level=`, `[ERROR]`…), its message (a
   JSON line's `msg` pulled out, its other fields kept as `key=value`),
   colour codes out, and whose it is in merged logs (`source`).
-- `LogFeed`: the lines, and a revision when they must be drawn again;
-  added at the end, or merged by time with other sources'; older ones put
-  in front (`prepend`, as many as there is room for, `prepended` bumped
-  so the view keeps its place); the last 5,000 kept, and each source's
-  last 1,000 before them (`trimmed`).
+- `LogFeed`: the lines, each with an id for as long as it is kept
+  (`ids`), and a revision when all must be drawn again; added at the end,
+  or merged by time with other sources'; older ones put in front
+  (`prepend`, as many as there is room for, `prepended` bumped so the view
+  keeps its place); the last 5,000 kept, and each source's last 1,000
+  before them (`trimmed`), 16 MB of text at most (`keepBytes`). What the
+  followers bring goes in together, every 80 ms at most (`take`): a pod
+  writing thousands of lines a second kept the main thread busy a piece at
+  a time while the rest piled up in memory.
 - `LogFollower` over a `LogSource`: the source opens the stream (its last
   lines, or from the newest line's time) and parses its lines off the main
   actor, and says whether one that ended is followed again. Followed again
   from a time, what comes before that time is dropped, and of that time
   only the lines already shown — the same time and text, once each: two
   lines can share a time, and the second may have been written while the
-  stream was down. Past that time nothing is dropped. Docker's source is
+  stream was down. Past that time nothing is dropped. The stream is read
+  off the main actor into a `LogIntake`, which holds no more than twice
+  what the feed keeps, however long the main thread is busy. Docker's source is
   `DockerLogSource` (the engine's frames, `since` in whole seconds, a
   restart followed again), a pod's `KubePodLogSource` (Kubernetes,
   below), a Kafka topic's `KafkaTopicLogSource` (Database, Kafka — it
@@ -8825,7 +8831,12 @@ A log tab's pieces, whoever writes the log (`Sources/Overterm/Logs/`):
   colour, a source's colour, a search's matches marked), and
   `LogTextView`: an NSTextView that draws only the lines added — on top,
   newest first, where it keeps to the top as it keeps to the bottom
-  otherwise; older lines put in front are drawn again with the line read
+  otherwise. Given the feed's ids it takes out the lines gone and puts the
+  new ones where they stand, the rest left as drawn: a full log redrew all
+  5,000 at every piece. Scrolled away, the line read stays where it is
+  while older ones go. A line is drawn up to 10,000 characters
+  (`LogStyle.cut`; Save As has all of it), and `LogPicked` asks the filter
+  about each line once. Older lines put in front are drawn again with the line read
   kept where it was; scrolled to the oldest line it says so (`onOldest`,
   only where something older can be asked for). Its `LogLinesTextView`
   answers ⌘L with the whole lines picked, to a closure the page gives —

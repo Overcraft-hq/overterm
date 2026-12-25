@@ -67,22 +67,40 @@ package final class LogFollower {
             // Stopped while it was opened: the loop below ends at once,
             // and closes it.
             if !Task.isCancelled { self?.set(following: true) }
-            do {
-                for try await lines in stream {
-                    // Stopped: a cancelled stream still hands out what it
-                    // had buffered — none of it goes in.
-                    guard let self, !Task.isCancelled else { return }
-                    let added = self.unseen(lines)
-                    guard !added.isEmpty else { continue }
-                    self.noteNewest(added)
-                    if self.merging { self.feed.merge(added) } else { self.feed.append(added) }
-                }
-            } catch {}
+            // Read off the main actor into an intake that keeps no more than
+            // the feed would: with the main thread busy, what the pod wrote
+            // meanwhile doesn't pile up in the stream.
+            let intake = LogIntake()
+            let (came, bell) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+            let reader = Task.detached(priority: .userInitiated) {
+                do {
+                    for try await lines in stream {
+                        intake.put(lines)
+                        bell.yield()
+                    }
+                } catch {}
+                bell.finish()
+            }
+            defer { reader.cancel() }
+            for await _ in came {
+                // Stopped: none of what was read meanwhile goes in.
+                guard let self, !Task.isCancelled else { return }
+                self.take(intake.take())
+            }
+            guard !Task.isCancelled else { return }
+            self?.take(intake.take())
             guard !Task.isCancelled else { return }
             self?.set(following: false)
             guard await source.followsAgain(), !Task.isCancelled else { return }
             self?.start(tail: tail)
         }
+    }
+
+    private func take(_ lines: [LogLine]) {
+        let added = unseen(lines)
+        guard !added.isEmpty else { return }
+        noteNewest(added)
+        feed.take(added, merging: merging)
     }
 
     /// What of `lines` isn't in the feed already: followed again from a
@@ -128,5 +146,41 @@ package final class LogFollower {
     private func set(following: Bool) {
         self.following = following
         onChange()
+    }
+}
+
+/// Lines read and not yet taken by the main actor: the newest the feed
+/// would keep, no more.
+package final class LogIntake: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [LogLine] = []
+    private var bytes = 0
+
+    package init() {}
+
+    package func put(_ added: [LogLine]) {
+        lock.withLock {
+            lines += added
+            bytes += added.reduce(0) { $0 + $1.bytes }
+            // Now and then rather than at each piece: a trim moves them all.
+            guard lines.count > 2 * LogFeed.keep || bytes > 2 * LogFeed.keepBytes else { return }
+            var from = max(0, lines.count - LogFeed.keep)
+            bytes -= lines[..<from].reduce(0) { $0 + $1.bytes }
+            while bytes > LogFeed.keepBytes, from < lines.count - 1 {
+                bytes -= lines[from].bytes
+                from += 1
+            }
+            lines.removeFirst(from)
+        }
+    }
+
+    package func take() -> [LogLine] {
+        lock.withLock {
+            defer {
+                lines = []
+                bytes = 0
+            }
+            return lines
+        }
     }
 }

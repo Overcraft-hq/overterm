@@ -14,6 +14,14 @@ package enum ZoomedColumn: Equatable {
 /// gives the slot back.
 package enum RightSlot: Equatable {
     case browser, pane
+
+    /// What comes back when `closed` closes, having taken the slot from
+    /// `displaced`: the other one, never itself, nothing if it took it
+    /// from nobody.
+    package static func giveBack(after closed: RightSlot, displaced: RightSlot?) -> RightSlot? {
+        guard let displaced, displaced != closed else { return nil }
+        return displaced
+    }
 }
 
 /// The browser column: each terminal tab's own browser (its pages), shown
@@ -377,10 +385,10 @@ extension TerminalWindowController {
     package func restoreRightSlot(after slot: RightSlot) {
         let displaced = displacedSlot
         displacedSlot = nil
-        switch (slot, displaced) {
-        case (.browser, .pane): setRightPaneShown(true, remember: false)
-        case (.pane, .browser): showBrowserColumn()
-        default: break
+        switch RightSlot.giveBack(after: slot, displaced: displaced) {
+        case .pane: setRightPaneShown(true, remember: false)
+        case .browser: showBrowserColumn()
+        case nil: break
         }
     }
 
