@@ -14,8 +14,11 @@ package struct Shortcut: Identifiable, Equatable {
 
     package func matches(_ query: String) -> Bool {
         let query = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return query.isEmpty || title.lowercased().contains(query) || keys.lowercased().contains(query)
+        return query.isEmpty || searchFields.contains { $0.contains(query) }
     }
+
+    /// What Settings' search reads, lowercased: the title and the keys.
+    package var searchFields: [String] { [title.lowercased(), keys.lowercased()] }
 }
 
 package enum Shortcuts {

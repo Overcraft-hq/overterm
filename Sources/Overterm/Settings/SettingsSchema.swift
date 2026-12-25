@@ -351,9 +351,15 @@ package struct SettingSpec: Identifiable, Sendable {
     package func matches(_ query: String) -> Bool {
         let query = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return true }
+        return searchFields.contains { $0.contains(query) }
+    }
+
+    /// What a search reads, lowercased: the title, the help, the key, its
+    /// group and section (`SettingsSearchIndex` keeps them).
+    package var searchFields: [String] {
         // The help as written, `%@` its command's name: never a key that may be rebound.
         let words = helpCommand.map { (help ?? "").replacingOccurrences(of: "%@", with: $0.title) } ?? help ?? ""
-        return [title, words, key, group, section.title].contains { $0.lowercased().contains(query) }
+        return [title, words, key, group, section.title].map { $0.lowercased() }
     }
 }
 

@@ -19,6 +19,7 @@ version is tagged `v<version>`.
 - Kubernetes: a workload's detail closed no longer reads the pinned contexts once more for its version map
 - Kubernetes: lists read quieter — numbers against the right edge under their titles, no rules between them, a dot for every status and coloured words only for one that fails or waits — and text, corners and gaps are the same size on every page
 - Charts (Kubernetes' and Activity's): a larger name and value, thicker lines, only the first line filled
+- Settings: the search keeps up with typing — the page follows after a short pause, and works out its matches once a query instead of on every redraw
 - Settings: the rail's panel list (General ▸ Sidebar) no longer takes the page's scrolling under the pointer or cuts off its last row; a row's right-click menu and ⌥⌘↑/↓ move it too
 - Terminal: a failed command's red frame is no longer drawn over a program still running — an agent retitling itself opens no new command, and a cleared scrollback leaves no frame on the text printed after it
 
