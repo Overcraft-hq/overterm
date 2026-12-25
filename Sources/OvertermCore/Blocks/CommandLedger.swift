@@ -17,6 +17,10 @@ package struct CommandBlock: Identifiable, Equatable {
     /// When `COMMAND_FINISHED` came: with `seconds`, when it ran — what
     /// tells Activity which command an ended process was (ACT-N6).
     package var finishedAt: Date?
+    /// Its rows were cleared from the scrollback (`clear`, `\e[3J`, an
+    /// agent redrawing its transcript): it stays in the list, but at no
+    /// row — what now sits where it was is somebody else's text.
+    package var lost = false
 
     package init(id: Int, command: String, startRow: UInt64, endRow: UInt64, exit: Int? = nil, seconds: Double? = nil, finishedAt: Date? = nil) {
         self.id = id
@@ -45,7 +49,8 @@ package struct CommandBlock: Identifiable, Equatable {
     /// One row off at the boundary — a command that scrolled exactly one
     /// line reads as unlocated — which is a row nobody could see on a map
     /// anyway.
-    package var isLocated: Bool { endRow > startRow }
+    /// A block whose rows were cleared (`lost`) is at no row either.
+    package var isLocated: Bool { !lost && endRow > startRow }
 
     /// "exit 2 · 8.1 s", "4.2 s", "running" — what the block's row says
     /// about it after the command itself.
@@ -99,12 +104,28 @@ package struct CommandLedger: Equatable {
     package var failures: [CommandBlock] { blocks.filter(\.failed) }
     /// The failures anything row-based can actually point at.
     package var locatedFailures: [CommandBlock] { blocks.filter { $0.failed && $0.isLocated } }
+    /// The failures framed on screen and walked by ⌥⌘↓: none while a
+    /// command runs. A program running owns the screen — an agent's TUI
+    /// redraws its output in place, a full-screen one has the alternate
+    /// screen — so the rows recorded before it no longer say what is
+    /// drawn, and frames drawn by them sat over the agent's own text,
+    /// red. They come back at the prompt.
+    package var framedFailures: [CommandBlock] { running == nil ? locatedFailures : [] }
 
     /// Where the viewport is. Also how the ledger learns that rows were
     /// dropped: `total` only ever grows until libghostty trims the
     /// scrollback, and everything recorded then slides down with it.
+    ///
+    /// A trim takes a page off the top of a full scrollback — a small part
+    /// of it. A shrink to the screen alone, or by more than half, is the
+    /// scrollback cleared instead (`clear`, `\e[3J`, Claude Code reprinting
+    /// its transcript): slid down, the old blocks landed on the new text,
+    /// and failures were framed over an agent's output.
     package mutating func scrolled(total: UInt64, offset: UInt64, rows: UInt64) {
-        if total < self.total { shift(by: self.total - total) }
+        if total < self.total {
+            let dropped = self.total - total
+            if total <= rows || dropped > total { cleared() } else { shift(by: dropped) }
+        }
         self.total = total
         self.offset = offset
         self.rows = rows
@@ -114,7 +135,7 @@ package struct CommandLedger: Equatable {
         // cadence, and under load that is several frames). Freezing it at
         // the exit cut blocks off before their own output. It is frozen
         // instead by the next command starting.
-        if let last = blocks.indices.last, total > 0 {
+        if let last = blocks.indices.last, total > 0, !blocks[last].lost {
             blocks[last].endRow = max(total - 1, blocks[last].endRow)
         }
     }
@@ -178,15 +199,21 @@ package struct CommandLedger: Equatable {
     }
 
     /// The shell set its title: with shell integration that is the command
-    /// it is about to run. A new one while another is still running closes
-    /// the first — nested commands are not a thing the title can express.
+    /// it is about to run.
+    ///
+    /// Only when nothing is running. Shell integration titles a command
+    /// at preexec, and only the prompt (`prompted`) or `COMMAND_FINISHED`
+    /// ends it; a title that comes while it runs is the program's own —
+    /// Claude Code retitles itself all the time ("✳ Working…", "✳ Port"),
+    /// so does vim, so does a remote shell over ssh. Taken for new
+    /// commands, each closed the running block and opened another mid-
+    /// output, and the agent's exit then marked a block over its own text
+    /// failed. The same title twice is the shell re-announcing, too.
     package mutating func began(command: String) {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        // The same title twice is the shell re-announcing, not a new run.
-        if let last = blocks.last, last.isRunning, last.command == trimmed { return }
+        if running != nil { return }
         closedByPrompt = nil
-        if let last = blocks.indices.last, blocks[last].isRunning { blocks[last].seconds = 0 }
         blocks.append(
             CommandBlock(id: nextID, command: trimmed, startRow: total, endRow: total, exit: nil, seconds: nil))
         nextID += 1
@@ -212,6 +239,7 @@ package struct CommandLedger: Equatable {
     /// and whatever fell off the top goes.
     private mutating func shift(by dropped: UInt64) {
         blocks = blocks.compactMap { block in
+            if block.lost { return block }
             guard block.endRow >= dropped else { return nil }
             var block = block
             block.startRow = block.startRow >= dropped ? block.startRow - dropped : 0
@@ -220,11 +248,27 @@ package struct CommandLedger: Equatable {
         }
     }
 
+    /// The scrollback was cleared: no finished block's rows exist any
+    /// more, so none is put on rows that now hold something else — each
+    /// stays in the list, at no row. What is running owns whatever is
+    /// there now: the screen it just redrew, and what it prints next.
+    private mutating func cleared() {
+        for index in blocks.indices {
+            if blocks[index].isRunning {
+                blocks[index].startRow = 0
+                blocks[index].endRow = 0
+            } else {
+                blocks[index].lost = true
+            }
+        }
+    }
+
     // MARK: Navigating
 
-    /// The next failed block after the viewport, wrapping — ⌥⌘↓.
+    /// The next framed failure after the viewport, wrapping — ⌥⌘↓. None
+    /// while a command runs, as no frame is drawn then.
     package func nextFailure(after row: UInt64) -> CommandBlock? {
-        locatedFailures.first { $0.startRow > row } ?? locatedFailures.first
+        framedFailures.first { $0.startRow > row } ?? framedFailures.first
     }
 
     /// How far to scroll to put `row` at the top of the viewport. Positive
