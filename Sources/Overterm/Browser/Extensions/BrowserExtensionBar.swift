@@ -78,9 +78,10 @@ package final class BrowserExtensionBar: NSStackView {
     @objc private func pressed(_ sender: ExtensionActionButton) { press(sender.extensionID) }
 
     /// The button's press (the scenario's too).
-    package func press(_ id: String) {
+    /// `anchor`: where its popup points — ⋯ when the buttons aren't shown.
+    package func press(_ id: String, anchor shown: NSView? = nil) {
         let page = self.page
-        let anchor = buttons[id]
+        let anchor = shown ?? buttons[id]
         Task { await extensions.press(id, page: page, anchor: anchor) }
     }
 

@@ -118,12 +118,23 @@ package enum BrowserTabRow {
     /// the address and the titles too short to read.
     package static let foldWidth: Double = 600
 
-    package static func layout(_ row: Row, fold: Fold, width: Double) -> Layout {
+    /// What the row leaves the pages beside the address (42% of it) and
+    /// the buttons: ‹ ›, then ✦ ⋯ ⤢ × and a tool or two.
+    package static func roomForPages(width: Double) -> Double { width * 0.58 - 230 }
+
+    /// What `pages` tabs need at least: each 90 pt (a pinned one less), the
+    /// strip's margins and +.
+    package static func pagesNeed(_ pages: Int) -> Double { Double(max(pages, 1)) * 92 + 40 }
+
+    /// How the pages are laid out: folded, beside the address only where
+    /// they fit — else `auto` folds them and `never` gives them their row.
+    package static func layout(_ row: Row, fold: Fold, width: Double, pages: Int = 1) -> Layout {
         if row == .separate { return fold == .always ? .folded : .separate }
+        let fits = roomForPages(width: width) >= pagesNeed(pages)
         switch fold {
         case .always: return .folded
-        case .never: return .inline
-        case .auto: return width < foldWidth ? .folded : .inline
+        case .never: return fits ? .inline : .separate
+        case .auto: return width < foldWidth || !fits ? .folded : .inline
         }
     }
 

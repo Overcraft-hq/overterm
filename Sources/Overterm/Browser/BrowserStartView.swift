@@ -34,6 +34,8 @@ package enum BrowserStartView {
         package var url: URL
         /// A server's port (its button's identifier, `browserPort-<port>`).
         package var port: Int?
+        /// A page closed lately: its entry, gone from the list once reopened.
+        package var closed: BrowserAddressBook.Closed? = nil
     }
 
     package struct Section: Equatable, Sendable {
@@ -90,7 +92,8 @@ package enum BrowserStartView {
         case .recent:
             return inputs.book.closed.compactMap { entry -> Item? in
                 guard let url = URL(string: entry.url) else { return nil }
-                return Item(title: entry.title.isEmpty ? BrowserPanel.display(url) : entry.title, subtitle: BrowserPanel.display(url), url: url, port: nil)
+                return Item(
+                    title: entry.title.isEmpty ? BrowserPanel.display(url) : entry.title, subtitle: BrowserPanel.display(url), url: url, port: nil, closed: entry)
             }
             .prefix(limit).map { $0 }
         }

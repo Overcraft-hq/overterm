@@ -53,6 +53,8 @@ package enum BrowserServers {
     package static func server(of port: ListeningPort) -> BrowserPanel.Server? {
         guard let url = port.url else { return nil }
         let kind: BrowserPanel.Server.Kind = port.forward != nil ? .forward : port.container != nil ? .container : .process
-        return BrowserPanel.Server(url: url, endpoint: port.endpoint, process: port.process, port: port.port, kind: kind, container: port.container)
+        // A forward's process is kubectl: it is named by what it forwards (`svc/web`).
+        let name = port.forward.map { $0.target.isEmpty ? port.process : $0.target } ?? port.process
+        return BrowserPanel.Server(url: url, endpoint: port.endpoint, process: name, port: port.port, kind: kind, container: port.container)
     }
 }

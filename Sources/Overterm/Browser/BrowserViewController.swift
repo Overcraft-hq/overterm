@@ -796,7 +796,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         extensionBar.show(session, in: workspace)
         updateMoveButton()
         updateDrivingBand()
-        updatePagesButton()
+        // A page more or fewer may no longer fit beside the address.
+        if wantedTabLayout != tabLayout { applyTabRow() } else { updatePagesButton() }
         updateStatusLine()
         let showsEmpty = session?.url == nil
         empty.isHidden = !showsEmpty
@@ -1213,7 +1214,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// A new-page view's button: its address in this page.
     @objc private func openStartItem(_ sender: NSButton) {
         guard startItems.indices.contains(sender.tag) else { return }
-        open(startItems[sender.tag].url)
+        let item = startItems[sender.tag]
+        // A page closed lately leaves Recently Closed, as the panel's row does.
+        if let closed = item.closed { BrowserAddressStore.shared.reopened(closed) }
+        open(item.url)
     }
 
     private func updateToolbar(url: URL?, loading: Bool, back canBack: Bool, forward canForward: Bool) {
@@ -1615,7 +1619,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     /// The layout the settings and the browser's width ask for now.
     private var wantedTabLayout: BrowserTabRow.Layout {
-        BrowserTabRow.layout(Settings.shared.browserTabRow, fold: Settings.shared.browserTabFold, width: Double(viewIfLoaded?.bounds.width ?? 0))
+        BrowserTabRow.layout(
+            Settings.shared.browserTabRow, fold: Settings.shared.browserTabFold, width: Double(viewIfLoaded?.bounds.width ?? 0),
+            pages: workspace?.pages.count ?? 0)
     }
 
     /// The pages under the toolbar, beside the address, or folded into `N ▾`.
@@ -1693,6 +1699,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// with news while the drawer is shut, every tab while it is open.
     package func updateStatusLine() {
         guard isViewLoaded, let statusBar else { return }
+        // A page no agent reaches has no Agent tab: an open one goes to Console.
+        if isConsoleOpen, showsAgent, !pageAgentsReach { return showConsoleArea(.console) }
         statusFacts.agentsReach = pageAgentsReach
         let mode = Settings.shared.browserStatusLine
         let shows = BrowserStatusLine.shows(mode, facts: statusFacts, drawerOpen: isConsoleOpen)
@@ -1867,7 +1875,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     @objc private func pressExtension(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        extensionBar.press(id)
+        // Its button is hidden: the popup points at ⋯, which is on screen.
+        extensionBar.press(id, anchor: developMenuButton)
     }
 
     /// ⋯ ▸ Show in the Drawer ▸ a tab: the drawer open on it.

@@ -189,8 +189,10 @@ package final class PaletteModel: ObservableObject {
 
     /// How many of a group the query finds (nil: all of them), for its tab.
     package func count(of group: PaletteItem.Group?) -> Int {
-        guard let group else { return items.isEmpty ? 0 : ranked(items).count }
-        return ranked(items.filter { $0.group == group }).count
+        // The row made from the query counts in All and Action, where it shows.
+        let typed = (group == nil || group == .action) && !query.isEmpty && typedItem?(query) != nil ? 1 : 0
+        guard let group else { return (items.isEmpty ? 0 : ranked(items).count) + typed }
+        return ranked(items.filter { $0.group == group }).count + typed
     }
 
     /// The tabs as the palette shows them: All, then the groups offered.

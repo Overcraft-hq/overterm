@@ -9,7 +9,8 @@ package enum BrowserStatusLine {
         /// Only while it has something to say, or the drawer is open.
         case auto
         case always
-        /// Never: the drawer opens from ⋯ and the keys.
+        /// Never while the drawer is shut: it opens from ⋯; open, its tabs
+        /// and controls show.
         case never
 
         package var label: String {
@@ -113,7 +114,7 @@ package enum BrowserStatusLine {
     package static func shows(_ mode: Mode, facts: Facts, drawerOpen: Bool) -> Bool {
         switch mode {
         case .always: true
-        case .never: false
+        case .never: drawerOpen
         case .auto: drawerOpen || !parts(facts).isEmpty
         }
     }
