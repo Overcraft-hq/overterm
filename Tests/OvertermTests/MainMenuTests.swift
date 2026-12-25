@@ -90,7 +90,9 @@ final class MainMenuTests: XCTestCase {
         }
         XCTAssertEqual(missing, [], "menu items with an action but no command id")
         let ids = Set(items(of: MainMenu.build()).compactMap { $0.identifier?.rawValue })
-        for id in ["tabs.pin", "tabs.suspend", "tabs.mute", "tabs.markUnread", "pullRequest.show", "worktrees.cleanUp", "files.show", "sessions.show", "snippets.show", "docker.panel", "kubernetes.panel"] {
+        for id in [
+            "tabs.pin", "tabs.suspend", "tabs.mute", "tabs.markUnread", "pullRequest.show", "worktrees.cleanUp", "files.show", "sessions.show", "snippets.show", "docker.panel", "kubernetes.panel",
+        ] {
             XCTAssertTrue(ids.contains(id), id)
             XCTAssertNil(KeyCommands.byID[id]?.defaultKey, "\(id) has no default key")
         }

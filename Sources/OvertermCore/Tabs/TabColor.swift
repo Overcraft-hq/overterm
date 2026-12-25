@@ -23,3 +23,18 @@ package enum TabColor: String, CaseIterable, Identifiable {
         }
     }
 }
+
+/// A program's glyph on a tab's tile (`TabProgram`).
+extension TabProgram.Tint {
+    /// Darker on a light tile, where the dark theme's would wash out.
+    package func color(dark: Bool) -> Color {
+        switch self {
+        case .green: dark ? Color(red: 0.42, green: 0.80, blue: 0.50) : Color(red: 0.10, green: 0.45, blue: 0.20)
+        case .cyan: dark ? Color(red: 0.36, green: 0.80, blue: 0.87) : Color(red: 0.00, green: 0.42, blue: 0.50)
+        case .blue: dark ? Color(red: 0.50, green: 0.68, blue: 1.00) : Color(red: 0.12, green: 0.34, blue: 0.78)
+        case .purple: dark ? Color(red: 0.76, green: 0.62, blue: 0.98) : Color(red: 0.43, green: 0.24, blue: 0.74)
+        case .pink: dark ? Color(red: 0.96, green: 0.56, blue: 0.76) : Color(red: 0.68, green: 0.15, blue: 0.42)
+        case .gray: dark ? Color(red: 0.72, green: 0.72, blue: 0.75) : Color(red: 0.36, green: 0.36, blue: 0.40)
+        }
+    }
+}

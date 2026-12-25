@@ -76,7 +76,7 @@ package struct TabHoverCard: Equatable {
         }
         var card = TabHoverCard(title: tab.title, panes: panes)
         let presenting = SplitHostView.presenting
-        if tab.activity.mark == .waiting, !presenting, let note = tab.activity.note { card.question = TabQuestion.text(note, limit: 240) }
+        if !presenting { card.question = TabQuestion.text(tab.activity, limit: 240) }
         if tab.activity.mark == .failed || tab.activity.mark == .done, let note = tab.activity.note { card.notes.append(note) }
         if !presenting, let status = tab.agentStatus { card.notes.append(status.shown(now: now)) }
         if let quiet = tab.quiet { card.notes.append(quiet.text(agent: tab.agent?.name, now: now)) }

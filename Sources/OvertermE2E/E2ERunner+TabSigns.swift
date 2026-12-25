@@ -75,7 +75,9 @@ extension E2ERunner {
         check("its mark stays", tab.activity.mark == .waiting)
         check("VoiceOver says it is muted", await eventually(3) { self.stripElement(for: tab)?.accessibilityLabel()?.contains("muted") == true })
         check("the session keeps it", await eventually(5) { SessionState.load()?.tabs.contains { $0.isMuted == true } == true })
+        await pause(0.3)
         tabPicture("muted")
+        check("the chip still counts it, by its mark now", await shownPhrase("1 waiting"))
         press("Unmute Tab")
         check("and unmutes it", !tab.isMuted)
         check("counted again", TerminalWindowController.attentionCount == dock + 1, "\(TerminalWindowController.attentionCount)")
@@ -91,9 +93,11 @@ extension E2ERunner {
         app.markTabUnread(nil)
         await pause(0.5)
         check("the tab you are in can be marked for later", tab.activity.mark != .none)
-        check("the File menu carries both", ["tabs.mute", "tabs.markUnread"].allSatisfy { id in
-            NSApp.mainMenu?.items.contains { $0.submenu?.items.contains { $0.identifier?.rawValue == id } == true } == true
-        })
+        check(
+            "the File menu carries both",
+            ["tabs.mute", "tabs.markUnread"].allSatisfy { id in
+                NSApp.mainMenu?.items.contains { $0.submenu?.items.contains { $0.identifier?.rawValue == id } == true } == true
+            })
         tab.activity.seen()
         app.store.select(other)
         await pause(0.3)
@@ -131,8 +135,9 @@ extension E2ERunner {
         guard let third = app.store.selected, third !== second else { return check("a third tab", false) }
         app.store.select(first)
         _ = await at(first)
-        app.closeTabs([third])
-        if await eventually(3, { self.window.attachedSheet != nil }) { answerActivitySheet(.alertFirstButtonReturn) }
+        // Its shell exits while you are elsewhere: closed with no question.
+        third.terminal.insertText("exit")
+        third.terminal.pressReturn()
         check("the third tab closes", await eventually(5) { !self.app.store.tabs.contains { $0 === third } })
         press("tabs.back")
         check("a closed tab is skipped", await at(second))
@@ -149,9 +154,8 @@ extension E2ERunner {
         settings.set("notifications.soundWaiting", .string("Glass"))
         settings.set("notifications.soundFinished", .string("none"))
         defer { ["notifications.soundWaiting", "notifications.soundFinished", "notifications.sound"].forEach { settings.set($0, nil) } }
-        // Overterm in front posts nothing: under load a run's app can be.
-        if NSApp.isActive { NSApp.deactivate() }
-        guard await eventually(3, { !NSApp.isActive }) else { return note("sounds not checked: the app stayed in front") }
+        AttentionNotifier.appIsActive = { false }
+        defer { AttentionNotifier.appIsActive = { NSApp.isActive } }
         tab.activity.seen()
         if tab.activity.handle(.bell, visible: false) { app.notifyUnlessHeld(tab) }
         check("a waiting tab's notification has its own sound", AttentionNotifier.lastSound == .named("Glass"), "\(String(describing: AttentionNotifier.lastSound))")
@@ -176,9 +180,10 @@ extension E2ERunner {
         left.insertText("tail -f /dev/null")
         left.pressReturn()
         check("a pager's glyph while it runs", await eventually(6) { names() == ["Pager"] }, "\(names())")
-        right.insertText("vim -u NONE -N")
+        // macOS's top knows no xterm-ghostty.
+        right.insertText("TERM=xterm-256color top")
         right.pressReturn()
-        check("two tiles for two programs", await eventually(6) { Set(names()) == ["Pager", "Vim"] }, "\(names())")
+        check("two tiles for two programs", await eventually(6) { Set(names()) == ["Pager", "Monitor"] }, "\(names())")
         await pause(0.4)
         tabPicture("tiles")
         await tabPictureLight("tiles")
@@ -186,9 +191,8 @@ extension E2ERunner {
         await pause(0.3)
         await hoverChecks(tab)
         left.pressControlC()
-        check("one again when one ends", await eventually(6) { names() == ["Vim"] }, "\(names())")
-        right.insertText(":q!")
-        right.pressReturn()
+        check("one again when one ends", await eventually(6) { names() == ["Monitor"] }, "\(names())")
+        right.pressControlC()
         check("and the shell's again", await eventually(6) { names() == ["Shell"] }, "\(names())")
     }
 
@@ -208,7 +212,7 @@ extension E2ERunner {
         view.onHover?(view, true)
         check("resting on a tab shows its card", await eventually(3) { panel.shown == tab.id && panel.window?.isVisible == true })
         let names = panel.card?.panes.map(\.name) ?? []
-        check("each pane's program is on it", names == ["Pager", "Vim"], "\(names)")
+        check("each pane's program is on it", names == ["Pager", "Monitor"], "\(names)")
         check("running, and since when", panel.card?.panes.allSatisfy { $0.state.hasPrefix("Running · ") } == true, "\(panel.card?.panes.map(\.state) ?? [])")
         check("it says each pane's folder", panel.card?.panes.allSatisfy { $0.folder != nil } == true)
         check("the keyboard stays where it was", window.firstResponder === typing && NSApp.keyWindow === key && panel.window?.canBecomeKey == false)

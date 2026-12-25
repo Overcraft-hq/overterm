@@ -71,6 +71,8 @@ package enum AttentionNotifier {
         return identifier
     }
 
+    /// Whether Overterm is in front, asked of macOS; a scenario's by hand.
+    package static var appIsActive: () -> Bool = { NSApp.isActive }
     /// The sound the last notification an isolated run held would have had.
     package static var lastSound: NotificationSound?
 
@@ -85,7 +87,7 @@ package enum AttentionNotifier {
     ) {
         // Settings ▸ Notifications: on at all, and for this kind of mark —
         // and never a muted tab's.
-        guard !tab.isMuted, !NSApp.isActive, Settings.shared.notifies(mark ?? tab.activity.mark) else { return }
+        guard !tab.isMuted, !appIsActive(), Settings.shared.notifies(mark ?? tab.activity.mark) else { return }
         // The question its buttons answer, kept for the press — checked
         // against the screen then (`TerminalWindowController.answer`).
         if note == nil { asked[tab.id] = answers?.prompt }

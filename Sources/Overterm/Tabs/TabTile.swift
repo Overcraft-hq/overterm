@@ -154,7 +154,7 @@ package struct TabTilesView<Badge: View>: View {
     }
 
     package var body: some View {
-        HStack(spacing: -4) {
+        HStack(spacing: -2) {
             if let first = tiles.first {
                 tile(first, size: size).overlay(alignment: .bottomTrailing) { badge.offset(x: 4, y: 4) }.zIndex(1)
             }

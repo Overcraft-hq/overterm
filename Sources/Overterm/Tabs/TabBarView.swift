@@ -613,7 +613,8 @@ package struct TabItemView: View {
         // field takes the clicks then.
         .overlay {
             if !ghost && !isRenaming {
-                StripPressView(help: Self.tooltip(tab), element: element, onAccessibilityPress: { actions.select(tab) }, actions: elementActions, onHover: { actions.hover(tab, $0, $1) }) { event, phase in
+                StripPressView(help: Self.tooltip(tab), element: element, onAccessibilityPress: { actions.select(tab) }, actions: elementActions, onHover: { actions.hover(tab, $0, $1) }) {
+                    event, phase in
                     actions.press(.tab(tab), event, phase)
                 }
             }

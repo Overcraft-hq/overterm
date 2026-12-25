@@ -29,7 +29,8 @@ package final class TabPeekModel: ObservableObject {
         package var prompt: AgentPrompt?
 
         package init(
-            title: String, question: String? = nil, color: TabColor?, activity: TabActivity, agent: Agent?, panes: Int, isMuted: Bool = false, tiles: [TabTile] = [TabTile(.shell)], checkout: String? = nil, prompt: AgentPrompt? = nil
+            title: String, question: String? = nil, color: TabColor?, activity: TabActivity, agent: Agent?, panes: Int, isMuted: Bool = false, tiles: [TabTile] = [TabTile(.shell)],
+            checkout: String? = nil, prompt: AgentPrompt? = nil
         ) {
             self.title = title
             self.question = question

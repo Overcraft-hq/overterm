@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// The program a pane runs, as its tab's tile shows it: a glyph and a tint
 /// for the ones a terminal mostly runs, read from the command its shell
@@ -15,18 +15,6 @@ package struct TabProgram: Equatable, Sendable {
     /// Never orange or red: those are what a tab wants of you.
     package enum Tint: CaseIterable, Sendable {
         case green, cyan, blue, purple, pink, gray
-
-        /// Darker on a light tile, where the dark theme's would wash out.
-        package func color(dark: Bool) -> Color {
-            switch self {
-            case .green: dark ? Color(red: 0.42, green: 0.80, blue: 0.50) : Color(red: 0.10, green: 0.45, blue: 0.20)
-            case .cyan: dark ? Color(red: 0.36, green: 0.80, blue: 0.87) : Color(red: 0.00, green: 0.42, blue: 0.50)
-            case .blue: dark ? Color(red: 0.50, green: 0.68, blue: 1.00) : Color(red: 0.12, green: 0.34, blue: 0.78)
-            case .purple: dark ? Color(red: 0.76, green: 0.62, blue: 0.98) : Color(red: 0.43, green: 0.24, blue: 0.74)
-            case .pink: dark ? Color(red: 0.96, green: 0.56, blue: 0.76) : Color(red: 0.68, green: 0.15, blue: 0.42)
-            case .gray: dark ? Color(red: 0.72, green: 0.72, blue: 0.75) : Color(red: 0.36, green: 0.36, blue: 0.40)
-            }
-        }
     }
 
     package let name: String
@@ -82,8 +70,8 @@ package struct TabProgram: Equatable, Sendable {
         func add(_ name: String, _ glyph: Glyph, _ tint: Tint, _ tools: String...) {
             for tool in tools { table[tool] = TabProgram(name: name, glyph: glyph, tint: tint) }
         }
-        add("Vim", .symbol("pencil.line"), .green, "vim", "nvim", "vi", "view", "vimdiff")
-        add("Editor", .symbol("pencil.line"), .blue, "nano", "emacs", "hx", "helix", "micro", "kak", "pico")
+        add("Vim", .symbol("pencil"), .green, "vim", "nvim", "vi", "view", "vimdiff")
+        add("Editor", .symbol("pencil"), .blue, "nano", "emacs", "hx", "helix", "micro", "kak", "pico")
         add("Node", .letters("Js"), .green, "node", "npm", "npx", "pnpm", "yarn", "tsx", "ts-node", "vite", "next")
         add("Bun", .letters("Bn"), .pink, "bun", "bunx")
         add("Deno", .letters("De"), .gray, "deno")
