@@ -77,6 +77,7 @@ package enum AgentHandBackMCP {
             return BrowserMCP.textResult(handBack.opened)
         case .declined: return BrowserMCP.textResult(AgentHandBack.notNow)
         case .timedOut: return BrowserMCP.errorResult(MCPApprovals.timedOutMessage)
+        case .closed: return BrowserMCP.errorResult(MCPApprovals.closedMessage)
         }
     }
 

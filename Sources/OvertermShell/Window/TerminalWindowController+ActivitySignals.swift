@@ -101,7 +101,7 @@ extension TerminalWindowController {
         var suspended: Set<ActivityProcessID> = []
         for window in (NSApp as NSApplication?)?.windows ?? [] {
             guard let controller = window.windowController as? TerminalWindowController else { continue }
-            for tab in controller.store.tabs {
+            for tab in controller.store.liveTabs {
                 for pane in tab.terminals { suspended.formUnion((pane.suspended ?? []).map(\.identity)) }
             }
         }
@@ -117,7 +117,7 @@ extension TerminalWindowController {
         guard let tag else { return nil }
         for window in (NSApp as NSApplication?)?.windows ?? [] {
             guard let controller = window.windowController as? TerminalWindowController else { continue }
-            for tab in controller.store.tabs {
+            for tab in controller.store.liveTabs {
                 if let pane = tab.terminals.first(where: { $0.processTag == tag }) { return (controller, tab, pane) }
             }
         }
@@ -126,7 +126,7 @@ extension TerminalWindowController {
 
     /// "Tab “web” · feature-x · Claude", or where it runs outside every tab.
     package func activityScope(_ subject: ActivityVerbSubject) -> String? {
-        if let tab = subject.tab, let (_, found) = Self.activityWindow(of: tab) {
+        if let tab = subject.tab, let (_, found) = Self.activityWindow(of: tab, live: true) {
             return ActivityPortFree.scope(tab: found.title, checkout: found.checkoutSource?.root.lastPathComponent, agent: subject.agent ?? found.agent)
         }
         return "Outside every tab"

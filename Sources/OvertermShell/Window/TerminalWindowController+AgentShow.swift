@@ -94,6 +94,7 @@ package enum AgentShowMCP {
         guard let (controller, now) = TerminalWindowController.locate(pane: pane) else {
             return BrowserMCP.errorResult("Your pane closed before anything was opened.")
         }
+        if MCPAsker.isClosing(pane) { return BrowserMCP.errorResult(MCPApprovals.closedMessage) }
         switch AgentShow.placement(show.target, in: controller.agentShowScene(tab: now)) {
         case .beside:
             controller.showBeside(show)

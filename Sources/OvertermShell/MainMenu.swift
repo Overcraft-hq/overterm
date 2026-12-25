@@ -29,6 +29,7 @@ package enum MainMenu {
         command(appMenu, "Hide Overterm", #selector(NSApplication.hide(_:)), "app.hide")
         command(appMenu, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "app.hideOthers")
         appMenu.addItem(.separator())
+        command(appMenu, "Quit When Agents Finish", #selector(AppDelegate.quitWhenAgentsFinish(_:)), "app.quitWhenAgentsFinish")
         command(appMenu, "Quit Overterm", #selector(NSApplication.terminate(_:)), "app.quit")
         appItem.submenu = appMenu
         main.addItem(appItem)

@@ -161,7 +161,7 @@ extension TerminalWindowController {
             guard let snapshot = await ActivityMonitor.shared.census() else { return nil }
             var tabs: [(id: UUID, title: String, tags: [String])] = []
             for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {
-                for tab in controller.store.tabs { tabs.append((tab.id, tab.title, tab.terminals.map(\.processTag))) }
+                for tab in controller.store.liveTabs { tabs.append((tab.id, tab.title, tab.terminals.map(\.processTag))) }
             }
             return ListeningPorts.tab(holding: port, among: tabs, in: snapshot)
         }

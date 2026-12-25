@@ -4231,6 +4231,26 @@ trusted for Accessibility and asks nothing, and records a paste into another
 app instead of posting it. `ClipboardHistoryTests`; the `clipboardHistory`
 scenario.
 
+## Quitting when agents finish
+
+While a turn runs, the quit question (and the last window's close) offers
+Quit When Agents Finish. `QuitWhenDone` (Core, pure) decides from what the
+strip already knows — turns running, agents asking, how long since the last
+change — whether to wait, hold (an agent asks something: quitting would lose
+the question), settle (5 s with nothing running) or quit. `QuitWait` holds
+the armed state and draws the chip and its list; the app delegate returns
+`.terminateCancel` and quits again when it is time, never `.terminateLater`,
+which would keep AppKit in a modal run loop for as long as the agents work.
+Prompt queues are held meanwhile. What was asked before arming (unsaved
+files, terraform writes, suspended processes) is looked at again at the end:
+only what is new since asks. Never offered at a log-out or a shut-down.
+
+`UpdateChecker.installed` is the version in the bundle's Info.plist on disk
+when it is newer than the one running, read as the app becomes active.
+Relaunch is a quit with the same questions, after which `Relauncher`'s
+`/bin/sh`, in a session of its own, waits for this pid to go and opens the
+bundle. An isolated run records it instead. Scenario `quitWhenDone`.
+
 ## Build metadata
 
 `Scripts/make-app.sh` writes what About Overterm shows into `Info.plist`:
@@ -16336,7 +16356,29 @@ a tab's text size when ⌘+/⌘− moved it off the configured one (`fontSize`,
 for every pane) and its zoomed pane (`zoomedPane`). Isolated runs take no
 copies on a timer; the `scrollback` scenario asks for its rounds.
 
-**Reopen Closed Tab** (⇧⌘T, File menu; TERM-G4) uses the same path. As a tab
+**A closed tab's grace** (`general.closeGrace`, 30 s; 0 is off). Close Tab on a
+tab that runs something doesn't end it: `withdraw` takes it out of the strip
+and the body, and `TabStore.closing` keeps it, its panes hidden and running,
+until `endClosing` — its `GraceClock` out (uptime, so a sleep doesn't count),
+End Now, its last pane exiting, a sixth closed (`CloseGrace.limit`), the
+window's or the app's end. ⇧⌘T and the strip's chip (`ClosingTabsChip`) call
+`bringBack`: the same tab, processes, splits, pages and island. No grace for
+an idle tab, the window's last one, a close the terraform guard asked about, a
+worktree's removal, or one closed without a question. What the close sheet
+said of survivors is done when the tab ends, so a tab brought back finds its
+server. A terraform write begun meanwhile brings the tab back instead.
+
+`TabStore.tabs` is the strip: what lists tabs to a person reads that.
+`liveTabs` adds the closing ones, for whoever asks whose a process, a hook or
+an MCP call is, what ends with the window, or what keeps the Mac awake: a
+closing pane missing there would be Left Behind while it still runs. Its
+agent keeps its tools and their answers, but a question is refused
+(`MCPApprovals.Outcome.closed`), and its marks change without a notice. The
+session never saves a closing tab, so a crash ends it as any pane. Tabs moved
+out of a window that empties take its closing ones along (`handClosing`).
+Scenario `closeGrace`.
+
+**Reopen Closed Tab** (⇧⌘T, File menu; TERM-G4) uses the same path as a restore. As a tab
 closes (`removeTab` → `rememberClosed`) the window keeps it as a `ClosedTab`
 (`Session/ClosedTabs.swift`, the last 10, memory only): the tab as the
 session saves it, its island and neighbour, and each pane's text by the

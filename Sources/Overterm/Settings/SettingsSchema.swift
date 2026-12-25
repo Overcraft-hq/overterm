@@ -412,6 +412,10 @@ package enum SettingsSchema {
                 .init(value: "always", label: "Always"), .init(value: "whenRunning", label: "Only when something is running"),
             ]), defaultValue: .string("always")),
         SettingSpec(
+            key: "general.closeGrace", section: .general, group: "Tabs", title: "Keep a closed tab running for",
+            help: "What runs in it goes on that long after Close Tab, and Reopen Closed Tab brings it back as it was. 0 ends it at once.",
+            kind: .integer(0...300, step: 5, unit: "seconds"), defaultValue: .int(30)),
+        SettingSpec(
             key: "general.usageChip", section: .general, group: "Usage", title: "Show the quota gauge in the tab strip",
             help: "What is left of the tightest limit any agent reports, at the right of the strip.", kind: .toggle,
             defaultValue: .bool(true)),

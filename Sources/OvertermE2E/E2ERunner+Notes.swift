@@ -466,10 +466,11 @@ extension E2ERunner {
         check("the embed is drawn in place", text.contains("Back to Welcome."), text)
         check("mermaid draws its diagram", await eventually(8) { reader.mermaidDrawn == 1 }, "\(reader.mermaidDrawn)")
         // Its SVG went through the page's own DOMPurify too: labels and the
-        // theme's style kept, nothing to run.
+        // theme's style — mermaid 13's, variables on the <svg> itself, no
+        // <style> any more — kept, nothing to run.
         let diagram =
             (try? await reader.webView.evaluateJavaScript(
-                "(() => { const s = document.querySelector('.mermaid svg'); return s ? [s.textContent.includes('A') && s.textContent.includes('B'), !!s.querySelector('style'), s.querySelectorAll('script, iframe, [onload], [onerror], [onclick]').length].join(' ') : '' })()"
+                "(() => { const s = document.querySelector('.mermaid svg'); return s ? [s.textContent.includes('A') && s.textContent.includes('B'), (s.getAttribute('style') || '').includes('--'), s.querySelectorAll('script, iframe, [onload], [onerror], [onclick]').length].join(' ') : '' })()"
             )) as? String ?? ""
         check("the diagram keeps its labels and style, and nothing runs", diagram == "true true 0", diagram)
         await readerFindChecks(reader)

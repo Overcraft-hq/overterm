@@ -90,7 +90,7 @@ package final class MCPCallLog: ObservableObject {
             case .allowed:
                 call.allowed = true
                 call.outcome = .running
-            case .declined: call.outcome = .declined
+            case .declined, .closed: call.outcome = .declined
             case .timedOut: call.outcome = .timedOut
             }
         }

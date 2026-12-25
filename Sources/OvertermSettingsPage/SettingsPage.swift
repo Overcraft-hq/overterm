@@ -2365,6 +2365,8 @@ private struct AboutSettings: View {
         case .downloaded(let dmg):
             Text(verbatim: UpdateChecker.downloadedText(dmg.lastPathComponent, check: updates.downloadCheck))
                 .foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
+            Button("Quit When Agents Finish") { QuitWait.shared.quitWhenDone(.quit) }.fixedSize()
+                .help("Waits for the agents working now; with none, asks to quit now")
         case .failed(let message):
             // gh missing or signed out is said once, beside the switch (`UpdateNotes`).
             if let said = UpdateChecker.failureSaid(message, problemNow: updates.ghProblemNow) {

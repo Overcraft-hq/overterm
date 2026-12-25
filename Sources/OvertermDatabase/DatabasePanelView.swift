@@ -104,6 +104,11 @@ package struct DatabasePanelView: View {
     package var body: some View {
         VStack(spacing: 0) {
             header
+            if let note = DatabaseStore.unreadNote(store.unreadCount) {
+                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 6)
+                    .accessibilityIdentifier("databaseUnreadNote")
+            }
             if store.connections.isEmpty {
                 empty
             } else {

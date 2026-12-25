@@ -24,6 +24,10 @@ final class BrowserExtensionHost: NSObject, WKWebExtensionControllerDelegate {
     /// source; docs/design/browser/spikes.md, 1.3).
     private let made = Date()
     static let freshWindow: TimeInterval = 5.5
+    /// Extensions whose background page hasn't answered yet, and how long
+    /// a launch waits for them.
+    private var starting: Set<String> = []
+    private static let backgroundLimit: Duration = .seconds(5)
 
     init(owner: BrowserExtensions) {
         self.owner = owner
@@ -55,6 +59,7 @@ final class BrowserExtensionHost: NSObject, WKWebExtensionControllerDelegate {
     func tearDown() {
         for context in contexts.values { try? controller.unload(context) }
         contexts = [:]
+        starting = []
         tabObservers = [:]
         windows = [:]
         tabs = [:]
@@ -66,6 +71,7 @@ final class BrowserExtensionHost: NSObject, WKWebExtensionControllerDelegate {
         for record in owner.store.running where contexts[record.id] == nil {
             await load(record, fresh: owner.justAdded.contains(record.id))
         }
+        await backgroundsStarted()
         owner.refreshEntries()
     }
 
@@ -107,14 +113,37 @@ final class BrowserExtensionHost: NSObject, WKWebExtensionControllerDelegate {
             return
         }
         contexts[record.id] = context
-        if webExtension.hasBackgroundContent {
-            do { try await context.loadBackgroundContent() } catch { problems[record.id] = error.localizedDescription }
-        }
+        if webExtension.hasBackgroundContent { loadBackground(of: context, id: record.id) }
         owner.actionsChanged.send()
+    }
+
+    /// Its background page started on its own: WebKit may never answer, and
+    /// a load that waited for it held everything after it — the other
+    /// extensions' too.
+    private func loadBackground(of context: WKWebExtensionContext, id: String) {
+        starting.insert(id)
+        Task { [weak self] in
+            var problem: String?
+            do { try await context.loadBackgroundContent() } catch { problem = error.localizedDescription }
+            guard let self, self.contexts[id] === context else { return }
+            self.starting.remove(id)
+            if let problem { self.problems[id] = problem }
+            self.owner.refreshEntries()
+            self.owner.actionsChanged.send()
+        }
+    }
+
+    /// Waits for the background pages still starting, all together and
+    /// never past the limit: a page opened before they run asks them
+    /// something nobody answers.
+    private func backgroundsStarted() async {
+        let limit = ContinuousClock.now + Self.backgroundLimit
+        while !starting.isEmpty, ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     func unload(_ id: String) {
         guard let context = contexts.removeValue(forKey: id) else { return }
+        starting.remove(id)
         try? controller.unload(context)
         problems[id] = nil
     }

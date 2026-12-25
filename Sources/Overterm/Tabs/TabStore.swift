@@ -9,6 +9,8 @@ package final class TabStore: ObservableObject {
 
     @Published package private(set) var tabs: [Tab] = []
     @Published package private(set) var selectedID: Tab.ID?
+    /// Closed a moment ago and still running, oldest first (`ClosingTab`).
+    @Published package private(set) var closing: [ClosingTab] = []
     /// The tab whose name is being edited in the strip, if any.
     @Published package var renamingID: Tab.ID?
 
@@ -146,13 +148,37 @@ package final class TabStore: ObservableObject {
         pruneEmptyGroups()
     }
 
+    /// `entry`'s tab from the strip to the closing ones.
+    package func withdraw(_ entry: ClosingTab) {
+        // First there, then gone here: whoever asks in between finds it.
+        closing.append(entry)
+        remove(entry.tab)
+    }
+
+    /// A closing tab from a window that goes.
+    package func adoptClosing(_ entry: ClosingTab) { closing.append(entry) }
+
+    /// No longer closing: ended, back in the strip, or another window's.
+    package func leaveClosing(_ id: Tab.ID) { closing.removeAll { $0.id == id } }
+
+    /// What the close sheets said of what outlives the closing tabs, dropped:
+    /// a later question asked about it again.
+    package func forgetClosingAnswers() {
+        guard closing.contains(where: { !$0.stop.isEmpty || !$0.keep.isEmpty }) else { return }
+        for i in closing.indices {
+            closing[i].stop = []
+            closing[i].keep = []
+        }
+    }
+
     package func select(_ tab: Tab) {
         // A plain click starts a new command: the ⌘-clicked set goes.
         clearMultiSelection()
         // Re-selecting would still publish, and the window answers a
         // selection by focusing the terminal — which ended an in-place
         // rename the moment it began (menu and double-click select first).
-        guard selectedID != tab.id else { return }
+        // Nor one closed a moment ago: it is in no strip.
+        guard selectedID != tab.id, index(of: tab) != nil else { return }
         selectedID = tab.id
     }
 

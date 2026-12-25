@@ -367,7 +367,7 @@ package final class TerraformPaneMonitor: ObservableObject {
         var candidates: [Candidate] = []
         var finished: [FinishedWrite] = []
         for controller in NSApp.windows.compactMap({ $0.windowController as? any TerminalWindowHost }) {
-            for tab in controller.store.tabs {
+            for tab in controller.store.liveTabs {
                 guard let checkout = tab.checkoutSource?.root, TerraformCheckouts.shared.hasRoots(checkout) != false else { continue }
                 finished += finishedWrites(in: tab, controller: controller, checkout: checkout)
                 // Paired above (or by the census), then kept: no scan here.
