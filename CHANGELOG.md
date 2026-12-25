@@ -32,6 +32,7 @@ version is tagged `v<version>`.
 - Usage: in a narrow pane, "Where it went" goes above the Worktree / Session / Model picker instead of breaking into a letter-wide column
 - Editor: a Word, Excel or PowerPoint file (.docx, .doc, .xlsx, .xls, .pptx, .ppt), a Pages, Numbers or Keynote one and OpenDocument's open as Quick Look draws them — every sheet, scrollable, selectable, read only — with Open in its app and Reveal in Finder beside it, where they said "Binary file."
 - Charts: a short chart (Activity's CPU and memory meters) shows fewer y labels instead of drawing them over each other
+- Browser: a page tab's ✕ shows the pointing hand under the pointer
 
 ## 2.0.1 — 2026-12-24
 
