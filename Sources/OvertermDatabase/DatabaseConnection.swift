@@ -251,6 +251,14 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     /// Whose keychain entries it reads: its own, or the one it was derived from.
     package var secretsOwner: UUID { derivedFrom ?? id }
 
+    /// The same kind at the same host and port, by the same way there: a
+    /// tunnel's 127.0.0.1 is its host's, not this Mac's.
+    package func isSameServer(as other: DatabaseConnection) -> Bool {
+        func here(_ host: String) -> String { ["localhost", "127.0.0.1", "::1"].contains(host.lowercased()) ? "localhost" : host.lowercased() }
+        guard kind == other.kind, port == other.port, here(host) == here(other.host), usesTunnel == other.usesTunnel else { return false }
+        return !usesTunnel || (sshHost.lowercased() == other.sshHost.lowercased() && (sshPort ?? 22) == (other.sshPort ?? 22))
+    }
+
     package var usesTunnel: Bool { sshEnabled && kind.usesServer && !sshHost.isEmpty }
 
     package init(name: String, kind: DatabaseKind) {
@@ -647,6 +655,13 @@ package final class DatabaseStore: ObservableObject {
     }
 
     package func connection(_ id: UUID?) -> DatabaseConnection? { connections.first { $0.id == id } }
+
+    /// The one saved for the server `new` is of; among several, the one
+    /// with its user and database, else its user.
+    package func saved(like new: DatabaseConnection) -> DatabaseConnection? {
+        let same = connections.filter { $0.isSameServer(as: new) }
+        return same.first { $0.user == new.user && $0.database == new.database } ?? same.first { $0.user == new.user } ?? same.first
+    }
 
     /// One place up (-1) or down (+1) among its group's (DB-G13).
     package func move(_ connection: DatabaseConnection, by step: Int) throws {
