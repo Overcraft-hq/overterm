@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -12,6 +13,8 @@ package final class BrowserPanelModel: ObservableObject {
     @Published package private(set) var sections: [BrowserPanel.Section] = []
     /// History in the panel's place (⌘Y, its clock).
     @Published package var showingHistory = false
+    /// The vertical tab the keyboard stands on (↑↓, ↩ selects, ⌫ closes): its row's id.
+    @Published package var tabKey: String?
     /// The sidebar open on this panel, the browser on: set by the window.
     package var panelVisible = false {
         didSet {
@@ -89,6 +92,14 @@ package struct BrowserPanelActions {
     package var openSettings: () -> Void = {}
     /// The header's address field, ↩: as `browser.opensIn` says; `true`, ⌥ held — the other size.
     package var openTyped: (String, Bool) -> Void = { _, _ in }
+    /// A vertical tab's right click: the row's page-tab menu and more.
+    package var tabMenu: (BrowserPanel.Row) -> NSMenu? = { _ in nil }
+    /// A vertical tab dropped at an index of the list.
+    package var moveTab: (BrowserPanel.Row, Int) -> Void = { _, _ in }
+    /// A vertical tab's ×, middle-click, ⌫.
+    package var closeTab: (BrowserPanel.Row) -> Void = { _ in }
+    /// A vertical tab's ✦ / 🔒.
+    package var toggleLock: (BrowserPanel.Row) -> Void = { _ in }
 
     package init() {}
 }

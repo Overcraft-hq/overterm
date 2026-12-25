@@ -29,6 +29,10 @@ extension E2ERunner {
         check(
             "at rest it says the domain, not the address", resting && browser.addressRest.domain == page.lastPathComponent,
             "rest hidden \(browser.addressRest.isHidden), editing \(browser.address.currentEditor() != nil), \(browser.addressRest.domain)")
+        check(
+            "…its one mark is the site menu's button, beside the domain",
+            browser.siteButton.isDescendant(of: browser.addressRest) && Self.views(in: browser.addressRest).filter { $0 is NSImageView && !$0.isHidden }.isEmpty,
+            "site button in \(browser.siteButton.superview.map { String(describing: type(of: $0)) } ?? "nothing")")
         let active = workspace.activeIndex
         check(
             "…and the page's title is never said twice: no other tab for the page showing",
@@ -42,6 +46,10 @@ extension E2ERunner {
         check("⌘L turns it into the whole address to edit", editing && browser.address.stringValue == browser.session?.url?.absoluteString)
         let selected = (browser.address.currentEditor() as? NSTextView).map { $0.selectedRange().length == ($0.string as NSString).length } ?? false
         check("…its text selected", selected)
+        check(
+            "…the site button at the field's start while it is edited",
+            browser.siteButton.superview === browser.address.superview && browser.siteButton.frame.maxX <= browser.address.frame.minX + 1,
+            "\(browser.siteButton.frame) / \(browser.address.frame)")
         window.makeFirstResponder(browser.session?.webView)
         check("let go, the domain again", await eventually(2) { !browser.addressRest.isHidden && browser.address.isHidden })
 

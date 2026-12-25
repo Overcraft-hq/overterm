@@ -114,6 +114,46 @@ package final class BrowserHistoryStore: @unchecked Sendable {
         refreshFrecency(id, now: date)
     }
 
+    /// Another browser's pages (`BrowserImport`), in one transaction: a page
+    /// already here keeps the larger counts and the later last visit, its
+    /// title if it had one; its visits are added unless already there, so
+    /// importing twice changes nothing. Its frecency is computed again.
+    /// Returns how many pages were taken in.
+    @discardableResult
+    package func importPages(_ pages: [BrowserImport.Page], profile: String, now: Date = Date()) -> Int {
+        guard db != nil else { return 0 }
+        exec("BEGIN;")
+        defer { exec("COMMIT;") }
+        var taken = 0
+        for page in pages {
+            guard let address = URL(string: page.url) else { continue }
+            let last = page.lastVisit.timeIntervalSince1970
+            run(
+                """
+                INSERT INTO pages(profile, url, bare, host, title, visit_count, typed_count, last_visit) VALUES(?,?,?,?,?,?,?,?)
+                ON CONFLICT(profile, url) DO UPDATE SET
+                    title = CASE WHEN pages.title = '' THEN excluded.title ELSE pages.title END,
+                    visit_count = MAX(pages.visit_count, excluded.visit_count),
+                    typed_count = MAX(pages.typed_count, excluded.typed_count),
+                    last_visit = MAX(pages.last_visit, excluded.last_visit);
+                """,
+                [
+                    .text(profile), .text(page.url), .text(BrowserHistory.bare(page.url)), .text(address.host?.lowercased() ?? ""), .text(page.title),
+                    .int(Int64(page.visitCount)), .int(Int64(page.typedCount)), .double(last),
+                ])
+            guard let id = rows("SELECT id FROM pages WHERE profile=? AND url=?;", [.text(profile), .text(page.url)], row: { sqlite3_column_int64($0, 0) }).first
+            else { continue }
+            for visit in page.visits {
+                run(
+                    "INSERT INTO visits(page, time, typed) SELECT ?, ?, 0 WHERE NOT EXISTS (SELECT 1 FROM visits WHERE page=? AND time=?);",
+                    [.int(id), .double(visit.timeIntervalSince1970), .int(id), .double(visit.timeIntervalSince1970)])
+            }
+            refreshFrecency(id, now: now)
+            taken += 1
+        }
+        return taken
+    }
+
     private func refreshFrecency(_ id: Int64, now: Date) {
         let visits = rows("SELECT time FROM visits WHERE page=? ORDER BY time DESC LIMIT 10;", [.int(id)]) {
             Date(timeIntervalSince1970: sqlite3_column_double($0, 0))
@@ -326,6 +366,22 @@ package final class BrowserHistoryService: ObservableObject {
     }
 
     package func delete(_ id: Int64) { write { $0.delete(id) } }
+
+    /// Another browser's pages taken in (`BrowserImport`); `done` hears how many.
+    package func importPages(_ pages: [BrowserImport.Page], profile: String, _ done: @escaping @MainActor (Int) -> Void) {
+        let store = store
+        queue.async(
+            execute: { @Sendable in
+                let taken = store.importPages(pages, profile: profile)
+                DispatchQueue.main.async(
+                    execute: { @Sendable in
+                        MainActor.assumeIsolated {
+                            BrowserHistoryService.shared.bump()
+                            done(taken)
+                        }
+                    } as @Sendable () -> Void)
+            } as @Sendable () -> Void)
+    }
     package func deleteSite(_ host: String, profile: String?) { write { $0.deleteSite(host, profile: profile) } }
     package func clear(_ range: BrowserHistory.Range, profile: String?) {
         let start = range.start(now: Date())

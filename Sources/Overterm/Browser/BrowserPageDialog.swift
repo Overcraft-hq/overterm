@@ -16,6 +16,8 @@ package struct BrowserPageDialog: Equatable, Sendable {
         case prompt(defaultText: String)
         case password(BrowserAuthRequest)
         case media(BrowserMediaRequest)
+        /// Notifications or the location, for a site (`BrowserSitePermissions`).
+        case permission(BrowserSitePermissions.Kind, site: String)
         case files(multiple: Bool, folders: Bool)
         /// A download an agent's step started: the person says whether it goes on.
         case agentDownload(name: String)
@@ -47,6 +49,8 @@ package struct BrowserPageDialog: Equatable, Sendable {
         case .alert, .confirm, .prompt: "\(who) says"
         case .password(let request): request.title
         case .media(let request): request.question
+        case .permission(let kind, _):
+            kind == .notifications ? "Allow \(who) to send notifications?" : "Allow \(who) to use your \(kind.noun)?"
         case .files(let multiple, let folders):
             folders ? "\(who) asks for a folder" : multiple ? "\(who) asks for files" : "\(who) asks for a file"
         case .agentDownload(let name): "An agent's step is downloading “\(name)” from \(who)"
@@ -61,6 +65,10 @@ package struct BrowserPageDialog: Equatable, Sendable {
         case .alert, .confirm, .prompt: message
         case .password(let request): request.message
         case .media(let request): request.detail
+        case .permission(let kind, let site):
+            kind == .notifications
+                ? "Kept for \(site): change it from the site's menu at the start of the address field, or Settings ▸ Browser ▸ Site Permissions. They come only while one of its pages is open, as a macOS notification from Overterm."
+                : "Kept for \(site): change it from the site's menu at the start of the address field, or Settings ▸ Browser ▸ Site Permissions. macOS may then ask whether Overterm may use your location at all."
         case .files: ""
         case .agentDownload: "It goes to your Downloads folder and is never opened. Downloading only if you say so."
         case .proceedTrust:
@@ -75,7 +83,7 @@ package struct BrowserPageDialog: Equatable, Sendable {
         case .alert: ["OK"]
         case .confirm, .prompt: ["OK", "Cancel"]
         case .password: ["Log In", "Cancel"]
-        case .media: ["Allow", "Don't Allow"]
+        case .media, .permission: ["Allow", "Don't Allow"]
         case .files: ["Choose", "Cancel"]
         case .agentDownload: ["Download", "Cancel"]
         case .proceedTrust: ["Proceed", "Cancel"]
@@ -100,6 +108,7 @@ package struct BrowserPageDialog: Equatable, Sendable {
             case .prompt: "a prompt() question (“\(message.prefix(200))”)"
             case .password: "a password sheet for \(host)"
             case .media(let request): "a question to use the \(request.device.noun)"
+            case .permission(let kind, _): "a question to allow \(kind.noun)"
             case .files: "a file chooser"
             case .agentDownload(let name): "a question whether to download “\(name)”"
             case .proceedTrust: "a question about an untrusted certificate"
@@ -211,8 +220,9 @@ package struct BrowserAuthRequest: Equatable, Sendable {
     package var key: String { "\(secure ? "https" : "http")://\(host):\(port) \(realm ?? "")" }
 }
 
-/// A page's request for the camera or microphone: asked per origin, per
-/// run (`BrowserMediaGrants`).
+/// A page's request for the camera or microphone: asked per origin, the
+/// answer kept per site and profile (`BrowserSitePermissionStore`) — a
+/// Private Page's for the run only (`BrowserMediaGrants`).
 package struct BrowserMediaRequest: Equatable, Sendable {
     package enum Device: String, Sendable {
         case camera, microphone, both
@@ -248,13 +258,22 @@ package struct BrowserMediaRequest: Equatable, Sendable {
 
     package var question: String { "Allow “\(host)” to use your \(device.noun)?" }
     package var detail: String {
-        "Asked once for \(origin) until Overterm quits. macOS may then ask whether Overterm may use the \(device.noun) at all."
+        "Kept for \(origin): change it from the site's menu at the start of the address field, or Settings ▸ Browser ▸ Site Permissions. macOS may then ask whether Overterm may use the \(device.noun) at all."
+    }
+
+    /// Its site's permissions: the camera, the microphone, or both.
+    package var kinds: [BrowserSitePermissions.Kind] {
+        switch device {
+        case .camera: [.camera]
+        case .microphone: [.microphone]
+        case .both: [.camera, .microphone]
+        }
     }
     package var key: String { "\(origin) \(device.rawValue)" }
 }
 
-/// The run's answers to camera and microphone questions, by origin and
-/// device: memory only, gone at quit — as Safari asks again next time.
+/// A Private Page's answers to camera and microphone questions, by origin
+/// and device: memory only, gone at quit — nothing of a Private Page is kept.
 @MainActor
 package final class BrowserMediaGrants {
     package static let shared = BrowserMediaGrants()

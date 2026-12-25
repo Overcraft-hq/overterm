@@ -147,12 +147,7 @@ extension BrowserSession {
         type: WKMediaCaptureType, decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
     ) {
         let request = BrowserMediaRequest(scheme: origin.protocol, host: origin.host, port: origin.port, device: .init(type))
-        if let kept = BrowserMediaGrants.shared.answer(for: request) { return decisionHandler(kept ? .grant : .deny) }
-        log("info", "\(request.origin) asks for the \(request.device.noun)")
-        ask(BrowserPageDialog(kind: .media(request), host: origin.host)) { answer in
-            BrowserMediaGrants.shared.remember(request, granted: answer.accepted)
-            decisionHandler(answer.accepted ? .grant : .deny)
-        }
+        mediaRequested(request) { decisionHandler($0 ? .grant : .deny) }
     }
 
     // MARK: Passwords and certificates

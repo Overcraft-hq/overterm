@@ -16,8 +16,8 @@ package enum BrowserPreset: String, CaseIterable, Sendable {
 
     package var summary: String {
         switch self {
-        case .main: "Full size, Shields on, background pages suspended after 30 minutes, links from a terminal full size."
-        case .dev: "Beside the terminal, Shields off, nothing suspended, the status line always shown."
+        case .main: "Full size with its tabs in the sidebar, Shields on, background pages suspended after 30 minutes, links from a terminal full size."
+        case .dev: "Beside the terminal, tabs in the row, Shields off, nothing suspended, the status line always shown."
         }
     }
 
@@ -28,13 +28,13 @@ package enum BrowserPreset: String, CaseIterable, Sendable {
             [
                 "browser.opensIn": .string("page"), "browser.linksOpenIn": .string("full"), "browser.newPageAccess": .string("tab"),
                 "browser.shields": .bool(true), "browser.suspendAfter": .int(30), "browser.statusLine": .string("auto"),
-                "browser.tabRow": .string("compact"), "browser.userAgent": .string("safari"),
+                "browser.tabRow": .string("compact"), "browser.userAgent": .string("safari"), "browser.tabLayout": .string("sidebar"),
             ]
         case .dev:
             [
                 "browser.opensIn": .string("column"), "browser.linksOpenIn": .string("beside"), "browser.newPageAccess": .string("tab"),
                 "browser.shields": .bool(false), "browser.suspendAfter": .int(0), "browser.statusLine": .string("always"),
-                "browser.tabRow": .string("compact"), "browser.userAgent": .string("safari"),
+                "browser.tabRow": .string("compact"), "browser.userAgent": .string("safari"), "browser.tabLayout": .string("row"),
             ]
         }
     }

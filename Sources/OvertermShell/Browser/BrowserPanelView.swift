@@ -140,7 +140,11 @@ struct BrowserPanelView: View {
                                 .padding(.bottom, 2)
                                 .accessibilityAddTraits(.isHeader)
                         }
-                        if !folded {
+                        if !folded, section.id == .tabs {
+                            BrowserVerticalTabsView(
+                                rows: section.rows, model: model, theme: theme, actions: actions,
+                                profiles: BrowserProfiles.showsProfiles(settings.browserProfiles) ? settings.browserProfiles : [])
+                        } else if !folded {
                             ForEach(section.rows) { row in
                                 BrowserPanelRowView(
                                     row: row, section: section.id, theme: theme, actions: actions,

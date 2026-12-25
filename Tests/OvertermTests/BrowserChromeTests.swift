@@ -147,13 +147,16 @@ final class BrowserChromeTests: XCTestCase {
         XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 300, pages: 10, rowWidth: 200), .compactFolded)
         XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .always, width: 2000, pages: 3, rowWidth: 1800), .compactFolded)
         XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 300, pages: 1, rowWidth: 150), .compact, "one page never folds")
-        // The tabs in the sidebar: the address alone, whatever the row says.
-        for row in BrowserTabRow.Row.allCases {
-            XCTAssertEqual(BrowserTabRow.layout(row, fold: .auto, width: 900, sidebar: true), .addressOnly)
+        // `browser.tabLayout` over it: sidebar-only with the panel on screen, the address
+        // alone whatever the row says; with the panel elsewhere, folded — compact keeps its address.
+        for set in [BrowserTabRow.Layout.compact, .compactFolded, .inline, .separate, .folded] {
+            XCTAssertEqual(BrowserTabRow.layout(set, pages: .none), .addressOnly)
+            XCTAssertEqual(BrowserTabRow.layout(set, pages: .asSet), set)
         }
-        XCTAssertTrue(BrowserTabRow.tabsInSidebar("sidebar"))
-        XCTAssertFalse(BrowserTabRow.tabsInSidebar("row"))
-        XCTAssertFalse(BrowserTabRow.tabsInSidebar(nil))
+        XCTAssertEqual(BrowserTabRow.layout(.compact, pages: .folded), .compactFolded)
+        XCTAssertEqual(BrowserTabRow.layout(.compactFolded, pages: .folded), .compactFolded)
+        XCTAssertEqual(BrowserTabRow.layout(.inline, pages: .folded), .folded)
+        XCTAssertEqual(BrowserTabRow.layout(.separate, pages: .folded), .folded)
         XCTAssertTrue(BrowserTabRow.Layout.compact.restsAsDomain && BrowserTabRow.Layout.compactFolded.restsAsDomain)
         XCTAssertFalse(BrowserTabRow.Layout.inline.restsAsDomain || BrowserTabRow.Layout.addressOnly.restsAsDomain)
         // The stored values stay readable: `compact` and `separate` as they were written.

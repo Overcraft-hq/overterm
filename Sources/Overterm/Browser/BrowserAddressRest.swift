@@ -8,6 +8,9 @@ import AppKit
 package final class BrowserAddressRest: NSView {
     package var onClick: (() -> Void)?
     private let mark = NSImageView()
+    private let row = NSStackView()
+    /// The site menu's button, standing in for the mark while it is here.
+    private weak var hostedMark: NSView?
     private let label = NSTextField(labelWithString: "")
     private let theme: EditorTheme
     /// What it shows now — the scenario's.
@@ -24,7 +27,7 @@ package final class BrowserAddressRest: NSView {
         label.lineBreakMode = .byTruncatingHead
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         mark.imageScaling = .scaleProportionallyDown
-        let row = NSStackView(views: [mark, label])
+        row.setViews([mark, label], in: .leading)
         row.orientation = .horizontal
         row.spacing = 5
         row.alignment = .centerY
@@ -44,6 +47,31 @@ package final class BrowserAddressRest: NSView {
     }
 
     package required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// `view` — the site menu's button — as the mark before the domain, so
+    /// the rest has one mark and it opens the site's menu; nil gives it
+    /// back (the caller puts it at the field's start).
+    package func hostMark(_ view: NSView?) {
+        if let view {
+            guard hostedMark !== view else { return }
+            view.removeFromSuperview()
+            row.insertArrangedSubview(view, at: 0)
+            hostedMark = view
+            mark.isHidden = true
+        } else if let hosted = hostedMark {
+            row.removeArrangedSubview(hosted)
+            hosted.removeFromSuperview()
+            hostedMark = nil
+            mark.isHidden = false
+        }
+    }
+
+    /// The site button's place: where a click opens its menu, not the editor.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if let hostedMark, let hit, hit === hostedMark || hit.isDescendant(of: hostedMark) { return hit }
+        return hit == nil ? nil : self
+    }
 
     /// `url`'s domain and mark: 🔒 for https, a warning for plain http off
     /// this Mac, a server's mark for a local one — `narrow`, the site's

@@ -128,7 +128,8 @@ package enum BrowserTabRow {
         case compact
         /// Compact, the other pages folded into `N ▾`: the address alone in the row.
         case compactFolded
-        /// The tabs in the sidebar (`browser.tabLayout`): only the address, centred.
+        /// No pages: the rail's vertical tabs have them (`browser.tabLayout`,
+        /// `BrowserTabLayout`) — only the address, centred.
         case addressOnly
 
         /// Whether the address rests as its site's domain until clicked.
@@ -147,17 +148,12 @@ package enum BrowserTabRow {
     /// strip's margins and +.
     package static func pagesNeed(_ pages: Int) -> Double { Double(max(pages, 1)) * 92 + 40 }
 
-    /// Whether the tabs are in the sidebar: `browser.tabLayout` says
-    /// `sidebar` (another branch's setting; any other value, or none, is the row).
-    package static func tabsInSidebar(_ tabLayout: String?) -> Bool { tabLayout == "sidebar" }
-
     /// How the pages are laid out. `rowWidth` is what compact's tabs have
     /// between ‹ › and the buttons (it decides their fold); `width` the
     /// browser's, for the other two.
     package static func layout(
-        _ row: Row, fold: Fold, width: Double, pages: Int = 1, active: Int = 0, pinned: [Bool] = [], rowWidth: Double? = nil, sidebar: Bool = false
+        _ row: Row, fold: Fold, width: Double, pages: Int = 1, active: Int = 0, pinned: [Bool] = [], rowWidth: Double? = nil
     ) -> Layout {
-        if sidebar { return .addressOnly }
         switch row {
         case .compact:
             let plan = compact(width: rowWidth ?? width, pages: pages, active: active, pinned: pinned, fold: fold)
@@ -331,6 +327,17 @@ package enum BrowserTabRow {
             i += 1
         }
         return String(String.UnicodeScalarView(output))
+    }
+
+    /// The layout with `browser.tabLayout` over it: the row's pages
+    /// as set, none (the address alone, centred), or folded (`BrowserTabLayout.rowPages`).
+    package static func layout(_ set: Layout, pages: BrowserTabLayout.RowPages) -> Layout {
+        switch pages {
+        case .asSet: set
+        case .none: .addressOnly
+        // Compact keeps its address, the other pages in `N ▾`.
+        case .folded: set == .compact || set == .compactFolded ? .compactFolded : .folded
+        }
     }
 
     /// The fold button's words: the pages counted.

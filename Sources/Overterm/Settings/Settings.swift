@@ -637,6 +637,7 @@ package final class Settings: ObservableObject {
     package var browserDrivingBandPosition: BrowserDriving.Position { BrowserDriving.Position(rawValue: string("browser.drivingBandPosition")) ?? .top }
     /// Browser UX stage 4: the pages' tabs in the toolbar's row or their own.
     package var browserTabRow: BrowserTabRow.Row { BrowserTabRow.Row(rawValue: string("browser.tabRow")) ?? .compact }
+    package var browserTabLayout: BrowserTabLayout { BrowserTabLayout(rawValue: string("browser.tabLayout")) ?? .row }
     package var browserTabFold: BrowserTabRow.Fold { BrowserTabRow.Fold(rawValue: string("browser.tabFold")) ?? .auto }
     package var browserStatusLine: BrowserStatusLine.Mode { BrowserStatusLine.Mode(rawValue: string("browser.statusLine")) ?? .auto }
     package var browserDrawerTab: BrowserStatusLine.Tab { BrowserStatusLine.Tab(rawValue: string("browser.drawerTab")) ?? .console }

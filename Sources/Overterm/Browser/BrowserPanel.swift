@@ -19,10 +19,11 @@ package enum BrowserPanel {
     /// the pages open, the saved addresses, and those closed lately, folded.
     /// The raw values stay as they were: the scenarios and identifiers read them.
     package enum SectionID: String, CaseIterable, Sendable {
-        case servers, thisTab, browserPage, otherTabs, pinned, recentlyClosed
+        case tabs, servers, thisTab, browserPage, otherTabs, pinned, recentlyClosed
 
         package var title: String {
             switch self {
+            case .tabs: "Tabs"
             case .browserPage: "Window"
             case .thisTab: "This Tab"
             case .otherTabs: "Other Tabs of This Checkout"
@@ -69,6 +70,15 @@ package enum BrowserPanel {
         package var problems = 0
         /// The profile its page or address is — and opens — in.
         package var profile = BrowserProfile.defaultID
+        /// A vertical tab's (`SectionID.tabs`): its page pinned as a tab —
+        /// not `isPinned`, a saved address.
+        package var isTabPinned = false
+        /// Locked (🔒): no agent can see it; else ✦.
+        package var isLocked = false
+        /// Suspended: shown dimmed.
+        package var isSuspended = false
+        /// Its page's host, for its favicon.
+        package var host: String { url?.host?.lowercased() ?? "" }
 
         /// A page or an address, which either size can show: its menu's
         /// Open Full Size and Open Beside, ⌥-click the other.
@@ -81,7 +91,10 @@ package enum BrowserPanel {
 
         /// What VoiceOver and the scenarios read.
         package var spoken: String {
-            [title, subtitle, isPrivate ? "private" : nil, isShowing ? "showing" : nil, BrowserPanel.problemsText(problems)].compactMap { $0 }
+            [
+                title, subtitle, isPrivate ? "private" : nil, isTabPinned ? "pinned" : nil, isSuspended ? "suspended" : nil,
+                isShowing ? "showing" : nil, BrowserPanel.problemsText(problems),
+            ].compactMap { $0 }
                 .filter { !$0.isEmpty }.joined(separator: ", ")
         }
     }
@@ -112,9 +125,14 @@ package enum BrowserPanel {
         package var isLocked: Bool
         /// Its browser profile.
         package var profile: String
+        /// Pinned as a tab: first, and listed first among the vertical tabs.
+        package var isTabPinned: Bool
+        /// Suspended (its web view let go).
+        package var isSuspended: Bool
 
         package init(
-            title: String, url: URL?, isPrivate: Bool = false, problems: Int = 0, isLocked: Bool = false, profile: String = BrowserProfile.defaultID
+            title: String, url: URL?, isPrivate: Bool = false, problems: Int = 0, isLocked: Bool = false, profile: String = BrowserProfile.defaultID,
+            isTabPinned: Bool = false, isSuspended: Bool = false
         ) {
             self.title = title
             self.url = url
@@ -122,6 +140,8 @@ package enum BrowserPanel {
             self.problems = problems
             self.isLocked = isLocked
             self.profile = profile
+            self.isTabPinned = isTabPinned
+            self.isSuspended = isSuspended
         }
     }
 
@@ -197,6 +217,10 @@ package enum BrowserPanel {
         package var profileFilter: String?
         /// The profile new pages open in: a server's row saves into it.
         package var newPageProfile = BrowserProfile.defaultID
+        /// The full size shows and `browser.tabLayout` asks for the sidebar:
+        /// this tab's pages are the vertical tabs, first, every profile's,
+        /// in the row's order (`BrowserTabLayout`).
+        package var verticalTabs = false
 
         package struct SimulatorFact: Equatable, Sendable {
             package var device: String?
@@ -224,9 +248,14 @@ package enum BrowserPanel {
                 subtitle: page.url.map(display) ?? "", symbol: page.isPrivate ? privateSymbol : page.isLocked ? lockedSymbol : "globe", target: target,
                 url: page.url,
                 isPrivate: page.isPrivate, isShowing: showing, isPinned: !page.isPrivate && pinned(page.url), problems: page.problems,
-                profile: page.profile)
+                profile: page.profile, isTabPinned: page.isTabPinned, isLocked: page.isLocked, isSuspended: page.isSuspended)
         }
         var sections: [Section] = []
+
+        let thisTab = inputs.thisTab
+        if inputs.verticalTabs, let thisTab {
+            sections.append(Section(id: .tabs, rows: verticalTabs(thisTab, row: pageRow)))
+        }
 
         var servers: [Row] = []
         var seen: Set<String> = []
@@ -246,13 +275,14 @@ package enum BrowserPanel {
         }
         sections.append(Section(id: .servers, rows: servers, detail: inputs.checkout.flatMap { $0.isEmpty ? nil : $0 }))
 
-        let thisTab = inputs.thisTab
         sections.append(
             Section(
                 id: .thisTab,
-                rows: (thisTab?.pages ?? []).enumerated().filter { listed($0.element) }.map { index, page in
-                    pageRow(page, id: "tab.\(index)", target: .tabPage(tab: thisTab!.id, index: index), showing: index == thisTab!.active)
-                }))
+                rows: inputs.verticalTabs
+                    ? []
+                    : (thisTab?.pages ?? []).enumerated().filter { listed($0.element) }.map { index, page in
+                        pageRow(page, id: "tab.\(index)", target: .tabPage(tab: thisTab!.id, index: index), showing: index == thisTab!.active)
+                    }))
 
         sections.append(
             Section(
@@ -294,6 +324,15 @@ package enum BrowserPanel {
                 }))
 
         return sections.filter { !$0.rows.isEmpty }
+    }
+
+    /// A tab's pages as vertical tabs: every one, in its order — the
+    /// pinned first, as the workspace keeps them —, its row's index its page's.
+    package static func verticalTabs(_ tab: TabPages, row: (Page, String, Target, Bool) -> Row) -> [Row] {
+        let order = BrowserPageOrder.settled(tab.pages.map(\.isTabPinned))
+        return order.map { index in
+            row(tab.pages[index], "vtab.\(index)", .tabPage(tab: tab.id, index: index), index == tab.active)
+        }
     }
 
     /// A Private Page's mark: a mask, never a hand (which reads as "stop").

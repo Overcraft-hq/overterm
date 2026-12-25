@@ -345,6 +345,20 @@ package final class BrowserWorkspace: ObservableObject {
         changed.send()
     }
 
+    /// A vertical tab dragged (daily driver): the page at `from` to `to`,
+    /// held within its run — kept, pinned, the rest (`BrowserPageOrder.moved`);
+    /// the one showing keeps showing. The row's tabs follow: one order.
+    @discardableResult
+    package func move(from: Int, to: Int) -> Bool {
+        guard let place = BrowserPageOrder.moved(from: from, to: to, pins: pages.map(\.isPinned), kept: pages.map(\.isKept)) else { return false }
+        let shown = active
+        let page = pages.remove(at: from)
+        pages.insert(page, at: place)
+        if let shown, let now = pages.firstIndex(where: { $0 === shown }) { activeIndex = now }
+        changed.send()
+        return true
+    }
+
     /// The pinned pages first, each side in its order (a session's, say,
     /// written by hand); the one showing keeps showing.
     private func settlePins() {

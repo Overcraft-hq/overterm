@@ -36,6 +36,11 @@ extension TerminalWindowController {
                 DispatchQueue.main.async { self?.followBrowserPanelTab() }
             }
             .store(in: &cancellables)
+        // History in the tabs' place: the row has the pages again.
+        browserPanel.$showingHistory
+            .dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateBrowserPanelVisibility() } }
+            .store(in: &cancellables)
         updateBrowserPanelVisibility()
     }
 
@@ -55,6 +60,15 @@ extension TerminalWindowController {
     package func updateBrowserPanelVisibility(panel: SidebarPanel? = nil) {
         let shown = sidebarPanelOnScreen && (panel ?? sidebarPanel.panel) == .browser && Settings.shared.browserEnabled
         if browserPanel.panelVisible != shown { browserPanel.panelVisible = shown }
+        // The vertical tabs on screen: full size, the row may leave the pages to them.
+        browser?.tabsPanelOnScreen = shown && !browserPanel.showingHistory
+    }
+
+    /// The full size came or went (daily driver): the panel's vertical
+    /// tabs listed or not (`browser.tabLayout`).
+    package func browserSizeChangedForPanel() {
+        browserPanel.setNeedsRebuild()
+        updateBrowserPanelVisibility()
     }
 
     /// View ▸ Browser Panel (`browser.panel`, no key by default): the sidebar, on it.
@@ -109,6 +123,7 @@ extension TerminalWindowController {
         inputs.showAgentServers = Settings.shared.browserServersShowAgents
         inputs.profileFilter = BrowserProfileState.shared.currentFilter
         inputs.newPageProfile = BrowserProfileState.shared.currentNewPageProfile
+        inputs.verticalTabs = Settings.shared.browserTabLayout.verticalTabs(fullSize: isBrowserFullSize)
         if Settings.shared.simulatorEnabled {
             let device = browserColumn?.simulator.selected
             inputs.simulator = .init(device: device?.name, booted: device?.isBooted ?? false)
@@ -123,7 +138,8 @@ extension TerminalWindowController {
 
     private static func panelPage(_ page: BrowserSession) -> BrowserPanel.Page {
         BrowserPanel.Page(
-            title: page.shownTitle, url: page.url, isPrivate: page.isPrivate, problems: page.unseenProblems, isLocked: page.isKept, profile: page.profile)
+            title: page.shownTitle, url: page.url, isPrivate: page.isPrivate, problems: page.unseenProblems, isLocked: page.isKept, profile: page.profile,
+            isTabPinned: page.isPinned, isSuspended: page.isSuspended)
     }
 
     /// A tab's pages: its workspace's, or those waiting from the session; nil when none.
@@ -179,6 +195,13 @@ extension TerminalWindowController {
         actions.newPage = { [weak self] other in self?.openBrowserPanelNewPage(isPrivate: false, other: other) }
         actions.newPrivatePage = { [weak self] in self?.openBrowserPanelNewPage(isPrivate: true, other: false) }
         actions.openSettings = { [weak self] in self?.openSettings(.browser) }
+        actions.tabMenu = { [weak self] row in self?.browserVerticalTabMenu(row) }
+        actions.moveTab = { [weak self] row, to in self?.moveBrowserVerticalTab(row, to: to) }
+        actions.closeTab = { [weak self] row in self?.closeBrowserVerticalTab(row) }
+        actions.toggleLock = { [weak self] row in
+            guard let self, let page = self.browserPanelPage(row), self.keepState(of: page) != nil else { return NSSound.beep() }
+            self.setBrowserPageKept(page, !page.isKept)
+        }
         actions.openTyped = { [weak self] typed, other in
             guard let self else { return }
             guard let url = self.browserURL(fromTyped: typed) else { return NSSound.beep() }
@@ -347,5 +370,88 @@ extension TerminalWindowController {
         default:
             break
         }
+    }
+
+    // MARK: The vertical tabs (daily driver)
+
+    /// A vertical tab's page in the browser showing: the selected tab's, at its index.
+    private func browserVerticalTab(_ row: BrowserPanel.Row) -> (BrowserViewController, Int)? {
+        guard case .tabPage(let id, let index) = row.target, id == store.selectedID, let browser, let workspace = browser.workspace,
+            workspace === browserWorkspaces[id], workspace.pages.indices.contains(index)
+        else { return nil }
+        return (browser, index)
+    }
+
+    /// A vertical tab right-clicked: the row's own page-tab menu, then the
+    /// other size and the other profiles.
+    package func browserVerticalTabMenu(_ row: BrowserPanel.Row) -> NSMenu? {
+        guard let (browser, index) = browserVerticalTab(row), let menu = browser.tabMenu(for: index) else { return nil }
+        let page = browser.workspace?.pages[index]
+        menu.addItem(.separator())
+        let beside = ClosureMenuItem(BrowserOpening.Size.beside.openTitle) { [weak self] in
+            browser.workspace?.select(index)
+            self?.showBrowser(.beside)
+        }
+        beside.identifier = NSUserInterfaceItemIdentifier("browserTabOpenBeside")
+        menu.addItem(beside)
+        let profiles = Settings.shared.browserProfiles
+        if let page, let url = page.url, !page.isPrivate, BrowserProfiles.showsProfiles(profiles) {
+            for profile in profiles where profile.id != page.profile {
+                let item = ClosureMenuItem("Open in \(profile.name)") { [weak self] in self?.openBrowser(url, size: .full, profile: profile.id) }
+                item.identifier = NSUserInterfaceItemIdentifier("browserTabOpenInProfile-\(profile.id)")
+                menu.addItem(item)
+            }
+        }
+        return menu
+    }
+
+    /// A vertical tab dropped at `to`: the workspace's order — the row's too.
+    package func moveBrowserVerticalTab(_ row: BrowserPanel.Row, to: Int) {
+        guard let (browser, index) = browserVerticalTab(row) else { return }
+        browser.workspace?.move(from: index, to: to)
+    }
+
+    /// A vertical tab's ×, middle-click or ⌫: closed, unless pinned — a
+    /// pinned page stays open, said in the page's foot (`closePage`).
+    package func closeBrowserVerticalTab(_ row: BrowserPanel.Row) {
+        guard let (browser, index) = browserVerticalTab(row) else { return NSSound.beep() }
+        browser.closePage(index)
+    }
+
+    /// The vertical tabs' keys while the sidebar has the keyboard (A11Y-U2):
+    /// ↑↓ (k j) walk them from the one showing, ↩ shows the one stood on,
+    /// ⌫ closes it, `m` its menu. False when the panel lists no tabs, or the
+    /// key isn't one of these: the sidebar's own keys go on.
+    package func browserPanelKey(_ event: NSEvent) -> Bool {
+        let rows = browserPanel.rows(.tabs)
+        guard !rows.isEmpty, !browserPanel.showingHistory else { return false }
+        let keyed = rows.first { $0.id == browserPanel.tabKey }
+        if event.keyCode == 51 {
+            guard let keyed else {
+                NSSound.beep()
+                return true
+            }
+            closeBrowserVerticalTab(keyed)
+            return true
+        }
+        guard let key = SidebarKey(event) else { return false }
+        switch key {
+        case .down, .up:
+            let from = keyed?.id ?? rows.first(where: \.isShowing)?.id
+            browserPanel.tabKey = SidebarKeyList.move(from: from, by: key == .down ? 1 : -1, in: rows.map(\.id))
+        case .open:
+            guard let keyed else { return false }
+            openBrowserPanelRow(keyed, size: .full)
+        case .menu:
+            guard let keyed, let menu = browserVerticalTabMenu(keyed) else {
+                NSSound.beep()
+                return true
+            }
+            if let recorder = sidebarMenuRecorder { return recorder(menu.items.filter { !$0.isSeparatorItem }.map(\.title)) }
+            if let view = sidebarKeyTarget?() { menu.popUp(positioning: nil, at: NSPoint(x: 24, y: view.bounds.maxY - 24), in: view) }
+        default:
+            return false
+        }
+        return true
     }
 }

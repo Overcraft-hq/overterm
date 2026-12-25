@@ -35,6 +35,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package var onOpenRequestInAPI: ((BrowserSession, BrowserNetworkLog.Request, Bool) -> Void)?
     /// "Clear All Browser Data…": the window asks first, then clears.
     package var onClearAllData: (() -> Void)?
+    /// The site menu's Site Settings…: Settings ▸ Browser, at Site Permissions.
+    package var onOpenSiteSettings: (() -> Void)?
     /// Browser Stage 5: the verb that moves a page to the other place —
     /// the column's to the Browser Page, the Browser Page's into the tab —
     /// in words that say what it means for the tab's agents; nil when the
@@ -59,7 +61,16 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// Shown full size (browser UX): a page made here starts as
     /// `browser.newPageAccess` says of one opened full size.
     package var opensFullSize = false {
-        didSet { zoomButton.toolTip = Self.zoomHelp(full: opensFullSize) }
+        didSet {
+            zoomButton.toolTip = Self.zoomHelp(full: opensFullSize)
+            if opensFullSize != oldValue { applyTabRow() }
+        }
+    }
+    /// The rail's Browser panel is on screen (daily driver): with
+    /// `browser.tabLayout` on the sidebar its vertical tabs have the pages,
+    /// and full size the row shows only the address.
+    package var tabsPanelOnScreen = false {
+        didSet { if tabsPanelOnScreen != oldValue { applyTabRow() } }
     }
 
     /// Whether agents can reach the page showing.
@@ -106,6 +117,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// View ▸ Develop's items, made fresh for ⋯ (the window's; nil in a unit test).
     package var developMenu: (() -> NSMenu?)?
     package private(set) var address = NSTextField()
+    /// The site's icon at the field's start (daily driver): its menu —
+    /// connection, permissions, Shields, zoom, site data (`siteMenu`).
+    package private(set) var siteButton = NSButton()
     private let progress = NSView()
     private var progressWidth: NSLayoutConstraint!
     /// Browser UX stage 3: the band over (or under) the page while an agent
@@ -150,6 +164,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private var tabAddressOnly: [NSLayoutConstraint] = []
     private var addressAfterEdge: NSLayoutConstraint!
     private var addressAfterAccess: NSLayoutConstraint!
+    /// The site button in the field: after its edge or the ✦ / 🔒, the address after it.
+    private var siteAfterEdge: NSLayoutConstraint!
+    private var siteAfterAccess: NSLayoutConstraint!
+    private var addressAfterSite: NSLayoutConstraint!
+    private var siteCentred: NSLayoutConstraint!
     /// The tabs in the sidebar: the address this wide at most.
     package static let addressOnlyWidth: CGFloat = 640
     /// The one row of chrome's height (browser UX: 34 pt, was 38).
@@ -349,8 +368,18 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         activeProfileMark.layer?.cornerRadius = 1
         activeProfileMark.isHidden = true
         activeProfileMark.setAccessibilityElement(false)
+        // The site menu's button: at the field's start while editing, the
+        // site's mark beside the domain at rest (`placeSiteButton`).
+        siteButton.isBordered = false
+        siteButton.imagePosition = .imageOnly
+        siteButton.target = self
+        siteButton.action = #selector(showSiteMenu(_:))
+        siteButton.identifier = NSUserInterfaceItemIdentifier("browserSiteButton")
+        siteButton.contentTintColor = text.withAlphaComponent(0.6)
+        siteButton.translatesAutoresizingMaskIntoConstraints = false
+        updateSiteButton(url: nil)
         // ↻ inside the field, as Safari has it.
-        for view in [address, addressRest, activeAccess, activeProfileMark, progress, zoomLevel, reload] as [NSView] {
+        for view in [siteButton, address, addressRest, activeAccess, activeProfileMark, progress, zoomLevel, reload] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             field.addSubview(view)
         }
@@ -577,7 +606,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         fieldInRow = [field.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 6), field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor)]
         addressAfterEdge = address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8)
         addressAfterAccess = address.leadingAnchor.constraint(equalTo: activeAccess.trailingAnchor, constant: 4)
-        addressAfterEdge.isActive = true
+        siteAfterEdge = siteButton.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 3)
+        siteAfterAccess = siteButton.leadingAnchor.constraint(equalTo: activeAccess.trailingAnchor, constant: 2)
+        addressAfterSite = address.leadingAnchor.constraint(equalTo: siteButton.trailingAnchor, constant: 2)
+        siteCentred = siteButton.centerYAnchor.constraint(equalTo: field.centerYAnchor)
+        NSLayoutConstraint.activate([siteAfterEdge, addressAfterSite, siteCentred])
         // Compact: the pages fill the row between ‹ › and the buttons, the address one of them.
         tabCompact = [
             self.strip.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
@@ -634,6 +667,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             activeProfileMark.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -6),
             activeProfileMark.bottomAnchor.constraint(equalTo: field.bottomAnchor),
             activeProfileMark.heightAnchor.constraint(equalToConstant: 2),
+            siteButton.widthAnchor.constraint(equalToConstant: 20),
+            siteButton.heightAnchor.constraint(equalToConstant: 20),
             address.trailingAnchor.constraint(equalTo: zoomLevel.leadingAnchor, constant: -4),
             zoomLevel.trailingAnchor.constraint(equalTo: reload.leadingAnchor, constant: -2),
             zoomLevel.centerYAnchor.constraint(equalTo: field.centerYAnchor),
@@ -845,6 +880,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
                 .store(in: &observers)
             session.$driving.combineLatest(session.$isTakenOver).dropFirst().receive(on: DispatchQueue.main)
                 .sink { [weak self] _, _ in self?.updateDrivingBand() }
+                .store(in: &observers)
+            session.$permissionRefusal.dropFirst().receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.updateDrivingBand() }
                 .store(in: &observers)
         } else {
             updateToolbar(url: nil, loading: false, back: false, forward: false)
@@ -1205,7 +1243,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         // A tab's page: its ✦ / 🔒 is on its tab — here only while the
         // tabs are folded into `N ▾`. A retired Browser Page's: Move.
         let locked = session.flatMap { keepState?($0) }
-        moveButton.isHidden = verb == nil || (locked != nil && tabLayout != .folded)
+        moveButton.isHidden = verb == nil || (locked != nil && tabLayout != .folded && tabLayout != .addressOnly)
         let symbol = locked.map { $0 ? "lock.fill" : "sparkles" } ?? "rectangle.2.swap"
         moveButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
         moveButton.toolTip = verb
@@ -1362,6 +1400,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         empty.isHidden = url != nil
         cameraButton.isEnabled = url != nil
         showZoomLevel()
+        updateSiteButton(url: url)
     }
 
     // MARK: Find and zoom (BROW-U12)
@@ -1531,6 +1570,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     }
 
     @objc private func resetZoom() { zoomPage(0) }
+
+    /// The zoom level in the field, said again (the site menu's zoom).
+    func updateToolbarZoom() { showZoomLevel() }
 
     /// "125%" in the address field while the page isn't at 100%.
     private func showZoomLevel() {
@@ -1801,6 +1843,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         address.isHidden = false
         if address.currentEditor() == nil { address.stringValue = session?.url?.absoluteString ?? "" }
         view.window?.makeFirstResponder(address)
+        // The site button back at the field's start while it is edited.
+        updateAddressRest()
         address.currentEditor()?.selectAll(nil)
     }
 
@@ -1857,9 +1901,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private var wantedTabLayout: BrowserTabRow.Layout {
         let width = Double(viewIfLoaded?.bounds.width ?? 0)
         let pages = workspace?.pages ?? []
-        return BrowserTabRow.layout(
+        let set = BrowserTabRow.layout(
             Settings.shared.browserTabRow, fold: Settings.shared.browserTabFold, width: width, pages: pages.count, active: workspace?.activeIndex ?? 0,
-            pinned: pages.map(\.isPinned), rowWidth: compactRowWidth, sidebar: BrowserTabRow.tabsInSidebar(Settings.shared.value("browser.tabLayout")?.string))
+            pinned: pages.map(\.isPinned), rowWidth: compactRowWidth)
+        return BrowserTabRow.layout(set, pages: Settings.shared.browserTabLayout.rowPages(fullSize: opensFullSize, panelOnScreen: tabsPanelOnScreen))
     }
 
     /// What compact's tabs have: the row less ‹ ›, the buttons (but `N ▾`) and the margins.
@@ -1912,8 +1957,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         address.isHidden = resting
         let access = compact && session != nil
         activeAccess.isHidden = !access
-        addressAfterEdge.isActive = !access
-        addressAfterAccess.isActive = access
+        placeSiteButton(resting: resting, afterAccess: access)
         if let session, access {
             let locked = session.isKept
             activeAccess.image = NSImage(
@@ -1929,6 +1973,25 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             activeProfileMark.isHidden = false
         } else {
             activeProfileMark.isHidden = true
+        }
+    }
+
+    /// The site menu's button is the address's one mark: beside the domain
+    /// at rest (the rest view's mark), at the field's start — after the ✦ /
+    /// 🔒 in compact — while the address is edited or shown whole.
+    private func placeSiteButton(resting: Bool, afterAccess: Bool) {
+        if resting {
+            NSLayoutConstraint.deactivate([siteAfterEdge, siteAfterAccess, addressAfterSite, siteCentred])
+            addressRest.hostMark(siteButton)
+            addressAfterEdge.isActive = !afterAccess
+            addressAfterAccess.isActive = afterAccess
+        } else {
+            addressRest.hostMark(nil)
+            if siteButton.superview !== addressBox { addressBox.addSubview(siteButton) }
+            NSLayoutConstraint.deactivate([addressAfterEdge, addressAfterAccess])
+            siteAfterEdge.isActive = !afterAccess
+            siteAfterAccess.isActive = afterAccess
+            NSLayoutConstraint.activate([addressAfterSite, siteCentred])
         }
     }
 
@@ -2053,7 +2116,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let shows = pageAgentsReach && BrowserDriving.shows(state, takenOver: takenOver)
         drivingBand.isHidden = !shows
         drivingHeight.constant = shows ? 30 : 0
-        let words = state.map { BrowserDriving.words($0, takenOver: takenOver) } ?? (takenOver ? "You have taken over this page." : "")
+        // A permission refused because the agent drives the page is the band's news (daily driver).
+        let words =
+            session?.permissionRefusal ?? state.map { BrowserDriving.words($0, takenOver: takenOver) } ?? (takenOver ? "You have taken over this page." : "")
         drivingLabel.stringValue = words
         drivingBand.setAccessibilityLabel(words)
         takeOverButton.title = takenOver ? "Give Back" : "Take Over"

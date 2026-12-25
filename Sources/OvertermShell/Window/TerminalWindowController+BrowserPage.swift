@@ -78,6 +78,7 @@ extension TerminalWindowController {
         adoptRetiredBrowserPages()
         showSelectedBrowser()
         browser.inspectorPlaceDidChange()
+        browserSizeChangedForPanel()
         // After `showOverlay` gave the page's view the keyboard.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.store.showingOverlay == .browser, let controller = self.browserPageHost.controller else { return }
@@ -102,6 +103,7 @@ extension TerminalWindowController {
         let before = browserPageHost.columnBefore
         browserPageHost.columnBefore = nil
         if let before { reopenBrowserColumn(before) } else { showSelectedBrowser() }
+        browserSizeChangedForPanel()
     }
 
     /// Keys follow the chip (daily driver): while the full size is the
