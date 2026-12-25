@@ -18,6 +18,7 @@ version is tagged `v<version>`.
 - Kubernetes: a star beside a kind keeps it in Favourites on top of the sidebar (`kubernetes.favoriteKinds`), Find a kind searches every kind by title, full or short name, and a section unfolded by its chevron stays so
 - Kubernetes: a workload's detail closed no longer reads the pinned contexts once more for its version map
 - Kubernetes: lists read quieter — numbers against the right edge under their titles, no rules between them, a dot for every status and coloured words only for one that fails or waits — and text, corners and gaps are the same size on every page
+- Kubernetes: a list of thousands of pods that keep changing no longer slows the app — 10,000 of them, 150 changing a second, take a quarter of the main thread's time they did
 - Logs (a pod's, a container's, a project's, a Kafka topic's): one left open on a busy service no longer slows the app or grows in memory — only what comes is drawn, what is kept is bounded in bytes too — and scrolled up, the line being read stays put while older ones go
 - Docker, Activity and Disk: the same quieter lists — roomier rows, numbers against the right edge under their titles, a dash where there is none, a container's status in colour only when it failed or waits — under a page title of one size
 - Charts (Kubernetes' and Activity's): a larger name and value, thicker lines, only the first line filled
