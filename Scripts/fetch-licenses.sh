@@ -10,6 +10,8 @@
 #   - Ghostty and what it links into libghostty: its Zig packages, from Zig's
 #     global cache (~/.cache/zig/p, by the hash its build.zig.zon pins);
 #   - tree-sitter, its grammars and Helix's queries (vendor/tree-sitter);
+#   - OpenCASCADE and occt-import-js, whose licences Scripts/fetch-occt.sh
+#     already bundles (Resources/cad/licenses) — listed, not copied;
 #   - the Swift packages (.build/checkouts), LICENSE and NOTICE both;
 #   - the notes' web libraries and Excalidraw, whose licences their own
 #     scripts already bundle (Resources/notes/…/licenses) — listed, not copied;
@@ -141,6 +143,14 @@ for repo, rev in re.findall(r'^\s+"[^|]+\|(https://[^|]+)\|([0-9a-f]{40})\|', ts
     if not names:
         fail(f"no licence in {folder}")
     add("Editor", os.path.basename(repo), rev[:12], repo, read(os.path.join(folder, sorted(names)[0])))
+
+# ── The 3D preview's CAD reader: OpenCASCADE as WebAssembly ───────────────
+occt_script = read(os.path.join(root, "Scripts", "fetch-occt.sh"))
+occt = dict(re.findall(r'^(OCCT_\w+)="([^"]+)"', occt_script, re.M))
+add("Editor", "Open CASCADE Technology", occt["OCCT_VERSION"], f"https://github.com/Open-Cascade-SAS/OCCT/tree/{occt['OCCT_COMMIT']}",
+    file="cad/licenses/opencascade.txt", license="LGPL-2.1 with OCCT exception")
+add("Editor", "occt-import-js", occt["OCCT_IMPORT_VERSION"], f"https://github.com/kovacsv/occt-import-js/tree/{occt['OCCT_IMPORT_VERSION']}",
+    file="cad/licenses/occt-import-js.txt", license="LGPL-2.1")
 
 # ── Swift packages ────────────────────────────────────────────────────────
 checkouts = os.path.join(root, ".build", "checkouts")
