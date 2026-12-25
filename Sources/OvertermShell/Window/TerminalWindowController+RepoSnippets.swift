@@ -39,7 +39,7 @@ extension TerminalWindowController {
     /// Read and followed only while the Snippets list is on screen.
     package func updateRepoSnippetsVisibility(panel: SidebarPanel? = nil, section: SnippetsSection? = nil) {
         let shown =
-            sidebarItem?.isCollapsed == false && (panel ?? sidebarPanel.panel) == .snippets
+            sidebarPanelOnScreen && (panel ?? sidebarPanel.panel) == .snippets
             && (section ?? sidebarPanel.snippetsSection) == .snippets && Settings.shared.snippetsEnabled
         repoSnippets.setVisible(shown)
     }

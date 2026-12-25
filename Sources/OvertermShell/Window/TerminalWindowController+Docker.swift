@@ -546,7 +546,7 @@ extension TerminalWindowController {
         // On screen too: the rail's choice is kept, and a minimized or
         // covered window polled the engine every 15 s with nobody looking.
         let shown =
-            sidebarItem?.isCollapsed == false && (panel ?? sidebarPanel.panel) == .docker && Settings.shared.dockerEnabled
+            sidebarPanelOnScreen && (panel ?? sidebarPanel.panel) == .docker && Settings.shared.dockerEnabled
             && dockerPage.windowVisible
         guard shown != dockerPanelShown else { return }
         dockerPanelShown = shown
@@ -558,7 +558,8 @@ extension TerminalWindowController {
     /// The rail's shippingbox: the sidebar, on the Docker panel.
     @objc package func showDockerPanel(_ sender: Any?) {
         guard Settings.shared.dockerEnabled else { return }
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(.docker, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = .docker
         updateDockerVisibility(panel: .docker)
     }
@@ -581,6 +582,15 @@ extension TerminalWindowController {
         rightPane.mode = .container
         if diffItem?.isCollapsed == true { toggleDiff(nil) }
         updateRightPaneVisibility()
+    }
+
+    /// The container's or project's detail closed (the right pane's ×): not
+    /// followed any more, its tab gone, the slot given back (`RightSlot`).
+    package func closeDockerSlot() {
+        dockerPanel.picked = nil
+        dockerPanel.pickedProject = nil
+        rightPane.dropTab(.container)
+        if diffItem?.isCollapsed == false { toggleDiff(nil) } else { updateRightPaneVisibility() }
     }
 
     /// ⌘F while the right slot has the keyboard and shows the panel's
