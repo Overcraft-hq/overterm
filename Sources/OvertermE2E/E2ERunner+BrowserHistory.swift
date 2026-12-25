@@ -31,7 +31,9 @@ extension E2ERunner {
         check("the page visited is in History", listed.contains { $0.url == visited.absoluteString }, "\(listed.map(\.url))")
         check("…and a Private Page never", !listed.contains { $0.url.contains("history=private") })
 
-        // The address field: typing its address suggests it.
+        // The address field: typing its address suggests it — from history,
+        // the page closed first (open, it would be its Switch to Page row).
+        for doomed in [page, secret] { if let index = workspace.pages.firstIndex(where: { $0 === doomed }) { workspace.close(index) } }
         app.showBrowserPage()
         guard let browser = app.browserPageHost.controller ?? app.browser else { return check("a browser to type in", false) }
         browser.focusAddress()
@@ -56,7 +58,6 @@ extension E2ERunner {
         browser.address.abortEditing()
         app.browserPanel.showingHistory = false
         if app.isBrowserFullOpen { app.closeOverlay(.browser) }
-        for doomed in [page, secret] { if let index = workspace.pages.firstIndex(where: { $0 === doomed }) { workspace.close(index) } }
     }
 }
 #endif
