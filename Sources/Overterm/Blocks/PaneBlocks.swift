@@ -226,7 +226,9 @@ package final class PaneBlocks: ObservableObject {
         if CommandLedger.isPrompt(title, cwd: cwd) {
             ledger.prompted()
         } else {
-            commandFolder = cwd
+            // A title while a command runs is its program's own, not a new
+            // command (`CommandLedger.began`): the folder stays the command's.
+            if ledger.running == nil { commandFolder = cwd }
             ledger.began(command: title)
             // Terraform printing secrets in clear: the pane keeps no scrollback (5.6 rule 6).
             if TerraformCommandLine.all(in: title).contains(where: \.printsSecrets) { printedTerraformSecrets = true }
