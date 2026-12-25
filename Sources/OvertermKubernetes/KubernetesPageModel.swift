@@ -251,7 +251,7 @@ package enum KubernetesKey: String, ResourceKey {
         case .openForward:
             return "Open a forward in the browser column — the selected object's, or the one picked in Forwards; an Ingress in your browser"
         case .database:
-            return "Database client: a database pod (\(KubeDatabase.spoken)) forwarded, its connection form filled in"
+            return "Database client: a database (\(KubeDatabase.spoken)) — a pod, its workload or a Service — forwarded, its connection form filled in"
         case .askWhy:
             return
                 "Ask an agent why: a failing pod (CrashLoopBackOff, OOMKilled, ImagePullBackOff, Pending…), a stuck rollout, an Argo CD or Flux object Failed, Blocked or Stuck — its brief, scrubbed, shown before it is sent (Ask an Agent About the Selection too)"

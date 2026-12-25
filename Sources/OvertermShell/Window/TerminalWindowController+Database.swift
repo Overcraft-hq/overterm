@@ -106,6 +106,15 @@ extension TerminalWindowController {
             }
             return await DatabaseCheckouts.reuseQuestion(connection, from: saved.name).ask(on: window) != nil
         }
+        // A saved connection's forward, before one is started to production.
+        KubeDatabaseOrigin.askProduction = { what, context in
+            guard let window = WindowList.front?.window else { return false }
+            return await WriteConfirmation(
+                title: "Start a port-forward to \(what)?", scope: WriteConfirmation.productionMark + context.name, production: true,
+                detail: "The connection is reached through it: kubectl port-forward, listening on this Mac alone until it is stopped on Kubernetes' page.",
+                button: "Forward and Connect", critical: true
+            ).ask(on: window) != nil
+        }
         // Start beside a stopped container's connection: asked as Docker's page asks.
         DockerDatabaseOrigin.act = { action, container, done in
             guard let page = WindowList.front?.dockerPage else { return }

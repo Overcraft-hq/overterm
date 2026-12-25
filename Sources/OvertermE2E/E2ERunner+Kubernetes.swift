@@ -1271,6 +1271,21 @@ extension E2ERunner {
         let saved = (try? String(contentsOf: connections, encoding: .utf8)) ?? ""
         check("put away unsaved: nothing saved, nothing of the Secret on disk", !saved.contains(Self.secretValue) && !saved.contains("db-0"))
         if let forward { page.stopForward(forward.id) }
+        if let made = draft?.connection {
+            check("it remembers its pod", made.origin?.said == "pod/db-0 in shop · fake-dev", made.origin?.said ?? "none")
+            // As a saved one's: nobody's press starts no forward, the person's does.
+            let theirs = DatabaseSession(made, secrets: DatabaseModel.shared.store.secrets)
+            await theirs.open()
+            check(
+                "its forward ended, an agent's connect says so and starts none",
+                "\(theirs.state)".contains("only you start one") && !KubeForwards.shared.forwards.contains { $0.spec.target == .pod("db-0") }, "\(theirs.state)")
+            let there = try? await DatabaseOrigin.resolved(made, byPerson: true)
+            let again = KubeForwards.shared.forwards.first { $0.spec.target == .pod("db-0") }
+            check(
+                "the person's starts it again", again?.isForwarding == true && there?.port == again?.spec.localPort && launched().last?.contains("pod/db-0") == true,
+                "\(String(describing: there?.port)) \(launched().suffix(1))")
+            if let again { page.stopForward(again.id) }
+        }
 
         page.selection = ["shop/cache-0"]
         check("d on a Cassandra pod", page.press("d"))

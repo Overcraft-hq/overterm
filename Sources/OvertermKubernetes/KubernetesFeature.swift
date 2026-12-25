@@ -4,6 +4,10 @@ import Foundation
 package enum KubernetesFeature {
     package static func install() {
         KubernetesEditor.install()
+        // A connection made from a pod: its forward started again when the person connects.
+        DatabaseOrigin.podResolver = { connection, byPerson in
+            try await KubeDatabaseOrigin.address(of: connection, model: .shared, forwards: .shared, byPerson: byPerson)
+        }
         KeySheet.pageKeysStorage.append(KeySheet.PageKeys(page: "Kubernetes") { KubeKeySheet.pageGroups })
         // A kubectl-family command: the files its context comes from are
         // read the first time, never per command.
