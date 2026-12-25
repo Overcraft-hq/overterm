@@ -131,4 +131,66 @@ final class TabActivityTests: XCTestCase {
         XCTAssertEqual(activity.mark, .none, "terminal.bell sound or off: no waiting mark")
         XCTAssertTrue(activity.handle(.notification(title: "Claude", body: "waits"), visible: false, bellMarks: false), "a notification still marks")
     }
+
+    func testAPercentageComesAndGoesWithTheWork() {
+        var activity = TabActivity()
+        activity.handle(.progress(active: true, failed: false, percent: 40), visible: false)
+        XCTAssertEqual(activity.percent, 40)
+        activity.handle(.progress(active: true, failed: false, percent: 140), visible: false)
+        XCTAssertEqual(activity.percent, 100, "never past the end")
+        activity.handle(.progress(active: true, failed: false), visible: false)
+        XCTAssertNil(activity.percent, "no number any more: the bar sweeps")
+        XCTAssertTrue(activity.isWorking)
+        activity.handle(.progress(active: true, failed: false, percent: 80), visible: false)
+        activity.handle(.progress(active: false, failed: false), visible: false)
+        XCTAssertNil(activity.percent)
+        XCTAssertEqual(activity.mark, .done)
+    }
+
+    func testTheBarFillsWithThePercentage() {
+        XCTAssertEqual(WorkingBar.filled(50, of: 100), 50)
+        XCTAssertEqual(WorkingBar.filled(0, of: 100), 2, "begun, though nothing is done")
+        XCTAssertEqual(WorkingBar.filled(100, of: 100), 100)
+        XCTAssertEqual(WorkingBar.filled(130, of: 100), 100)
+    }
+
+    func testMarkAsUnreadPutsBackWhatYouLookedAt() {
+        var activity = TabActivity()
+        activity.handle(.notification(title: "Claude Code", body: "needs your permission"), visible: false)
+        let since = activity.waitingSince
+        activity.seen()
+        activity.seen()
+        XCTAssertEqual(activity.mark, .none, "a second look forgets nothing")
+        activity.markedUnread()
+        XCTAssertEqual(activity.mark, .waiting)
+        XCTAssertEqual(activity.note, "Claude Code — needs your permission")
+        XCTAssertEqual(activity.waitingSince, since, "it has waited since it asked")
+        activity.seen()
+        XCTAssertEqual(activity.mark, .none, "the next visit takes it")
+    }
+
+    func testMarkAsUnreadAfterTheTabMovedOnIsAPlainMark() {
+        var activity = TabActivity()
+        activity.markedUnread()
+        XCTAssertEqual(activity.mark, .done)
+        XCTAssertEqual(activity.note, "Marked as unread")
+        var moved = TabActivity()
+        moved.handle(.notification(title: "", body: "Run it?"), visible: false)
+        moved.seen()
+        moved.handle(.progress(active: true, failed: false), visible: true)
+        moved.markedUnread()
+        XCTAssertEqual(moved.mark, .done, "the question was answered: it isn't asked again")
+        var answered = TabActivity()
+        answered.hookAsked("Claude asks to run make", visible: false)
+        answered.hookAnswered()
+        answered.markedUnread()
+        XCTAssertEqual(answered.mark, .done, "nor one its hooks said was answered")
+    }
+
+    func testMarkAsUnreadLeavesAMarkAlone() {
+        var activity = TabActivity()
+        activity.handle(.commandFinished(exitCode: 2, seconds: 60), visible: false)
+        activity.markedUnread()
+        XCTAssertEqual(activity.mark, .failed)
+    }
 }

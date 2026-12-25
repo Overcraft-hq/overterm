@@ -5,7 +5,8 @@ package enum TerminalEvent: Equatable {
     case bell
     case notification(title: String, body: String)
     /// OSC 9;4. `active` for set/indeterminate/pause, false for remove.
-    case progress(active: Bool, failed: Bool)
+    /// `percent`: how far along, 0–100, when the program said.
+    case progress(active: Bool, failed: Bool, percent: Int? = nil)
     /// Shell integration: a command ended after `seconds`.
     case commandFinished(exitCode: Int?, seconds: Double)
     /// The viewport moved in the scrollback: `total` rows exist, the top of
@@ -44,11 +45,15 @@ package struct TabActivity: Equatable {
         didSet {
             if !isWorking {
                 workingSince = nil
+                percent = nil
             } else if !oldValue {
                 workingSince = Date()
             }
         }
     }
+    /// How far along its work is, 0–100 (OSC 9;4's number); nil while it
+    /// doesn't work or gave none.
+    package private(set) var percent: Int?
     /// Since when it works (`isWorking`): what a quiet agent's time counts
     /// from when nothing newer was seen (`AgentQuiet`).
     package private(set) var workingSince: Date?
@@ -144,9 +149,11 @@ package struct TabActivity: Equatable {
         case .notification(let title, let body):
             raised = .waiting
             text = [title, body].filter { !$0.isEmpty }.joined(separator: " — ")
-        case .progress(let active, let failed):
+        case .progress(let active, let failed, let reported):
+            if active { lastSeen = nil }
             let finished = isWorking && !active
             isWorking = active
+            percent = active ? reported.map { min(max($0, 0), 100) } : nil
             if failed {
                 raised = .failed
                 text = "Failed"
@@ -155,6 +162,7 @@ package struct TabActivity: Equatable {
                 text = "Finished"
             }
         case .commandFinished(let exitCode, let seconds):
+            lastSeen = nil
             if seconds >= longCommand {
                 let ok = exitCode.map { $0 == 0 } ?? true
                 raised = ok ? .done : .failed
@@ -167,7 +175,7 @@ package struct TabActivity: Equatable {
             return false
         }
         // A new signal means the agent moved on: a question answered, work resumed.
-        if case .progress(true, _) = event, mark == .waiting { mark = .none }
+        if case .progress(true, _, _) = event, mark == .waiting { mark = .none }
         guard raised != .none, !visible, raised > mark else { return false }
         mark = raised
         note = text
@@ -224,7 +232,7 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func terraformAnswered() -> Bool {
         guard fromTerraform, mark == .waiting else { return false }
-        seen()
+        cleared()
         return true
     }
 
@@ -250,7 +258,7 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func agentAnswered() -> Bool {
         guard fromScreen, mark == .waiting else { return false }
-        seen()
+        cleared()
         return true
     }
 
@@ -381,7 +389,7 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func clusterRecovered() -> Bool {
         guard fromCluster, mark == .failed else { return false }
-        seen()
+        cleared()
         return true
     }
 
@@ -407,11 +415,10 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func ciRecovered() -> Bool {
         guard fromCI, mark == .failed else { return false }
-        seen()
+        cleared()
         return true
     }
 
-    /// You looked at the tab.
     /// An agent's MCP call asks for a write (D-6, MCPApprovals): marked
     /// waiting with what it asks, looked at or not — the sheet shows over
     /// a tab in front. True when the mark or its words just changed and
@@ -435,7 +442,7 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func mcpAnswered(_ text: String) -> Bool {
         guard fromMCP, mark == .waiting, note == text else { return false }
-        seen()
+        cleared()
         return true
     }
 
@@ -484,7 +491,7 @@ package struct TabActivity: Equatable {
             diskNote = nil
             return false
         }
-        seen()
+        cleared()
         return true
     }
 
@@ -523,11 +530,46 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func hookAnswered() -> Bool {
         guard fromHook else { return false }
-        seen()
+        cleared()
         return true
     }
 
+    /// What the mark was when you last looked, until something new happens
+    /// in the tab: what Mark as Unread puts back.
+    private struct Seen: Equatable {
+        var mark: Mark
+        var note: String?
+        var waitingSince: Date?
+    }
+
+    private var lastSeen: Seen?
+
+    /// You looked at the tab.
     package mutating func seen() {
+        let before = mark == .none ? lastSeen : Seen(mark: mark, note: note, waitingSince: waitingSince)
+        cleared()
+        lastSeen = before
+    }
+
+    /// Mark as Unread: the mark you last looked at is back — with its words
+    /// and its clock —, or a plain one when there was none or the tab has
+    /// moved on since. Silent: nothing is raised for the caller to tell.
+    /// It goes with the next visit, as any mark does.
+    package mutating func markedUnread() {
+        guard mark == .none else { return }
+        guard let before = lastSeen else {
+            mark = .done
+            note = "Marked as unread"
+            return
+        }
+        mark = before.mark
+        note = before.note
+        if mark == .waiting, let since = before.waitingSince { waitingSince = since }
+    }
+
+    /// The mark goes: looked at, or what raised it is over.
+    private mutating func cleared() {
+        lastSeen = nil
         hookNote = nil
         diskNote = nil
         pageNote = nil

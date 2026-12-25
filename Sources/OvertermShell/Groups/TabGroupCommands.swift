@@ -468,6 +468,8 @@ extension TerminalWindowController {
     /// the notice the first launch holds its question for is never one
     /// with no T1 to ask it.
     package func notifyUnlessHeld(_ tab: Tab, note: String? = nil, mark: TabActivity.Mark? = nil) {
+        // Mute Tab: marked, never told — nor held for the summary.
+        guard !tab.isMuted else { return }
         noteMarkRaised(on: tab)
         let name = store.group(of: tab)?.name ?? "Ungrouped"
         guard focus.shouldNotify(tab: tab, groupName: name, note: note, mark: mark) else { return }

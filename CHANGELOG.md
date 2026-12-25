@@ -47,6 +47,13 @@ version is tagged `v<version>`.
 - Editor: a 3D file opens as the part — STL, 3MF (Bambu Studio's, OrcaSlicer's and PrusaSlicer's projects too), STEP, IGES, BREP, OBJ, PLY, glTF/GLB and USD/USDZ: drag to orbit, two fingers or ⇧-drag to pan, pinch to zoom, F to fit, 0–3 for the standard views, edges, wireframe, orthographic, its parts to hide and show, its size in the file's units; a file written again by a script or an agent is followed under the same camera; a bucket's 3D file shows the same
 - Charts: a short chart (Activity's CPU and memory meters) shows fewer y labels instead of drawing them over each other
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
+- Tabs: a tab whose agent waits shows what it asks in place of its title, in orange, until answered — in the strip, the Tabs panel and Tab Peek; never in Presentation Mode (Settings ▸ Appearance ▸ Tabs turns it off)
+- Tabs: a program that says how far along it is (OSC 9;4) fills its tab's bar that far, where the bar only swept
+- Tabs: Mute Tab — no notification, sound or Dock count from it, its marks and the chip's count stay, kept across launches — and Mark as Unread, which puts the mark back until the next visit; both in the tab's menu, the File menu and ⌘K
+- Tabs: Back (⌃⌘[) returns to the tab and pane you were in before a jump, Forward (⌃⌘]) goes on again — across windows, closed tabs skipped
+- Notifications: a sound of its own for a tab that waits, one that finished and one that failed — macOS's alert sounds, or none (Settings ▸ Notifications); the switch for all sounds stays over them
+- Tabs: the icon is the program's — an editor, Node, Python, Go, a database, tests and more, each with its own tint —, two tiles for a split running different ones; the same in the strip, the Tabs panel and Tab Peek
+- Tabs: resting on a tab shows a card — each pane's program or agent, folder, branch and how long it has worked, waited or run, the question, ports and pull request — in place of the plain tooltip
 - Browser: the panel puts the tab's servers first, named by what runs them (`vite :5173`) without the agents' own listeners; empty sections are left out, Recently Closed folds, Pinned addresses are Saved, and a Private Page is marked with a mask
 - Browser: the dev bar says its requests in words ("127 requests, 3 failed"), the Storage tab is titled from the start, and Agent shows only on pages agents can reach
 - Browser: the toolbar is one row — ← → and the address with ↻ inside it, then ✦ (ask an agent about the page, an element, its errors) and ⋯ (Develop, site data, Open in Your Browser); which tools also show as buttons, and in what order, is Settings ▸ Browser ▸ Toolbar's; the full size has no × of its own

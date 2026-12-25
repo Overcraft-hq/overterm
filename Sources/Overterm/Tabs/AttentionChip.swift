@@ -10,10 +10,12 @@ package final class AttentionWatch: ObservableObject {
     /// Blocked first — the longest waiting first —, then failed, then
     /// finished: the order you want to deal with them in.
     @Published package private(set) var waiting: [Tab] = []
+    private var marks: [TabActivity.Mark] = []
     private var subscription: AnyCancellable?
 
     package init(store: TabStore) {
         waiting = Self.waiting(in: store.tabs)
+        marks = waiting.map(\.activity.mark)
         subscription = store.$tabs
             .map { tabs in Publishers.MergeMany(tabs.map { $0.$activity.map { _ in () } }).prepend(()) }
             .switchToLatest()
@@ -22,7 +24,13 @@ package final class AttentionWatch: ObservableObject {
             .sink { [weak self, weak store] in
                 guard let self, let store else { return }
                 let now = Self.waiting(in: store.tabs)
-                if now.map(\.id) != self.waiting.map(\.id) { self.waiting = now }
+                // The marks too: a tab whose mark changed kind left the chip
+                // saying "1 finished" of one that now waits.
+                let marks = now.map(\.activity.mark)
+                if marks != self.marks || now.map(\.id) != self.waiting.map(\.id) {
+                    self.marks = marks
+                    self.waiting = now
+                }
             }
     }
 

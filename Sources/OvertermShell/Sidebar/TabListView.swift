@@ -102,6 +102,7 @@ private struct TabListRowView: View {
         facts.ports = (tab.ports + tab.containerPorts + tab.forwardPorts).map(\.port)
         facts.isSelected = selected
         facts.isPinned = tab.isPinned
+        facts.isMuted = tab.isMuted
         return TabList.row(facts, worktrees: worktrees.worktrees, pullRequests: worktrees.pullRequests)
     }
 
@@ -112,16 +113,25 @@ private struct TabListRowView: View {
 
     var body: some View {
         let row = row
+        let question = tab.shownQuestion
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Circle().fill(TabStatusStyle.color(for: tab.activity, idle: theme.text3.opacity(0.5))).frame(width: 7, height: 7)
-                Text(verbatim: row.title)
+                if ChromeMetrics.tabIcons {
+                    TabTilesView(tiles: tab.tiles, theme: theme, color: tab.kubeBadge?.alert == true ? ProductionColor.color : nil, selected: selected, size: 18) {
+                        StatusBadge(activity: tab.activity, ring: selected ? theme.selected : theme.win, quiet: tab.quiet != nil)
+                    }
+                } else {
+                    Circle().fill(TabStatusStyle.color(for: tab.activity, idle: theme.text3.opacity(0.5))).frame(width: 7, height: 7)
+                }
+                Text(verbatim: question ?? row.title)
                     .font(.system(size: ChromeMetrics.text(12), weight: selected ? .semibold : .regular))
-                    .foregroundStyle(theme.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .foregroundStyle(question == nil ? theme.text : theme.orangeText)
+                    .lineLimit(question == nil ? 1 : 2)
+                    .truncationMode(question == nil ? .middle : .tail)
+                if row.isMuted { MutedGlyph(color: theme.text3) }
                 Spacer(minLength: 4)
-                Text(verbatim: row.state).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(stateColor(row)).lineLimit(1)
+                // With the question here, the state is beside the title below.
+                if question == nil { state(row) }
             }
             if row.branch != nil || row.pullRequest != nil || row.ports != nil {
                 HStack(spacing: 6) {
@@ -141,14 +151,30 @@ private struct TabListRowView: View {
                 }
                 .font(.system(size: ChromeMetrics.text(10)))
                 .foregroundStyle(theme.dimText)
-                .padding(.leading, 13)
+                .padding(.leading, indent)
             }
-            if let notice = row.notice {
+            if question != nil {
+                // The question took the title's place: which tab it is goes under it.
+                // The tab's own name first: in a narrow panel the state gives
+                // way, the mark and the question's colour say it already.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        name(row)
+                        Spacer(minLength: 4)
+                        state(row)
+                    }
+                    HStack(spacing: 0) {
+                        name(row)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(.leading, indent)
+            } else if let notice = row.notice, !SplitHostView.presenting {
                 Text(verbatim: notice)
                     .font(.system(size: ChromeMetrics.text(10)))
                     .foregroundStyle(row.mark == .waiting ? TabStatusStyle.waiting : theme.text3)
                     .lineLimit(2)
-                    .padding(.leading, 13)
+                    .padding(.leading, indent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -168,6 +194,21 @@ private struct TabListRowView: View {
         .accessibilityIdentifier("tabs.row.\(row.title)")
         .task(id: placeKey) { place = await Self.place(of: tab) }
     }
+
+    private func name(_ row: TabList.Row) -> some View {
+        Text(verbatim: row.title)
+            .font(.system(size: ChromeMetrics.text(10)))
+            .foregroundStyle(theme.text3)
+            .lineLimit(1)
+            .truncationMode(.middle)
+    }
+
+    private func state(_ row: TabList.Row) -> some View {
+        Text(verbatim: row.state).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(stateColor(row)).lineLimit(1)
+    }
+
+    /// Under the title: past the icon, or the dot.
+    private var indent: CGFloat { ChromeMetrics.tabIcons ? 24 : 13 }
 
     private func stateColor(_ row: TabList.Row) -> Color {
         switch row.mark {
