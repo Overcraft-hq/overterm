@@ -491,7 +491,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// What each pane has run (`CommandLedger`), kept for as long as the
     /// pane is. Keyed by the view because a pane outlives nothing else.
-    private var paneBlocks: [ObjectIdentifier: PaneBlocks] = [:]
+    private var paneBlocks = PaneLedgers()
 
     /// A new island's settings, under its chip (`showGroupPopover`).
     package var groupPopover: NSPopover?
@@ -746,11 +746,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         sidebarItem.canCollapse = true
         // The rail is chrome of a fixed width, so the column's minimum is
         // the rail plus a panel that can still be read.
-        Self.sizeSidebar(sidebarItem)
+        Self.sizeSidebar(sidebarItem, panelHidden: sidebarPanel.panelHidden)
         sidebarItem.holdingPriority = .defaultLow + 10
         // Shown on first launch; after that, as the user left it.
         sidebarItem.isCollapsed = !(AppEnvironment.defaults.object(forKey: Self.sidebarVisibleKey) as? Bool ?? true)
-        sidebarPanel.columnOpen = !sidebarItem.isCollapsed
+        sidebarPanel.columnOpen = !sidebarItem.isCollapsed && !sidebarPanel.panelHidden
         let terminalPane = NSViewController()
         terminalPane.view = CardColumn(content: container, fill: .terminal, theme: theme)
 
@@ -956,7 +956,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 agents: AgentComparisonView(model: agentComparison, theme: theme),
                 search: SearchResultsView(
                     model: searchResults, theme: theme, onOpen: { [weak self] in self?.openSearchResult($0) },
-                    onClose: { [weak self] in self?.closeSearchResults() })))
+                    onClose: { [weak self] in self?.closeSearchResults() }),
+                close: { [weak self] in self?.closeRightPane() }))
         diffPanel.sizingOptions = []
         let diffItem = NSSplitViewItem(
             viewController: CardColumnController(diffPanel, fill: .panel, theme: theme))
@@ -1137,7 +1138,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // where the tab strip is.
         pages.add(
             .settings,
-            NSHostingView(rootView: SettingsPageView(model: settingsPage, settings: .shared, keybindings: .shared, theme: theme)),
+            SettingsPageView.hostingView(model: settingsPage, settings: .shared, keybindings: .shared, theme: theme),
             in: content, below: titleBottom)
         settingsPage.typeInNewTab = { [weak self] line in self?.typeFromSettings(line) }
 
@@ -1368,7 +1369,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         var blocks: [ObjectIdentifier: PaneBlocks] = [:]
         for pane in tab.terminals {
             let key = ObjectIdentifier(pane)
-            if let ledger = paneBlocks.removeValue(forKey: key) { blocks[key] = ledger }
+            if let ledger = paneBlocks.remove(pane) { blocks[key] = ledger }
             pane.removeFromSuperview()
         }
         hosts[tab.id]?.removeFromSuperview()
@@ -1379,7 +1380,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A tab from another window: its ledgers kept, its panes wired to
     /// this one, a host of its own here.
     package func adoptViews(of tab: Tab, blocks: [ObjectIdentifier: PaneBlocks]) {
-        for (key, ledger) in blocks { paneBlocks[key] = ledger }
+        for pane in tab.terminals {
+            if let ledger = blocks[ObjectIdentifier(pane)] { paneBlocks[pane] = ledger }
+        }
         for pane in tab.terminals { wire(pane, in: tab) }
         installHost(for: tab)
     }
@@ -1389,15 +1392,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A pane's ledger, made the first time anything asks for it.
     package func blocks(of pane: TerminalView?) -> PaneBlocks {
         guard let pane else { return PaneBlocks() }
-        let key = ObjectIdentifier(pane)
-        if let existing = paneBlocks[key] { return existing }
+        if let existing = paneBlocks[pane] { return existing }
         let blocks = PaneBlocks()
         blocks.onCommandFinished = { [weak self, weak pane] block in
             self?.history.record(block, folder: pane?.workingDirectory)
             // An agent's command ending: 2 s on, one census says whether it went (6.9).
             if let pane { LeftBehindLedger.shared.commandFinished(in: pane.processTag) }
         }
-        paneBlocks[key] = blocks
+        paneBlocks[pane] = blocks
         return blocks
     }
 
@@ -1694,6 +1696,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         retireForLeftBehind(pane, of: tab)
         pane.close()
         pane.removeFromSuperview()
+        paneBlocks.remove(pane)
         tab.setSplits(rest)
         refreshHost(tab)
         if wasFocused, store.selectedID == tab.id { window?.makeFirstResponder(tab.terminal) }
@@ -1968,14 +1971,90 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     ]
 
     /// The column's limits, from the rail's width — which Compact changes.
-    private static func sizeSidebar(_ item: NSSplitViewItem) {
-        item.minimumThickness = SidebarRail.minimumSidebarWidth
-        item.maximumThickness = 520 + SidebarRail.width
+    /// With the panel put away by its icon, the rail's width alone: no
+    /// divider to drag out a panel that isn't there.
+    private static func sizeSidebar(_ item: NSSplitViewItem, panelHidden: Bool = false) {
+        item.minimumThickness = panelHidden ? SidebarRail.width : SidebarRail.minimumSidebarWidth
+        item.maximumThickness = panelHidden ? SidebarRail.width : 520 + SidebarRail.width
     }
 
     package func sizeSidebarColumn() {
         guard let sidebarItem else { return }
-        Self.sizeSidebar(sidebarItem)
+        Self.sizeSidebar(sidebarItem, panelHidden: sidebarPanel.panelHidden)
+    }
+
+    /// The column's width with its panel, kept while the panel is put away
+    /// by its icon — and across launches, the columns' autosave having only
+    /// the rail's width then.
+    private static let sidebarPanelWidthKey = "sidebarPanelWidth"
+
+    /// The panel beside the rail is on screen: the column open and the
+    /// panel not put away by its icon. What every panel's visibility asks.
+    package var sidebarPanelOnScreen: Bool { sidebarItem?.isCollapsed == false && !sidebarPanel.panelHidden }
+
+    /// The panel put away by its icon, or back: the column narrowed to the
+    /// rail, or given back the width it had — then every panel told.
+    package func applySidebarPanelHidden(_ hidden: Bool) {
+        guard let sidebarItem else { return }
+        let width = sidebarItem.viewController.view.frame.width
+        if hidden, !sidebarItem.isCollapsed, width > SidebarRail.width + 1 {
+            AppEnvironment.defaults.set(Double(width), forKey: Self.sidebarPanelWidthKey)
+        }
+        Self.sizeSidebar(sidebarItem, panelHidden: hidden)
+        if !hidden, !sidebarItem.isCollapsed {
+            let kept = AppEnvironment.defaults.double(forKey: Self.sidebarPanelWidthKey)
+            let wanted = min(max(kept > 0 ? kept : 260, sidebarItem.minimumThickness), sidebarItem.maximumThickness)
+            split.splitView.setPosition(wanted, ofDividerAt: 0)
+            givePanelWidthBack(wanted)
+        }
+        split.splitView.layoutSubtreeIfNeeded()
+        // The keyboard in the panel that went: back to the terminal.
+        if hidden, focusedColumn == .sidebar, window?.firstResponder !== sidebarKeyTarget?() {
+            isEditorZoomed ? editor?.focus() : focusSelectedTerminal()
+        }
+    }
+
+    /// The panel's width given back again once the column has settled: a
+    /// column shut by ⌘B and opened with its panel (View ▸ Overgit) is
+    /// opened at the rail's width, and the split view applies that — or
+    /// ⌘B's animation, still running, lands — after `setPosition`, leaving
+    /// the column at its minimum. Only a column left at its minimum is
+    /// moved, so a divider dragged meanwhile is never fought.
+    private func givePanelWidthBack(_ wanted: CGFloat, tries: Int = 0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + (tries == 0 ? 0 : 0.15)) { [weak self] in
+            guard let self, let item = self.sidebarItem, !item.isCollapsed, !self.sidebarPanel.panelHidden else { return }
+            let width = item.viewController.view.frame.width
+            if width < wanted - 1, width <= item.minimumThickness + 1 { self.split.splitView.setPosition(wanted, ofDividerAt: 0) }
+            if tries < 4 { self.givePanelWidthBack(wanted, tries: tries + 1) }
+        }
+    }
+
+    /// A panel's own key (⌥⌘G, ⌥⌘N, ⌥⌘B…) pressed with that panel on
+    /// screen and the keyboard in it: put away, as its icon does (VS Code's
+    /// view keys toggle). Only from the menu or its key — a call from code
+    /// (a row, a link, the palette) always shows.
+    package func hidesShownPanel(_ panel: SidebarPanel, sender: Any?) -> Bool {
+        guard sender is NSMenuItem, Settings.shared.bool("general.railTogglesPanel"), sidebarPanelOnScreen, sidebarPanel.panel == panel,
+            focusedColumn == .sidebar
+        else { return false }
+        sidebarPanel.panelHidden = true
+        return true
+    }
+
+    /// The sidebar open on its panel, whatever put it away — ⌘B or the
+    /// panel's icon. What every "show this panel" goes through.
+    package func openSidebarPanel() {
+        guard let sidebarItem else { return }
+        if sidebarPanel.panelHidden {
+            // Shut with its panel put away: opened at once at the rail's
+            // width, so the panel's width is given back to an open column.
+            if sidebarItem.isCollapsed {
+                Motion.shared.setAtOnce(sidebarItem, false)
+                AppEnvironment.defaults.set(true, forKey: Self.sidebarVisibleKey)
+            }
+            sidebarPanel.panelHidden = false
+        }
+        if sidebarItem.isCollapsed { toggleFileTree(nil) } else { updateSidebarPanelsVisibility() }
     }
 
     /// Sessions or Snippets switched off, or the rail reordered: the panel
@@ -2767,6 +2846,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A result's line in the editor; the list stays where it is.
     package func openSearchResult(_ pick: SearchResultsModel.Pick) {
         openInEditor(pick.root.appendingPathComponent(pick.path), line: pick.line, zooms: false)
+    }
+
+    /// The right pane's ×, on whatever it shows (`RightPane.close(for:)`):
+    /// the slot given back to what it took it from, and a container's or
+    /// the kept search's tab gone with what it followed.
+    package func closeRightPane() {
+        switch rightPane.mode {
+        case .search: closeSearchResults()
+        case .container: closeDockerSlot()
+        default: if diffItem?.isCollapsed == false { toggleDiff(nil) }
+        }
     }
 
     /// The Search tab's ×: its search stopped, its tab gone, the slot given back.
@@ -5880,6 +5970,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             retireForLeftBehind(pane, of: tab)
             pane.close()
             pane.removeFromSuperview()
+            paneBlocks.remove(pane)
         }
         hosts[tab.id]?.removeFromSuperview()
         hosts[tab.id] = nil
@@ -6195,7 +6286,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let show = sidebarItem.isCollapsed
         Motion.shared.setCollapsed(sidebarItem, !show)
         AppEnvironment.defaults.set(show, forKey: Self.sidebarVisibleKey)
-        // Overgit reads git only while it is on screen; the API panel the disk.
+        updateSidebarPanelsVisibility()
+        // Collapsing can strand keyboard focus in the hidden panel — it goes
+        // to the editor while that fills the window, not to the terminal
+        // (which would end the zoom).
+        if !show { isEditorZoomed ? editor?.focus() : focusSelectedTerminal() }
+    }
+
+    /// Every panel told whether it is on screen: the column opened or shut,
+    /// or the panel put away by its icon. Overgit reads git only while it
+    /// is on screen; the API panel the disk.
+    package func updateSidebarPanelsVisibility() {
         updateOvergitVisibility()
         updateAPIVisibility()
         updateNotesVisibility()
@@ -6204,10 +6305,6 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         updateTerraformPanelVisibility()
         updateBrowserPanelVisibility()
         updateDatabaseVisibility()
-        // Collapsing can strand keyboard focus in the hidden panel — it goes
-        // to the editor while that fills the window, not to the terminal
-        // (which would end the zoom).
-        if !show { isEditorZoomed ? editor?.focus() : focusSelectedTerminal() }
     }
 
     @objc package func togglePinTab(_ sender: Any?) {
@@ -6517,14 +6614,14 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = isPresenting ? .on : .off
         }
         if menuItem.action == #selector(showOvergit(_:)) {
-            menuItem.state = sidebarItem?.isCollapsed == false && sidebarPanel.panel == .git ? .on : .off
+            menuItem.state = sidebarPanelOnScreen && sidebarPanel.panel == .git ? .on : .off
         }
         if menuItem.action == #selector(showAPIClient(_:)) {
-            menuItem.state = sidebarItem?.isCollapsed == false && sidebarPanel.panel == .api ? .on : .off
+            menuItem.state = sidebarPanelOnScreen && sidebarPanel.panel == .api ? .on : .off
             return Settings.shared.apiEnabled
         }
         if menuItem.action == #selector(showDatabase(_:)) {
-            menuItem.state = sidebarItem?.isCollapsed == false && sidebarPanel.panel == .database ? .on : .off
+            menuItem.state = sidebarPanelOnScreen && sidebarPanel.panel == .database ? .on : .off
             return Settings.shared.databaseEnabled
         }
         let panels: [Selector: SidebarPanel] = [
@@ -6532,7 +6629,7 @@ extension TerminalWindowController: NSMenuItemValidation {
             #selector(showDockerPanel(_:)): .docker, #selector(showKubernetesPanel(_:)): .kubernetes,
         ]
         if let action = menuItem.action, let panel = panels[action] {
-            menuItem.state = sidebarItem?.isCollapsed == false && sidebarPanel.panel == panel ? .on : .off
+            menuItem.state = sidebarPanelOnScreen && sidebarPanel.panel == panel ? .on : .off
             return panel.isEnabled
         }
         if menuItem.action == #selector(toggleSimulator(_:)) {
@@ -6540,7 +6637,7 @@ extension TerminalWindowController: NSMenuItemValidation {
             return Settings.shared.simulatorEnabled
         }
         if menuItem.action == #selector(showNotes(_:)) {
-            menuItem.state = sidebarItem?.isCollapsed == false && sidebarPanel.panel == .notes ? .on : .off
+            menuItem.state = sidebarPanelOnScreen && sidebarPanel.panel == .notes ? .on : .off
             return Settings.shared.notesEnabled
         }
         if menuItem.action == #selector(openDailyNote(_:)) || menuItem.action == #selector(newNote(_:))

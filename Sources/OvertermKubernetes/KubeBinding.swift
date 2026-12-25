@@ -261,6 +261,10 @@ package struct KubeBindingGuess: Equatable, Sendable {
     package var kinds: Set<KubeCheckoutFileKind> = []
     package var release: String?
     package var namespace: String?
+    /// Every namespace the files name, distinct and sorted: the
+    /// kustomizations' when any names one (kustomize sets it on all it
+    /// renders), else the manifests'. Several means no one is suggested.
+    package var namespaces: [String] = []
     package var selector: String?
     package var workloads: [String] = []
 
@@ -289,6 +293,7 @@ package struct KubeBindingGuess: Equatable, Sendable {
         var namespaces: [String: Int] = [:]
         var partOf: [String: Int] = [:]
         var kustomized: String?
+        var kustomizations = Set<String>()
         var workloads: [String] = []
         for file in files {
             switch file.kind {
@@ -298,7 +303,10 @@ package struct KubeBindingGuess: Equatable, Sendable {
                 guess.note(file)
             case .kustomization:
                 let object = YAMLReader.parse(file.text) as? [String: Any]
-                if kustomized == nil, let namespace = object?["namespace"] as? String, KubeMCPText.isName(namespace) { kustomized = namespace }
+                if let namespace = object?["namespace"] as? String, KubeMCPText.isName(namespace) {
+                    if kustomized == nil { kustomized = namespace }
+                    kustomizations.insert(namespace)
+                }
                 guess.note(file)
             case .manifest:
                 var told = false
@@ -320,6 +328,7 @@ package struct KubeBindingGuess: Equatable, Sendable {
         }
         func most(_ counts: [String: Int]) -> String? { counts.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key }
         guess.namespace = kustomized ?? most(namespaces)
+        guess.namespaces = (kustomizations.isEmpty ? Set(namespaces.keys) : kustomizations).sorted()
         if let part = most(partOf) {
             guess.selector = "app.kubernetes.io/part-of=\(part)"
         } else if let release = guess.release {

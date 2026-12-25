@@ -18,6 +18,29 @@ package final class SidebarModel: ObservableObject {
         }
     }
 
+    package static let panelHiddenKey = "sidebarPanelHidden"
+
+    /// The panel beside the rail is put away by a press on its own icon,
+    /// the rail left standing — VS Code's activity bar (the owner's call).
+    /// Kept across launches, as the column's own open or shut is; the
+    /// window narrows the column to the rail and tells every panel it is
+    /// not on screen.
+    @Published package var panelHidden: Bool {
+        didSet {
+            guard panelHidden != oldValue else { return }
+            AppEnvironment.defaults.set(panelHidden, forKey: Self.panelHiddenKey)
+        }
+    }
+
+    /// A press on `item`'s icon in the rail: what `SidebarRailPress`
+    /// decides, with `general.railTogglesPanel`.
+    package func press(_ item: SidebarPanel) {
+        let next = SidebarRailPress.next(
+            pressed: item, showing: panel, hidden: panelHidden, togglesPanel: Settings.shared.bool("general.railTogglesPanel"))
+        if panel != next.panel { panel = next.panel }
+        if panelHidden != next.hidden { panelHidden = next.hidden }
+    }
+
     /// The sidebar's column is open — what may read only while on screen
     /// and has no panel of its own (the Start card's probe) asks this.
     /// Set by the window wherever it opens or collapses the column.
@@ -50,6 +73,28 @@ package final class SidebarModel: ObservableObject {
         let stored = SidebarPanel(rawValue: Settings.shared.string("general.sidebarStartPanel")) ?? last
         // Left on the API panel or the notes, then switched off in Settings: Files.
         panel = stored.isEnabled ? stored : .files
+        panelHidden = AppEnvironment.defaults.bool(forKey: Self.panelHiddenKey)
+    }
+}
+
+/// What a press on a panel's icon in the rail does (or its own key, with
+/// the panel on screen and the keyboard in it): the panel already shown
+/// is put away, the rail staying; pressed again, or another icon, the
+/// panel is back — VS Code's activity bar. With the setting off a press
+/// always shows its panel, as before.
+package enum SidebarRailPress {
+    package struct Outcome: Equatable {
+        package var panel: SidebarPanel
+        package var hidden: Bool
+        package init(panel: SidebarPanel, hidden: Bool) {
+            self.panel = panel
+            self.hidden = hidden
+        }
+    }
+
+    package static func next(pressed: SidebarPanel, showing: SidebarPanel, hidden: Bool, togglesPanel: Bool) -> Outcome {
+        guard togglesPanel, pressed == showing else { return Outcome(panel: pressed, hidden: false) }
+        return Outcome(panel: pressed, hidden: !hidden)
     }
 }
 

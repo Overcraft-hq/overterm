@@ -484,6 +484,11 @@ package enum SettingsSchema {
             kind: .choice([.init(value: "last", label: "The last one open")] + SidebarPanel.allCases.map { .init(value: $0.rawValue, label: $0.title) }),
             defaultValue: .string("last")),
         SettingSpec(
+            key: "general.railTogglesPanel", section: .general, group: "Sidebar", title: "Pressing the shown panel's icon hides the panel",
+            help:
+                "The rail stays; pressing the icon again, or another one, shows a panel. The panel's own key does the same while the keyboard is in it. View ▸ Toggle Sidebar still hides it all, the rail too.",
+            kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
             key: "general.sidebarRail", section: .general, group: "Sidebar", title: "Rail icons",
             help: "Compact: smaller icons and a narrower rail, which leaves the panel more room.",
             kind: .choice([.init(value: "regular", label: "Regular"), .init(value: "compact", label: "Compact")]),

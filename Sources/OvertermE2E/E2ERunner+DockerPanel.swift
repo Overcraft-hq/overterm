@@ -61,7 +61,24 @@ extension E2ERunner {
         if let container = docker.container(web) { app.showContainer(container) }
         check("a container picked takes its place", panel.picked == web && panel.pickedProject == nil)
         check("and the project's logs close", await eventually(3) { panel.projectSession == nil })
-        app.toggleDiff(nil)
+        // Its detail's card resizes by its edge, and its × closes it: no
+        // way out left it on the right, the slot never given back.
+        // The editor shut for it: open, its content holds it wider than
+        // the window leaves the card room to grow into.
+        let editorOpen = app.editorItem?.isCollapsed == false
+        app.editorItem?.isCollapsed = true
+        await rightSlotDrags("a container's detail")
+        if editorOpen { app.editorItem?.isCollapsed = false }
+        let closeButton = await eventually(3) {
+            self.app.diffItem.flatMap { Self.accessibilityElement("rightPane.close", in: $0.viewController.view) } != nil
+        }
+        check("the right pane has its ×", closeButton)
+        app.closeRightPane()
+        check(
+            "its × closes the slot, the container's tab and what it followed",
+            await eventually(3) { self.app.diffItem?.isCollapsed == true }
+                && !app.rightPane.containerOpened && panel.picked == nil && app.rightPane.mode == .changes,
+            "mode \(app.rightPane.mode), opened \(app.rightPane.containerOpened), picked \(panel.picked ?? "nil")")
         check("closing the pane closes what it followed", await eventually(3) { fake.openStreams == base }, fake.streams)
     }
 

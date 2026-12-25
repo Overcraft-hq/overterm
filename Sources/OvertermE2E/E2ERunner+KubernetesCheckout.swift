@@ -81,7 +81,35 @@ extension E2ERunner {
             "only Warnings, only the namespace's", !panel.pulse.warnings.contains { $0.reason == "Pulled" || $0.reason == "FailedMount" },
             "\(panel.pulse.warnings.map(\.reason))")
         check("drawn", await shownText(15) { $0.contains("WARNINGS") } != nil)
-        check("it says what it found, and offers to bind", await shownText(15) { $0.contains("Bind to a") } != nil)
+        check("it says what it found, and offers to choose another", await shownText(15) { $0.contains("Choose Another") || $0.contains("Bind to a") } != nil)
+
+        // Unbound, it says where the page points, and offers the obvious binding in one press.
+        check(
+            "unbound, it says the page's context, the one the warnings read",
+            await eventually(10) { panel.pagePoint?.context == "fake-dev" && panel.pagePoint?.production == false },
+            "\(String(describing: panel.pagePoint))")
+        check("and draws it", await shownText(15) { $0.contains("Not bound — ") && $0.contains("fake-dev") } != nil)
+        check("the warnings say whose they are", await shownText(15) { $0.contains("WARNINGS · ") } != nil)
+        let listed = model.selectedName == "fake-dev" && model.namespacesRefused == nil && !model.namespaces.isEmpty
+        if listed, !model.namespaces.contains("shop") {
+            check(
+                "a namespace the context doesn't have is never suggested, and why is said",
+                { if case .unsuggested(let why)? = panel.suggestion { return why.contains("isn't on fake-dev") } else { return false } }(),
+                "\(String(describing: panel.suggestion))")
+        } else {
+            check(
+                "the suggestion is the page's context and the files' one namespace",
+                panel.suggestion == .bind(context: "fake-dev", namespace: "shop", production: false), "\(String(describing: panel.suggestion))")
+            check("drawn, beside Choose Another…", await shownText(15) { $0.contains("Bind to fake-dev · shop") && $0.contains("Choose Another") } != nil)
+            fake.forgetRequests()
+            check("one press binds it", panel.bindSuggested() && panel.binding?.context == "fake-dev" && panel.binding?.namespace == "shop")
+            check("with the guess's labels", panel.binding?.selector == "app.kubernetes.io/part-of=ot-shop", "\(String(describing: panel.binding))")
+            check("binding asks the cluster nothing to write", fake.requests.allSatisfy { $0.method == "GET" }, "\(fake.requests.map(\.path))")
+            let suggestedStatus = ((try? await Git.run(["status", "--porcelain", "--ignored"], in: repo)) ?? "?").trimmingCharacters(in: .whitespacesAndNewlines)
+            check("and writes nothing into the repository", suggestedStatus.isEmpty, suggestedStatus)
+            panel.unbind()
+            check("unbound again, the suggestion is back", await eventually(10) { panel.binding == nil && panel.suggestion?.label != nil })
+        }
 
         panel.beginEdit()
         check("Bind starts from the guess, on the page's context", await eventually(5) { panel.draft?.context == "fake-dev" && panel.draft?.namespace == "shop" })

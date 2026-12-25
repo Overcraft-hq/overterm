@@ -31,6 +31,39 @@ package final class GapSplitView: NSSplitView {
     nonisolated package override var dividerThickness: CGFloat { 0 }
     nonisolated package override var dividerColor: NSColor { .clear }
     package override func drawDivider(in rect: NSRect) {}
+
+    /// A press on the edge of a column with shut ones before it — the right
+    /// card, past the shut editor, browser and Inbox — moved nothing: AppKit
+    /// took it for the last of the dividers lying there, the shut Inbox's,
+    /// and moving that one moves no column, so the right slot never resized
+    /// (the changes, Docker's container, any of its panes). The divider
+    /// that does move it is the one after the open column on its left
+    /// (`movableDivider`): the press goes to that one, tracked here.
+    package override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let columns = arrangedSubviews
+        let collapsed = columns.map { isSubviewCollapsed($0) || $0.isHidden }
+        let slop = CardColumn.gap / 2
+        guard
+            let column = columns.indices.first(where: { !collapsed[$0] && $0 > 0 && abs(columns[$0].frame.minX - point.x) <= slop }),
+            let divider = Self.movableDivider(before: column, collapsed: collapsed)
+        else { return super.mouseDown(with: event) }
+        let origin = columns[divider].frame.maxX
+        while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            setPosition(origin + convert(next.locationInWindow, from: nil).x - point.x, ofDividerAt: divider)
+            if next.type == .leftMouseUp { break }
+        }
+    }
+
+    /// The divider that moves the left edge of open column `column`, when
+    /// AppKit's own press wouldn't: the one right after the open column
+    /// before it, if shut columns lie between them. Nil when the column
+    /// before is open (AppKit's press works) or there is none.
+    package static func movableDivider(before column: Int, collapsed: [Bool]) -> Int? {
+        guard column > 0, column < collapsed.count else { return nil }
+        guard let open = collapsed[..<column].lastIndex(of: false), open < column - 1 else { return nil }
+        return open
+    }
 }
 
 /// One column of the window — the sidebar, the terminal, the editor, the
