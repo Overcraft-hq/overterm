@@ -1080,62 +1080,6 @@ private struct SettingRow: View {
     }
 }
 
-/// An `order` setting: its options in the user's order, dragged to move,
-/// each with the tick of the toggle that shows it (`SettingOption.toggle`).
-private struct SettingOrderList: View {
-    let spec: SettingSpec
-    let options: [SettingOption]
-    @ObservedObject var settings: Settings
-    @ObservedObject var theme: ChromeTheme
-
-    static let rowHeight: CGFloat = 30
-
-    /// The options as the file orders them — `SettingKind.order`'s rule:
-    /// unknown names passed over, the ones left out at the end.
-    private var ordered: [SettingOption] {
-        let names = settings.value(spec.key)?.list ?? []
-        var out: [SettingOption] = []
-        for name in names {
-            guard let option = options.first(where: { $0.value == name }), !out.contains(where: { $0.value == name }) else { continue }
-            out.append(option)
-        }
-        return out + options.filter { option in !out.contains { $0.value == option.value } }
-    }
-
-    var body: some View {
-        let rows = ordered
-        List {
-            ForEach(rows, id: \.value) { option in
-                HStack(spacing: 10) {
-                    Image(systemName: "line.3.horizontal").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
-                    if let toggle = option.toggle {
-                        Toggle("", isOn: Binding(get: { settings.bool(toggle) }, set: { settings.set(toggle, .bool($0), by: .settingsPage) }))
-                            .toggleStyle(.checkbox)
-                            .labelsHidden()
-                            .help(Text(verbatim: toggle))
-                    } else {
-                        Toggle("", isOn: .constant(true)).toggleStyle(.checkbox).labelsHidden().disabled(true)
-                            .help("Always in the sidebar")
-                    }
-                    Text(option.label).foregroundStyle(option.toggle.map { settings.bool($0) } ?? true ? theme.text : theme.dimText)
-                    Spacer()
-                }
-                .frame(height: Self.rowHeight - 6)
-            }
-            .onMove { from, to in
-                var moved = rows
-                moved.move(fromOffsets: from, toOffset: to)
-                settings.set(spec.key, .list(moved.map(\.value)), by: .settingsPage)
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .scrollDisabled(true)
-        .frame(width: 320, height: CGFloat(rows.count) * Self.rowHeight + 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(theme.dimText.opacity(0.06)))
-    }
-}
-
 /// A `list` setting: its items, each with a way out, and a field to add one.
 private struct SettingListEditor: View {
     let spec: SettingSpec
