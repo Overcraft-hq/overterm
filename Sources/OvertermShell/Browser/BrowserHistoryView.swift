@@ -15,7 +15,7 @@ struct BrowserHistoryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
+            HStack(spacing: ChromeSpace.small) {
                 TextField("Search History", text: $search)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: ChromeMetrics.text(12)))
@@ -33,15 +33,15 @@ struct BrowserHistoryView: View {
                 .help("Clear History…")
                 .accessibilityIdentifier("browser.history.clear")
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 4)
+            .padding(.horizontal, ChromeSpace.regular)
+            .padding(.bottom, ChromeSpace.tight)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if entries.isEmpty {
                         Text(search.isEmpty ? "Pages you visit are listed here." : "No page in history matches.")
                             .font(.system(size: ChromeMetrics.text(11)))
                             .foregroundStyle(theme.text3)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, ChromeSpace.wide)
                             .padding(.top, ChromeSpace.regular)
                             .accessibilityIdentifier("browser.history.empty")
                     }
@@ -50,16 +50,16 @@ struct BrowserHistoryView: View {
                             .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                             .textCase(.uppercase)
                             .foregroundStyle(theme.text3)
-                            .padding(.horizontal, 12)
-                            .padding(.top, 10)
-                            .padding(.bottom, 2)
+                            .padding(.horizontal, ChromeSpace.wide)
+                            .padding(.top, ChromeSpace.regular)
+                            .padding(.bottom, ChromeSpace.hair)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(day.entries) { entry in
                             BrowserHistoryRow(entry: entry, theme: theme, actions: actions, delete: { delete(entry) })
                         }
                     }
                 }
-                .padding(.bottom, 6)
+                .padding(.bottom, ChromeSpace.small)
             }
         }
         .accessibilityIdentifier("browser.history")
@@ -109,7 +109,7 @@ private struct BrowserHistoryRow: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: ChromeSpace.small) {
             Group {
                 if let icon {
                     Image(nsImage: icon).resizable()
@@ -134,9 +134,9 @@ private struct BrowserHistoryRow: View {
                 .font(.system(size: ChromeMetrics.text(10)))
                 .foregroundStyle(theme.text3)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? theme.rowHover : .clear).padding(.horizontal, 4))
+        .padding(.horizontal, ChromeSpace.wide)
+        .padding(.vertical, ChromeSpace.tight)
+        .background(RoundedRectangle(cornerRadius: ChromeRadius.control).fill(hovering ? theme.rowHover : .clear).padding(.horizontal, ChromeSpace.tight))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { open(nil, other: BrowserPanelHints.optionHeld) }
