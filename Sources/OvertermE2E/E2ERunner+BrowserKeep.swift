@@ -63,7 +63,9 @@ extension E2ERunner {
 
         // Kept: first in the strip, marked.
         check("kept", app.setBrowserPageKept(page, true) && page.isKept)
-        check("first in the strip, marked kept", await eventually(2) { tabWorkspace.pages.first === page && column.strip.kept.first == true })
+        check(
+            "first in the strip, marked kept", await eventually(2) { tabWorkspace.pages.first === page && column.strip.kept.first == true },
+            "\(tabWorkspace.pages.map { "\($0.url?.query ?? "-") pin \($0.isPinned) kept \($0.isKept)" }), strip \(column.strip.kept)")
         let keptMenu = column.tabMenu(for: 0)?.items.first { $0.identifier?.rawValue == "browserTabKeep" }
         check("…the item ticked", keptMenu?.state == .on)
 

@@ -19,9 +19,18 @@ extension E2ERunner {
         app.showBrowserPage(first)
         guard let browser = app.browser, let workspace = app.browserWorkspace(for: tab) else { return check("full size has a browser", false) }
         _ = await eventually(5) { workspace.active?.url == first && workspace.active?.isLoading == false }
+        // The pages made here, closed at the end: a Browser Page's is kept, and
+        // a kept page left behind would stand first in the next checks' row.
+        var made = workspace.active.map { [$0] } ?? []
         for name in ["two", "three"] {
             let page = workspace.newPage(URL(string: server.baseURL + "/cookie/get?vtab=\(name)")!)
+            made.append(page)
             _ = await eventually(5) { !page.isLoading && page.url != nil }
+        }
+        defer {
+            for page in made {
+                if let index = workspace.pages.firstIndex(where: { $0 === page }) { workspace.close(index) }
+            }
         }
         app.showBrowserPanel(nil)
         let panel = app.browserPanel
@@ -43,12 +52,18 @@ extension E2ERunner {
         app.showBrowserPanel(nil)
         _ = await eventually(2) { browser.tabLayout == .addressOnly }
 
-        // A drag: the last page to the front — the row's order too.
+        // A drag: the last page to the front of its run (after the kept pages,
+        // a Browser Page's among them) — the row's order too.
         let last = workspace.pages[workspace.pages.count - 1]
+        let front = workspace.pages.firstIndex { !$0.isKept && !$0.isPinned } ?? 0
         if let row = panel.rows(.tabs).last {
             app.browserPanelActions.moveTab(row, 0)
-            check("a dragged tab takes its place in the workspace", workspace.pages.first === last)
-            check("…and the panel follows", await eventually(2) { panel.rows(.tabs).first?.url == last.url })
+            check(
+                "a dragged tab takes its place in the workspace", workspace.pages.indices.contains(front) && workspace.pages[front] === last,
+                "\(workspace.pages.map { "\($0.url?.query ?? "-") pin \($0.isPinned) kept \($0.isKept)" }), row \(row.target)")
+            check(
+                "…and the panel follows",
+                await eventually(2) { panel.rows(.tabs).contains { $0.url == last.url && $0.target == .tabPage(tab: tab.id, index: front) } })
         }
 
         // The page-tab menu, the row's own, and the other size.

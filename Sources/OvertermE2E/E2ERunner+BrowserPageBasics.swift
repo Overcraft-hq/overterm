@@ -351,7 +351,10 @@ extension E2ERunner {
         // The camera: refused, then not asked again this run. Asked by the
         // page, not an agent's step (`agentActing` refuses those).
         let actingBefore = session.agentActing()
-        check("no agent's step holds the page before it asks for the camera", await eventually(10) { !session.agentActing() }, "acting before the wait \(actingBefore)")
+        // Nor its band, lingering after an agent's last call: a page an agent drives is refused any permission.
+        check(
+            "no agent's step holds the page before it asks for the camera", await eventually(10) { !session.agentActing() && session.driving == nil },
+            "acting before the wait \(actingBefore), driving \(String(describing: session.driving))")
         // WebKit hears of the window's state on its own time: visible first.
         // Occlusion detection off changes nothing until WebKit looks at the
         // view's state again: a page already counted hidden stays so, so the
@@ -376,7 +379,7 @@ extension E2ERunner {
             }
             return check(
                 "a page's camera request asks, naming the origin", false,
-                "\(session.title) \(session.dialogs.first?.dialog as Any); page \(state); in a window \(view.window != nil), hidden \(view.isHiddenOrHasHiddenAncestor), visible \(view.visibleRect.size), mock \(preferences.value(forKey: "mockCaptureDevicesEnabled") as Any)"
+                "\(session.title) \(session.dialogs.first?.dialog as Any); refused \(session.permissionRefusal ?? "no"), driving \(String(describing: session.driving)), camera \(session.decision(.camera, site: server.baseURL)); page \(state); in a window \(view.window != nil), hidden \(view.isHiddenOrHasHiddenAncestor), visible \(view.visibleRect.size), mock \(preferences.value(forKey: "mockCaptureDevicesEnabled") as Any)"
             )
         }
         check("a page's camera request asks, naming the origin", true)
