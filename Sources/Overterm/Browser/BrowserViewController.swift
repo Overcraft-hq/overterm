@@ -2467,6 +2467,21 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func siteDataMenu() -> NSMenu {
         let menu = NSMenu()
         let host = session?.url.flatMap { $0.scheme == "http" || $0.scheme == "https" ? $0.host : nil }
+        // Shields for this site: on, off by the person, or never here (a local server, an agents' host).
+        if Settings.shared.browserShields, let url = session?.url, let shieldSite = BrowserShields.site(of: url) {
+            let settings = Settings.shared
+            let off = AgentHosts.allows(shieldSite, in: settings.browserShieldsOff)
+            let possible = BrowserShields.applies(to: url, enabled: true, siteOff: [], agentHosts: settings.browserAgentHosts)
+            let shields = NSMenuItem(title: "Shields for \(shieldSite)", action: #selector(toggleShields(_:)), keyEquivalent: "")
+            shields.target = self
+            shields.state = possible && !off ? .on : .off
+            shields.isEnabled = possible
+            shields.representedObject = shieldSite
+            shields.identifier = NSUserInterfaceItemIdentifier("browserShields")
+            if !possible { shields.toolTip = "Never on this Mac's servers, a tab's servers or the agents' hosts." }
+            menu.addItem(shields)
+            menu.addItem(.separator())
+        }
         let site = NSMenuItem(
             title: host.map { "Clear This Site's Data (\($0))" } ?? "Clear This Site's Data", action: #selector(clearSiteData), keyEquivalent: "")
         site.target = self
@@ -2482,6 +2497,15 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     @objc private func showSiteDataMenu(_ sender: NSButton) {
         siteDataMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// Shields off for the site, or on again; the page loads again.
+    @objc private func toggleShields(_ sender: NSMenuItem) {
+        guard let site = sender.representedObject as? String else { return }
+        let settings = Settings.shared
+        let off = !AgentHosts.allows(site, in: settings.browserShieldsOff)
+        settings.set("browser.shieldsOff", .list(BrowserShields.toggling(site, in: settings.browserShieldsOff, off: off)))
+        session?.reload()
     }
 
     @objc package func clearSiteData() {

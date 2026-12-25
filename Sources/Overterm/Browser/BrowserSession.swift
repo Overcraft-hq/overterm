@@ -80,6 +80,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// Reload on save for this page alone (BROW-G10): nil follows
     /// Settings ▸ Browser, else the page's tab menu set it.
     package var reloadsOnSave: Bool?
+    /// Shields wanted for the page's site now, and the lists on its web view.
+    package internal(set) var shieldsOn = false
+    var shieldsAttached = false
     /// Where the page's file chooser opens: its tab's checkout (BROW-G1).
     package var fileFolder: () -> URL? = { nil }
     /// target=_blank, window.open: a new page in the same browser (its tab

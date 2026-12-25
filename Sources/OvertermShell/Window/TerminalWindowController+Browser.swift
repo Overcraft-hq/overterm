@@ -133,6 +133,8 @@ extension TerminalWindowController {
             BrowserDataStores.store(forCheckout: tab.flatMap(Self.browserCheckout), isolation: Settings.shared.browserIsolation)
         }
         Self.wireBrowserProfiles(workspace)
+        // Shields' lists, compiled once in the background, before pages need them.
+        if Settings.shared.browserShields { Task { await BrowserShields.load() } }
         browserWorkspaces[tab.id] = workspace
         if let saved = pendingBrowserPages.removeValue(forKey: tab.id) {
             workspace.restore(saved.urls, active: saved.active, marks: saved.marks)

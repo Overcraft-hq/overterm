@@ -276,6 +276,8 @@ extension BrowserSession {
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
     ) {
         preferences.allowsContentJavaScript = !develop.javaScriptDisabled
+        // Shields, decided by the site the page is going to.
+        if navigationAction.targetFrame?.isMainFrame != false { applyShields(for: navigationAction.request.url) }
         self.webView(webView, decidePolicyFor: navigationAction, decisionHandler: { decisionHandler($0, preferences) })
     }
 

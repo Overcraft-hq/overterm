@@ -143,6 +143,9 @@ cp "$ROOT/Resources/AppIcon.icns" "$CONTENTS/Resources/AppIcon.icns"
 # A note's reading view: its page and the scripts it runs, offline
 # (Scripts/fetch-notes-web.sh; NoteResources serves them).
 cp -R "$ROOT/Resources/notes" "$CONTENTS/Resources/notes"
+# The browser's Shields: EasyList and EasyPrivacy as WebKit rule lists
+# (Scripts/fetch-content-rules.sh; BrowserShields compiles them once).
+cp -R "$ROOT/Resources/content-rules" "$CONTENTS/Resources/content-rules"
 # Settings ▸ About ▸ Acknowledgements: what Overterm ships of others', and
 # their licences (Scripts/fetch-licenses.sh).
 cp -R "$ROOT/Resources/licenses" "$CONTENTS/Resources/licenses"

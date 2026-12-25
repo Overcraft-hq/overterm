@@ -4561,6 +4561,19 @@ for that one layout, and keeps the window's frame. Room is
   under 320 × 160 widens it too. Without `_setInspectorAttachmentView:`
   WebKit docks where it likes or opens its window; without `_inspector`
   the right-click's Inspect Element is the way in.
+- **Shields** (daily driver): `Scripts/fetch-content-rules.sh` fetches
+  EasyList and EasyPrivacy at a pinned gh-pages commit (SHA-checked) and
+  converts them with `Scripts/content-rules/abp2webkit.py` — network rules
+  WebKit can say exactly, generic element hiding, exceptions last in every
+  chunk (`ignore-previous-rules` reaches only its own list), chunks of 40k
+  rules under WebKit's 150k cap; the rest left out and counted — into raw
+  deflated JSON in `Resources/content-rules` (checked in, acknowledged in
+  `Resources/licenses`). `BrowserShields.load` compiles them once into the
+  support folder's rule list store (an isolated run's own), keyed by the
+  pin; `BrowserSession.applyShields`, at each main-frame navigation, adds
+  or removes them by `BrowserShields.applies` — never local servers, the
+  agents' hosts (never `*`) or `browser.shieldsOff`. WebKit reports nothing
+  of what it blocked, so no count is shown.
 - **One browser in two sizes** (browser UX, stage 5; was the Browser Page,
   browser Stage 3): the column's browser shows beside the terminal (⇧⌘B,
   `browser.toggle`) or full size over the body (⌥⌘L, `browser.page`,

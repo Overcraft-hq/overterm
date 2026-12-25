@@ -982,6 +982,15 @@ package enum SettingsSchema {
             ]),
             defaultValue: .string("same"), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.shields", section: .browser, group: "Browser", title: "Shields: block ads and trackers",
+            help:
+                "EasyList and EasyPrivacy, bundled and compiled once. Never on this Mac's or your network's servers, a tab's servers or the agents' hosts. WebKit's content blockers aren't uBlock Origin: network rules and generic hiding only, so some ads (YouTube's) get through. A site's menu turns them off for it.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.shieldsOff", section: .browser, group: "Browser", title: "Sites without Shields",
+            help: "A host (example.com), or *.example.com for every name under it.", kind: .list(placeholder: "example.com"),
+            defaultValue: .list([]), requires: "browser.shields"),
+        SettingSpec(
             key: "browser.userAgent", section: .browser, group: "Browser", title: "Pages see the browser as",
             help:
                 "Safari's, for this Mac's Safari — some sites, Google's sign-in among them, refuse what looks like a web view inside an app. A page's Develop ▸ User Agent and Device Mode still choose for it. New pages take a change.",
