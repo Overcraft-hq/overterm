@@ -13,7 +13,7 @@ struct BrowserSitePermissionsSettings: View {
     @State private var profile = BrowserProfile.defaultID
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: ChromeSpace.small) {
             Text("Site Permissions").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText)
             let profiles = settings.browserProfiles
             if BrowserProfiles.showsProfiles(profiles) {
@@ -30,7 +30,7 @@ struct BrowserSitePermissionsSettings: View {
                     .font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(sites, id: \.site) { site in
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: ChromeSpace.tight) {
                     HStack {
                         Text(verbatim: site.site).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                         Spacer()
@@ -51,17 +51,17 @@ struct BrowserSitePermissionsSettings: View {
                             .pickerStyle(.segmented)
                             .fixedSize()
                         }
-                        .padding(.leading, 12)
+                        .padding(.leading, ChromeSpace.wide)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, ChromeSpace.tight)
             }
             Text(
                 "Agents never grant a permission: a page an agent is using is refused whatever is set here. Notifications come only while a site's page is open. \(BrowserSiteSecurity.screenNote)"
             )
             .font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.top, 6)
+        .padding(.top, ChromeSpace.small)
         .id(BrowserSitePermissionsSettingsAnchor.id)
         .accessibilityIdentifier("browserSitePermissions")
     }

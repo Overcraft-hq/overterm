@@ -15,7 +15,7 @@ struct BrowserImportSettings: View {
     @State private var running = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: ChromeSpace.small) {
             Text("Import").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText)
             let profiles = settings.browserProfiles
             if BrowserProfiles.showsProfiles(profiles) {
@@ -26,7 +26,7 @@ struct BrowserImportSettings: View {
                 .fixedSize()
                 .accessibilityIdentifier("browserImportProfile")
             }
-            HStack(spacing: 6) {
+            HStack(spacing: ChromeSpace.small) {
                 Text("Import History from").foregroundStyle(theme.text)
                 ForEach(BrowserImport.Source.allCases, id: \.self) { source in
                     Button("\(source.title)…" as String) { ask(source) }
@@ -47,7 +47,7 @@ struct BrowserImportSettings: View {
                     .accessibilityIdentifier("browserImportStatus")
             }
         }
-        .padding(.top, 6)
+        .padding(.top, ChromeSpace.small)
     }
 
     private var since: Date { BrowserHistory.retentionCutoff(days: settings.browserHistoryDays, now: Date()) }

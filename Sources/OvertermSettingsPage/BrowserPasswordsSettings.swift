@@ -28,7 +28,7 @@ struct BrowserPasswordsSettings: View {
         let shown = logins.logins(profile: profile).filter {
             filter.isEmpty || $0.origin.shown.localizedCaseInsensitiveContains(filter) || $0.username.localizedCaseInsensitiveContains(filter)
         }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ChromeSpace.regular) {
             HStack {
                 Text("Saved Passwords").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText)
                 Spacer()
@@ -53,13 +53,13 @@ struct BrowserPasswordsSettings: View {
                 Text(verbatim: problem).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
             if let note {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: ChromeSpace.tight) {
                     Text(verbatim: note).font(.callout).fixedSize(horizontal: false, vertical: true)
                     if let importedFile {
                         Button("Show the CSV in Finder") { NSWorkspace.shared.activateFileViewerSelecting([importedFile]) }
                     }
                 }
-                .padding(10)
+                .padding(ChromeSpace.regular)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.14)))
                 .accessibilityIdentifier("browserPasswordsImportNote")
@@ -79,7 +79,7 @@ struct BrowserPasswordsSettings: View {
             }
             let never = logins.index.neverSave[profile] ?? []
             if !never.isEmpty {
-                Text("Never Saved").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.dimText).padding(.top, 6)
+                Text("Never Saved").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.dimText).padding(.top, ChromeSpace.small)
                 ForEach(never, id: \.self) { key in
                     HStack {
                         Text(verbatim: BrowserLoginOrigin(key: key)?.shown ?? key).foregroundStyle(theme.text)
@@ -95,7 +95,7 @@ struct BrowserPasswordsSettings: View {
                 }
             }
         }
-        .padding(.top, 6)
+        .padding(.top, ChromeSpace.small)
         .onAppear { if !profiles.contains(where: { $0.id == profile }) { profile = BrowserProfile.defaultID } }
         .onDisappear { revealed = [:] }
         .onChange(of: profile) { _, _ in revealed = [:] }
@@ -221,8 +221,8 @@ private struct BrowserPasswordRow: View {
     let delete: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: ChromeSpace.regular) {
+            VStack(alignment: .leading, spacing: ChromeSpace.hair) {
                 Text(verbatim: login.origin.shown).foregroundStyle(theme.text)
                 Text(verbatim: login.username.isEmpty ? "(no name)" : login.username).font(.caption).foregroundStyle(theme.dimText)
             }
@@ -252,7 +252,7 @@ private struct BrowserPasswordEditor: View {
     @State private var password = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: ChromeSpace.regular) {
             Text(verbatim: login.origin.shown).font(.headline)
             TextField("Name", text: $username).textFieldStyle(.roundedBorder)
             SecureField("New password — empty keeps the saved one", text: $password).textFieldStyle(.roundedBorder)
@@ -262,7 +262,7 @@ private struct BrowserPasswordEditor: View {
                 Button("Save") { save(username, password.isEmpty ? nil : password) }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding(16)
+        .padding(ChromeSpace.section)
         .frame(width: 360)
         .onAppear { username = login.username }
     }
