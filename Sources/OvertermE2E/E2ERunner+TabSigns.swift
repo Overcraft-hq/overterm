@@ -184,11 +184,60 @@ extension E2ERunner {
         await tabPictureLight("tiles")
         app.store.select(other)
         await pause(0.3)
+        await hoverChecks(tab)
         left.pressControlC()
         check("one again when one ends", await eventually(6) { names() == ["Vim"] }, "\(names())")
         right.insertText(":q!")
         right.pressReturn()
         check("and the shell's again", await eventually(6) { names() == ["Shell"] }, "\(names())")
+    }
+
+    /// Resting on a tab shows its card, which takes nothing: not the
+    /// keyboard, not a press. The pointer is told to the tab's view, never moved.
+    private func hoverChecks(_ tab: Tab) async {
+        guard let view = stripElement(for: tab) else { return check("the tab's view", false) }
+        let panel = TabHoverPanel.shared
+        let typing = window.firstResponder
+        let key = NSApp.keyWindow
+        view.onHover?(view, true)
+        check("no card at once", panel.shown == nil)
+        view.onHover?(view, false)
+        await pause(TabHoverPanel.rest + 0.2)
+        check("a pointer passing over shows none", panel.shown == nil)
+        await pause(0.2)
+        view.onHover?(view, true)
+        check("resting on a tab shows its card", await eventually(3) { panel.shown == tab.id && panel.window?.isVisible == true })
+        let names = panel.card?.panes.map(\.name) ?? []
+        check("each pane's program is on it", names == ["Pager", "Vim"], "\(names)")
+        check("running, and since when", panel.card?.panes.allSatisfy { $0.state.hasPrefix("Running · ") } == true, "\(panel.card?.panes.map(\.state) ?? [])")
+        check("it says each pane's folder", panel.card?.panes.allSatisfy { $0.folder != nil } == true)
+        check("the keyboard stays where it was", window.firstResponder === typing && NSApp.keyWindow === key && panel.window?.canBecomeKey == false)
+        check("the pointer goes through it", panel.window?.ignoresMouseEvents == true)
+        check("no plain tooltip beside it", view.toolTip == nil && view.accessibilityHelp()?.contains("payments") == true)
+        if let shown = panel.window, let strip = view.window {
+            let below = strip.convertToScreen(view.convert(view.bounds, to: nil)).minY
+            check("it is under the tab", shown.frame.maxY <= below, "\(shown.frame) \(below)")
+        }
+        tabCard("card")
+        tab.activity.handle(.notification(title: "Claude Code", body: "Allow the deploy?"), visible: false)
+        check("a question coming in is on it", await eventually(3) { panel.card?.question == "Allow the deploy?" })
+        await pause(0.2)
+        tabCard("card-question")
+        Settings.shared.set("appearance.theme", .string("Catppuccin Latte"))
+        await eventually(3) { self.app.theme?.isDark == false }
+        await pause(0.5)
+        tabCard("card-question-light")
+        Settings.shared.set("appearance.theme", nil)
+        await eventually(3) { self.app.theme?.isDark == true }
+        tab.activity.seen()
+        view.onHover?(view, false)
+        check("gone as the pointer leaves", panel.shown == nil && panel.window == nil)
+    }
+
+    /// The card's own picture.
+    private func tabCard(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["OVERTERM_E2E_READ_DIR"], !folder.isEmpty, let window = TabHoverPanel.shared.window else { return }
+        app.captureWindow(to: (folder as NSString).appendingPathComponent("tabs-\(name).png"), window: window)
     }
 
     /// The waiting tab says what it asks, until answered.

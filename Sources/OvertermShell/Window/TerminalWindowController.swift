@@ -642,7 +642,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     press: { [weak self] subject, event, phase in self?.stripPress(subject, event, phase) }
                 ).with(
                     showWhatsNew: { [weak self] in self?.showWhatsNew() },
-                    dismissWhatsNew: { UpdateChecker.shared.dismissWhatsNew() }),
+                    dismissWhatsNew: { UpdateChecker.shared.dismissWhatsNew() }
+                ).with(hover: { [weak self] tab, view, inside in self?.tabHovered(tab, over: view, inside: inside) }),
                 groupActions: TabGroupActions(
                     select: { [weak self] group in self?.selectGroup(group) },
                     toggleCollapsed: { [weak self] group in self?.toggleGroupCollapsed(group) },

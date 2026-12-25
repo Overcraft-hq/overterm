@@ -39,6 +39,7 @@ version is tagged `v<version>`.
 - Tabs: Back (⌃⌘[) returns to the tab and pane you were in before a jump, Forward (⌃⌘]) goes on again — across windows, closed tabs skipped
 - Notifications: a sound of its own for a tab that waits, one that finished and one that failed — macOS's alert sounds, or none (Settings ▸ Notifications); the switch for all sounds stays over them
 - Tabs: the icon is the program's — an editor, Node, Python, Go, a database, tests and more, each with its own tint —, two tiles for a split running different ones; the same in the strip, the Tabs panel and Tab Peek
+- Tabs: resting on a tab shows a card — each pane's program or agent, folder, branch and how long it has worked, waited or run, the question, ports and pull request — in place of the plain tooltip
 
 ## 2.0.1 — 2026-12-24
 

@@ -41,6 +41,15 @@ package struct TabBarActions {
     package var showWhatsNew: () -> Void = {}
     package var dismissWhatsNew: () -> Void = {}
 
+    /// The pointer over a tab, drawn by the view, or gone: its card.
+    package var hover: (Tab, NSView, Bool) -> Void = { _, _, _ in }
+
+    package func with(hover: @escaping (Tab, NSView, Bool) -> Void) -> TabBarActions {
+        var actions = self
+        actions.hover = hover
+        return actions
+    }
+
     package func with(showWhatsNew: @escaping () -> Void, dismissWhatsNew: @escaping () -> Void) -> TabBarActions {
         var actions = self
         actions.showWhatsNew = showWhatsNew
@@ -410,26 +419,6 @@ package struct TabItemView: View {
         tab.isPinned ? [] : [StripAction("Close Tab") { actions.close(tab) }]
     }
 
-    /// What a quiet agent's moon says (AGT-N8): its waiting mark's words
-    /// with how long, or how long nothing new came.
-    private var quietText: String? {
-        guard let quiet = tab.quiet else { return nil }
-        let text = quiet.text(agent: tab.agent?.name, now: Date())
-        guard quiet.kind == .waiting, let note = tab.activity.note else { return text }
-        return "\(note) — \(text.prefix(1).lowercased() + text.dropFirst())"
-    }
-
-    /// Done / failed / waiting — the mark in front of the name.
-    @ViewBuilder private var mark: some View {
-        switch tab.activity.mark {
-        case .waiting: WaitingDot().help(quietText ?? tab.activity.note ?? "Waiting for you")
-        case .failed: ResultMark(failed: true).help(tab.activity.note ?? "Failed")
-        case .done: ResultMark(failed: false).help(tab.activity.note ?? "Finished")
-        case .none:
-            if let quietText { QuietMark().help(quietText) }
-        }
-    }
-
     /// A pinned tab is just its icon — the agent's, or a terminal — in the
     /// tab's colour (breathing yellow while it works); the name is in the
     /// tooltip; a mark sits in the corner.
@@ -485,7 +474,6 @@ package struct TabItemView: View {
                 StatusBadge(activity: tab.activity, ring: isSelected ? theme.tabSel : theme.win, quiet: tab.quiet != nil)
             }
         }
-            .help(tab.isSuspended ? "Suspended — right-click to resume" : quietText ?? tab.kubeBadge?.help ?? tiles.map(\.name).joined(separator: ", "))
     }
 
     /// Icons off (Settings ▸ Appearance ▸ Tab icons): the badge alone, and
@@ -529,19 +517,17 @@ package struct TabItemView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(badge.alert ? ProductionColor.color : theme.text3)
-                    .help(badge.help)
                     .frame(maxWidth: 150)
                     .layoutPriority(1)
                     .accessibilityIdentifier("tab.kubeContext")
             }
             // Its checkout's failures won't mark it now (3.13): said, so a
             // quiet tab isn't read as a healthy deploy.
-            if let why = tab.kubeNotWatched {
+            if tab.kubeNotWatched != nil {
                 Text(verbatim: "⎈ not watched")
                     .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
                     .lineLimit(1)
                     .foregroundStyle(theme.text3)
-                    .help(why)
                     .layoutPriority(1)
                     .accessibilityIdentifier("tab.kubeNotWatched")
             }
@@ -627,7 +613,7 @@ package struct TabItemView: View {
         // field takes the clicks then.
         .overlay {
             if !ghost && !isRenaming {
-                StripPressView(help: Self.tooltip(tab), element: element, onAccessibilityPress: { actions.select(tab) }, actions: elementActions) { event, phase in
+                StripPressView(help: Self.tooltip(tab), element: element, onAccessibilityPress: { actions.select(tab) }, actions: elementActions, onHover: { actions.hover(tab, $0, $1) }) { event, phase in
                     actions.press(.tab(tab), event, phase)
                 }
             }
@@ -657,7 +643,6 @@ package struct TabItemView: View {
                 }
             }
         )
-        .help(tab.title)
         .padding(.horizontal, 2)
     }
 }

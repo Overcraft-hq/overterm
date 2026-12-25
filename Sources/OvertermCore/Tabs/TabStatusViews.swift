@@ -108,7 +108,6 @@ package struct MutedGlyph: View {
         Image(systemName: "bell.slash.fill")
             .font(.system(size: size))
             .foregroundStyle(color)
-            .help("Muted: no notification, sound or Dock count")
             .accessibilityLabel("Muted")
     }
 }
