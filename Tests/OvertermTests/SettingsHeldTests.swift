@@ -69,6 +69,8 @@ final class SettingsHeldTests: XCTestCase {
                 "browser.agentHosts", "browser.agentScreenshotMasking", "browser.extensions",
                 // BROW-N1: agents' simulator tools.
                 "browser.simulatorAgentAccess",
+                // R3: saved passwords offered and filled, autofill, and their lock.
+                "browser.passwords", "browser.passwordsAutofill", "browser.passwordsLockAfter",
                 // The clipboard history: what is kept, for how long, from where, and its key.
                 "clipboard.history", "clipboard.hotkey", "clipboard.maxItems", "clipboard.retentionDays", "clipboard.recordSecrets",
                 "clipboard.excludedApps",

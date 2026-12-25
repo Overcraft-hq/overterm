@@ -218,6 +218,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private let zoomLevel = NSButton()
     /// The web extensions' buttons, between the address and the camera (Stage 10).
     package private(set) lazy var extensionBar = BrowserExtensionBar(tint: theme.text)
+    /// Saved passwords: the address field's key and the save bar (R3).
+    package private(set) lazy var loginControls = BrowserLoginControls(
+        text: theme.text, background: chrome.stripNS.blended(withFraction: 0.12, of: theme.info) ?? chrome.stripNS)
 
     package init(chrome: ChromeTheme, background: NSColor) {
         self.chrome = chrome
@@ -520,6 +523,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         downloadBar.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(downloadBar)
+        NSLayoutConstraint.activate(loginControls.install(in: field, before: zoomLevel, over: page, root: root))
         NSLayoutConstraint.activate([
             downloadBar.leadingAnchor.constraint(equalTo: page.leadingAnchor),
             downloadBar.trailingAnchor.constraint(equalTo: page.trailingAnchor),
@@ -569,7 +573,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             field.heightAnchor.constraint(equalToConstant: 24),
             field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8),
-            address.trailingAnchor.constraint(equalTo: zoomLevel.leadingAnchor, constant: -4),
+            address.trailingAnchor.constraint(equalTo: loginControls.keyButton.leadingAnchor, constant: -4),
             zoomLevel.trailingAnchor.constraint(equalTo: reload.leadingAnchor, constant: -2),
             zoomLevel.centerYAnchor.constraint(equalTo: field.centerYAnchor),
             reload.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -2),
@@ -798,6 +802,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             readSiteData()
         }
         extensionBar.show(session, in: workspace)
+        loginControls.show(session)
         updateMoveButton()
         updateDrivingBand()
         // A page more or fewer may no longer fit beside the address.

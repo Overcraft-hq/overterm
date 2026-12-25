@@ -203,7 +203,7 @@ package enum BrowserProfileActions {
         let pages = openPages == 0 ? "" : " Its \(openPages == 1 ? "open page closes" : "\(openPages) open pages close")."
         return (
             "Delete the profile “\(profile.name)”?",
-            "Its cookies, sign-ins, storage, history, saved addresses and recently closed pages are removed for good.\(pages) It can't be undone."
+            "Its cookies, sign-ins, saved passwords, storage, history, saved addresses and recently closed pages are removed for good.\(pages) It can't be undone."
         )
     }
 
@@ -220,6 +220,7 @@ package enum BrowserProfileActions {
         for workspace in BrowserWorkspace.every.allObjects { workspace.closePages(ofProfile: id) }
         Settings.shared.set(BrowserProfiles.key, .entries(BrowserProfiles.removing(id, from: entries)), by: writer)
         BrowserAddressStore.shared.forget(profile: id)
+        BrowserLogins.shared.removeProfile(id)
         if BrowserProfileState.shared.newPageProfile == id { BrowserProfileState.shared.choose(BrowserProfile.defaultID) }
         if BrowserProfileState.shared.panelFilter == id { BrowserProfileState.shared.showAll() }
         return await BrowserDataStores.removeProfileStore(id)

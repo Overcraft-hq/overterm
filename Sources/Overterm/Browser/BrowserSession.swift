@@ -166,6 +166,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// guard): a download it starts is asked first, and the certificate
     /// page's buttons do nothing.
     package var agentActing: () -> Bool = { false }
+    /// Saved passwords on this page (`BrowserSession+Logins`): its login
+    /// form's frames, the save bar's offer. Memory only.
+    @Published package internal(set) var logins = BrowserPageLogins()
 
     /// What the page waits on the person for, the first shown as a sheet
     /// on the browser's window (`BrowserPageDialog`). Each is answered
@@ -267,6 +270,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: Self.trustHandler)
         // The picker's answers: its own world's only, never the page's.
         controller.add(WeakMessageHandler(self), contentWorld: BrowserElementPick.world, name: BrowserElementPicker.handler)
+        // Saved passwords: their own world and handler, never the page's.
+        BrowserLoginScript.install(in: controller, handler: WeakMessageHandler(self))
         webView.navigationDelegate = self
         webView.uiDelegate = self
         network.attach(to: webView, scripts: controller)
@@ -329,6 +334,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "overterm", contentWorld: .page)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: Self.trustHandler, contentWorld: .page)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserElementPicker.handler, contentWorld: BrowserElementPick.world)
+        BrowserLoginScript.uninstall(from: webView.configuration.userContentController)
+        logins = BrowserPageLogins()
         onElementPicked = nil
         webView.removeFromSuperview()
         failLoads(CancellationError())
@@ -446,6 +453,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         stoppedAt = nil
         // A new document: the picker's layer went with the old one.
         endElementPick()
+        loginsCommitted()
         syncState()
         // The site's zoom, as it was left (BROW-U12).
         if let site = BrowserZoom.site(of: webView.url) {
@@ -533,6 +541,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         if message.name == BrowserElementPicker.handler {
             return pickMessage(body, mainFrame: message.frameInfo.isMainFrame, world: message.world)
         }
+        if message.name == BrowserLoginScript.handler { return loginMessage(body, frame: message.frameInfo, world: message.world) }
         log(body["level"] as? String ?? "log", body["message"] as? String ?? "", uncaught: body["uncaught"] as? Bool ?? false)
     }
 

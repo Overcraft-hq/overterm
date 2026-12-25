@@ -4832,7 +4832,25 @@ for that one layout, and keeps the window's frame. Room is
   plain HTTP, asked again after a wrong answer up to three times) — the
   credential goes to WebKit `.forSession`, never into a log or the console,
   and to the keychain only when Remember is ticked (`BrowserPasswords`,
-  memory in an isolated run); a client certificate picked with Security's
+  memory in an isolated run); a login form's password, saved and filled
+  (`BrowserLogins`: one keychain item per login — service
+  `<bundle id>.browser-logins.<profile>`, account the login's id, this
+  device only and when unlocked, the data-protection keychain where the
+  signature allows it, else the login keychain — and a non-secret index,
+  `browser-logins.json`, 0600; memory in an isolated run). Its page script
+  (`BrowserLoginScript`) runs in a content world of its own, its handler
+  registered there only: it says a frame has a password field and what a
+  submitted login typed, from the main frame and frames of its origin only
+  (`BrowserSession+Logins`). The save bar and the address field's key are
+  `BrowserLoginControls`; a fill is the app's — values handed to one
+  frame's fields by `callAsyncJavaScript` in that world, the frame's origin
+  checked against the login's site first (`BrowserLoginSite`, pure: exact
+  host, then its registrable domain; never a https login on http) — after
+  `BrowserLoginLock` (LocalAuthentication; locked by the screen lock, sleep
+  or `browser.passwordsLockAfter` idle). Nothing saves or fills while an
+  agent drives the page or has a call on it (`BrowserLoginPolicy`), a
+  Private Page never saves, no agent's tool touches them, and a filled
+  page refuses `browser_evaluate` until its next document. A client certificate picked with Security's
   identity chooser from the keychain's identities, kept for the run
   (`BrowserClientIdentities`; an isolated run reads no keychain and offers
   only its stand-ins, `isolatedIdentities` — the scenario's self-signed

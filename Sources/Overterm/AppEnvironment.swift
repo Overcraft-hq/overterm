@@ -386,6 +386,10 @@ package enum AppEnvironment {
     package static var browserAddressesFile: URL { supportDirectory.appendingPathComponent("browser-addresses.json") }
     /// The browser's history (`BrowserHistoryStore`): SQLite, 0600.
     package static var browserHistoryFile: URL { supportDirectory.appendingPathComponent("BrowserHistory.sqlite") }
+    /// The browser's saved logins' index (`BrowserLogins`): each login's
+    /// site, name and profile, and the never-save sites — 0600, never a
+    /// password (those are the keychain's alone).
+    package static var browserLoginsFile: URL { supportDirectory.appendingPathComponent("browser-logins.json") }
 
     /// `RecentFilesStore`'s file: each checkout's files last shown in the
     /// editor (EDIT-N3), paths relative to the checkout. In the support

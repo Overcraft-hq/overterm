@@ -305,6 +305,9 @@ package enum BrowserMCP {
             // Taken over, or the page changed, while the gate asked: held.
             if let target {
                 if target.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) { throw BrowserError.takenOver }
+                if target.logins.filled, BrowserLoginPolicy.refusedAfterFill.contains(name) {
+                    throw ToolError(message: BrowserLoginPolicy.refusalAfterFill, kind: .result)
+                }
                 if workspace?.agentTarget(of: name, arguments: arguments) !== target { throw ToolError(message: BrowserAccess.pagesChanged, kind: .result) }
             }
             let hosts = settings.browserAgentHosts, mask = settings.browserAgentScreenshotMasking
@@ -339,6 +342,8 @@ package enum BrowserMCP {
     ) async -> String? {
         guard let target else { return nil }
         if target.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) { return BrowserDriving.takenOverRefusal }
+        // A saved password filled into it: no agent script reads its fields.
+        if target.logins.filled, BrowserLoginPolicy.refusedAfterFill.contains(name) { return BrowserLoginPolicy.refusalAfterFill }
         guard target.needsAgentAsk else { return nil }
         let question = WriteConfirmation(
             title: BrowserAccess.askTitle(), scope: (target.url ?? browser.currentURL).map(AgentHosts.shown), detail: BrowserAccess.askDetail(asker: asker),

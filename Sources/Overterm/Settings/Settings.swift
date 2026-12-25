@@ -651,6 +651,12 @@ package final class Settings: ObservableObject {
     package var browserHistoryDays: Int { max(1, Int(number("browser.historyDays") ?? 90)) }
     /// Shields: the bundled filter lists, on by default.
     package var browserShields: Bool { browserEnabled && bool("browser.shields") }
+    /// Saved passwords offered and filled (`BrowserLogins`), on by default.
+    package var browserPasswords: Bool { browserEnabled && bool("browser.passwords") }
+    /// A site's one login filled as its page loads, off by default.
+    package var browserPasswordsAutofill: Bool { browserPasswords && bool("browser.passwordsAutofill") }
+    /// Minutes unused before saved passwords lock again.
+    package var browserPasswordsLockAfter: Int { min(240, max(1, Int(number("browser.passwordsLockAfter") ?? 15))) }
     /// The sites Shields are off for, by host.
     package var browserShieldsOff: [String] {
         (value("browser.shieldsOff")?.list ?? []).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }

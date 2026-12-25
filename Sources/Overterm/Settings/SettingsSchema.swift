@@ -999,6 +999,20 @@ package enum SettingsSchema {
             help: "A host (example.com), or *.example.com for every name under it.", kind: .list(placeholder: "example.com"),
             defaultValue: .list([]), requires: "browser.shields"),
         SettingSpec(
+            key: "browser.passwords", section: .browser, group: "Passwords", title: "Offer to save and fill passwords",
+            help:
+                "A login form's password is offered to save under the address; the key in the address field fills a saved one, the first fill asking for Touch ID or your password. Each in the keychain, this Mac only — never in a file, the session or the clipboard history. Never on a page an agent is using, never saved from a Private Page, and no agent's tool reads, lists or fills them.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "browser.passwordsAutofill", section: .browser, group: "Passwords", title: "Fill by itself when a site has one login",
+            help:
+                "A page whose own host has exactly one saved login is filled as it loads — only while passwords are unlocked (a load never asks for Touch ID), never a Private Page nor one an agent is using.",
+            kind: .toggle, defaultValue: .bool(false), requires: "browser.passwords", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "browser.passwordsLockAfter", section: .browser, group: "Passwords", title: "Lock passwords after",
+            help: "Saved passwords lock again when the screen locks, the Mac sleeps, or after this long without using them or the Mac.",
+            kind: .integer(1...240, step: 1, unit: "minutes"), defaultValue: .int(15), requires: "browser.passwords", heldWhenEditedOutside: true),
+        SettingSpec(
             key: "browser.userAgent", section: .browser, group: "Browser", title: "Pages see the browser as",
             help:
                 "Safari's, for this Mac's Safari — some sites, Google's sign-in among them, refuse what looks like a web view inside an app. A page's Develop ▸ User Agent and Device Mode still choose for it. New pages take a change.",

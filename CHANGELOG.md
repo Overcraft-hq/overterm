@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 2.0.2 — 2026-12-24
 
+- Browser: saves and fills passwords — a bar under the address offers to save a submitted login, the key in the address field fills a site's saved one after Touch ID, each in the keychain per profile; Settings ▸ Browser ▸ Passwords lists, shows, edits and imports them from Chrome's, Brave's, Safari's or 1Password's CSV; never on a page an agent is using, and no agent's tool sees them
 - Kubernetes: a delete no longer asks for the name typed, on production too — it is still asked, and says what goes with it (helm uninstall and a force delete the same)
 - Kubernetes: several rows of any kind are deleted together — ⌘-click or ⇧-click them, then ⌫ — but namespaces, custom resource definitions and Argo CD or Flux objects, one at a time
 - Kubernetes: what fails is one press away — the count by a list's title, and an Overview card's, show only those (`is:failing` reads workloads, Jobs and nodes too); an empty list offers Clear Filter and All Namespaces, a failed detail Try Again, and `+` makes a new object from a template
