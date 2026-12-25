@@ -7,6 +7,9 @@ import XCTest
 @MainActor
 final class DockMenuTests: XCTestCase {
     func testTheDockListsWhoNeedsYouMostUrgentFirst() {
+        // A menu item's action is sent through NSApp, which a test process
+        // only has once something asks for it.
+        _ = NSApplication.shared
         func tab(_ name: String, _ event: TerminalEvent?) -> Tab {
             let tab = Tab(terminal: TerminalView())
             tab.customTitle = name
