@@ -296,7 +296,7 @@ package struct KubeListRow: ResourceTableRow {
     package var hint: KubeDeploymentHint? = nil
 
     package var id: String { row.id.description }
-    package var height: CGFloat { 26 }
+    package var height: CGFloat { KubeListCells.rowHeight }
 }
 
 /// A window's Kubernetes page: which section, what the filter says, what is
@@ -1669,7 +1669,7 @@ package final class KubernetesPageModel: ObservableObject {
         var columns = model.rows.columns.enumerated().filter { wide || $0.element.priority == 0 }.map { index, column in
             ResourceColumn(
                 id: "c\(index)", title: column.name, width: Self.width(of: column.name), minWidth: Self.minWidth(of: column.name),
-                help: column.description.isEmpty ? nil : column.description)
+                help: column.description.isEmpty ? nil : column.description, numeric: KubeListCells.isNumeric(column, of: model.kind))
         }
         if model.scope.spansNamespaces, model.kind.namespaced, !columns.isEmpty,
             !model.rows.columns.contains(where: { $0.name.caseInsensitiveCompare("Namespace") == .orderedSame })
@@ -1721,9 +1721,14 @@ package final class KubernetesPageModel: ObservableObject {
     /// How narrow a column may be made, by the window or a drag. A
     /// Status is what a person reads a failing row by — CrashLoopBackOff
     /// beside its Why button, a node's Ready,SchedulingDisabled — so the
-    /// table shrinks the others before it cuts that; the rest go to 40.
+    /// table shrinks the others before it cuts that; an age keeps room for
+    /// "3m17s", the rest go to 40.
     package static func minWidth(of column: String) -> CGFloat {
-        column.lowercased() == "status" ? 190 : 40
+        switch column.lowercased() {
+        case "status": 190
+        case "age": 50
+        default: 40
+        }
     }
 
     /// The server's column a list column shows; nil for the Namespace one.

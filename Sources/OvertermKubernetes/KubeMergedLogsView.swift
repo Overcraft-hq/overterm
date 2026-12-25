@@ -27,7 +27,7 @@ package struct KubeMergedLogsView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(verbatim: logs.selector).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1)
                     .truncationMode(.middle).help("The pods \(logs.title) picks" as String)
                 Spacer(minLength: 4)
@@ -35,7 +35,7 @@ package struct KubeMergedLogsView: View {
                 Button {
                     editing = true
                 } label: {
-                    Text(verbatim: logs.filter.isEmpty ? "Include / Exclude" : "Include / Exclude (\(logs.filter.count))").font(.system(size: ChromeMetrics.text(11.5)))
+                    Text(verbatim: logs.filter.isEmpty ? "Include / Exclude" : "Include / Exclude (\(logs.filter.count))").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .controlSize(.small)
                 .help(
@@ -62,7 +62,7 @@ package struct KubeMergedLogsView: View {
                 .accessibilityIdentifier("kubernetes.logs.streams")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 5)
+        .padding(.vertical, 6)
     }
 
     private var note: String {
@@ -98,14 +98,14 @@ private struct KubeMergedLogFilterForm: View {
                 .disabled(draft.problem != nil)
             }
         }
-        .padding(14)
+        .padding(12)
         .frame(width: 340)
     }
 
     private func field(_ title: String, _ placeholder: String, _ text: Binding<String>) -> some View {
         HStack {
-            Text(title).font(.system(size: ChromeMetrics.text(11.5))).frame(width: 92, alignment: .trailing)
-            TextField(placeholder, text: text).textFieldStyle(.roundedBorder).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+            Text(title).font(.system(size: ChromeMetrics.text(11))).frame(width: 92, alignment: .trailing)
+            TextField(placeholder, text: text).textFieldStyle(.roundedBorder).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
         }
     }
 }

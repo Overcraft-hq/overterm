@@ -19,12 +19,12 @@ package struct KubeResizeSheetView: View {
 
     private func card(_ draft: KubeResizeDraft) -> some View {
         let production = page.model.contexts.context(named: draft.ref.context)?.isProduction == true
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: "Resize \(KubeWriteOutcome.spoken(draft.ref)) in place").font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: "Resize \(KubeWriteOutcome.spoken(draft.ref)) in place").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
             Text(verbatim: (production ? "PRODUCTION · " : "") + "\(draft.ref.context) · \(draft.ref.namespace.map { "namespace \($0)" } ?? "cluster-wide")")
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
             if draft.suggested != nil {
-                Text(verbatim: KubeSizing.resizeNote).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.orangeText)
+                Text(verbatim: KubeSizing.resizeNote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.orangeText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("kubernetes.resize.fromSizing")
             }
@@ -35,7 +35,7 @@ package struct KubeResizeSheetView: View {
                 HStack(spacing: 6) {
                     Text("").frame(width: 110, alignment: .leading)
                     ForEach(KubeResize.Field.allCases, id: \.self) { field in
-                        Text(verbatim: field.spoken).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).frame(width: 74, alignment: .leading)
+                        Text(verbatim: field.spoken).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).frame(width: 74, alignment: .leading)
                     }
                 }
                 ForEach(Array(draft.typed.enumerated()), id: \.offset) { index, container in
@@ -51,7 +51,7 @@ package struct KubeResizeSheetView: View {
             Text("Only cpu and memory change in place: never removed, nor so that the pod's QoS class changes. Asked again before it is sent.").font(.system(size: ChromeMetrics.text(11)))
                 .foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
             if let problem = draft.problem {
-                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed)
+                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("kubernetes.resize.problem")
             }
@@ -86,10 +86,10 @@ package struct KubeResizeSheetView: View {
             placeholder: field.placeholder,
             textColor: NSColor(theme.text), focusesOnAppear: first, fontSize: 12
         )
-        .padding(.horizontal, 5)
+        .padding(.horizontal, 6)
         .frame(width: 74, height: 22)
-        .background(RoundedRectangle(cornerRadius: 5).fill(theme.strip))
-        .overlay(RoundedRectangle(cornerRadius: 5).stroke(theme.border))
+        .background(RoundedRectangle(cornerRadius: 4).fill(theme.strip))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.border))
         .accessibilityIdentifier("kubernetes.resize.\(index).\(field.rawValue)")
     }
 }

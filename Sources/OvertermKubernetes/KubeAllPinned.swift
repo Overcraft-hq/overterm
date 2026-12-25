@@ -67,7 +67,7 @@ package enum KubeAllPinned {
         package var columns: [KubeColumn]
 
         package var id: String { Self.id(context: context, row.id) }
-        package var height: CGFloat { 26 }
+        package var height: CGFloat { KubeListCells.rowHeight }
 
         package static func id(context: String, _ row: KubeRowID) -> String { "\(context)\u{1F}\(row.description)" }
 

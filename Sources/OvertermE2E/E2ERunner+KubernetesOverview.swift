@@ -169,6 +169,7 @@ extension E2ERunner {
         }
         check("1, the Overview again", page.press("1") && page.section == .overview)
         check("live again", await eventually(15) { session.state == .live })
+        await kubernetesListPictures(model, page, fake)
         check("the Overview's cards wrote nothing", fake.writes.isEmpty, "\(fake.writes)")
         check("nor asked anything but GETs", fake.requests.allSatisfy { $0.method == "GET" })
         app.toggleKubernetesPage(nil)
@@ -275,6 +276,42 @@ extension E2ERunner {
         guard let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty else { return }
         await pause(0.8)
         app.captureWindow(to: png.replacingOccurrences(of: ".png", with: "-\(name).png"))
+    }
+
+    /// With OVERTERM_DUMP_PNG only: the lists on the same cluster, a row
+    /// wrong in each — the pods with their usage, dark and light, a failing
+    /// pod's detail beside them, the Deployments, the nodes, Helm's
+    /// releases (`-list-<name>`).
+    private func kubernetesListPictures(_ model: KubernetesModel, _ page: KubernetesPageModel, _ fake: FakeKubeAPI) async {
+        guard ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"]?.isEmpty == false else { return }
+        for (index, pod) in ["web-1", "web-2", "web-3", "web-4", "web-5", "web-6", "cart-1", "worker-5c", "api-7f"].enumerated() {
+            fake.setPodMetrics(pod, namespace: "shop", [("app", "\(17 + index * 31)m", "\(41 + index * 57)Mi")])
+        }
+        fake.addHelmRelease("web", namespace: "shop", revision: 4, chart: "web", version: "1.4.2", appVersion: "1.27.0", description: "Upgrade complete")
+        fake.addHelmRelease("worker", namespace: "shop", revision: 2, status: "failed", chart: "worker", version: "0.9.1", appVersion: "0.9.1")
+        fake.addHelmRelease("cache", namespace: "shop", chart: "redis", version: "19.0.1", appVersion: "7.2")
+        func list(_ kind: String, _ name: String) async {
+            guard let kind = model.discovery?.kind(kind) else { return }
+            page.showKind(kind)
+            _ = await eventually(10) { model.kind.resource == kind.resource && model.listState == .live && !page.rows.isEmpty }
+            await pause(1.5)
+            await overviewPicture("list-\(name)")
+        }
+        await list("po", "pods-dark")
+        page.open(KubeObjectRef(context: "fake-dev", kind: model.kind, namespace: "shop", name: "worker-5c"), from: .list)
+        await pause(1.5)
+        await overviewPicture("list-detail")
+        page.closeDetail()
+        Settings.shared.set("appearance.theme", .string("Claude Light"))
+        await list("po", "pods-light")
+        await list("deploy", "deployments")
+        Settings.shared.set("appearance.theme", .string("Claude Dark"))
+        await list("no", "nodes")
+        page.showSection(.helm)
+        _ = await eventually(10) { page.helm.releases.count == 3 }
+        await overviewPicture("list-helm")
+        page.showSection(.overview)
+        _ = await eventually(15) { page.clusterOverview.state == .live }
     }
 
     /// A cluster with something wrong at every level, and applications by their labels.

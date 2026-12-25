@@ -35,7 +35,7 @@ package struct KubeHelmSection: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text(verbatim: countNote).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+            Text(verbatim: countNote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             Spacer(minLength: 4)
             Button("Copy helm") { page.actions?.copy(page.helmCommand) }.controlSize(.small).help(page.helmCommand)
             Button("Refresh") { page.loadHelm() }.controlSize(.small).disabled(helm.listState == .loading)
@@ -64,7 +64,7 @@ package struct KubeHelmSection: View {
             }
             HStack(spacing: 8) {
                 let command = KubeHelmLine.list(context: helm.context ?? "", scope: helm.scope ?? .all)
-                Text(verbatim: command).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text2).textSelection(.enabled)
+                Text(verbatim: command).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).textSelection(.enabled)
                     .lineLimit(1).truncationMode(.middle)
                 Button("Copy") { page.actions?.copy(command) }.controlSize(.small)
                 Button("Terminal in This Context") { page.openHelmTerminal() }.controlSize(.small)
@@ -102,7 +102,7 @@ package struct KubeHelmSection: View {
                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).padding(.horizontal, 20).padding(.top, 20)
                     .accessibilityIdentifier("kubernetes.helm.empty")
             } else if helm.listState == .loading {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 30)
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 20)
             }
             Spacer(minLength: 0)
         } else {
@@ -119,24 +119,24 @@ package struct KubeHelmSection: View {
     private var showsNamespace: Bool { helm.scope?.spansNamespaces ?? false }
 
     private var columnsHeader: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: ChromeSpace.section) {
             if showsNamespace { cell("Namespace", width: 110) }
             cell("Name", width: nil)
-            cell("Revision", width: 60)
+            cell("Revision", width: 60, numeric: true)
             cell("Status", width: 110)
             cell("Chart", width: 150)
             cell("App Version", width: 90)
-            cell("Updated", width: 80)
+            cell("Updated", width: 80, numeric: true)
         }
-        .font(.system(size: ChromeMetrics.text(11), weight: .semibold))
-        .foregroundStyle(theme.text3)
+        .font(ChromeText.supporting.font(.semibold))
+        .foregroundStyle(theme.text2)
         .padding(.horizontal, 20)
-        .frame(height: 24)
+        .frame(height: ChromeMetrics.row(32))
     }
 
-    @ViewBuilder private func cell(_ text: String, width: CGFloat?) -> some View {
+    @ViewBuilder private func cell(_ text: String, width: CGFloat?, numeric: Bool = false) -> some View {
         if let width {
-            Text(verbatim: text).lineLimit(1).truncationMode(.middle).frame(width: width, alignment: .leading)
+            Text(verbatim: text).lineLimit(1).truncationMode(.middle).frame(width: width, alignment: numeric ? .trailing : .leading)
         } else {
             Text(verbatim: text).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -145,7 +145,7 @@ package struct KubeHelmSection: View {
     private func row(_ release: KubeHelmRelease) -> some View {
         let picked = helm.selection == release.id
         let chart = helm.charts[release.id]
-        return HStack(spacing: 8) {
+        return HStack(spacing: ChromeSpace.section) {
             if showsNamespace {
                 cell(release.storage == .tiller ? "\(release.namespace) (Tiller)" : release.namespace, width: 110).foregroundStyle(theme.text2)
                     .help(release.storage == .tiller ? "Tiller's namespace, where Helm 2 keeps every release's records — not the release's own" : "")
@@ -153,24 +153,25 @@ package struct KubeHelmSection: View {
             HStack(spacing: 4) {
                 Text(verbatim: release.name).lineLimit(1).truncationMode(.middle)
                 if release.storage != .secret {
-                    Text(verbatim: release.storage == .tiller ? "Helm 2" : "ConfigMap").font(.system(size: ChromeMetrics.text(9.5))).foregroundStyle(theme.text3)
-                        .padding(.horizontal, 4).background(RoundedRectangle(cornerRadius: 3).stroke(theme.border))
+                    Text(verbatim: release.storage == .tiller ? "Helm 2" : "ConfigMap").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
+                        .padding(.horizontal, 4).background(RoundedRectangle(cornerRadius: 4).stroke(theme.border))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            cell(String(release.revision), width: 60).foregroundStyle(theme.text2)
-            cell(release.status, width: 110).foregroundStyle(statusColor(release.status))
-            cell(chart?.said ?? "—", width: 150).foregroundStyle(theme.text2)
+            cell(String(release.revision), width: 60, numeric: true).font(ChromeText.supporting.font(design: .monospaced)).foregroundStyle(theme.text2)
+            KubeStatusCell(KubeStatusTone(helm: release.status), release.status, theme: theme).frame(width: 110, alignment: .leading)
+            cell(chart?.said ?? KubeListCells.missing, width: 150).foregroundStyle(chart == nil ? theme.text3 : theme.text2)
                 .help(chart == nil ? "Read when the release is opened: the list reads only the records' labels" : "")
-            cell(chart?.appVersion ?? "—", width: 90).foregroundStyle(theme.text2)
+            cell(chart?.appVersion ?? KubeListCells.missing, width: 90).foregroundStyle(chart == nil ? theme.text3 : theme.text2)
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                cell(release.updated.map { KubeAge.format(context.date.timeIntervalSince($0)) } ?? "—", width: 80).foregroundStyle(theme.text2)
+                cell(release.updated.map { KubeAge.format(context.date.timeIntervalSince($0)) } ?? KubeListCells.missing, width: 80, numeric: true)
+                    .font(ChromeText.supporting.font(design: .monospaced)).foregroundStyle(theme.text2)
             }
         }
         .font(.system(size: ChromeMetrics.text(12)))
         .foregroundStyle(theme.text)
         .padding(.horizontal, 20)
-        .frame(height: 26)
+        .frame(height: KubeListCells.rowHeight)
         .background(Rectangle().fill(picked ? theme.selected : .clear))
         .contentShape(Rectangle())
         .onTapGesture { page.openHelm(release) }
@@ -208,7 +209,7 @@ package struct KubeHelmDetailView: View {
             case .loading: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let reason): note(reason, symbol: "exclamationmark.triangle")
             case .dropped(let reason):
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     note(reason, symbol: "eye.slash")
                     Button("Read Again") { helm.readAgain() }.controlSize(.small)
                 }
@@ -256,11 +257,11 @@ package struct KubeHelmDetailView: View {
                 verbatim: [opened.release.namespace, "revision \(opened.record.revision)", opened.record.status, opened.release.storage.said, opened.context]
                     .joined(separator: " · ")
             )
-            .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
+            .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
             KubeHelmActions(page: page, writeAccess: page.model.writeAccess, release: opened.release, theme: theme).padding(.top, 4)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
     }
 
     /// The release's writes as buttons — the same list as its row's menu
@@ -294,7 +295,7 @@ package struct KubeHelmDetailView: View {
                     Text(item.title)
                         .font(.system(size: ChromeMetrics.text(12), weight: helm.tab == item ? .semibold : .regular))
                         .foregroundStyle(helm.tab == item ? theme.text : theme.text2)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .frame(height: 24)
                         .background(RoundedRectangle(cornerRadius: 6).fill(helm.tab == item ? theme.selected : .clear))
                         .contentShape(Rectangle())
@@ -304,12 +305,12 @@ package struct KubeHelmDetailView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.bottom, 8)
     }
 
     private var confirming: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: "Read a release on \(opened.context)?").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(KubernetesPageView.production)
             Text(
                 "A release is a Secret of Helm's: reading it reads its values and manifest. Overterm masks what looks secret, keeps it only while it shows, and never writes or logs it. Asked once per production context this session."
@@ -326,8 +327,8 @@ package struct KubeHelmDetailView: View {
     }
 
     private func note(_ text: String, symbol: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: ChromeMetrics.text(22), weight: .light)).foregroundStyle(theme.text3)
+        VStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: ChromeMetrics.text(20), weight: .light)).foregroundStyle(theme.text3)
             Text(verbatim: text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).textSelection(.enabled)
                 .frame(maxWidth: 360)
         }
@@ -337,7 +338,7 @@ package struct KubeHelmDetailView: View {
     // MARK: Tabs
 
     private func fact(_ title: String, _ value: String?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title).foregroundStyle(theme.text3).frame(width: 110, alignment: .leading)
             Text(verbatim: value ?? "—").foregroundStyle(theme.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
@@ -376,7 +377,7 @@ package struct KubeHelmDetailView: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(opened.release.history) { record in
                     let current = record.id == opened.record.id
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Text(verbatim: String(record.revision)).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).frame(width: 36, alignment: .leading)
                         Text(verbatim: record.status).foregroundStyle(KubeHelmSection.color(record.status, theme: theme)).frame(width: 110, alignment: .leading)
                         Text(verbatim: current ? detail.summary ?? "" : helm.summaries[record.id] ?? "—").foregroundStyle(theme.text2)
@@ -388,7 +389,7 @@ package struct KubeHelmDetailView: View {
                         if record.revision != opened.release.revision { rollBack(to: record) }
                     }
                     .font(.system(size: ChromeMetrics.text(12)))
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 28)
                     .background(Rectangle().fill(current ? theme.selected : .clear))
                     .contentShape(Rectangle())
@@ -398,12 +399,12 @@ package struct KubeHelmDetailView: View {
                 }
                 if let comparing = helm.comparing, comparing.release == opened.release.id {
                     Text(verbatim: "Reading revision \(comparing.to)" + (comparing.from.map { " and revision \($0)" } ?? "") + " to compare them…")
-                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).padding(.horizontal, 14).padding(.top, 10)
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).padding(.horizontal, 12).padding(.top, 12)
                         .accessibilityIdentifier("kubernetes.helm.comparing")
                 }
                 if let problem = helm.compareProblem {
-                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).padding(.horizontal, 14)
-                        .padding(.top, 10).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).padding(.horizontal, 12)
+                        .padding(.top, 12).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         .accessibilityIdentifier("kubernetes.helm.compareProblem")
                 }
                 Text(
@@ -411,7 +412,7 @@ package struct KubeHelmDetailView: View {
                 )
                 .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(14)
+                .padding(12)
             }
         }
         .accessibilityIdentifier("kubernetes.helm.history")
@@ -483,7 +484,7 @@ package struct KubeHelmDetailView: View {
 
     private func values(_ detail: KubeHelmDetail) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Picker("", selection: $helm.computedValues) {
                     Text("User-supplied").tag(false)
                     Text("Computed").tag(true)
@@ -509,10 +510,10 @@ package struct KubeHelmDetailView: View {
 
     private func text(_ text: String, note: String, id: String) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                 Spacer(minLength: 4)
-                Button("Copy") { page.actions?.copy(text) }.font(.system(size: ChromeMetrics.text(11.5))).help("Copy it as shown, masked")
+                Button("Copy") { page.actions?.copy(text) }.font(.system(size: ChromeMetrics.text(11))).help("Copy it as shown, masked")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -533,7 +534,7 @@ package struct KubeHelmCount: View {
 
     package var body: some View {
         if helm.listState == .live, !helm.releases.isEmpty {
-            Text(verbatim: "\(helm.releases.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+            Text(verbatim: "\(helm.releases.count)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
         }
     }
 }

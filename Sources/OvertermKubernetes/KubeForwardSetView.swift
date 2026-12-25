@@ -17,15 +17,15 @@ package struct KubeForwardSetSection: View {
     package var body: some View {
         let set = sets.set(for: binding.checkout)
         let mine = sets.forwards(of: binding.checkout, in: forwards)
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             if let set {
                 header(set, mine: mine)
                 ForEach(set.entries, id: \.self) { entry in entryRow(entry, forward: mine.first { entry.matches($0.spec) }, mine: mine) }
                 ForEach(sets.notes[binding.checkout] ?? [], id: \.self) { note in
-                    Text(verbatim: note).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if unsaved || (set == nil && !mine.isEmpty) {
                     Button(set == nil ? "Save as Set" : "Save Running as Set") { panel.saveForwardSet() }
                         .help("Keep the forwards running here as this checkout's set, in Overterm's support folder — never the repository")
@@ -41,7 +41,7 @@ package struct KubeForwardSetSection: View {
             .buttonStyle(.link)
             .font(.system(size: ChromeMetrics.text(11)))
             if let problem = panel.forwardSetProblem {
-                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 12)
@@ -50,7 +50,7 @@ package struct KubeForwardSetSection: View {
 
     private func header(_ set: KubeForwardSet, mine: [KubeForward]) -> some View {
         let up = set.entries.filter { entry in mine.contains { entry.matches($0.spec) && !$0.state.isStopped } }.count
-        return VStack(alignment: .leading, spacing: 3) {
+        return VStack(alignment: .leading, spacing: 4) {
             if let name = renaming {
                 TextField(
                     "Name",
@@ -61,11 +61,11 @@ package struct KubeForwardSetSection: View {
                     }
                 )
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: ChromeMetrics.text(11.5)))
+                .font(.system(size: ChromeMetrics.text(11)))
             } else {
                 HStack(spacing: 6) {
                     Text(verbatim: set.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
-                    Text(verbatim: "\(up)/\(set.entries.count)").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    Text(verbatim: "\(up)/\(set.entries.count)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     Spacer(minLength: 0)
                     if up < set.entries.count {
                         Button("Start") { panel.startForwardSet() }
@@ -92,7 +92,7 @@ package struct KubeForwardSetSection: View {
                 Text(verbatim: ":\(forward?.spec.localPort ?? entry.localPort) → \(entry.said)").font(.system(size: ChromeMetrics.text(12)))
                     .foregroundStyle(forward.map { $0.state.isStopped ? theme.text3 : theme.text } ?? theme.text3).lineLimit(1).truncationMode(.middle)
                 if let forward, !forward.isForwarding {
-                    Text(verbatim: forward.state.text).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(2)
+                    Text(verbatim: forward.state.text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)
@@ -101,7 +101,7 @@ package struct KubeForwardSetSection: View {
                     Button {
                         panel.offer(offer)
                     } label: {
-                        Image(systemName: offer.symbol).font(.system(size: ChromeMetrics.text(10.5)))
+                        Image(systemName: offer.symbol).font(.system(size: ChromeMetrics.text(11)))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(theme.accentText)

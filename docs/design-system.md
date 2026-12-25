@@ -51,18 +51,22 @@ A colour with a meaning has one name:
 | `ResourcePill` | A state in a word or two |
 | `ResourceBanner` | A line over a page: what failed, or was done |
 | `ResourceStateView`, `ResourceLoadingView` | A page with nothing to list, or still reading |
-| `ResourceTable` | A list with columns |
+| `ResourceTable` | A list with columns; `header:` gives it the quiet header, `ResourceColumn.numeric` right-aligns a title |
+| `KubeStatusCell` | A status in a Kubernetes list: its dot, its words, coloured only when it fails or waits |
 
 ## Lists and charts
 
-What the pages are being brought to, one part of the app at a time:
+What the pages are being brought to, one part of the app at a time —
+Kubernetes and the charts are there:
 
 - A row is 28 pt, one with a second line 40 pt, a table's header 32 pt, each
   through `ChromeMetrics.row`.
 - Numbers are right-aligned with digits of one width, their headers over
   them; no rules between header cells. A number that isn't there is a dash.
+  A numeric title too wide for its column reaches over the empty end of the
+  one before it.
 - A chart says its name, its value now, then its series on the right. Lines
-  are 1.5 pt; a request or limit line has its name on it. A chart with
+  are 1.5 pt, and only the first is filled; a request or limit line has its name on it. A chart with
   nothing to draw says why.
 
 ## Holding it

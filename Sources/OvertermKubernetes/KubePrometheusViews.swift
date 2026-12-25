@@ -49,12 +49,12 @@ package struct KubePrometheusChartView: View {
         // Counted: `kubernetesPrometheus` checks a hover never runs it.
         let _ = KubeChartDraws.shared.composed(identifier, window: ObjectIdentifier(theme))
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if identifier == "kubernetes.overview.prometheus" {
                     // On the Overview, a card's title.
                     Text(verbatim: title).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
                 } else {
-                    Text(verbatim: title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                    Text(verbatim: title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                 }
                 Spacer(minLength: 0)
                 if monitor.service != nil { KubeChartRangePicker(page: page, monitor: monitor) }
@@ -67,7 +67,7 @@ package struct KubePrometheusChartView: View {
                 } else if let reading = monitor.charts[chart] {
                     content(reading)
                     Text(verbatim: "The last \(reading.range.title), from Prometheus \(service)" + (reading.caption.map { " · \($0)" } ?? ""))
-                        .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                         .accessibilityIdentifier("kubernetes.chart.caption")
                     problemAndNotes(reading)
                     if chart == .cluster { overviewParts(service) }
@@ -102,7 +102,7 @@ package struct KubePrometheusChartView: View {
             report(reading)
         }
         ForEach(reading.notes, id: \.self) { note in
-            Text(verbatim: note).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).textSelection(.enabled)
+            Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("kubernetes.chart.note")
         }
@@ -117,7 +117,7 @@ package struct KubePrometheusChartView: View {
             // Side by side where they fit, else one under the other.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 20) { ForEach(KubeClusterCharts.prometheus(reading)) { drawn($0, reading) } }
-                VStack(alignment: .leading, spacing: 14) { ForEach(KubeClusterCharts.prometheus(reading)) { drawn($0, reading) } }
+                VStack(alignment: .leading, spacing: 12) { ForEach(KubeClusterCharts.prometheus(reading)) { drawn($0, reading) } }
             }
             requests(reading)
         case .volume:
@@ -218,7 +218,7 @@ package struct KubePrometheusChartView: View {
             )
             .frame(minWidth: 200, maxWidth: .infinity)
         } else {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: data.title).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 Text(verbatim: "Prometheus has no samples of it over the last \(reading.range.title).").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             }
@@ -228,7 +228,7 @@ package struct KubePrometheusChartView: View {
 
     /// Why the lines aren't asked over this range, and the range they are.
     private func refused(_ why: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: why).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("kubernetes.chart.refused")
@@ -251,7 +251,7 @@ package struct KubePrometheusChartView: View {
             Text(verbatim: "No requests or limits in Prometheus: kube-state-metrics' kube_pod_container_resource_requests (and kube_pod_status_phase, which says which pods are active) isn't scraped.")
                 .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
         } else if reading.refused != nil {
-            Text(verbatim: shares.joined(separator: " · ")).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).textSelection(.enabled)
+            Text(verbatim: shares.joined(separator: " · ")).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).textSelection(.enabled)
                 .accessibilityIdentifier("kubernetes.overview.requests")
         }
     }

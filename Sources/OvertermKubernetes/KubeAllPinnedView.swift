@@ -13,7 +13,7 @@ package struct KubeAllPinnedView: View {
         let rows = page.allPinnedRows
         let columns = page.allPinnedColumns
         return VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: "pin").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
                 ForEach(read.sources) { source in
                     Text(verbatim: source.said)
@@ -30,17 +30,19 @@ package struct KubeAllPinnedView: View {
             .accessibilityIdentifier("kubernetes.allPinned.sources")
             ZStack(alignment: .topLeading) {
                 ResourceTable(
-                    rows: rows, selection: $page.allPinnedSelection, columns: columns.map(Self.column), sort: $page.allPinnedSort,
+                    rows: rows, selection: $page.allPinnedSelection, columns: columns.map { Self.column($0, of: page.model.kind) }, sort: $page.allPinnedSort,
                     cell: { row, column in cell(row, column) },
                     verbs: { page.allPinnedVerbs(for: $0) },
                     copy: {
                         let picked = rows.filter { page.allPinnedSelection.contains($0.id) }.map { "\($0.context)\t\($0.row.id.description)" }
                         if !picked.isEmpty { page.actions?.copy(picked.joined(separator: "\n")) }
                     }, accessibilityIdentifier: KubernetesPageModel.allPinnedTable,
-                    accessibilityLabel: { row in "\(row.context) \(row.row.id.description)" })
+                    accessibilityLabel: { row in "\(row.context) \(row.row.id.description)" }
+                )
+                .with { $0.header = ResourceHeaderLook(theme) }
                 if rows.isEmpty {
                     Text(verbatim: emptyNote).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
-                        .padding(.horizontal, 20).padding(.top, 34)
+                        .padding(.horizontal, 20).padding(.top, KubernetesPageView.underHeader)
                         .allowsHitTesting(false)
                 }
             }
@@ -58,28 +60,44 @@ package struct KubeAllPinnedView: View {
         return false
     }
 
-    private static func column(_ column: KubeColumn) -> ResourceColumn {
+    private static func column(_ column: KubeColumn, of kind: KubeResourceKind) -> ResourceColumn {
         switch column.name {
         case KubeAllPinned.contextColumn: ResourceColumn(id: column.name, title: "Context", width: 150)
         case KubeAllPinned.namespaceColumn: ResourceColumn(id: column.name, title: "Namespace", width: 130)
         default:
             ResourceColumn(
                 id: column.name, title: column.name, width: column.format == "name" || column.name.lowercased() == "name" ? 220 : 110,
-                help: column.description.isEmpty ? nil : column.description)
+                help: column.description.isEmpty ? nil : column.description, numeric: KubeListCells.isNumeric(column, of: kind))
         }
     }
 
     private func cell(_ row: KubeAllPinned.Row, _ column: ResourceColumn?) -> AnyView {
         guard let column else { return AnyView(EmptyView()) }
         let text = row.text(column.id)
-        if column.id == KubeAllPinned.contextColumn {
-            return AnyView(
-                Text(verbatim: text).font(.system(size: ChromeMetrics.text(12), weight: .medium))
-                    .foregroundStyle(row.production ? KubernetesPageView.production : theme.text).lineLimit(1).truncationMode(.middle))
-        }
+        let missing = column.numeric && (text.isEmpty || text == "<none>")
+        let view: AnyView =
+            if column.id == KubeAllPinned.contextColumn {
+                AnyView(Text(verbatim: text).font(ChromeText.body.font(.medium)).foregroundStyle(row.production ? KubernetesPageView.production : theme.text))
+            } else if let tone = tone(row, column, text) {
+                AnyView(KubeStatusCell(tone, text, theme: theme))
+            } else {
+                AnyView(
+                    Text(verbatim: missing ? KubeListCells.missing : text)
+                        .font(column.numeric ? ChromeText.supporting.font(design: .monospaced) : ChromeText.body.font())
+                        .foregroundStyle(missing ? theme.text3 : column.title.lowercased() == "name" ? theme.text : theme.text2))
+            }
         return AnyView(
-            Text(verbatim: text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(column.id == KubeAllPinned.namespaceColumn ? theme.text2 : theme.text)
-                .lineLimit(1).truncationMode(.middle))
+            view.lineLimit(1).truncationMode(.middle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: column.numeric ? .trailing : .leading)
+                .padding(.horizontal, ResourceHeaderView.inset))
+    }
+
+    /// A Status cell's, a pod's by its summary; nil for any other cell.
+    private func tone(_ row: KubeAllPinned.Row, _ column: ResourceColumn, _ text: String) -> KubeStatusTone? {
+        guard column.title.lowercased() == "status" else { return nil }
+        let kind = page.model.kind
+        if kind.fullName == KubeResourceKind.pods.fullName { return KubePodSummary(row: row.row, columns: row.columns).map(KubeStatusTone.init) }
+        return KubeStatusTone(status: text, of: kind)
     }
 }
 

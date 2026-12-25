@@ -35,15 +35,15 @@ extension KubernetesPageModel {
         return [
             ResourceColumn(
                 id: cpuColumn, title: "CPU", width: max(node ? 180 : 80, cpuMin), minWidth: cpuMin,
-                help: "CPU used, in millicores, from metrics.k8s.io (kubectl top)\(of). Read every 15 s while shown."),
+                help: "CPU used, in millicores, from metrics.k8s.io (kubectl top)\(of). Read every 15 s while shown.", numeric: true),
             ResourceColumn(
                 id: memoryColumn, title: "Memory", width: max(node ? 190 : 90, memoryMin), minWidth: memoryMin,
-                help: "Memory used (working set) from metrics.k8s.io (kubectl top)\(of). Read every 15 s while shown."),
+                help: "Memory used (working set) from metrics.k8s.io (kubectl top)\(of). Read every 15 s while shown.", numeric: true),
         ]
     }
 
-    /// A usage cell's text font: 12 pt monospaced, as the list draws it.
-    package static let usageFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    /// A usage cell's text font, as the list draws it.
+    package static var usageFont: NSFont { .monospacedSystemFont(ofSize: ChromeText.supporting.size, weight: .regular) }
 
     /// The width a usage cell's content takes: its text, and for a node
     /// its heat strip and the 6 pt between them (`KubernetesPageView.cell`).
@@ -54,11 +54,11 @@ extension KubernetesPageModel {
 
     /// A usage column's least width: its longest likely value ("12000m",
     /// "65536Mi"; a node's with its share, "12000m (100%)", and its strip)
-    /// and the cell's 6 pt either side.
+    /// and the cell's room either side.
     package static func usageMinWidth(_ measure: KubeUsageCell.Measure, node: Bool = false) -> CGFloat {
         let value = measure == .cpu ? "12000m" : "65536Mi"
         // At least what a pod's took before it was measured (64, 72 pt).
-        return max(usageContentWidth(node ? value + " (100%)" : value, strip: node) + 12, measure == .cpu ? 64 : 72)
+        return max(usageContentWidth(node ? value + " (100%)" : value, strip: node) + 2 * ResourceHeaderView.inset, measure == .cpu ? 64 : 72)
     }
 
     /// The Pods list's shares of request and limit (metrics.md 2.1, M5b):
@@ -67,7 +67,7 @@ extension KubernetesPageModel {
 
     package static var shareColumns: [ResourceColumn] {
         // 56 pt: the header's "%MEM/R" whole, not "%ME…".
-        KubePodShares.Column.allCases.map { ResourceColumn(id: $0.rawValue, title: $0.title, width: 70, minWidth: 56, help: $0.help) }
+        KubePodShares.Column.allCases.map { ResourceColumn(id: $0.rawValue, title: $0.title, width: 70, minWidth: 64, help: $0.help, numeric: true) }
     }
 
     /// A pod's share cell: without Prometheus a dash and its sentence (no

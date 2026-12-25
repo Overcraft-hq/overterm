@@ -32,7 +32,7 @@ package struct KubeGitOpsRow: ResourceTableRow, Identifiable, Sendable {
     /// 14.2.2): what its row says beyond the columns. Nil for an object.
     package var marked: Marked? = nil
 
-    package var height: CGFloat { 26 }
+    package var height: CGFloat { KubeListCells.rowHeight }
 
     /// Whether it is an app read from marks, with no object of its own.
     package var isMarked: Bool { marked != nil }
@@ -80,7 +80,7 @@ package enum KubeGitOpsSection {
         ResourceColumn(id: "why", title: "Why", width: 320, minWidth: 120),
         ResourceColumn(id: "revision", title: "Revision", width: 150, minWidth: 70, help: "Argo CD: live → target while OutOfSync; Flux: what is applied; a source: its artifact"),
         ResourceColumn(id: "source", title: "Source", width: 220, minWidth: 80),
-        ResourceColumn(id: "age", title: "Age", width: 56, minWidth: 40, help: "Since the state began, read from the object"),
+        ResourceColumn(id: "age", title: "Age", width: 56, minWidth: 40, help: "Since the state began, read from the object", numeric: true),
     ]
 
     /// The rows that live in or deploy into the scope, and those that can't

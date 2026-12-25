@@ -11,14 +11,14 @@ final class DesignScaleTests: XCTestCase {
     /// What is left to bring onto the scale, by module. Lower a number when
     /// a page is brought over; never raise one.
     private static let left: [String: DesignScale.Count] = [
-        "Overterm": .init(text: 85, corners: 33, gaps: 177, colours: 2),
+        "Overterm": .init(text: 75, corners: 30, gaps: 173, colours: 2),
         "OvertermAPI": .init(text: 111, corners: 3, gaps: 65, colours: 13),
         "OvertermActivity": .init(text: 49, corners: 1, gaps: 29, colours: 0),
         "OvertermAgents": .init(text: 3, corners: 4, gaps: 13, colours: 0),
         "OvertermDatabase": .init(text: 91, corners: 17, gaps: 69, colours: 19),
         "OvertermDisk": .init(text: 24, corners: 1, gaps: 13, colours: 0),
         "OvertermDocker": .init(text: 120, corners: 4, gaps: 82, colours: 0),
-        "OvertermKubernetes": .init(text: 277, corners: 12, gaps: 203, colours: 0),
+        "OvertermKubernetes": .init(text: 0, corners: 0, gaps: 0, colours: 0),
         "OvertermNotes": .init(text: 20, corners: 2, gaps: 11, colours: 0),
         "OvertermOvergit": .init(text: 28, corners: 5, gaps: 30, colours: 0),
         "OvertermSettingsPage": .init(text: 4, corners: 11, gaps: 55, colours: 0),

@@ -43,7 +43,7 @@ package struct KubeResourceYAMLView: View {
 
     /// What the text is, and the read-only view of the object as served.
     private var note: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Text(
                 verbatim: "In memory, never saved · without managedFields and status"
                     + (detail.secret != nil ? " · every value masked" : " · secret-looking env values hidden")
@@ -51,17 +51,17 @@ package struct KubeResourceYAMLView: View {
             .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
             Spacer(minLength: 4)
             if resource.showsDiff {
-                Button("Back to the YAML") { resource.showsDiff = false }.font(.system(size: ChromeMetrics.text(11.5)))
+                Button("Back to the YAML") { resource.showsDiff = false }.font(.system(size: ChromeMetrics.text(11)))
             }
             if detail.hasHidden {
-                Toggle("As served", isOn: $detail.showsHidden).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11.5)))
+                Toggle("As served", isOn: $detail.showsHidden).toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11)))
                     .help("The object as the server sent it, managedFields and all — read only")
                     .accessibilityIdentifier("kubernetes.detail.showHidden")
             }
-            Button("Copy") { page.actions?.copy(resource.buffer.storage.string) }.font(.system(size: ChromeMetrics.text(11.5)))
+            Button("Copy") { page.actions?.copy(resource.buffer.storage.string) }.font(.system(size: ChromeMetrics.text(11)))
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 5)
+        .padding(.vertical, 6)
     }
 }
 

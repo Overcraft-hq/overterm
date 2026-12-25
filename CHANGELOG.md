@@ -17,6 +17,8 @@ version is tagged `v<version>`.
 - Kubernetes: a detail says what more kinds do — an HPA's metrics against their targets, what a role allows and a binding gives to whom, a StorageClass, admission webhooks — and any other kind's spec and status, a custom resource's too, credentials masked
 - Kubernetes: a star beside a kind keeps it in Favourites on top of the sidebar (`kubernetes.favoriteKinds`), Find a kind searches every kind by title, full or short name, and a section unfolded by its chevron stays so
 - Kubernetes: a workload's detail closed no longer reads the pinned contexts once more for its version map
+- Kubernetes: lists read quieter — numbers against the right edge under their titles, no rules between them, a dot for every status and coloured words only for one that fails or waits — and text, corners and gaps are the same size on every page
+- Charts (Kubernetes' and Activity's): a larger name and value, thicker lines, only the first line filled
 
 ## 2.0.1 — 2026-12-24
 

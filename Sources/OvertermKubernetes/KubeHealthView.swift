@@ -19,8 +19,8 @@ package struct KubeHealthFindingRows: View {
             ForEach(findings) { finding in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: finding.severity == .error ? "exclamationmark.triangle.fill" : "exclamationmark.circle")
-                        .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(color(finding)).frame(width: 14)
-                    Text(verbatim: finding.check.code).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(color(finding)).frame(width: 14)
+                    Text(verbatim: finding.check.code).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                     if showsObject {
                         Button {
                             open(finding.subject)
@@ -62,7 +62,7 @@ package struct KubeHealthFindingRows: View {
                 Button("Ignore \(finding.check.code) in Namespace \(namespace)" as String) { page.ignoreFinding(finding, context: context, namespaceWide: true) }
             }
         } label: {
-            Image(systemName: "eye.slash").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+            Image(systemName: "eye.slash").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -118,7 +118,7 @@ package struct KubeOverviewHealthView: View {
 
     package var body: some View {
         if session.state != .idle {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 header
                 if session.state != .loading, !session.report.byCheck.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
@@ -132,7 +132,7 @@ package struct KubeOverviewHealthView: View {
                     Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Read once while shown — nothing written, nothing installed, no Secret or ConfigMap read.").font(.system(size: ChromeMetrics.text(10.5)))
+                Text("Read once while shown — nothing written, nothing installed, no Secret or ConfigMap read.").font(.system(size: ChromeMetrics.text(11)))
                     .foregroundStyle(theme.text3)
             }
             .resourceCard(theme)
@@ -190,26 +190,26 @@ package struct KubeOverviewHealthView: View {
                 if toggled.contains(check) { toggled.remove(check) } else { toggled.insert(check) }
             } content: {
                 HStack(spacing: 8) {
-                    Image(systemName: "chevron.right").font(.system(size: ChromeMetrics.text(9), weight: .bold)).foregroundStyle(theme.text3)
+                    Image(systemName: "chevron.right").font(.system(size: ChromeMetrics.text(10), weight: .bold)).foregroundStyle(theme.text3)
                         .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
                     Image(systemName: check.severity == .error ? "exclamationmark.triangle.fill" : "exclamationmark.circle")
                         .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(check.severity == .error ? TabStatusStyle.failed : TabStatusStyle.waiting).frame(width: 14)
                     Text(verbatim: check.title).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
-                    Text(verbatim: check.code).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                    Text(verbatim: check.code).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                     Spacer(minLength: 6)
                     ResourcePill(text: "\(findings.count)", colour: tone)
                 }
             }
             .padding(.horizontal, -8)
             if open {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     KubeHealthFindingRows(
                         findings: Array(findings.prefix(Self.shown)), theme: theme, open: { page.openFinding($0) }, page: page, context: session.context)
                     if findings.count > Self.shown {
                         Text(verbatim: "and \(findings.count - Self.shown) more").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     }
                 }
-                .padding(.leading, 18)
+                .padding(.leading, 16)
                 .padding(.bottom, 4)
             }
         }
@@ -270,7 +270,7 @@ private struct KubeObjectHealthRules: View {
         if !findings.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Text(verbatim: "Health checks").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                    Text(verbatim: "Health checks").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                     KubeHealthIgnoredMenu(ignored: ignored, ignores: ignores, context: context, theme: theme) { page.stopIgnoring($0) }
                 }
                 KubeHealthFindingRows(
@@ -308,12 +308,12 @@ package struct KubePinnedHealthView: View {
             page.showPinned(card.context)
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     StatusDot(kind(card), color: dot(card), label: word(card))
                     Text(verbatim: card.displayName).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).lineLimit(1).truncationMode(.middle)
                         .foregroundStyle(card.production ? KubernetesPageView.production : theme.text)
                 }
-                Text(verbatim: (card.production ? "PRODUCTION · " : "") + card.place + (shown ? " · on the page" : "")).font(.system(size: ChromeMetrics.text(10.5)))
+                Text(verbatim: (card.production ? "PRODUCTION · " : "") + card.place + (shown ? " · on the page" : "")).font(.system(size: ChromeMetrics.text(11)))
                     .foregroundStyle(card.production ? KubernetesPageView.production : theme.text3).lineLimit(1)
                 switch card.state {
                 case .waiting:
@@ -326,14 +326,14 @@ package struct KubePinnedHealthView: View {
                     line("\(summary.workloads) workloads", bad: summary.notReadyCount, word: "not ready")
                     if summary.nodes > 0 { line("\(summary.nodes) nodes", bad: summary.notReadyNodes.count, word: "not ready") }
                     ForEach(summary.failing + summary.notReady, id: \.self) { item in
-                        Text(verbatim: item).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: item).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
                     }
                     if !summary.cut.isEmpty {
-                        Text(verbatim: "First \(KubePinnedHealth.limit) of \(summary.cut.joined(separator: ", ")) read").font(.system(size: ChromeMetrics.text(10.5)))
+                        Text(verbatim: "First \(KubePinnedHealth.limit) of \(summary.cut.joined(separator: ", ")) read").font(.system(size: ChromeMetrics.text(11)))
                             .foregroundStyle(theme.text3)
                     }
                     ForEach(summary.unread, id: \.self) { why in
-                        Text(verbatim: why).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(2)
+                        Text(verbatim: why).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2)
                     }
                 }
             }
@@ -347,7 +347,7 @@ package struct KubePinnedHealthView: View {
 
     private func line(_ text: String, bad: Int, word: String) -> some View {
         HStack(spacing: 4) {
-            Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text)
+            Text(verbatim: text).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text)
             Text(verbatim: bad > 0 ? "\(bad) \(word)" : "fine").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(bad > 0 ? TabStatusStyle.failed : theme.text3)
         }
     }

@@ -18,7 +18,7 @@ package struct KubeForwardsSection: View {
                         + "a Service's or a Deployment's to a ready pod of theirs, started again on the next one when it goes."
                 )
                 .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).frame(maxWidth: 520, alignment: .leading)
-                .padding(.horizontal, 20).padding(.top, 34)
+                .padding(.horizontal, 20).padding(.top, KubernetesPageView.underHeader)
                 .accessibilityIdentifier("kubernetes.forwards.empty")
             } else {
                 if forwards.startableAgain.count > 1 {
@@ -28,7 +28,7 @@ package struct KubeForwardsSection: View {
                         // started again only by a press, production's each asked.
                         button("Start All Again (\(forwards.startableAgain.count))") { page.startAllForwards() }
                     }
-                    .padding(.horizontal, 22).padding(.top, 10)
+                    .padding(.horizontal, 20).padding(.top, 12)
                     .accessibilityIdentifier("kubernetes.forwards.startAll")
                 }
                 ScrollView {
@@ -58,15 +58,15 @@ package struct KubeForwardsSection: View {
     private func row(_ forward: KubeForward) -> some View {
         let spec = forward.spec
         let picked = page.forwardSelection == forward.id
-        return HStack(spacing: 10) {
+        return HStack(spacing: 8) {
             DockerStatusDot(status(forward), idle: theme.text3)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(verbatim: spec.hostPort).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold, design: .monospaced))
+                    Text(verbatim: spec.hostPort).font(.system(size: ChromeMetrics.text(12), weight: .semibold, design: .monospaced))
                         .foregroundStyle(theme.text)
                     Text(verbatim: "→ \(spec.target):\(spec.remotePort)").font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.text2)
                     if let pod = forward.pod {
-                        Text(verbatim: "pod \(pod)" + (forward.podPort.map { ":\($0)" } ?? "")).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                        Text(verbatim: "pod \(pod)" + (forward.podPort.map { ":\($0)" } ?? "")).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                             .foregroundStyle(theme.text3)
                     }
                 }
@@ -97,9 +97,9 @@ package struct KubeForwardsSection: View {
                 button("Stop") { page.stopForward(forward.id) }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 7).fill(picked ? theme.selected : .clear))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(picked ? theme.selected : .clear))
         .contentShape(Rectangle())
         .onTapGesture { page.forwardSelection = forward.id }
         .help(forward.kubectl ?? spec.summary)
@@ -129,7 +129,7 @@ package struct KubeForwardsCount: View {
     package var body: some View {
         let live = forwards.forwards.filter { !$0.state.isStopped }.count
         if live > 0 {
-            Text(verbatim: "\(live)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+            Text(verbatim: "\(live)").foregroundStyle(theme.text3).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
         }
     }
 }
@@ -157,11 +157,11 @@ package struct KubeForwardSheetView: View {
 
     private func card(_ draft: KubeForwardDraft) -> some View {
         let production = page.model.contexts.context(named: draft.context)?.isProduction == true
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: draft.editing == nil ? "Port-forward \(draft.target)" : "Edit the forward to \(draft.target)")
-                .font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+                .font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
             Text(verbatim: (production ? "PRODUCTION · " : "") + "\(draft.context) · \(draft.namespace)")
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
             field("Remote port") {
                 if draft.editing != nil {
                     Text(verbatim: draft.remote).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.text2)
@@ -174,7 +174,7 @@ package struct KubeForwardSheetView: View {
                                 Button(option.label) { page.forwardDraft?.remote = "\(option.port)" }
                             }
                         } label: {
-                            Text(verbatim: draft.offered.first { "\($0.port)" == draft.remote }?.label ?? "Ports…").font(.system(size: ChromeMetrics.text(11.5)))
+                            Text(verbatim: draft.offered.first { "\($0.port)" == draft.remote }?.label ?? "Ports…").font(.system(size: ChromeMetrics.text(11)))
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
@@ -201,12 +201,12 @@ package struct KubeForwardSheetView: View {
             }
             Text(verbatim: note(draft)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
             if let why = draft.unavailable {
-                Text(verbatim: why).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(why.hasPrefix("Checking") ? theme.text2 : TabStatusStyle.failed)
+                Text(verbatim: why).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(why.hasPrefix("Checking") ? theme.text2 : TabStatusStyle.failed)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("kubernetes.forward.unavailable")
             }
             if let problem = page.forwardProblem {
-                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("kubernetes.forward.problem")
             }
             HStack {

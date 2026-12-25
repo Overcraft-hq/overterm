@@ -25,10 +25,10 @@ package struct KubeNamespaceSheetView: View {
         let typed = draft.name.trimmingCharacters(in: .whitespaces)
         // Said as it is typed; the problem Create found until it is changed.
         let problem = draft.problem ?? (typed.isEmpty ? nil : KubeNamespaceName.problem(typed))
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("New Namespace").font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("New Namespace").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
             Text(verbatim: (production ? KubeWriteConfirmation.productionMark : "") + draft.context + " · cluster-wide")
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(production ? KubernetesPageView.production : theme.text2)
             HStack(spacing: 8) {
                 Text("Name").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
                 // The keyboard is the field's as the sheet appears: the
@@ -55,7 +55,7 @@ package struct KubeNamespaceSheetView: View {
             Text("Lowercase letters, digits and -, at most 63. Asked again before it is made.").font(.system(size: ChromeMetrics.text(11)))
                 .foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
             if let problem {
-                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed)
+                Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed)
                     .accessibilityIdentifier("kubernetes.namespace.problem")
             }
             HStack {

@@ -8,7 +8,7 @@ package struct KubeHelmUpgradeStatus: View {
     package var body: some View {
         if let text = session.state.text {
             Text(verbatim: text)
-                .font(.system(size: ChromeMetrics.text(10.5)))
+                .font(.system(size: ChromeMetrics.text(11)))
                 .foregroundStyle(session.state.isFailure ? TabStatusStyle.failed : theme.text3)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -72,7 +72,7 @@ package struct KubeHelmDiffContent: View {
 
     private func content(_ result: KubeHelmUpgradeSession.Diffed) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: 8) {
                 Text(
                     verbatim:
                         "helm template of \(result.chartSaid ?? result.chart.lastPathComponent) with revision \(result.revision)'s values — rendered here, no cluster asked — against what revision \(result.revision) has."

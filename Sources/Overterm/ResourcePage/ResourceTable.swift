@@ -32,14 +32,19 @@ package struct ResourceColumn: Equatable, Sendable {
     package var sortable = true
     /// Help over its title.
     package var help: String? = nil
+    /// Numbers: its title stands over their right edge (`ResourceHeaderView`).
+    package var numeric = false
 
-    package init(id: String, title: String, width: CGFloat = 120, minWidth: CGFloat = 40, sortable: Bool = true, help: String? = nil) {
+    package init(
+        id: String, title: String, width: CGFloat = 120, minWidth: CGFloat = 40, sortable: Bool = true, help: String? = nil, numeric: Bool = false
+    ) {
         self.id = id
         self.title = title
         self.width = width
         self.minWidth = minWidth
         self.sortable = sortable
         self.help = help
+        self.numeric = numeric
     }
 
     /// The one column of a list whose rows draw everything themselves.
@@ -191,6 +196,9 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
     /// asked its size otherwise, SwiftUI had AppKit fit the scroll view's
     /// whole subtree by its constraints at every update of the page.
     package var fillsProposal = false
+    /// The quiet header of docs/design-system.md, in the theme's colours;
+    /// nil, AppKit's own.
+    package var header: ResourceHeaderLook? = nil
     /// Copy Rows as TSV and CSV and Export List as CSV… at the end of the
     /// rows' menu (CON-G2): the list's shown columns and rows, as the page
     /// words them. Nil: none.
@@ -328,6 +336,7 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
                 }
             let columnsMade = view.columns != columns
             if columnsMade { setColumns(view, in: table) }
+            if let header = table.headerView as? ResourceHeaderView, let look = view.header { header.show(look, numeric: Set(columns.filter(\.numeric).map(\.id))) }
             let sameOrder =
                 if let order = view.order, order == shownOrder, view.rows.count == rows.count { true } else { view.rows.map(\.id) == rows.map(\.id) }
             shownOrder = view.order
@@ -492,7 +501,7 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
                 }
                 table.addTableColumn(item)
             }
-            table.headerView = view.hasHeader ? NSTableHeaderView() : nil
+            table.headerView = !view.hasHeader ? nil : view.header == nil ? NSTableHeaderView() : ResourceHeaderView(frame: .zero)
             if view.columnChoices != nil, let header = table.headerView {
                 let menu = NSMenu()
                 menu.delegate = self

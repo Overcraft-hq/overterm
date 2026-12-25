@@ -414,14 +414,16 @@ final class KubernetesPageTests: XCTestCase {
         page.wide = false
         let status = page.columns.first { $0.title == "Status" }
         XCTAssertEqual(status?.minWidth, 190, "Status is the last the table narrows: CrashLoopBackOff and its Why stay whole")
-        XCTAssertTrue(page.columns.filter { !["Status", "CPU", "Memory"].contains($0.title) }.allSatisfy { $0.minWidth == 40 }, "the others give way first")
+        XCTAssertTrue(page.columns.filter { !["Status", "CPU", "Memory", "Age"].contains($0.title) }.allSatisfy { $0.minWidth == 40 }, "the others give way first")
         XCTAssertEqual(page.columns.first { $0.title == "CPU" }?.minWidth, 64, "never narrower than a value: 40 pt drew 250m as 2..m")
         XCTAssertEqual(page.columns.first { $0.title == "Memory" }?.minWidth, 72)
+        XCTAssertEqual(page.columns.first { $0.title == "Age" }?.minWidth, 50, "3m17s whole")
+        XCTAssertEqual(page.columns.filter(\.numeric).map(\.title), ["Ready", "Restarts", "CPU", "Memory", "Age"], "right-aligned, their titles too")
         XCTAssertEqual(
             KubernetesPageModel.width(of: "URL"), 300,
             "a Flux source's URL starts wide enough to read: at the default 130 it was cut while Name had room to spare")
         page.wide = true
-        XCTAssertTrue(page.columns.filter { $0.title.hasPrefix("%") }.allSatisfy { $0.minWidth == 56 }, "the shares' headers whole")
+        XCTAssertTrue(page.columns.filter { $0.title.hasPrefix("%") }.allSatisfy { $0.minWidth == 64 }, "the shares' headers whole")
         page.wide = false
 
         XCTAssertEqual(page.failing.map(\.id.name), ["api-1"])

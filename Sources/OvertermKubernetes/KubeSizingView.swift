@@ -33,7 +33,7 @@ package struct KubeSizingView: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text(verbatim: card?.title ?? "Sizing").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                Text(verbatim: card?.title ?? "Sizing").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if reading.done {
@@ -85,8 +85,8 @@ package struct KubeSizingView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(Self.identifier)
@@ -128,7 +128,7 @@ package struct KubeSizingView: View {
             if let cpu = row.cpu { measureView(cpu) }
             if let memory = row.memory { measureView(memory) }
             if let note = row.note {
-                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("kubernetes.metrics.sizing.oom")
             }
         }
@@ -143,7 +143,7 @@ package struct KubeSizingView: View {
                 Text(verbatim: measure.suggestion).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text).textSelection(.enabled)
             }
             KubeSizingBars(measure: measure, theme: theme)
-            Text(verbatim: measure.now).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+            Text(verbatim: measure.now).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
         }
     }
 }
@@ -158,10 +158,10 @@ private struct KubeSizingBars: View {
     static let height: CGFloat = 10
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             ForEach(measure.bars) { bar in
                 HStack(spacing: 6) {
-                    Text(verbatim: bar.label).font(.system(size: ChromeMetrics.text(10.5)).monospacedDigit()).foregroundStyle(theme.text3).frame(width: Self.label, alignment: .trailing)
+                    Text(verbatim: bar.label).font(.system(size: ChromeMetrics.text(11)).monospacedDigit()).foregroundStyle(theme.text3).frame(width: Self.label, alignment: .trailing)
                     GeometryReader { geometry in
                         RoundedRectangle(cornerRadius: 2).fill(theme.selected)
                             .overlay(alignment: .leading) {
@@ -170,7 +170,7 @@ private struct KubeSizingBars: View {
                             }
                     }
                     .frame(height: Self.height)
-                    Text(verbatim: bar.text).font(.system(size: ChromeMetrics.text(10.5)).monospacedDigit()).foregroundStyle(theme.text2).frame(width: Self.value, alignment: .leading)
+                    Text(verbatim: bar.text).font(.system(size: ChromeMetrics.text(11)).monospacedDigit()).foregroundStyle(theme.text2).frame(width: Self.value, alignment: .leading)
                 }
             }
         }
@@ -228,13 +228,13 @@ package struct KubeSizingTableView: View {
                 }
             }
             if let total = KubeSizingTable.total(reading.table) {
-                Text(verbatim: total).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                Text(verbatim: total).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     .accessibilityIdentifier("kubernetes.metrics.sizing.table.total")
             }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
                 GridRow {
                     ForEach(["Workload · container", "Pods", "CPU req → p95 → suggested", "Over", "Memory req → max → suggested", "Over"], id: \.self) { title in
-                        Text(verbatim: title).font(.system(size: ChromeMetrics.text(10.5), weight: .medium)).foregroundStyle(theme.text3).fixedSize()
+                        Text(verbatim: title).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text3).fixedSize()
                     }
                 }
                 ForEach(rows.prefix(KubeSizingTable.shown)) { row in
@@ -242,7 +242,7 @@ package struct KubeSizingTableView: View {
                         Button {
                             open?(row)
                         } label: {
-                            Text(verbatim: "\(row.said) · \(row.container)").font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                            Text(verbatim: "\(row.said) · \(row.container)").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                                 .foregroundStyle(row.kind.isEmpty ? theme.text : theme.accentText).lineLimit(1).truncationMode(.middle)
                                 .frame(minWidth: 150, alignment: .leading)
                         }
@@ -274,13 +274,13 @@ package struct KubeSizingTableView: View {
     }
 
     private func cell(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5)).monospacedDigit()).foregroundStyle(theme.text2).lineLimit(1)
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11)).monospacedDigit()).foregroundStyle(theme.text2).lineLimit(1)
             .fixedSize()
     }
 
     private func over(_ spare: Double?, _ format: (Double) -> String) -> some View {
         let text = spare.map { $0 >= 0 ? "+" + format($0) : "−" + format(-$0) } ?? "—"
-        return Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5)).monospacedDigit())
+        return Text(verbatim: text).font(.system(size: ChromeMetrics.text(11)).monospacedDigit())
             .foregroundStyle((spare ?? 0) > 0 ? theme.orangeText : (spare ?? 0) < 0 ? TabStatusStyle.failed : theme.text3).lineLimit(1).fixedSize()
     }
 }

@@ -24,7 +24,7 @@ package struct KubeGitOpsSectionView: View {
     package var body: some View {
         let rows = page.gitOpsVisibleRows
         let listed = page.gitOpsListRows(rows)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             header
             if let banner = KubeGitOpsControllers.banner(gitOps.controllers) { bannerCard(banner) }
             chips
@@ -37,7 +37,7 @@ package struct KubeGitOpsSectionView: View {
                     cell: { row, column in
                         switch row {
                         case .group(let group, let folded): groupCell(group, folded: folded)
-                        case .object(let row): cell(row, column)
+                        case .object(let row): placed(cell(row, column), column)
                         }
                     }, verbs: { page.gitOpsVerbs(for: $0) },
                     copy: {
@@ -45,13 +45,14 @@ package struct KubeGitOpsSectionView: View {
                         if !names.isEmpty { page.actions?.copy(names.joined(separator: "\n")) }
                     }, accessibilityIdentifier: KubernetesPageModel.gitOpsTable, accessibilityLabel: { KubeRowLabel.said($0) }
                 )
+                .with { $0.header = ResourceHeaderLook(theme) }
                 .clipShape(RoundedRectangle(cornerRadius: ResourceCard.radius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: ResourceCard.radius, style: .continuous).strokeBorder(theme.border))
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
-        .padding(.bottom, 10)
+        .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: GhosttyRuntime.shared.backgroundColor))
         .accessibilityElement(children: .contain)
@@ -115,18 +116,18 @@ package struct KubeGitOpsSectionView: View {
                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 if gitOps.summarising { ProgressView().controlSize(.mini) }
-                Text(verbatim: said).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).lineLimit(1)
+                Text(verbatim: said).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                     .accessibilityIdentifier("kubernetes.gitops.header")
                 Button("Refresh") { page.refreshGitOps() }.controlSize(.small).disabled(gitOps.summarising)
                     .help("Every kind summarised again (⌘R)").accessibilityIdentifier("kubernetes.gitops.refresh")
             }
             if let lead = lines.lead {
-                Text(verbatim: lead).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: lead).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("kubernetes.gitops.marks.lead")
             }
             // Muted, always shown while apps read from marks are among the rows (14.2.1).
             if let limits = lines.limits {
-                Text(verbatim: limits).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: limits).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
                     .help(lines.hover).accessibilityIdentifier("kubernetes.gitops.marks.limits")
             }
             ForEach(Self.once([lines.installations, lines.unread].compactMap { $0 } + marksNotes(lines) + gitOps.notes), id: \.self) { note in
@@ -135,7 +136,7 @@ package struct KubeGitOpsSectionView: View {
                 } icon: {
                     Image(systemName: "info.circle")
                 }
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("kubernetes.gitops.notes")
@@ -215,7 +216,7 @@ package struct KubeGitOpsSectionView: View {
                 groupMenu
                 if gitOps.rows.shown.contains(where: { $0.state == .ready }) {
                     Toggle("Hide Ready", isOn: Binding(get: { page.gitOpsHidesReady }, set: { page.gitOpsView.hideReady = $0 }))
-                        .toggleStyle(.checkbox).controlSize(.small).font(.system(size: ChromeMetrics.text(11.5)))
+                        .toggleStyle(.checkbox).controlSize(.small).font(.system(size: ChromeMetrics.text(11)))
                         .help("Ready rows are hidden by default above \(KubeGitOpsSection.hideReadyAbove) rows; their chip still counts them" as String)
                         .accessibilityIdentifier("kubernetes.gitops.hideReady")
                 }
@@ -237,7 +238,7 @@ package struct KubeGitOpsSectionView: View {
                 }
             }
         } label: {
-            Text(verbatim: current == .none ? "Group" : "Group: \(current.title)").font(.system(size: ChromeMetrics.text(11.5)))
+            Text(verbatim: current == .none ? "Group" : "Group: \(current.title)").font(.system(size: ChromeMetrics.text(11)))
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -270,9 +271,9 @@ package struct KubeGitOpsSectionView: View {
             marksEmpty(reason)
         } else {
             let hint = KubeGitOpsSection.emptyHint(gitOps.rows, scope: model.scope)
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.triangle.branch").font(.system(size: ChromeMetrics.text(16))).foregroundStyle(theme.text3)
-                Text(verbatim: hint.text).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.triangle.branch").font(.system(size: ChromeMetrics.text(15))).foregroundStyle(theme.text3)
+                Text(verbatim: hint.text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                 if let namespace = hint.namespace {
                     Button("Show \(namespace)" as String) { page.showGitOpsNamespace(namespace) }.controlSize(.small)
                         .help("Adds \(namespace) to the namespaces shown" as String)
@@ -295,13 +296,13 @@ package struct KubeGitOpsSectionView: View {
         let text = KubeMarkedSection.empty(reason, context: context, scope: model.scope, reading: reading)
         let flux = KubeGitOpsSummary.tools(model.discovery).flux > 0 ? KubeGitOpsSection.emptyHint(gitOps.rows, scope: model.scope) : nil
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if reading.isReading {
                     ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: "arrow.triangle.branch").font(.system(size: ChromeMetrics.text(16))).foregroundStyle(theme.text3)
+                    Image(systemName: "arrow.triangle.branch").font(.system(size: ChromeMetrics.text(15))).foregroundStyle(theme.text3)
                 }
-                Text(verbatim: text).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                 if !reading.isReading, model.scope != .all {
                     Button("Show All Namespaces") { model.setScope(.all) }.controlSize(.small)
                         .help("Every namespace's marks read")
@@ -310,7 +311,7 @@ package struct KubeGitOpsSectionView: View {
                 Spacer(minLength: 0)
             }
             if let flux {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text(verbatim: flux.text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
                     if let namespace = flux.namespace {
                         Button("Show \(namespace)" as String) { page.showGitOpsNamespace(namespace) }.controlSize(.small)
@@ -353,12 +354,12 @@ package struct KubeGitOpsSectionView: View {
                     .lineLimit(1).truncationMode(.middle)
                 if let head = group.head {
                     HStack(spacing: 4) {
-                        Text(verbatim: head.state.glyph).font(.system(size: ChromeMetrics.text(9)))
+                        Text(verbatim: head.state.glyph).font(.system(size: ChromeMetrics.text(10)))
                         Text(verbatim: head.state.word).font(.system(size: ChromeMetrics.text(11), weight: .medium))
                     }
                     .foregroundStyle(colour(head.state))
                 }
-                Text(verbatim: group.said).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).lineLimit(1)
+                Text(verbatim: group.said).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
@@ -368,15 +369,24 @@ package struct KubeGitOpsSectionView: View {
             .accessibilityIdentifier("kubernetes.gitops.group"))
     }
 
+    /// A cell in its column's room, as every list's: numbers at the right.
+    private func placed(_ cell: AnyView, _ column: ResourceColumn?) -> AnyView {
+        AnyView(
+            cell.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: column?.numeric == true ? .trailing : .leading)
+                .padding(.horizontal, ResourceHeaderView.inset))
+    }
+
     private func cell(_ row: KubeGitOpsRow, _ column: ResourceColumn?) -> AnyView {
         let small = Font.system(size: ChromeMetrics.text(12))
         switch column?.id {
         case "state":
             // An app read from marks: Argo CD's own word, ranked as its worst known member (D-7).
             return AnyView(
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     Text(verbatim: row.state.glyph).font(.system(size: ChromeMetrics.text(10)))
-                    Text(verbatim: row.marked?.word ?? row.state.word).font(.system(size: ChromeMetrics.text(12), weight: .medium))
+                    // Coloured words only for what is wrong or waits.
+                    Text(verbatim: row.marked?.word ?? row.state.word).font(ChromeText.body.font(row.state.mark == .good || row.state.mark == .dim ? .regular : .medium))
+                        .foregroundStyle(row.state.mark == .good || row.state.mark == .dim ? theme.text2 : colour(row.state))
                 }
                 .foregroundStyle(colour(row.state)).lineLimit(1)
                 .help(row.isMarked ? row.hover : "")
@@ -395,14 +405,14 @@ package struct KubeGitOpsSectionView: View {
                 HStack(spacing: 6) {
                     Text(verbatim: row.why).font(small).foregroundStyle(row.summarised ? theme.text : theme.text3).lineLimit(1).truncationMode(.tail)
                     ForEach(tags, id: \.self) { tag in
-                        Text(verbatim: tag).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1)
-                            .padding(.horizontal, 5).background(Capsule().fill(theme.rowHover))
+                        Text(verbatim: tag).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
+                            .padding(.horizontal, 6).background(Capsule().fill(theme.rowHover))
                     }
                 }
                 .help(row.hover))
         case "revision":
             return AnyView(
-                Text(verbatim: row.revision).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1)
+                Text(verbatim: row.revision).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     .help(row.marked.map { KubeMarkedSection.revisionHover(gitOps.marksMode, probable: $0.probable) } ?? row.revision))
         case "source":
@@ -410,9 +420,9 @@ package struct KubeGitOpsSectionView: View {
             let help = row.marked.map { KubeMarkedSection.sourceHover($0.images) } ?? row.source
             return AnyView(Text(verbatim: row.source).font(small).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle).help(help))
         case "age":
-            let age = row.since.map { KubeAge.format(max(0, gitOps.now.timeIntervalSince($0))) } ?? ""
+            let age = row.since.map { KubeAge.format(max(0, gitOps.now.timeIntervalSince($0))) }
             return AnyView(
-                Text(verbatim: age).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).monospacedDigit()
+                Text(verbatim: age ?? KubeListCells.missing).font(ChromeText.supporting.font(design: .monospaced)).foregroundStyle(age == nil ? theme.text3 : theme.text2)
                     .help(row.marked?.sinceSaid ?? "Since the state began, read from the object"))
         default:
             return AnyView(EmptyView())

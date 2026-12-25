@@ -171,11 +171,11 @@ package struct KubeMetricsTabView: View {
                         page.pickMetricsRange(range)
                     } label: {
                         Text(verbatim: range.title)
-                            .font(.system(size: ChromeMetrics.text(11.5), weight: picked ? .semibold : .regular))
+                            .font(.system(size: ChromeMetrics.text(11), weight: picked ? .semibold : .regular))
                             .foregroundStyle(!enabled ? theme.text3.opacity(0.5) : picked ? theme.text : theme.text2)
                             .padding(.horizontal, 8)
                             .frame(height: 22)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(picked ? theme.selected : .clear))
+                            .background(RoundedRectangle(cornerRadius: 4).fill(picked ? theme.selected : .clear))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -187,7 +187,7 @@ package struct KubeMetricsTabView: View {
                     Button {
                         page.customRangeShown = true
                     } label: {
-                        Text(verbatim: "Custom").font(.system(size: ChromeMetrics.text(11.5), weight: page.metricsWindow?.kind == .custom ? .semibold : .regular))
+                        Text(verbatim: "Custom").font(.system(size: ChromeMetrics.text(11), weight: page.metricsWindow?.kind == .custom ? .semibold : .regular))
                             .foregroundStyle(theme.text2)
                             .padding(.horizontal, 8)
                             .frame(height: 22)
@@ -204,11 +204,11 @@ package struct KubeMetricsTabView: View {
                 }
                 if let window = page.metricsWindow {
                     Text(verbatim: (window.kind == .zoom ? "Zoomed " : "Custom ") + window.title)
-                        .font(.system(size: ChromeMetrics.text(11.5), weight: .semibold)).foregroundStyle(theme.text)
+                        .font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text)
                         .fixedSize()
                         .padding(.horizontal, 8)
                         .frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(theme.selected))
+                        .background(RoundedRectangle(cornerRadius: 4).fill(theme.selected))
                         .help(windowHelp(window))
                         .accessibilityIdentifier("kubernetes.metrics.range.custom")
                     Button("Reset") { page.resetMetricsWindow() }
@@ -217,7 +217,7 @@ package struct KubeMetricsTabView: View {
                         .accessibilityIdentifier("kubernetes.metrics.reset")
                 }
                 if page.metricsLivePaused {
-                    Text(verbatim: "Paused").font(.system(size: ChromeMetrics.text(11.5), weight: .semibold)).foregroundStyle(theme.text2)
+                    Text(verbatim: "Paused").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text2)
                         .help("Live stopped reading after 15 minutes without input in this window")
                         .accessibilityIdentifier("kubernetes.metrics.paused")
                     Button("Resume") { page.resumeMetrics() }
@@ -229,7 +229,7 @@ package struct KubeMetricsTabView: View {
                 sizingButton
             }
             if let caption {
-                Text(verbatim: caption).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(2)
+                Text(verbatim: caption).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("kubernetes.metrics.caption")
             }
@@ -315,7 +315,7 @@ package struct KubePodChartsList: View {
 
     package var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 caption("Pod")
                 ForEach(charts.pod) { chart in view(chart, container: charts.sections.first?.container) }
                 if charts.picksContainer {
@@ -333,7 +333,7 @@ package struct KubePodChartsList: View {
                 }
                 ForEach(charts.notes, id: \.self) { note($0) }
             }
-            .padding(14)
+            .padding(12)
         }
     }
 
@@ -344,7 +344,7 @@ package struct KubePodChartsList: View {
     }
 
     private func caption(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
     }
 
     private func note(_ text: String) -> some View {
@@ -422,9 +422,9 @@ package struct KubeObjectChartsList: View {
 
     private func list(viewport: CGFloat) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(charts.groups) { group in
-                    Text(verbatim: group.title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                    Text(verbatim: group.title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                         .modifier(KubeShownGroupRow(group: group, viewport: viewport, space: Self.space))
                     if group.pending, group.charts.isEmpty {
                         Text(verbatim: "Asked of Prometheus while shown").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
@@ -446,7 +446,7 @@ package struct KubeObjectChartsList: View {
                         .accessibilityIdentifier("kubernetes.metrics.note")
                 }
             }
-            .padding(14)
+            .padding(12)
         }
         .coordinateSpace(name: Self.space)
         // A group is on screen while any of its rows is — its header, or a
@@ -505,8 +505,8 @@ package struct KubeGPUAllocationView: View {
     package var open: ((KubeRowID) -> Void)?
 
     package var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: "GPUs").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: "GPUs").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             ForEach(allocation.resources) { resource in
                 Text(verbatim: allocation.lines[allocation.resources.firstIndex(of: resource) ?? 0]).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text)
             }
@@ -516,13 +516,13 @@ package struct KubeGPUAllocationView: View {
                     Button {
                         open(pod)
                     } label: {
-                        Text(verbatim: line).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                        Text(verbatim: line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     }
                     .buttonStyle(.plain)
                     .help("Open \(pod.description)" as String)
                     .accessibilityIdentifier("kubernetes.metrics.gpus.holder")
                 } else {
-                    Text(verbatim: line).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    Text(verbatim: line).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                 }
             }
             ForEach(allocation.notes, id: \.self) { note in
@@ -530,7 +530,7 @@ package struct KubeGPUAllocationView: View {
             }
         }
         .textSelection(.enabled)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         // Contained, not combined: each holder's button stays its own element, its open reachable.

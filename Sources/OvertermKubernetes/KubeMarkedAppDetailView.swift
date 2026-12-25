@@ -34,7 +34,7 @@ package struct KubeMarkedAppDetailView: View {
                 header(detail)
                 Rectangle().fill(theme.border).frame(height: 1)
                 ScrollViewReader { scroller in
-                    ScrollView { content(detail).padding(14) }
+                    ScrollView { content(detail).padding(12) }
                         .onChange(of: selected) { _, id in
                             if let id { scroller.scrollTo(id) }
                         }
@@ -57,14 +57,14 @@ package struct KubeMarkedAppDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: detail.label).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text3)
-                Text(verbatim: detail.title).font(.system(size: ChromeMetrics.text(14), weight: .semibold, design: .monospaced)).foregroundStyle(theme.text)
+                Text(verbatim: detail.title).font(.system(size: ChromeMetrics.text(15), weight: .semibold, design: .monospaced)).foregroundStyle(theme.text)
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 Spacer(minLength: 8)
                 // This cluster's objects read again — not Argo CD's Refresh, which is the Application's.
                 Button {
                     page.updateMarkedDetailReading(again: true)
                 } label: {
-                    Image(systemName: "arrow.clockwise").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(theme.text3)
+                    Image(systemName: "arrow.clockwise").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text3)
                 }
                 .buttonStyle(.plain)
                 .disabled(read.state == .loading)
@@ -83,7 +83,7 @@ package struct KubeMarkedAppDetailView: View {
             }
             HStack(spacing: 6) {
                 Text(verbatim: detail.state.glyph).font(.system(size: ChromeMetrics.text(10)))
-                Text(verbatim: detail.word).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold))
+                Text(verbatim: detail.word).font(.system(size: ChromeMetrics.text(12), weight: .semibold))
                 Text(verbatim: detail.why).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(2)
             }
             .foregroundStyle(colour(detail.state))
@@ -124,24 +124,24 @@ package struct KubeMarkedAppDetailView: View {
                 .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text)
                 .accessibilityIdentifier("kubernetes.gitops.marked.absent")
                 if let rollouts = detail.rollouts {
-                    Text(verbatim: rollouts).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: rollouts).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("kubernetes.gitops.marked.rollouts")
                 }
                 Text(verbatim: "Its objects keep their own lists and verbs: Argo CD may undo a change made there.")
-                    .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
             }
             .resourceCard(theme, padding: 10)
         }
-        .padding(14)
+        .padding(12)
     }
 
     // MARK: The content
 
     private func content(_ detail: KubeMarkedAppDetail.Detail) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(detail.facts.enumerated()), id: \.offset) { _, fact in
-                    Text(verbatim: fact).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: fact).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
             }
@@ -158,7 +158,7 @@ package struct KubeMarkedAppDetailView: View {
             if !detail.hints.isEmpty {
                 section("What its marks hint at", id: "kubernetes.gitops.marked.hints") {
                     ForEach(Array(detail.hints.enumerated()), id: \.offset) { _, hint in
-                        Text(verbatim: hint).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text)
+                        Text(verbatim: hint).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text)
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
                     Text(verbatim: "A link is text here: copy it, it is never opened.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
@@ -166,13 +166,13 @@ package struct KubeMarkedAppDetailView: View {
             }
             section("Images", id: "kubernetes.gitops.marked.images") {
                 ForEach(Array((detail.images + detail.commits).enumerated()), id: \.offset) { _, line in
-                    Text(verbatim: line).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text)
+                    Text(verbatim: line).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
-                Text(verbatim: detail.manifests).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: detail.manifests).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
             }
             if !detail.notes.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(detail.notes.enumerated()), id: \.offset) { _, note in
                         Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
                     }
@@ -189,9 +189,9 @@ package struct KubeMarkedAppDetailView: View {
             ResourceCardCaption(text: detail.knowsTitle, theme: theme)
             ForEach(detail.knows, id: \.field) { known in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: known.field).font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.text2)
+                    Text(verbatim: known.field).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text2)
                         .frame(width: 150, alignment: .leading)
-                    Text(verbatim: known.place).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: known.place).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -209,7 +209,7 @@ package struct KubeMarkedAppDetailView: View {
                 if read.state == .loading { ProgressView().controlSize(.mini) }
                 Spacer(minLength: 0)
                 Text(verbatim: selected == nil ? "Tab: its objects from the keyboard" : "↑ ↓ along them · ↩ opens one · Tab: back to the list")
-                    .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                     .accessibilityIdentifier("kubernetes.gitops.marked.keys")
             }
             let rows = Self.rows(detail.tree)
@@ -253,7 +253,7 @@ package struct KubeMarkedAppDetailView: View {
             Text(verbatim: "Reading the marks on its objects…").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
             Spacer(minLength: 0)
         }
-        .padding(14)
+        .padding(12)
     }
 
     private var gone: some View {
@@ -267,7 +267,7 @@ package struct KubeMarkedAppDetailView: View {
             }
             .controlSize(.small)
         }
-        .padding(14)
+        .padding(12)
     }
 
     private func colour(_ state: KubeGitOpsState) -> Color {
@@ -309,7 +309,7 @@ private struct KubeMarkedNodeRow: View {
             .help("Open \(node.kind) \(node.namespace.map { "\($0)/" } ?? "")\(node.name) in its own list (↩ on it) — right-click to copy it" as String)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("kubernetes.gitops.marked.node.\(node.kind).\(node.name)")
-            Text(verbatim: said).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(problem ? TabStatusStyle.failed : theme.text2).lineLimit(3)
+            Text(verbatim: said).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(problem ? TabStatusStyle.failed : theme.text2).lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

@@ -71,7 +71,7 @@ package struct KubePodFilesView: View {
                 Button("Open", action: openTyped).disabled(KubePodFolder.path(typed, from: shown) == nil)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
+        .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
     private func openTyped() {
@@ -87,17 +87,17 @@ package struct KubePodFilesView: View {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(20)
         case .refused(let why): sentence(why, tone: TabStatusStyle.failed)
         case .waiting:
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 sentence("On production, each listing runs a command in the container (kubectl exec), so it is asked first — and nothing is read until then.", tone: theme.text2)
                 Button("List \(shown)…" as String) { page.listPodFolder(shown) }
                     .accessibilityIdentifier("kubernetes.files.list")
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
             }
         case .noShell:
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 sentence("This image has no shell (sh), so its folders can't be listed. A file can still be copied out by its path.", tone: theme.text2)
                 Button(KubePodCopy.title(.copyOut)) { page.copyFiles(.copyOut, on: files.ref, container: files.container) }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
             }
         case .noFolder(let path): sentence("No folder \(path) in the container.", tone: TabStatusStyle.failed)
         case .failed(let reason): sentence(reason, tone: TabStatusStyle.failed)
@@ -142,13 +142,13 @@ package struct KubePodFilesView: View {
                     .help("Copy \(path) to this Mac — kubectl cp in a tab, asked first" as String)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 3)
+        .padding(.horizontal, 12).padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("kubernetes.files.row.\(entry.name)")
     }
 
     private func sentence(_ text: String, tone: Color) -> some View {
         Text(verbatim: text).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(tone).fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 14).padding(.vertical, 10)
+            .padding(.horizontal, 12).padding(.vertical, 12)
     }
 }

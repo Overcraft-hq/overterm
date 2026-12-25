@@ -68,11 +68,11 @@ package struct KubePickerView: View {
                     textColor: NSColor(theme.text), focusesOnAppear: true, fontSize: 14)
                 Text(verbatim: Self.key(picker.kind)).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .frame(height: 42)
             Divider().opacity(0.4)
             if let note = picker.note {
-                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).padding(.horizontal, 14).padding(.vertical, 6)
+                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).padding(.horizontal, 12).padding(.vertical, 6)
                     .accessibilityIdentifier("kubernetes.picker.note")
             }
             ScrollViewReader { scroll in
@@ -87,7 +87,7 @@ package struct KubePickerView: View {
                         }
                         if results.isEmpty {
                             Text(verbatim: Self.nothing(picker.kind)).font(.system(size: ChromeMetrics.text(12)))
-                                .foregroundStyle(theme.text3).padding(.horizontal, 10).padding(.vertical, 6)
+                                .foregroundStyle(theme.text3).padding(.horizontal, 12).padding(.vertical, 6)
                         }
                     }
                     .padding(6)
@@ -101,7 +101,7 @@ package struct KubePickerView: View {
             if picker.kind == .namespace {
                 Divider().opacity(0.4)
                 Text(verbatim: "↩ this one alone · ⌥↩ or its box ticks it · Esc done")
-                    .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).padding(.horizontal, 14).padding(.vertical, 6)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 12).padding(.vertical, 6)
             }
         }
         .frame(width: 440)
@@ -134,16 +134,16 @@ package struct KubePickerView: View {
             } else if item.typed {
                 Image(systemName: "keyboard").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
             }
-            Text(verbatim: item.title).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: item.title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
             if let detail = item.detail {
                 Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(item.production ? KubernetesPageView.production : theme.text3)
                     .lineLimit(1).truncationMode(.middle)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 7).fill(highlighted ? theme.selected : .clear))
+        .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? theme.selected : .clear))
         .contentShape(Rectangle())
     }
 }
