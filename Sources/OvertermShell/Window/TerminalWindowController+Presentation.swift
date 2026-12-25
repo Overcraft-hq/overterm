@@ -75,7 +75,7 @@ extension TerminalWindowController {
     /// Every pane of every tab, larger or smaller by `points`.
     private func resizeTerminalFonts(by points: Int) {
         let action = points > 0 ? "increase_font_size:\(points)" : "decrease_font_size:\(-points)"
-        for tab in store.tabs {
+        for tab in store.liveTabs {
             for pane in tab.terminals { pane.perform(binding: action) }
         }
     }

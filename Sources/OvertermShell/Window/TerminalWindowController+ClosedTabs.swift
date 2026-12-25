@@ -1,8 +1,9 @@
 import AppKit
 
-/// Reopen Closed Tab (TERM-G4): the last tabs closed in this window, each
-/// a new shell in its old folders with its text printed again — nothing
-/// that ran in it comes back, and the line under the text says so.
+/// Reopen Closed Tab (TERM-G4): the last tabs closed in this window. One
+/// still running out its grace (`+CloseGrace`) comes back as it was; after
+/// that, each is a new shell in its old folders with its text printed again
+/// — nothing that ran in it comes back, and the line under the text says so.
 extension TerminalWindowController {
     /// What `tab` leaves to reopen, taken as it closes. Not while the
     /// window or the app is going: nothing is left to reopen into.
@@ -15,7 +16,8 @@ extension TerminalWindowController {
     /// shells' only, never a pane that printed Terraform's secrets, no
     /// agent to resume.
     package func closedTab(_ tab: Tab) -> ClosedTab? {
-        guard store.tabs.contains(where: { $0 === tab }) else { return nil }
+        let closing = store.closing.first { $0.tab === tab }
+        guard closing != nil || store.tabs.contains(where: { $0 === tab }) else { return nil }
         let panes = tab.terminals
         var texts: [String?] = []
         for pane in panes {
@@ -38,9 +40,9 @@ extension TerminalWindowController {
             browserPages: pages?.urls.map(\.absoluteString), browserPage: pages?.active,
             kubeContext: tab.isSplit ? nil : Self.savedKubePin(tab.terminal),
             paneKubeContexts: tab.isSplit && panes.contains { Self.savedKubePin($0) != nil } ? panes.map(Self.savedKubePin) : nil,
-            browserMarks: pages?.savedMarks, paneNames: Self.savedPaneNames(tab))
+            browserMarks: pages?.savedMarks, paneNames: Self.savedPaneNames(tab), isMuted: tab.isMuted ? true : nil)
         let index = store.index(of: tab)
-        let before = index.flatMap { $0 > 0 ? store.tabs[$0 - 1].id : nil }
+        let before = closing?.after ?? index.flatMap { $0 > 0 ? store.tabs[$0 - 1].id : nil }
         return ClosedTab(state: state, texts: texts, groupID: tab.groupID, after: before, title: tab.title)
     }
 
@@ -49,9 +51,11 @@ extension TerminalWindowController {
     }
 
     /// The newest closed tab opened again, beside the tab it followed and
-    /// in its island while that is open and showing.
+    /// in its island while that is open and showing. One still in its grace
+    /// first: that is the same tab, running.
     @discardableResult
     package func reopenLastClosedTab() -> Tab? {
+        if let running = store.closing.last { return bringBack(running.id) }
         guard let closed = closedTabs.pop() else { return nil }
         let state = closed.resolved { Scrollback.save($0, keeping: Settings.shared.scrollbackLines) }
         let group = closed.groupID.flatMap { store.group($0) }.flatMap { $0.isStashed || $0.isCollapsed ? nil : $0 }

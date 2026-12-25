@@ -20,6 +20,10 @@ import AppKit
 /// `terraform_data` only, state local or on the fake http backend on
 /// 127.0.0.1. Without one, SKIP, loudly.
 extension E2ERunner {
+    /// `terraform.roots` with envs/prod marked production by hand, as Root
+    /// Settings writes it: its name alone marks nothing.
+    package static let prodRootMarked = SettingValue.entries(["envs/prod": ["class": .string("production")]])
+
     package func terraformApplyScenario() async {
         guard case .variable(let binary) = AppEnvironment.terraformBinary else {
             print("E2E SKIP terraformApply: no OVERTERM_TERRAFORM — the test names the installed terraform")
@@ -104,6 +108,9 @@ extension E2ERunner {
             app.terraformApplyQuestionRecorder = nil
             settings.set("terraform.roots", nil)
         }
+
+        // envs/prod marked production by hand, as Root Settings writes it.
+        settings.set("terraform.roots", Self.prodRootMarked)
 
         let panel = app.terraformPanel
         let pane = app.terraformPlanPane
@@ -232,7 +239,7 @@ extension E2ERunner {
         // without it, no switch — the name typed.
         guard let prodPlan = await plan(prod, pane: pane) else { return check("prod's plan", false) }
         check("asked before production's first plan", asked.planQuestions.contains { $0.production })
-        settings.set("terraform.roots", .entries(["envs/prod": ["writable": .bool(false)]]))
+        settings.set("terraform.roots", .entries(["envs/prod": ["class": .string("production"), "writable": .bool(false)]]))
         if case .refused(let why) = await app.applyPlan(prodPlan) {
             check("refused while terraform.roots sets it plan only", why.contains("plan only"), why)
         } else {
@@ -255,20 +262,20 @@ extension E2ERunner {
                 panel.rootSettingsDraft?.confirmingLessStrict == true && settings.terraformRoots["envs/prod"]?.writable == false)
             panel.rootSettingsDraft?.typedName = "envs/prod"
             panel.saveRootSettings(settings: settings)
-            // `writable` taken off left the entry empty, so it went: writable, the default.
+            // `writable` taken off: writable, the default; the mark stays.
             check(
                 "its name typed, settings.json is written",
                 panel.rootSettingsDraft == nil && (settings.terraformRoots["envs/prod"]?.writable ?? true)
-                    && settings.fileValue("terraform.roots")?.entries?["envs/prod"] == nil)
+                    && settings.fileValue("terraform.roots")?.entries?["envs/prod"] == Self.prodRootMarked.entries?["envs/prod"])
             check(
                 "and the card no longer says plan only",
                 await eventually(5) { Self.accessibilityElement("terraform.panel.planOnly", in: root) == nil }, "")
         } else {
             check("production's card", false, "\(panel.roots.map(\.path))")
         }
-        settings.set("terraform.roots", nil)
+        settings.set("terraform.roots", Self.prodRootMarked)
         check(
-            "its entry gone: no plan-only line, production's name asked instead — nothing to turn on",
+            "its entry only the mark: no plan-only line, production's name asked instead — nothing to turn on",
             await eventually(5) {
                 Self.accessibilityElement("terraform.panel.planOnly", in: root) == nil
                     && Self.accessibilityElement("terraform.panel.productionAsks", in: root)?.text.contains("each apply asks for the root's name") == true

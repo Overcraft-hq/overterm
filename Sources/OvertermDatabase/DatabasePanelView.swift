@@ -104,6 +104,11 @@ package struct DatabasePanelView: View {
     package var body: some View {
         VStack(spacing: 0) {
             header
+            if let note = DatabaseStore.unreadNote(store.unreadCount) {
+                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 6)
+                    .accessibilityIdentifier("databaseUnreadNote")
+            }
             if store.connections.isEmpty {
                 empty
             } else {
@@ -117,18 +122,20 @@ package struct DatabasePanelView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            // Its groups, each folded by its header (DB-G13).
-                            ForEach(DatabaseConnectionGroups.filtered(model.panelSections(), by: model.shows)) { section in
-                                if let title = section.title { groupHeader(title, count: section.connections.count) }
-                                if section.title.map(model.collapsedGroups.contains) != true {
-                                    ForEach(section.connections) { connection in
-                                        if connection.kind.isStorage {
-                                            StorageTree(
-                                                connection: connection, session: model.storage(connection), model: model, theme: theme, actions: actions)
-                                        } else {
-                                            ConnectionTree(
-                                                connection: connection, session: model.session(connection), model: model, theme: theme, actions: actions)
-                                        }
+                            // Its groups, each folded by its header (DB-G13). One
+                            // list, not one a group: a connection marked production
+                            // moves to another group, and a row moved between two
+                            // ForEaches kept drawing the connection as it was.
+                            ForEach(DatabaseConnectionGroups.rows(model.panelSections(), collapsed: model.collapsedGroups, shows: model.shows)) { row in
+                                switch row {
+                                case .header(let title, let count, let production): groupHeader(title, count: count, production: production)
+                                case .connection(let connection):
+                                    if connection.kind.isStorage {
+                                        StorageTree(
+                                            connection: connection, session: model.storage(connection), model: model, theme: theme, actions: actions)
+                                    } else {
+                                        ConnectionTree(
+                                            connection: connection, session: model.session(connection), model: model, theme: theme, actions: actions)
                                     }
                                 }
                             }
@@ -232,13 +239,14 @@ package struct DatabasePanelView: View {
         Button("Import Connection URLs…") { importURLs() }
     }
 
-    /// A group's header: its name and count, a click folding it.
-    private func groupHeader(_ title: String, count: Int) -> some View {
+    /// A group's header: its name and count, a click folding it; red over
+    /// connections marked production.
+    private func groupHeader(_ title: String, count: Int, production: Bool) -> some View {
         let folded = model.collapsedGroups.contains(title)
         return HStack(spacing: 4) {
             Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: ChromeMetrics.text(8), weight: .semibold)).frame(width: 10)
             Text(verbatim: title.uppercased()).font(.system(size: ChromeMetrics.text(10), weight: .semibold))
-                .foregroundStyle(title == DatabaseConnectionGroups.production ? Color(nsColor: WriteConfirmation.productionRed) : theme.text3)
+                .foregroundStyle(production ? Color(nsColor: WriteConfirmation.productionRed) : theme.text3)
             Text(verbatim: "\(count)").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
             Spacer(minLength: 0)
         }
@@ -294,7 +302,7 @@ private struct ConnectionTree: View {
     var body: some View {
         TreeRow(
             depth: 0, open: model.isOpen(key), symbol: connection.kind.symbol, title: connection.name, detail: connection.summary,
-            dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor, production: connection
+            dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor, production: connection.isProduction
         ) {
             model.press(key)
             toggle(key) { await session.open() }
@@ -459,7 +467,7 @@ package struct TreeRow: View {
     package var keyed = false
     package var anchor: RowMenuAnchor.Holder? = nil
     /// A production connection's row: its label after the name (DB-G2).
-    package var production: DatabaseConnection? = nil
+    package var production = false
     package let action: () -> Void
     @State private var hovering = false
 
@@ -470,7 +478,7 @@ package struct TreeRow: View {
             Image(systemName: symbol).font(.system(size: ChromeMetrics.text(10.5))).frame(width: 14)
             Text(verbatim: title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                 .layoutPriority(1)
-            if let production, production.isProduction { DatabaseProductionLabel(production, compact: true) }
+            if production { DatabaseProductionLabel(compact: true) }
             if let dot { dot }
             if let detail {
                 // A short one whole — "3…es" said nothing about 34 bytes; a long
@@ -519,7 +527,7 @@ private struct StorageTree: View {
         TreeRow(
             depth: 0, open: model.isOpen(key), symbol: connection.kind == .gcs ? "cloud" : "externaldrive.connected.to.line.below",
             title: connection.name, detail: connection.summary, dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor,
-            production: connection
+            production: connection.isProduction
         ) {
             model.press(key)
             if model.isOpen(key) {

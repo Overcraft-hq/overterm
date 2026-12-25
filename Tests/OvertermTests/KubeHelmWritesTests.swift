@@ -96,7 +96,9 @@ final class KubeHelmWritesTests: XCTestCase {
             XCTAssertThrowsError(try KubeCommands.command(write, in: context("kind-fake", settings: KubeContextSettings(writable: false))), "turned off")
             XCTAssertEqual(try KubeCommands.command(write, in: context("kind-fake")), write.line(context: "kind-fake"))
             XCTAssertNoThrow(try KubeCommands.command(write, in: context("fake-prod")), "production, writable by default")
-            XCTAssertNoThrow(try KubeCommands.command(write, in: context("globex-eu-west-1-prod")), "production, writable by default")
+            XCTAssertNoThrow(
+                try KubeCommands.command(write, in: context("globex-eu-west-1-prod", settings: KubeContextSettings(contextClass: .production))),
+                "marked production, writable by default")
             XCTAssertNoThrow(try KubeCommands.command(write, in: context("fake-dev", settings: KubeContextSettings(writable: true))))
         }
     }

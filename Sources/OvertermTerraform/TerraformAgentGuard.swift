@@ -41,7 +41,7 @@ import Foundation
 /// process and the agent's ask. Pure.
 package enum TerraformAgentGuard {
     package enum Launch: Equatable, Sendable {
-        /// Nothing added: no production root, or the setting is off.
+        /// Nothing added: no root marked production, or the setting is off.
         case none
         /// The deny rules are on its command line.
         case denied
@@ -181,10 +181,12 @@ package enum TerraformAgentGuard {
 }
 
 /// Which checkouts have a production root, for the guard at an agent's
-/// launch (3.4). Fails closed: a launch in a checkout not known to have
-/// none is guarded.
+/// launch (3.4). Nothing marked production in Settings, no checkout has
+/// one: nothing is guarded and nothing read. With something marked it
+/// fails closed: a launch in a checkout not known to have none is guarded.
 /// - **Production** is kept until the checkout's Terraform files change
-///   (`forget`): production is sticky (5.13 rule 12).
+///   (`forget`) or the classes' settings do — a mark taken off lifts it at
+///   the next read; one still on the root itself holds meanwhile.
 /// - **None** is kept only from a complete read — one `git ls-files`
 ///   (`TerraformRootScan.list`), not capped, every root classified — and
 ///   only while the classes' settings and the remembered production
@@ -201,8 +203,8 @@ package final class TerraformAgentGuards {
     package static let shared = TerraformAgentGuards()
 
     package enum Verdict: Equatable {
-        /// Its production roots' paths ("." for the top).
-        case production([String])
+        /// Its production roots' paths ("." for the top), under these settings.
+        case production([String], TerraformClassSettings)
         /// None, as read under these settings and identities.
         case noProduction(TerraformClassSettings, Set<TerraformStateIdentity>)
     }
@@ -219,10 +221,14 @@ package final class TerraformAgentGuards {
 
     /// True: a production root; false: none, still valid; nil: unknown (guarded).
     package func known(_ checkout: URL) -> Bool? {
+        let current = TerraformClassSettings.current
+        guard current.marksProduction else { return false }
         switch verdicts[Self.key(checkout)] {
-        case .production: return true
+        case .production(let paths, let settings):
+            let marked = paths.contains { TerraformRootSettings.entry(for: $0, in: current.roots)?.rootClass == .production }
+            return settings == current || marked ? true : nil
         case .noProduction(let settings, let identities):
-            guard settings == TerraformClassSettings.current, identities == TerraformRootStore.shared.productionIdentities else { return nil }
+            guard settings == current, identities == TerraformRootStore.shared.productionIdentities else { return nil }
             return false
         case nil: return nil
         }
@@ -230,7 +236,7 @@ package final class TerraformAgentGuards {
 
     /// The paths of `checkout`'s production roots, as last read.
     package func productionRoots(_ checkout: URL) -> [String] {
-        if case .production(let paths) = verdicts[Self.key(checkout)] { return paths }
+        if known(checkout) == true, case .production(let paths, _) = verdicts[Self.key(checkout)] { return paths }
         return []
     }
 
@@ -240,10 +246,10 @@ package final class TerraformAgentGuards {
         let key = Self.key(checkout)
         let production = roots.filter { $0.isProduction || $0.workspaceClasses.values.contains(.production) }.map { $0.path.isEmpty ? "." : $0.path }
         if !production.isEmpty {
-            verdicts[key] = .production(production)
+            verdicts[key] = .production(production, settings)
         } else if complete {
-            // A production verdict stays until the files change (`forget`).
-            if case .production = verdicts[key] { return }
+            // A production verdict stays until the files change (`forget`) or the marks do.
+            if case .production(_, settings) = verdicts[key] { return }
             verdicts[key] = .noProduction(settings, identities)
         }
     }
@@ -255,8 +261,9 @@ package final class TerraformAgentGuards {
     /// production — nil listing or capped and nothing production found.
     @discardableResult
     package func decide(_ checkout: URL) async -> Bool {
-        reads += 1
         let settings = TerraformClassSettings.current
+        guard settings.marksProduction else { return false }
+        reads += 1
         let identities = TerraformRootStore.shared.productionIdentities
         let profile = AppEnvironment.guardsTerraform ? nil : ShellEnvironment.known()?["AWS_PROFILE"]
         guard let listing = await TerraformRootScan.list(checkout) else { return known(checkout) != false }
@@ -269,15 +276,15 @@ package final class TerraformAgentGuards {
     }
 
     /// The guard for `agent` started in `folder`, now: Settings, then what
-    /// is known of its checkout — unknown is guarded — and a read started
-    /// for the next launch.
+    /// is known of its checkout — unknown is guarded once something is
+    /// marked — and a read started for the next launch.
     package func launch(for agent: Agent, in folder: URL) -> TerraformAgentGuard.Launch {
         let settings = Settings.shared
         guard settings.terraformEnabled, settings.terraformAgentWriteGuard else { return .none }
         let checkout = Self.checkout(of: folder)
         let applies = known(checkout) != false
         let key = Self.key(checkout)
-        if deciding.insert(key).inserted {
+        if TerraformClassSettings.current.marksProduction, deciding.insert(key).inserted {
             Task { [weak self] in
                 await self?.decide(checkout)
                 self?.deciding.remove(key)

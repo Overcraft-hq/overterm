@@ -577,7 +577,13 @@ package final class GhosttyRuntime {
         case GHOSTTY_ACTION_PROGRESS_REPORT:
             guard let view else { return false }
             let state = action.action.progress_report.state
-            view.onEvent?(.progress(active: state != GHOSTTY_PROGRESS_STATE_REMOVE && state != GHOSTTY_PROGRESS_STATE_ERROR, failed: state == GHOSTTY_PROGRESS_STATE_ERROR))
+            // -1: no number was given.
+            let percent = action.action.progress_report.progress
+            view.onEvent?(
+                .progress(
+                    active: state != GHOSTTY_PROGRESS_STATE_REMOVE && state != GHOSTTY_PROGRESS_STATE_ERROR,
+                    failed: state == GHOSTTY_PROGRESS_STATE_ERROR,
+                    percent: percent >= 0 && state != GHOSTTY_PROGRESS_STATE_INDETERMINATE ? Int(percent) : nil))
             return true
 
         // Where the viewport sits in the scrollback, pushed whenever it
@@ -631,6 +637,16 @@ package final class GhosttyRuntime {
             guard let view else { return false }
             let finished = action.action.command_finished
             view.onEvent?(.commandFinished(exitCode: finished.exit_code < 0 ? nil : Int(finished.exit_code), seconds: Double(finished.duration) / 1e9))
+            return true
+
+        // A pane that came back with its text runs the launcher as
+        // Ghostty's `command`, which turns wait-after-command on: its exit
+        // would leave "Press any key to close the terminal." It closes as
+        // any other shell's does. One that ended at once, by Ghostty's own
+        // 250 ms, keeps the message that says it failed to start.
+        case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
+            guard let view, view.runsLauncher, action.action.child_exited.timetime_ms > 250 else { return false }
+            DispatchQueue.main.async { [weak view] in view?.onClose?(false) }
             return true
 
         default:

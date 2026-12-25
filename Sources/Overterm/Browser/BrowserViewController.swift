@@ -825,8 +825,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let session = workspace?.active
         if let current = self.session, current !== session {
             // Parked: its inspector closed first, remembered for its return.
+            // A closed one is let go: parked, it stayed until the app quit.
             leaveInspector(of: current)
-            BrowserParking.shared.park(current.webView)
+            if !current.isClosed { BrowserParking.shared.park(current.webView) }
         }
         let changed = self.session !== session
         // Pick mode is the page on screen's: another page showing ends it.

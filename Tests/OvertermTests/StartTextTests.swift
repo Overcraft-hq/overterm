@@ -177,8 +177,8 @@ final class StartTextTests: XCTestCase {
         XCTAssertTrue(text.tip(.needsYou(tab: "zsh", mark: .failed)).hasPrefix("“zsh” failed. "))
         XCTAssertEqual(
             text.tip(.production(.kubernetes(context: "acme-prod"))),
-            "This pane's kubectl points at production (acme-prod). Its header says so while it does. Settings ▸ Kubernetes decides what counts as production.")
-        XCTAssertTrue(text.tip(.production(.terraform(root: "envs/prod"))).contains("Settings ▸ Terraform decides what counts as production."))
+            "This pane's kubectl points at production (acme-prod). Its header says so while it does. You marked it so in Settings ▸ Kubernetes.")
+        XCTAssertTrue(text.tip(.production(.terraform(root: "envs/prod"))).contains("Settings ▸ Terraform holds what you marked."))
         XCTAssertEqual(
             text.tip(.agentTools),
             "Agents started from Overterm get its tools: the browser, databases, Docker… Settings ▸ Agents chooses which. One typed by hand gets none.")

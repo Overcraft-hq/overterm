@@ -71,6 +71,7 @@ package final class E2ERunner {
         "snippets": { await $0.snippetsScenario() },
         "runOnFile": { await $0.runOnFileScenario() },
         "attention": { await $0.attention() },
+        "tabSigns": { await $0.tabSignsScenario() },
         "marks": { await $0.marks() },
         "showcase": { await $0.showcase() },
         "palette": { await $0.paletteScenario() },
@@ -101,6 +102,8 @@ package final class E2ERunner {
         "overview": { await $0.overviewScenario() },
         "peek": { await $0.peekScenario() },
         "peekFilter": { await $0.peekFilterScenario() },
+        "quitWhenDone": { await $0.quitWhenDoneScenario() },
+        "closeGrace": { await $0.closeGraceScenario() },
         "scrollback": { await $0.scrollbackScenario() },
         "openFromFinder": { await $0.openFromFinderScenario() },
         "sessions": { await $0.sessionsScenario() },
@@ -3049,9 +3052,11 @@ package final class E2ERunner {
         app.store.drop(loose, atPointerX: span.upperBound - 2)
         check("a tab dropped inside an island joins it", loose.groupID == group.id, "\(loose.groupID == nil ? "none" : "joined")")
         check("still one run", app.store.strip.map(\.tabs.count) == [3], "\(app.store.strip.map { $0.tabs.map(\.title) })")
-        await eventually(3) { self.app.store.tabFrames[loose.id] != nil }
+        // Every tab drawn again first: one with no frame counts as after the pointer.
+        await eventually(3) { self.app.store.tabs.allSatisfy { self.app.store.tabFrames[$0.id] != nil } }
         app.store.drop(loose, atPointerX: 5000)
         check("and dropped outside it leaves", loose.groupID == nil)
+        check("past the island's end", app.store.strip.map(\.tabs.count) == [2, 1], "\(app.store.strip.map { $0.tabs.map(\.title) })")
 
         // ⌃⌘1 goes to the first island, expanding it if it is shut.
         app.store.select(loose)
@@ -3358,7 +3363,7 @@ package final class E2ERunner {
 
     /// Sends a terminal escape sequence from a tab's own shell, as an agent
     /// running there would.
-    private func emit(_ sequence: String, from tab: Tab) {
+    func emit(_ sequence: String, from tab: Tab) {
         tab.terminal.insertText("printf '\\033]\(sequence)\\a'")
         tab.terminal.pressReturn()
     }
@@ -6610,15 +6615,17 @@ package final class E2ERunner {
             let clear = KeyCommands.byID["terminal.clear"]
         else { return check("the commands", false) }
         check("a menu item starts with its command's key", menuItem("tabs.new")?.keyEquivalent.lowercased() == "t")
-        keys.set(newTab, to: KeyCombo("cmd+y"))
+        // A key nobody has: AppKit takes one off the item that had it first
+        // (⌘Y became Browser History's).
+        keys.set(newTab, to: KeyCombo("cmd+u"))
         check(
-            "a new key goes on the menu item", menuItem("tabs.new")?.keyEquivalent.lowercased() == "y",
+            "a new key goes on the menu item", menuItem("tabs.new")?.keyEquivalent.lowercased() == "u",
             menuItem("tabs.new")?.keyEquivalent ?? "nil")
         let bindings = (try? String(contentsOf: keys.url, encoding: .utf8)) ?? ""
-        check("keybindings.json holds it", bindings.contains("{ \"key\": \"cmd+y\", \"command\": \"tabs.new\" }"), bindings)
+        check("keybindings.json holds it", bindings.contains("{ \"key\": \"cmd+u\", \"command\": \"tabs.new\" }"), bindings)
         check(
             "Ghostty lets go of the old key and the new one",
-            await eventually(3) { overrides().contains("keybind = super+t=unbind") && overrides().contains("keybind = super+y=unbind") },
+            await eventually(3) { overrides().contains("keybind = super+t=unbind") && overrides().contains("keybind = super+u=unbind") },
             overrides())
         // A terminal-only command is bound in Ghostty itself.
         keys.set(clear, to: KeyCombo("ctrl+alt+l"))

@@ -174,7 +174,7 @@ extension TerminalWindowController {
             }
         }
         for controller in controllers {
-            for tab in controller.store.tabs {
+            for tab in controller.store.liveTabs {
                 guard let path = controller.diskCheckout(of: tab) else { continue }
                 var checkout = known[path] ?? DiskKnownCheckout(path: path, repository: path, branch: nil, isMain: true)
                 if known[path] == nil { unlisted.append(path) }

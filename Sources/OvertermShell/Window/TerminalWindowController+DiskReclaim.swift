@@ -99,7 +99,7 @@ extension TerminalWindowController {
         }
         for window in (NSApp as NSApplication?)?.windows ?? [] {
             guard let controller = window.windowController as? TerminalWindowController else { continue }
-            for tab in controller.store.tabs {
+            for tab in controller.store.liveTabs {
                 guard let checkout = tab.checkoutSource?.root else { continue }
                 for pane in tab.terminals {
                     guard let warning = TerraformPaneMonitor.shared.warnings[pane.processTag], warning.isWrite else { continue }
@@ -153,7 +153,7 @@ extension TerminalWindowController {
         var open = Set<String>()
         for window in (NSApp as NSApplication?)?.windows ?? [] {
             guard let controller = window.windowController as? TerminalWindowController else { continue }
-            for tab in controller.store.tabs { if let path = controller.diskCheckout(of: tab) { open.insert(DiskReclaimCheck.standard(path)) } }
+            for tab in controller.store.liveTabs { if let path = controller.diskCheckout(of: tab) { open.insert(DiskReclaimCheck.standard(path)) } }
         }
         return open
     }
@@ -167,7 +167,7 @@ extension TerminalWindowController {
             let url = URL(fileURLWithPath: checkout)
             if TerraformAgentGuards.shared.known(url) == true { return true }
             guard let context = KubeBindingStore.shared.binding(for: url)?.context else { return false }
-            return KubeClassifier.classify(context: context, cluster: nil, set: contexts[context]?.contextClass) == .production
+            return contexts[context]?.contextClass == .production
         }
     }
 

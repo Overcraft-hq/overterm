@@ -70,7 +70,7 @@ package enum MCPAsker {
     /// window on screen.
     @MainActor package static func window(forPane pane: String?) -> NSWindow? {
         let terminals = controllers()
-        if let pane, let own = terminals.first(where: { $0.store.tabs.contains { $0.terminals.contains { $0.processTag == pane } } }) {
+        if let pane, let own = terminals.first(where: { $0.store.liveTabs.contains { $0.terminals.contains { $0.processTag == pane } } }) {
             return own.window
         }
         return (NSApp as NSApplication?)?.mainWindow ?? terminals.first { $0.window?.isVisible == true }?.window
@@ -92,13 +92,19 @@ package enum MCPAsker {
     /// The tab a pane is in, in any terminal window; nil once it closed.
     @MainActor package static func tab(ofPane pane: String) -> Tab? { locate(pane)?.0 }
 
+    /// Whether the pane's tab was closed and runs on for its grace: there
+    /// is no tab to ask about it on.
+    @MainActor package static func isClosing(_ pane: String) -> Bool {
+        controllers().contains { $0.store.closing.contains { $0.tab.terminals.contains { $0.processTag == pane } } }
+    }
+
     /// Every terminal window's tabs.
     @MainActor package static func allTabs() -> [Tab] { controllers().flatMap { $0.store.tabs } }
 
     /// The pane's tab, over every pane of every tab (`tab.terminals`).
     @MainActor private static func locate(_ pane: String) -> (Tab, TerminalView)? {
         for controller in controllers() {
-            for tab in controller.store.tabs {
+            for tab in controller.store.liveTabs {
                 if let terminal = tab.terminals.first(where: { $0.processTag == pane }), let found = controller.tab(containing: terminal) {
                     return (found, terminal)
                 }

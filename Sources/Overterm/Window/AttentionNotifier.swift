@@ -71,6 +71,11 @@ package enum AttentionNotifier {
         return identifier
     }
 
+    /// Whether Overterm is in front, asked of macOS; a scenario's by hand.
+    package static var appIsActive: () -> Bool = { NSApp.isActive }
+    /// The sound the last notification an isolated run held would have had.
+    package static var lastSound: NotificationSound?
+
     /// `note` and `mark`: a notice that isn't the tab's own mark (a cluster
     /// failure while an agent's waiting mark holds the tab) — posted beside
     /// the tab's own notification, not over it.
@@ -80,13 +85,16 @@ package enum AttentionNotifier {
     package static func notify(
         tab: Tab, note: String? = nil, mark: TabActivity.Mark? = nil, answers: NotificationAnswers? = nil, body: String? = nil
     ) {
-        // Settings ▸ Notifications: on at all, and for this kind of mark.
-        guard !NSApp.isActive, Settings.shared.notifies(mark ?? tab.activity.mark) else { return }
+        // Settings ▸ Notifications: on at all, and for this kind of mark —
+        // and never a muted tab's.
+        guard !tab.isMuted, !appIsActive(), Settings.shared.notifies(mark ?? tab.activity.mark) else { return }
         // The question its buttons answer, kept for the press — checked
         // against the screen then (`TerminalWindowController.answer`).
         if note == nil { asked[tab.id] = answers?.prompt }
+        let sound = Settings.shared.sound(for: mark ?? tab.activity.mark)
         if AppEnvironment.isIsolated {
             suppressed += 1
+            lastSound = sound
             if note == nil { postedAnswers[tab.id] = answers }
             return
         }
@@ -98,7 +106,7 @@ package enum AttentionNotifier {
         content.body = note ?? body ?? tab.activity.note ?? (tab.agent.map { "\($0.name) is waiting for you" } ?? "Needs your attention")
         content.userInfo = [tabIDKey: tab.id.uuidString]
         if note == nil, let answers { content.categoryIdentifier = register(answers) }
-        content.sound = Settings.shared.notificationSound ? .default : nil
+        content.sound = sound.system
         let identifier = note == nil ? tab.id.uuidString : sideIdentifier(tab)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         // Asks for permission the first time; if refused, the badge and the

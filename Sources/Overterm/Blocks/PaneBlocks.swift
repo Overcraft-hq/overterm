@@ -211,17 +211,16 @@ package final class PaneBlocks: ObservableObject {
 
     /// A command begun in a pane, as Kubernetes hears it (`KubeAmbientContexts`):
     /// set at install (`OvertermFeatures`).
-    package static var commandNoticed: [@MainActor (_ title: String, _ cwd: String?, _ kubeconfig: String?) -> Void] {
+    package static var commandNoticed: [@MainActor (_ title: String, _ cwd: String?) -> Void] {
         FeatureHooks.ensure()
         return commandNoticedStorage
     }
-    package nonisolated(unsafe) static var commandNoticedStorage: [@MainActor (_ title: String, _ cwd: String?, _ kubeconfig: String?) -> Void] = []
+    package nonisolated(unsafe) static var commandNoticedStorage: [@MainActor (_ title: String, _ cwd: String?) -> Void] = []
 
     /// The shell set its title. With shell integration that is the command
     /// about to run — the only name a command ever gets — except when it
     /// is the directory, which means the prompt came back.
-    /// `kubeconfig`: the pane's own `KUBECONFIG` (a pinned pane's).
-    package func titleChanged(_ title: String, cwd: String?, kubeconfig: String? = nil) {
+    package func titleChanged(_ title: String, cwd: String?) {
         outputMark &+= 1
         if CommandLedger.isPrompt(title, cwd: cwd) {
             ledger.prompted()
@@ -234,7 +233,7 @@ package final class PaneBlocks: ObservableObject {
             if TerraformCommandLine.all(in: title).contains(where: \.printsSecrets) { printedTerraformSecrets = true }
             // A kubectl-family command: the files its context comes from are
             // read the first time (KubeAmbientContexts), never per command.
-            for hook in Self.commandNoticed { hook(title, cwd, kubeconfig) }
+            for hook in Self.commandNoticed { hook(title, cwd) }
         }
     }
 

@@ -45,6 +45,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // Settings ▸ Accessibility, before any window draws or animates.
         AccessibilityOptions.start()
         NSApp.mainMenu = MainMenu.build()
+        wireQuitWait()
         NSApp.servicesProvider = self
         UNUserNotificationCenter.current().delegate = self
         // Requests started and never saved, from the last run: nothing points
@@ -170,16 +171,139 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
     }
 
     /// Quitting closes every tab: always confirmed — unless the window's own
-    /// close was just confirmed, or nothing is open.
+    /// close was just confirmed, or nothing is open. While an agent's turn
+    /// runs, the question's first button waits for it (`QuitWait`); the
+    /// wait's own end asks only what is new since it was armed.
     package func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let wait = QuitWait.shared
+        // Every window's: the first also says the app's kept YAML edits.
+        let open = WindowList.controllers.filter { !$0.closeConfirmed }
+        // Armed, a quit is the wait's end or the person's Quit Now.
+        let armed = wait.isArmed && !Self.isLogOut
+        let purpose = Self.requested ?? (armed ? wait.purpose : .quit)
+        Self.relaunching = purpose == .relaunch
+        if armed, !wait.isEnding {
+            guard Self.ask(Self.quitNowAlert(wait.facts, purpose: purpose)) == .alertFirstButtonReturn else { return .terminateCancel }
+        }
+        guard askFirst(open, answered: armed ? wait.answered : nil) else { return .terminateCancel }
+        // Every window's tabs but a window whose own close just asked.
+        let tabs = open.flatMap(\.store.tabs)
+        // The Docker pages' live container shells end too, and ask.
+        let shellCount = Self.liveShells(open)
+        if armed, shellCount <= wait.answered.shells {
+            return settleQuit(survivorBoxes, open: open)
+        }
+        let shells = DockerTerminals.closeSentence(shellCount)
+        // Closed a moment ago and still running: they end now, and are named.
+        let closing = open.flatMap(\.store.closing)
+        let live = tabs + closing.map(\.tab)
+        guard !tabs.isEmpty, TerminalWindowController.needsCloseConfirmation(live, quitting: true) || shells != nil else { return quitting() }
+        // What goes on running is named: it may be why this asks (D-16);
+        // a checkbox each, by tab (ACT-G1).
+        let groups = TerminalWindowController.survivorsByTab(live)
+        let boxes = TerminalWindowController.survivorBoxes(groups)
+        TerminalWindowController.tick(boxes?.1 ?? [], as: closing)
+        // Never at a log-out, a restart or a shut-down: waiting would cancel it.
+        let facts = Self.isLogOut || armed ? QuitWhenDone.Facts() : TerminalWindowController.quitFacts()
+        let alert = Self.quitAlert(
+            tabs: tabs, windows: open.filter { !$0.store.tabs.isEmpty }.count, facts: facts, shells: shells, closing: closing.map(\.tab.title),
+            survivors: TerminalWindowController.survivorsSaid(groups), purpose: purpose)
+        alert.accessoryView = boxes?.0
+        let answer = Self.ask(alert)
+        if !facts.turns.isEmpty {
+            if answer == .alertFirstButtonReturn {
+                arm(purpose, open: open, boxes: boxes?.1 ?? [])
+                return .terminateCancel
+            }
+            guard answer == .alertSecondButtonReturn else { return .terminateCancel }
+        } else {
+            guard answer == .alertFirstButtonReturn else { return .terminateCancel }
+        }
+        return settleQuit(boxes?.1 ?? [], open: open)
+    }
+
+    /// The quit question. While a turn runs, waiting for it is the default,
+    /// and the button beside it says Now.
+    package static func quitAlert(
+        tabs: [Tab], windows: Int, facts: QuitWhenDone.Facts, shells: String?, closing: [String] = [], survivors: String, purpose: QuitWhenDone.Purpose = .quit
+    ) -> NSAlert {
+        let verb = purpose == .quit ? "Quit" : "Relaunch"
+        let alert = NSAlert()
+        alert.messageText =
+            tabs.count == 1
+            ? "\(verb) Overterm?"
+            : windows > 1 ? "\(verb) Overterm and close \(tabs.count) tabs in \(windows) windows?" : "\(verb) Overterm and close \(tabs.count) tabs?"
+        let question = QuitWhenDone.question(facts, queued: TerminalWindowController.queuedPrompts())
+        alert.informativeText =
+            [
+                question, TerminalWindowController.closeWarning(for: tabs, quitting: true) + " Tabs come back on the next launch; agents resume their conversation.",
+                closing.isEmpty ? nil : CloseGrace.ending(closing), shells, survivors.isEmpty ? nil : survivors,
+            ].compactMap { $0 }.joined(separator: "\n\n")
+        if question != nil {
+            alert.addButton(withTitle: "\(verb) When Agents Finish")
+            alert.addButton(withTitle: "\(verb) Now")
+        } else {
+            alert.addButton(withTitle: verb)
+        }
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .warning
+        return alert
+    }
+
+    /// ⌘Q, or the chip's Quit Now, while a quit waits.
+    package static func quitNowAlert(_ facts: QuitWhenDone.Facts, purpose: QuitWhenDone.Purpose) -> NSAlert {
+        let verb = purpose == .quit ? "Quit" : "Relaunch"
+        let alert = NSAlert()
+        alert.messageText = "\(verb) now?"
+        let busy = facts.turns + facts.asking
+        alert.informativeText =
+            busy.isEmpty
+            ? "No agent is working any more."
+            : "\(QuitWhenDone.listed(busy)) \(busy.count == 1 ? "hasn't" : "haven't") finished: this cuts \(busy.count == 1 ? "it" : "them") off. Cancel goes on waiting."
+        alert.addButton(withTitle: "\(verb) Now")
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .warning
+        return alert
+    }
+
+    /// How a quit's questions are put: a modal alert; a scenario answers here.
+    package static var ask: (NSAlert) -> NSApplication.ModalResponse = { $0.runModal() }
+
+    /// The quit running is part of a log-out, a restart or a shut-down.
+    private static var isLogOut: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        // 'why?', the quit event's reason (kAEQuitReason).
+        return QuitWhenDone.isLogOut(reason: event?.attributeDescriptor(forKeyword: QuitWhenDone.code("why?"))?.enumCodeValue)
+    }
+
+    /// The quit under way starts Overterm again once it is gone.
+    package private(set) static var relaunching = false
+    /// What the button that asked for the quit under way wants; nil for ⌘Q.
+    private static var requested: QuitWhenDone.Purpose?
+    /// The survivors' checkboxes as they were when the wait was armed.
+    private var survivorBoxes: [(NSButton, ActivitySurvivors.Survivor)] = []
+    /// Resume and Quit, answered: nothing is continued until every question
+    /// has let the quit go (`quitting`), or a Cancel there would leave the
+    /// app open with what was suspended running again.
+    private var resumeAtQuit = false
+
+    private static func liveShells(_ open: [TerminalWindowController]) -> Int { open.reduce(0) { $0 + $1.dockerPage.terminals.live.count } }
+
+    /// Everything a quit asks before its own question, each in its turn:
+    /// unsaved edits, terraform writes and tests, what Activity stopped,
+    /// applies. With `answered` — a wait's end — only what is new since.
+    /// False: the app stays.
+    private func askFirst(_ open: [TerminalWindowController], answered: QuitWhenDone.Answered?) -> Bool {
         // Unsaved editor changes ask first, whatever Settings says about tabs
         // (closing the window asks about them itself).
         // A cluster object's YAML with edits not applied counts too: it is never saved.
-        // Every window's: the first also says the app's kept YAML edits.
-        let open = WindowList.controllers.filter { !$0.closeConfirmed }
         var unsaved: String?
         for (index, controller) in open.enumerated() where unsaved == nil {
-            unsaved = controller.unsavedNames(everyWindow: index == 0).first
+            if let answered {
+                unsaved = answered.newlyUnsaved(controller.unsavedMarks(everyWindow: index == 0)).first
+            } else {
+                unsaved = controller.unsavedNames(everyWindow: index == 0).first
+            }
         }
         if let file = unsaved {
             let alert = NSAlert()
@@ -189,63 +313,58 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Quit Anyway")
             alert.alertStyle = .warning
-            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+            guard Self.ask(alert) == .alertSecondButtonReturn else { return false }
         }
         // A terraform write typed in a pane dies with it (4.8): asked
         // whatever the close setting says; Interrupt cancels the quit.
         let controllers = WindowList.controllers
-        let writes = controllers.flatMap { $0.terraformWrites(tabs: $0.store.tabs, path: .quit) }
+        let writes = controllers.flatMap { $0.terraformWrites(tabs: $0.store.liveTabs, path: .quit) }
+            .filter { answered?.writes.contains($0.pid) != true }
         if let question = TerraformCloseGuard.question(writes, path: .quit) {
-            switch TerminalWindowController.terraformCloseAlert(question).runModal() {
+            switch Self.ask(TerminalWindowController.terraformCloseAlert(question)) {
             case .alertFirstButtonReturn:
                 // Close Now, once they have stopped, quits again (asked as any quit is).
                 controllers.first?.interruptTerraform(writes, path: .quit) { NSApp.terminate(nil) }
-                return .terminateCancel
+                return false
             case .alertSecondButtonReturn:
                 break
             default:
-                return .terminateCancel
+                return false
             }
         }
         // A terraform test with real providers runs in the app's group: quitting cuts its cleanup off.
-        let tests = TerraformTestResults.shared.goingReal
+        let tests = TerraformTestResults.shared.goingReal.filter { answered?.tests.contains(Self.key($0.card.name, $0.started)) != true }
         if let question = TerraformCloseGuard.testQuestion(tests.map { (name: $0.card.name, since: $0.started) }) {
             let alert = NSAlert()
             alert.messageText = question.title
             alert.informativeText = question.detail
             alert.alertStyle = .critical
             for title in TerraformCloseGuard.testButtons { alert.addButton(withTitle: title) }
-            switch alert.runModal() {
+            switch Self.ask(alert) {
             case .alertFirstButtonReturn:
                 tests.forEach { $0.stop() }
-                return .terminateCancel
+                return false
             case .alertSecondButtonReturn:
                 break
             default:
-                return .terminateCancel
+                return false
             }
         }
         // What Activity suspended stays stopped once Overterm is gone: asked,
         // Resume and Quit the default (docs/design/activity/analysis.md, 6.10).
-        // The answer is kept: nothing is continued until every later question
-        // has let the quit go (`quitting`), or a Cancel there would leave the
-        // app open with what was suspended running again.
-        var resumeAtQuit = false
-        if let alert = TerminalWindowController.activityQuitAlert() {
-            switch alert.runModal() {
-            case .alertFirstButtonReturn: resumeAtQuit = true
-            case .alertSecondButtonReturn: break
-            default: return .terminateCancel
+        if answered.map({ !Self.suspendedNow().isSubset(of: $0.suspended) }) ?? true {
+            resumeAtQuit = false
+            if let alert = TerminalWindowController.activityQuitAlert() {
+                switch Self.ask(alert) {
+                case .alertFirstButtonReturn: resumeAtQuit = true
+                case .alertSecondButtonReturn: break
+                default: return false
+                }
             }
         }
-        /// The quit, once nothing else holds it: Resume and Quit's resumes
-        /// now — any not continued asked about again, Don't Quit the default.
-        func quitting() -> NSApplication.TerminateReply {
-            guard resumeAtQuit, let again = TerminalWindowController.activityResumeAtQuit() else { return .terminateNow }
-            return again.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
-        }
         // Overterm's own applies go on, detached (4.7): said, never waited for.
-        let applies = TerraformRunRegistry.shared.goingApplies.map { (name: $0.marker.name, since: $0.started) }
+        let applies = TerraformRunRegistry.shared.goingApplies.filter { answered?.applies.contains(Self.key($0.marker.name, $0.started)) != true }
+            .map { (name: $0.marker.name, since: $0.started) }
         if let question = TerraformCloseGuard.quitQuestion(applies) {
             let alert = NSAlert()
             alert.messageText = question.title
@@ -253,37 +372,95 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             alert.addButton(withTitle: "Quit and Let It Finish")
             alert.addButton(withTitle: "Cancel")
             alert.alertStyle = .warning
-            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+            guard Self.ask(alert) == .alertFirstButtonReturn else { return false }
         }
-        // Every window's tabs but a window whose own close just asked.
-        let tabs = open.flatMap(\.store.tabs)
-        // The Docker pages' live container shells end too, and ask.
-        let shells = DockerTerminals.closeSentence(open.reduce(0) { $0 + $1.dockerPage.terminals.live.count })
-        guard !tabs.isEmpty, TerminalWindowController.needsCloseConfirmation(tabs, quitting: true) || shells != nil else { return quitting() }
-        let windows = open.filter { !$0.store.tabs.isEmpty }.count
-        let alert = NSAlert()
-        alert.messageText =
-            tabs.count == 1
-            ? "Quit Overterm?" : windows > 1 ? "Quit Overterm and close \(tabs.count) tabs in \(windows) windows?" : "Quit Overterm and close \(tabs.count) tabs?"
-        // What goes on running is named: it may be why this asks (D-16);
-        // a checkbox each, by tab (ACT-G1).
-        let groups = TerminalWindowController.survivorsByTab(tabs)
-        let said = TerminalWindowController.survivorsSaid(groups)
-        alert.informativeText =
-            TerminalWindowController.closeWarning(for: tabs, quitting: true) + " Tabs come back on the next launch; agents resume their conversation."
-            + (shells.map { "\n\n" + $0 } ?? "") + (said.isEmpty ? "" : "\n\n" + said)
-        alert.addButton(withTitle: "Quit")
-        alert.addButton(withTitle: "Cancel")
-        alert.alertStyle = .warning
-        let boxes = TerminalWindowController.survivorBoxes(groups)
-        alert.accessoryView = boxes?.0
-        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        return true
+    }
+
+    private static func key(_ name: String, _ since: Date) -> String { "\(name)@\(since.timeIntervalSince1970)" }
+
+    private static func suspendedNow() -> Set<String> {
+        Set(ActivityHeld.shared.stillStopped().map { "\($0.identity.pid)@\($0.identity.start)" })
+    }
+
+    /// The quit, once nothing else holds it: Resume and Quit's resumes
+    /// now — any not continued asked about again, Don't Quit the default.
+    private func quitting() -> NSApplication.TerminateReply {
+        guard resumeAtQuit, let again = TerminalWindowController.activityResumeAtQuit() else { return .terminateNow }
+        return Self.ask(again) == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+
+    /// The unticked kept, the ticked stopped, and the quit goes.
+    private func settleQuit(_ boxes: [(NSButton, ActivitySurvivors.Survivor)], open: [TerminalWindowController]) -> NSApplication.TerminateReply {
         let reply = quitting()
-        guard reply == .terminateNow, let boxes else { return reply }
-        TerminalWindowController.keepUnticked(boxes.1)
-        guard boxes.1.contains(where: { $0.0.state == .on }), let controller = open.first(where: { !$0.store.tabs.isEmpty }) else { return reply }
-        stopTickedThenQuit(boxes.1, by: controller)
+        guard reply == .terminateNow else { return reply }
+        TerminalWindowController.keepUnticked(boxes)
+        guard boxes.contains(where: { $0.0.state == .on }), let controller = open.first(where: { !$0.store.tabs.isEmpty }) else { return reply }
+        stopTickedThenQuit(boxes, by: controller)
         return .terminateLater
+    }
+
+    // MARK: Quit When Agents Finish (QuitWait)
+
+    /// The wait armed, with what was answered up to now.
+    private func arm(_ purpose: QuitWhenDone.Purpose, open: [TerminalWindowController], boxes: [(NSButton, ActivitySurvivors.Survivor)]) {
+        survivorBoxes = boxes
+        var unsaved: [String: Int] = [:]
+        for (index, controller) in open.enumerated() { unsaved.merge(controller.unsavedMarks(everyWindow: index == 0)) { _, new in new } }
+        let writes = WindowList.controllers.flatMap { $0.terraformWrites(tabs: $0.store.liveTabs, path: .quit) }
+        QuitWait.shared.arm(
+            purpose,
+            answered: QuitWhenDone.Answered(
+                unsaved: unsaved, writes: Set(writes.map(\.pid)), tests: Set(TerraformTestResults.shared.goingReal.map { Self.key($0.card.name, $0.started) }),
+                suspended: Self.suspendedNow(), applies: Set(TerraformRunRegistry.shared.goingApplies.map { Self.key($0.marker.name, $0.started) }),
+                shells: Self.liveShells(open)))
+    }
+
+    /// Quit When Agents Finish without the quit's own question: the menu's,
+    /// the update chip's, a last window's close. What asks before any quit
+    /// still asks. Nothing working: the ordinary quit, asked as ever.
+    package func quitWhenAgentsFinish(_ purpose: QuitWhenDone.Purpose, survivors: [(NSButton, ActivitySurvivors.Survivor)] = []) {
+        guard !TerminalWindowController.quitFacts().turns.isEmpty else { return quitNow(purpose) }
+        let open = WindowList.controllers
+        guard askFirst(open, answered: nil) else { return }
+        arm(purpose, open: open, boxes: survivors)
+    }
+
+    /// Quits, or relaunches, through every question a quit asks.
+    package func quitNow(_ purpose: QuitWhenDone.Purpose) {
+        Self.requested = purpose
+        Self.terminate()
+        // Still here: the person kept the app.
+        Self.requested = nil
+    }
+
+    /// The app's own quit; a scenario records it.
+    package static var terminate: () -> Void = { NSApp.terminate(nil) }
+
+    /// Overterm ▸ Quit When Agents Finish: ticked while it waits, and then
+    /// puts the wait away.
+    @objc package func quitWhenAgentsFinish(_ sender: Any?) {
+        if QuitWait.shared.isArmed { return QuitWait.shared.cancel() }
+        quitWhenAgentsFinish(.quit)
+    }
+
+    package func wireQuitWait() {
+        let wait = QuitWait.shared
+        wait.read = { TerminalWindowController.quitFacts() }
+        wait.finish = { _ in Self.terminate() }
+        wait.select = { id in WindowList.owner(ofTab: id)?.reveal(tabID: id) }
+        wait.quitNow = { [weak self] in self?.quitNow($0) }
+        wait.quitWhenDone = { [weak self] in self?.quitWhenAgentsFinish($0) }
+        wait.onChange = { Self.quitWaitChanged() }
+    }
+
+    /// The Quit item says Now while a quit waits; the queued prompts held
+    /// for it go on once it is put away.
+    private static func quitWaitChanged() {
+        let armed = QuitWait.shared.isArmed
+        let items = NSApp.mainMenu?.items.first?.submenu?.items ?? []
+        items.first { $0.identifier?.rawValue == "app.quit" }?.title = armed ? "Quit Now…" : "Quit Overterm"
+        WindowList.controllers.forEach { $0.drainPromptQueues() }
     }
 
     /// How long the quit waits for what was ticked to be read again.
@@ -309,6 +486,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         SecureKeyboardEntry.shared.release()
         AgentTurnAwake.shared.releaseAll()
         endRun()
+        if Self.relaunching { Relauncher.launchAfterQuit() }
     }
 
     /// What quitting ends, so nothing Overterm started outlives it: at
@@ -321,7 +499,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // find the others' still there.
         let windows = WindowList.controllers
         windows.forEach { $0.saveFinalSession() }
-        windows.forEach { $0.store.tabs.forEach { $0.terminals.forEach { $0.close() } } }
+        windows.forEach { $0.store.liveTabs.forEach { $0.terminals.forEach { $0.close() } } }
         // Copies made to be read (a resolved compose config) don't outlive the app.
         NSApp.windows.compactMap { $0.windowController as? TerminalWindowController }.forEach { $0.removeDockerReadCopies() }
         // shutdown/exit to each language server, so none outlives the app.
@@ -444,6 +622,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
     /// Returning to the app is "seeing" the selected tab.
     package func applicationDidBecomeActive(_ notification: Notification) {
         windowController?.windowDidBecomeKey(notification)
+        // Overterm may have been replaced on disk meanwhile.
+        UpdateChecker.shared.noteInstalled()
     }
 
     /// Clicking a tab's notification brings that tab up. nonisolated: the
@@ -470,6 +650,13 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
 
     package func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+}
+
+extension AppDelegate: NSMenuItemValidation {
+    package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(quitWhenAgentsFinish(_:)) { menuItem.state = QuitWait.shared.isArmed ? .on : .off }
+        return true
     }
 }
 

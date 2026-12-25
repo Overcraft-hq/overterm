@@ -60,6 +60,10 @@ package final class Tab: ObservableObject, Identifiable {
     /// Set through TabStore.setPinned, which keeps pinned tabs first.
     @Published package var isPinned = false
 
+    /// Mute Tab: no notification, sound or Dock count from it. Its marks
+    /// stay, and the attention chip still counts them.
+    @Published package var isMuted = false
+
     @Published package var activity = TabActivity()
 
     /// The one line its agent last set through the bridge (`set_status`,
@@ -118,6 +122,13 @@ package final class Tab: ObservableObject, Identifiable {
     /// saves, so every pane comes back with its own agent and Claude its
     /// own conversation — not the tab's first pane, `--continue`'s newest.
     @Published package var paneResumes: [ObjectIdentifier: AgentResume] = [:]
+    /// The known program each pane runs (`noteCommand`), for the tab's tile.
+    @Published package var panePrograms: [ObjectIdentifier: TabProgram] = [:]
+    /// The command each was last read from: a title set many times a
+    /// second is read once.
+    package var programCommands: [ObjectIdentifier: String] = [:]
+    /// When each of those began, for the ones begun here.
+    package var commandsSince: [ObjectIdentifier: Date] = [:]
     /// The process each pane's record was read from, and when its session
     /// file was last read: read again only for a new one, or now and then.
     package var paneAgentReads: [ObjectIdentifier: (identity: ActivityProcessID, readAt: Date)] = [:]
@@ -232,6 +243,10 @@ package final class Tab: ObservableObject, Identifiable {
     /// it, else the first pane is; a zoomed pane that left unzooms.
     package func setSplits(_ splits: SplitTree<TerminalView>) {
         self.splits = splits
+        let panes = Set(splits.leaves.map { ObjectIdentifier($0) })
+        programCommands = programCommands.filter { panes.contains($0.key) }
+        commandsSince = commandsSince.filter { panes.contains($0.key) }
+        if panePrograms.keys.contains(where: { !panes.contains($0) }) { panePrograms = panePrograms.filter { panes.contains($0.key) } }
         if let zoomed, !splits.contains(zoomed) { self.zoomed = nil }
         if !splits.contains(terminal), let first = splits.leaves.first { focus(first) }
     }

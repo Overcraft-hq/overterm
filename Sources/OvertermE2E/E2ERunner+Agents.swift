@@ -28,8 +28,13 @@ extension E2ERunner {
         check("Codex gets the pane's server by -c, the token by name", !serving || codex.contains("bearer_token_env_var=\"OVERTERM_MCP_TOKEN\""), codex)
         let opencode = app.agentCommand(.opencode, in: scratch).command
         check("opencode gets it in OPENCODE_CONFIG_CONTENT", !serving || opencode.contains("OPENCODE_CONFIG_CONTENT='{\"mcp\""), opencode)
-        // The scratch folder isn't known to have no production root: the guard holds, failing closed.
-        check("and Terraform's writes denied in OPENCODE_PERMISSION", opencode.hasPrefix("OPENCODE_PERMISSION='{\"bash\""), opencode)
+        check("with no Terraform root marked production, no Terraform rule", !opencode.contains("terraform apply"), opencode)
+        // One marked: the scratch folder isn't known to have none, so the guard holds, failing closed.
+        Settings.shared.set("terraform.roots", Self.prodRootMarked)
+        let guarded = app.agentCommand(.opencode, in: scratch).command
+        check(
+            "and Terraform's writes denied in OPENCODE_PERMISSION once a root is marked",
+            guarded.hasPrefix("OPENCODE_PERMISSION='{\"bash\"") && guarded.contains("terraform apply"), guarded)
         let gemini = app.agentCommand(.gemini, in: scratch).command
         let defaults = AgentLaunchFiles.directory.appendingPathComponent(serving ? "gemini-defaults-mcp.json" : "gemini-defaults.json")
         check("Gemini gets a defaults file of Overterm's", gemini.contains("GEMINI_CLI_SYSTEM_DEFAULTS_PATH='\(defaults.path)' gemini"), gemini)
@@ -40,6 +45,7 @@ extension E2ERunner {
         check(
             "the policy holds them all", policyText.contains("terraform apply") && policyText.contains("'pkill'") && policyText.contains("prune"),
             policyText)
+        Settings.shared.set("terraform.roots", nil)
         await killGuardChecks(opencode: opencode, gemini: gemini)
         await policyProfileChecks()
         await sandboxChecks()
@@ -295,6 +301,13 @@ extension E2ERunner {
     /// in Settings or for one New Task on the line, never a skipping one.
     func policyProfileChecks() async {
         let always: [AgentPolicyProfile] = [.forcePush, .pullRequestMerge, .dockerPrune]
+        // Nothing marked production: a cluster's name denies nothing.
+        let named = KubeTerminalPin(
+            context: "acme-prod", cluster: "acme-prod", user: "acme", namespace: nil, displayName: "acme-prod", isProduction: false)
+        let unmarked = app.agentCommand(.claude, in: scratch, kubePin: named)
+        check("a tab pinned to an unmarked acme-prod isn't production's", unmarked.policy == .denied(always), "\(unmarked.policy)")
+        Settings.shared.set("kubernetes.contexts", .entries(["acme-prod": ["class": .string("production")]]))
+        defer { Settings.shared.set("kubernetes.contexts", nil) }
         // The plain kubectl's files read: an isolated run's have no production context.
         await KubeAmbientContexts.shared.readOnce()
         let claude = app.agentCommand(.claude, in: scratch)

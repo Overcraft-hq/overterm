@@ -263,7 +263,12 @@ package struct SettingSpec: Identifiable, Sendable {
             }
             return nil
         case .dynamicChoice, .text, .file:
-            return value.string == nil ? "must be a string" : nil
+            guard let string = value.string else { return "must be a string" }
+            // One that doesn't compile would silently mark nothing.
+            if key == "terraform.productionPattern", !string.isEmpty, (try? NSRegularExpression(pattern: string)) == nil {
+                return "isn't a regular expression, so it marks nothing production"
+            }
+            return nil
         case .color:
             guard let text = value.string, SettingsColor.parse(text) != nil else { return "must be a colour like \"#1e90ff\"" }
             return nil
@@ -374,11 +379,6 @@ package enum SettingsSchema {
     }
     package nonisolated(unsafe) static var entryFieldsStorage: [String: [SettingField]] = [:]
 
-    /// The names that make a root production when its settings say
-    /// nothing (`TerraformClassifier.defaultPattern`): the shared rule,
-    /// `ProductionNames.pattern`.
-    package static let terraformDefaultProductionPattern = ProductionNames.pattern
-
     package static let all: [SettingSpec] =
         general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + disk + clipboard + notifications
         + updates
@@ -411,6 +411,10 @@ package enum SettingsSchema {
             kind: .choice([
                 .init(value: "always", label: "Always"), .init(value: "whenRunning", label: "Only when something is running"),
             ]), defaultValue: .string("always")),
+        SettingSpec(
+            key: "general.closeGrace", section: .general, group: "Tabs", title: "Keep a closed tab running for",
+            help: "What runs in it goes on that long after Close Tab, and Reopen Closed Tab brings it back as it was. 0 ends it at once.",
+            kind: .integer(0...300, step: 5, unit: "seconds"), defaultValue: .int(30)),
         SettingSpec(
             key: "general.usageChip", section: .general, group: "Usage", title: "Show the quota gauge in the tab strip",
             help: "What is left of the tightest limit any agent reports, at the right of the strip.", kind: .toggle,
@@ -638,6 +642,9 @@ package enum SettingsSchema {
             key: "appearance.tabIcons", section: .appearance, group: "Tabs", title: "Tab icons",
             help: "Off, a tab shows its badge only when it has news — waiting, finished, failed.", kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
+            key: "appearance.tabQuestion", section: .appearance, group: "Tabs", title: "Show what a waiting tab asks",
+            help: "Its question in place of its title, until answered. Never in Presentation Mode.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
             key: "appearance.stripPullRequest", section: .appearance, group: "Toolbar", title: "Pull request",
             help: "The checkout's open pull request and its checks. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
@@ -783,7 +790,7 @@ package enum SettingsSchema {
         switch profile {
         case .productionClusterWrites:
             what =
-                "kubectl's writes (apply, create, delete, edit, patch, scale, rollout restart, exec, cp…) and helm's (install, upgrade, uninstall, rollback…), when the agent's kubectl reaches a production context: its tab pinned to one, else your kubeconfig's current context, classed as the Kubernetes page classes it — not read yet, it is denied. Off with Kubernetes. A --context naming production from a pane that reaches another isn't caught."
+                "kubectl's writes (apply, create, delete, edit, patch, scale, rollout restart, exec, cp…) and helm's (install, upgrade, uninstall, rollback…), when the agent's kubectl reaches a context you marked production (Kubernetes ▸ Contexts, class): its tab pinned to one, else your kubeconfig's current context — with one marked and the kubeconfig not read yet, it is denied. Nothing marked, nothing is denied. Off with Kubernetes. A --context naming production from a pane that reaches another isn't caught."
         case .forcePush: what = "git push with --force, -f, --force-with-lease or a +refspec."
         case .pullRequestMerge: what = "gh pr merge, and gh api calls to a pull request's merge endpoint or GraphQL's mergePullRequest."
         case .dockerPrune: what = "docker system prune, docker volume prune and docker image prune."
@@ -1257,7 +1264,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "api.agentProduction", section: .api, group: "Agents", title: "Agents can ask to send requests to production",
             help:
-                "Off: an agent's request to an environment marked production — by its name, or by you in the environment menu — isn't sent, and the agent is told why. On: each one is asked, the environment's name typed. Elsewhere GET, HEAD and OPTIONS go without a question; every other method and every run is asked.",
+                "Off: an agent's request to an environment you marked production in the environment menu isn't sent, and the agent is told why. On: each one is asked, the environment's name typed. Elsewhere GET, HEAD and OPTIONS go without a question; every other method and every run is asked.",
             kind: .toggle, defaultValue: .bool(false), requires: "api.agentControl", heldWhenEditedOutside: true),
     ]
 
@@ -1342,7 +1349,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "database.agentWritesOnProduction", section: .database, group: "Agents", title: "Agents can ask to change production databases",
             help:
-                "Off: an agent's write on a production connection — its name, host or database says prod, prd, production or live, or it is set so — is refused. On: asked every time, naming the tab, the agent and the connection, with the connection's name typed.",
+                "Off: an agent's write on a connection you marked production in its form is refused. On: asked every time, naming the tab, the agent and the connection, with the connection's name typed.",
             kind: .toggle, defaultValue: .bool(false), requires: "database.agentWrites", heldWhenEditedOutside: true),
     ]
 
@@ -1389,7 +1396,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "docker.engines", section: .docker, group: "Engines", title: "Each engine's own settings",
             help:
-                "By the context's name, else the engine's host: its class (production, remote or local; unset, a production-looking name or host makes it production, an engine on this Mac local, the rest remote — set by hand it only raises), writable (false: Overterm changes nothing there, production included) and agentWrites (a remote or production engine's: agents may ask to change it only when true). On production, remove, down, Clean Up and a shell in a container ask with the engine's name typed; stop and restart ask first.",
+                "By the context's name, else the engine's host: its class (production, remote or local; unset, an engine on this Mac is local and the rest remote, and nothing is production unless set so here — it only raises), writable (false: Overterm changes nothing there, production included) and agentWrites (a remote or production engine's: agents may ask to change it only when true). On production, remove, down, Clean Up and a shell in a container ask with the engine's name typed; stop and restart ask first.",
             kind: .entries(SettingEntries(noun: "engine", fields: entryFields("docker.engines"))), defaultValue: .entries([:]),
             requires: "docker.enabled", heldWhenEditedOutside: true),
         SettingSpec(
@@ -1432,7 +1439,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "kubernetes.contexts", section: .kubernetes, group: "Contexts", title: "Each context's own settings",
             help:
-                "By the context's name: its class (production, remote or local; unset, its name decides), writable (every class is unless it says false: writable false makes a context read-only, production included; production's changes are still asked, the destructive ones by name), its namespaces, its saved queries (charts: your own Prometheus charts on a workload's Metrics tab), and hidden (left out of the Kubernetes page's context list).",
+                "By the context's name: its class (production, remote or local; nothing is production unless set so here — unset, a local cluster is local and any other remote), writable (every class is unless it says false: writable false makes a context read-only, production included; production's changes are still asked, the destructive ones by name), its namespaces, its saved queries (charts: your own Prometheus charts on a workload's Metrics tab), and hidden (left out of the Kubernetes page's context list).",
             kind: .entries(SettingEntries(noun: "context", fields: entryFields("kubernetes.contexts"))), defaultValue: .entries([:]),
             requires: "kubernetes.enabled", heldWhenEditedOutside: true),
         SettingSpec(
@@ -1621,17 +1628,17 @@ package enum SettingsSchema {
         SettingSpec(
             key: "terraform.productionPattern", section: .terraform, group: "Production", title: "Production names",
             help:
-                "A regular expression matched against a root's workspace, path, backend bucket, key and organisation, var files, AWS_PROFILE and its providers' profile or project. Empty: prod, prd, production or live as a word, a number allowed after it. A state once production stays production.",
-            kind: .text(placeholder: terraformDefaultProductionPattern, monospaced: true), defaultValue: .string(""), requires: "terraform.enabled",
+                "A regular expression matched against a root's workspace, path, backend bucket, key and organisation, var files, AWS_PROFILE and its providers' profile or project: a root it matches is production, and so is its state in every worktree. Empty, the default: no root is production by its names — mark one in its Settings, or here.",
+            kind: .text(placeholder: #"(^|[-_/])prod\d*([-_/]|$)"#, monospaced: true), defaultValue: .string(""), requires: "terraform.enabled",
             heldWhenEditedOutside: true),
         SettingSpec(
             key: "terraform.productionAccounts", section: .terraform, group: "Production", title: "Production AWS accounts",
-            help: "Account IDs: a root whose provider or backend names one in an ARN is production.",
+            help: "Account IDs: a root whose provider or backend names one in an ARN is production. Empty, no root is production by its account.",
             kind: .list(placeholder: "123456789012"), defaultValue: .list([]), requires: "terraform.enabled", heldWhenEditedOutside: true),
         SettingSpec(
             key: "terraform.roots", section: .terraform, group: "Roots", title: "Each root's own settings",
             help:
-                "By the root's path in its repository (envs/prod): a display name; a class — production or remote — that can only raise what the names say, never lower it; writable — every root is unless it says false: writable false makes a root plan-only, production included (production's applies are still asked, with the root's name typed). An agent's test with real providers runs on a remote root only where writable is set true.",
+                "By the root's path in its repository (envs/prod): a display name; a class — production, the way to mark a root so, or remote, for one Overterm would call local; writable — every root is unless it says false: writable false makes a root plan-only, production included (production's applies are still asked, with the root's name typed). An agent's test with real providers runs on a remote root only where writable is set true.",
             kind: .entries(SettingEntries(noun: "root", fields: entryFields("terraform.roots"))), defaultValue: .entries([:]),
             requires: "terraform.enabled", heldWhenEditedOutside: true),
         SettingSpec(
@@ -1707,7 +1714,17 @@ package enum SettingsSchema {
             kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
         SettingSpec(
             key: "notifications.sound", section: .notifications, group: "When a tab needs you", title: "Play a sound with a notification",
-            kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
+            help: "Off, no notification has one, whatever is picked below.", kind: .toggle, defaultValue: .bool(true),
+            requires: "notifications.enabled"),
+        SettingSpec(
+            key: "notifications.soundWaiting", section: .notifications, group: "When a tab needs you", title: "Sound when an agent waits for you",
+            kind: .choice(NotificationSound.options), defaultValue: .string(NotificationSound.standard.id), requires: "notifications.sound"),
+        SettingSpec(
+            key: "notifications.soundFinished", section: .notifications, group: "When a tab needs you", title: "Sound when work finishes",
+            kind: .choice(NotificationSound.options), defaultValue: .string(NotificationSound.standard.id), requires: "notifications.sound"),
+        SettingSpec(
+            key: "notifications.soundFailed", section: .notifications, group: "When a tab needs you", title: "Sound when something fails",
+            kind: .choice(NotificationSound.options), defaultValue: .string(NotificationSound.standard.id), requires: "notifications.sound"),
         SettingSpec(
             key: "notifications.answers", section: .notifications, group: "When a tab needs you",
             title: "Answer a waiting agent from its notification",

@@ -127,7 +127,7 @@ package struct PaneHeaderView: View {
             } else if let lost = pane.kubePinLost {
                 KubePinLostLabel(lost: lost)
             }
-            KubeRunWarningLabel(blocks: blocks, kubeconfig: pane.environment["KUBECONFIG"], pin: pane.kubePin, lost: pane.kubePinLost != nil)
+            KubeRunWarningLabel(blocks: blocks, pin: pane.kubePin, lost: pane.kubePinLost != nil)
             TerraformRunWarningLabel(tag: pane.processTag, pinnedRoot: pane.terraformRoot, agentGuard: pane.terraformAgentGuard)
             KillsNotGuardedLabel(guard: pane.killGuard, policy: pane.policyGuard)
             DiskFullLabel(tag: pane.processTag, theme: theme)
@@ -816,14 +816,12 @@ extension PaneHeaderView {
 
 package struct KubeRunWarningLabel: View {
     @ObservedObject package var blocks: PaneBlocks
-    /// The pane's own `KUBECONFIG`: where a `--context` in a pinned pane is looked up.
-    package let kubeconfig: String?
     package let pin: KubeTerminalPin?
     package let lost: Bool
     @ObservedObject package var ambient: KubeAmbientContexts = .shared
 
     package var body: some View {
-        if let warning = ambient.warning(command: blocks.latestCommand, cwd: blocks.commandFolder, kubeconfig: kubeconfig, pin: pin, lost: lost),
+        if let warning = ambient.warning(command: blocks.latestCommand, cwd: blocks.commandFolder, pin: pin, lost: lost),
             warning.shown
         {
             HStack(spacing: 4) {

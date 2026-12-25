@@ -60,7 +60,12 @@ package final class MCPApprovals: ObservableObject {
         case allowed(String)
         case declined
         case timedOut
+        /// The pane's tab was closed: refused, never shown.
+        case closed
     }
+
+    /// What the agent reads when its tab was closed.
+    package static let closedMessage = "Its tab was closed in Overterm: nothing was done, and nothing it asks is shown any more."
 
     /// Asks `confirmation` for `pane`'s call; what was typed, nil when
     /// declined. Throws `BrowserMCP.ToolError` when nobody answered in time.
@@ -69,6 +74,7 @@ package final class MCPApprovals: ObservableObject {
         case .allowed(let typed): return typed
         case .declined: return nil
         case .timedOut: throw BrowserMCP.ToolError.result(message: Self.timedOutMessage)
+        case .closed: throw BrowserMCP.ToolError.result(message: Self.closedMessage)
         }
     }
 
@@ -81,6 +87,10 @@ package final class MCPApprovals: ObservableObject {
         let request = Request(id: UUID(), pane: pane, confirmation: asked, asked: Date(), question: question, handBack: handBack, show: show)
         let timeout = Self.timeout
         MCPCallLog.shared.asked()
+        if let pane, MCPAsker.isClosing(pane) {
+            MCPCallLog.shared.answered(.closed)
+            return .closed
+        }
         let outcome = await withCheckedContinuation { continuation in
             continuations[request.id] = continuation
             pending.append(request)
@@ -142,6 +152,11 @@ package final class MCPApprovals: ObservableObject {
     /// The card's Allow (with what was typed) or Don't (nil).
     package func answer(_ id: UUID, typed: String?) {
         finish(id, typed.map(Outcome.allowed) ?? .declined)
+    }
+
+    /// The tab of `panes` was closed: what they still ask is refused.
+    package func closed(panes: Set<String>) {
+        for request in pending where request.pane.map(panes.contains) == true { finish(request.id, .closed) }
     }
 
     /// The oldest request a pane in `panes` made.

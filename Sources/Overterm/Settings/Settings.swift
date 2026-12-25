@@ -467,6 +467,8 @@ package final class Settings: ObservableObject {
     package var restoreScrollback: Bool { restoreTabs && bool("general.restoreScrollback") }
     package var scrollbackLines: Int { Int(number("general.scrollbackLines") ?? 2000) }
     package var newTabDirectory: NewTabDirectory { NewTabDirectory(rawValue: string("general.newTabDirectory")) ?? .current }
+    /// Seconds a closed tab's programs go on for (`CloseGrace`).
+    package var closeGrace: Int { Int(number("general.closeGrace") ?? 30) }
     package var confirmClose: CloseConfirmation { CloseConfirmation(rawValue: string("general.confirmClose")) ?? .always }
     package var tabPeekGesture: TabPeekGesture.Fingers { TabPeekGesture.Fingers(rawValue: string("general.tabPeekGesture")) ?? .three }
     package var checkForUpdates: Bool { bool("updates.checkDaily") }
@@ -479,6 +481,17 @@ package final class Settings: ObservableObject {
     package var dockBadge: Bool { bool("notifications.dockBadge") }
     /// A notification's sound (AGT-U9).
     package var notificationSound: Bool { bool("notifications.sound") }
+    /// The sound of a tab's notification, by its mark: the one picked for
+    /// that kind, none at all with `notifications.sound` off.
+    package func sound(for mark: TabActivity.Mark) -> NotificationSound {
+        guard notificationSound else { return .silent }
+        switch mark {
+        case .waiting: return NotificationSound(id: string("notifications.soundWaiting"))
+        case .done: return NotificationSound(id: string("notifications.soundFinished"))
+        case .failed: return NotificationSound(id: string("notifications.soundFailed"))
+        case .none: return .standard
+        }
+    }
     /// A notice in the window for a tab out of sight that starts waiting (AGT-U9).
     package var inAppNotices: Bool { bool("notifications.inApp") }
     /// A waiting agent answered from its notification (AGT-U9, D-12 (b)).

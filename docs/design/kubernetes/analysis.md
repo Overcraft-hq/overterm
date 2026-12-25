@@ -946,21 +946,20 @@ This section is the centre of the design: the default context on this Mac is pro
 
 | Class | Recognised by | Default |
 |---|---|---|
-| Production | The context or cluster name matches `kubernetes.productionPattern` (default `(^\|[-_/.:])(prod\|prd\|production\|live)([-_/.:]\|$)`) | Writable unless `writable: false`; red everywhere, every write confirmed, destructive ones with the name typed (rules 2, 4) |
+| Production | The context's entry in `kubernetes.contexts` says `production` — never a name (the owner's decision, 2.0.2) | Writable unless `writable: false`; red everywhere, every write confirmed, destructive ones with the name typed (rules 2, 4) |
 | Local | The context name is `docker-desktop`, `orbstack`, `minikube`, `rancher-desktop` or `colima`, or starts with `kind-` or `k3d-` | Writable unless `writable: false` |
 | Remote | Everything else | Writable unless `writable: false` |
 
 **Precedence**, first match wins:
 1. a `class` set by hand in the context's `kubernetes.contexts` entry;
-2. production by name, which beats a local name, so `kind-prod-copy` is production;
-3. local by name;
-4. remote.
+2. local by name;
+3. remote.
 
 A server on 127.0.0.1 or `::1` does not make a context local: an SSH tunnel or a bastion's forward looks the same. The address is used only by the live tests, which need a local name **and** a loopback server (Section 11). A unit test pins this order, with the fake server's contexts on 127.0.0.1 among the cases.
 
-On this Mac the default pattern marks `…:cluster/acme-prod` and `globex-eu-west-1-prod` as production. The two `-dev` contexts and `kubernetes-admin@k8s-cluster` are remote. A unit test pins these five names.
+Until 2.0.2 a name with `prod`, `prd`, `production` or `live` in it was production too. The owner ended that: `…:cluster/acme-prod` is remote until the person marks it.
 
-Each context's class, writable flag and colour can be set in its `kubernetes.contexts` entry. A name the pattern misses can be marked production by hand. A context can be made less strict only by an explicit setting; it never happens implicitly.
+Each context's class, writable flag and colour can be set in its `kubernetes.contexts` entry. A context is marked production there or in Context Settings…. One marked can be made less strict only by an explicit setting; it never happens implicitly.
 
 **What read-only guarantees, and what it doesn't**
 
@@ -1222,9 +1221,8 @@ From the read-only survey of `main` at `d62c5c4`.
 - `kubeconfigs` (files and folders)
 - `kubectlPath`
 - `helmPath`
-- `productionPattern`
 - `contexts`: one entry per context name, the only place a context's own settings live. `SettingsSchema`'s values are bool, int, double, string and list today, so this adds an object kind, keyed by context name, with its validation (stage 1a). Fields:
-  - `class` (`production`, `remote` or `local`; unset means by name), `writable` (ignored on production, rule 2), `colour`, `displayName`;
+  - `class` (`production`, `remote` or `local`; unset means local by name, else remote), `writable` (ignored on production, rule 2), `colour`, `displayName`;
   - `defaultNamespace`, `accessibleNamespaces` (when set, the namespace list is never asked for), `favouriteNamespaces`;
   - `kubectl` (a path for this context), `terminalDirectory`;
   - `metrics` (`auto`, `metricsServer`, `prometheus` or `none`; `none` skips the metrics check), `prometheus` (namespace, service, port; stage 4);
@@ -1393,7 +1391,7 @@ These tests skip if no kubectl is found.
 The scenario starts a forward to a Service, deletes the pod in the fake, and ends the stand-in by its pid, as kubectl ends when its stream is lost. It then checks that Overterm resolved the Service again, started a second stand-in for the new pod, and that the pill names it. This tests Overterm's restart logic, not kubectl. Whether real kubectl exits when its pod goes is a spike item (Section 12).
 
 **E2E scenarios:**
-- `kubernetes`: the fake server through `OVERTERM_KUBECONFIG`, with three contexts on 127.0.0.1: `fake-prod` (production by name), `fake-dev` (remote) and `kind-fake` (local by name). One check per stage (Section 9).
+- `kubernetes`: the fake server through `OVERTERM_KUBECONFIG`, with three contexts on 127.0.0.1: `fake-prod` (marked production by its entry), `fake-dev` (remote) and `kind-fake` (local by name). One check per stage (Section 9).
   - ⌥⌘J opens the page; the digits switch sections; `n`, `c`, `/`; `:po` from 1b.
   - A crashing pod shows its reason.
   - Logs follow; a Secret is shown with its values masked, one is revealed, and all are dropped on navigation.
@@ -1462,13 +1460,13 @@ The first analysis's 11, updated, then new ones. Each has a recommended option.
 22. **Which kubectl:** the installed copy closest to the server's minor, within ±1, with a setting (global and per context) to override; never downloaded (**recommended**) / always the first on PATH. *Built differently: Section 15, Where the build departs.*
 23. **Cloud sign-in and discovery (EKS, AKS, GKE without a kubeconfig):** left out, kubectl's job; help on errors only (**recommended**) / built-in sign-in.
 24. **GitOps:** generic tables of Argo and Flux resources in stage 1b, trees in stage 3b, verbs in stage 4; sync left to their own CLIs in a tab (**recommended**) / dedicated dashboards. Since taken further as a summary, not a new list (docs/design/kubernetes/gitops.md: G1's summaries and state ladder, K602/K603 through it).
-25. **New: the production classifier:** the default pattern matches `prod`, `prd`, `production` and `live` as a separated word, which covers `…/acme-prod` and `globex-eu-west-1-prod`; overrides in `kubernetes.contexts` (**recommended**) / any substring `prod` / every remote context treated as production.
+25. **New: the production classifier** (ended in 2.0.2: production is only marked by hand)**:** the default pattern matches `prod`, `prd`, `production` and `live` as a separated word, which covers `…/acme-prod` and `globex-eu-west-1-prod`; overrides in `kubernetes.contexts` (**recommended**) / any substring `prod` / every remote context treated as production.
 26. **New: live proxies:** at most `maxProxies` (4), one kept for the page's context, background proxies evicted first, then the least recently used idle one; oidc logins serialized (**recommended**) / no cap.
 27. **New: shells on production:** allowed after `kubectl auth can-i` and a confirmation once per pod and session; a context can turn shells off (**recommended**) / only on writable contexts.
 28. **New: CRD re-discovery:** a CRD watch while the page shows where listing is allowed, else discovery on a 404 and every 5 minutes (**recommended**) / only on reconnect, as Lens does.
 29. **New: `kubernetes.enabled` and the rail:** on by default, with nothing running until the page or the panel opens; the rail panel placed after Docker's (**recommended**) / off until turned on in Settings.
 30. **New: apply on production:** a person's server-side apply from the editor is offered on a writable production context, each asking for the typed name and never forced — the owner's decision (1.6.0) removed the setting it once needed. An agent's `k8s_apply` there still needs the context's `applyOnProduction`. The diff with the cluster works everywhere (**recommended**) / no apply on production without a setting.
-31. **New: class precedence:** a class set by hand, then production by name, then local by name, then remote. A loopback server never makes a context local (**recommended**) / a loopback server counts as local.
+31. **New: class precedence:** a class set by hand, then local by name, then remote (production by name stood second until 2.0.2). A loopback server never makes a context local (**recommended**) / a loopback server counts as local.
 32. **New: per-context settings:** one `kubernetes.contexts` object per context, with Lens's and Freelens's cluster settings except the icon and the OpenShift Prometheus token, which stay out (**recommended**) / separate top-level settings per field. *Built differently: Section 15, Where the build departs.*
 33. **New: what the Overview's health checks read (3.9):** the Overview's count reads more than the lists already hold, because list rows are Table rows with no object, and the template checks need specs. While the Overview shows on screen it makes one GET a list of whole objects, with no watch, in the context and namespace shown (all namespaces too). Each list is bounded: pods 200, and 500 each for Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs, CronJobs, Services, Ingresses, PDBs, HPAs, and the Argo CD, Flux and cert-manager kinds the context serves. A cut list is said. Production is read the same way, since the page already reads it when shown. Never a Secret or a ConfigMap. What may carry a secret is dropped as each list is decoded: env values (names kept), Helm values, the last-applied annotation, managedFields. Nothing is kept once the Overview hides. The findings show on the Overview and in each object's detail, not as a list column, because a column would need the same reads on every list (**recommended**) / Table rows only, with only the status checks (restarts, Pending, PDB, HPA, Ready) and no template checks / a findings column on every list, read with each list.
 

@@ -2,7 +2,8 @@ import Foundation
 
 /// A root's settings in one place, from its card (SET-U9): its
 /// `terraform.roots` entry — the name it is shown by, a class set by hand
-/// (production or remote, which only raises what the names say), and
+/// (production — the only way it is, beside the pattern and accounts of
+/// Settings — or remote), and
 /// `writable`. Edited here, written back through `Settings.set`, so
 /// settings.json is edited in place by `SettingsJSON` — its comments, the
 /// entry's other fields (ones this build doesn't know included) and every
@@ -17,13 +18,13 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
     package let rootName: String
     /// The root's path, as its card has it ("" for the top).
     package let path: String
-    /// The class the root has now, and why — by its names, or by hand:
+    /// The class the root has now, and why — its own mark, or another's:
     /// followed while the form is open (`follow`), so a root that became
     /// production meanwhile is judged as production by the sheet and Save.
     package private(set) var currentClass: TerraformClass
     package private(set) var reason: String
 
-    /// Nil: its names decide.
+    /// Nil: not set.
     package var rootClass: TerraformClass?
     package var displayName: String
     /// Nil: writable, the default on every class.
@@ -143,7 +144,7 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
         if classLowered(entry: checkedEntry) {
             said.append(
                 currentClass == .production && !reason.contains("terraform.roots")
-                    ? "its class by hand is taken off (its names still make it production)"
+                    ? "its own class is taken off (your production names, accounts or a marked Kubernetes context still make it production)"
                     : "it is no longer production by hand — its applies stop asking for its name, and the red band goes")
         }
         if writableRaised(entry: checkedEntry) { said.append("it is no longer plan only: shown plans can be applied") }

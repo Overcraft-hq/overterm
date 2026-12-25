@@ -343,7 +343,7 @@ package final class TerraformPanelModel: ObservableObject {
             // Whether an agent started here gets Terraform's writes denied (3.4).
             TerraformAgentGuards.shared.record(
                 checkout, roots: result.roots, complete: !listing.capped, settings: settings, identities: identities)
-            // Every production workspace's identity the root's own signals
+            // Every production workspace's identity a mark on the root's own names
             // say — never the shell's AWS_PROFILE alone (`identityToRemember`).
             TerraformRootStore.shared.rememberProduction(result.roots.flatMap(\.rememberedIdentities))
             await self.askVersions(settingPath: settingPath)

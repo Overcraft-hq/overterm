@@ -7,7 +7,7 @@ package enum KubernetesFeature {
         KeySheet.pageKeysStorage.append(KeySheet.PageKeys(page: "Kubernetes") { KubeKeySheet.pageGroups })
         // A kubectl-family command: the files its context comes from are
         // read the first time, never per command.
-        PaneBlocks.commandNoticedStorage.append { title, cwd, kubeconfig in KubeAmbientContexts.shared.noticed(title, cwd: cwd, kubeconfig: kubeconfig) }
+        PaneBlocks.commandNoticedStorage.append { title, cwd in KubeAmbientContexts.shared.noticed(title, cwd: cwd) }
         SettingsSchema.entryFieldsStorage["kubernetes.contexts"] = KubeContextSettings.fields
         Tab.kubeBadgeHook = { @MainActor tab in KubeTabBadge.of(tab.terminals.map { KubeTabBadge.Pane(pin: $0.kubePin, lost: $0.kubePinLost) }) }
         BrowserMCP.featuresStorage.append(

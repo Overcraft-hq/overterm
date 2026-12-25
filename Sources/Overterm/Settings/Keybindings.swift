@@ -293,6 +293,8 @@ package enum KeyCommands {
         .init("app.secureKeyboardEntry", "Secure Keyboard Entry", group: "Overterm"),
         .init("app.hide", "Hide Overterm", group: "Overterm", key: "cmd+h"),
         .init("app.hideOthers", "Hide Others", group: "Overterm", key: "alt+cmd+h"),
+        // Waits for the agents' turns, then quits (QuitWait). No key by default.
+        .init("app.quitWhenAgentsFinish", "Quit When Agents Finish", group: "Overterm"),
         .init("app.quit", "Quit Overterm", group: "Overterm", key: "cmd+q", ghostty: "quit"),
         // Tabs
         .init("tabs.new", "New Tab", group: "Tabs", key: "cmd+t", ghostty: "new_tab"),
@@ -318,6 +320,9 @@ package enum KeyCommands {
         // and ⌘K, bindable; no key by default.
         .init("tabs.copyLink", "Copy Link to Tab", group: "Tabs"),
         .init("tabs.suspend", "Suspend / Resume Tab", group: "Tabs"),
+        // In the menu, the tab's menu and ⌘K, bindable; no key by default.
+        .init("tabs.mute", "Mute / Unmute Tab", group: "Tabs"),
+        .init("tabs.markUnread", "Mark Tab as Unread", group: "Tabs"),
         .init("tabs.moveToNewWindow", "Move Tab to New Window", group: "Tabs"),
         .init("worktrees.cleanUp", "Clean Up Merged Worktrees…", group: "Tabs"),
         .init("tabs.close", "Close (the pane, or the tab)", group: "Tabs", key: "cmd+w", ghostty: "close_surface"),
@@ -325,6 +330,11 @@ package enum KeyCommands {
         .init("tabs.reopenClosed", "Reopen Closed Tab", group: "Tabs", key: "shift+cmd+t"),
         .init("tabs.next", "Show Next Tab", group: "Tabs", key: "shift+cmd+]", ghostty: "next_tab"),
         .init("tabs.previous", "Show Previous Tab", group: "Tabs", key: "shift+cmd+[", ghostty: "previous_tab"),
+        // Where you were, across tabs and panes (`TabHistory`): the editor's
+        // Go Back is ⌃-, its files' own. ⌃⌘[ and ⌃⌘] are Linux's alone in
+        // Ghostty v1.4.0 (below), and nobody else's here.
+        .init("tabs.back", "Back to the Last Tab or Pane", group: "Tabs", key: "ctrl+cmd+["),
+        .init("tabs.forward", "Forward to the Next Tab or Pane", group: "Tabs", key: "ctrl+cmd+]"),
         // ⌘I is the inbox, as the designs have it; Tab Info moves to ⌃⌘I
         // (⌥⌘I is Ghostty's inspector, which it eats before the menu).
         .init("tabs.info", "Tab Info", group: "Tabs", key: "ctrl+cmd+i"),
@@ -349,7 +359,7 @@ package enum KeyCommands {
         // these went to ⌃⌘ — which isn't free. Ghostty v1.4.0's macOS ⌃⌘
         // defaults are the arrows (resize_split), = (equalize_splits) and
         // F (toggle_fullscreen), and ⌃⇧⌘J; its ⌃⌘[ and ⌃⌘] are Linux's only
-        // (src/config/Config.zig). ⌃⌘F is taken over from Ghostty's
+        // (src/config/Config.zig), so Back and Forward have them. ⌃⌘F is taken over from Ghostty's
         // fullscreen for Focus on This Group: a menu command with no Ghostty
         // action, so `ghosttyLines` writes ⌃⌘F's unbind. ⌃⌘= stays Ghostty's
         // action (`splits.equalize`, equalize_splits on its own key), and

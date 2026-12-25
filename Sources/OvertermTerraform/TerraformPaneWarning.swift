@@ -170,8 +170,8 @@ package struct TerraformPaneWarning: Equatable, Sendable {
     package var inheritedDataDir = false
     package var isWrite = false
     /// The state identity to keep as production (`TerraformRootCard.identityToRemember`):
-    /// production by the root's own signals, the run's var files among them.
-    package var rememberIdentity: TerraformStateIdentity?
+    /// production by a mark on the root's own names, the run's var files among them.
+    package var rememberIdentity: TerraformMarkedIdentity?
     /// The state it touches: a write there makes Overterm's plans of it stale (3.6).
     package var identity: TerraformStateIdentity?
     /// The checkout it runs in, by its folder's name: "applied from `bump-eks`".
@@ -200,7 +200,7 @@ package struct TerraformPaneWarning: Equatable, Sendable {
     /// The warning for `process` (or, `probable`, a command that probably
     /// runs terraform) in `folder`, from the folder's facts. `runFiles` are
     /// the var files and backend-config files the run itself names
-    /// (`TerraformCommandLine.namedFiles`): signal 4 of 5.1.
+    /// (`TerraformCommandLine.namedFiles`), matched against the person's pattern too.
     package static func make(
         tool: String, operation: String?, isWrite: Bool, folder: URL, checkout: URL?, facts: TerraformRootFacts, workspaceVariable: String?,
         dataDirVariable: String?, awsProfile: String?, runFiles: [String] = [], probably: Bool, settings: TerraformClassSettings,
@@ -367,7 +367,7 @@ package final class TerraformPaneMonitor: ObservableObject {
         var candidates: [Candidate] = []
         var finished: [FinishedWrite] = []
         for controller in NSApp.windows.compactMap({ $0.windowController as? any TerminalWindowHost }) {
-            for tab in controller.store.tabs {
+            for tab in controller.store.liveTabs {
                 guard let checkout = tab.checkoutSource?.root, TerraformCheckouts.shared.hasRoots(checkout) != false else { continue }
                 finished += finishedWrites(in: tab, controller: controller, checkout: checkout)
                 // Paired above (or by the census), then kept: no scan here.
@@ -630,7 +630,7 @@ package struct TerraformInfoRow: Equatable, Sendable {
     package var providers: Int
     package var dataBytes: UInt64?
     /// What Tab Info's caller keeps as production (`TerraformRootStore`).
-    package var rememberIdentity: TerraformStateIdentity?
+    package var rememberIdentity: TerraformMarkedIdentity?
 
     private static let sizeLock = NSLock()
     nonisolated(unsafe) private static var sizes: [String: (at: Date, bytes: UInt64)] = [:]

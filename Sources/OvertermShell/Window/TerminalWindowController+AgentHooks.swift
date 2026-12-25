@@ -15,7 +15,7 @@ extension TerminalWindowController {
     /// it moves on. False when no pane of this window has `tag`.
     @discardableResult
     package func receiveAgentHook(tag: String, event: AgentHooks.Event, now: Date = Date()) -> Bool {
-        guard let tab = store.tabs.first(where: { $0.terminals.contains { $0.processTag == tag } }),
+        guard let tab = store.liveTabs.first(where: { $0.terminals.contains { $0.processTag == tag } }),
             let pane = tab.terminals.first(where: { $0.processTag == tag })
         else { return false }
         // What its sandbox refused (stage 2): said on the pane, nothing else moves.
@@ -60,7 +60,7 @@ extension TerminalWindowController {
         agentHookPanes[tag] = nil
         // Its queue was for that agent: kept, but paused — never sent to
         // whatever is started there next unless resumed by hand.
-        for tab in store.tabs {
+        for tab in store.liveTabs {
             for pane in tab.terminals where pane.processTag == tag {
                 let blocks = blocks(of: pane)
                 blocks.clearSandboxRefusal()

@@ -94,7 +94,7 @@ extension TerminalWindowController {
     /// The API client of the checkout an agent's pane is in: the panel's
     /// when it shows that checkout, else one of its own, read now.
     package func agentAPI(forPane tag: String) -> AgentAPI? {
-        guard let tab = store.tabs.first(where: { $0.terminals.contains { $0.processTag == tag } }),
+        guard let tab = store.liveTabs.first(where: { $0.terminals.contains { $0.processTag == tag } }),
             let root = tab.checkoutSource?.root
         else { return nil }
         // Read on the agent's call (APIMCP awaits loadIfNeeded), off the main thread.
