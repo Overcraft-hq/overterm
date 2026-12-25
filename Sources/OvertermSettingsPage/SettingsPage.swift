@@ -750,6 +750,7 @@ package struct SettingsPageView: View {
         case .themes:
             ThemesSettings(model: model, settings: settings, catalog: .shared, theme: theme)
         default:
+            if model.section == .browser { BrowserPresetsSettings(settings: settings, theme: theme) }
             SpecRows(section: model.section, model: model, settings: settings, theme: theme)
             if model.section == .appearance || model.section == .terminal { GhosttyNote(model: model, theme: theme) }
             if model.section == .browser {
