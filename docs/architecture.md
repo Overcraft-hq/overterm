@@ -14556,7 +14556,7 @@ answers now wait for the next flush and are ranked once together
 (`KubeGitOpsSession.reranking`; `KubeGitOpsSessionTests`).
 
 **`kubernetesScale`** (`E2ERunner+KubernetesScale`, testKubernetesScale,
-its own OVERTERM_KUBECONFIG): a large cluster's shape — 5,000 pods across
+its own OVERTERM_KUBECONFIG): a large cluster's shape — 10,000 pods across
 50 namespaces, each namespace's ten Deployments with their ReplicaSets and
 a Service each, `acme-00` one Deployment of 200 pods — listed in every
 namespace: the first list to rows by one streaming list (under 5 s; ~0.5
@@ -14569,6 +14569,14 @@ the 200-pod Deployment's dependency tree (under 2 s; ~0.3 s; its pods one
 bounded read by its selector, 150 counted not drawn), late again (0.71 s,
 0.36), and the footprint after (under 900 MB; ~310, the fake's objects in
 the same process). Reads only.
+  The list is also left open while 150 pods a second change, alone, with a
+  pod selected, filtered, and with ten pods' merged logs running: the main
+  thread's share and its longest hold are noted. What keeps it cheap:
+  `KubeRows` keeps its rows in order and stamps each change, the page
+  reads a row (`KubeReadRows`: its summary, the filter's answer) once
+  until it changes, what fails is counted once a batch, and a batch waits
+  longer the more rows there are, half a second at most
+  (`KubernetesModel.pace`).
 
 ## Terraform
 
