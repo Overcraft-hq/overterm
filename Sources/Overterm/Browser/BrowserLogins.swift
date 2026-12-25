@@ -35,10 +35,24 @@ package struct BrowserLoginIndex: Codable, Equatable, Sendable {
 /// isolated run or a unit test.
 @MainActor
 package protocol BrowserLoginSecrets: AnyObject {
-    func password(id: UUID, profile: String) -> String?
-    /// False when it couldn't be kept.
-    func set(_ password: String, id: UUID, profile: String, label: String) -> Bool
+    func secret(id: UUID, profile: String) -> BrowserLoginSecret?
+    /// False when it couldn't be kept. `origin`: the login's origin key,
+    /// kept in the item itself (nil only for a test's item from before).
+    func set(_ password: String, origin: String?, id: UUID, profile: String, label: String) -> Bool
     func remove(id: UUID, profile: String)
+}
+
+/// A keychain item's password and the origin it was saved for — the
+/// item's own word, not the index's, which nothing authenticates.
+package struct BrowserLoginSecret: Equatable, Sendable {
+    package let password: String
+    /// `BrowserLoginOrigin.key`; nil in an item made before it was kept.
+    package let origin: String?
+
+    package init(password: String, origin: String?) {
+        self.password = password
+        self.origin = origin
+    }
 }
 
 /// The browser's saved logins (R3): one keychain item each, the index
@@ -92,11 +106,23 @@ package final class BrowserLogins: ObservableObject {
         index.logins.first { $0.profile == profile && $0.origin == origin && $0.username == username }
     }
 
-    package func password(for login: BrowserLogin) -> String? {
-        let password = secrets.password(id: login.id, profile: login.profile)
-        if let password { known[login.id] = password }
-        return password
+    /// Its password and the origin its keychain item names — nil when the
+    /// item is gone or names another origin than the index (an index
+    /// edited by something else never sends a password elsewhere). An item
+    /// from before origins were kept is given the index's, once.
+    package func verified(_ login: BrowserLogin) -> (password: String, origin: BrowserLoginOrigin)? {
+        guard let secret = secrets.secret(id: login.id, profile: login.profile) else { return nil }
+        guard let key = secret.origin else {
+            _ = secrets.set(secret.password, origin: login.origin.key, id: login.id, profile: login.profile, label: Self.label(login))
+            known[login.id] = secret.password
+            return (secret.password, login.origin)
+        }
+        guard key == login.origin.key, let origin = BrowserLoginOrigin(key: key) else { return nil }
+        known[login.id] = secret.password
+        return (secret.password, origin)
     }
+
+    package func password(for login: BrowserLogin) -> String? { verified(login)?.password }
 
     /// The passwords this run saved or read, by login — memory only, so a
     /// submitted login is judged without reading the keychain.
@@ -110,7 +136,7 @@ package final class BrowserLogins: ObservableObject {
     @discardableResult
     package func save(origin: BrowserLoginOrigin, username: String, password: String, profile: String) -> BrowserLogin? {
         let login = find(origin: origin, username: username, profile: profile) ?? BrowserLogin(profile: profile, origin: origin, username: username)
-        guard secrets.set(password, id: login.id, profile: profile, label: Self.label(login)) else { return nil }
+        guard secrets.set(password, origin: origin.key, id: login.id, profile: profile, label: Self.label(login)) else { return nil }
         known[login.id] = password
         if !index.logins.contains(where: { $0.id == login.id }) { index.logins.append(login) }
         write()
@@ -123,7 +149,7 @@ package final class BrowserLogins: ObservableObject {
         guard let at = index.logins.firstIndex(where: { $0.id == id }) else { return false }
         var login = index.logins[at]
         login.username = username
-        if let password, !secrets.set(password, id: id, profile: login.profile, label: Self.label(login)) { return false }
+        if let password, !secrets.set(password, origin: login.origin.key, id: id, profile: login.profile, label: Self.label(login)) { return false }
         if let password { known[id] = password }
         index.logins[at] = login
         write()
@@ -258,20 +284,26 @@ package final class BrowserKeychainLoginSecrets: BrowserLoginSecrets {
         return query
     }
 
-    package func password(id: UUID, profile: String) -> String? {
+    package func secret(id: UUID, profile: String) -> BrowserLoginSecret? {
         for dataProtection in [true, false] {
             var query = query(id, profile, dataProtection: dataProtection)
             query[kSecReturnData as String] = true
+            query[kSecReturnAttributes as String] = true
             query[kSecMatchLimit as String] = kSecMatchLimitOne
             var result: CFTypeRef?
-            if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data { return String(data: data, encoding: .utf8) }
+            guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let item = result as? [String: Any],
+                let data = item[kSecValueData as String] as? Data, let password = String(data: data, encoding: .utf8)
+            else { continue }
+            let origin = (item[kSecAttrGeneric as String] as? Data).flatMap { String(data: $0, encoding: .utf8) }
+            return BrowserLoginSecret(password: password, origin: origin)
         }
         return nil
     }
 
-    package func set(_ password: String, id: UUID, profile: String, label: String) -> Bool {
+    package func set(_ password: String, origin: String?, id: UUID, profile: String, label: String) -> Bool {
         // Kept already: changed in place, so a failed write never loses the old one.
-        let changes: [String: Any] = [kSecValueData as String: Data(password.utf8), kSecAttrLabel as String: label]
+        var changes: [String: Any] = [kSecValueData as String: Data(password.utf8), kSecAttrLabel as String: label]
+        if let origin { changes[kSecAttrGeneric as String] = Data(origin.utf8) }
         for dataProtection in [true, false] where SecItemUpdate(query(id, profile, dataProtection: dataProtection) as CFDictionary, changes as CFDictionary) == errSecSuccess {
             return true
         }
@@ -280,6 +312,7 @@ package final class BrowserKeychainLoginSecrets: BrowserLoginSecrets {
             item[kSecValueData as String] = Data(password.utf8)
             item[kSecAttrLabel as String] = label
             item[kSecAttrSynchronizable as String] = false
+            if let origin { item[kSecAttrGeneric as String] = Data(origin.utf8) }
             if dataProtection, let presence = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, nil) {
                 item[kSecAttrAccessControl as String] = presence
             } else {
@@ -303,14 +336,14 @@ package final class BrowserKeychainLoginSecrets: BrowserLoginSecrets {
 /// For isolated runs and tests: nothing reaches the user's keychain.
 @MainActor
 package final class BrowserMemoryLoginSecrets: BrowserLoginSecrets {
-    package private(set) var saved: [String: String] = [:]
+    package private(set) var saved: [String: BrowserLoginSecret] = [:]
 
     package init() {}
 
     private func key(_ id: UUID, _ profile: String) -> String { "\(profile)/\(id.uuidString)" }
-    package func password(id: UUID, profile: String) -> String? { saved[key(id, profile)] }
-    package func set(_ password: String, id: UUID, profile: String, label: String) -> Bool {
-        saved[key(id, profile)] = password
+    package func secret(id: UUID, profile: String) -> BrowserLoginSecret? { saved[key(id, profile)] }
+    package func set(_ password: String, origin: String?, id: UUID, profile: String, label: String) -> Bool {
+        saved[key(id, profile)] = BrowserLoginSecret(password: password, origin: origin)
         return true
     }
     package func remove(id: UUID, profile: String) { saved[key(id, profile)] = nil }

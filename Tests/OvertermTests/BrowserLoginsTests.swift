@@ -328,6 +328,33 @@ final class BrowserLoginsTests: XCTestCase {
         XCTAssertEqual(secrets.reads, 0)
     }
 
+    /// The index names the site, but the keychain item's own origin decides.
+    func testAnEditedIndexNeverSendsAPasswordElsewhere() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("logins-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("browser-logins.json")
+        let secrets = BrowserMemoryLoginSecrets()
+        let store = BrowserLogins(secrets: secrets, file: file)
+        let saved = try XCTUnwrap(store.save(origin: origin("https://bank.example.com"), username: "ada", password: "bank-pw", profile: "default"))
+        XCTAssertEqual(store.verified(saved)?.origin, origin("https://bank.example.com"))
+        let edited = try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "bank.example.com", with: "evil.example.net")
+        try edited.write(to: file, atomically: true, encoding: .utf8)
+        let tampered = BrowserLogins(secrets: secrets, file: file)
+        let offered = tampered.offered(for: URL(string: "https://evil.example.net/"), profile: "default")
+        XCTAssertEqual(offered.count, 1, "the edited index offers it…")
+        XCTAssertNil(tampered.verified(offered[0].login), "…but its item names the bank: no password")
+        XCTAssertNil(tampered.password(for: offered[0].login))
+    }
+
+    func testAnItemFromBeforeOriginsWereKeptIsGivenTheIndexsOnce() {
+        let secrets = BrowserMemoryLoginSecrets()
+        let store = BrowserLogins(secrets: secrets, file: nil)
+        let login = store.save(origin: origin("https://example.com"), username: "ada", password: "pw-1234", profile: "default")!
+        _ = secrets.set("pw-1234", origin: nil, id: login.id, profile: "default", label: "old")
+        XCTAssertEqual(store.verified(login)?.password, "pw-1234")
+        XCTAssertEqual(secrets.secret(id: login.id, profile: "default")?.origin, "https://example.com", "rewritten with its origin")
+    }
+
     func testImportAddsAndUpdates() {
         let store = BrowserLogins(secrets: BrowserMemoryLoginSecrets(), file: nil)
         store.save(origin: origin("https://example.com"), username: "ada", password: "old", profile: "default")
@@ -349,13 +376,13 @@ final class BrowserLoginsTests: XCTestCase {
         let secrets = BrowserKeychainLoginSecrets(servicePrefix: "\(AppEnvironment.bundleIdentifier).tests.browser-logins-\(UUID().uuidString)")
         let id = UUID()
         defer { secrets.remove(id: id, profile: "default") }
-        XCTAssertTrue(secrets.set("first", id: id, profile: "default", label: "Overterm test"))
-        XCTAssertEqual(secrets.password(id: id, profile: "default"), "first")
-        XCTAssertTrue(secrets.set("second", id: id, profile: "default", label: "Overterm test"))
-        XCTAssertEqual(secrets.password(id: id, profile: "default"), "second")
-        XCTAssertNil(secrets.password(id: id, profile: "other"), "another profile's service")
+        XCTAssertTrue(secrets.set("first", origin: "https://example.com", id: id, profile: "default", label: "Overterm test"))
+        XCTAssertEqual(secrets.secret(id: id, profile: "default"), BrowserLoginSecret(password: "first", origin: "https://example.com"))
+        XCTAssertTrue(secrets.set("second", origin: "https://example.com", id: id, profile: "default", label: "Overterm test"))
+        XCTAssertEqual(secrets.secret(id: id, profile: "default")?.password, "second")
+        XCTAssertNil(secrets.secret(id: id, profile: "other"), "another profile's service")
         secrets.remove(id: id, profile: "default")
-        XCTAssertNil(secrets.password(id: id, profile: "default"))
+        XCTAssertNil(secrets.secret(id: id, profile: "default"))
     }
 }
 
@@ -364,10 +391,12 @@ final class BrowserLoginsTests: XCTestCase {
 private final class CountingSecrets: BrowserLoginSecrets {
     private let memory = BrowserMemoryLoginSecrets()
     var reads = 0
-    func password(id: UUID, profile: String) -> String? {
+    func secret(id: UUID, profile: String) -> BrowserLoginSecret? {
         reads += 1
-        return memory.password(id: id, profile: profile)
+        return memory.secret(id: id, profile: profile)
     }
-    func set(_ password: String, id: UUID, profile: String, label: String) -> Bool { memory.set(password, id: id, profile: profile, label: label) }
+    func set(_ password: String, origin: String?, id: UUID, profile: String, label: String) -> Bool {
+        memory.set(password, origin: origin, id: id, profile: profile, label: label)
+    }
     func remove(id: UUID, profile: String) { memory.remove(id: id, profile: profile) }
 }

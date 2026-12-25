@@ -230,7 +230,11 @@ extension BrowserSession {
         guard BrowserLoginSite.mayFill(login: login.origin, frame: origin, main: main) else {
             return .refused("This login is for \(login.origin.shown), not this page.")
         }
-        guard let password = BrowserLogins.shared.password(for: login) else { return .missing }
+        // The keychain item's own origin decides, not the index's.
+        guard let (password, saved) = BrowserLogins.shared.verified(login) else { return .missing }
+        guard BrowserLoginSite.mayFill(login: saved, frame: origin, main: main) else {
+            return .refused("This login's keychain item is for \(saved.shown), not this page.")
+        }
         // Held before the value reaches the page: no agent's read slips in
         // while the script runs, and no tool's answer ever says it.
         BrowserLoginSecretsSeen.shared.note(password)
