@@ -34,6 +34,7 @@ extension E2ERunner {
         await questionChecks(waiting: first)
         await progressChecks(first, beside: second)
         await muteChecks(first, beside: second)
+        await historyChecks(first, second)
     }
 
     /// OSC 9;4's number, from the pty to the bar.
@@ -94,6 +95,49 @@ extension E2ERunner {
         tab.activity.seen()
         app.store.select(other)
         await pause(0.3)
+    }
+
+    /// Back after a jump to the tab that needs you, Forward again, across
+    /// panes too, a closed tab skipped.
+    private func historyChecks(_ first: Tab, _ second: Tab) async {
+        func press(_ id: String) {
+            guard let item = NSApp.mainMenu?.items.lazy.flatMap({ $0.submenu?.items ?? [] }).first(where: { $0.identifier?.rawValue == id }) else { return }
+            _ = app.perform(item.action, with: item)
+        }
+        func at(_ tab: Tab, _ pane: TerminalView? = nil) async -> Bool {
+            await eventually(3) { self.app.store.selectedID == tab.id && self.window.firstResponder === (pane ?? tab.terminal) }
+        }
+        app.store.select(first)
+        _ = await at(first)
+        app.splitRight(nil)
+        guard let left = first.terminals.first, let right = first.terminals.last, left !== right else { return check("two panes", false) }
+        _ = await at(first, right)
+        window.makeFirstResponder(left)
+        await pause(0.3)
+        second.activity.handle(.bell, visible: false)
+        app.showNextAttention(nil)
+        check("the jump goes to the tab that needs you", await at(second))
+        press("tabs.back")
+        check("Back returns to the tab and pane you were in", await at(first, left))
+        press("tabs.back")
+        check("then to the other pane", await at(first, right))
+        press("tabs.forward")
+        press("tabs.forward")
+        check("Forward goes on again", await at(second))
+        app.newTab(nil)
+        await settledPrompt()
+        guard let third = app.store.selected, third !== second else { return check("a third tab", false) }
+        app.store.select(first)
+        _ = await at(first)
+        app.closeTabs([third])
+        if await eventually(3, { self.window.attachedSheet != nil }) { answerActivitySheet(.alertFirstButtonReturn) }
+        check("the third tab closes", await eventually(5) { !self.app.store.tabs.contains { $0 === third } })
+        press("tabs.back")
+        check("a closed tab is skipped", await at(second))
+        app.openSettings()
+        await eventually(3) { self.app.store.pageShowing }
+        press("tabs.back")
+        check("from a page, Back is the tab it covers", await eventually(3) { !self.app.store.pageShowing } && app.store.selectedID == second.id)
     }
 
     /// The waiting tab says what it asks, until answered.

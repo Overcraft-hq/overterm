@@ -1420,7 +1420,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             guard let self, let tab, let pane, tab.splits.contains(pane) else { return }
             tab.focus(pane)
             self.refreshHost(tab)
-            if self.store.selectedID == tab.id { self.bindSearchBar(to: pane) }
+            if self.store.selectedID == tab.id {
+                self.bindSearchBar(to: pane)
+                self.noteTabVisit()
+            }
             // An island's mirror follows each tab's focused pane.
             self.keyMirror.refresh()
         }
@@ -2197,6 +2200,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func windowDidBecomeKey(_ notification: Notification) {
+        noteTabVisit()
         markSelectedSeen()
         // The Kubernetes list is the app's: the window looked at asks with its filter.
         if kubernetesPage.visible { kubernetesPage.applySelector() }
@@ -6008,6 +6012,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // the terminal behind it and stop answering the arrows.
         if store.renamingID == nil && !peek.isOpen { window?.makeFirstResponder(selected.terminal) }
         window?.title = selected.title
+        noteTabVisit()
         markSelectedSeen()
         // Tree, worktrees and diff show the tab's checkout: attached, else
         // where its agent works, else the shell's directory.
@@ -6532,6 +6537,8 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = store.selected?.isMuted == true ? .on : .off
             return store.selected != nil
         }
+        if menuItem.action == #selector(goBackInTabs(_:)) { return store.pageShowing || canStepInTabs(-1) }
+        if menuItem.action == #selector(goForwardInTabs(_:)) { return canStepInTabs(1) }
         if menuItem.action == #selector(markTabUnread(_:)) { return store.selected?.activity.needsAttention == false }
         if menuItem.action == #selector(togglePaneInputLock(_:)) {
             menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off

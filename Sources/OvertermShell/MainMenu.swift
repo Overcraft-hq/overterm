@@ -303,6 +303,9 @@ package enum MainMenu {
         windowMenu.addItem(.separator())
         command(windowMenu, "Show Next Tab", #selector(TerminalWindowController.selectNextTab(_:)), "tabs.next")
         command(windowMenu, "Show Previous Tab", #selector(TerminalWindowController.selectPreviousTab(_:)), "tabs.previous")
+        // Where you were: the tab and pane before the last jump.
+        command(windowMenu, "Back to the Last Tab or Pane", #selector(TerminalWindowController.goBackInTabs(_:)), "tabs.back")
+        command(windowMenu, "Forward to the Next Tab or Pane", #selector(TerminalWindowController.goForwardInTabs(_:)), "tabs.forward")
         windowMenu.addItem(.separator())
         command(windowMenu, "Move Tab to New Window", #selector(TerminalWindowController.moveSelectedTabToNewWindow(_:)), "tabs.moveToNewWindow")
         command(windowMenu, "Move Group to New Window", #selector(TerminalWindowController.moveSelectedGroupToNewWindow(_:)), "groups.moveToNewWindow")
