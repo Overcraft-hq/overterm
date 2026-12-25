@@ -1389,7 +1389,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "docker.engines", section: .docker, group: "Engines", title: "Each engine's own settings",
             help:
-                "By the context's name, else the engine's host: its class (production, remote or local; unset, a production-looking name or host makes it production, an engine on this Mac local, the rest remote — set by hand it only raises), writable (false: Overterm changes nothing there, production included) and agentWrites (a remote or production engine's: agents may ask to change it only when true). On production, remove, down, Clean Up and a shell in a container ask with the engine's name typed; stop and restart ask first.",
+                "By the context's name, else the engine's host: its class (production, remote or local; unset, an engine on this Mac is local and the rest remote, and nothing is production unless set so here — it only raises), writable (false: Overterm changes nothing there, production included) and agentWrites (a remote or production engine's: agents may ask to change it only when true). On production, remove, down, Clean Up and a shell in a container ask with the engine's name typed; stop and restart ask first.",
             kind: .entries(SettingEntries(noun: "engine", fields: entryFields("docker.engines"))), defaultValue: .entries([:]),
             requires: "docker.enabled", heldWhenEditedOutside: true),
         SettingSpec(

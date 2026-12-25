@@ -1,9 +1,9 @@
 import Foundation
 
 /// What kind of engine Overterm talks to, and so what it asks before a
-/// write there (DOCK-G1, decision D-3 (b): Kubernetes' model). Ordered:
-/// a class set by hand only ever raises the one the engine's name and
-/// address suggest.
+/// write there (DOCK-G1). Ordered: a class set by hand only ever raises
+/// the one its address gives — local or remote. Production is only ever
+/// set by hand; an engine's name says nothing of it.
 package enum DockerEngineClass: String, CaseIterable, Comparable, Sendable {
     case local, remote, production
 
@@ -29,8 +29,8 @@ package enum DockerEngineClass: String, CaseIterable, Comparable, Sendable {
 /// An engine's own settings: its entry in `docker.engines`, by its
 /// context's name or its host.
 package struct DockerEngineSettings: Equatable, Sendable {
-    /// Set by hand; it only raises the suggested class (`local` on a
-    /// production-named engine changes nothing). Nil: the name decides.
+    /// Set by hand; it only raises the class its address gives (`local` on
+    /// a remote engine changes nothing). Nil: the address decides.
     package var engineClass: DockerEngineClass?
     /// Nil: writable, on every class. False: Overterm changes nothing on
     /// it — production included; nothing is ever locked otherwise.
@@ -55,7 +55,8 @@ package struct DockerEngineSettings: Equatable, Sendable {
     package static let fields: [SettingField] = [
         SettingField(
             name: "class", kind: .choice(DockerEngineClass.allCases.map { SettingOption(value: $0.rawValue, label: $0.title) }),
-            help: "production, remote or local; unset, the engine's name and host decide. Set by hand it only raises: local on a production name changes nothing."
+            help:
+                "production asks more before a write; nothing is production unless set so here. Unset, an engine on this Mac is local and any other remote. It only raises: local on a remote engine changes nothing."
         ),
         SettingField(
             name: "writable", kind: .toggle,
@@ -73,34 +74,16 @@ package struct DockerEngineSettings: Equatable, Sendable {
     }
 }
 
-/// Which class an engine is, by the rule Kubernetes and Terraform use for
-/// their targets: production by a word of its name — its context's, or the
-/// host it is reached at —, local when it is on this Mac (its own socket, a
-/// VM's forwarded to localhost), else remote. Pure.
+/// Which class an engine is: production only when its entry says so, local
+/// when it is on this Mac (its own socket, a VM's forwarded to localhost),
+/// else remote. Pure.
 package enum DockerEngineClassifier {
-    /// `prod`, `prd`, `production` or `live` as a word of the name, a
-    /// digit run allowed (`prod2`): the one rule every target is
-    /// suggested production by (`ProductionNames`).
-    package static func isProduction(name: String) -> Bool { ProductionNames.matches(name) }
+    /// Where it is, before any setting.
+    package static func located(_ endpoint: DockerEndpoint) -> DockerEngineClass { endpoint.remoteHost == nil ? .local : .remote }
 
-    /// The names an engine goes by: its context, the host it is reached at.
-    package static func names(of endpoint: DockerEndpoint) -> [String] {
-        var names: [String] = []
-        if let context = endpoint.context, context != "default" { names.append(context) }
-        if let host = endpoint.remoteHost { names.append(host) }
-        if case .ssh(let target) = endpoint.address, let user = target.user { names.append("\(user)@\(target.host)") }
-        return names
-    }
-
-    /// What its name and address say, before any setting.
-    package static func suggested(_ endpoint: DockerEndpoint) -> DockerEngineClass {
-        if names(of: endpoint).contains(where: isProduction(name:)) { return .production }
-        return endpoint.remoteHost == nil ? .local : .remote
-    }
-
-    /// The class in force: the suggested one, raised by a class set by hand.
+    /// The class in force: where it is, raised by a class set by hand.
     package static func classify(_ endpoint: DockerEndpoint, set: DockerEngineClass?) -> DockerEngineClass {
-        max(suggested(endpoint), set ?? .local)
+        max(located(endpoint), set ?? .local)
     }
 
     /// Its entry in `docker.engines`: by its context's name, else its host
