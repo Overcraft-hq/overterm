@@ -15,23 +15,31 @@ package final class ObservabilityCatalog: ObservableObject {
     package init(session: DatabaseSession) { self.session = session }
 
     package func load(force: Bool = false) async {
-        guard force || !loaded, let driver = session?.observability else { return }
+        // A failed read isn't a read: the folder opened again asks again.
+        guard force || !loaded || error != nil, let driver = session?.observability else { return }
         do {
             names = try await driver.names()
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            guard let gap = await session?.gap(for: error, from: driver) else { return }
+            self.error = gap.said
         }
         loaded = true
+    }
+
+    /// What failed, asked for again: once the connection is open anew.
+    package func retryFailed() async {
+        if error != nil { await load(force: true) }
+        for name in failed.keys.sorted() { await loadValues(name) }
     }
 
     package func loadValues(_ name: String) async {
         guard values[name] == nil, let driver = session?.observability else { return }
         do {
             values[name] = try await driver.values(of: name)
+            failed[name] = nil
         } catch {
-            failed[name] = error.localizedDescription
-            values[name] = []
+            if let gap = await session?.gap(for: error, from: driver) { failed[name] = gap.said }
         }
     }
 }
@@ -88,7 +96,7 @@ package struct ObservabilityTree: View {
             let folder = "\(key)/names"
             TreeRow(
                 depth: 1, open: model.expanded.contains(folder), symbol: "folder", title: folderTitle,
-                detail: catalog.loaded ? "\(catalog.names.count)" : nil, dot: nil, theme: theme
+                detail: catalog.loaded && catalog.error == nil ? "\(catalog.names.count)" : nil, dot: nil, theme: theme
             ) {
                 if model.expanded.contains(folder) {
                     model.expanded.remove(folder)
@@ -112,11 +120,12 @@ package struct ObservabilityTree: View {
     }
 
     @ViewBuilder private func names(_ folder: String) -> some View {
-        if let error = catalog.error {
-            note(error, error: true)
+        if let row = model.unreadRow(.names, of: connection) {
+            DatabaseUnreadView(row: row, depth: 2, model: model, theme: theme)
         } else if !catalog.loaded {
             note("Reading…")
-        } else {
+        }
+        if catalog.loaded, catalog.error == nil || !catalog.names.isEmpty {
             let matching = model.filter.isEmpty ? catalog.names : catalog.names.filter { $0.localizedCaseInsensitiveContains(model.filter) }
             if matching.isEmpty { note(catalog.names.isEmpty ? "None in the last 6 hours" : "Nothing matches") }
             ForEach(matching.prefix(Self.shownLimit), id: \.self) { name in nameRow(name, folder: folder) }
@@ -161,9 +170,10 @@ package struct ObservabilityTree: View {
         }
         .accessibilityIdentifier("observabilityName-\(name)")
         if model.expanded.contains(key) {
-            if let values = catalog.values[name] {
-                if let failed = catalog.failed[name] { note(failed, depth: 3, error: true) }
-                if values.isEmpty, catalog.failed[name] == nil { note("None", depth: 3) }
+            if let row = model.unreadRow(.values(name), of: connection) {
+                DatabaseUnreadView(row: row, depth: 3, model: model, theme: theme)
+            } else if let values = catalog.values[name] {
+                if values.isEmpty { note("None", depth: 3) }
                 ForEach(values.prefix(Self.shownLimit), id: \.self) { value in
                     TreeRow(depth: 3, open: nil, symbol: isMetric ? "tag" : "line.3.horizontal", title: value, detail: nil, dot: nil, theme: theme) {
                         actions.run(
@@ -185,8 +195,8 @@ package struct ObservabilityTree: View {
         }
     }
 
-    private func note(_ text: String, depth: Int = 2, error: Bool = false) -> some View {
-        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(error ? DiffColors.removed : theme.text3)
+    private func note(_ text: String, depth: Int = 2) -> some View {
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             .lineLimit(4).textSelection(.enabled)
             .padding(.leading, 28 + CGFloat(depth) * 14).padding(.trailing, 8).padding(.vertical, 3)
     }

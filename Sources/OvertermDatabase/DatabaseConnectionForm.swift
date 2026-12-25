@@ -12,6 +12,9 @@ package struct DatabaseConnectionForm: View {
     /// Filled in from elsewhere (a container's env): shown masked, kept
     /// only if the connection is saved — then in the keychain.
     package var suggestedPassword = ""
+    /// What the place it was filled in from couldn't say: a password kept
+    /// in a secret's file, left to type.
+    package var note: String?
 
     @State private var password = ""
     @State private var serviceAccount = ""
@@ -33,13 +36,14 @@ package struct DatabaseConnectionForm: View {
     /// The connection as the form opened it: a lowering already saved isn't asked again.
     private let original: DatabaseConnection
 
-    package init(connection: DatabaseConnection, isNew: Bool, store: DatabaseStore, done: @escaping (DatabaseConnection?) -> Void, suggestedPassword: String = "") {
+    package init(connection: DatabaseConnection, isNew: Bool, store: DatabaseStore, done: @escaping (DatabaseConnection?) -> Void, suggestedPassword: String = "", note: String? = nil) {
         self._connection = State(initialValue: connection)
         self.original = connection
         self.isNew = isNew
         self.store = store
         self.done = done
         self.suggestedPassword = suggestedPassword
+        self.note = note
     }
 
     private var hasSavedPassword: Bool { !isNew && store.secrets.value(.password, for: connection.id) != nil }
@@ -53,6 +57,15 @@ package struct DatabaseConnectionForm: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(isNew ? "New Connection" : "Edit Connection").font(.system(size: ChromeMetrics.text(15), weight: .semibold))
                 .onAppear { if password.isEmpty { password = suggestedPassword } }
+            if let note {
+                Label {
+                    Text(verbatim: note).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                } icon: {
+                    Image(systemName: "key")
+                }
+                .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(.secondary)
+                .accessibilityIdentifier("databaseFormNote")
+            }
             Form {
                 TextField("Name", text: $connection.name)
                 Picker("Database", selection: $connection.kind) {
@@ -772,7 +785,7 @@ package struct DatabaseConnectionForm: View {
                 if connection.kind.isStorage {
                     let client = StorageClients.make(connection, secret: password, serviceAccount: key)
                     try await client.connect()
-                    let buckets = (try? await client.buckets())?.count ?? 0
+                    let buckets = try await client.buckets().count
                     tested = .success("Connected in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(buckets) bucket\(buckets == 1 ? "" : "s")")
                 } else {
                     let (driver, tunnel) = try await DatabaseDrivers.open(
@@ -784,7 +797,9 @@ package struct DatabaseConnectionForm: View {
                         await driver.close()
                         throw error
                     }
-                    let schemas = (try? await driver.schemas())?.count ?? 0
+                    // Connected, and what it holds — or why that couldn't be read.
+                    let schemas: Result<Int, Error>
+                    do { schemas = .success(try await driver.schemas().count) } catch { schemas = .failure(error) }
                     var registry = ""
                     if let kafka = driver as? KafkaDriver, let client = kafka.registry {
                         do {
@@ -796,15 +811,14 @@ package struct DatabaseConnectionForm: View {
                     }
                     await driver.close()
                     let through = tunnel == nil ? "" : " through \(connection.sshHost)"
-                    let noun =
-                        connection.kind.isRedis || connection.kind.isMongo || connection.kind == .influxdb || connection.kind == .neo4j
-                        ? "database"
-                        : connection.kind == .dynamodb
-                            ? "region"
-                            : connection.kind == .rabbitmq
-                                ? "vhost" : connection.kind.isObservability || connection.kind.isSearch || connection.kind == .kafkaConnect || connection.kind == .ksqldb ? "folder" : "schema"
+                    let noun = connection.kind.schemaNoun
+                    let held =
+                        switch schemas {
+                        case .success(let count): "\(count) \(noun)\(count == 1 ? "" : "s")"
+                        case .failure(let error): "its \(noun)s couldn't be read: \(DatabaseSession.said(error))"
+                        }
                     tested = .success(
-                        "Connected\(through) in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(schemas) \(noun)\(schemas == 1 ? "" : "s")\(registry)")
+                        "Connected\(through) in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(held)\(registry)")
                 }
             } catch {
                 tested = .failure(

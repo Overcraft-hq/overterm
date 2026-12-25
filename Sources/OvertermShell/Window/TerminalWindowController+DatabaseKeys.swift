@@ -37,7 +37,8 @@ extension TerminalWindowController {
     }
 
     /// ↩ on a row: its click — a folder opened or closed, a saved query
-    /// into its console, a file in the right slot. A column has none.
+    /// into its console, a file in the right slot, a part that couldn't be
+    /// read asked for again. A column has none.
     package func openDatabaseRow(_ row: DatabaseTreeRow) {
         let model = DatabaseModel.shared
         switch row.role {
@@ -47,6 +48,8 @@ extension TerminalWindowController {
             insertInDatabaseConsole(row.connection, query.text)
         case .column:
             NSSound.beep()
+        case .unread:
+            model.retry(row)
         case .object(let bucket, let object, _):
             openStorageObject(model.storage(row.connection), bucket, object)
         }

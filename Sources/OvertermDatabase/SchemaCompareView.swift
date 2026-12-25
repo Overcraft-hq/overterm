@@ -13,6 +13,8 @@ package struct SchemaCompareView: View {
     @State private var labels = ("", "")
     @State private var unread = 0
     @State private var reading = false
+    /// A side that couldn't be read: said, never compared as an empty one.
+    @State private var failure: String?
 
     package init(model: DatabaseModel, left: DatabaseConnection, theme: ChromeTheme, close: @escaping () -> Void) {
         self._model = ObservedObject(wrappedValue: model)
@@ -40,6 +42,11 @@ package struct SchemaCompareView: View {
                 if reading { ProgressView().controlSize(.small) }
                 Spacer()
             }
+            if let failure {
+                Text(verbatim: failure).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(DiffColors.removed)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .accessibilityIdentifier("schemaCompareFailure")
+            }
             if let diff { result(diff) }
             HStack {
                 Text(verbatim: "Each side's current schema, from its catalog; nothing is changed.").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
@@ -65,7 +72,8 @@ package struct SchemaCompareView: View {
             let b = await SchemaCompare.read(model.session(right))
             labels = (a.label, b.label)
             unread = a.unread + b.unread
-            diff = SchemaCompare.compare(a, b)
+            failure = [a.failure, b.failure].compactMap { $0 }.first
+            diff = failure == nil ? SchemaCompare.compare(a, b) : nil
             reading = false
         }
     }

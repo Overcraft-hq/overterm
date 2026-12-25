@@ -45,6 +45,7 @@ version is tagged `v<version>`.
 - Docker: a container's detail is no longer cut off at both edges in a narrow right pane
 - Database: one saved connection this version can't read — a kind a newer Overterm added — no longer hides every other, and the next save no longer loses them: it stays in the file as it is, and the panel says so
 - Production is only what you mark: no name, host, account or workspace makes a cluster, Docker engine, Terraform root, database or API environment production any more, for you or for agents, and what was guessed before is forgotten. Mark one in Context Settings… (Kubernetes), Root Settings… (Terraform), the connection's form (Production), the environment menu (API) or `docker.engines`; `terraform.productionPattern` marks roots by a pattern of your own
+- Database: what couldn't be read says why, in the server's words, with Retry — a schema, its tables or columns, a bucket's folder, Redis's keys — where it said "No tables" or "Empty"; saved queries, the history and checkouts' bindings are never lost to a file that couldn't be read
 - Database: every kind of connection can be marked production in its form — S3 and GCS, Prometheus, Loki and Tempo too; a marked bucket store asks for its name before an upload, and a row's label follows the mark at once
 - Usage: in a narrow pane, "Where it went" goes above the Worktree / Session / Model picker instead of breaking into a letter-wide column
 - Editor: a Word, Excel or PowerPoint file (.docx, .doc, .xlsx, .xls, .pptx, .ppt), a Pages, Numbers or Keynote one and OpenDocument's open as Quick Look draws them — every sheet, scrollable, selectable, read only — with Open in its app and Reveal in Finder beside it, where they said "Binary file."
@@ -93,6 +94,8 @@ version is tagged `v<version>`.
 - Kubernetes: an unbound checkout's rail says where the page points — kubeconfig's current context, production said — and whose warnings it shows, and offers that context and the files' one namespace as a one-press binding beside Choose Another…, saying why when there's no plain answer
 - Settings: a search applies without a stutter — its list makes only the rows on screen, the section stays under it, and a letter typed or the field cleared takes a few hundredths of a second where "a" took more than one
 - Disk: pnpm's store is two rows — the store your pnpm uses, which `pnpm store prune` cleans, and the older pnpm versions' stores that prune never reaches (`v3, v10`…), offered to the Trash — and a store's size says how much of it cleaning frees, leaving out files a project's node_modules links to
+- Docker: Open in Database… says why it can't — stopped, a port not published or another one listening, the engine not answering — where it was pressed (the rail and the right pane too), with Start, the database's own client or the `ports:` line to copy beside it
+- Docker: Open in Database… knows more containers — Prometheus, Loki, Tempo, MinIO, Dragonfly, KeyDB, Citus, ParadeDB, a database your compose file builds, one under a path like `platform-tools/` — reads Bitnami PostgreSQL's names, says when a password is in a secret file, and pressed again goes to the connection already saved
 
 ## 2.0.1 — 2026-12-24
 

@@ -123,6 +123,7 @@ package enum CSVImportFlow {
         let read = FilePreview.delimited(text, separator: separator, limit: CSVImport.largestRows)
         guard !read.truncated else { throw DatabaseError.failed("Over \(CSVImport.largestRows) rows: the server's own tool imports a file that size.") }
         await session.loadColumns(table.schema)
+        if let gap = session.gaps[.columns(table.schema)] { throw DatabaseError.failed("\(table.name)'s columns weren't read: \(gap.said)") }
         let columns = session.columns(of: table.name, in: table.schema).map(\.name)
         guard let plan = CSVImport.plan(read, into: columns) else {
             throw DatabaseError.failed("None of the file's columns (\(read.columns.joined(separator: ", "))) is a column of \(table.name).")

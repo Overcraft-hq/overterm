@@ -99,6 +99,14 @@ package enum DatabaseKind: String, Codable, CaseIterable, Identifiable, Sendable
     /// series, log lines or traces; they only read.
     package var isObservability: Bool { self == .prometheus || self == .loki || self == .tempo }
 
+    /// What the tree's first level holds, one of them, in the kind's word.
+    package var schemaNoun: String {
+        if isRedis || isMongo || self == .influxdb || self == .neo4j { return "database" }
+        if self == .dynamodb { return "region" }
+        if self == .rabbitmq { return "vhost" }
+        return isObservability || isSearch || self == .kafkaConnect || self == .ksqldb ? "folder" : "schema"
+    }
+
     /// Elasticsearch, OpenSearch: requests as Kibana's Dev Tools writes
     /// them (`SearchText`), answered in JSON.
     package var isSearch: Bool { self == .elasticsearch || self == .opensearch }
@@ -250,6 +258,14 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
 
     /// Whose keychain entries it reads: its own, or the one it was derived from.
     package var secretsOwner: UUID { derivedFrom ?? id }
+
+    /// The same kind at the same host and port, by the same way there: a
+    /// tunnel's 127.0.0.1 is its host's, not this Mac's.
+    package func isSameServer(as other: DatabaseConnection) -> Bool {
+        func here(_ host: String) -> String { ["localhost", "127.0.0.1", "::1"].contains(host.lowercased()) ? "localhost" : host.lowercased() }
+        guard kind == other.kind, port == other.port, here(host) == here(other.host), usesTunnel == other.usesTunnel else { return false }
+        return !usesTunnel || (sshHost.lowercased() == other.sshHost.lowercased() && (sshPort ?? 22) == (other.sshPort ?? 22))
+    }
 
     package var usesTunnel: Bool { sshEnabled && kind.usesServer && !sshHost.isEmpty }
 
@@ -624,6 +640,9 @@ package final class DatabaseStore: ObservableObject {
     /// the list over.
     private var unread: [Any] = []
     @Published package private(set) var unreadCount = 0
+    /// What became of a file none of which could be read, for the panel.
+    @Published package private(set) var fileNote: String?
+    private var locked = false
 
     package func load() {
         guard FileManager.default.fileExists(atPath: file.path) else { return }
@@ -631,8 +650,14 @@ package final class DatabaseStore: ObservableObject {
             let saved = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
             let entries = saved["connections"] as? [Any]
         else {
-            // Nothing of it can be read: kept beside, never written over.
-            UnreadableFile.setAside(file)
+            // Nothing of it can be read: kept beside, never written over —
+            // nor when it couldn't be moved.
+            if let aside = UnreadableFile.setAside(file) {
+                fileNote = DatabaseKeptFile.asideNote("saved connections", file: file, aside: aside)
+            } else {
+                locked = FileManager.default.fileExists(atPath: file.path)
+                fileNote = "The saved connections couldn't be read, and none can be saved: \(file.path) is left as it is."
+            }
             return
         }
         var read: [DatabaseConnection] = []
@@ -685,6 +710,13 @@ package final class DatabaseStore: ObservableObject {
 
     package func connection(_ id: UUID?) -> DatabaseConnection? { connections.first { $0.id == id } }
 
+    /// The one saved for the server `new` is of, with its user and
+    /// database. The address alone isn't enough: two projects' databases
+    /// take turns on one port, and the other's would open.
+    package func saved(like new: DatabaseConnection) -> DatabaseConnection? {
+        connections.first { $0.isSameServer(as: new) && $0.user == new.user && $0.database == new.database }
+    }
+
     /// One place up (-1) or down (+1) among its group's (DB-G13).
     package func move(_ connection: DatabaseConnection, by step: Int) throws {
         guard let moved = DatabaseConnectionGroups.moved(connection, by: step, in: connections) else { return }
@@ -698,6 +730,7 @@ package final class DatabaseStore: ObservableObject {
     }
 
     private func write() throws {
+        guard !locked else { throw DatabaseError.failed(fileNote ?? "\(file.lastPathComponent) couldn't be read, and isn't written over.") }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

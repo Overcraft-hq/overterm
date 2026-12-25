@@ -592,6 +592,9 @@ package final class DockerPageModel: ObservableObject {
 
     /// The window's, set when it makes the page.
     package var actions: DockerActions?
+    /// What the banner offers beside what it says, while it says `text`:
+    /// the next step of a container that opens in no database.
+    @Published package var errorSteps: (text: String, steps: [ResourceStateAction]) = ("", [])
     /// Export List as CSV…'s write: the window's save panel, or a test
     /// run's own folder (`TerminalWindowController.saveListFile`).
     package var saveList: ((String, String) -> Void)?
@@ -1045,7 +1048,8 @@ package final class DockerPageModel: ObservableObject {
             guard let url = selected.compactMap({ docker.ports(of: $0).first?.url }).first else { return refuse(key, among: selected) }
             actions?.open(url)
         case .database:
-            if let container = selected.first { openInDatabase(container) }
+            guard let container = selected.first, Settings.shared.databaseEnabled else { return refuse(key, among: selected) }
+            openInDatabase(container)
         case .vulnerabilities:
             // Its image's tab, as it stands: nothing is scanned for a key.
             if let id = selected.compactMap(\.ImageID).first(where: { !$0.isEmpty }) {
@@ -1103,6 +1107,9 @@ package final class DockerPageModel: ObservableObject {
         case .client: return selected.contains { $0.state == .running } ? Self.noClient : "It isn't running."
         case .open: return Self.noPort
         case .askAgent: return Self.nothingFailed
+        case .database:
+            guard Settings.shared.databaseEnabled else { return Self.databaseOff }
+            return DockerDatabaseGuess.Refusal.notADatabase(clientKind(of: selected[0])).said(of: selected[0])
         default: return Self.noContainerSelected
         }
     }

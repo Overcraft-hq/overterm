@@ -18,11 +18,17 @@ package enum DatabaseRowMenus {
         case .schema(let schema): return self.schema(schema, connection: connection, session: model.session(connection), actions: actions)
         case .table(let table): return self.table(table, connection: connection, actions: actions)
         case .column(let column): return self.column(column)
+        case .unread(let unread): return self.unread(row, unread, model: model)
         case .folder(let bucket, let prefix):
             return folder(bucket: bucket, prefix: prefix, treeKey: row.key, session: model.storage(connection), model: model, actions: actions)
         case .object(let bucket, let object, let parent):
             return self.object(object, bucket: bucket, parent: parent, session: model.storage(connection), actions: actions)
         }
+    }
+
+    /// A part that couldn't be read: read again, or its words copied.
+    package static func unread(_ row: DatabaseTreeRow, _ unread: DatabaseUnread, model: DatabaseModel) -> [RowMenuEntry] {
+        [.item(unread.verb) { model.retry(row) }, .item("Copy Error") { copy(unread.text) }]
     }
 
     // MARK: Databases
@@ -235,14 +241,17 @@ package enum DatabaseRowMenus {
             .item("Copy Name") { copy(table.name) },
             .item("Copy Qualified Name") { copy(qualified(table, on: connection)) },
             .item("Copy SELECT") { copy(select(table, limit: 100, on: connection)) },
-        ] + templateEntries(table, connection: connection, session: session) + ddlEntry(table, connection: connection, session: session)
+        ] + templateEntries(table, connection: connection, session: session, actions: actions)
+            + ddlEntry(table, connection: connection, session: session, actions: actions)
             + importEntry(table, connection: connection, actions: actions)
     }
 
     /// Copy Statement (DB-N10): SELECT with every column named, and INSERT,
     /// UPDATE and DELETE written with the table's real columns — its key
     /// in the WHERE where the catalog says it. Its columns read when asked.
-    private static func templateEntries(_ table: CatalogTable, connection: DatabaseConnection, session: DatabaseSession?) -> [RowMenuEntry] {
+    private static func templateEntries(_ table: CatalogTable, connection: DatabaseConnection, session: DatabaseSession?, actions: DatabaseActions)
+        -> [RowMenuEntry]
+    {
         guard let session, SQLParameters.dialect(connection.kind) != nil else { return [] }
         let statements: [SQLTemplates.Statement] = table.isView ? [.select] : SQLTemplates.Statement.allCases
         return [
@@ -250,7 +259,14 @@ package enum DatabaseRowMenus {
                 "Copy Statement",
                 statements.map { statement in
                     .item(statement.title) {
-                        Task { @MainActor in copy(await template(statement, table: table, connection: connection, session: session)) }
+                        Task { @MainActor in
+                            let text = await template(statement, table: table, connection: connection, session: session)
+                            // Its columns not read: no statement without them.
+                            if let gap = session.gaps[.columns(table.schema)] {
+                                return actions.report(DatabaseError.failed("\(table.name)'s columns weren't read: \(gap.said)"))
+                            }
+                            copy(text)
+                        }
                     }
                 })
         ]
@@ -276,13 +292,17 @@ package enum DatabaseRowMenus {
     }
 
     /// Copy DDL (DB-G4): the table's definition, read when asked.
-    private static func ddlEntry(_ table: CatalogTable, connection: DatabaseConnection, session: DatabaseSession?) -> [RowMenuEntry] {
+    private static func ddlEntry(_ table: CatalogTable, connection: DatabaseConnection, session: DatabaseSession?, actions: DatabaseActions) -> [RowMenuEntry] {
         guard let session, TableStructure.kinds.contains(connection.kind) else { return [] }
         return [
             .item("Copy DDL") {
                 Task { @MainActor in
                     let structure = await session.loadStructure(table.name, in: table.schema, isView: table.isView)
-                    if let ddl = structure?.ddl { copy(ddl) }
+                    if let ddl = structure?.ddl {
+                        copy(ddl)
+                    } else {
+                        actions.report(DatabaseError.failed("\(table.name)'s definition wasn't read" + (structure?.failure.map { ": \($0)" } ?? ".")))
+                    }
                 }
             }
         ]
@@ -379,7 +399,7 @@ package enum DatabaseRowMenus {
                 .divider,
                 .item("Delete Folder…", destructive: true) {
                     Task {
-                        let keys = await session.keys(for: prefix, in: bucket)
+                        guard let keys = await session.keys(for: prefix, in: bucket) else { return }
                         let parent = String(prefix.dropLast().split(separator: "/").dropLast().joined(separator: "/"))
                         actions.deleteObjects(session, bucket, keys.isEmpty ? [prefix] : keys + [prefix], parent.isEmpty ? "" : parent + "/")
                     }
