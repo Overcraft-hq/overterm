@@ -111,7 +111,7 @@ package struct DockerInspectPane: View {
                 HStack(spacing: 4) {
                     Image(systemName: "magnifyingglass").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
                     TextField("Find in Inspect", text: $query)
-                        .textFieldStyle(.plain).font(.system(size: ChromeMetrics.text(11.5)))
+                        .textFieldStyle(.plain).font(.system(size: ChromeMetrics.text(11)))
                         .onSubmit { next(matches) }
                         .onChange(of: query) { _, _ in
                             current = 0
@@ -121,13 +121,13 @@ package struct DockerInspectPane: View {
                         .accessibilityIdentifier("docker.inspect.find")
                     if !query.isEmpty {
                         Text(verbatim: matches.isEmpty ? "none" : "\(min(current, matches.count - 1) + 1) of \(matches.count)")
-                            .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                            .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                             .accessibilityIdentifier("docker.inspect.matches")
                     }
                 }
-                .padding(.horizontal, 7)
+                .padding(.horizontal, 8)
                 .frame(height: 22)
-                .background(RoundedRectangle(cornerRadius: 5).fill(theme.rowHover.opacity(0.7)))
+                .background(RoundedRectangle(cornerRadius: 4).fill(theme.rowHover.opacity(0.7)))
                 .help("Lines holding it are marked; ↩ goes to the next")
                 Spacer(minLength: 4)
                 Menu("Fold") {
@@ -135,11 +135,11 @@ package struct DockerInspectPane: View {
                     Button("Two Levels") { if let outline { folded = outline.folds(deeperThan: 2) } }
                     Button("Unfold All") { folded = [] }
                 }
-                .menuStyle(.borderlessButton).fixedSize().font(.system(size: ChromeMetrics.text(11.5)))
+                .menuStyle(.borderlessButton).fixedSize().font(.system(size: ChromeMetrics.text(11)))
                 .disabled(outline == nil)
                 .help("Fold the JSON by its levels — or double-click an object's first line")
                 .accessibilityIdentifier("docker.inspect.fold")
-                Button("Copy") { if let json = session.json { actions.copy(json) } }.font(.system(size: ChromeMetrics.text(11.5))).disabled(session.json == nil)
+                Button("Copy") { if let json = session.json { actions.copy(json) } }.font(.system(size: ChromeMetrics.text(11))).disabled(session.json == nil)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -275,11 +275,11 @@ package struct DockerStatsPane: View {
     /// `top`'s table: its own columns, its command last and widest.
     private func processes(_ top: (titles: [String], rows: [[String]])) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Processes").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
+            Text("Processes").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 GridRow {
                     ForEach(Array(top.titles.enumerated()), id: \.offset) { _, title in
-                        Text(verbatim: title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(theme.text3)
+                        Text(verbatim: title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text3)
                     }
                 }
                 ForEach(Array(top.rows.prefix(100).enumerated()), id: \.offset) { _, row in
@@ -301,7 +301,7 @@ package struct DockerStatsPane: View {
 
     private func tile(_ title: String, _ value: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            Text(title).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             Text(verbatim: value).font(.system(size: ChromeMetrics.text(15), weight: .medium, design: .rounded)).foregroundStyle(theme.text).monospacedDigit()
             if !detail.isEmpty { Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2) }
         }

@@ -174,7 +174,7 @@ package struct ActivityPortRow: ResourceTableRow, Sendable {
         self.target = target
     }
 
-    package var height: CGFloat { 24 }
+    package var height: CGFloat { ResourceListMetrics.rowHeight }
 
     /// A fold spans the columns.
     package var spansColumns: Bool { kind == .folded }

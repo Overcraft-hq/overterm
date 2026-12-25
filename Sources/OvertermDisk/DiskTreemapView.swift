@@ -44,14 +44,14 @@ package struct DiskTreemapView: View {
                     context.fill(shape, with: .color(color.opacity(row?.kind == .smaller ? 0.12 : 0.28)))
                     context.stroke(shape, with: .color(color.opacity(0.55)), lineWidth: 1)
                     if selected.contains(tile.id) {
-                        context.stroke(Path(roundedRect: rect.insetBy(dx: 1, dy: 1), cornerRadius: 3), with: .color(theme.accent), lineWidth: 2.5)
+                        context.stroke(Path(roundedRect: rect.insetBy(dx: 1, dy: 1), cornerRadius: 4), with: .color(theme.accent), lineWidth: 2.5)
                     }
                     guard let row, rect.width > 54, rect.height > 18 else { continue }
                     let name = Text(verbatim: row.name).font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text)
                     let label = context.resolve(name)
                     context.draw(label, in: CGRect(x: rect.minX + 6, y: rect.minY + 4, width: rect.width - 12, height: 15))
                     guard rect.height > 36 else { continue }
-                    let bytes = context.resolve(Text(verbatim: row.sizeText).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text2))
+                    let bytes = context.resolve(Text(verbatim: row.sizeText).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2))
                     context.draw(bytes, in: CGRect(x: rect.minX + 6, y: rect.minY + 20, width: rect.width - 12, height: 14))
                 }
             }

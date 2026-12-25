@@ -121,7 +121,7 @@ final class ResourceTableTests: XCTestCase {
         let rows = DockerTableRow.rows(groups, collapsed: [])
         XCTAssertEqual(rows.map(\.id), ["project:shop"] + groups[0].containers.map(\.Id) + ["loose", "redis-id"])
         XCTAssertEqual(DockerTableRow.rows(groups, collapsed: ["project:shop"]).map(\.id), ["project:shop", "loose", "redis-id"])
-        XCTAssertEqual(rows.map(\.height), [28, 30, 30, 28, 30])
+        XCTAssertEqual(rows.map(\.height), [28, 40, 40, 28, 40])
         XCTAssertEqual(rows.map(\.spansColumns), [true, false, false, true, false])
         XCTAssertEqual(rows.map(\.reuseKind), ["group", "container", "container", "group", "container"])
     }
@@ -426,6 +426,30 @@ final class ResourceTableTests: XCTestCase {
         coordinator.update(list)
         table.layoutSubtreeIfNeeded()
         return (coordinator, table, window)
+    }
+
+    /// The density setting changed while a list stands: its rows' heights
+    /// follow it, though the rows themselves are the same.
+    @MainActor
+    func testADensityChangeMeasuresTheRowsAgain() {
+        struct Line: ResourceTableRow {
+            var id: String
+            var height: CGFloat { ResourceListMetrics.rowHeight }
+        }
+        defer {
+            Settings.shared.set("appearance.density", nil)
+            ChromeMetrics.apply()
+        }
+        let list = ResourceTable<Line>(
+            rows: ["a", "b", "c"].map { Line(id: $0) }, selection: .constant([]), cell: { _ in AnyView(EmptyView()) }, verbs: { _ in [] }, copy: {})
+        let (coordinator, table, window) = hosted(list)
+        defer { window.close() }
+        let regular = table.rect(ofRow: 1).height
+        Settings.shared.set("appearance.density", .string("compact"))
+        ChromeMetrics.apply()
+        coordinator.update(list)
+        XCTAssertEqual(table.rect(ofRow: 1).height, ResourceListMetrics.rowHeight, accuracy: 0.5)
+        XCTAssertLessThan(table.rect(ofRow: 1).height, regular)
     }
 
     /// A text cell takes a row's press as a hosted one does: selected on

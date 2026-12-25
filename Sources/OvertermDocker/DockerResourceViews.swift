@@ -13,9 +13,9 @@ package struct DockerDetailRow: View {
     @ObservedObject package var theme: ChromeTheme
 
     package var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: key).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).frame(width: 110, alignment: .leading).lineLimit(1)
-            Text(verbatim: value).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text).textSelection(.enabled)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: key).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).frame(width: 110, alignment: .leading).lineLimit(1)
+            Text(verbatim: value).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text).textSelection(.enabled)
                 .lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -28,7 +28,7 @@ package struct DockerDetailBlock<Content: View>: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            Text(title).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             content
         }
     }
@@ -53,24 +53,24 @@ package struct DockerResourceRow: View {
         HStack(spacing: 8) {
             Image(systemName: symbol).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(verbatim: title).font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(dim ? theme.text2 : theme.text).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 6) {
+                    Text(verbatim: title).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(dim ? theme.text2 : theme.text).lineLimit(1).truncationMode(.middle)
                     if let imageID, let docker { DockerEmulationBadge(subject: .image(imageID), docker: docker) }
                 }
-                Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
             }
             .layoutPriority(1)
             Spacer(minLength: 6)
             if let badge {
                 Text(verbatim: badge).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.accentText)
-                    .padding(.horizontal, 5).background(Capsule().stroke(theme.accentText.opacity(0.5)))
+                    .padding(.horizontal, 6).background(Capsule().stroke(theme.accentText.opacity(0.5)))
                     .help(badgeHelp ?? "")
             }
             ForEach(Array(figures.enumerated()), id: \.offset) { _, figure in
                 Text(verbatim: figure).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3).lineLimit(1)
             }
         }
-        .frame(height: ChromeMetrics.row(30))
+        .frame(height: ResourceListMetrics.tallRowHeight)
         .contentShape(Rectangle())
     }
 }
@@ -128,7 +128,7 @@ package struct DockerImagesView: View {
                     .accessibilityIdentifier("docker.pull.search")
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .frame(height: ChromeMetrics.row(28))
             .background(RoundedRectangle(cornerRadius: 6).fill(theme.rowHover.opacity(0.6)))
             .padding(.horizontal, 20)
@@ -170,6 +170,7 @@ package struct DockerImagesView: View {
                     if !names.isEmpty { actions.copy(names.joined(separator: "\n")) }
                 }, accessibilityIdentifier: "docker.images", accessibilityLabel: { DockerTableCell.label(image: $0) }
             )
+            .with { $0.header = ResourceHeaderLook(theme) }
         }
     }
 
@@ -177,8 +178,8 @@ package struct DockerImagesView: View {
         let image = row.image
         switch column {
         case "users": return AnyView(DockerTableCell.text(DockerResourceLists.users(row.users), dim: row.users.isEmpty, theme: theme))
-        case "size": return AnyView(DockerTableCell.text(bytes(image.Size), mono: true, theme: theme))
-        case "created": return AnyView(DockerTableCell.text(ago(image.Created), theme: theme))
+        case "size": return AnyView(DockerTableCell.number(bytes(image.Size), theme: theme))
+        case "created": return AnyView(DockerTableCell.number(ago(image.Created), theme: theme))
         default:
             return AnyView(
                 DockerResourceRow(
@@ -190,7 +191,7 @@ package struct DockerImagesView: View {
                     dim: row.users.isEmpty, theme: theme, imageID: image.Id, docker: docker,
                     badge: badge(image).map(\.words), badgeHelp: badge(image)?.help
                 )
-                .padding(.horizontal, 6))
+                .padding(.horizontal, ResourceHeaderView.inset))
         }
     }
 
@@ -207,7 +208,7 @@ package struct DockerImagesView: View {
                         Text(verbatim: result.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
                         if result.is_official == true {
                             Text("Official").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.accentText)
-                                .padding(.horizontal, 5).background(Capsule().stroke(theme.accentText.opacity(0.5)))
+                                .padding(.horizontal, 6).background(Capsule().stroke(theme.accentText.opacity(0.5)))
                         }
                         Text(verbatim: result.description ?? "").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                         Spacer(minLength: 6)
@@ -219,7 +220,7 @@ package struct DockerImagesView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 28)
+        .padding(.horizontal, 20)
         .padding(.bottom, 6)
         .accessibilityIdentifier("docker.search")
     }
@@ -233,9 +234,9 @@ package struct DockerImagesView: View {
                 ProgressView().controlSize(.small)
             }
             Text(verbatim: pull.image).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
-            Text(verbatim: pull.summary).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(2).textSelection(.enabled)
+            Text(verbatim: pull.summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(2).textSelection(.enabled)
             Spacer()
-            if pull.done { Button("Dismiss") { page.dismissPull(pull.image) }.buttonStyle(.plain).foregroundStyle(theme.accentText).font(.system(size: ChromeMetrics.text(11.5))) }
+            if pull.done { Button("Dismiss") { page.dismissPull(pull.image) }.buttonStyle(.plain).foregroundStyle(theme.accentText).font(.system(size: ChromeMetrics.text(11))) }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 4)
@@ -271,7 +272,7 @@ private struct DockerImageDetail: View {
     var body: some View {
         let verbs = page.verbs(for: image)
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Text(verbatim: image.tags.first ?? "<none>").font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
                         .textSelection(.enabled)
@@ -281,7 +282,7 @@ private struct DockerImageDetail: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 16)
-            .padding(.bottom, 10)
+            .padding(.bottom, 12)
             tabs
             Rectangle().fill(theme.border).frame(height: 1)
             switch page.imageTab {
@@ -304,7 +305,7 @@ private struct DockerImageDetail: View {
                 Button {
                     page.imageTab = item
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Text(item.title)
                             .font(.system(size: ChromeMetrics.text(12), weight: page.imageTab == item ? .semibold : .regular))
                             .foregroundStyle(page.imageTab == item ? theme.text : theme.text2)
@@ -314,13 +315,13 @@ private struct DockerImageDetail: View {
                             if worst > 0 {
                                 Text(verbatim: "\(worst)").font(.system(size: ChromeMetrics.text(10), weight: .semibold, design: .monospaced))
                                     .foregroundStyle(TabStatusStyle.failed)
-                                    .padding(.horizontal, 5).frame(height: 15)
+                                    .padding(.horizontal, 6).frame(height: 15)
                                     .background(Capsule().fill(TabStatusStyle.failed.opacity(0.14)))
                                     .help("Critical and high")
                             }
                         }
                     }
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 8)
                     .frame(height: ChromeMetrics.row(24))
                     .background(RoundedRectangle(cornerRadius: 6).fill(page.imageTab == item ? theme.selected : .clear))
                     .contentShape(Rectangle())
@@ -472,6 +473,7 @@ package struct DockerVolumesView: View {
                     if !names.isEmpty { actions.copy(names.joined(separator: "\n")) }
                 }, accessibilityIdentifier: "docker.volumes", accessibilityLabel: { DockerTableCell.label(volume: $0) }
             )
+            .with { $0.header = ResourceHeaderLook(theme) }
         }
     }
 
@@ -479,8 +481,8 @@ package struct DockerVolumesView: View {
         let volume = row.volume
         switch column {
         case "users": return AnyView(DockerTableCell.text(DockerResourceLists.users(row.users), dim: row.users.isEmpty, theme: theme))
-        case "size": return AnyView(DockerTableCell.text(volume.UsageData.map { bytes($0.Size) } ?? "—", mono: true, theme: theme))
-        case "created": return AnyView(DockerTableCell.text(volume.CreatedAt.map { ContainerDetailView.date($0) } ?? "—", theme: theme))
+        case "size": return AnyView(DockerTableCell.number(volume.UsageData.map { bytes($0.Size) }, theme: theme))
+        case "created": return AnyView(DockerTableCell.number(volume.CreatedAt.map { ContainerDetailView.date($0) }, theme: theme))
         default:
             return AnyView(
                 DockerResourceRow(
@@ -490,7 +492,7 @@ package struct DockerVolumesView: View {
                         .compactMap { $0 }.joined(separator: " · "),
                     figures: [], dim: row.users.isEmpty, theme: theme
                 )
-                .padding(.horizontal, 6))
+                .padding(.horizontal, ResourceHeaderView.inset))
         }
     }
 }
@@ -506,13 +508,13 @@ private struct DockerVolumeDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: volume.shortName).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).textSelection(.enabled)
                 ResourceActionBar(verbs: page.verbs(for: volume), theme: theme)
             }
             .padding(.horizontal, 16)
             .padding(.top, 16)
-            .padding(.bottom, 10)
+            .padding(.bottom, 12)
             tabs
             Rectangle().fill(theme.border).frame(height: 1)
             switch page.volumeTab {
@@ -540,7 +542,7 @@ private struct DockerVolumeDetail: View {
                     Text(item.title)
                         .font(.system(size: ChromeMetrics.text(12), weight: page.volumeTab == item ? .semibold : .regular))
                         .foregroundStyle(page.volumeTab == item ? theme.text : theme.text2)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .frame(height: ChromeMetrics.row(24))
                         .background(RoundedRectangle(cornerRadius: 6).fill(page.volumeTab == item ? theme.selected : .clear))
                         .contentShape(Rectangle())
@@ -565,7 +567,7 @@ private struct DockerVolumeDetail: View {
             }
             let users = docker.containers(mounting: volume)
             DockerDetailBlock(title: "Mounted by", theme: theme) {
-                if users.isEmpty { Text("Nothing").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3) }
+                if users.isEmpty { Text("Nothing").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3) }
                 ForEach(users) { container in
                     let at = (container.Mounts ?? []).first { $0.Name == volume.Name }?.Destination ?? ""
                     DockerDetailRow(key: container.name, value: at, theme: theme)
@@ -606,6 +608,7 @@ package struct DockerNetworksView: View {
                     if !names.isEmpty { actions.copy(names.joined(separator: "\n")) }
                 }, accessibilityIdentifier: "docker.networks", accessibilityLabel: { DockerTableCell.label(network: $0) }
             )
+            .with { $0.header = ResourceHeaderLook(theme) }
         }
     }
 
@@ -613,8 +616,8 @@ package struct DockerNetworksView: View {
         let network = row.network
         switch column {
         case "users": return AnyView(DockerTableCell.text(DockerResourceLists.users(row.members, none: "empty"), dim: row.members.isEmpty, theme: theme))
-        case "subnet": return AnyView(DockerTableCell.text(network.subnet ?? "—", mono: true, theme: theme))
-        case "created": return AnyView(DockerTableCell.text(network.Created.map { ContainerDetailView.date($0) } ?? "—", theme: theme))
+        case "subnet": return AnyView(DockerTableCell.text(network.subnet ?? ResourceListMetrics.missing, dim: network.subnet == nil, mono: true, theme: theme))
+        case "created": return AnyView(DockerTableCell.number(network.Created.map { ContainerDetailView.date($0) }, theme: theme))
         default:
             return AnyView(
                 DockerResourceRow(
@@ -622,7 +625,7 @@ package struct DockerNetworksView: View {
                     subtitle: [network.Driver, network.Scope, network.isBuiltIn ? "Docker's own" : nil].compactMap { $0 }.joined(separator: " · "),
                     figures: [], dim: row.members.isEmpty, theme: theme
                 )
-                .padding(.horizontal, 6))
+                .padding(.horizontal, ResourceHeaderView.inset))
         }
     }
 
@@ -643,7 +646,7 @@ package struct DockerNetworksView: View {
                             }
                             DockerDetailBlock(title: "On it", theme: theme) {
                                 let members = docker.containers(on: network)
-                                if members.isEmpty { Text("Nothing").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3) }
+                                if members.isEmpty { Text("Nothing").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3) }
                                 ForEach(members) { container in
                                     let address =
                                         network.Containers?[container.Id]?.IPv4Address ?? container.NetworkSettings?.Networks?[network.Name]?.IPAddress ?? ""
@@ -708,7 +711,7 @@ package struct TestcontainersSessionView: View {
                     }
                     // Its age once a minute, only while it shows.
                     TimelineView(.everyMinute) { _ in
-                        Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).lineLimit(2)
+                        Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2)
                     }
                 }
                 ResourceActionBar(verbs: page.verbs(for: session), theme: theme)
@@ -755,18 +758,18 @@ package struct DockerCleanUpSheet: View {
 
     package var body: some View {
         let plan = page.cleanPlan
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Clean Up").font(.system(size: ChromeMetrics.text(17), weight: .semibold))
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Clean Up").font(.system(size: ChromeMetrics.text(15), weight: .semibold))
             Text("What nothing uses. Listed here first; nothing goes until you say so.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 choice($page.cleanChoice.containers, "Stopped containers", plan.containers.map(\.name), size: nil)
                 choice($page.cleanChoice.images, "Unused images", plan.images.map { $0.tags.first ?? "<none> \($0.shortID)" }, size: plan.images.reduce(0) { $0 + $1.Size }) {
-                    Toggle("Tagged ones too, not only <none>", isOn: $page.cleanChoice.allImages).font(.system(size: ChromeMetrics.text(11.5)))
+                    Toggle("Tagged ones too, not only <none>", isOn: $page.cleanChoice.allImages).font(.system(size: ChromeMetrics.text(11)))
                 }
                 choice(
                     $page.cleanChoice.volumes, "Unused volumes", plan.volumes.map(\.shortName), size: plan.volumes.reduce(0) { $0 + ($1.UsageData?.Size ?? 0) }
                 ) {
-                    Toggle("Named ones too — their data is deleted", isOn: $page.cleanChoice.namedVolumes).font(.system(size: ChromeMetrics.text(11.5)))
+                    Toggle("Named ones too — their data is deleted", isOn: $page.cleanChoice.namedVolumes).font(.system(size: ChromeMetrics.text(11)))
                 }
                 choice($page.cleanChoice.networks, "Unused networks", plan.networks.map(\.Name), size: nil)
                 choice($page.cleanChoice.buildCache, "Build cache not in use", [], size: plan.buildCache)
@@ -797,10 +800,10 @@ package struct DockerCleanUpSheet: View {
     private func choice<Extra: View>(_ on: Binding<Bool>, _ title: String, _ names: [String], size: Int?, @ViewBuilder extra: () -> Extra) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Toggle(isOn: on) { Text(title).font(.system(size: ChromeMetrics.text(12.5), weight: .medium)) }
+                Toggle(isOn: on) { Text(title).font(.system(size: ChromeMetrics.text(12), weight: .medium)) }
                 Spacer()
                 Text(verbatim: on.wrappedValue ? (names.isEmpty && size != nil ? "" : "\(names.count)") + (size.map { $0 > 0 ? "  \(bytes($0))" : "" } ?? "") : "")
-                    .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(.secondary)
+                    .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(.secondary)
             }
             if on.wrappedValue {
                 extra().padding(.leading, 20)
@@ -820,13 +823,13 @@ package struct DockerDiskSummary: View {
 
     package var body: some View {
         if let usage = docker.diskUsage {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("On disk").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("On disk").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                 line("Images", usage.LayersSize ?? 0)
                 line("Volumes", (usage.Volumes ?? []).reduce(0) { $0 + ($1.UsageData?.Size ?? 0) })
                 line("Build cache", (usage.BuildCache ?? []).reduce(0) { $0 + $1.Size })
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .accessibilityIdentifier("docker.disk")
         }
     }
@@ -865,7 +868,7 @@ package struct DockerRunSheet: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Run").font(.system(size: ChromeMetrics.text(17), weight: .semibold))
+            Text("Run").font(.system(size: ChromeMetrics.text(15), weight: .semibold))
             ForEach(Array(spec.notes.enumerated()), id: \.offset) { _, note in
                 Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -959,7 +962,7 @@ package struct DockerModelsView: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(.horizontal, 16).padding(.vertical, 10)
+            header.padding(.horizontal, 16).padding(.vertical, 12)
             Rectangle().fill(theme.border).frame(height: 1)
             if let contents = page.models {
                 ResourceDetailSplit(page: "docker") {
@@ -1005,8 +1008,8 @@ package struct DockerModelsView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Text(verbatim: status).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1)
+        HStack(spacing: 8) {
+            Text(verbatim: status).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
             Spacer()
             if let endpoints = page.modelsPlace.flatMap(ModelRunner.endpoints), page.models != nil {
                 Menu("Endpoint") {
@@ -1039,7 +1042,7 @@ package struct DockerModelsView: View {
 
     /// Why there is no list, and what would make one.
     @ViewBuilder private var absent: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             switch page.modelsPlace {
             case .desktop:
                 Text("Docker Desktop's Model Runner is off.").foregroundStyle(theme.text2)
@@ -1090,7 +1093,7 @@ private struct DockerModelDetail: View {
                         DockerDetailRow(key: "Backend", value: loaded.backend_name, theme: theme)
                         if let mode = loaded.mode { DockerDetailRow(key: "Mode", value: mode, theme: theme) }
                     } else {
-                        Text("Not in memory: the first request loads it.").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                        Text("Not in memory: the first request loads it.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     }
                 }
                 if let tags = model.tags, tags.count > 1 {

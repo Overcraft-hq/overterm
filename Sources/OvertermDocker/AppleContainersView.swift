@@ -19,7 +19,7 @@ package struct AppleContainersView: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(.horizontal, 16).padding(.vertical, 10)
+            header.padding(.horizontal, 16).padding(.vertical, 12)
             if let error = apple.error { banner(error) }
             Rectangle().fill(theme.border).frame(height: 1)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,7 +57,7 @@ package struct AppleContainersView: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Picker("", selection: $page.appleTab) {
                 Text(verbatim: "Containers" + count(apple.containers.count, read: true)).tag(AppleContainerModel.Part.containers)
                 Text(verbatim: "Images" + count(apple.images.count, read: apple.read.contains(.images))).tag(AppleContainerModel.Part.images)
@@ -67,7 +67,7 @@ package struct AppleContainersView: View {
             .labelsHidden()
             .fixedSize()
             .accessibilityIdentifier("docker.apple.tab")
-            Text(verbatim: status).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).lineLimit(1)
+            Text(verbatim: status).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
             Spacer()
             Button("Pull…") { page.pullAppleImage() }.controlSize(.small).disabled(!isRunning)
             Menu {
@@ -202,8 +202,8 @@ package struct AppleContainersView: View {
     }
 
     private func message(_ title: String, _ detail: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "apple.logo").font(.system(size: ChromeMetrics.text(30), weight: .light)).foregroundStyle(theme.text3)
+        VStack(spacing: 8) {
+            Image(systemName: "apple.logo").font(.system(size: ChromeMetrics.text(20), weight: .light)).foregroundStyle(theme.text3)
             Text(verbatim: title).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
             Text(verbatim: detail).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).frame(maxWidth: 420)
                 .textSelection(.enabled)
@@ -236,7 +236,7 @@ private struct AppleContainerDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     DockerStatusDot(container.state == .running ? (.good, "Running") : (.idle, "Stopped"), idle: theme.text3)
                     Text(verbatim: container.id).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).textSelection(.enabled)
@@ -279,9 +279,9 @@ private struct AppleContainerDetail: View {
                 DockerDetailBlock(title: "Ports", theme: theme) {
                     ForEach(Array(container.ports.enumerated()), id: \.offset) { _, port in
                         HStack(spacing: 8) {
-                            Text(verbatim: port.label).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text)
+                            Text(verbatim: port.label).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text)
                             if let url = port.url, container.state == .running {
-                                Button("Open") { actions.open(url) }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(11.5))).help(url.absoluteString)
+                                Button("Open") { actions.open(url) }.buttonStyle(.link).font(.system(size: ChromeMetrics.text(11))).help(url.absoluteString)
                             }
                         }
                     }
@@ -296,7 +296,7 @@ private struct AppleContainerDetail: View {
             }
             if !container.command.isEmpty {
                 DockerDetailBlock(title: "Command", theme: theme) {
-                    Text(verbatim: container.command.joined(separator: " ")).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text)
+                    Text(verbatim: container.command.joined(separator: " ")).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text)
                         .textSelection(.enabled)
                     if let folder = container.workingDirectory, !folder.isEmpty { DockerDetailRow(key: "In", value: folder, theme: theme) }
                 }

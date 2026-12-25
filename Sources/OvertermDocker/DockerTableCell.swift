@@ -12,9 +12,17 @@ package enum DockerTableCell {
     /// One line of a column: dimmer when it says nothing is there.
     @MainActor
     package static func text(_ string: String, dim: Bool = false, mono: Bool = false, theme: ChromeTheme) -> some View {
-        Text(verbatim: string).font(.system(size: ChromeMetrics.text(11.5), design: mono ? .monospaced : .default))
+        Text(verbatim: string).font(mono ? ResourceListMetrics.numberFont : ChromeText.body.font())
             .foregroundStyle(dim ? theme.text3 : theme.text2).lineLimit(1).truncationMode(.tail)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.horizontal, ResourceHeaderView.inset)
+    }
+
+    /// A numeric column's, against its trailing edge; nil, a dash.
+    @MainActor
+    package static func number(_ string: String?, theme: ChromeTheme) -> some View {
+        Text(verbatim: string ?? ResourceListMetrics.missing).font(ResourceListMetrics.numberFont)
+            .foregroundStyle(string == nil ? theme.text3 : theme.text2).lineLimit(1).truncationMode(.tail)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.horizontal, ResourceHeaderView.inset)
     }
 
     /// What VoiceOver says of a row (DOCK-U9): its name, what it is, who

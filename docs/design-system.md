@@ -57,12 +57,12 @@ A colour with a meaning has one name:
 ## Lists and charts
 
 What the pages are being brought to, one part of the app at a time —
-Kubernetes and the charts are there:
+Kubernetes, Docker, Activity, Disk and the charts are there:
 
 - A row is 28 pt, one with a second line 40 pt, a table's header 32 pt, each
-  through `ChromeMetrics.row`.
+  through `ChromeMetrics.row` (`ResourceListMetrics`).
 - Numbers are right-aligned with digits of one width, their headers over
-  them; no rules between header cells. A number that isn't there is a dash.
+  them; no rules between header cells. A number that isn't there is a dash (`ResourceListMetrics.missing`).
   A numeric title too wide for its column reaches over the empty end of the
   one before it.
 - A chart says its name, its value now, then its series on the right. Lines

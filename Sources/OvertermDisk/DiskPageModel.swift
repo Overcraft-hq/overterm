@@ -22,7 +22,7 @@ package enum DiskListRow: ResourceTableRow, Sendable {
         }
     }
 
-    package var height: CGFloat { 24 }
+    package var height: CGFloat { ResourceListMetrics.rowHeight }
 
     package var accessibilityLabel: String {
         switch self {
@@ -1241,16 +1241,16 @@ package final class DiskPageModel: ObservableObject {
     /// Every column Checkouts offers, in order.
     package nonisolated static let checkoutColumns: [ResourceColumn] = [
         ResourceColumn(id: "name", title: "Name", width: 240, minWidth: 120),
-        ResourceColumn(id: "size", title: "Size", width: 90, minWidth: 60),
-        ResourceColumn(id: "frees", title: "Frees", width: 90, minWidth: 60, help: "What removing it gives back once the Trash is emptied: clones and hard links outside keep part"),
-        ResourceColumn(id: "build", title: "Build", width: 80, minWidth: 50, help: "Build output, by rule: what a build makes again"),
-        ResourceColumn(id: "deps", title: "Deps", width: 80, minWidth: 50, help: "Dependencies, by rule: what an install downloads again"),
-        ResourceColumn(id: "used", title: "Used", width: 90, minWidth: 60, help: "The newest change under it"),
+        ResourceColumn(id: "size", title: "Size", width: 90, minWidth: 60, numeric: true),
+        ResourceColumn(id: "frees", title: "Frees", width: 90, minWidth: 60, help: "What removing it gives back once the Trash is emptied: clones and hard links outside keep part", numeric: true),
+        ResourceColumn(id: "build", title: "Build", width: 80, minWidth: 50, help: "Build output, by rule: what a build makes again", numeric: true),
+        ResourceColumn(id: "deps", title: "Deps", width: 80, minWidth: 50, help: "Dependencies, by rule: what an install downloads again", numeric: true),
+        ResourceColumn(id: "used", title: "Used", width: 140, minWidth: 60, help: "The newest change under it", numeric: true),
         ResourceColumn(id: "where", title: "Where", width: 220, minWidth: 80, help: "Its tab, merged, no tab, the agent that made it — ● something runs in it"),
-        ResourceColumn(id: "files", title: "Files", width: 80, minWidth: 50),
-        ResourceColumn(id: "shared", title: "Shared", width: 80, minWidth: 50, help: "Of its size, what clones and hard links outside it keep"),
-        ResourceColumn(id: "cache", title: "Cache", width: 80, minWidth: 50),
-        ResourceColumn(id: "other", title: "Other", width: 80, minWidth: 50, help: "What no rule recognises and git doesn't track"),
+        ResourceColumn(id: "files", title: "Files", width: 80, minWidth: 50, numeric: true),
+        ResourceColumn(id: "shared", title: "Shared", width: 80, minWidth: 50, help: "Of its size, what clones and hard links outside it keep", numeric: true),
+        ResourceColumn(id: "cache", title: "Cache", width: 80, minWidth: 50, numeric: true),
+        ResourceColumn(id: "other", title: "Other", width: 80, minWidth: 50, help: "What no rule recognises and git doesn't track", numeric: true),
         ResourceColumn(id: "path", title: "Path", width: 280, minWidth: 80),
     ]
 
@@ -1262,40 +1262,41 @@ package final class DiskPageModel: ObservableObject {
         case .tools:
             return [
                 ResourceColumn(id: "name", title: "Tool", width: 220, minWidth: 120),
-                ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70),
+                ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70, numeric: true),
                 ResourceColumn(id: "clean", title: "What Clean Does", width: 320, minWidth: 120, sortable: false, help: "Exactly what runs, or what goes to the Trash — asked first"),
                 ResourceColumn(id: "note", title: "Note", width: 280, minWidth: 80, sortable: false),
             ]
         case .folders where showsChanges:
             return [
                 ResourceColumn(id: "path", title: "Folder", width: 420, minWidth: 160),
-                ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70),
-                ResourceColumn(id: "change", title: "Change", width: 120, minWidth: 70),
+                ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70, numeric: true),
+                ResourceColumn(id: "change", title: "Change", width: 120, minWidth: 70, numeric: true),
             ]
         case .folders:
             return [
                 ResourceColumn(id: "name", title: "Name", width: 320, minWidth: 140),
-                ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70),
-                ResourceColumn(id: "frees", title: "Frees", width: 110, minWidth: 60, help: "What moving it to the Trash would give back once emptied, where links or clones outside keep part"),
+                ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70, numeric: true),
+                ResourceColumn(
+                    id: "frees", title: "Frees", width: 110, minWidth: 60, help: "What moving it to the Trash would give back once emptied, where links or clones outside keep part", numeric: true),
                 ResourceColumn(id: "class", title: "Class", width: 120, minWidth: 60, help: "What it is, by rule, inside a checkout: Build output, Dependencies, Cache, Source"),
                 ResourceColumn(id: "share", title: "Of Folder", width: 120, minWidth: 60, sortable: false),
-                ResourceColumn(id: "change", title: "Change", width: 110, minWidth: 70, help: "Since the scan compared with"),
+                ResourceColumn(id: "change", title: "Change", width: 110, minWidth: 70, help: "Since the scan compared with", numeric: true),
             ]
         case .volume:
             return []
         case .agents:
             return [
                 ResourceColumn(id: "name", title: "Agent's", width: 260, minWidth: 120),
-                ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70),
+                ResourceColumn(id: "size", title: "Size", width: 110, minWidth: 70, numeric: true),
                 ResourceColumn(id: "clean", title: "Kept By", width: 340, minWidth: 120, sortable: false, help: "Who keeps it and for how long — Overterm offers no cleaning verb here"),
                 ResourceColumn(id: "note", title: "Note", width: 280, minWidth: 80, sortable: false),
             ]
         case .grew:
             return [
                 ResourceColumn(id: "name", title: "What", width: 360, minWidth: 140, help: "A checkout's class, a tool, an agent's files, or Elsewhere — no folder below a class"),
-                ResourceColumn(id: "before", title: "Then", width: 110, minWidth: 70, sortable: false, help: "At the checkpoint"),
-                ResourceColumn(id: "size", title: "Now", width: 110, minWidth: 70),
-                ResourceColumn(id: "change", title: "Change", width: 120, minWidth: 70, help: "Two readings of the same thing — never a cause"),
+                ResourceColumn(id: "before", title: "Then", width: 110, minWidth: 70, sortable: false, help: "At the checkpoint", numeric: true),
+                ResourceColumn(id: "size", title: "Now", width: 110, minWidth: 70, numeric: true),
+                ResourceColumn(id: "change", title: "Change", width: 120, minWidth: 70, help: "Two readings of the same thing — never a cause", numeric: true),
             ]
         }
     }

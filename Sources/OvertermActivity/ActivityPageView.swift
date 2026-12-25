@@ -25,7 +25,7 @@ package enum ActivityListRow: ResourceTableRow, Sendable {
         }
     }
 
-    package var height: CGFloat { 24 }
+    package var height: CGFloat { ResourceListMetrics.rowHeight }
 
     package var spansColumns: Bool {
         switch self {
@@ -119,7 +119,7 @@ package struct ActivityPageView: View {
                     bar: $page.command, theme: theme, placeholder: "listening port:3000 · left · /node", identifier: "activity.command",
                     onRun: { page.runCommand() }, onClose: { page.closeCommand() }
                 )
-                .padding(.top, 70)
+                .padding(.top, ResourceListMetrics.floatTop)
             }
         }
         .onChange(of: page.focusFilter) { _, _ in filterFocused = true }
@@ -146,15 +146,15 @@ package struct ActivityPageView: View {
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-            .padding(.horizontal, 10)
+        Text(text).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            .padding(.horizontal, 12)
     }
 
     // MARK: The header
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Text("Activity").font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+        HStack(spacing: 8) {
+            Text("Activity").font(.system(size: ChromeMetrics.text(20), weight: .semibold)).lineLimit(1).fixedSize().foregroundStyle(theme.text)
             if page.hasRead {
                 Text(verbatim: counts).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).lineLimit(1)
                     // The first to give way in a narrow window: the controls stay.
@@ -168,12 +168,12 @@ package struct ActivityPageView: View {
                     Button {
                         page.setScope(.mac)
                     } label: {
-                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .bold))
+                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(10), weight: .bold))
                     }
                     .buttonStyle(.plain)
                     .help("Back to the whole Mac (])")
                 }
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text)
                 .padding(.horizontal, 8).frame(height: ChromeMetrics.row(22))
                 .background(Capsule().fill(theme.selected))
                 .accessibilityElement(children: .combine)
@@ -181,7 +181,7 @@ package struct ActivityPageView: View {
             }
             if page.section == .listening {
                 Toggle(isOn: $page.connections) {
-                    Text("Connections").font(.system(size: ChromeMetrics.text(11.5)))
+                    Text("Connections").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .toggleStyle(.checkbox).controlSize(.small)
                 .help("Your established TCP connections too, each paired end to end where both ends are yours (c)")
@@ -198,7 +198,7 @@ package struct ActivityPageView: View {
                     }
                     .pickerStyle(.inline)
                 } label: {
-                    Text(verbatim: "Group: \(page.grouping.title)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    Text(verbatim: "Group: \(page.grouping.title)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.visible)
@@ -208,7 +208,7 @@ package struct ActivityPageView: View {
                 Button {
                     page.tree.toggle()
                 } label: {
-                    Text(page.tree ? "Tree" : "Flat").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    Text(page.tree ? "Tree" : "Flat").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                 }
                 .buttonStyle(.plain)
                 .help("A tree of parents and children, or flat and sorted (t)")
@@ -226,10 +226,10 @@ package struct ActivityPageView: View {
                 page.paused.toggle()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: page.paused ? "play.fill" : "pause.fill").font(.system(size: ChromeMetrics.text(9)))
+                    Image(systemName: page.paused ? "play.fill" : "pause.fill").font(.system(size: ChromeMetrics.text(10)))
                     Text(verbatim: page.paused ? "paused" : "every \(Self.seconds(page.interval))")
                 }
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(page.paused ? theme.text : theme.text3)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(page.paused ? theme.text : theme.text3)
             }
             .buttonStyle(.plain)
             .help(page.paused ? "Paused: nothing is read. Resume (Z)" : "How often the page reads the Mac while it shows: Settings ▸ Activity. Pause (Z)")
@@ -252,8 +252,8 @@ package struct ActivityPageView: View {
             .help("Keys (?)")
             .accessibilityIdentifier("activity.keysButton")
         }
-        .padding(.horizontal, 14)
-        .frame(height: ChromeMetrics.row(40))
+        .padding(.horizontal, 20)
+        .frame(height: 56)
     }
 
     // MARK: The status line
@@ -272,22 +272,22 @@ package struct ActivityPageView: View {
     private var statusLine: some View {
         HStack(spacing: 12) {
             if Self.reading(hasRead: page.hasRead, summary) {
-                Text("Reading…").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                Text("Reading…").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     .accessibilityIdentifier("activity.reading")
             }
             if page.orderHeld, !page.paused {
-                Text("order held").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                Text("order held").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     .help("The rows keep their places while you work the list; values still change. It lets go once the pointer rests 5 s.")
                     .accessibilityIdentifier("activity.orderHeld")
             }
             if let freeing = page.freeing {
-                Text(verbatim: freeing).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.orangeText)
+                Text(verbatim: freeing).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.orangeText)
                     .help("What became of the port after its owner's verb, watched by the census — never by binding it")
                     .accessibilityIdentifier("activity.freeing")
             }
             if held.stoppedCount > 0 {
                 HStack(spacing: 6) {
-                    Text(verbatim: "\(held.stoppedCount) stopped here").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.signal)
+                    Text(verbatim: "\(held.stoppedCount) stopped here").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.signal)
                     Button("Resume All") { page.actions.resumeAll() }.controlSize(.small)
                         .accessibilityIdentifier("activity.resumeAll")
                 }
@@ -300,41 +300,41 @@ package struct ActivityPageView: View {
                     page.section = .processes
                     page.setFilter("state:stopped")
                 } label: {
-                    Text(verbatim: "\(others) stopped in tabs").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.signal)
+                    Text(verbatim: "\(others) stopped in tabs").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.signal)
                 }
                 .buttonStyle(.plain)
                 .help("Stopped processes of your tabs and Left Behind that Activity didn't stop — a job's ⌃Z, or a stop a crash forgot. Lists them (state:stopped)")
                 .accessibilityIdentifier("activity.stoppedElsewhere")
             }
             if page.hasRead, let limit = summary.processLimitText {
-                Text(verbatim: limit).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.orangeText)
+                Text(verbatim: limit).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.orangeText)
                     .help("Near the per-user process limit (kern.maxprocperuid): a new process may fail to start, so Sample and Terminal in Its Folder wait")
                     .accessibilityIdentifier("activity.processLimit")
             }
             if let said = page.linkSaid {
-                Text(verbatim: said).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                Text(verbatim: said).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     .help("A link asked for this port, and no tick lists it — another user's isn't listed")
                     .accessibilityIdentifier("activity.linkSaid")
             }
             if let said = page.keySaid {
-                Text(verbatim: said).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                Text(verbatim: said).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     .help("What the key would have done can't be done now: the reason its menu item is greyed with")
                     .accessibilityIdentifier("activity.keySaid")
             }
             if !watches.watches.isEmpty {
-                Text(verbatim: "watching \(watches.watches.count)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                Text(verbatim: "watching \(watches.watches.count)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     .help("Waiting for " + watches.watches.map(\.said).joined(separator: "; ") + " — checked every 5 s while Activity shows, 15 s while not; each stopped from the palette")
                     .accessibilityIdentifier("activity.watching")
             }
             if page.following {
-                Text("following").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                Text("following").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     .help("The selection stays in view as it moves (F)")
                     .accessibilityIdentifier("activity.following")
             }
             Spacer(minLength: 0)
         }
         .lineLimit(1)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .frame(height: ChromeMetrics.row(26))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -414,7 +414,7 @@ package struct ActivityPageView: View {
                 // below the list, never over its last row.
                 Rectangle().fill(theme.border).frame(height: 1)
                 Text(verbatim: Self.listeningNote(connections: page.connections, dropped: page.content.droppedConnections, others: summary.others))
-                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 14).padding(.vertical, 6)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 12).padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("activity.listeningNote")
                 ActivityPortBlocksNote(theme: theme)
@@ -566,9 +566,9 @@ package struct ActivitySidebar: View, Equatable {
                         }
                     }
                     .foregroundStyle(self.section == section ? theme.text : theme.text2)
-                    .padding(.horizontal, 10)
-                    .frame(height: ChromeMetrics.row(30))
-                    .background(RoundedRectangle(cornerRadius: 7).fill(self.section == section ? theme.selected : .clear))
+                    .padding(.horizontal, 12)
+                    .frame(height: ChromeMetrics.row(28))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(self.section == section ? theme.selected : .clear))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -580,7 +580,7 @@ package struct ActivitySidebar: View, Equatable {
             }
             diskLink
             if !busiest.isEmpty {
-                caption("Busiest").padding(.top, 14)
+                caption("Busiest").padding(.top, 12)
                 ForEach(busiest, id: \.id) { busy in
                     Button {
                         page.reveal(busy.id, in: .processes)
@@ -591,9 +591,9 @@ package struct ActivitySidebar: View, Equatable {
                             Text(verbatim: "\(ActivityRows.percent(busy.cpu))%").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                                 .foregroundStyle(busy.cpu >= 50 ? TabStatusStyle.signal : theme.text3)
                         }
-                        .font(.system(size: ChromeMetrics.text(11.5)))
+                        .font(.system(size: ChromeMetrics.text(11)))
                         .foregroundStyle(theme.text2)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 12)
                         .frame(height: ChromeMetrics.row(20))
                         .contentShape(Rectangle())
                     }
@@ -621,9 +621,9 @@ package struct ActivitySidebar: View, Equatable {
                 Spacer(minLength: 4)
                 Text(verbatim: "\(exposed)").font(.system(size: ChromeMetrics.text(11), design: .monospaced))
             }
-            .font(.system(size: ChromeMetrics.text(11.5)))
+            .font(.system(size: ChromeMetrics.text(11)))
             .foregroundStyle(theme.orangeText)
-            .padding(.leading, 18).padding(.trailing, 10)
+            .padding(.leading, 16).padding(.trailing, 12)
             .frame(height: ChromeMetrics.row(22))
             .contentShape(Rectangle())
         }
@@ -641,7 +641,7 @@ package struct ActivitySidebar: View, Equatable {
             HStack(spacing: 8) {
                 Image(systemName: "internaldrive").frame(width: 18)
                 Text("Disk")
-                Image(systemName: "arrow.up.forward").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                Image(systemName: "arrow.up.forward").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
                 Spacer()
                 if let disk {
                     Text(verbatim: DiskBytes.text(disk.free))
@@ -650,8 +650,8 @@ package struct ActivitySidebar: View, Equatable {
                 }
             }
             .foregroundStyle(theme.text2)
-            .padding(.horizontal, 10)
-            .frame(height: ChromeMetrics.row(30))
+            .padding(.horizontal, 12)
+            .frame(height: ChromeMetrics.row(28))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -660,8 +660,8 @@ package struct ActivitySidebar: View, Equatable {
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-            .padding(.horizontal, 10)
+        Text(text).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            .padding(.horizontal, 12)
     }
 }
 
@@ -690,14 +690,14 @@ package struct ActivityMetersView: View {
         VStack(alignment: .leading, spacing: 8) {
             readings
             ForEach(history, id: \.id) { data in
-                TimeChartView(data: data, cursor: cursor, span: "last 15 min", height: 44, copy: copy, theme: theme).padding(.horizontal, 10)
+                TimeChartView(data: data, cursor: cursor, span: "last 15 min", height: 44, copy: copy, theme: theme).padding(.horizontal, 12)
             }
         }
     }
 
     private var readings: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("CPU").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("CPU").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             cpu
             if let meters {
                 line("Memory", "\(ActivityRows.bytes(meters.used)) of \(ActivityRows.bytes(meters.memory))")
@@ -736,7 +736,7 @@ package struct ActivityMetersView: View {
                     .help("The sum of your processes' energy, from macOS's energy counter: an estimate")
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("activity.meters")
     }
@@ -769,7 +769,7 @@ package struct ActivityMetersView: View {
                     Text(verbatim: "P \(performance) · E \(efficiency)")
                 }
             }
-            .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+            .font(.system(size: ChromeMetrics.text(11))).monospacedDigit().lineLimit(1).foregroundStyle(theme.text3)
         } else {
             Text(verbatim: "—").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
         }
@@ -804,7 +804,7 @@ package struct ActivityPortBlocksNote: View {
     package var body: some View {
         if let summary = TaskPortAllocation.summary(reservations.blocks) {
             Text(verbatim: summary)
-                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 14).padding(.bottom, 6)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(.horizontal, 12).padding(.bottom, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("activity.portBlocks")
         }

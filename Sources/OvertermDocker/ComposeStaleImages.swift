@@ -121,9 +121,9 @@ package struct ComposeStaleImageLine: View {
 
     package var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "clock.badge.exclamationmark").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(TabStatusStyle.waiting)
+            Image(systemName: "clock.badge.exclamationmark").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.waiting)
                 .accessibilityHidden(true)
-            Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(2)
+            Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             if let rebuild, rebuild.unavailable == nil {
                 Button("Rebuild") { rebuild.perform() }.controlSize(.small)

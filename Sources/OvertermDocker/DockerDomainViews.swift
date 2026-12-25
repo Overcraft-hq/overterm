@@ -25,20 +25,20 @@ package struct DockerDomainLink: View {
         if let url = domains.url(for: container) {
             link(url)
         } else if subtitle {
-            Text(verbatim: container.Image).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: container.Image).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
         }
     }
 
     /// `web.feature-x.localhost`, its port in the help: the name is what
     /// stays the same from one Up to the next.
     private func link(_ url: URL) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: url.scheme == "https" ? "lock.fill" : "globe").font(.system(size: ChromeMetrics.text(8.5)))
+        HStack(spacing: 4) {
+            Image(systemName: url.scheme == "https" ? "lock.fill" : "globe").font(.system(size: ChromeMetrics.text(10)))
             Text(verbatim: url.host ?? url.absoluteString).lineLimit(1).truncationMode(.middle)
         }
-        .font(.system(size: ChromeMetrics.text(10.5), design: subtitle ? .default : .monospaced))
+        .font(.system(size: ChromeMetrics.text(11), design: subtitle ? .default : .monospaced))
         .foregroundStyle(theme.accent)
-        .padding(.horizontal, subtitle ? 0 : 5)
+        .padding(.horizontal, subtitle ? 0 : 6)
         .frame(height: subtitle ? nil : 17)
         .background(RoundedRectangle(cornerRadius: 4).fill(subtitle ? Color.clear : theme.rowHover))
         .contentShape(Rectangle())
@@ -91,7 +91,7 @@ package struct DockerDomainsCard: View {
                     .accessibilityLabel("Domains Actions")
                     .accessibilityIdentifier("docker.domains.menu")
                 }
-                Text(verbatim: detail).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(3)
+                Text(verbatim: detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 if domains.hasAuthority, domains.trusted == false, domains.config.https {
                     Button("Trust…") { Task { await domains.askToTrust(on: NSApp.keyWindow) } }
@@ -100,10 +100,10 @@ package struct DockerDomainsCard: View {
                         .accessibilityIdentifier("docker.domains.trust")
                 }
                 if let problem = domains.problem {
-                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
+                    Text(verbatim: problem).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
                 }
             }
-            .padding(10)
+            .padding(12)
             .background(RoundedRectangle(cornerRadius: 8).fill(theme.rowHover.opacity(0.6)))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("docker.domains")

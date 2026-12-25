@@ -30,7 +30,7 @@ package struct DockerEventsPane: View {
             if entries.isEmpty {
                 VStack(spacing: 6) {
                     Text(Self.emptyTitle).font(.system(size: ChromeMetrics.text(13), weight: .medium)).foregroundStyle(theme.text2)
-                    Text(Self.emptyDetail).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).multilineTextAlignment(.center)
+                    Text(Self.emptyDetail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).multilineTextAlignment(.center)
                         .frame(maxWidth: 320)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -49,14 +49,14 @@ package struct DockerEventsPane: View {
     }
 
     private func row(_ entry: DockerEventLog.Entry) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: entry.time.formatted(date: .omitted, time: .standard)).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: entry.time.formatted(date: .omitted, time: .standard)).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                 .foregroundStyle(theme.text3).frame(width: 84, alignment: .leading)
             if case .project = scope {
-                Text(verbatim: entry.service ?? entry.name ?? String(entry.container.prefix(12))).font(.system(size: ChromeMetrics.text(11.5), weight: .medium))
+                Text(verbatim: entry.service ?? entry.name ?? String(entry.container.prefix(12))).font(.system(size: ChromeMetrics.text(11), weight: .medium))
                     .foregroundStyle(theme.text2).frame(width: 110, alignment: .leading).lineLimit(1).truncationMode(.middle)
             }
-            Text(verbatim: entry.summary).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(Self.failed(entry) ? TabStatusStyle.failed : theme.text)
+            Text(verbatim: entry.summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(Self.failed(entry) ? TabStatusStyle.failed : theme.text)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
         }

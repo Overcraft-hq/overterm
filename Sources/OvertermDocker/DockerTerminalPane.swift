@@ -51,7 +51,7 @@ private struct DockerTerminalLive: View {
             HStack(spacing: 8) {
                 Image(systemName: entry.ended ? "stop.circle" : "terminal").foregroundStyle(theme.text3)
                 Text(verbatim: entry.ended ? "The shell in “\(entry.name)” ended." : "A shell in “\(entry.name)”")
-                    .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 6)
                 if entry.ended {
                     Button("Open Again", action: parts.open)

@@ -69,8 +69,8 @@ package final class ActivityStripCell: ResourcePressCell {
         guard let strip = shown.strip, !strip.isEmpty, let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         context.setAlpha(shown.alpha)
-        // As the Canvas drew it: 6 pt in from each side, 3 from top and foot.
-        let rect = CGRect(x: 6, y: 3, width: max(bounds.width - 12, 0), height: max(bounds.height - 6, 1))
+        // As the Canvas drew it: the cells' inset from each side, 5 from top and foot.
+        let rect = CGRect(x: ResourceHeaderView.inset, y: 5, width: max(bounds.width - 2 * ResourceHeaderView.inset, 0), height: max(bounds.height - 10, 1))
         context.setFillColor(shown.track.withAlphaComponent(shown.track.alphaComponent * 0.08).cgColor)
         context.fill(rect)
         // One fill a colour, not one a cell: 60 cells, five colours.
@@ -186,7 +186,7 @@ package final class ActivityNameCell: ResourcePressCell {
         if old?.folded != value.folded || old?.chevron != value.chevron || old?.size != value.size {
             if let folded = value.folded {
                 let image = NSImage(systemSymbolName: folded ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
-                    .withSymbolConfiguration(.init(pointSize: ChromeMetrics.text(9), weight: .semibold))
+                    .withSymbolConfiguration(.init(pointSize: ChromeMetrics.text(10), weight: .semibold))
                 chevron.image = image
                 chevron.contentTintColor = value.chevron
                 chevron.setAccessibilityLabel(folded ? "Unfold" : "Fold")
@@ -218,13 +218,13 @@ package final class ActivityNameCell: ResourcePressCell {
         return [.font: font, .foregroundColor: color, .paragraphStyle: style]
     }
 
-    /// As the SwiftUI cell laid it out: 6 pt in, then the indent, the fold's
+    /// As the SwiftUI cell laid it out: the cells' inset, then the indent, the fold's
     /// 14 pt, the symbol, the name — which keeps its width first — and the
     /// chips while they fit, 4 pt apart.
     package override func layout() {
         super.layout()
         guard let shown else { return }
-        var x: CGFloat = 6 + CGFloat(shown.depth) * 14 + 4
+        var x: CGFloat = ResourceHeaderView.inset + CGFloat(shown.depth) * 14
         let height = bounds.height
         chevron.frame = CGRect(x: x, y: (height - 18) / 2, width: 14, height: 18)
         x += 14 + 4
@@ -233,7 +233,7 @@ package final class ActivityNameCell: ResourcePressCell {
             symbol.frame = CGRect(x: x, y: (height - size.height) / 2, width: size.width, height: size.height)
             x += size.width + 4
         }
-        let right = bounds.width - 6
+        let right = bounds.width - ResourceHeaderView.inset
         let font = NSFont.systemFont(ofSize: shown.size)
         let nameWidth = ceil((shown.name as NSString).size(withAttributes: [.font: font]).width)
         let nameHeight = ceil(font.ascender - font.descender + font.leading)

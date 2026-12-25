@@ -224,13 +224,13 @@ package struct ContainerRunField: View {
             if let status = model.status {
                 HStack(spacing: 6) {
                     if model.running { ProgressView().controlSize(.small) }
-                    Text(verbatim: status).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                    Text(verbatim: status).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 }
             }
             if let output = model.output {
                 ScrollView {
                     Text(verbatim: output)
-                        .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                        .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                         .foregroundStyle(theme.text)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)

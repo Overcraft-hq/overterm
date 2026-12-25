@@ -22,11 +22,11 @@ package struct ActivityDetailView: View {
 
     package var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 header
                 block("Command") {
                     Text(verbatim: row.command ?? (row.isOwn ? "not read yet" : "another user's: not readable"))
-                        .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(row.command == nil ? theme.text3 : theme.text)
+                        .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(row.command == nil ? theme.text3 : theme.text)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("activity.detail.command")
                     if let path = row.path {
@@ -48,7 +48,7 @@ package struct ActivityDetailView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("activity.detail.where")
                     if let reason = row.owner?.reason, reason != whereWords {
-                        Text(verbatim: reason).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                        Text(verbatim: reason).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if row.owner?.certainty == .probably {
@@ -68,12 +68,12 @@ package struct ActivityDetailView: View {
                             Spacer(minLength: 6)
                             Text(verbatim: line.1).foregroundStyle(theme.text2).lineLimit(1)
                         }
-                        .font(.system(size: ChromeMetrics.text(11.5)))
+                        .font(.system(size: ChromeMetrics.text(11)))
                     }
                     history
                 }
             }
-            .padding(14)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(theme.panelGround)
@@ -87,10 +87,10 @@ package struct ActivityDetailView: View {
                 if row.owner?.paneRole == .agent, let agent = row.owner?.agentKind {
                     Image(systemName: agent.symbol).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text)
                 }
-                Text(verbatim: row.name).font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
+                Text(verbatim: row.name).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                     .truncationMode(.middle)
             }
-            Text(verbatim: detail.subtitle).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+            Text(verbatim: detail.subtitle).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 .fixedSize(horizontal: false, vertical: true)
             ResourceActionBar(verbs: verbs, theme: theme, identifier: "activity.actions").padding(.top, 2)
         }
@@ -121,7 +121,7 @@ package struct ActivityDetailView: View {
                         .accessibilityIdentifier("activity.detail.overgit")
                 }
             }
-            .buttonStyle(.link).font(.system(size: ChromeMetrics.text(11.5)))
+            .buttonStyle(.link).font(.system(size: ChromeMetrics.text(11)))
         }
     }
 
@@ -150,7 +150,7 @@ package struct ActivityDetailView: View {
             Text(verbatim: relative.name).foregroundStyle(kin == nil ? theme.text : dim ? theme.text3 : theme.text2).lineLimit(1).truncationMode(.middle)
             Text(verbatim: "\(relative.pid)").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
         }
-        .font(.system(size: ChromeMetrics.text(11.5), weight: kin == nil ? .semibold : .regular))
+        .font(.system(size: ChromeMetrics.text(11), weight: kin == nil ? .semibold : .regular))
         if let kin {
             ActivityRelativeButton(theme: theme, help: Self.relativeHelp(relative, kin: kin), depth: depth, action: { page.reveal(relative.id, in: .processes) }) {
                 label
@@ -173,7 +173,7 @@ package struct ActivityDetailView: View {
         ForEach(detail.listeners, id: \.id) { port in
             HStack(spacing: 6) {
                 Text(verbatim: port.kind == .unix ? (port.address as NSString).abbreviatingWithTildeInPath : ":\(port.port) \(port.proto)").font(
-                    .system(size: ChromeMetrics.text(11.5), design: .monospaced)
+                    .system(size: ChromeMetrics.text(11), design: .monospaced)
                 ).foregroundStyle(theme.text)
                 Text(verbatim: port.reach).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(port.scope == .thisMac ? theme.text3 : TabStatusStyle.signal)
                 Spacer(minLength: 4)
@@ -185,7 +185,7 @@ package struct ActivityDetailView: View {
         }
         if detail.connections > 0 {
             Text(verbatim: detail.connections == 1 ? "1 connection" : "\(detail.connections) connections")
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
         }
         if detail.bounded {
             Text("more sockets than a tick reads: its listeners read in rotation").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
@@ -210,7 +210,7 @@ package struct ActivityDetailView: View {
                     .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 ForEach(listing.entries, id: \.descriptor) { entry in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(verbatim: "\(entry.descriptor)").font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                        Text(verbatim: "\(entry.descriptor)").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                             .frame(minWidth: 24, alignment: .trailing)
                         Text(verbatim: entry.kind == .file ? (entry.text as NSString).abbreviatingWithTildeInPath : entry.text)
                             .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(entry.kind == .file ? theme.text2 : theme.text3).lineLimit(1)
@@ -247,7 +247,7 @@ package struct ActivityDetailView: View {
             }
         }
         if !detail.subtreeCharts.isEmpty {
-            Text("With everything under it").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(theme.text3)
+            Text("With everything under it").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text3)
                 .padding(.top, 4)
             ForEach(detail.subtreeCharts, id: \.id) { data in
                 TimeChartView(data: data, cursor: cursor, span: "last 15 min", height: 56, copy: copy, theme: theme)
@@ -256,8 +256,8 @@ package struct ActivityDetailView: View {
     }
 
     private func block<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             content()
         }
     }

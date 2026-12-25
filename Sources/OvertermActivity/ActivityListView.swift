@@ -69,6 +69,7 @@ package struct ActivityListView: View, Equatable {
                 // and the minute its chips count to (6.11).
                 table.skipsEqualRows = true
                 table.export = page.listExport
+                table.header = ResourceHeaderLook(theme)
                 table.fillsProposal = true
                 table.look = Self.look(theme: theme, now: Date())
             }
@@ -81,7 +82,7 @@ package struct ActivityListView: View, Equatable {
                 .accessibilityIdentifier("activity.empty")
             } else if shown.rows.isEmpty {
                 Text(verbatim: list.emptySentence).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).multilineTextAlignment(.center)
-                    .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(nsColor: GhosttyRuntime.shared.backgroundColor))
                     .accessibilityIdentifier("activity.empty")
             }
@@ -106,7 +107,7 @@ package struct ActivityListView: View, Equatable {
     private func disclosure(_ id: String, foldable: Bool, folded: Bool) -> some View {
         Group {
             if foldable {
-                Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                     .foregroundStyle(theme.text3).frame(width: 14, height: 18)
                     .accessibilityElement()
                     .accessibilityLabel(Text(folded ? "Unfold" : "Fold"))
@@ -139,22 +140,22 @@ package struct ActivityListView: View, Equatable {
                 Text(verbatim: row.title).font(.system(size: ChromeMetrics.text(12), weight: row.kind == .more ? .regular : .semibold))
                     .foregroundStyle(row.kind == .more ? theme.text3 : theme.text).lineLimit(1).truncationMode(.middle)
                 if !row.detail.isEmpty {
-                    Text(verbatim: row.detail).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3).lineLimit(1)
+                    Text(verbatim: row.detail).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                         .truncationMode(.tail)
                 }
                 Spacer(minLength: 8)
                 if row.kind != .more {
                     if !row.ports.isEmpty {
-                        Text(verbatim: ActivityPageView.ports(row.ports)).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                        Text(verbatim: ActivityPageView.ports(row.ports)).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                             .foregroundStyle(theme.text2).lineLimit(1)
                     }
-                    Text(verbatim: row.cpu.map { "\(ActivityRows.percent($0))%" } ?? "—").font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                    Text(verbatim: row.cpu.map { "\(ActivityRows.percent($0))%" } ?? ResourceListMetrics.missing).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                         .foregroundStyle((row.cpu ?? 0) >= 50 ? TabStatusStyle.signal : theme.text2).frame(minWidth: 52, alignment: .trailing)
-                    Text(verbatim: row.memory.map(ActivityRows.bytes) ?? "").font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
+                    Text(verbatim: row.memory.map(ActivityRows.bytes) ?? ResourceListMetrics.missing).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                         .foregroundStyle(theme.text2).frame(minWidth: 64, alignment: .trailing)
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, ResourceHeaderView.inset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
         }
@@ -168,7 +169,7 @@ package struct ActivityListView: View, Equatable {
                 Text(verbatim: row.process).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).lineLimit(1)
                 Spacer(minLength: 4)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, ResourceHeaderView.inset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .help("Listeners of your apps on ports in the ephemeral range: rarely ones you start. A filter shows them too.")
         }
@@ -177,7 +178,7 @@ package struct ActivityListView: View, Equatable {
 
     private func text(_ value: String, _ color: Color) -> some View {
         Text(verbatim: value).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(color).lineLimit(1).truncationMode(.middle)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, ResourceHeaderView.inset)
     }
 
     /// A plain cell's words as the table draws them: its tint the theme's.
@@ -190,7 +191,7 @@ package struct ActivityListView: View, Equatable {
             case .signal: TabStatusStyle.signalNS
             }
         return ResourceTextCellValue(
-            text: cell.text, color: color, size: ChromeMetrics.text(12), number: cell.number, help: cell.help, alpha: cell.ended ? 0.45 : 1,
+            text: cell.text, color: color, size: cell.number ? ChromeText.supporting.size : ChromeText.body.size, number: cell.number, help: cell.help, alpha: cell.ended ? 0.45 : 1,
             ground: cell.isNew ? newGround : nil)
     }
 

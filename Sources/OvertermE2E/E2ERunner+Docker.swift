@@ -10,7 +10,7 @@ import Vision
 /// harmless command checks the tab it would go to.
 extension E2ERunner {
     /// OVERTERM_DUMP_PNG's picture of the page, `-<name>` before `.png`.
-    private func capture(_ name: String) async {
+    package func capture(_ name: String) async {
         guard let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty else { return }
         await pause(0.8)
         app.captureWindow(to: png.replacingOccurrences(of: ".png", with: "-\(name).png"))

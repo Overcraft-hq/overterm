@@ -430,7 +430,7 @@ package struct ActivityProcessRow: ResourceTableRow, Sendable {
         set { unique().bulkEligible = newValue }
     }
 
-    package var height: CGFloat { 24 }
+    package var height: CGFloat { ResourceListMetrics.rowHeight }
 
     /// What VoiceOver says of it (6.4): name, pid, CPU, where.
     package var accessibilityLabel: String {

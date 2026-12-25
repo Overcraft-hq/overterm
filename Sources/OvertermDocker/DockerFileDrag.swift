@@ -124,10 +124,10 @@ package struct DockerTransfersStrip: View {
     }
 
     private func row(_ transfer: DockerFileTransfers.Transfer) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: Self.symbol(transfer)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(color(transfer))
-                Text(verbatim: "\(transfer.name) → \(transfer.place)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                Text(verbatim: "\(transfer.name) → \(transfer.place)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 if transfer.running {
@@ -137,7 +137,7 @@ package struct DockerTransfersStrip: View {
                     Button {
                         transfers.cancel(transfer.id)
                     } label: {
-                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                     }
                     .buttonStyle(.borderless)
                     .help("Stop this copy: what went already stays")

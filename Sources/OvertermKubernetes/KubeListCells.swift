@@ -5,10 +5,10 @@ import SwiftUI
 /// charts), the same in every one of Kubernetes' lists.
 package enum KubeListCells {
     /// A row's height; `ChromeMetrics.row` scales it by the settings.
-    package static var rowHeight: CGFloat { ChromeMetrics.row(28) }
+    package static var rowHeight: CGFloat { ResourceListMetrics.rowHeight }
 
     /// What a cell with no number says.
-    package static let missing = "–"
+    package static let missing = ResourceListMetrics.missing
 
     /// Whether a server's column holds numbers: by its type, else by a name
     /// kubectl's own kinds use — not a custom resource's, whose Ready is

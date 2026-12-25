@@ -109,7 +109,7 @@ package struct DockerFolderList<Browser: DockerFolderBrowsing>: View {
     /// archive endpoint needs no shell and nothing running.
     @ViewBuilder private var content: some View {
         if let error = browser.filesError {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: error).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                 if let remedy { remedy }
                 Spacer(minLength: 0)
@@ -143,11 +143,11 @@ package struct DockerFolderList<Browser: DockerFolderBrowsing>: View {
             ZStack(alignment: .bottom) {
                 if targetedFolder == nil { RoundedRectangle(cornerRadius: 6).strokeBorder(theme.accentText, lineWidth: 2).padding(2) }
                 Text(verbatim: "Drop to copy into \(targetedFolder ?? shown)")
-                    .font(.system(size: ChromeMetrics.text(11.5), weight: .medium)).foregroundStyle(theme.text)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .font(.system(size: ChromeMetrics.text(11), weight: .medium)).foregroundStyle(theme.text)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Capsule().fill(theme.card))
                     .overlay(Capsule().strokeBorder(theme.accentText, lineWidth: 1))
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 12)
                     .accessibilityIdentifier("docker.files.drop")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -227,8 +227,8 @@ package struct DockerFolderList<Browser: DockerFolderBrowsing>: View {
             .padding(.horizontal, 6)
             .frame(height: ChromeMetrics.row(22))
             .background(
-                RoundedRectangle(cornerRadius: 5).fill(highlighted ? theme.accentText.opacity(0.22) : .clear)
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(highlighted ? theme.accentText : .clear, lineWidth: 1))
+                RoundedRectangle(cornerRadius: 4).fill(highlighted ? theme.accentText.opacity(0.22) : .clear)
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(highlighted ? theme.accentText : .clear, lineWidth: 1))
             )
             .contentShape(Rectangle())
         }
@@ -252,7 +252,7 @@ package struct VolumeFilesPane: View {
             if !running.isEmpty {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "info.circle").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
-                    Text(verbatim: Self.mountedNote(running)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    Text(verbatim: Self.mountedNote(running)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
@@ -279,7 +279,7 @@ package struct VolumeFilesPane: View {
                 .help("docker pull \(DockerVolumeFiles.fallbackImage): a few MB, and only now" as String)
                 .accessibilityIdentifier("docker.volume.files.pull")
             if session.pulling { ProgressView().controlSize(.small) }
-            Text("A file can still be opened by its path.").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+            Text("A file can still be opened by its path.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
         }
     }
 }

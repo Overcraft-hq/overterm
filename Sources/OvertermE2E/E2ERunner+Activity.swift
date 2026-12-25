@@ -112,6 +112,7 @@ extension E2ERunner {
             "\(said.count) labels")
         let headers = activityRowLabels().filter { !$0.contains(", pid ") }
         check("and each group's header its name and count", headers.contains { $0.contains(" process") }, "\(headers.count) headers")
+        await capture("processes")
 
         // Listening (2): the server's port, in its tab, This Mac only.
         check("2 is Listening", page.press("2") && page.section == .listening)
@@ -138,6 +139,7 @@ extension E2ERunner {
             self.app.pages.view(.activity).flatMap { Self.accessibilityElement("activity.listeningNote", in: $0) }?.text.contains("Other users' listeners: not read in a test run") == true
         }
         check("and below the list, what Listening doesn't read", noted)
+        await capture("listening")
         await activityPressChecks(tab: tab, port: port)
         await activityListening(tab: tab, server: row)
         await activityAgentReadChecks(tab: tab, port: port)

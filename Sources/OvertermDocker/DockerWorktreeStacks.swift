@@ -122,11 +122,11 @@ package struct DockerWorktreeStacksView: View {
                         buttons(row)
                     }
                     if !row.ports.isEmpty {
-                        Text(verbatim: (row.moved ? "own ports " : "ports ") + row.ports.joined(separator: ", ")).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
+                        Text(verbatim: (row.moved ? "own ports " : "ports ") + row.ports.joined(separator: ", ")).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
                             .foregroundStyle(row.moved ? theme.accentText : theme.text2).lineLimit(1).truncationMode(.tail)
                     }
                     if !row.images.isEmpty {
-                        Text(verbatim: row.images.joined(separator: "  ")).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1)
+                        Text(verbatim: row.images.joined(separator: "  ")).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                             .truncationMode(.tail)
                             .help(row.images.joined(separator: "\n"))
                     }
