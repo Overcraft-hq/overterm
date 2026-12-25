@@ -1001,12 +1001,12 @@ package enum SettingsSchema {
         SettingSpec(
             key: "browser.passwords", section: .browser, group: "Passwords", title: "Offer to save and fill passwords",
             help:
-                "A login form's password is offered to save under the address; the key in the address field fills a saved one, the first fill asking for Touch ID or your password. Each in the keychain, this Mac only — never in a file, the session or the clipboard history. Never on a page an agent is using, never saved from a Private Page, and no agent's tool reads, lists or fills them.",
+                "A login form's password is offered to save under the address; the key in the address field fills a saved one, the first fill asking for Touch ID or your password. Each goes to your keychain — never a file, the session or the clipboard history. Until Overterm is signed with a real identity they live in your login keychain like Safari's older items: backed up with it, and another program may ask macOS for one (you're asked to allow it). Never on a page an agent is using, never saved from a Private Page, and no agent's tool reads, lists or fills them.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", heldWhenEditedOutside: true),
         SettingSpec(
             key: "browser.passwordsAutofill", section: .browser, group: "Passwords", title: "Fill by itself when a site has one login",
             help:
-                "A page whose own host has exactly one saved login is filled as it loads — only while passwords are unlocked (a load never asks for Touch ID), never a Private Page nor one an agent is using.",
+                "A page whose own host has exactly one saved login is filled as it loads — only while passwords are unlocked (a load never asks for Touch ID), never a Private Page nor one an agent is using. The page can read a filled value before you do anything on it.",
             kind: .toggle, defaultValue: .bool(false), requires: "browser.passwords", heldWhenEditedOutside: true),
         SettingSpec(
             key: "browser.passwordsLockAfter", section: .browser, group: "Passwords", title: "Lock passwords after",

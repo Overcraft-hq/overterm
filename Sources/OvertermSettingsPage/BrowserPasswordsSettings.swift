@@ -34,7 +34,7 @@ struct BrowserPasswordsSettings: View {
                     .accessibilityIdentifier("browserPasswordsImport")
             }
             Text(
-                "Each password is in your keychain, on this Mac only; this list keeps the site and name. Showing or copying one asks for Touch ID or your password first. No agent can read, list or fill them."
+                "Each password is in your keychain; this list keeps the site and name. Until Overterm is signed with a real identity, they live in your login keychain like Safari's older items — backed up with it, and another program may ask macOS for one, which you'd be asked to allow. Showing or copying one asks for Touch ID or your password first. No agent can read, list or fill them."
             )
             .font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
             if profiles.count > 1 {

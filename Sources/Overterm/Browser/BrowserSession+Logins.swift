@@ -170,7 +170,8 @@ extension BrowserSession {
     }
 
     /// A login form sent: the bar asks to save it — or to update the
-    /// password kept for that site and name — unless nothing changed, the
+    /// password kept for that site and name — unless it is the one this run
+    /// saved or filled, the
     /// site is never saved, the page is private or an agent is on it.
     private func loginSubmitted(origin: BrowserLoginOrigin, username: String, password: String) {
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -178,7 +179,10 @@ extension BrowserSession {
         let store = BrowserLogins.shared
         guard BrowserLoginPolicy.mayOfferSave(loginPolicyPage, neverSaved: store.isNeverSaved(origin, profile: profile)) else { return }
         let existing = store.find(origin: origin, username: username, profile: profile)
-        if let existing, store.password(for: existing) == password { return }
+        // Judged from the index and this run's memory, never by reading the
+        // keychain: a known site and name is offered as an Update unless
+        // this is the password this run saved or filled for it.
+        if let existing, store.isKnown(existing.id, password: password) { return }
         if let offer = logins.offer, offer.origin == origin, offer.username == username, offer.password == password { return }
         logins.offer = BrowserLoginOffer(origin: origin, username: username, password: password, profile: profile, existing: existing?.id, offeredAt: Date())
     }

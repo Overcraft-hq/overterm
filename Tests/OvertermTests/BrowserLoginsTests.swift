@@ -316,6 +316,18 @@ final class BrowserLoginsTests: XCTestCase {
         XCTAssertTrue(secrets.saved.isEmpty)
     }
 
+    /// A submitted login is judged from the index and memory: the keychain isn't read.
+    func testASubmitIsJudgedWithoutReadingTheKeychain() {
+        let secrets = CountingSecrets()
+        let store = BrowserLogins(secrets: secrets, file: nil)
+        let saved = store.save(origin: origin("https://example.com"), username: "ada", password: "first-pw", profile: "default")!
+        XCTAssertTrue(store.isKnown(saved.id, password: "first-pw"))
+        XCTAssertFalse(store.isKnown(saved.id, password: "other-pw"))
+        let later = BrowserLogins(secrets: secrets, file: nil)
+        XCTAssertFalse(later.isKnown(saved.id, password: "first-pw"), "another run knows nothing it didn't save or fill")
+        XCTAssertEqual(secrets.reads, 0)
+    }
+
     func testImportAddsAndUpdates() {
         let store = BrowserLogins(secrets: BrowserMemoryLoginSecrets(), file: nil)
         store.save(origin: origin("https://example.com"), username: "ada", password: "old", profile: "default")
@@ -345,4 +357,17 @@ final class BrowserLoginsTests: XCTestCase {
         secrets.remove(id: id, profile: "default")
         XCTAssertNil(secrets.password(id: id, profile: "default"))
     }
+}
+
+/// Memory, counting reads: what never reads the keychain.
+@MainActor
+private final class CountingSecrets: BrowserLoginSecrets {
+    private let memory = BrowserMemoryLoginSecrets()
+    var reads = 0
+    func password(id: UUID, profile: String) -> String? {
+        reads += 1
+        return memory.password(id: id, profile: profile)
+    }
+    func set(_ password: String, id: UUID, profile: String, label: String) -> Bool { memory.set(password, id: id, profile: profile, label: label) }
+    func remove(id: UUID, profile: String) { memory.remove(id: id, profile: profile) }
 }

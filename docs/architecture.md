@@ -4834,9 +4834,11 @@ for that one layout, and keeps the window's frame. Room is
   and to the keychain only when Remember is ticked (`BrowserPasswords`,
   memory in an isolated run); a login form's password, saved and filled
   (`BrowserLogins`: one keychain item per login — service
-  `<bundle id>.browser-logins.<profile>`, account the login's id, this
-  device only and when unlocked, the data-protection keychain where the
-  signature allows it, else the login keychain — and a non-secret index,
+  `<bundle id>.browser-logins.<profile>`, account the login's id; the
+  data-protection keychain behind user presence where the signature has a
+  keychain group, else — every ad-hoc release today — the login keychain,
+  where the accessibility class isn't enforced and any program may ask
+  for an item (the person allows it) — and a non-secret index,
   `browser-logins.json`, 0600; memory in an isolated run). Its page script
   (`BrowserLoginScript`) runs in a content world of its own, its handler
   registered there only: it says a frame has a password field and what a

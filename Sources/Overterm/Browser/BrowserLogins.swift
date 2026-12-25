@@ -92,7 +92,18 @@ package final class BrowserLogins: ObservableObject {
         index.logins.first { $0.profile == profile && $0.origin == origin && $0.username == username }
     }
 
-    package func password(for login: BrowserLogin) -> String? { secrets.password(id: login.id, profile: login.profile) }
+    package func password(for login: BrowserLogin) -> String? {
+        let password = secrets.password(id: login.id, profile: login.profile)
+        if let password { known[login.id] = password }
+        return password
+    }
+
+    /// The passwords this run saved or read, by login — memory only, so a
+    /// submitted login is judged without reading the keychain.
+    private var known: [UUID: String] = [:]
+
+    /// Whether `password` is the one this run saved or filled for `id`.
+    package func isKnown(_ id: UUID, password: String) -> Bool { known[id] == password }
 
     /// Saved, or its password changed when the site and name are kept
     /// already. Nil when the keychain wouldn't keep it.
@@ -100,6 +111,7 @@ package final class BrowserLogins: ObservableObject {
     package func save(origin: BrowserLoginOrigin, username: String, password: String, profile: String) -> BrowserLogin? {
         let login = find(origin: origin, username: username, profile: profile) ?? BrowserLogin(profile: profile, origin: origin, username: username)
         guard secrets.set(password, id: login.id, profile: profile, label: Self.label(login)) else { return nil }
+        known[login.id] = password
         if !index.logins.contains(where: { $0.id == login.id }) { index.logins.append(login) }
         write()
         return login
@@ -112,6 +124,7 @@ package final class BrowserLogins: ObservableObject {
         var login = index.logins[at]
         login.username = username
         if let password, !secrets.set(password, id: id, profile: login.profile, label: Self.label(login)) { return false }
+        if let password { known[id] = password }
         index.logins[at] = login
         write()
         return true
@@ -120,6 +133,7 @@ package final class BrowserLogins: ObservableObject {
     package func delete(_ id: UUID) {
         guard let login = login(id) else { return }
         secrets.remove(id: id, profile: login.profile)
+        known[id] = nil
         index.logins.removeAll { $0.id == id }
         write()
     }
@@ -214,10 +228,20 @@ extension JSONDecoder {
 }
 
 /// The keychain: a generic password per login, its service Overterm's
-/// browser's and the profile's, its account the login's id — this device
-/// only, readable while the Mac is unlocked. The data-protection keychain
-/// where the build's signature allows it, else the login keychain (which
-/// never syncs).
+/// browser's and the profile's, its account the login's id.
+///
+/// Where it lands depends on the build's signature. Signed with a real
+/// identity and a keychain group, an item goes to the data-protection
+/// keychain, this device only, behind user presence
+/// (`kSecAttrAccessControl`: `.userPresence`, when unlocked). Overterm's
+/// release builds are ad-hoc signed with no entitlements, so today every
+/// item goes to the login keychain, as Safari's older items did: there the
+/// accessibility class isn't enforced, the items are backed up with the
+/// keychain (Time Machine), and any program can ask macOS for one — the
+/// person is asked to Allow it. A `SecAccess` naming Overterm alone would
+/// narrow that, but its API (`SecAccessCreate`,
+/// `SecTrustedApplicationCreateFromPath`) is deprecated and an ad-hoc
+/// signature changes with every build, so it isn't used.
 @MainActor
 package final class BrowserKeychainLoginSecrets: BrowserLoginSecrets {
     package let servicePrefix: String
@@ -255,8 +279,13 @@ package final class BrowserKeychainLoginSecrets: BrowserLoginSecrets {
             var item = query(id, profile, dataProtection: dataProtection)
             item[kSecValueData as String] = Data(password.utf8)
             item[kSecAttrLabel as String] = label
-            item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             item[kSecAttrSynchronizable as String] = false
+            if dataProtection, let presence = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, nil) {
+                item[kSecAttrAccessControl as String] = presence
+            } else {
+                // The login keychain doesn't enforce it; said for the record.
+                item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            }
             let status = SecItemAdd(item as CFDictionary, nil)
             if status == errSecSuccess { return true }
             // An unsigned or ad-hoc build has no keychain group: the login keychain.
