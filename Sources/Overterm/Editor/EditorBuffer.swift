@@ -153,8 +153,10 @@ package final class EditorBuffer {
 
     package func load(_ url: URL, attributes: [NSAttributedString.Key: Any]) {
         document.load(url)
-        fileKind = FileViewKind.of(url.lastPathComponent)
-        // An image, a PDF or a table opens as what it shows; an SVG as its text.
+        // The document's: a `.key` is Keynote's or a PEM key by its bytes.
+        if document.viewKind != fileKind { filePart = nil }
+        fileKind = document.viewKind
+        // An image, a PDF, a document or a table opens as what it shows; an SVG as its text.
         if fileKind?.opensAsPreview == true { showsPreview = true }
         language = EditorLanguage.language(for: url)
         syntax = language.map { SyntaxDocument(language: $0) }
@@ -167,7 +169,8 @@ package final class EditorBuffer {
         guard let url else { return }
         language = EditorLanguage.language(for: url)
         syntax = language.map { SyntaxDocument(language: $0) }
-        if FileViewKind.of(url.lastPathComponent) != fileKind {
+        // A document previewed has no text to save under another name.
+        if fileKind != .document, FileViewKind.of(url.lastPathComponent) != fileKind {
             fileKind = FileViewKind.of(url.lastPathComponent)
             filePart = nil
             if fileKind == nil { showsPreview = false }

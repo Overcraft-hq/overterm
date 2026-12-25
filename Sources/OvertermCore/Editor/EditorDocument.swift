@@ -55,6 +55,11 @@ package final class EditorDocument: ObservableObject {
     /// An image or a PDF: only a preview, so nothing to save (EDIT-N4).
     package var isPreviewOnly: Bool { unavailable == Self.previewOnly }
 
+    /// What the last `load` found the file to be besides text, if anything:
+    /// its name's kind (`FileViewKind.of`), or a document only its first
+    /// bytes tell from text (a Keynote `.key` against a PEM key).
+    package private(set) var viewKind: FileViewKind?
+
     package var name: String { url?.lastPathComponent ?? "" }
 
     /// The file was renamed (the sidebar's Rename…): the same file, so its
@@ -68,6 +73,7 @@ package final class EditorDocument: ObservableObject {
         self.url = url
         isPending = true
         isVirtual = false
+        viewKind = nil
         isDirty = false
         unavailable = "Not read yet."
         text = ""
@@ -81,20 +87,35 @@ package final class EditorDocument: ObservableObject {
         unavailable = nil
         text = ""
         encoding = .utf8
+        viewKind = FileViewKind.of(url.lastPathComponent)
         do {
             // Through a symlink to what it points at: attributesOfItem
             // describes the link itself.
             let attributes = try FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)
+            let type = attributes[.type] as? FileAttributeType
+            // A document saved as a package (RTFD, an older Pages or Keynote
+            // file) is a folder: Quick Look reads it, nothing else does.
+            if type == .typeDirectory, FileViewKind.of(url.lastPathComponent, head: nil) == .document {
+                viewKind = .document
+                unavailable = Self.previewOnly
+                loadedModification = attributes[.modificationDate] as? Date
+                return
+            }
             // A FIFO or a device would block the main thread on read — for a
             // FIFO, until something writes to it.
-            guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            guard type == .typeRegular else {
                 unavailable = "Not a regular file."
                 return
             }
-            // An image or a PDF is only ever a preview (EDIT-N4): its bytes
-            // are the preview's to read, off the main thread — never a text
-            // buffer, never saved. Its date kept: a rewrite reloads it.
-            if FileViewKind.of(url.lastPathComponent)?.isText == false {
+            // A name a text file has too (`.key`): its first bytes say.
+            if viewKind == nil, FileViewKind.ambiguousDocuments.contains(url.pathExtension.lowercased()) {
+                viewKind = FileViewKind.of(url.lastPathComponent, head: Self.head(of: url))
+            }
+            // An image, a PDF or a document is only ever a preview (EDIT-N4):
+            // its bytes are the preview's to read, off the main thread —
+            // never a text buffer, never saved. Its date kept: a rewrite
+            // reloads it.
+            if viewKind?.isText == false {
                 unavailable = Self.previewOnly
                 loadedModification = attributes[.modificationDate] as? Date
                 return
@@ -118,11 +139,19 @@ package final class EditorDocument: ObservableObject {
         }
     }
 
+    /// The file's first bytes: enough to tell a zip or a NUL from text.
+    private static func head(of url: URL) -> Data {
+        guard let handle = FileHandle(forReadingAtPath: url.resolvingSymlinksInPath().path) else { return Data() }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 4096)) ?? Data()
+    }
+
     /// `text`, in memory, under `url` — never read from it, never written.
     package func loadVirtual(_ url: URL, text: String) {
         self.url = url
         encoding = .utf8
         isVirtual = true
+        viewKind = nil
         isDirty = false
         unavailable = nil
         self.text = text

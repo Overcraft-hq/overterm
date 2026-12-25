@@ -867,6 +867,8 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
             return afterRemoving(at: index)
         }
         bufferWillClose(buffer)
+        // Quick Look's view goes with the document it shows.
+        closeFileView(of: buffer)
         Self.notes?.closing(buffer, in: self)
         // A cluster object's copy goes with its tab.
         buffer.manifestPart?.close()

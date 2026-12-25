@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// A data file's rows, as text — CSV, TSV, JSON Lines. The editor's
 /// preview and a bucket object's (`FilePreview`) read them alike. Pure.
@@ -112,11 +113,14 @@ package struct FileTable: Equatable, Sendable {
 }
 
 /// What the editor shows a file as besides its text, from its name (EDIT-N4):
-/// an image or a PDF — binary, only ever a preview —, a table of a data
+/// an image or a PDF — binary, only ever a preview —, a document Quick Look
+/// draws (Word, Excel, PowerPoint, iWork, OpenDocument), a table of a data
 /// file's rows, or an SVG drawn — each of those text too, the header's eye
 /// between the two. Pure.
 package enum FileViewKind: Equatable, Sendable {
     case image, pdf, svg
+    /// An office or iWork document: Quick Look's preview, read only.
+    case document
     /// `,` CSV, a tab TSV, nil JSON Lines.
     case table(Character?)
 
@@ -139,15 +143,60 @@ package enum FileViewKind: Equatable, Sendable {
         case "csv": .table(",")
         case "tsv", "tab": .table("\t")
         case "jsonl", "ndjson": .table(nil)
+        case let ext where isDocument(ext) && !ambiguousDocuments.contains(ext): .document
         default: nil
         }
+    }
+
+    /// `of(name)`, and a document whose extension is also a text file's
+    /// (`.key`: Keynote's and a PEM private key's; `.dot`: Word's template
+    /// and Graphviz's; `.pot`: PowerPoint's and gettext's) by its first bytes —
+    /// `head` nil for a package (a folder), which is never text.
+    package static func of(_ name: String, head: Data?) -> FileViewKind? {
+        if let kind = of(name) { return kind }
+        let ext = (name as NSString).pathExtension.lowercased()
+        guard ambiguousDocuments.contains(ext), isDocument(ext) else { return nil }
+        guard let head else { return .document }
+        // A zip (every Keynote since '09) or a NUL: not text.
+        return head.starts(with: [0x50, 0x4B, 0x03, 0x04]) || head.contains(0) ? .document : nil
+    }
+
+    /// Extensions a text file has too: decided by the bytes, never the name.
+    package static let ambiguousDocuments: Set<String> = ["key", "dot", "pot"]
+
+    /// Extensions Quick Look previews as a document even where the type
+    /// isn't registered on this Mac (Pages, Numbers or Keynote never installed).
+    private static let documentExtensions: Set<String> = [
+        "doc", "docx", "docm", "dot", "dotx", "xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx", "ppt", "pptx", "pptm", "pps", "ppsx", "pot",
+        "potx", "pages", "numbers", "key", "odt", "ods", "odp", "rtfd",
+    ]
+
+    /// Word's, Pages', OpenDocument's and RTFD's types: a spreadsheet and a
+    /// presentation are said by conformance.
+    private static let documentTypes = [
+        "com.microsoft.word.doc", "org.openxmlformats.wordprocessingml.document", "org.openxmlformats.wordprocessingml.template",
+        "com.microsoft.word.wordml", "org.oasis-open.opendocument.text", "com.apple.iwork.pages.sec-pages", "com.apple.iwork.pages.pages",
+        "com.apple.rtfd", "com.apple.flat-rtfd",
+    ]
+
+    /// Previewed by Quick Look as a document: by its type where this Mac
+    /// knows it, else by the extension. Text formats (RTF, CSV) are not:
+    /// they stay text, editable.
+    package static func isDocument(_ ext: String) -> Bool {
+        let ext = ext.lowercased()
+        guard !ext.isEmpty else { return false }
+        if let type = UTType(filenameExtension: ext), type.isDeclared, !type.conforms(to: .text) {
+            if type.conforms(to: .spreadsheet) || type.conforms(to: .presentation) { return true }
+            if documentTypes.contains(where: { UTType($0).map(type.conforms(to:)) ?? false }) { return true }
+        }
+        return documentExtensions.contains(ext)
     }
 
     /// The file is text too: the editor holds its buffer and the eye
     /// switches between that and the preview.
     package var isText: Bool {
         switch self {
-        case .image, .pdf: false
+        case .image, .pdf, .document: false
         case .svg, .table: true
         }
     }
@@ -160,7 +209,7 @@ package enum FileViewKind: Equatable, Sendable {
     package var previewKind: PreviewKind {
         switch self {
         case .table: .table
-        case .image, .pdf, .svg: .image
+        case .image, .pdf, .svg, .document: .image
         }
     }
 

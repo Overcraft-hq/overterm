@@ -50,6 +50,72 @@ final class EditorFileViewTests: XCTestCase {
         XCTAssertEqual(FileViewKind.svg.previewKind, .image)
     }
 
+    /// Which view each file gets, by name: text (nil), an image, a PDF, a
+    /// table, or Quick Look's preview of an office or iWork document.
+    func testWhichViewEachFileGets() {
+        let table: [(String, FileViewKind?)] = [
+            ("main.swift", nil), ("README.md", nil), ("notes.txt", nil), ("letter.rtf", nil), ("Makefile", nil), ("data.json", nil),
+            ("shot.png", .image), ("scan.pdf", .pdf), ("logo.svg", .svg), ("results.csv", .table(",")),
+            ("Report.docx", .document), ("old.doc", .document), ("Budget.XLSX", .document), ("legacy.xls", .document),
+            ("deck.pptx", .document), ("deck.ppt", .document), ("essay.pages", .document), ("sheet.numbers", .document),
+            ("story.odt", .document), ("table.ods", .document), ("slides.odp", .document), ("Notes.rtfd", .document),
+            // `.key` is a PEM private key too: never by name, only by its bytes.
+            ("server.key", nil), ("graph.dot", nil), ("messages.pot", nil), ("archive.bin", nil),
+        ]
+        for (name, kind) in table { XCTAssertEqual(FileViewKind.of(name), kind, name) }
+        XCTAssertFalse(FileViewKind.document.isText)
+        XCTAssertTrue(FileViewKind.document.opensAsPreview)
+    }
+
+    func testAKeyFileIsKeynoteOnlyByItsBytes() {
+        XCTAssertNil(FileViewKind.of("server.key", head: Data("-----BEGIN PRIVATE KEY-----\nMIIE\n".utf8)), "a PEM key stays text")
+        XCTAssertEqual(FileViewKind.of("talk.key", head: Data([0x50, 0x4B, 0x03, 0x04, 0x14, 0])), .document, "a zip is Keynote's")
+        XCTAssertEqual(FileViewKind.of("talk.key", head: nil), .document, "a package is never text")
+        XCTAssertEqual(FileViewKind.of("Report.docx", head: Data("text".utf8)), .document, "by name where the name says")
+        XCTAssertNil(FileViewKind.of("graph.dot", head: Data("digraph { a -> b }\n".utf8)), "Graphviz stays text")
+        XCTAssertNil(FileViewKind.of("archive.bin", head: Data([0, 1, 2])))
+    }
+
+    func testAWordDocumentIsAPreviewThatNeverWrites() throws {
+        let url = folder.appendingPathComponent("Report.docx")
+        let bytes = Data([0x50, 0x4B, 0x03, 0x04, 0x14, 0, 0, 0, 8, 0])
+        try bytes.write(to: url)
+        let document = EditorDocument()
+        document.load(url)
+        XCTAssertEqual(document.viewKind, .document)
+        XCTAssertTrue(document.isPreviewOnly, "not \"Binary file.\"")
+        XCTAssertEqual(document.text, "")
+        document.markEdited()
+        XCTAssertFalse(document.isDirty, "a preview is never dirty")
+        try document.save("text")
+        XCTAssertEqual(try Data(contentsOf: url), bytes, "the preview never writes")
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: url.path)
+        XCTAssertTrue(document.changedOnDisk, "a rewrite is noticed, so the preview is read again")
+    }
+
+    func testAKeyFileOpensAsTextOrAsKeynoteByItsBytes() throws {
+        let pem = folder.appendingPathComponent("server.key")
+        try "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n".write(to: pem, atomically: true, encoding: .utf8)
+        let text = EditorDocument()
+        text.load(pem)
+        XCTAssertNil(text.viewKind)
+        XCTAssertNil(text.unavailable)
+        XCTAssertTrue(text.text.hasPrefix("-----BEGIN"))
+        let keynote = folder.appendingPathComponent("talk.key")
+        try Data([0x50, 0x4B, 0x03, 0x04, 0x14, 0, 0, 0]).write(to: keynote)
+        let slides = EditorDocument()
+        slides.load(keynote)
+        XCTAssertEqual(slides.viewKind, .document)
+        XCTAssertTrue(slides.isPreviewOnly)
+        // Saved as a package: a folder Quick Look reads.
+        let package = folder.appendingPathComponent("Notes.rtfd")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let rtfd = EditorDocument()
+        rtfd.load(package)
+        XCTAssertEqual(rtfd.viewKind, .document)
+        XCTAssertTrue(rtfd.isPreviewOnly)
+    }
+
     func testRowsFromCSVTSVAndJSONLines() {
         let csv = FileTable.parse("a,b\n1,\"x, y\"\n2\n", separator: ",", cut: false, limit: 100)
         XCTAssertEqual(csv.columns, ["a", "b"])

@@ -64,6 +64,69 @@ extension E2ERunner {
             "rewritten on disk, it is read again", await eventually(4) { editor.active?.filePart?.summary == "table 3 rows 3 columns" },
             editor.active?.filePart?.summary ?? "no preview")
         while !editor.buffers.isEmpty { editor.removeBuffer(at: editor.buffers.count - 1) }
+        await officeDocumentChecks(editor, repo: repo)
+    }
+
+    /// A Word document (and Word 97's) shown as Quick Look draws it, read
+    /// only, rewritten in place; one Quick Look can't read said as a binary
+    /// file is. Made by AppKit's own writers, so they are real documents.
+    private func officeDocumentChecks(_ editor: EditorViewController, repo: URL) async {
+        let docx = repo.appendingPathComponent("Report.docx")
+        let doc = repo.appendingPathComponent("Old.doc")
+        let broken = repo.appendingPathComponent("Broken.docx")
+        Self.writeWord("Quarterly report\nRevenue up.", type: .officeOpenXML, to: docx)
+        Self.writeWord("A Word 97 file", type: .docFormat, to: doc)
+        try? Data("PK\u{3}\u{4} not really a document".utf8).write(to: broken)
+        let save = NSMenuItem(title: "Save", action: #selector(EditorViewController.saveDocument(_:)), keyEquivalent: "")
+
+        app.openInEditor(docx)
+        check("the .docx opens in the editor", await eventually(3) { editor.active?.url == docx })
+        check("as a preview, not \"Binary file.\"", editor.document.isPreviewOnly, editor.document.unavailable ?? "text")
+        check(
+            "Quick Look draws it", await eventually(8) { editor.active?.filePart?.summary == "document" },
+            editor.active?.filePart?.summary ?? "no preview")
+        let quickLook = { Self.descendants(of: editor.fileHost).first { $0.accessibilityIdentifier() == "editorQuickLook" } }
+        check("in Quick Look's view", await eventually(2) { quickLook() != nil })
+        check("in the editor's body", !editor.fileHost.isHidden && editor.unshownView.isHidden && editor.scrollView.isHidden)
+        check("which fills it", editor.fileHost.frame.height > 100, "\(editor.fileHost.frame)")
+        check("read only: no Save", !editor.validateMenuItem(save))
+        check("and no eye: there is no text to switch to", editor.header.previewAvailable == false)
+        editor.saveDocument(nil)
+        check("⌘S changes nothing", editor.active?.document.isDirty == false && FileManager.default.fileExists(atPath: docx.path))
+        check("its line says it is read only", editor.active?.filePart?.footer == "Quick Look preview — read only")
+
+        // Rewritten on disk: the same view, its item read again.
+        let before = quickLook().map(ObjectIdentifier.init)
+        Self.writeWord("Quarterly report\nRevenue up, again.", type: .officeOpenXML, to: docx)
+        try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: docx.path)
+        editor.reloadIfChangedOnDisk()
+        check("rewritten, it is still Quick Look's", await eventually(8) { editor.active?.filePart?.summary == "document" })
+        check("refreshed in place, not built again", await eventually(2) { quickLook().map(ObjectIdentifier.init) == before })
+
+        app.openInEditor(doc)
+        check(
+            "a Word 97 .doc too", await eventually(8) { editor.active?.url == doc && editor.active?.filePart?.summary == "document" },
+            editor.active?.filePart?.summary ?? "no preview")
+
+        app.openInEditor(broken)
+        check(
+            "one Quick Look can't read is said as a binary file", await eventually(10) { editor.active?.filePart?.summary == "unpreviewable" },
+            editor.active?.filePart?.summary ?? "no preview")
+        check(
+            "with Open and Reveal under it",
+            Self.descendants(of: editor.fileHost).contains { $0.accessibilityIdentifier() == "editorDocumentUnpreviewable" })
+
+        app.openInEditor(docx)
+        check("back to the .docx, Quick Look's again", await eventually(4) { editor.active?.url == docx && quickLook() != nil })
+        if let index = editor.buffers.firstIndex(where: { $0.url == docx }) { editor.removeBuffer(at: index) }
+        check("closed, Quick Look's view goes with it", await eventually(2) { quickLook() == nil })
+        while !editor.buffers.isEmpty { editor.removeBuffer(at: editor.buffers.count - 1) }
+    }
+
+    private static func writeWord(_ text: String, type: NSAttributedString.DocumentType, to url: URL) {
+        let string = NSAttributedString(string: text)
+        let data = try? string.data(from: NSRange(location: 0, length: string.length), documentAttributes: [.documentType: type])
+        try? data?.write(to: url)
     }
 
     private static func writePNG(width: Int, height: Int, to url: URL) {

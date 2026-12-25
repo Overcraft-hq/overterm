@@ -28,6 +28,7 @@ version is tagged `v<version>`.
 - Search (⌘F): Open Results in a Tab and the file keys stay on one line beside the scopes — shortened, then the hint dropped, when the overlay is narrow
 - Notes: a clicked row no longer keeps a blue ring once you've moved on — the ring is the keyboard's, shown only after ↑↓, and a click below the rows lets go
 - Usage: in a narrow pane, "Where it went" goes above the Worktree / Session / Model picker instead of breaking into a letter-wide column
+- Editor: a Word, Excel or PowerPoint file (.docx, .doc, .xlsx, .xls, .pptx, .ppt), a Pages, Numbers or Keynote one and OpenDocument's open as Quick Look draws them — every sheet, scrollable, selectable, read only — with Open in its app and Reveal in Finder beside it, where they said "Binary file."
 
 ## 2.0.1 — 2026-12-24
 
