@@ -386,7 +386,7 @@
  {
   "group": "Swift packages",
   "name": "mysql-nio",
-  "version": "1.9.3",
+  "version": "1.10.0",
   "license": "MIT",
   "url": "https://github.com/vapor/mysql-nio",
   "file": "licenses/mysql-nio.txt"
@@ -458,7 +458,7 @@
  {
   "group": "Swift packages",
   "name": "swift-log",
-  "version": "1.17.2",
+  "version": "1.18.0",
   "license": "Apache-2.0",
   "url": "https://github.com/apple/swift-log",
   "file": "licenses/swift-log.txt"
@@ -474,7 +474,7 @@
  {
   "group": "Swift packages",
   "name": "swift-nio",
-  "version": "2.105.3",
+  "version": "2.106.1",
   "license": "Apache-2.0",
   "url": "https://github.com/apple/swift-nio",
   "file": "licenses/swift-nio.txt"
@@ -490,7 +490,7 @@
  {
   "group": "Swift packages",
   "name": "swift-nio-ssl",
-  "version": "2.37.8",
+  "version": "2.39.1",
   "license": "Apache-2.0",
   "url": "https://github.com/apple/swift-nio-ssl",
   "file": "licenses/swift-nio-ssl.txt"
