@@ -15,6 +15,10 @@ package struct LogTextView: NSViewRepresentable {
     package let count: Int
     package let revision: Int
     package let render: (Range<Int>) -> [NSAttributedString]
+    /// Each line's id (a feed's): the ones gone are taken out of the text
+    /// and the new ones put in where they stand, the rest left as drawn.
+    /// Nil: lines are only ever added at the end.
+    package var ids: [Int]? = nil
     package var wrap = true
     package var follow = true
     /// Lines picked out of it, to an agent (⌘L, its right-click menu): a
@@ -42,8 +46,9 @@ package struct LogTextView: NSViewRepresentable {
     package init(
         count: Int, revision: Int, render: @escaping (Range<Int>) -> [NSAttributedString], wrap: Bool = true, follow: Bool = true, ask: ((String) -> Void)? = nil, identifier: String = "log.text",
         newestFirst: Bool = false, prepended: Int = 0, onOldest: (() -> Void)? = nil, lineActions: ((String) -> [LogLineAction])? = nil,
-        openLink: ((String, Int) -> Bool)? = nil
+        openLink: ((String, Int) -> Bool)? = nil, ids: [Int]? = nil
     ) {
+        self.ids = ids
         self.lineActions = lineActions
         self.openLink = openLink
         self.count = count
@@ -106,6 +111,9 @@ package struct LogTextView: NSViewRepresentable {
     @MainActor
     package final class Coordinator {
         package var shown = 0
+        /// With ids: what is drawn, top to bottom, and each line's length.
+        private var drawn: [Int] = []
+        private var lengths: [Int] = []
         package var revision = -1
         package var prepended = 0
         package var drawnNewestFirst = false
@@ -146,8 +154,26 @@ package struct LogTextView: NSViewRepresentable {
             let older = reset && prepended != view.prepended && revision != -1 && drawnNewestFirst == view.newestFirst
             moving = true
             defer { moving = false }
-            if reset {
-                storage.setAttributedString(LogTextView.joined(view.render(0..<view.count), reversed: view.newestFirst))
+            if !reset, let ids = view.ids {
+                prepended = view.prepended
+                guard ids != (view.newestFirst ? drawn.reversed() : drawn) else { return }
+                // Let go of the newest edge, the line read stays where it is.
+                let following = pinned && !scrolling
+                let held = following ? nil : place(clip.minY, text)
+                if edit(storage, to: ids, view) {
+                    shown = view.count
+                    guard follow else { return }
+                    if following { toNewest() } else if let held { keep(held, scroll, text) }
+                    return
+                }
+            }
+            if reset || view.ids != nil {
+                let rendered = view.render(0..<view.count)
+                if let ids = view.ids {
+                    drawn = view.newestFirst ? ids.reversed() : ids
+                    lengths = (view.newestFirst ? rendered.reversed() : rendered).map(\.length)
+                }
+                storage.setAttributedString(LogTextView.joined(rendered, reversed: view.newestFirst))
                 revision = view.revision
                 drawnNewestFirst = view.newestFirst
             } else if view.count > shown {
@@ -181,6 +207,120 @@ package struct LogTextView: NSViewRepresentable {
                 LogTextView.scroll(scroll, text, fromBottom: fromBottom)
             }
             // Pinned or not, a line read further up stays where it is.
+        }
+
+        /// The text made to show `ids`: what went taken out, what came put
+        /// in. False, and nothing changed, when what stays isn't in the
+        /// same order, or nothing does: drawn whole then.
+        private func edit(_ storage: NSTextStorage, to ids: [Int], _ view: LogTextView) -> Bool {
+            let next = view.newestFirst ? Array(ids.reversed()) : ids
+            let wanted = Set(next)
+            let stays = drawn.map(wanted.contains)
+            let kept = drawn.indices.filter { stays[$0] }.map { drawn[$0] }
+            guard !kept.isEmpty else { return false }
+            let there = Set(kept)
+            guard next.filter(there.contains) == kept else { return false }
+            storage.beginEditing()
+            defer { storage.endEditing() }
+            // Out, a run at a time, from the end: the offsets before it hold.
+            var end = drawn.count
+            var offset = storage.length
+            while end > 0 {
+                var start = end - 1
+                var length = lengths[start]
+                while start > 0, stays[start - 1] == stays[end - 1] {
+                    start -= 1
+                    length += lengths[start] + 1
+                }
+                let from = offset - length
+                if !stays[end - 1] {
+                    // With the newline after it, or before it for the last.
+                    if end < drawn.count {
+                        storage.deleteCharacters(in: NSRange(location: from, length: length + 1))
+                    } else {
+                        storage.deleteCharacters(in: NSRange(location: max(from - 1, 0), length: length + min(from, 1)))
+                    }
+                }
+                offset = from - 1
+                end = start
+            }
+            let left = drawn.indices.filter { stays[$0] }.map { lengths[$0] }
+            // In, a run at a time, from the top.
+            var made: [Int] = []
+            made.reserveCapacity(next.count)
+            var at = 0
+            var index = 0
+            var old = 0
+            while index < next.count {
+                if old < kept.count, next[index] == kept[old] {
+                    made.append(left[old])
+                    at += left[old] + 1
+                    old += 1
+                    index += 1
+                    continue
+                }
+                var stop = index
+                while stop < next.count, old >= kept.count || next[stop] != kept[old] { stop += 1 }
+                let range = view.newestFirst ? (ids.count - stop)..<(ids.count - index) : index..<stop
+                let rendered = view.render(range)
+                let text = NSMutableAttributedString(attributedString: LogTextView.joined(rendered, reversed: view.newestFirst))
+                let length = text.length
+                if old < kept.count {
+                    text.append(NSAttributedString(string: "\n"))
+                    storage.insert(text, at: at)
+                } else {
+                    // Past the last one kept: its newline goes in first.
+                    text.insert(NSAttributedString(string: "\n"), at: 0)
+                    storage.insert(text, at: at - 1)
+                }
+                at += length + 1
+                made += (view.newestFirst ? rendered.reversed() : rendered).map(\.length)
+                index = stop
+            }
+            drawn = next
+            lengths = made
+            return true
+        }
+
+        /// A place in the text: the line at the top of the view, and how
+        /// far into it the view starts.
+        private struct Place {
+            var id: Int
+            var offset: Int
+            var below: CGFloat
+        }
+
+        private func place(_ y: CGFloat, _ text: NSTextView) -> Place? {
+            guard let layout = text.layoutManager, let container = text.textContainer, layout.numberOfGlyphs > 0 else { return nil }
+            let inset = text.textContainerOrigin.y
+            let glyph = layout.glyphIndex(for: NSPoint(x: 0, y: max(0, y - inset)), in: container)
+            let top = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+            let character = layout.characterIndexForGlyph(at: glyph)
+            var start = 0
+            for (line, length) in lengths.enumerated() {
+                if character <= start + length { return Place(id: drawn[line], offset: character - start, below: y - inset - top) }
+                start += length + 1
+            }
+            return nil
+        }
+
+        /// Scrolled so that `place` is at the top again; the oldest edge
+        /// when its line went.
+        private func keep(_ place: Place, _ scroll: NSScrollView, _ text: NSTextView) {
+            guard let layout = text.layoutManager else { return }
+            guard let line = drawn.firstIndex(of: place.id) else {
+                if !newestFirst { LogTextView.scroll(scroll, text, toY: 0) }
+                return
+            }
+            let character = lengths[..<line].reduce(0) { $0 + $1 + 1 } + min(place.offset, lengths[line])
+            guard character < (text.string as NSString).length else { return }
+            // Laid out down to it: estimated, what is above it would be
+            // measured later and move the line read. What was laid out
+            // before stays so: only the first time costs.
+            layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: character + 1))
+            let top = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: character), effectiveRange: nil).minY
+            let y = top + text.textContainerOrigin.y + place.below
+            if abs(y - scroll.contentView.bounds.minY) > 0.5 { LogTextView.scroll(scroll, text, toY: y) }
         }
 
         /// Scrolled to the newest edge, and once more after the main queue's

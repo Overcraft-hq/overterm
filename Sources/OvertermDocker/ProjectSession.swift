@@ -86,6 +86,9 @@ package final class ProjectSession: ObservableObject {
     /// `ContainerSession.olderTail` a container. The start only once every
     /// container's engine gave its whole log.
     package func loadOlder() {
+        // Asked by what each has shown: a service whose first lines are
+        // still on their way in would be asked for all of them again.
+        feed.flush()
         guard !loadingOlder, !reachedStart, !feed.lines.isEmpty, feed.lines.count < LogFeed.keep else { return }
         let sources = followers.values.compactMap { $0.source as? DockerLogSource }
         guard !sources.isEmpty else { return }
