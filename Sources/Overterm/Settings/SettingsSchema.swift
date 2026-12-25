@@ -1103,7 +1103,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "browser.tabRow", section: .browser, group: "Layout", title: "The pages' tabs",
             help:
-                "Compact, as Safari's compact tabs: the pages fill the toolbar's row and the one showing is the address — its site's domain until you click it or press ⌘L. Or the address with the pages beside it, or the pages in a row of their own under the toolbar.",
+                "Compact, as Safari's compact tabs: the pages fill the toolbar's row and the one showing is the address — its site's domain until you click it or focus the address. Or the address with the pages beside it, or the pages in a row of their own under the toolbar.",
             kind: .choice(BrowserTabRow.Row.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("compact"),
             requires: "browser.enabled"),
         SettingSpec(
