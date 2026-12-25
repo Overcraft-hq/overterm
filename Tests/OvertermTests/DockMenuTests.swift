@@ -7,6 +7,8 @@ import XCTest
 @MainActor
 final class DockMenuTests: XCTestCase {
     func testTheDockListsWhoNeedsYouMostUrgentFirst() {
+        // Without an application, a menu item sends its action to nobody.
+        _ = NSApplication.shared
         func tab(_ name: String, _ event: TerminalEvent?) -> Tab {
             let tab = Tab(terminal: TerminalView())
             tab.customTitle = name
