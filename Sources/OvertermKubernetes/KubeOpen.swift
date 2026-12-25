@@ -148,7 +148,9 @@ package enum KubeDatabase {
     /// speaks; nil when none is.
     package static func detect(_ pod: [String: Any]) -> KubeDatabaseTarget? {
         for container in containers(of: pod) {
-            guard let image = container["image"] as? String, let (kind, inside) = DockerClient.kind(of: image)?.database else { continue }
+            guard let image = container["image"] as? String, let client = DockerClient.kind(of: image), let (kind, inside) = client.database
+            else { continue }
+            let names = DatabaseImageEnv.of(client)
             let env = env(of: container)
             let declared = (container["ports"] as? [[String: Any]] ?? []).filter { ($0["protocol"] as? String ?? "TCP") == "TCP" }
                 .compactMap { KubeForwardResolve.int($0["containerPort"]) }
@@ -170,41 +172,41 @@ package enum KubeDatabase {
             func sure(_ sources: [KubeEnvValue]) -> Bool { sources.contains { if case .secretIfHeld = $0 { false } else { true } } }
             switch kind {
             case .postgres:
-                target.user = sources(["POSTGRES_USER", "POSTGRESQL_USERNAME", "POSTGRESQL_USER"])
-                target.database = sources(["POSTGRES_DB", "POSTGRESQL_DATABASE", "POSTGRES_DATABASE"])
-                target.password = sources(["POSTGRES_PASSWORD", "POSTGRESQL_PASSWORD"])
+                target.user = sources(names.user)
+                target.database = sources(names.database)
+                target.password = sources(names.password)
                 target.defaultUser = "postgres"
             case .mysql, .mariadb:
                 // The image makes the app's user only given its password
                 // too; else root — which, while an envFrom Secret may or
                 // may not hold them, is decided once it is read.
-                let user = sources(["MYSQL_USER", "MARIADB_USER"])
-                let password = sources(["MYSQL_PASSWORD", "MARIADB_PASSWORD"])
+                let user = sources(names.user)
+                let password = sources(names.password)
                 if !user.isEmpty && !password.isEmpty {
                     target.user = user
                     target.password = password
                 }
-                if !(sure(user) && sure(password)) { target.rootPassword = sources(["MYSQL_ROOT_PASSWORD", "MARIADB_ROOT_PASSWORD"]) }
-                target.database = sources(["MYSQL_DATABASE", "MARIADB_DATABASE"])
+                if !(sure(user) && sure(password)) { target.rootPassword = sources(names.rootPassword) }
+                target.database = sources(names.database)
                 target.defaultUser = "root"
                 target.defaultDatabase = ""
             case .clickhouse:
-                target.user = sources(["CLICKHOUSE_USER"])
-                target.database = sources(["CLICKHOUSE_DB"])
-                target.password = sources(["CLICKHOUSE_PASSWORD"])
+                target.user = sources(names.user)
+                target.database = sources(names.database)
+                target.password = sources(names.password)
                 target.defaultUser = "default"
                 target.defaultDatabase = "default"
             case .redis:
                 // As Docker's: the official image has no password of its
                 // own, Bitnami's say theirs here; no user, database 0.
-                target.password = sources(["REDIS_PASSWORD", "VALKEY_PASSWORD"])
+                target.password = sources(names.password)
                 target.defaultDatabase = ""
             case .mongodb:
                 // The official image's root user (in admin), or Bitnami's;
                 // none named: no auth, no user.
-                target.user = sources(["MONGO_INITDB_ROOT_USERNAME", "MONGODB_ROOT_USER"])
-                target.password = sources(["MONGO_INITDB_ROOT_PASSWORD", "MONGODB_ROOT_PASSWORD"])
-                target.database = sources(["MONGO_INITDB_DATABASE", "MONGODB_DATABASE"])
+                target.user = sources(names.rootUser)
+                target.password = sources(names.rootPassword)
+                target.database = sources(names.database)
                 target.defaultDatabase = ""
             default:
                 continue
@@ -274,13 +276,8 @@ package enum KubeDatabase {
         return env
     }
 
-    private static let allNames = [
-        "POSTGRES_USER", "POSTGRESQL_USERNAME", "POSTGRESQL_USER", "POSTGRES_DB", "POSTGRESQL_DATABASE", "POSTGRES_DATABASE", "POSTGRES_PASSWORD",
-        "POSTGRESQL_PASSWORD", "MYSQL_USER", "MARIADB_USER", "MYSQL_PASSWORD", "MARIADB_PASSWORD", "MYSQL_ROOT_PASSWORD", "MARIADB_ROOT_PASSWORD",
-        "MYSQL_DATABASE", "MARIADB_DATABASE", "CLICKHOUSE_USER", "CLICKHOUSE_DB", "CLICKHOUSE_PASSWORD", "REDIS_PASSWORD", "VALKEY_PASSWORD",
-        "MONGO_INITDB_ROOT_USERNAME", "MONGODB_ROOT_USER", "MONGO_INITDB_ROOT_PASSWORD", "MONGODB_ROOT_PASSWORD", "MONGO_INITDB_DATABASE",
-        "MONGODB_DATABASE",
-    ]
+    /// The names the images' own table has, for the kinds with a panel's.
+    private static let allNames = DockerClient.Kind.allCases.filter { $0.database != nil }.flatMap { DatabaseImageEnv.of($0).all }
 
     /// The keys of a Secret read on the user's ask that `wanted` names, as
     /// text: every other value of the answer is left with it, to go when

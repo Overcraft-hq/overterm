@@ -6,61 +6,102 @@ import Foundation
 /// Pure.
 ///
 /// A port that isn't published can't be reached from the Mac (Docker
-/// Desktop's containers live in a VM): no guess then. A remote engine's
-/// is reached at its host — through ssh to it, for `ssh://`, as the
-/// engine is: the Database client's own tunnel, which reaches a port bound
-/// to the host's loopback too.
+/// Desktop's containers live in a VM): no guess then, but why not
+/// (`Refusal`), and what to do about it. A remote engine's is reached at its
+/// host — through ssh to it, for `ssh://`, as the engine is: the Database
+/// client's own tunnel, which reaches a port bound to the host's loopback
+/// too.
 package enum DockerDatabaseGuess {
     package struct Guess: Equatable {
         package var connection: DatabaseConnection
         /// From the container's env — goes to the form, then the keychain.
         package var password: String?
+        /// Said in the form: what the env keeps in a secret's file, left to type.
+        package var note: String?
 
-        package init(connection: DatabaseConnection, password: String? = nil) {
+        package init(connection: DatabaseConnection, password: String? = nil, note: String? = nil) {
             self.connection = connection
             self.password = password
+            self.note = note
         }
     }
 
     /// The kind an image is, and the port it serves on inside: the same
     /// table as its own client's (`DockerClient`), so a tool named after a
     /// database — PostgREST, an exporter, a keeper — is none.
-    package static func kind(of image: String) -> (DatabaseKind, port: Int)? {
-        if let client = DockerClient.kind(of: image) { return client.database }
-        let words = DockerClient.words(of: image)
-        return searchKind(words: words) ?? panelOnly(words: words)
-    }
+    package static func kind(of image: String) -> (DatabaseKind, port: Int)? { kind(readings: DockerClient.readings(DockerClient.components(of: image))) }
 
-    /// Elasticsearch and OpenSearch have no client to run inside, so no
-    /// `DockerClient.Kind`: their images by name — Elastic's and the
-    /// library's `elasticsearch`, `opensearchproject/opensearch`, Bitnami's
-    /// — never Dashboards, Kibana or an exporter.
-    package static func searchKind(words: [String]) -> (DatabaseKind, port: Int)? {
-        let words = Set(words)
-        guard words.isDisjoint(with: DockerClient.toolWords), words.isDisjoint(with: ["dashboards", "kibana", "logstash", "beat"]) else { return nil }
-        if words.contains("opensearch") { return (.opensearch, 9200) }
-        if words.contains("elasticsearch") { return (.elasticsearch, 9200) }
+    private static func kind(readings: [[String]]) -> (DatabaseKind, port: Int)? {
+        for (index, words) in readings.enumerated() {
+            if let client = DockerClient.kind(words: words) { return client.database }
+            let words = Set(words)
+            // Only a name's own last words for a common one (`tempo`), never its registry's path.
+            if let found = panelOnly.first(where: { (index == 0 || !$0.byLastWords) && $0.matches(words) }) { return (found.kind, found.port) }
+        }
         return nil
     }
 
-    /// Images the panel speaks to that have no client of theirs to run
-    /// in the container (`DockerClient`): InfluxDB, DynamoDB Local,
-    /// RabbitMQ — its management API, published only by an image that has
-    /// it (`rabbitmq:3-management`, Bitnami's).
-    package static let panelOnlyWords: [(DatabaseKind, port: Int, Set<String>)] = [
-        (.influxdb, 8086, ["influxdb", "influxdb3"]),
-        (.dynamodb, 8000, ["dynamodb"]),
-        (.rabbitmq, 15672, ["rabbitmq"]),
+    /// An image the panel speaks to that has no client of its own to run
+    /// in the container (`DockerClient`).
+    package struct PanelOnly: Sendable {
+        package var kind: DatabaseKind
+        package var port: Int
+        /// Known by the image's last component alone.
+        package var byLastWords = false
+        package var matches: @Sendable (Set<String>) -> Bool
+
+        static func named(_ kind: DatabaseKind, _ port: Int, _ names: Set<String>) -> PanelOnly {
+            PanelOnly(kind: kind, port: port) { !$0.isDisjoint(with: names) }
+        }
+
+        /// One whose name is a project's as well: what ships beside it —
+        /// `loki-canary`, `tempo-query`, `prometheus-adapter` — is none.
+        static func only(_ kind: DatabaseKind, _ port: Int, _ name: String) -> PanelOnly {
+            PanelOnly(kind: kind, port: port, byLastWords: true) { $0.contains(name) && $0.isDisjoint(with: beside) }
+        }
+    }
+
+    private static let beside: Set<String> = [
+        "canary", "driver", "query", "vulture", "cli", "mc", "reloader", "adapter", "gateway", "pushgateway", "webhook", "config", "build", "helper", "init",
+        "setup", "job", "sdk", "rules", "console", "alertmanager", "dashboards",
     ]
 
-    private static func panelOnly(words: [String]) -> (DatabaseKind, port: Int)? {
-        let words = Set(words)
-        guard !words.isEmpty, words.isDisjoint(with: DockerClient.toolWords) else { return nil }
-        if isOracle(words) { return (.oracle, 1521) }
-        if isKafka(words) { return (.kafka, 9092) }
-        if isKafkaConnect(words) { return (.kafkaConnect, 8083) }
-        if isKsqlDB(words) { return (.ksqldb, 8088) }
-        return panelOnlyWords.first { !$0.2.isDisjoint(with: words) }.map { ($0.0, $0.port) }
+    /// Elasticsearch and OpenSearch — Elastic's and the library's
+    /// `elasticsearch`, `opensearchproject/opensearch`, Bitnami's; never
+    /// Dashboards or Kibana —, Oracle, Kafka and what runs beside it,
+    /// InfluxDB, DynamoDB Local, RabbitMQ — its management API, in an image
+    /// that has it (`rabbitmq:3-management`, Bitnami's) —, Prometheus, Loki,
+    /// Tempo, MinIO, and the servers that speak Redis' protocol.
+    package static let panelOnly: [PanelOnly] = [
+        PanelOnly(kind: .opensearch, port: 9200) { $0.contains("opensearch") && $0.isDisjoint(with: searchTools) },
+        PanelOnly(kind: .elasticsearch, port: 9200) { $0.contains("elasticsearch") && $0.isDisjoint(with: searchTools) },
+        PanelOnly(kind: .oracle, port: 1521) { isOracle($0) },
+        PanelOnly(kind: .kafka, port: 9092) { isKafka($0) },
+        PanelOnly(kind: .kafkaConnect, port: 8083) { isKafkaConnect($0) },
+        PanelOnly(kind: .ksqldb, port: 8088) { isKsqlDB($0) },
+        .named(.influxdb, 8086, ["influxdb", "influxdb3"]),
+        .named(.dynamodb, 8000, ["dynamodb"]),
+        .named(.rabbitmq, 15672, ["rabbitmq"]),
+        .only(.prometheus, 9090, "prometheus"),
+        .only(.loki, 3100, "loki"),
+        .only(.tempo, 3200, "tempo"),
+        .only(.s3, 9000, "minio"),
+        .only(.redis, 6379, "keydb"),
+        .only(.redis, 6379, "dragonfly"),
+    ]
+
+    private static let searchTools: Set<String> = ["dashboards", "kibana", "logstash", "beat"]
+
+    /// What a container's database is called: a kind's title, MinIO by its own name.
+    package static func title(_ kind: DatabaseKind) -> String { kind == .s3 ? StorageProvider.minio.title : kind.title }
+
+    /// Every database a container is known as, once each, by name.
+    package static var spoken: [String] {
+        var titles: [String] = []
+        for kind in DockerClient.Kind.allCases.compactMap({ $0.database?.0 }) + panelOnly.map(\.kind) where !titles.contains(title(kind)) {
+            titles.append(title(kind))
+        }
+        return titles
     }
 
     /// A Kafka broker's images: Apache's (`apache/kafka`, `-native`),
@@ -104,35 +145,61 @@ package enum DockerDatabaseGuess {
 
     /// A container's, by the same rule as its client's: a compose
     /// project's name in its image says nothing, and an image listed by
-    /// its ID is known by `reference` (inspect's `Config.Image`).
-    package static func kind(of container: ContainerSummary, reference: String? = nil) -> (DatabaseKind, port: Int)? {
-        if let client = DockerClient.kind(of: container, reference: reference) { return client.database }
-        return DockerClient.imageWords(of: container, reference: reference).flatMap { searchKind(words: $0) ?? panelOnly(words: $0) }
+    /// its ID is known by `reference` (inspect's `Config.Image`). One
+    /// Compose built from a database's image is known by its service's
+    /// name, its port, and its env once `detail` is read.
+    package static func kind(of container: ContainerSummary, reference: String? = nil, detail: ContainerDetail? = nil) -> (DatabaseKind, port: Int)? {
+        guard let components = DockerClient.imageComponents(of: container, reference: reference) else { return nil }
+        return kind(readings: DockerClient.readings(components)) ?? DockerClient.kind(of: container, reference: reference, detail: detail)?.database
     }
 
     package static func guess(
         _ container: ContainerSummary, env: [(key: String, value: String)], endpoint: DockerEndpoint? = nil, reference: String? = nil
     ) -> Guess? {
-        guard let (kind, inside) = kind(of: container, reference: reference),
-            let published = PublishedPort.of(container.Ports ?? []).first(where: { $0.containerPort == inside && $0.proto == "tcp" })
-        else { return nil }
-        let values = Dictionary(env.map { ($0.key, $0.value) }, uniquingKeysWith: { $1 })
-        func first(_ keys: String...) -> String? { keys.lazy.compactMap { values[$0] }.first { !$0.isEmpty } }
+        try? find(container, env: env, endpoint: endpoint, reference: reference).get()
+    }
+
+    /// The connection, or why there is none. `detail`: its inspect, which
+    /// says how the server was started and what network it is on.
+    package static func find(
+        _ container: ContainerSummary, env: [(key: String, value: String)], endpoint: DockerEndpoint? = nil, reference: String? = nil,
+        detail: ContainerDetail? = nil
+    ) -> Result<Guess, Refusal> {
+        let client = DockerClient.kind(of: container, reference: reference, detail: detail)
+        guard let (kind, usual) = kind(of: container, reference: reference, detail: detail) else { return .failure(.notADatabase(client)) }
+        guard container.state == .running else { return .failure(.notRunning(container.state)) }
+        let names = client.map(DatabaseImageEnv.of) ?? DatabaseImageEnv.of(kind)
+        var env = DatabaseEnvReader(env)
+        let command = (detail?.Config.Entrypoint ?? []) + (detail?.Config.Cmd ?? [])
+        let inside = DatabasePort.started(kind, command) ?? env.read(names.port, "port").flatMap(Int.init) ?? usual
+        let ports = PublishedPort.of(container.Ports ?? []).filter { $0.proto == "tcp" }
+        guard let published = ports.first(where: { $0.containerPort == inside }) else {
+            let mode = detail?.HostConfig?.NetworkMode ?? ""
+            if mode == "host" || mode == "none" || mode.hasPrefix("container:") { return .failure(.network(mode, kind, port: inside)) }
+            return .failure(.notPublished(kind, port: inside, instead: Array(Set(ports.map(\.containerPort))).sorted()))
+        }
         var connection = DatabaseConnection(
             name: [container.composeProject, container.composeService].compactMap { $0 }.joined(separator: " ").nonEmpty ?? container.name, kind: kind)
+        // Its addressing and region first: the provider's own endpoint gives way to the port below.
+        if kind == .s3 { connection.apply(.minio) }
         connection.host = published.hostIP ?? "127.0.0.1"
         connection.port = published.hostPort
+        let loopback = published.hostIP.map { ["127.0.0.1", "::1"].contains($0) } == true
         switch endpoint?.address {
-        case .ssh(let target):
+        case .ssh(let target) where kind.usesServer:
             connection.sshEnabled = true
             connection.sshHost = target.host
             connection.sshUser = target.user ?? ""
             connection.sshPort = target.port ?? 22
+        case .ssh(let target):
+            // Storage has no tunnel: only a port open to the network.
+            if loopback { return .failure(.hostLoopback(kind, port: published.hostPort, host: target.host)) }
+            connection.host = published.hostIP ?? target.host
         case .tcp:
             if let host = endpoint?.remoteHost {
                 // Bound to that host's own loopback: only the host reaches it,
                 // and 127.0.0.1 here is this Mac.
-                if let ip = published.hostIP, ["127.0.0.1", "::1"].contains(ip) { return nil }
+                if loopback { return .failure(.hostLoopback(kind, port: published.hostPort, host: host)) }
                 connection.host = published.hostIP ?? host
             }
         default: break
@@ -140,130 +207,132 @@ package enum DockerDatabaseGuess {
         var password: String?
         switch kind {
         case .postgres:
-            connection.user = first("POSTGRES_USER") ?? "postgres"
-            connection.database = first("POSTGRES_DB") ?? connection.user
-            password = first("POSTGRES_PASSWORD")
+            // Its database is named after POSTGRES_USER unless the env
+            // says; Bitnami's is `postgres` whoever the user.
+            let user = env.read(names.user, "user"), userGiven = env.isGiven(names.user)
+            password = env.read(names.password, "password")
+            let database = env.read(names.database, "database")
+            connection.user = user ?? (userGiven ? "" : "postgres")
+            connection.database = database ?? (env.isGiven(names.database) ? "" : env["POSTGRES_USER"] ?? (env.isGiven(["POSTGRES_USER"]) ? "" : "postgres"))
             // A local container speaks no TLS.
             connection.sslMode = .disable
         case .mysql, .mariadb:
             // The image makes the app's user only given its password too.
-            if let user = first("MYSQL_USER", "MARIADB_USER"), let own = first("MYSQL_PASSWORD", "MARIADB_PASSWORD") {
-                connection.user = user
-                password = own
+            if env.isGiven(names.user), env.isGiven(names.password) {
+                connection.user = env.read(names.user, "user") ?? ""
+                password = env.read(names.password, "password")
             } else {
                 connection.user = "root"
-                password = first("MYSQL_ROOT_PASSWORD", "MARIADB_ROOT_PASSWORD")
+                password = env.read(names.rootPassword, "password")
             }
-            connection.database = first("MYSQL_DATABASE", "MARIADB_DATABASE") ?? ""
+            connection.database = env.read(names.database, "database") ?? ""
             connection.sslMode = .disable
         case .clickhouse:
-            connection.user = first("CLICKHOUSE_USER") ?? "default"
-            connection.database = first("CLICKHOUSE_DB") ?? "default"
-            password = first("CLICKHOUSE_PASSWORD")
+            connection.user = env.read(names.user, "user") ?? (env.isGiven(names.user) ? "" : "default")
+            password = env.read(names.password, "password")
+            connection.database = env.read(names.database, "database") ?? "default"
         case .redis:
             // The official image has no password of its own; Bitnami's say
             // theirs here. One given as `--requirepass` is asked for.
-            password = first("REDIS_PASSWORD", "VALKEY_PASSWORD")
+            password = env.read(names.password, "password")
             connection.sslMode = .disable
         case .elasticsearch:
             // 8's image turns security on — the `elastic` user, TLS with a
             // certificate of its own — unless the env turns it off.
-            let security = first("xpack.security.enabled")?.lowercased() != "false"
+            let security = env["xpack.security.enabled"]?.lowercased() != "false"
             let tls =
-                security && first("xpack.security.http.ssl.enabled")?.lowercased() != "false"
+                security && env["xpack.security.http.ssl.enabled"]?.lowercased() != "false"
                 && Self.majorTag(reference ?? container.Image) >= 8
             if security {
                 connection.user = "elastic"
-                password = first("ELASTIC_PASSWORD", "ELASTICSEARCH_PASSWORD")
+                password = env.read(names.password, "password")
             }
             connection.sslMode = tls ? .require : .disable
         case .opensearch:
             // The security plugin: `admin`, its demo certificate — unless disabled.
             let disabled =
-                first("DISABLE_SECURITY_PLUGIN")?.lowercased() == "true" || first("plugins.security.disabled")?.lowercased() == "true"
+                env["DISABLE_SECURITY_PLUGIN"]?.lowercased() == "true" || env["plugins.security.disabled"]?.lowercased() == "true"
             if !disabled {
                 connection.user = "admin"
-                password = first("OPENSEARCH_INITIAL_ADMIN_PASSWORD", "OPENSEARCH_PASSWORD")
+                password = env.read(names.password, "password")
             }
             connection.sslMode = disabled ? .disable : .require
         case .neo4j:
             // NEO4J_AUTH is `user/password`, or `none`.
-            if let auth = first("NEO4J_AUTH"), auth != "none", let slash = auth.firstIndex(of: "/") {
+            let auth = env.read(names.auth, "user and password")
+            if let auth, auth != "none", let slash = auth.firstIndex(of: "/") {
                 connection.user = String(auth[..<slash])
                 password = String(auth[auth.index(after: slash)...])
             } else {
-                connection.user = first("NEO4J_AUTH") == "none" ? "" : "neo4j"
+                connection.user = auth == "none" ? "" : "neo4j"
             }
             connection.sslMode = .disable
         case .influxdb:
             connection.sslMode = .disable
-            if let org = first("DOCKER_INFLUXDB_INIT_ORG") {
+            if let org = env["DOCKER_INFLUXDB_INIT_ORG"] {
                 // 2.x's setup: its org, bucket and — when given — the admin token.
                 connection.location = InfluxVersion.v2.rawValue
                 connection.project = org
-                connection.database = first("DOCKER_INFLUXDB_INIT_BUCKET") ?? ""
-                password = first("DOCKER_INFLUXDB_INIT_ADMIN_TOKEN")
-            } else if let database = first("INFLUXDB_DB") {
+                connection.database = env["DOCKER_INFLUXDB_INIT_BUCKET"] ?? ""
+                password = env.read(["DOCKER_INFLUXDB_INIT_ADMIN_TOKEN"], "admin token")
+            } else if let database = env["INFLUXDB_DB"] {
                 // 1.x's: its database, the admin or the user it made.
                 connection.location = InfluxVersion.v1.rawValue
                 connection.database = database
-                if let user = first("INFLUXDB_ADMIN_USER") {
+                if let user = env["INFLUXDB_ADMIN_USER"] {
                     connection.user = user
-                    password = first("INFLUXDB_ADMIN_PASSWORD")
-                } else if let user = first("INFLUXDB_USER") {
+                    password = env.read(["INFLUXDB_ADMIN_PASSWORD"], "password")
+                } else if let user = env["INFLUXDB_USER"] {
                     connection.user = user
-                    password = first("INFLUXDB_USER_PASSWORD")
+                    password = env.read(["INFLUXDB_USER_PASSWORD"], "password")
                 }
             }
         case .rabbitmq:
             // The official image's variables, else Bitnami's; without them
             // `guest`, which the image lets in from outside.
             connection.sslMode = .disable
-            if let user = first("RABBITMQ_DEFAULT_USER", "RABBITMQ_USERNAME") {
-                connection.user = user
-                password = first("RABBITMQ_DEFAULT_PASS", "RABBITMQ_PASSWORD")
+            if env.isGiven(names.user) {
+                connection.user = env.read(names.user, "user") ?? ""
+                password = env.read(names.password, "password")
             } else {
                 connection.user = "guest"
                 password = "guest"
             }
-            connection.database = first("RABBITMQ_DEFAULT_VHOST", "RABBITMQ_VHOST") ?? "/"
+            connection.database = env.read(names.database, "virtual host") ?? "/"
         case .oracle:
             // gvenzl's: the app's user in the default pluggable database
             // (and ORACLE_DATABASE's), else SYSTEM with ORACLE_PASSWORD;
             // Oracle's own images: SYSTEM with ORACLE_PWD.
             let words = Set(DockerClient.imageWords(of: container, reference: reference) ?? [])
-            if let user = first("APP_USER"), let own = first("APP_USER_PASSWORD") {
-                connection.user = user
-                password = own
+            if env.isGiven(names.user), env.isGiven(names.password) {
+                connection.user = env.read(names.user, "user") ?? ""
+                password = env.read(names.password, "password")
             } else {
                 connection.user = "system"
-                password = first("ORACLE_PASSWORD", "ORACLE_PWD")
+                password = env.read(names.rootPassword, "password")
             }
             let xe = !words.isDisjoint(with: ["xe", "express"])
             let edition = words.contains("free") ? "FREEPDB1" : xe ? (words.contains("11g") ? "XE" : "XEPDB1") : "ORCLPDB1"
             // ORACLE_DATABASE may list several: the first.
-            let named = first("ORACLE_DATABASE", "ORACLE_PDB").map { String($0.split(separator: ",").first ?? Substring($0)) }
+            let named = env.read(names.database, "database").map { String($0.split(separator: ",").first ?? Substring($0)) }
             connection.database = named ?? edition
             connection.sslMode = .disable
         case .dynamodb:
             // DynamoDB Local: any credentials, its tables a region's.
             connection.sslMode = .disable
-            connection.location = first("AWS_REGION", "AWS_DEFAULT_REGION") ?? "us-east-1"
+            connection.location = env["AWS_REGION"] ?? env["AWS_DEFAULT_REGION"] ?? "us-east-1"
         case .mongodb:
             // The official image's root user lives in admin; Bitnami's app
             // user in its own database, its root in admin.
-            if let user = first("MONGODB_USERNAME"), let own = first("MONGODB_PASSWORD"), let database = first("MONGODB_DATABASE") {
-                connection.user = user
-                password = own
-                connection.database = database
-                connection.authSource = database
-            } else if let user = first("MONGO_INITDB_ROOT_USERNAME", "MONGODB_ROOT_USER") ?? (first("MONGODB_ROOT_PASSWORD") != nil ? "root" : nil) {
-                connection.user = user
-                password = first("MONGO_INITDB_ROOT_PASSWORD", "MONGODB_ROOT_PASSWORD")
+            connection.database = env.read(names.database, "database") ?? ""
+            if env.isGiven(names.user), env.isGiven(names.password), !connection.database.isEmpty {
+                connection.user = env.read(names.user, "user") ?? ""
+                password = env.read(names.password, "password")
+                connection.authSource = connection.database
+            } else if env.isGiven(names.rootUser) || env.isGiven(names.rootPassword) {
+                connection.user = env.read(names.rootUser, "user") ?? (env.isGiven(names.rootUser) ? "" : "root")
+                password = env.read(names.rootPassword, "password")
                 connection.authSource = "admin"
-                connection.database = first("MONGO_INITDB_DATABASE", "MONGODB_DATABASE") ?? ""
-            } else {
-                connection.database = first("MONGO_INITDB_DATABASE", "MONGODB_DATABASE") ?? ""
             }
             connection.sslMode = .disable
         case .kafkaConnect, .ksqldb:
@@ -274,10 +343,19 @@ package enum DockerDatabaseGuess {
             // A local broker's plaintext listener; one that signs in names
             // its users in a JAAS file, not the env: left to the form.
             connection.sslMode = .disable
+        case .prometheus, .loki, .tempo:
+            // Plain, and no user of their own: a proxy in front has one.
+            connection.sslMode = .disable
+        case .s3:
+            // MinIO's: its root user is an access key, minioadmin's unless
+            // the env says; Bitnami's image has another default.
+            let bitnami = DockerClient.imageWords(of: container, reference: reference)?.contains("bitnami") == true
+            connection.user = env.read(names.user, "access key") ?? (bitnami || env.isGiven(names.user) ? "" : "minioadmin")
+            password = env.read(names.password, "secret key") ?? (bitnami || env.isGiven(names.password) ? nil : "minioadmin")
         default:
-            return nil
+            return .failure(.notADatabase(client))
         }
-        return Guess(connection: connection, password: password)
+        return .success(Guess(connection: connection, password: password, note: env.note))
     }
 }
 
