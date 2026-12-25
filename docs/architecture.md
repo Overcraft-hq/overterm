@@ -399,6 +399,12 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
   Pane to New Tab takes it out of the tree into a tab of its own placed by
   `NewTabGroup`, as any new tab — the view reparented, as `movePane` does, so
   its shell and text go with it (`TerminalWindowController+PaneLayout`).
+- Rename Pane… (`splits.rename`, or a double-click on the header) puts a name
+  of yours on a pane (`TerminalView.givenName`), kept by pane in the session
+  (`SessionState.TabState.paneNames`) and by a reopened tab, not in a saved
+  layout; empty, the program's title is back. Split Best Fit
+  (`splits.bestFit`) splits along the longer side
+  (`SplitTree.Direction.bestFit`). Neither has a default key.
 - The session saves a split tab's layout (`PaneLayout`: each pane's
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.

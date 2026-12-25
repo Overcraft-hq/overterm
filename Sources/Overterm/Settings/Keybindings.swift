@@ -371,6 +371,7 @@ package enum KeyCommands {
         // Panes
         .init("splits.right", "Split Right", group: "Panes", key: "cmd+d", ghostty: "new_split:right"),
         .init("splits.down", "Split Down", group: "Panes", key: "shift+cmd+d", ghostty: "new_split:down"),
+        .init("splits.bestFit", "Split Best Fit", group: "Panes"),
         .init("splits.next", "Next Pane", group: "Panes", key: "cmd+]", ghostty: "goto_split:next"),
         .init("splits.previous", "Previous Pane", group: "Panes", key: "cmd+[", ghostty: "goto_split:previous"),
         .init("splits.zoom", "Zoom Pane", group: "Panes", key: "shift+cmd+enter", ghostty: "toggle_split_zoom"),
@@ -379,6 +380,7 @@ package enum KeyCommands {
         .init("splits.swap", "Swap with Next Pane", group: "Panes"),
         .init("splits.rotate", "Rotate Split", group: "Panes"),
         .init("splits.moveToNewTab", "Move Pane to New Tab", group: "Panes"),
+        .init("splits.rename", "Rename Pane", group: "Panes"),
         .init("splits.lockInput", "Lock Pane Input", group: "Panes"),
         // ACT-U9: the focused pane's server, or a choice of them; no key by default.
         .init("splits.openPort", "Open This Pane's Server", group: "Panes"),

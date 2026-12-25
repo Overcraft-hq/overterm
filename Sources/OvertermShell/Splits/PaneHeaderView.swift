@@ -37,6 +37,8 @@ package struct PaneHeaderActions {
     /// Ask Why on a failed command (FLOW-U4): the last finished command,
     /// its exit code and its output's end to an agent.
     package var askWhy: (TerminalView) -> Void = { _ in }
+    /// Rename Pane: a double-click on the header.
+    package var rename: (TerminalView) -> Void = { _ in }
     /// What the header has to say changed: with headers shown on hover, the
     /// host keeps one that must be read (`PaneHeaderNeed`).
     package var needs: (TerminalView, PaneHeaderNeed) -> Void = { _, _ in }
@@ -96,7 +98,7 @@ package struct PaneHeaderView: View {
     private var title: PaneTitle {
         let own = isSplit ? pane.title.flatMap { $0.isEmpty ? nil : $0 } : nil
         return PaneTitle(
-            name: own == nil ? tab.customTitle : nil, title: own ?? tab.shellTitle,
+            name: pane.givenName ?? (own == nil ? tab.customTitle : nil), title: own ?? tab.shellTitle,
             directory: pane.workingDirectory ?? (isSplit ? nil : tab.workingDirectory))
     }
 
@@ -351,6 +353,7 @@ package struct PaneHeaderView: View {
         .padding(.trailing, 6)
         .frame(height: SplitHostView.headerHeight)
         .contentShape(Rectangle())
+        .onTapGesture(count: 2) { actions.rename(pane) }
         .onHover { hovering = $0 }
         .onPreferenceChange(PaneHeaderNeedKey.self) { [needs = actions.needs, weak pane] need in
             MainActor.assumeIsolated { if let pane { needs(pane, need) } }

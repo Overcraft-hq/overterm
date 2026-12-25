@@ -1651,6 +1651,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
             newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } },
             askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) },
+            rename: { [weak self] pane in self?.showPaneRename(for: pane) },
             needs: { [weak self, weak tab] pane, need in tab.flatMap { self?.host(of: $0) }?.setNeed(need, of: pane) })
     }
 
@@ -2235,7 +2236,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     fontSize: Self.savedFontSize(tab),
                     zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil,
                     paneQueues: savedPaneQueues(tab),
-                    browserMarks: browserPages(of: tab)?.savedMarks)
+                    browserMarks: browserPages(of: tab)?.savedMarks, paneNames: Self.savedPaneNames(tab))
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -2515,6 +2516,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         // Scheduled prompts come back, paused unless their agent is resumed.
         for (index, pane) in (made.isEmpty ? [terminal] : made).enumerated() {
+            pane.givenName = saved.name(ofPane: index)
             restorePromptQueue(saved.queue(ofPane: index), in: pane, resumesAgent: resumesAgents && saved.resume(ofPane: index) != nil)
         }
         tab.customTitle = saved.customTitle

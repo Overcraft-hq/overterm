@@ -15,7 +15,8 @@ extension TerminalWindowController {
             guard let controller = pane.window?.windowController as? TerminalWindowController, let tab = controller.tab(containing: pane) else {
                 return nil
             }
-            return tab.isSplit ? "\(tab.title), pane \((tab.terminals.firstIndex { $0 === pane } ?? 0) + 1) of \(tab.terminals.count)" : tab.title
+            let title = pane.givenName ?? tab.title
+            return tab.isSplit ? "\(title), pane \((tab.terminals.firstIndex { $0 === pane } ?? 0) + 1) of \(tab.terminals.count)" : title
         }
     }
 }
