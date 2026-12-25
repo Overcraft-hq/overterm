@@ -29,7 +29,7 @@ extension TerminalWindowController {
         let model = DatabaseModel.shared
         presentSheet { [weak self] close in
             DatabaseConnectionForm(
-                connection: connection, isNew: true, store: model.store,
+                connection: model.located(connection), isNew: true, store: model.store,
                 done: { saved in
                     close()
                     guard let saved else { return }

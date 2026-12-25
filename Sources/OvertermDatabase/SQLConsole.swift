@@ -73,7 +73,7 @@ package final class SQLConsole: ObservableObject {
         self.connection = connection
         model.attach(file, to: connection?.id)
         observeSession()
-        if let session { Task { await session.open() } }
+        if let session { Task { await session.open(byPerson: true) } }
     }
 
     /// The session's catalog and state redraw the toolbar.
@@ -147,7 +147,7 @@ package final class SQLConsole: ObservableObject {
                 // A write the connection refuses anyway isn't asked about.
                 if let preview = session.connection.kind.preview(of: sql), !session.connection.readOnly {
                     var answer: Result<QueryResult, Error>?
-                    await session.run([preview], limit: Settings.shared.databaseRowLimit) { _, outcome in answer = outcome }
+                    await session.run([preview], limit: Settings.shared.databaseRowLimit, byPerson: true) { _, outcome in answer = outcome }
                     switch answer {
                     case .success(let result)?:
                         guard await confirmWrite(DatabaseProduction.guarded(Self.previewQuestion(sql, preview: result, on: session.connection), on: session.connection))
@@ -204,7 +204,7 @@ package final class SQLConsole: ObservableObject {
             var answered = 0
             var failed: Int?
             // Old tabs go: the last ten runs are kept.
-            await session.run(statements, limit: Settings.shared.databaseRowLimit) { [weak self] index, outcome in
+            await session.run(statements, limit: Settings.shared.databaseRowLimit, byPerson: true) { [weak self] index, outcome in
                 if case .success = outcome { answered = max(answered, index + 1) } else { failed = index }
                 guard let self else { return }
                 let at = first + index
@@ -272,11 +272,11 @@ package final class SQLConsole: ObservableObject {
             let work = Task { @MainActor () -> Result<QueryResult, Error>? in
                 var answer: Result<QueryResult, Error>?
                 if !sending.before.isEmpty {
-                    await session.run(sending.before, limit: 1) { _, outcome in if case .failure = outcome { answer = outcome } }
+                    await session.run(sending.before, limit: 1, byPerson: true) { _, outcome in if case .failure = outcome { answer = outcome } }
                 }
-                if answer == nil { await session.run([sending.count], limit: 1) { _, outcome in answer = outcome } }
+                if answer == nil { await session.run([sending.count], limit: 1, byPerson: true) { _, outcome in answer = outcome } }
                 if !sending.after.isEmpty {
-                    let cleanup = Task { @MainActor in await session.run(sending.after, limit: 1) { _, _ in } }
+                    let cleanup = Task { @MainActor in await session.run(sending.after, limit: 1, byPerson: true) { _, _ in } }
                     await cleanup.value
                 }
                 return answer
@@ -291,7 +291,7 @@ package final class SQLConsole: ObservableObject {
                 var cascades: [String] = []
                 if count.deletes, rows > 0, let query = SQLRowCount.cascadeQuery(kind: session.connection.kind, schema: count.schema ?? session.schema, table: count.name) {
                     var found: Result<QueryResult, Error>?
-                    await session.run([query], limit: 50) { _, outcome in found = outcome }
+                    await session.run([query], limit: 50, byPerson: true) { _, outcome in found = outcome }
                     if case .success(let tables)? = found { cascades = SQLRowCount.cascades(in: tables) }
                 }
                 return .counted(rows, table: count.table, deletes: count.deletes, cascades: cascades)
@@ -352,7 +352,7 @@ package final class SQLConsole: ObservableObject {
             runs.append(Run(sql: statement, running: true))
             let id = runs[runs.count - 1].id
             selected = id
-            await session.run([statement], limit: 10_000) { [weak self] _, outcome in
+            await session.run([statement], limit: 10_000, byPerson: true) { [weak self] _, outcome in
                 guard let self, let at = self.runs.firstIndex(where: { $0.id == id }), !self.stopped.contains(id) else { return }
                 self.runs[at].running = false
                 switch outcome {
@@ -482,7 +482,7 @@ package final class SQLConsole: ObservableObject {
             defer { endRun(mine) }
             // A stopped count's ROLLBACK goes first.
             _ = await countTask?.value
-            await session.run([sql], limit: limit) { [weak self] _, outcome in
+            await session.run([sql], limit: limit, byPerson: true) { [weak self] _, outcome in
                 guard let self, let at = self.runs.firstIndex(where: { $0.id == id }) else { return }
                 self.runs[at].running = false
                 self.runs[at].limit = limit
@@ -501,7 +501,7 @@ package final class SQLConsole: ObservableObject {
         guard let session else { throw DatabaseError.notConnected }
         guard session.connection.kind.onlyReads(sql) else { throw DatabaseError.failed("Only a read is run again for all its rows.") }
         var answer: Result<QueryResult, Error>?
-        await session.run([sql], limit: Self.allRowsCap) { _, outcome in answer = outcome }
+        await session.run([sql], limit: Self.allRowsCap, byPerson: true) { _, outcome in answer = outcome }
         guard let answer else { throw DatabaseError.failed("The statement didn't run.") }
         return try answer.get()
     }
@@ -535,7 +535,7 @@ package final class SQLConsole: ObservableObject {
     package func reread(_ id: UUID) async {
         guard let session, let at = runs.firstIndex(where: { $0.id == id }) else { return }
         let sql = runs[at].sql
-        await session.run([sql], limit: runs[at].limit ?? Settings.shared.databaseRowLimit) { [weak self] _, outcome in
+        await session.run([sql], limit: runs[at].limit ?? Settings.shared.databaseRowLimit, byPerson: true) { [weak self] _, outcome in
             guard let self, let at = self.runs.firstIndex(where: { $0.id == id }) else { return }
             switch outcome {
             case .success(let result): self.runs[at].result = result

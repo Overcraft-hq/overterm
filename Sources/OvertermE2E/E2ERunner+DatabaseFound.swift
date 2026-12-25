@@ -138,6 +138,9 @@ extension E2ERunner {
         if redis != nil { check("still connected", model.session(connection).isOpen, "\(model.session(connection).state)") }
         check("and it isn't found again", model.listedFound().map(\.name).sorted() == ["ledger", "ot-blog db"], "\(model.listedFound().map(\.name))")
         await databaseFoundPictures("saved")
+        if let saved = model.store.connection(id) {
+            await databaseOriginChecks(saved, fake: fake, container: cache, port: port, checkout: checkout, answers: redis != nil)
+        }
 
         // Off: nothing listed, nothing read.
         Settings.shared.set("database.discover", .bool(false))
@@ -148,6 +151,83 @@ extension E2ERunner {
         check("another panel up, Docker is let go", await eventually(5) { model.found.isEmpty && !docker.isWatching })
         if let saved = model.store.connection(id) { try? model.delete(saved) }
         if let kept = app.editor?.active?.url { app.editor?.filesRemoved(at: kept) }
+    }
+
+    /// The saved one's container made again on another port, while another
+    /// project takes the old: it opens where its container is, or says why not.
+    private func databaseOriginChecks(
+        _ saved: DatabaseConnection, fake: FakeDockerEngine, container: String, port: Int, checkout: String?, answers: Bool
+    ) async {
+        let model = DatabaseModel.shared
+        let said = saved.origin?.said ?? "none"
+        check("it remembers its service", said == "ot-shop cache", said)
+        if checkout != nil {
+            check(
+                "This Checkout has it, bound to nothing",
+                model.bindings[saved.id] == nil
+                    && model.panelSections().first { $0.title == DatabaseCheckouts.sectionTitle }?.connections.map(\.id) == [saved.id],
+                "\(model.panelSections().map(\.title))")
+        }
+        func add(_ project: String, _ folder: String, _ port: Int, _ state: ContainerState = .running) -> String {
+            fake.add(
+                name: "\(project)-cache-1", image: "bitnami/redis:7", state: state, project: project, workingDir: folder, service: "cache",
+                ports: [DockerPort(IP: "127.0.0.1", PrivatePort: 6379, PublicPort: port, Type: "tcp")], env: ["REDIS_PASSWORD=otpass"])
+        }
+        let home = checkout ?? "/work/ot-shop"
+        model.disconnect(saved)
+        _ = await eventually(5) { !model.session(saved).isOpen }
+        fake.removeContainer(container)
+        let other = add("ot-blog", "/work/ot-blog", port)
+        // The panel's own verb, as a click on the row's Connect.
+        func connect() async { await model.session(saved).open(byPerson: true) }
+        await connect()
+        let gone = "\(model.session(saved).state)"
+        check("its container gone, the other project's on its port isn't opened", gone.contains("ot-shop has no cache container"), gone)
+        // Open, its row says why beneath it.
+        model.expanded.insert(saved.id.uuidString)
+        await databaseFoundPictures("origin-gone")
+
+        let stopped = add("ot-shop", home, port, .exited)
+        await connect()
+        check(
+            "stopped, it says so, with Start", "\(model.session(saved).state)".contains("running, so its database can") && model.session(saved).steps.first?.title == "Start",
+            "\(model.session(saved).state) \(model.session(saved).steps.map(\.title))")
+        await databaseFoundPictures("origin-stopped")
+        fake.removeContainer(stopped)
+
+        let moved = E2ERedisServer()
+        defer { moved?.stop() }
+        let there = moved?.port ?? Self.freePort()
+        let again = add("ot-shop", home, there)
+        await connect()
+        let session = model.session(saved)
+        if answers, moved != nil {
+            check("made again on another port, the saved connection opens there", session.isOpen && session.address.port == there, "\(session.state) \(String(describing: session.address.port))")
+        } else {
+            check("made again on another port, it is looked for there", session.address.port == there, "\(session.state)")
+        }
+        check("what is saved is as it was", model.store.connection(saved.id) == saved)
+        check(
+            "and it isn't found again, the other project's is",
+            await eventually(5) { !model.listedFound().contains { $0.id == again } && model.listedFound().contains { $0.id == other } },
+            "\(model.listedFound().map(\.name))")
+        let help = model.help(saved)
+        check("its row says where it is from", help.contains("From ot-shop cache") && help.contains(String(there)), help)
+        await databaseFoundPictures("origin-moved")
+
+        app.editDatabaseConnection(saved, kind: nil)
+        Self.accessibilityTree(true)
+        func form() -> String { (window.attachedSheet?.contentView).map { Self.accessibilityElementTexts($0).joined(separator: " / ") } ?? "" }
+        check("its form says so too", await eventually(5) { form().contains("looked up at each connect") }, form())
+        Self.accessibilityTree(false)
+        await databasePicture("origin-form", sheet: true)
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        _ = await eventually(3) { self.window.attachedSheet == nil }
+        fake.removeContainer(other)
+        fake.removeContainer(again)
+        // As the checks after this left it: its row still stands for the cache.
+        _ = add("ot-shop", home, there)
+        _ = await eventually(5) { model.listedFound().count == 2 }
     }
 
     /// The window dark, light, and with the panel at its narrowest.

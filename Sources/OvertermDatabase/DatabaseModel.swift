@@ -12,6 +12,11 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     }
 
     package let connection: DatabaseConnection
+    /// The connection at the address it was last opened at: its origin's
+    /// then, the saved one without one.
+    @Published package private(set) var address: DatabaseConnection
+    /// What can be done where its origin gave no address, beside Retry.
+    @Published package private(set) var steps: [DatabaseOriginStep] = []
     package nonisolated var id: UUID { connection.id }
     private(set) var driver: (any DatabaseDriver)?
     private var tunnel: SSHTunnel?
@@ -42,6 +47,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     private var browsers: [Int: RedisBrowser] = [:]
     private var catalog: ObservabilityCatalog?
     private var opening: Task<Void, Never>?
+    private var openingByPerson = false
     private var running: Task<Void, Never>?
 
     // MARK: The catalog after a statement changed it
@@ -65,6 +71,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     package init(_ connection: DatabaseConnection, secrets: DatabaseSecrets, driver standIn: (any DatabaseDriver)? = nil) {
         self.connection = connection
+        address = connection
         self.secrets = secrets
         self.standIn = standIn
     }
@@ -114,20 +121,26 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     /// Opens it — or, while it is opening, waits for that: a statement run
     /// the moment a console picked the connection was dropped silently.
-    package func open() async {
-        if let opening {
-            await opening.value
-            return
+    /// `byPerson`: the person's own connect, the only one that starts a
+    /// port-forward again (`DatabaseOrigin`).
+    package func open(byPerson: Bool = false) async {
+        while let current = opening {
+            let wasPersons = openingByPerson
+            await current.value
+            if opening == current { opening = nil }
+            // One begun by nobody's press may have been refused what the person's isn't.
+            guard byPerson, !wasPersons, connection.origin != nil, case .failed = state else { return }
         }
         guard state != .open else {
             // Its row opened again: a schema made or dropped since is listed.
             if schemasStale { await readSchemas() }
             return
         }
-        let task = Task { await connect() }
+        let task = Task { await connect(byPerson: byPerson) }
         opening = task
+        openingByPerson = byPerson
         await task.value
-        opening = nil
+        if opening == task { opening = nil }
     }
 
     /// Asks whether a derived connection may connect with the password of
@@ -151,8 +164,17 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         return "The server asks for a password, and none is saved for this connection — Edit Connection… to enter it."
     }
 
-    private func connect() async {
+    private func connect(byPerson: Bool) async {
         state = .connecting
+        steps = []
+        do {
+            address = try await DatabaseOrigin.resolved(connection, byPerson: byPerson)
+        } catch {
+            steps = (error as? DatabaseOriginRefusal)?.steps ?? []
+            state = .failed(Self.said(error))
+            return
+        }
+        let connection = address
         let driver: any DatabaseDriver
         let password = secrets.value(.password, for: connection.secretsOwner)
         let derived = connection.derivedFrom != nil
@@ -336,8 +358,11 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     /// The statements in order — each one's result, or where it stopped.
     /// A read-only connection refuses a write before it is sent.
-    package func run(_ statements: [String], limit: Int, onResult: @escaping (Int, Result<QueryResult, Error>) -> Void) async {
-        if state != .open { await open() }
+    package func run(
+        _ statements: [String], limit: Int, byPerson: Bool = false, onResult: @escaping (Int, Result<QueryResult, Error>) -> Void
+    ) async {
+        await checkStillThere()
+        if state != .open { await open(byPerson: byPerson) }
         guard driver != nil, state == .open else {
             if case .failed(let message) = state { onResult(0, .failure(DatabaseError.failed(message))) }
             return
@@ -354,7 +379,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
                 break
             }
             do {
-                let result = try await execute(sql, limit: limit)
+                let result = try await execute(sql, limit: limit, byPerson: byPerson)
                 succeeded.append(sql)
                 onResult(index, .success(result))
             } catch {
@@ -414,7 +439,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// One statement on the open driver. A read that finds the connection
     /// gone is asked once more on a new one; a write never is — whether
     /// the server ran it before the connection went can't be known.
-    private func execute(_ sql: String, limit: Int) async throws -> QueryResult {
+    private func execute(_ sql: String, limit: Int, byPerson: Bool) async throws -> QueryResult {
         guard let driver else { throw DatabaseError.notConnected }
         do {
             return try await driver.execute(sql, limit: limit, range: range)
@@ -422,7 +447,7 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             await markLost(error)
             let words = DatabaseError.failed(Self.lostWords(error))
             guard connection.kind.onlyReads(sql), !Task.isCancelled else { throw words }
-            await open()
+            await open(byPerson: byPerson)
             guard state == .open, let again = self.driver else { throw words }
             return try await again.execute(sql, limit: limit, range: range)
         }
@@ -446,6 +471,22 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         "\(lostPrefix): \(said(error)) Reconnect to open it again; a read run again reconnects."
     }
 
+    /// A ClickHouse is asked over HTTP, a request at a time: nothing says
+    /// its container went, and the next request would go to whatever took
+    /// its port. Its origin is looked up before a run, and one that moved
+    /// or went is lost, as a closed connection is.
+    private func checkStillThere() async {
+        guard state == .open, connection.kind == .clickhouse, connection.origin?.place != nil else { return }
+        do {
+            let now = try await DatabaseOrigin.resolved(connection, byPerson: false)
+            guard now != address, state == .open else { return }
+            await markLost(DatabaseError.failed("\(connection.origin?.said ?? "Its database") moved to port \(now.port ?? 0)."))
+        } catch {
+            guard state == .open else { return }
+            await markLost(error)
+        }
+    }
+
     /// The driver and its tunnel closed, the state failed with why.
     func markLost(_ error: Error) async {
         let gone = driver
@@ -462,10 +503,10 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     }
 
     /// Reconnect: the connection opened again, its catalog read again.
-    package func reconnect() async {
+    package func reconnect(byPerson: Bool = false) async {
         guard state != .open else { return }
         dropCatalog(.all)
-        await open()
+        await open(byPerson: byPerson)
     }
 
     #if E2E
@@ -572,12 +613,16 @@ package final class DatabaseModel: ObservableObject {
     var checkoutKeys: [String: String] = [:]
     /// The checkout each derived connection seen was derived for (`anyConnection`).
     var derivedCheckouts: [UUID: String] = [:]
+    /// The stack found there, for one derived of it (`DatabaseOrigin`).
+    var derivedStacks: [UUID: FoundDatabase] = [:]
 
     // MARK: Found, and not saved (DatabaseDiscovery, DatabaseUnsaved)
 
     /// The databases found, all of them: `listedFound` is what the panel lists.
     @Published package internal(set) var found: [FoundDatabase] = []
     var discovering: AnyCancellable?
+    /// What decides a checkout's section elsewhere, followed while the panel shows.
+    var following: Set<AnyCancellable> = []
     /// The tests' in place of `discoveryStorage`, and of the setting.
     var discovery: Discovery?
     var discovers: @MainActor () -> Bool = { Settings.shared.databaseDiscover }
@@ -623,7 +668,10 @@ package final class DatabaseModel: ObservableObject {
     package func setPanelVisible(_ visible: Bool, for owner: AnyObject) {
         let was = panelVisible
         if visible { showing.insert(ObjectIdentifier(owner)) } else { showing.remove(ObjectIdentifier(owner)) }
-        if panelVisible != was { updateDiscovery() }
+        if panelVisible != was {
+            updateDiscovery()
+            updateFollowing()
+        }
         guard panelVisible, !was else { return }
         for session in sessions.values where session.isOpen { Task { await session.rereadShown() } }
     }

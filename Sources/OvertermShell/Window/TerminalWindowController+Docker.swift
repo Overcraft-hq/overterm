@@ -227,9 +227,9 @@ extension TerminalWindowController {
         let model = DatabaseModel.shared
         model.expanded.insert(saved.id.uuidString)
         if saved.kind.isStorage {
-            Task { await model.storage(saved).open() }
+            Task { await model.storage(saved).open(byPerson: true) }
         } else {
-            Task { await model.session(saved).open() }
+            Task { await model.session(saved).open(byPerson: true) }
         }
         // A sheet's end gave the keyboard to the page's list; the page
         // steps aside, so it goes to the terminal.

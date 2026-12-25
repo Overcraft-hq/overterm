@@ -34,7 +34,7 @@ package enum DockerDatabaseDiscovery {
             return FoundDatabase(
                 id: container.Id, name: DockerDatabaseGuess.connectionName(container), kind: kind, title: DockerDatabaseGuess.title(kind), state: state,
                 folders: container.composeProject == nil ? [] : ([container.composeWorkingDir].compactMap { $0 } + files).map(DatabaseCheckouts.key),
-                address: address)
+                address: address, origin: DockerDatabaseGuess.origin(of: container, endpoint: endpoint))
         }
     }
 

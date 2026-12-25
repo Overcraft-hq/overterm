@@ -291,11 +291,14 @@ final class DockerOpenInDatabaseTests: XCTestCase {
         XCTAssertEqual(store.saved(like: guess)?.id, own.id, "localhost is 127.0.0.1")
         var other = guess
         other.port = 55433
+        XCTAssertEqual(store.saved(like: other)?.id, own.id, "the same container, its port moved")
+        other.origin = nil
         XCTAssertNil(store.saved(like: other))
         other = guess
         other.kind = .mysql
         XCTAssertNil(store.saved(like: other))
         other = guess
+        other.origin = nil
         other.sshEnabled = true
         other.sshHost = "box"
         XCTAssertNil(store.saved(like: other), "a tunnel's 127.0.0.1 is another machine's")

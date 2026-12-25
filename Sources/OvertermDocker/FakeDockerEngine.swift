@@ -408,6 +408,12 @@ package final class FakeDockerEngine: @unchecked Sendable {
     /// sleep was up.
     package func expire(_ id: String) { set(id, state: .exited) }
 
+    /// A container removed, as `docker compose down` or a re-create leaves it.
+    package func removeContainer(_ id: String) {
+        emit("destroy", id)
+        locked { _ = containers.removeValue(forKey: id) }
+    }
+
     /// How it failed, as its inspect will say: out of memory, its
     /// restarts, its health check and that check's last outputs. Sends no
     /// event; `set` does.

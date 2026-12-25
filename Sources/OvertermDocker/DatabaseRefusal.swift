@@ -93,8 +93,9 @@ extension DockerDatabaseGuess {
 
 extension DockerDatabaseGuess.Refusal {
     /// The sentence. `place`: where a published port would be — this Mac,
-    /// or a remote engine's host.
-    package func said(of container: ContainerSummary, client: DockerClient.Kind? = nil, place: String = "this Mac") -> String {
+    /// or a remote engine's host. `keys`: said on Docker's own page or
+    /// panel, whose keys it may name.
+    package func said(of container: ContainerSummary, client: DockerClient.Kind? = nil, place: String = "this Mac", keys: Bool = true) -> String {
         let name = container.name
         let inside = client.map { " Or press q: \($0.program) runs in the container itself." } ?? ""
         switch self {
@@ -102,6 +103,10 @@ extension DockerDatabaseGuess.Refusal {
             let spoken = DockerDatabaseGuess.spoken.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
             let own = (container.state == .running ? other : nil).map { " \($0.program) opens in its container with q." } ?? ""
             return "\(name) isn't a database the Database client speaks.\(own) It knows a container of these by its image: \(spoken)."
+        case .notRunning(.paused) where !keys: return "\(name) is paused, so its database doesn't answer."
+        case .notRunning(.restarting) where !keys: return "\(name) keeps restarting, so its database can't be reached: its log says why."
+        case .notRunning(.removing) where !keys: return "Docker is removing \(name)."
+        case .notRunning where !keys: return "\(name) isn't running, so its database can't be reached."
         case .notRunning(.paused): return "\(name) is paused, so its database doesn't answer: unpause it (p), then open it again."
         case .notRunning(.restarting): return "\(name) keeps restarting, so its database can't be reached: its log says why (l)."
         case .notRunning(.removing): return "Docker is removing \(name)."

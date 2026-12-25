@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Docker's part in the shell under it, set once (`OvertermFeatures`).
@@ -8,6 +9,11 @@ package enum DockerFeature {
         SettingsSchema.entryFieldsStorage["docker.engines"] = DockerEngineSettings.fields
         // A checkout's stack on ports of its own: its saved connections derived there (DB-N5).
         DatabaseModel.portMovesStorage = { checkout in ComposePortStore.databaseMoves(in: checkout) }
+        DatabaseModel.portMovesChangedStorage = { ComposePortStore.shared.$overrides.dropFirst().map { _ in () }.eraseToAnyPublisher() }
+        // A connection made from a container: its port there now, at each connect.
+        DatabaseOrigin.containerResolver = { connection, byPerson in
+            try await DockerDatabaseOrigin.address(of: connection, docker: .shared, byPerson: byPerson)
+        }
         // The database containers, listed by the Database panel while it shows.
         DatabaseModel.discoveryStorage = { tell in DockerDatabaseDiscovery.follow(.shared, tell) }
         // A Dockerfile's bar in the editor: Build in a Tab, Check (DOCK-N5).

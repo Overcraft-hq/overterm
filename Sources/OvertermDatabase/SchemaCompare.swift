@@ -135,7 +135,7 @@ package enum SchemaCompare {
     /// columns, then each table's structure where the kind says one.
     @MainActor
     package static func read(_ session: DatabaseSession, schema: String? = nil) async -> Snapshot {
-        if !session.isOpen { await session.open() }
+        if !session.isOpen { await session.open(byPerson: true) }
         let connection = session.connection
         func unread(_ words: String) -> Snapshot {
             var snapshot = Snapshot(label: connection.name)

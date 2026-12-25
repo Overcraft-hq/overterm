@@ -270,10 +270,10 @@ extension DatabaseModel {
         case .connection:
             if connection.kind.isStorage {
                 let storage = self.storage(connection)
-                Task { await storage.open() }
+                Task { await storage.open(byPerson: true) }
             } else {
                 let session = self.session(connection)
-                Task { await session.open() }
+                Task { await session.open(byPerson: true) }
             }
         case .schema(let schema):
             let session = self.session(connection)

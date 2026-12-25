@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import Foundation
 
@@ -6,10 +7,13 @@ import Foundation
 package struct DatabasePortMove: Equatable, Hashable, Sendable {
     package var from: Int
     package var to: Int
+    /// The stack's service it is of: a derived connection's address is looked up there.
+    package var origin: DatabaseOrigin?
 
-    package init(from: Int, to: Int) {
+    package init(from: Int, to: Int, origin: DatabaseOrigin? = nil) {
         self.from = from
         self.to = to
+        self.origin = origin
     }
 }
 
@@ -49,15 +53,64 @@ package enum DatabaseCheckouts {
     /// copy has no secret columns for agents and no tunnel: its password is the saved one's, lent only when asked
     /// (`reuseQuestion`).
     package static func derived(
-        _ connection: DatabaseConnection, checkout: String, moves: [DatabasePortMove], repository: Set<String>, bindings: [UUID: [String]]
+        _ connection: DatabaseConnection, checkout: String, moves: [DatabasePortMove], repository: Set<String>, bindings: [UUID: [String]],
+        byOrigin: Bool = false
     ) -> DatabaseConnection? {
         guard !connection.isProduction, isLocal(connection), let port = connection.port ?? connection.kind.defaultPort,
-            let move = moves.first(where: { $0.from == port }), move.to != port,
+            let move = moves.first(where: { $0.from == port && isSameService($0.origin, connection.origin) }),
+            move.to != port,
             bindings[connection.id]?.contains(where: { repository.contains($0) }) == true
+                || (byOrigin && home(of: connection, among: repository) != nil)
         else { return nil }
+        var copy = copied(connection, checkout: checkout)
+        copy.port = move.to
+        copy.origin = connection.origin?.place == nil ? nil : move.origin
+        return copy
+    }
+
+    /// Nothing known of either's service says they differ.
+    private static func isSameService(_ one: DatabaseOrigin?, _ other: DatabaseOrigin?) -> Bool {
+        guard let one = one?.stack?.service, let other = other?.stack?.service else { return true }
+        return one == other
+    }
+
+    /// The same connection in the checkout's own stack: the same service of
+    /// a compose project at the same place in it, found running or stopped.
+    /// Its address is looked up by that stack's origin, so nothing here
+    /// moves with its port. Nil for a production one, as above.
+    package static func derived(_ connection: DatabaseConnection, checkout: String, repository: Set<String>, found: [FoundDatabase]) -> DatabaseConnection? {
+        guard !connection.isProduction, isLocal(connection), let stack = connection.origin?.stack, let home = home(of: connection, among: repository),
+            home != checkout
+        else { return nil }
+        let folder = checkout + stack.folder.dropFirst(home.count)
+        guard
+            let own = found.first(where: { one in
+                one.kind == connection.kind && one.origin?.stack.map { $0.service == stack.service && $0.folder == folder } == true
+            })
+        else { return nil }
+        var copy = copied(connection, checkout: checkout)
+        copy.origin = own.origin
+        return copy
+    }
+
+    /// The checkout of the repository a connection's compose project is in:
+    /// the innermost, a worktree kept inside another being its own. Nil for
+    /// one of no project here.
+    package static func home(of connection: DatabaseConnection, among repository: Set<String>) -> String? {
+        guard let folder = connection.origin?.stack?.folder else { return nil }
+        return repository.filter { $0.count > 1 && (folder == $0 || folder.hasPrefix($0 + "/")) }.max { $0.count < $1.count }
+    }
+
+    /// Whether a connection is a checkout's: bound to it — or, bound to
+    /// none, made from a compose project whose folder is in it.
+    package static func isHere(_ connection: DatabaseConnection, checkout: String, bindings: [UUID: [String]], repository: Set<String>, byOrigin: Bool = true) -> Bool {
+        if let bound = bindings[connection.id], !bound.isEmpty { return bound.contains(checkout) }
+        return byOrigin && home(of: connection, among: repository.union([checkout])) == checkout
+    }
+
+    private static func copied(_ connection: DatabaseConnection, checkout: String) -> DatabaseConnection {
         var copy = connection
         copy.id = derivedID(connection.id, checkout: checkout)
-        copy.port = move.to
         copy.name = "\(connection.name) (\(URL(fileURLWithPath: checkout).lastPathComponent))"
         copy.derivedFrom = connection.id
         copy.agentSeesSecrets = false
@@ -73,11 +126,12 @@ package enum DatabaseCheckouts {
     /// moved port. Pure.
     @MainActor package static func reuseQuestion(_ connection: DatabaseConnection, from saved: String) -> WriteConfirmation {
         let port = (connection.port ?? connection.kind.defaultPort).map { ":\($0)" } ?? ""
+        let what = connection.origin == nil ? "on the port this checkout's compose stack moved it to" : "in this checkout's own compose stack (\(connection.origin?.said ?? ""))"
         return WriteConfirmation(
             title: "Send “\(saved)”'s password to \(connection.host)\(port)?",
             scope: "\(connection.kind.title) · \(connection.name)",
             detail:
-                "“\(connection.name)” is “\(saved)” on the port this checkout's compose stack moved it to. Whatever listens on \(connection.host)\(port) gets the saved password — asked once a session of Overterm.",
+                "“\(connection.name)” is “\(saved)” \(what). Whatever listens on \(connection.host)\(port) gets the saved password — asked once a session of Overterm.",
             button: "Connect")
     }
 
@@ -93,25 +147,36 @@ package enum DatabaseCheckouts {
     }
 
     /// The checkout's own connections — those bound to it, then those
-    /// derived for its moved ports — in the store's order.
+    /// derived for its moved ports — in the store's order. `found`: the
+    /// databases found, for the panel, which goes by where a connection
+    /// came from too; nil, bindings alone — what an agent is told.
     package static func here(
-        _ connections: [DatabaseConnection], checkout: String?, bindings: [UUID: [String]], moves: [DatabasePortMove], repository: Set<String> = []
+        _ connections: [DatabaseConnection], checkout: String?, bindings: [UUID: [String]], moves: [DatabasePortMove], repository: Set<String> = [],
+        found: [FoundDatabase]? = nil
     ) -> [DatabaseConnection] {
         guard let checkout else { return [] }
         let key = key(checkout)
-        let bound = connections.filter { bindings[$0.id]?.contains(key) == true }
+        let byOrigin = found != nil
+        let own = connections.filter { isHere($0, checkout: key, bindings: bindings, repository: repository, byOrigin: byOrigin) }
         let derived = connections.compactMap { connection -> DatabaseConnection? in
-            guard bindings[connection.id]?.contains(key) != true else { return nil }
-            return Self.derived(connection, checkout: key, moves: moves, repository: repository, bindings: bindings)
+            guard !own.contains(where: { $0.id == connection.id }) else { return nil }
+            // The moved port's first: the copy an agent is told of too.
+            guard
+                let copy = Self.derived(connection, checkout: key, moves: moves, repository: repository, bindings: bindings, byOrigin: byOrigin)
+                    ?? found.flatMap({ Self.derived(connection, checkout: key, repository: repository, found: $0) })
+            else { return nil }
+            // That stack's own connection is saved already: no copy of another's.
+            return found != nil && own.contains { $0.kind == copy.kind && $0.origin?.isSame(as: copy.origin) == true } ? nil : copy
         }
-        return bound + derived
+        return own + derived
     }
 
     /// The panel's sections: the checkout's own first, then the groups of the rest.
     package static func sections(
-        _ connections: [DatabaseConnection], checkout: String?, bindings: [UUID: [String]], moves: [DatabasePortMove], repository: Set<String> = []
+        _ connections: [DatabaseConnection], checkout: String?, bindings: [UUID: [String]], moves: [DatabasePortMove], repository: Set<String> = [],
+        found: [FoundDatabase] = []
     ) -> [DatabaseConnectionGroups.Section] {
-        let here = here(connections, checkout: checkout, bindings: bindings, moves: moves, repository: repository)
+        let here = here(connections, checkout: checkout, bindings: bindings, moves: moves, repository: repository, found: found)
         let rest = connections.filter { connection in !here.contains { $0.id == connection.id } }
         return (here.isEmpty ? [] : [DatabaseConnectionGroups.Section(title: sectionTitle, connections: here)]) + DatabaseConnectionGroups.sections(rest)
     }
@@ -149,6 +214,22 @@ extension DatabaseModel {
     /// Docker's feature at install (`ComposePortStore`), as the other hooks are.
     package nonisolated(unsafe) static var portMovesStorage: (@MainActor (String) -> [DatabasePortMove])?
 
+    /// Told when a stack's ports move (`ComposePortStore`), set with the hook above.
+    package nonisolated(unsafe) static var portMovesChangedStorage: (@MainActor () -> AnyPublisher<Void, Never>)?
+
+    /// This Checkout is of the windows' worktrees and their stacks' ports
+    /// too: drawn again as either changes, while a window shows the panel.
+    func updateFollowing() {
+        following.removeAll()
+        guard panelVisible else { return }
+        let worktrees = BranchNotes.shared.$repos.removeDuplicates().map { _ in () }.eraseToAnyPublisher()
+        // @Published fires before the value lands: drawn once it has.
+        (Self.portMovesChangedStorage.map { worktrees.merge(with: $0()).eraseToAnyPublisher() } ?? worktrees)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in MainActor.assumeIsolated { self?.objectWillChange.send() } }
+            .store(in: &following)
+    }
+
     package func moves(for checkout: String?) -> [DatabasePortMove] {
         guard let checkout else { return [] }
         return Self.portMovesStorage?(checkoutKey(checkout)) ?? []
@@ -171,7 +252,11 @@ extension DatabaseModel {
         guard let checkout else { return [] }
         let repos = BranchNotes.shared.repos
         guard let name = BranchNotes.shared.repo(of: URL(fileURLWithPath: checkout)) else { return [checkoutKey(checkout)] }
-        return Set(repos.filter { $0.value == name }.keys.map(checkoutKey)).union([checkoutKey(checkout)])
+        // Of one repository, not of two whose main checkouts' folders share a name.
+        let mains = BranchNotes.shared.mains
+        let path = TaskRecord.worktree(containing: TaskRecord.key(URL(fileURLWithPath: checkout)), among: Array(repos.keys))
+        let main = path.flatMap { mains[$0] }
+        return Set(repos.filter { $0.value == name && mains[$0.key] == main }.keys.map(checkoutKey)).union([checkoutKey(checkout)])
     }
 
     /// Bind a connection to a checkout, or let it go — kept in the support folder.
@@ -190,10 +275,12 @@ extension DatabaseModel {
     }
 
     /// The panel's sections for the window's checkout, this run's unsaved ones last.
-    package func panelSections() -> [DatabaseConnectionGroups.Section] {
+    package func panelSections() -> [DatabaseConnectionGroups.Section] { panelSections(for: checkout) }
+
+    package func panelSections(for checkout: String?) -> [DatabaseConnectionGroups.Section] {
         let key = checkout.map(checkoutKey)
         let sections = DatabaseCheckouts.sections(
-            store.connections, checkout: key, bindings: bindings, moves: moves(for: key), repository: repository(of: key))
+            store.connections, checkout: key, bindings: bindings, moves: moves(for: key), repository: repository(of: key), found: found)
         if let key { remember(sections.flatMap(\.connections), checkout: key) }
         return unsaved.isEmpty ? sections : sections + [DatabaseConnectionGroups.Section(title: Self.unsavedTitle, connections: unsaved)]
     }
@@ -209,14 +296,35 @@ extension DatabaseModel {
     /// Which checkout each derived connection seen was derived for: found
     /// again by its own checkout, whichever window is in front now.
     private func remember(_ connections: [DatabaseConnection], checkout: String) {
-        for connection in connections where connection.derivedFrom != nil { derivedCheckouts[connection.id] = checkout }
+        for connection in connections {
+            guard connection.derivedFrom != nil else { continue }
+            derivedCheckouts[connection.id] = checkout
+            derivedStacks[connection.id] =
+                found.first { $0.kind == connection.kind && $0.origin?.isSame(as: connection.origin) == true }
+                ?? derivedStacks[connection.id].flatMap { $0.origin?.isSame(as: connection.origin) == true ? $0 : nil }
+        }
+    }
+
+    /// A checkout's connection by where it came from, or its binding.
+    package func isHere(_ connection: DatabaseConnection, checkout: String?) -> Bool {
+        guard let key = checkout.map(checkoutKey) else { return false }
+        return DatabaseCheckouts.isHere(connection, checkout: key, bindings: bindings, repository: repository(of: key))
     }
 
     /// A connection saved, or one derived for a checkout, by id — derived
     /// again from the saved one as it is now, for its own checkout.
     package func anyConnection(_ id: UUID) -> DatabaseConnection? {
         if let saved = store.connection(id) ?? unsaved.first(where: { $0.id == id }) { return saved }
-        if let checkout = derivedCheckouts[id], let found = here(for: checkout).first(where: { $0.id == id }) { return found }
+        if let checkout = derivedCheckouts[id] {
+            if let found = here(for: checkout).first(where: { $0.id == id }) { return found }
+            // Of a stack found while the panel showed: nothing is found now that it doesn't.
+            if let stack = derivedStacks[id] {
+                let repository = repository(of: checkout)
+                for saved in store.connections where DatabaseCheckouts.derivedID(saved.id, checkout: checkout) == id {
+                    if let own = DatabaseCheckouts.derived(saved, checkout: checkout, repository: repository, found: [stack]) { return own }
+                }
+            }
+        }
         return panelSections().lazy.flatMap(\.connections).first { $0.id == id }
     }
 }

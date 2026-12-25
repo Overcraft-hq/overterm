@@ -165,6 +165,7 @@ package enum DatabaseMCP {
             let session = model.storage(try connection(storage: true))
             await session.open()
             if case .failed(let message) = session.state { throw BrowserMCP.ToolError.result(message: message) }
+            do { try await session.locate() } catch { throw BrowserMCP.ToolError.result(message: DatabaseSession.said(error)) }
             guard let bucket = string("bucket") ?? (session.connection.database.isEmpty ? nil : session.connection.database) else {
                 return BrowserMCP.textResult("Buckets:\n" + session.buckets.map { "- \($0.name)" }.joined(separator: "\n"))
             }
@@ -187,6 +188,8 @@ package enum DatabaseMCP {
                 }
             case .allowed: break
             }
+            // Where it is now; an agent's call starts nothing to reach it.
+            do { try await session.locate() } catch { throw BrowserMCP.ToolError.result(message: DatabaseSession.said(error)) }
             let metadata = try await session.client.head(bucket: bucket, key: key)
             let limit = Int64(min(max(arguments["max_bytes"] as? Int ?? 100_000, 100), 2_000_000))
             var out = "\(session.client.path(bucket: bucket, key: key)) — \(FilePreview.size(metadata.size))"
