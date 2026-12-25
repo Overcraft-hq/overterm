@@ -121,6 +121,12 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // Settings ▸ Clipboard turns it on (an isolated run's key and
         // clipboard are its own).
         TerminalWindowController.wireClipboardHistory()
+        // The browser key's Passwords…: Settings ▸ Browser, at its passwords.
+        BrowserLogins.shared.openSettings = {
+            let front = NSApp.orderedWindows.compactMap { $0.windowController as? TerminalWindowController }.first
+            front?.showWindow(nil)
+            front?.openSettings(.browser, focus: "browser.passwords")
+        }
         // The menu bar item, as Settings ▸ General ▸ Menu Bar has it: with
         // "Always" it is there from launch (never in an isolated run).
         MenuBarItem.shared.setNeedsUpdate()

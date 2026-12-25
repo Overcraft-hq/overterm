@@ -397,6 +397,10 @@ package enum AppEnvironment {
         isIsolated ? supportDirectory.appendingPathComponent("import-home", isDirectory: true) : FileManager.default.homeDirectoryForCurrentUser
     }
     package static var browserSitePermissionsFile: URL { supportDirectory.appendingPathComponent("browser-site-permissions.json") }
+    /// The browser's saved logins' index (`BrowserLogins`): each login's
+    /// site, name and profile, and the never-save sites — 0600, never a
+    /// password (those are the keychain's alone).
+    package static var browserLoginsFile: URL { supportDirectory.appendingPathComponent("browser-logins.json") }
 
     /// `RecentFilesStore`'s file: each checkout's files last shown in the
     /// editor (EDIT-N3), paths relative to the checkout. In the support

@@ -767,6 +767,7 @@ package struct SettingsPageView: View {
                 BrowserDefaultSettings(theme: theme)
                 BrowserSitePermissionsSettings(store: .shared, settings: settings, theme: theme)
                 BrowserImportSettings(settings: settings, theme: theme)
+                BrowserPasswordsSettings(logins: .shared, settings: settings, theme: theme)
                 BrowserExtensionsSettings(extensions: .shared, settings: settings, theme: theme)
             }
             if model.section == .clipboard { ClipboardSettingsStatus(history: .shared, theme: theme) }

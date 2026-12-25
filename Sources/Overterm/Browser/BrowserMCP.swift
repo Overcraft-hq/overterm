@@ -286,6 +286,8 @@ package enum BrowserMCP {
         if let refusal = await accessRefusal(target, name: name, arguments: arguments, workspace: workspace, asker: asker, browser: browser) {
             return reply(errorResult(refusal))
         }
+        // Its own script in the page's world: that document is never filled.
+        if BrowserLoginPolicy.taints(tool: name, arguments: arguments) { (target ?? workspace?.active)?.noteAgentScript() }
         let driving = BrowserDrivingCall(asker: asker)
         if let target { driving.drive(target) }
         workspace?.agentCalls.append(driving)
@@ -305,6 +307,9 @@ package enum BrowserMCP {
             // Taken over, or the page changed, while the gate asked: held.
             if let target {
                 if target.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) { throw BrowserError.takenOver }
+                if target.logins.filled, BrowserLoginPolicy.refusedAfterFill.contains(name) {
+                    throw ToolError(message: BrowserLoginPolicy.refusalAfterFill, kind: .result)
+                }
                 if workspace?.agentTarget(of: name, arguments: arguments) !== target { throw ToolError(message: BrowserAccess.pagesChanged, kind: .result) }
             }
             let hosts = settings.browserAgentHosts, mask = settings.browserAgentScreenshotMasking
@@ -327,7 +332,8 @@ package enum BrowserMCP {
         (log ?? browser.agentActionLog)?.recordAgentAction(tool: name, action: action, asker: asker, outcome: outcome, permission: permission)
         workspace?.agentCalls.removeAll { $0 === driving }
         driving.end(action: action)
-        return answer
+        // A saved password filled or saved this run is never said to an agent.
+        return BrowserLoginSecretsSeen.shared.scrub(json: answer) as? [String: Any] ?? answer
     }
 
     /// Why an agent's call may not touch `target` now, else nil: the person
@@ -339,6 +345,8 @@ package enum BrowserMCP {
     ) async -> String? {
         guard let target else { return nil }
         if target.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) { return BrowserDriving.takenOverRefusal }
+        // A saved password filled into it: no agent script reads its fields.
+        if target.logins.filled, BrowserLoginPolicy.refusedAfterFill.contains(name) { return BrowserLoginPolicy.refusalAfterFill }
         guard target.needsAgentAsk else { return nil }
         let question = WriteConfirmation(
             title: BrowserAccess.askTitle(), scope: (target.url ?? browser.currentURL).map(AgentHosts.shown), detail: BrowserAccess.askDetail(asker: asker),

@@ -4872,7 +4872,36 @@ for that one layout, and keeps the window's frame. Room is
   plain HTTP, asked again after a wrong answer up to three times) — the
   credential goes to WebKit `.forSession`, never into a log or the console,
   and to the keychain only when Remember is ticked (`BrowserPasswords`,
-  memory in an isolated run); a client certificate picked with Security's
+  memory in an isolated run); a login form's password, saved and filled
+  (`BrowserLogins`: one keychain item per login — service
+  `<bundle id>.browser-logins.<profile>`, account the login's id; the
+  data-protection keychain behind user presence where the signature has a
+  keychain group, else — every ad-hoc release today — the login keychain,
+  where the accessibility class isn't enforced and any program may ask
+  for an item (the person allows it) — and a non-secret index,
+  `browser-logins.json`, 0600; memory in an isolated run). Its page script
+  (`BrowserLoginScript`) runs in a content world of its own, its handler
+  registered there only: it says a frame has a password field and what a
+  submitted login typed, from the main frame and frames of its origin only
+  (`BrowserSession+Logins`). The save bar and the address field's key are
+  `BrowserLoginControls`; a fill is the app's — values handed to one
+  frame's fields by `callAsyncJavaScript` in that world, the frame's origin
+  checked against the login's site first (`BrowserLoginSite`, pure: exact
+  host, then its registrable domain by the bundled Public Suffix List,
+  `BrowserPublicSuffixes`, `Scripts/fetch-public-suffix.sh`; never a https
+  login on http), against the main frame's committed origin — never
+  `webView.url`, nothing while a navigation is pending, and the script
+  itself checks `location.origin` — and the keychain item's own origin
+  (`kSecAttrGeneric`), not the index's — after
+  `BrowserLoginLock` (LocalAuthentication; locked by the screen lock, sleep
+  or `browser.passwordsLockAfter` idle). Nothing saves or fills while an
+  agent drives the page or has a call on it (`BrowserLoginPolicy`), a
+  Private Page never saves, no agent's tool touches them; a document an
+  agent ran its own script in is never filled (`BrowserLoginPolicy.taints`),
+  a filled one refuses agents' reads of it (`refusedAfterFill`) — both held
+  by the history entries the document reached, so a back or forward keeps
+  them — and every agent tool's answer and brief has this run's filled and
+  saved passwords scrubbed (`BrowserLoginSecretsSeen`). A client certificate picked with Security's
   identity chooser from the keychain's identities, kept for the run
   (`BrowserClientIdentities`; an isolated run reads no keychain and offers
   only its stand-ins, `isolatedIdentities` — the scenario's self-signed
