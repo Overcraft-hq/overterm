@@ -64,6 +64,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     package var needsAgentAsk = false
     /// Agent calls running on it now.
     package internal(set) var drivingCalls = 0
+    /// The agent calls driving it now, which Stop and Take Over end whole.
+    package internal(set) var openCalls: [BrowserDrivingCall] = []
     /// The band's linger after the last call.
     var drivingLinger: Task<Void, Never>?
     /// Suspended (Suspend Tab): made in a page's place with nothing loaded

@@ -80,6 +80,10 @@ package enum BrowserAccess {
         "\(asker) wants to use this page: read it, click, type, run scripts. Allow to let this tab's agents see it; Lock to keep every agent off it."
     }
 
+    /// What a call reads when its page changed while it waited (a question,
+    /// the gate): nothing is done on another page at that index.
+    package static let pagesChanged = "The pages changed while the call waited: nothing was done. browser_tabs lists them as they are now."
+
     /// What a call reads when the person locked the page at the question.
     package static let lockedAtAsk = "The person locked this page: no agent can see it. browser_tabs lists this tab's other pages."
 

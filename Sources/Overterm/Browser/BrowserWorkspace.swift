@@ -71,7 +71,9 @@ package final class BrowserWorkspace: ObservableObject {
         insert(page, select: select)
         // What it starts as — ✦ or 🔒 — the window's to say (`browser.newPageAccess`);
         // a session's pages come back as they were.
-        if !restoring { onNewPage?(page, guardHolds > 0 ? .agent : origin) }
+        // The origin as given: an agent's only from its own tool or a page
+        // its call drives, never inferred from a hold on another page.
+        if !restoring { onNewPage?(page, origin) }
         if select { wakeActive() }
         if let url { page.load(url) }
         changed.send()
@@ -155,7 +157,9 @@ package final class BrowserWorkspace: ObservableObject {
             // is private: its opener's store, and marked so. A locked page's
             // popup is locked too (browser UX).
             guard let self else { return nil }
-            let popup = self.newPage(nil, configuration: configuration, isPrivate: isPrivate)
+            // A popup of a page an agent's call drives is that agent's.
+            let byAgent = page.map { self.guardedPages.contains(ObjectIdentifier($0)) } ?? false
+            let popup = self.newPage(nil, configuration: configuration, isPrivate: isPrivate, origin: byAgent ? .agent : .tab)
             if page?.isKept == true, !popup.isKept { self.setKept(popup, true) }
             return popup.webView
         }
@@ -533,7 +537,30 @@ package final class BrowserWorkspace: ObservableObject {
     /// never a kept one (BROW-N8): the call ends saying so.
     private func current() throws -> BrowserSession {
         if active?.isKept == true { throw BrowserError.kept }
-        return active ?? newPage()
+        if let active { return active }
+        let page = newPage(origin: .agent)
+        agentCalls.last?.drive(page)
+        return page
+    }
+
+    /// The agent calls running on this browser, the newest last: a page one
+    /// opens or selects is driven by it (`BrowserDrivingCall.drive`).
+    package var agentCalls: [BrowserDrivingCall] = []
+
+    /// The page an agent's tool is about, as the access checks see it: an
+    /// indexed tool's page (`browser_network`'s and `browser_network_request`'s
+    /// `tab`, `browser_tab_select`'s and `browser_tab_close`'s `index`) —
+    /// never a locked one —, nil for one that opens a page or only lists,
+    /// else the page showing.
+    package func agentTarget(of tool: String, arguments: [String: Any]) -> BrowserSession? {
+        switch tool {
+        case "browser_tabs", "browser_tab_new": return nil
+        case "browser_tab_select", "browser_tab_close": return (arguments["index"] as? Int).flatMap(agentPage)
+        case "browser_network", "browser_network_request":
+            if let index = arguments["tab"] as? Int { return agentPage(index) }
+            return agentActive
+        default: return agentActive
+        }
     }
 
     /// The page showing as an agent may see it: none while a kept one shows.
@@ -589,6 +616,7 @@ extension BrowserWorkspace: AgentBrowser {
 
     package func openTab(_ url: URL?, timeout: TimeInterval) async throws {
         let page = newPage(origin: .agent)
+        agentCalls.last?.drive(page)
         // Made inside an agent's call: held as the page it acts on, a redirect from its first load too.
         if guardHolds > 0 { guardedPages.insert(ObjectIdentifier(page)) }
         if let url { try await page.navigate(url, timeout: timeout) }
@@ -596,6 +624,7 @@ extension BrowserWorkspace: AgentBrowser {
 
     package func selectTab(_ index: Int) throws {
         guard let page = agentPage(index), let real = pages.firstIndex(where: { $0 === page }) else { throw BrowserError.noTab(index) }
+        agentCalls.last?.drive(page)
         select(real)
     }
 

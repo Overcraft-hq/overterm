@@ -57,7 +57,8 @@ final class BrowserChromeTests: XCTestCase {
         facts.actions = 4
         XCTAssertEqual(BrowserStatusLine.text(facts), "✕ 9  ⚠ 2  ·  127 requests, 3 failed  ·  ✦ 4 actions")
         XCTAssertEqual(BrowserStatusLine.parts(facts).map(\.tab), [.console, .network, .agent])
-        XCTAssertFalse(BrowserStatusLine.shows(.never, facts: facts, drawerOpen: true))
+        XCTAssertFalse(BrowserStatusLine.shows(.never, facts: facts, drawerOpen: false))
+        XCTAssertTrue(BrowserStatusLine.shows(.never, facts: facts, drawerOpen: true), "open, the drawer's controls show")
         facts.agentsReach = false
         XCTAssertEqual(BrowserStatusLine.parts(facts).map(\.tab), [.console, .network], "no agent part where no agent reaches")
         XCTAssertEqual(BrowserStatusLine.tabs(agentsReach: false), [.console, .network, .storage])
@@ -132,7 +133,10 @@ final class BrowserChromeTests: XCTestCase {
     func testThePagesFoldWhenNarrowAndSitInTheRowOtherwise() {
         XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 420), .folded)
         XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 900), .inline)
-        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .never, width: 300), .inline)
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 600, pages: 2), .folded, "two pages don't fit beside the address at 600 pt")
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 1400, pages: 4), .inline)
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .never, width: 1200), .inline)
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .never, width: 300), .separate, "never folded: a row of their own where they don't fit")
         XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .always, width: 2000), .folded)
         XCTAssertEqual(BrowserTabRow.layout(.separate, fold: .auto, width: 300), .separate, "a row of their own never folds by width")
         XCTAssertEqual(BrowserTabRow.layout(.separate, fold: .always, width: 900), .folded)
@@ -231,5 +235,61 @@ final class BrowserChromeTests: XCTestCase {
         let empty = BrowserAccess.migrate(browserPage: BrowserPageSession(pages: [], active: 0, open: true), kept: nil)
         XCTAssertNil(empty.locked)
         XCTAssertTrue(empty.fullSize)
+    }
+
+    // MARK: Every tool's own page is checked
+
+    @MainActor
+    func testAnIndexedToolIsCheckedOnItsOwnPageNeverALockedOne() {
+        let workspace = BrowserWorkspace()
+        defer { workspace.closeAll() }
+        let first = workspace.newPage(URL(string: "about:blank#a")!)
+        let second = workspace.newPage(URL(string: "about:blank#b")!)
+        workspace.select(0)
+        XCTAssertTrue(workspace.agentTarget(of: "browser_click", arguments: [:]) === first, "the page showing")
+        XCTAssertTrue(workspace.agentTarget(of: "browser_tab_select", arguments: ["index": 1]) === second, "the page it selects")
+        XCTAssertTrue(workspace.agentTarget(of: "browser_network", arguments: ["tab": 1]) === second, "the page whose log it reads")
+        XCTAssertNil(workspace.agentTarget(of: "browser_tab_new", arguments: [:]))
+        workspace.setKept(second, true)
+        XCTAssertNil(workspace.agentTarget(of: "browser_tab_close", arguments: ["index": 1]), "a locked page is no index of an agent's")
+    }
+
+    @MainActor
+    func testAPersonsNewPageKeepsItsOriginWhileAnAgentHoldsAnother() {
+        let workspace = BrowserWorkspace()
+        defer { workspace.closeAll() }
+        var origins: [BrowserAccess.Origin] = []
+        workspace.onNewPage = { _, origin in origins.append(origin) }
+        workspace.newPage(URL(string: "about:blank#a")!)
+        workspace.holdAgentGuard { _ in true }
+        workspace.newPage(nil, origin: .full)
+        workspace.releaseAgentGuard(after: 0)
+        XCTAssertEqual(origins, [.tab, .full], "⌘T during an agent's call is still the person's")
+    }
+
+    @MainActor
+    func testStopEndsTheWholeCallNotOnlyWhatItWaitsOn() async {
+        let workspace = BrowserWorkspace()
+        defer { workspace.closeAll() }
+        let page = workspace.newPage(URL(string: "about:blank#stop")!)
+        let call = BrowserDrivingCall(asker: "an agent")
+        call.drive(page)
+        XCTAssertEqual(page.drivingCalls, 1)
+        let running = Task { @MainActor () throws -> Void in
+            _ = try await call.run {
+                try await Task.sleep(nanoseconds: 30_000_000_000)
+                return [:]
+            }
+        }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        page.stopAgent()
+        do {
+            try await running.value
+            XCTFail("a stopped call ends")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, BrowserDriving.stoppedByPerson)
+        }
+        call.end(action: nil)
+        XCTAssertEqual(page.drivingCalls, 0)
     }
 }

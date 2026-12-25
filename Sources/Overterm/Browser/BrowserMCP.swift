@@ -276,26 +276,19 @@ package enum BrowserMCP {
         // one it opened. Who asked is read before the call: the pane may close.
         let log = browser.agentActionLog
         let asker = await MCPAsker.actor(ofPane: pane)
-        // Browser UX stage 3: the page the call drives, its band shown
-        // while it runs; held while the person has taken the page over.
-        let driven = (browser as? BrowserWorkspace)?.agentActive
-        if let driven, driven.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) {
-            return reply(errorResult(BrowserDriving.takenOverRefusal))
+        // Browser UX: the page the call is about — an indexed tool's, else
+        // the one showing; a locked one never (`agentTarget`) — checked
+        // before it runs: held while the person has taken it over, asked
+        // first when it asks (`browser.newPageAccess`). Its band shows while
+        // the call runs, and on a page the call opens or selects.
+        let workspace = browser as? BrowserWorkspace
+        let target = workspace?.agentTarget(of: name, arguments: arguments)
+        if let refusal = await accessRefusal(target, name: name, arguments: arguments, workspace: workspace, asker: asker, browser: browser) {
+            return reply(errorResult(refusal))
         }
-        // `browser.newPageAccess` "ask": the first call on the page asks;
-        // Lock keeps every agent off it from then on.
-        if let driven, driven.needsAgentAsk {
-            let question = WriteConfirmation(
-                title: BrowserAccess.askTitle(), scope: browser.currentURL.map(AgentHosts.shown), detail: BrowserAccess.askDetail(asker: asker),
-                button: "Allow", cancel: "Lock", asker: asker)
-            let allowed = ((try? await accessAsk(question)) ?? nil) != nil
-            driven.needsAgentAsk = false
-            if !allowed {
-                (browser as? BrowserWorkspace)?.setKept(driven, true)
-                return reply(errorResult(BrowserAccess.lockedAtAsk))
-            }
-        }
-        driven?.agentCallBegan(asker: asker)
+        let driving = BrowserDrivingCall(asker: asker)
+        if let target { driving.drive(target) }
+        workspace?.agentCalls.append(driving)
         let draft = BrowserAgentActions.Draft(ring: settings.browserShowAgentActions)
         nonisolated(unsafe) let given = arguments
         let answer: [String: Any]
@@ -309,9 +302,15 @@ package enum BrowserMCP {
             permission = try await AgentToolGate.shared.check(
                 name, arguments: arguments, pane: pane, settings: settings, place: browser.currentURL.map(AgentHosts.shown))?.words
             asking = false
+            // Taken over, or the page changed, while the gate asked: held.
+            if let target {
+                if target.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) { throw BrowserError.takenOver }
+                if workspace?.agentTarget(of: name, arguments: arguments) !== target { throw ToolError(message: BrowserAccess.pagesChanged, kind: .result) }
+            }
+            let hosts = settings.browserAgentHosts, mask = settings.browserAgentScreenshotMasking
             answer = reply(
-                try await BrowserAgentActions.$draft.withValue(draft) {
-                    try await call(name, given, browser, hosts: settings.browserAgentHosts, maskScreenshots: settings.browserAgentScreenshotMasking)
+                try await driving.run {
+                    try await BrowserAgentActions.$draft.withValue(draft) { try await call(name, given, browser, hosts: hosts, maskScreenshots: mask) }
                 })
         } catch let error as ToolError {
             // A declined or unanswered question reads as refused below; "not found" stays a failure.
@@ -326,8 +325,33 @@ package enum BrowserMCP {
         let outcome = BrowserAgentActions.outcome(of: answer, refusal: refused, asked: MCPCallLog.current.flatMap { MCPCallLog.shared.outcome(pane: $0.pane, id: $0.id) })
         let action = BrowserAgentActions.describe(tool: name, arguments: arguments, target: draft.target)
         (log ?? browser.agentActionLog)?.recordAgentAction(tool: name, action: action, asker: asker, outcome: outcome, permission: permission)
-        driven?.agentCallEnded(action: action)
+        workspace?.agentCalls.removeAll { $0 === driving }
+        driving.end(action: action)
         return answer
+    }
+
+    /// Why an agent's call may not touch `target` now, else nil: the person
+    /// has taken it over, or it asks first and the person locked it. The
+    /// page is resolved again after the question: another page at that
+    /// index is refused, never acted on.
+    private static func accessRefusal(
+        _ target: BrowserSession?, name: String, arguments: [String: Any], workspace: BrowserWorkspace?, asker: String, browser: AgentBrowser
+    ) async -> String? {
+        guard let target else { return nil }
+        if target.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) { return BrowserDriving.takenOverRefusal }
+        guard target.needsAgentAsk else { return nil }
+        let question = WriteConfirmation(
+            title: BrowserAccess.askTitle(), scope: (target.url ?? browser.currentURL).map(AgentHosts.shown), detail: BrowserAccess.askDetail(asker: asker),
+            button: "Allow", cancel: "Lock", asker: asker)
+        let allowed = ((try? await accessAsk(question)) ?? nil) != nil
+        target.needsAgentAsk = false
+        guard allowed else {
+            workspace?.setKept(target, true)
+            return BrowserAccess.lockedAtAsk
+        }
+        if workspace?.agentTarget(of: name, arguments: arguments) !== target { return BrowserAccess.pagesChanged }
+        if target.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) { return BrowserDriving.takenOverRefusal }
+        return nil
     }
 
     /// BROW-N5: the element a call acts on, read for its row — and ringed
