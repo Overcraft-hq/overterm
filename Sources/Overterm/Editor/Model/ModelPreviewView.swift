@@ -134,7 +134,7 @@ private struct ModelViewButtons: View {
                 } label: {
                     ModelToggleFace(title: view.title, symbol: nil, labelled: true, isOn: isOn, theme: theme)
                 }
-                .help("Look at it \(view == .isometric ? "from a corner" : "from the \(view.rawValue)") (\(view.key))")
+                .help(Text(verbatim: "Look at it \(view == .isometric ? "from a corner" : "from the \(view.rawValue)") (\(view.key))"))
                 .accessibilityAddTraits(isOn ? .isSelected : []).accessibilityIdentifier("model.view.\(view.rawValue)")
             }
         }
@@ -236,7 +236,7 @@ private struct ModelPartsList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("\(name): \(ModelLimits.grouped(preview.scene.parts[index].triangles)) triangles. Click to \(shown ? "hide" : "show"), ⌥-click for it alone")
+        .help(Text(verbatim: "\(name): \(ModelLimits.grouped(preview.scene.parts[index].triangles)) triangles. Click to \(shown ? "hide" : "show"), ⌥-click for it alone"))
         .contextMenu {
             Button(shown ? "Hide" : "Show") { preview.setPart(index, shown: !shown) }
             Button("Show Only This") { preview.showOnly(index) }
