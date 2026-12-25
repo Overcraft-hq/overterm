@@ -2972,6 +2972,7 @@ package final class E2ERunner {
         await paneOutputChecks(pane)
         await nothingRecordedChecks()
         await paneSignalChecks()
+        await agentRetitleChecks()
     }
 
     /// Islands in the strip: making one, what it does to the order, the
