@@ -86,8 +86,74 @@ extension E2ERunner {
         // …and its History (EDIT-N7).
         await commandHistoryPanelChecks()
 
+        // The shown panel's icon puts the panel away, the rail staying.
+        await railTogglePanelChecks()
+
         // Onboarding stage 1: the rail's keys, and the panels outside a repository.
         await onboardingSidebarChecks()
+    }
+
+    /// A press on the icon of the panel on screen (`general.railTogglesPanel`):
+    /// the column narrows to the rail, Overgit stops reading, VoiceOver
+    /// hears "hidden"; pressed again, the panel is back at the width it had.
+    /// Pressed through the accessibility tree, as VoiceOver does — no
+    /// synthetic input (CLAUDE.md).
+    func railTogglePanelChecks() async {
+        guard let root = window.contentView, let item = app.sidebarItem else { return check("the window's sidebar", false) }
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+        if item.isCollapsed { app.toggleFileTree(nil) }
+        app.sidebarPanel.panel = .git
+        app.sidebarPanel.panelHidden = false
+        let column = item.viewController.view
+        _ = await eventually(3) { !item.isCollapsed && column.frame.width >= SidebarRail.minimumSidebarWidth - 0.5 }
+        let width = column.frame.width
+        check("Overgit on screen reads", await eventually(3) { self.app.overgit.visible })
+
+        check("the shown panel's icon is pressed", Self.accessibilityPress("sidebar.rail.git", in: root))
+        check("…the panel goes", await eventually(3) { self.app.sidebarPanel.panelHidden })
+        check(
+            "…the column narrows to the rail, which stays", await eventually(3) { !item.isCollapsed && abs(column.frame.width - SidebarRail.width) < 1 },
+            "\(column.frame.width) vs rail \(SidebarRail.width), collapsed \(item.isCollapsed)")
+        check("…Overgit reads nothing", await eventually(3) { !self.app.overgit.visible && !self.app.sidebarPanel.columnOpen })
+        check(
+            "…and its icon says hidden", await eventually(3) { Self.accessibilityElement("sidebar.rail.git", in: root)?.text.contains("hidden") == true },
+            "\(Self.accessibilityElement("sidebar.rail.git", in: root)?.text ?? "none")")
+
+        check("pressed again", Self.accessibilityPress("sidebar.rail.git", in: root))
+        check(
+            "…the panel is back at its width", await eventually(3) { !self.app.sidebarPanel.panelHidden && abs(column.frame.width - width) < 1 },
+            "\(column.frame.width) vs \(width)")
+        check("…and Overgit reads again", await eventually(3) { self.app.overgit.visible })
+
+        // Another icon, the panel put away: that panel, shown.
+        app.sidebarPanel.press(.git)
+        check("put away once more", await eventually(3) { abs(column.frame.width - SidebarRail.width) < 1 })
+        check("another icon pressed", Self.accessibilityPress("sidebar.rail.files", in: root))
+        check(
+            "…shows that panel at the width",
+            await eventually(3) {
+                self.app.sidebarPanel.panel == .files && !self.app.sidebarPanel.panelHidden && abs(column.frame.width - width) < 1
+            }, "\(column.frame.width) vs \(width)")
+
+        // ⌘B with the panel put away: the whole column, rail too; View ▸
+        // Overgit brings back both.
+        app.sidebarPanel.press(.files)
+        app.toggleFileTree(nil)
+        check("⌘B hides the rail too", await eventually(3) { item.isCollapsed })
+        app.showOvergit(nil)
+        check(
+            "View ▸ Overgit opens the column and the panel at its width",
+            await eventually(3) {
+                !item.isCollapsed && !self.app.sidebarPanel.panelHidden && self.app.sidebarPanel.panel == .git && abs(column.frame.width - width) < 1
+            }, "\(column.frame.width) vs \(width), collapsed \(item.isCollapsed)")
+
+        // The setting off: a press always shows.
+        Settings.shared.set("general.railTogglesPanel", .bool(false))
+        check("off, the shown panel's icon", Self.accessibilityPress("sidebar.rail.git", in: root))
+        try? await Task.sleep(for: .milliseconds(300))
+        check("…leaves the panel", !app.sidebarPanel.panelHidden && app.overgit.visible)
+        Settings.shared.set("general.railTogglesPanel", nil)
     }
 
     /// Settings ▸ General ▸ "Panels in the rail": a row for every panel,

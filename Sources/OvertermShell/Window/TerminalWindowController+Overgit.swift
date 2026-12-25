@@ -14,6 +14,16 @@ extension TerminalWindowController {
                 DispatchQueue.main.async { self?.updateOvergitVisibility(panel: panel) }
             }
             .store(in: &cancellables)
+        // The panel put away by its icon, or back: the column follows at
+        // once (the value emitted, not yet landed), the panels once it has.
+        sidebarPanel.$panelHidden
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] hidden in
+                self?.applySidebarPanelHidden(hidden)
+                DispatchQueue.main.async { self?.updateSidebarPanelsVisibility() }
+            }
+            .store(in: &cancellables)
         // The checkout changed under an agent (or anybody): the history did
         // too. Debounced, because a build writes a thousand files.
         diff.$files
@@ -25,7 +35,7 @@ extension TerminalWindowController {
     }
 
     package func updateOvergitVisibility(panel: SidebarPanel? = nil) {
-        let shown = sidebarItem?.isCollapsed == false
+        let shown = sidebarPanelOnScreen
         overgit.visible = shown && (panel ?? sidebarPanel.panel) == .git
         updateRepoSnippetsVisibility(panel: panel)
         if sidebarPanel.columnOpen != shown { sidebarPanel.columnOpen = shown }
@@ -33,15 +43,16 @@ extension TerminalWindowController {
 
     /// View ▸ Overgit (⌥⌘G): the sidebar, on the git panel.
     @objc package func showOvergit(_ sender: Any?) {
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(.git, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = .git
         updateOvergitVisibility()
     }
 
     /// View ▸ Files, Sessions, Snippets (DISC-U8): the sidebar, on that panel.
-    @objc package func showFiles(_ sender: Any?) { showSidebarPanel(.files) }
-    @objc package func showSessions(_ sender: Any?) { showSidebarPanel(.sessions) }
-    @objc package func showSnippets(_ sender: Any?) { showSidebarPanel(.snippets) }
+    @objc package func showFiles(_ sender: Any?) { showSidebarPanel(.files, sender: sender) }
+    @objc package func showSessions(_ sender: Any?) { showSidebarPanel(.sessions, sender: sender) }
+    @objc package func showSnippets(_ sender: Any?) { showSidebarPanel(.snippets, sender: sender) }
     /// ⌘K's Command History (EDIT-N7): the Snippets panel, on its History.
     package func showCommandHistory() {
         guard SidebarPanel.snippets.isEnabled else { return NSSound.beep() }
@@ -49,11 +60,14 @@ extension TerminalWindowController {
         showSidebarPanel(.snippets)
     }
     /// View ▸ Tab List: the vertical tab list (`TabList`), while Settings has it on.
-    @objc package func showTabList(_ sender: Any?) { showSidebarPanel(.tabs) }
+    @objc package func showTabList(_ sender: Any?) { showSidebarPanel(.tabs, sender: sender) }
 
-    package func showSidebarPanel(_ panel: SidebarPanel) {
+    /// `sender` the menu item when it is the panel's own key: then a second
+    /// press puts the panel away (`hidesShownPanel`).
+    package func showSidebarPanel(_ panel: SidebarPanel, sender: Any? = nil) {
         guard panel.isEnabled else { return NSSound.beep() }
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(panel, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = panel
         updateOvergitVisibility()
     }

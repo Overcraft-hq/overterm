@@ -97,6 +97,43 @@ package struct LogViewOptions: Equatable {
     }
 }
 
+/// A feed's lines a filter picks: each looked at once, as it comes, not all
+/// of them again whenever some do.
+@MainActor
+package final class LogPicked {
+    private var filter: LogFilter?
+    private var verdicts: [Int: Bool] = [:]
+
+    package init() {}
+
+    package func lines(of feed: LogFeed, _ filter: LogFilter, _ matcher: LogFilter.Matcher) -> ([LogLine], [Int]) {
+        if filter != self.filter {
+            self.filter = filter
+            verdicts = [:]
+        }
+        var lines: [LogLine] = []
+        var ids: [Int] = []
+        for (id, line) in zip(feed.ids, feed.lines) {
+            let picks: Bool
+            if let known = verdicts[id] {
+                picks = known
+            } else {
+                picks = matcher.matches(line)
+                verdicts[id] = picks
+            }
+            guard picks else { continue }
+            lines.append(line)
+            ids.append(id)
+        }
+        // The lines gone from the feed forgotten, now and then.
+        if verdicts.count > 2 * max(feed.ids.count, 1000) {
+            let there = Set(feed.ids)
+            verdicts = verdicts.filter { there.contains($0.key) }
+        }
+        return (lines, ids)
+    }
+}
+
 /// A Logs tab: followed, filtered, coloured by level — one source's (a
 /// container's), or several merged (a compose project's services').
 package struct LogsPane: View {
@@ -138,6 +175,8 @@ package struct LogsPane: View {
     /// this pane's, memory only.
     @State private var errorsOpen = false
     @State private var pins: [LogErrors.Pin] = []
+    /// What the filter said of each line, kept while it is the same filter.
+    @State private var picked = LogPicked()
 
     package init(
         feed: LogFeed, theme: ChromeTheme, identifier: String, runInTerminal: @escaping (String) -> Void, sources: [String] = [], source: Binding<String?>? = nil, noun: String = "service",
@@ -223,7 +262,7 @@ package struct LogsPane: View {
             let filter = effective
             let options = view.wrappedValue
             let matcher = filter.matcher()
-            let shown = filter.isEmpty ? feed.lines : feed.lines.filter(matcher.matches)
+            let (shown, ids) = filter.isEmpty ? (feed.lines, feed.ids) : picked.lines(of: feed, filter, matcher)
             if let note = Self.note(lines: feed.lines.count, shown: shown.count, filter: filter, following: feed.following) {
                 Text(verbatim: note).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -241,7 +280,7 @@ package struct LogsPane: View {
                         shown[range].map { LogStyle.line($0, text: text, dim: text.withAlphaComponent(0.45), timestamps: stamps, highlight: marked) }
                     },
                     wrap: options.wrap, follow: true, ask: ask, identifier: identifier + ".text", newestFirst: options.newestFirst,
-                    prepended: feed.prepended, onOldest: older, lineActions: actions, openLink: openLink)
+                    prepended: feed.prepended, onOldest: older, lineActions: actions, openLink: openLink, ids: ids)
             }
         }
     }
