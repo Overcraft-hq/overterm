@@ -47,4 +47,12 @@ package enum BrowserServers {
         if let container { return Named(name: name.isEmpty ? container : name, place: place, via: "docker") }
         return Named(name: name.isEmpty ? "server" : name, place: place, via: "")
     }
+
+    /// A tab's listener — its own, a container's, a forward's — as a
+    /// server; nil when it has no address to open.
+    package static func server(of port: ListeningPort) -> BrowserPanel.Server? {
+        guard let url = port.url else { return nil }
+        let kind: BrowserPanel.Server.Kind = port.forward != nil ? .forward : port.container != nil ? .container : .process
+        return BrowserPanel.Server(url: url, endpoint: port.endpoint, process: port.process, port: port.port, kind: kind, container: port.container)
+    }
 }

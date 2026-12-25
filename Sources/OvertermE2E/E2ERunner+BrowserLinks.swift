@@ -119,7 +119,11 @@ extension E2ERunner {
         }
 
         // (c) Ask Why, masked.
-        check("Ask Why is offered on the console strip", await eventually(3) { !browser.askWhyButton.isHidden })
+        // Browser UX: Ask Why sits in the drawer's Console header (and ✦).
+        check("the status line says the page's errors", await eventually(3) { browser.isStatusLineShown && browser.statusLineText.contains("✕") }, browser.statusLineText)
+        browser.showConsoleArea(.console)
+        check("Ask Why is offered in the drawer's Console", await eventually(3) { !browser.askWhyButton.isHidden })
+        check("…and in ✦", browser.agentMenu().items.first { $0.identifier?.rawValue == "browserAgentMenu.askWhy" }?.action != nil)
         let secrets = [bearer, apiKey, queryToken, password, fieldSecret]
         app.askWhy(aboutPage: session, focus: .error(widget.id))
         check("Ask Why opens the Ask Agent sheet", await eventually(3) { self.app.askAgent.isOpen && self.window.attachedSheet != nil })

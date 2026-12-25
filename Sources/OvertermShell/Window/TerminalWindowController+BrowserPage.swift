@@ -205,7 +205,7 @@ extension TerminalWindowController {
                 symbol: "globe", placeholders: ["address"]
             ) { [weak self] _, values in
                 guard let self else { return }
-                guard let typed = values["address"], let url = BrowserLinks.url(fromTyped: typed) else {
+                guard let typed = values["address"], let url = self.browserURL(fromTyped: typed) else {
                     self.showBrowserPage()
                     self.browserPageHost.controller?.focusAddress()
                     return

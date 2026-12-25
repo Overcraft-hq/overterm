@@ -37,6 +37,7 @@ version is tagged `v<version>`.
 - Browser: the dev bar says its requests in words ("127 requests, 3 failed"), the Storage tab is titled from the start, and Agent shows only on pages agents can reach
 - Browser: the toolbar is one row — ← → and the address with ↻ inside it, then ✦ (ask an agent about the page, an element, its errors) and ⋯ (Develop, site data, Open in Your Browser); which tools also show as buttons, and in what order, is Settings ▸ Browser ▸ Toolbar's; the full size has no × of its own
 - Browser: while an agent uses a page a band says who and what it did last, with Take Over (its next calls held until Give Back) and Stop (⌘. in the browser); the page's edge is tinted and its tab shows ✦ — the band's place and the tint are settings
+- Browser: the pages sit in the toolbar's row beside the address, folded into one `N ▾` menu when the browser is narrow; a new page offers this checkout's servers, saved addresses and recently closed pages; the dev bar is a status line shown only with news, each part opening its drawer tab; `:5173` typed in the address or ⌘K opens that server, and the search engine is a setting
 
 ## 2.0.1 — 2026-12-24
 

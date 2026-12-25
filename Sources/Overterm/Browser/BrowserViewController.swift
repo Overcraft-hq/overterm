@@ -105,6 +105,21 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private var drivingHeight: NSLayoutConstraint!
     private var bandAbove: [NSLayoutConstraint] = []
     private var bandBelow: [NSLayoutConstraint] = []
+    /// Browser UX stage 4: the pages folded into one button (`N ▾`).
+    package private(set) var pagesButton = NSButton()
+    /// How the pages' tabs are laid out now (`BrowserTabRow`).
+    package private(set) var tabLayout: BrowserTabRow.Layout = .separate
+    private var tabSeparate: [NSLayoutConstraint] = []
+    private var tabInline: [NSLayoutConstraint] = []
+    private var tabFolded: [NSLayoutConstraint] = []
+    /// The status line under the page and its parts' stack.
+    private var statusBar: BrowserBackground?
+    private let statusParts = NSStackView()
+    private var statusHeight: NSLayoutConstraint!
+    /// The status line's own button: the drawer open on its default tab, or shut.
+    package private(set) var drawerButton = NSButton()
+    /// What the page has to say, as the status line reads it.
+    package private(set) var statusFacts = BrowserStatusLine.Facts()
     /// The address field's end: at the row's buttons.
     private var fieldTrailing: NSLayoutConstraint!
     /// The one row of chrome's height (browser UX: 34 pt, was 38).
@@ -251,6 +266,15 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         button(close, "xmark", "Close Browser", #selector(closeBrowser), id: "closeBrowser")
         button(agentMenuButton, "sparkles", "Ask an Agent — about this page, an element you pick, its errors", #selector(showAgentMenu(_:)), id: "browserAgentMenu")
         agentMenuButton.setAccessibilityLabel("Agent menu")
+        pagesButton.isBordered = false
+        pagesButton.target = self
+        pagesButton.action = #selector(showPagesMenu(_:))
+        pagesButton.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        pagesButton.contentTintColor = text
+        pagesButton.identifier = NSUserInterfaceItemIdentifier("browserPagesMenu")
+        pagesButton.toolTip = "The pages — this tab's and the window's"
+        pagesButton.setContentHuggingPriority(.required, for: .horizontal)
+        pagesButton.isHidden = true
         button(developMenuButton, "ellipsis.circle", "Develop — Web Inspector, Device Mode, site data and more", #selector(showDevelopMenu(_:)), id: "browserDevelopMenu")
         developMenuButton.setAccessibilityLabel("Develop menu")
         zoomLevel.isBordered = false
@@ -338,6 +362,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let clear = consoleClear
         EditorHeaderView.style(clear, "trash", tip: "Clear the Console", color: text, target: self, action: #selector(clearConsole), size: 10)
         let strip = BrowserBackground(color: chrome.stripNS)
+        statusBar = strip
+        strip.identifier = NSUserInterfaceItemIdentifier("browserStatusLine")
+        EditorHeaderView.style(drawerButton, "chevron.up", tip: "Show the drawer", color: text, target: self, action: #selector(toggleDrawer), size: 10)
+        drawerButton.identifier = NSUserInterfaceItemIdentifier("browserDrawerButton")
+        statusParts.orientation = .horizontal
+        statusParts.alignment = .centerY
+        statusParts.spacing = 14
         for level in BrowserConsoleFilter.Level.allCases {
             let chip = NSButton(title: level.rawValue, target: self, action: #selector(toggleLevel(_:)))
             chip.setButtonType(.pushOnPushOff)
@@ -383,7 +414,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         // Titled from the start: untitled, AppKit's button said "Button".
         updateStorageButton()
         consoleClear.isHidden = true
-        for view in [consoleButton, networkButton, storageButton, agentButton, consoleControls, askWhyButton, clear] as [NSView] {
+        for view in [consoleButton, networkButton, storageButton, agentButton] { statusParts.addArrangedSubview(view) }
+        for view in [statusParts, consoleControls, askWhyButton, clear, drawerButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             strip.addSubview(view)
         }
@@ -493,6 +525,22 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         ]
         findBar.isHidden = true
         fieldTrailing = field.trailingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -6)
+        tabSeparate = [
+            self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor), self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), findBar.topAnchor.constraint(equalTo: self.strip.bottomAnchor),
+        ]
+        tabInline = [
+            self.strip.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            self.strip.leadingAnchor.constraint(equalTo: field.trailingAnchor, constant: 4),
+            self.strip.trailingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -4),
+            field.widthAnchor.constraint(equalTo: toolbar.widthAnchor, multiplier: 0.42), findBar.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+        ]
+        // Folded, the strip keeps a place — hidden, its tabs still laid out.
+        tabFolded = [
+            self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor), self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), findBar.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+        ]
+        statusHeight = strip.heightAnchor.constraint(equalToConstant: 24)
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: root.topAnchor),
             toolbar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -501,7 +549,6 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             back.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 8),
             forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 2),
             field.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 6),
-            fieldTrailing,
             trailing.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
             trailing.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             field.heightAnchor.constraint(equalToConstant: 24),
@@ -518,11 +565,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             progress.bottomAnchor.constraint(equalTo: field.bottomAnchor),
             progress.heightAnchor.constraint(equalToConstant: 2),
             progressWidth,
-            self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
-            self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             self.strip.heightAnchor.constraint(equalToConstant: 30),
-            findBar.topAnchor.constraint(equalTo: self.strip.bottomAnchor),
             findBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             findBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             findHeight,
@@ -566,30 +609,27 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             strip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             strip.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            strip.heightAnchor.constraint(equalToConstant: 24),
-            consoleButton.leadingAnchor.constraint(equalTo: strip.leadingAnchor, constant: 10),
-            consoleButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
-            clear.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -10),
+            statusHeight,
+            statusParts.leadingAnchor.constraint(equalTo: strip.leadingAnchor, constant: 10),
+            statusParts.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            drawerButton.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -8),
+            drawerButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            drawerButton.widthAnchor.constraint(equalToConstant: 20),
+            clear.trailingAnchor.constraint(equalTo: drawerButton.leadingAnchor, constant: -6),
             clear.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
-            networkButton.leadingAnchor.constraint(equalTo: consoleButton.trailingAnchor, constant: 14),
-            networkButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             networkPanel.topAnchor.constraint(equalTo: consolePanel.topAnchor),
             networkPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
             networkPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
             networkPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
-            storageButton.leadingAnchor.constraint(equalTo: networkButton.trailingAnchor, constant: 14),
-            storageButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             siteDataPanel.topAnchor.constraint(equalTo: consolePanel.topAnchor),
             siteDataPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
             siteDataPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
             siteDataPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
-            agentButton.leadingAnchor.constraint(equalTo: storageButton.trailingAnchor, constant: 14),
-            agentButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             agentActionsPanel.topAnchor.constraint(equalTo: consolePanel.topAnchor),
             agentActionsPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
             agentActionsPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
             agentActionsPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
-            consoleControls.leadingAnchor.constraint(equalTo: agentButton.trailingAnchor, constant: 12),
+            consoleControls.leadingAnchor.constraint(equalTo: statusParts.trailingAnchor, constant: 12),
             consoleControls.trailingAnchor.constraint(lessThanOrEqualTo: askWhyButton.leadingAnchor, constant: -8),
             askWhyButton.trailingAnchor.constraint(equalTo: clear.leadingAnchor, constant: -10),
             askWhyButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
@@ -617,6 +657,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         applyToolbar()
         placeDrivingBand()
+        applyTabRow()
         settingsWatch = Settings.shared.changes
             .receive(on: DispatchQueue.main)
             .sink { [weak self] keys in
@@ -744,6 +785,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         extensionBar.show(session, in: workspace)
         updateMoveButton()
         updateDrivingBand()
+        updatePagesButton()
+        updateStatusLine()
         let showsEmpty = session?.url == nil
         empty.isHidden = !showsEmpty
         if showsEmpty { fillEmpty(ports: ports) }
@@ -1085,28 +1128,33 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         workspace.select((workspace.activeIndex + step + workspace.pages.count) % workspace.pages.count)
     }
 
+    /// The new-page view (browser UX, stage 4): this tab's servers, the
+    /// saved addresses and the pages closed lately, in the order and with
+    /// the sections `browser.startSections` says; with none, a line saying
+    /// what to do.
     private func fillEmpty(ports: [ListeningPort]) {
         empty.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        offeredPorts = ports.prefix(6).filter { $0.url != nil }.map(\.port)
+        var inputs = BrowserStartView.Inputs()
+        inputs.servers = ports.compactMap(BrowserServers.server(of:))
+        inputs.book = BrowserAddressStore.shared.book
+        inputs.showAgentServers = Settings.shared.browserServersShowAgents
+        let wanted = Settings.shared.browserStartSections
+        inputs.order = wanted.order
+        inputs.enabled = wanted.enabled
+        let sections = BrowserStartView.sections(inputs)
+        startSections = sections
+        startItems = sections.flatMap(\.items)
+        offeredPorts = sections.first { $0.id == .servers }?.items.compactMap(\.port) ?? []
         let icon = NSImageView(image: NSImage(systemSymbolName: "globe", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 28, weight: .light)
         icon.contentTintColor = theme.text.withAlphaComponent(0.35)
         empty.addArrangedSubview(icon)
-        let title = NSTextField(labelWithString: ports.isEmpty ? "Type an address above" : "This tab serves")
-        title.font = .systemFont(ofSize: 13, weight: .medium)
-        title.textColor = theme.text.withAlphaComponent(0.7)
-        empty.addArrangedSubview(title)
-        for port in ports.prefix(6) {
-            guard let url = port.url else { continue }
-            let open = NSButton(title: "\(port.endpoint)  ·  \(port.process)", target: self, action: #selector(openPort(_:)))
-            open.bezelStyle = .rounded
-            open.identifier = NSUserInterfaceItemIdentifier("browserPort-\(port.port)")
-            open.toolTip = url.absoluteString
-            open.tag = port.port
-            empty.addArrangedSubview(open)
-        }
-        if ports.isEmpty {
-            let hint = NSTextField(labelWithString: "Links to localhost clicked in the terminal open here, and a tab's servers are offered once it runs one.")
+        guard !sections.isEmpty else {
+            let title = NSTextField(labelWithString: "Type an address above")
+            title.font = .systemFont(ofSize: 13, weight: .medium)
+            title.textColor = theme.text.withAlphaComponent(0.7)
+            empty.addArrangedSubview(title)
+            let hint = NSTextField(labelWithString: "Start a dev server in a tab and it is offered here; links to localhost clicked in the terminal open here too.")
             hint.font = .systemFont(ofSize: 11)
             hint.textColor = theme.text.withAlphaComponent(0.45)
             hint.alignment = .center
@@ -1114,7 +1162,40 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             hint.maximumNumberOfLines = 3
             hint.preferredMaxLayoutWidth = 280
             empty.addArrangedSubview(hint)
+            return
         }
+        var index = 0
+        for section in sections {
+            let header = NSTextField(labelWithString: section.id.title.uppercased())
+            header.font = .systemFont(ofSize: 10, weight: .semibold)
+            header.textColor = theme.text.withAlphaComponent(0.5)
+            header.setAccessibilityRole(.staticText)
+            header.setAccessibilityIdentifier("browserStart-\(section.id.rawValue)")
+            empty.addArrangedSubview(header)
+            empty.setCustomSpacing(4, after: header)
+            for item in section.items {
+                let words = item.subtitle.isEmpty ? item.title : "\(item.title)  ·  \(item.subtitle)"
+                let open = NSButton(title: words, target: self, action: #selector(openStartItem(_:)))
+                open.bezelStyle = .rounded
+                open.lineBreakMode = .byTruncatingMiddle
+                open.identifier = NSUserInterfaceItemIdentifier(item.port.map { "browserPort-\($0)" } ?? "browserStart-\(section.id.rawValue)-\(index)")
+                open.toolTip = item.url.absoluteString
+                open.tag = index
+                empty.addArrangedSubview(open)
+                index += 1
+            }
+            if let last = empty.arrangedSubviews.last { empty.setCustomSpacing(14, after: last) }
+        }
+    }
+
+    /// The new-page view's sections now — the scenario's.
+    package private(set) var startSections: [BrowserStartView.Section] = []
+    private var startItems: [BrowserStartView.Item] = []
+
+    /// A new-page view's button: its address in this page.
+    @objc private func openStartItem(_ sender: NSButton) {
+        guard startItems.indices.contains(sender.tag) else { return }
+        open(startItems[sender.tag].url)
     }
 
     private func updateToolbar(url: URL?, loading: Bool, back canBack: Bool, forward canForward: Bool) {
@@ -1227,11 +1308,16 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let title = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
-        add(isConsoleOpen && !showsNetwork && !showsStorage && !showsAgent ? "▾ Console" : "▸ Console", theme.text.withAlphaComponent(0.6))
-        if errors > 0 { add("   ✕ \(errors)", theme.error) }
-        if warnings > 0 { add("   ⚠ \(warnings)", theme.warning) }
-        if errors == 0, warnings == 0 { add("   \(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
+        // Open, the drawer's tab; shut, the status line's part in words.
+        if isConsoleOpen { add(!showsNetwork && !showsStorage && !showsAgent ? "▾ Console   " : "Console   ", theme.text.withAlphaComponent(0.6)) }
+        if errors > 0 { add("✕ \(errors)", theme.error) }
+        if warnings > 0 { add(errors > 0 ? "  ⚠ \(warnings)" : "⚠ \(warnings)", theme.warning) }
+        if errors == 0, warnings == 0 { add(entries.count == 1 ? "1 logged" : "\(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
         consoleButton.attributedTitle = title
+        statusFacts.errors = errors
+        statusFacts.warnings = warnings
+        statusFacts.logged = entries.count
+        updateStatusLine()
         consoleButton.setAccessibilityLabel("Console: \(errors) errors, \(warnings) warnings")
         updateAskWhy(console: entries, log: nil)
         guard isConsoleOpen, let storage = consoleText.textStorage else { return }
@@ -1398,7 +1484,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             askWhyButton.isHidden = true
             return
         }
-        askWhyButton.isHidden = !BrowserAgentBrief.hasProblems(console: console ?? session.console, log: log ?? session.network.log)
+        // In the drawer's Console and Network headers (and in ✦ always).
+        let onTab = isConsoleOpen && !showsStorage && !showsAgent
+        askWhyButton.isHidden = !onTab || !BrowserAgentBrief.hasProblems(console: console ?? session.console, log: log ?? session.network.log)
     }
 
     /// `text` over the page's foot for eight seconds.
@@ -1471,6 +1559,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             .siteData: siteDataButton, .openExternally: externalButton, .extensions: extensionBar,
         ]
         for view in trailing.arrangedSubviews { trailing.removeArrangedSubview(view) }
+        trailing.addArrangedSubview(pagesButton)
         for action in order {
             guard let view = views[action] else { continue }
             trailing.addArrangedSubview(view)
@@ -1494,6 +1583,126 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         applyToolbar()
         placeDrivingBand()
         updateDrivingBand()
+        applyTabRow()
+        updateStatusLine()
+        if !empty.isHidden { fillEmpty(ports: ports) }
+    }
+
+    // MARK: The pages in the row (browser UX, stage 4)
+
+    package override func viewDidLayout() {
+        super.viewDidLayout()
+        if wantedTabLayout != tabLayout { applyTabRow() }
+    }
+
+    /// The layout the settings and the browser's width ask for now.
+    private var wantedTabLayout: BrowserTabRow.Layout {
+        BrowserTabRow.layout(Settings.shared.browserTabRow, fold: Settings.shared.browserTabFold, width: Double(viewIfLoaded?.bounds.width ?? 0))
+    }
+
+    /// The pages under the toolbar, beside the address, or folded into `N ▾`.
+    package func applyTabRow() {
+        guard fieldTrailing != nil else { return }
+        let layout = wantedTabLayout
+        tabLayout = layout
+        NSLayoutConstraint.deactivate(tabSeparate + tabInline + tabFolded + [fieldTrailing])
+        switch layout {
+        case .separate: NSLayoutConstraint.activate(tabSeparate + [fieldTrailing])
+        case .inline: NSLayoutConstraint.activate(tabInline)
+        case .folded: NSLayoutConstraint.activate(tabFolded + [fieldTrailing])
+        }
+        strip.isHidden = layout == .folded
+        pagesButton.isHidden = layout != .folded
+        updatePagesButton()
+    }
+
+    /// `N ▾`'s count.
+    private func updatePagesButton() {
+        let count = workspace?.pages.count ?? 0
+        pagesButton.title = BrowserTabRow.foldTitle(pages: count)
+        pagesButton.setAccessibilityLabel(count == 1 ? "1 page" : "\(count) pages")
+    }
+
+    /// `N ▾` pressed: the pages, this tab's and the window's apart, and New Page.
+    @objc package func showPagesMenu(_ sender: NSButton) {
+        pagesMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// The pages' menu: the window's (kept, 🔒) first, then this tab's, each
+    /// ticked while it shows.
+    package func pagesMenu() -> NSMenu {
+        let menu = NSMenu(title: "Pages")
+        menu.autoenablesItems = false
+        let pages = workspace?.pages ?? []
+        let active = workspace?.activeIndex ?? -1
+        func header(_ title: String) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        let groups: [(String, [Int])] = [
+            ("Window", pages.indices.filter { pages[$0].isKept }), ("This Tab", pages.indices.filter { !pages[$0].isKept }),
+        ]
+        for (title, indices) in groups where !indices.isEmpty {
+            if menu.items.count > 0 { menu.addItem(.separator()) }
+            header(title)
+            for index in indices {
+                let page = pages[index]
+                let item = NSMenuItem(title: BrowserTabStrip.title(of: page), action: #selector(selectPageItem(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = index
+                item.state = index == active ? .on : .off
+                item.indentationLevel = 1
+                item.image = NSImage(systemSymbolName: page.isKept ? "lock" : "sparkles", accessibilityDescription: page.isKept ? "No agent" : "Agents can see it")
+                item.identifier = NSUserInterfaceItemIdentifier("browserPagesMenu-\(index)")
+                menu.addItem(item)
+            }
+        }
+        if menu.items.count > 0 { menu.addItem(.separator()) }
+        let new = NSMenuItem(title: "New Page", action: #selector(newPageItem), keyEquivalent: "")
+        new.target = self
+        menu.addItem(new)
+        return menu
+    }
+
+    @objc private func selectPageItem(_ sender: NSMenuItem) { workspace?.select(sender.tag) }
+    @objc private func newPageItem() { newPage() }
+
+    // MARK: The status line and the drawer (browser UX, stage 4)
+
+    /// The status line: shown as `browser.statusLine` says — only the parts
+    /// with news while the drawer is shut, every tab while it is open.
+    package func updateStatusLine() {
+        guard isViewLoaded, let statusBar else { return }
+        statusFacts.agentsReach = pageAgentsReach
+        let mode = Settings.shared.browserStatusLine
+        let shows = BrowserStatusLine.shows(mode, facts: statusFacts, drawerOpen: isConsoleOpen)
+        statusBar.isHidden = !shows
+        statusHeight.constant = shows ? 24 : 0
+        let all = isConsoleOpen || mode == .always
+        let parts = Set(BrowserStatusLine.parts(statusFacts).map(\.tab))
+        consoleButton.isHidden = !(all || parts.contains(.console))
+        networkButton.isHidden = !(all || parts.contains(.network))
+        storageButton.isHidden = !isConsoleOpen
+        agentButton.isHidden = !pageAgentsReach || !(all || parts.contains(.agent))
+        drawerButton.image = NSImage(systemSymbolName: isConsoleOpen ? "chevron.down" : "chevron.up", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+        drawerButton.toolTip = isConsoleOpen ? "Hide the drawer" : "Show the drawer"
+        statusBar.setAccessibilityLabel(BrowserStatusLine.text(statusFacts))
+    }
+
+    /// The status line's words now — the scenario's.
+    package var statusLineText: String { statusBar?.isHidden == false ? BrowserStatusLine.text(statusFacts) : "" }
+
+    /// Whether the status line shows now — the scenario's.
+    package var isStatusLineShown: Bool { statusBar?.isHidden == false }
+
+    /// The status line's own button: the drawer on `browser.drawerTab`, or shut.
+    @objc package func toggleDrawer() {
+        guard !isConsoleOpen else { return showConsoleArea(nil) }
+        var tab = Settings.shared.browserDrawerTab
+        if tab == .agent, !pageAgentsReach { tab = .console }
+        showConsoleArea(Self.consoleTab(tab))
     }
 
     // MARK: The agent driving (browser UX, stage 3)
@@ -1681,7 +1890,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         guard control === address else { return false }
         if selector == #selector(NSResponder.insertNewline(_:)) {
-            if let url = BrowserLinks.url(fromTyped: address.stringValue) {
+            if let url = typedURL(address.stringValue) {
                 open(url)
                 view.window?.makeFirstResponder(session?.webView)
             }
@@ -1695,11 +1904,14 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         return false
     }
 
-    /// Where the port listens (`ListeningPort.url`): 127.0.0.1 for a v4-only
-    /// server, which localhost may miss trying ::1 first.
-    @objc private func openPort(_ sender: NSButton) {
-        guard let url = ports.first(where: { $0.port == sender.tag && $0.url != nil })?.url else { return }
-        open(url)
+    /// What was typed into the address: a bare port (`:51`) the tab's server
+    /// on it, else a URL, else a search with `browser.searchEngine`.
+    package func typedURL(_ typed: String) -> URL? {
+        let servers = ports.compactMap(BrowserServers.server(of:))
+        if let port = BrowserStartView.server(forTyped: typed, ports: servers.map(\.port)), let server = servers.first(where: { $0.port == port }) {
+            return server.url
+        }
+        return BrowserLinks.url(fromTyped: typed, engine: Settings.shared.browserSearchEngine)
     }
 
     @objc private func goBack() { session?.goBack() }
@@ -2009,6 +2221,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         updateConsole(session?.console ?? [])
         updateNetwork(session?.network.log ?? BrowserNetworkLog(), available: session?.network.isAvailable ?? true)
         updateAgentActions(session?.agentActions ?? BrowserAgentActions())
+        updateStatusLine()
     }
 
     /// The Agent button's title — the page's actions counted, refusals and
@@ -2017,17 +2230,25 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let title = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
-        add(isConsoleOpen && showsAgent ? "▾ Agent" : "▸ Agent", theme.text.withAlphaComponent(0.6))
         let refused = actions.rows.count { if case .refused = $0.outcome { true } else { false } }
         let failed = actions.rows.count { if case .failed = $0.outcome { true } else { false } }
         let count = actions.rows.count + actions.dropped
-        if refused > 0 { add("   ⊘ \(refused)", theme.warning) }
-        if failed > 0 { add("   ✕ \(failed)", theme.error) }
-        if refused == 0, failed == 0 { add("   \(count)", theme.text.withAlphaComponent(0.45)) }
+        if isConsoleOpen {
+            add(showsAgent ? "▾ Agent" : "Agent", theme.text.withAlphaComponent(0.6))
+            if refused > 0 { add("   ⊘ \(refused)", theme.warning) }
+            if failed > 0 { add("   ✕ \(failed)", theme.error) }
+            if refused == 0, failed == 0 { add(count == 1 ? "   1 action" : "   \(count) actions", theme.text.withAlphaComponent(0.45)) }
+        } else {
+            // Shut: the run's summary, "✦ 6 actions · 1 refused".
+            add(BrowserDriving.summary(actions: count, refused: refused, failed: failed), failed > 0 ? theme.error : theme.text.withAlphaComponent(0.6))
+        }
+        statusFacts.actions = count
+        statusFacts.refused = refused
+        statusFacts.actionsFailed = failed
         agentButton.attributedTitle = title
         agentButton.setAccessibilityLabel("Agent: \(count) actions, \(refused) refused, \(failed) failed")
-        // No agent reaches the page: no Agent tab, no "Agent 0".
-        agentButton.isHidden = !pageAgentsReach
+        // No agent reaches the page: no Agent tab, no "Agent 0" (`updateStatusLine`).
+        updateStatusLine()
         if isConsoleOpen && showsAgent { agentActionsPanel.show(actions) }
     }
 
@@ -2040,14 +2261,18 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let title = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
-        add(isConsoleOpen && showsNetwork ? "▾ Network" : "▸ Network", theme.text.withAlphaComponent(0.6))
+        if isConsoleOpen { add(showsNetwork ? "▾ Network   " : "Network   ", theme.text.withAlphaComponent(0.6)) }
         let failed = log.failedCount
         // In words: "127 requests, 3 failed", never a bare number.
-        add("   " + BrowserStatusLine.requests(total: log.requests.count, failed: failed, available: available), failed > 0 ? theme.error : theme.text.withAlphaComponent(0.45))
+        add(BrowserStatusLine.requests(total: log.requests.count, failed: failed, available: available), failed > 0 ? theme.error : theme.text.withAlphaComponent(0.45))
+        statusFacts.requests = log.requests.count
+        statusFacts.failed = failed
+        statusFacts.networkAvailable = available
         networkButton.attributedTitle = title
         networkButton.setAccessibilityLabel(available ? "Network: \(log.requests.count) requests, \(failed) failed" : "Network: unavailable")
         networkButton.toolTip = available ? "The page's requests — failed ones counted" : BrowserNetworkRecorder.unavailableText
         updateAskWhy(console: nil, log: log)
+        updateStatusLine()
         if isConsoleOpen && showsNetwork {
             networkPanel.byScript = session?.network.source == .script
             networkPanel.update(log, available: available)
@@ -2067,7 +2292,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     private func updateStorageButton() {
         storageButton.attributedTitle = NSAttributedString(
-            string: showsStorage ? "▾ Storage" : "▸ Storage",
+            string: showsStorage ? "▾ Storage" : "Storage",
             attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: theme.text.withAlphaComponent(0.6)])
         storageButton.setAccessibilityLabel("Storage: the page's cookies and stored values")
     }

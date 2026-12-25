@@ -73,3 +73,60 @@ package enum BrowserToolbar {
         return Action.allCases.filter { !visible.contains($0) }
     }
 }
+
+/// Where the pages' tabs go (browser UX, stage 4): in the toolbar's one row
+/// beside the address, folded into an `N ▾` menu when the browser is
+/// narrow, or a row of their own under it. Pure.
+package enum BrowserTabRow {
+    /// `browser.tabRow`.
+    package enum Row: String, CaseIterable, Sendable {
+        /// One row: the address, then the pages, then the menus.
+        case compact
+        /// The pages in a row of their own under the toolbar.
+        case separate
+
+        package var label: String { self == .compact ? "In the toolbar's row, beside the address" : "In a row of their own, under the toolbar" }
+    }
+
+    /// `browser.tabFold`: when the pages fold into `N ▾`.
+    package enum Fold: String, CaseIterable, Sendable {
+        /// Below `foldWidth` points.
+        case auto
+        case always
+        case never
+
+        package var label: String {
+            switch self {
+            case .auto: "When the browser is narrow"
+            case .always: "Always"
+            case .never: "Never"
+            }
+        }
+    }
+
+    /// How the pages are laid out now.
+    package enum Layout: Equatable, Sendable {
+        /// The strip under the toolbar.
+        case separate
+        /// The strip in the toolbar's row, after the address.
+        case inline
+        /// One `N ▾` button in the toolbar's row.
+        case folded
+    }
+
+    /// Narrower than this, `auto` folds the pages: pills under it leave
+    /// the address and the titles too short to read.
+    package static let foldWidth: Double = 600
+
+    package static func layout(_ row: Row, fold: Fold, width: Double) -> Layout {
+        if row == .separate { return fold == .always ? .folded : .separate }
+        switch fold {
+        case .always: return .folded
+        case .never: return .inline
+        case .auto: return width < foldWidth ? .folded : .inline
+        }
+    }
+
+    /// The fold button's words: the pages counted.
+    package static func foldTitle(pages: Int) -> String { "\(pages) ▾" }
+}

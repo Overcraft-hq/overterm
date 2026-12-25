@@ -101,6 +101,10 @@ package final class PaletteModel: ObservableObject {
     @Published package var tip: String?
 
     private var items: [PaletteItem] = []
+    /// A row made from the query itself, first among the results — the
+    /// browser's "Open localhost:5173" for an address or a bare port typed
+    /// (browser UX). Nil: none.
+    package var typedItem: (@MainActor (String) -> PaletteItem?)?
 
     package func reset(with items: [PaletteItem]) {
         self.items = items
@@ -172,6 +176,7 @@ package final class PaletteModel: ObservableObject {
             }
             .sorted { $0.1 > $1.1 }
             .map(\.0)
+        if scope == nil || scope == .action, let typed = typedItem?(query) { results.insert(typed, at: 0) }
         selectedIndex = 0
     }
 

@@ -35,6 +35,7 @@ extension TerminalWindowController {
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
         // ⋯: View ▸ Develop's items, validated by the window as the menu bar's are.
         browser.developMenu = { MainMenu.browserDevelopMenu() }
+        palette.typedItem = { [weak self] query in self?.browserTypedPaletteItem(query) }
         // Move to the Browser Page (Stage 5): the tab menu's and the toolbar's.
         browser.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
         browser.onMovePage = { [weak self] page in self?.moveBrowserPage(page) }
@@ -235,21 +236,43 @@ extension TerminalWindowController {
                 placeholders: ["address"]
             ) { [weak self] _, values in
                 guard let self else { return }
-                guard let typed = values["address"], let url = BrowserLinks.url(fromTyped: typed) else { return self.focusBrowserAddress(nil) }
+                guard let typed = values["address"], let url = self.browserURL(fromTyped: typed) else { return self.focusBrowserAddress(nil) }
                 self.openInBrowser(url, for: self.store.selected)
             }
         ]
-        guard let tab = store.selected else { return items }
-        var seen: Set<String> = []
-        for port in tab.ports + tab.containerPorts + tab.forwardPorts {
-            guard let url = port.url, seen.insert(url.absoluteString).inserted else { continue }
+        // The saved addresses (browser UX): each a row.
+        for entry in BrowserAddressStore.shared.book.pinned {
+            guard let url = URL(string: entry.url) else { continue }
             items.append(
                 PaletteItem(
-                    id: "b.port.\(url.absoluteString)", group: .action, title: "Open \(port.endpoint) in Browser", subtitle: port.process,
+                    id: "b.saved.\(entry.url)", group: .action, title: "Open \(entry.title.isEmpty ? BrowserPanel.display(url) : entry.title) in Browser",
+                    subtitle: BrowserPanel.display(url), symbol: BrowserPanel.savedSymbol
+                ) { [weak self] _, _ in self?.openBrowserAddress(url) })
+        }
+        guard let tab = store.selected else { return items }
+        var seen: Set<String> = []
+        let showAgents = Settings.shared.browserServersShowAgents
+        for port in tab.ports + tab.containerPorts + tab.forwardPorts {
+            guard let url = port.url, seen.insert(url.absoluteString).inserted else { continue }
+            // The agents' own listeners aren't servers to open.
+            if !showAgents, BrowserServers.server(of: port)?.isAgents == true { continue }
+            items.append(
+                PaletteItem(
+                    id: "b.port.\(url.absoluteString)", group: .action,
+                    title: "Open \(BrowserServers.server(of: port).map { "\($0.named.name) " } ?? "")\(port.endpoint) in Browser", subtitle: port.process,
                     symbol: "network"
                 ) { [weak self, weak tab] _, _ in self?.openInBrowser(url, for: tab) })
         }
         return items
+    }
+
+    /// ⌘K's first row for a query that is an address or a bare port
+    /// (browser UX): Open it, where `browser.opensIn` says.
+    package func browserTypedPaletteItem(_ query: String) -> PaletteItem? {
+        guard Settings.shared.browserEnabled, BrowserStartView.looksLikeAddress(query), let url = browserURL(fromTyped: query) else { return nil }
+        return PaletteItem(
+            id: "a.openTyped", group: .action, title: "Open \(BrowserPanel.display(url)) in Browser", subtitle: url.absoluteString, symbol: "globe"
+        ) { [weak self] _, _ in self?.openBrowserAddress(url) }
     }
 
     /// The title bar's phone, beside the globe: the same column, showing

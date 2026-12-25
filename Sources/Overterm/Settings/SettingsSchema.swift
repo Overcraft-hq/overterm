@@ -937,6 +937,11 @@ package enum SettingsSchema {
                 .init(value: "page", label: "On the Browser Page"),
             ]), defaultValue: .string("column"), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.searchEngine", section: .browser, group: "Browser", title: "Search with",
+            help: "What the address field searches when what you type isn't an address. A bare port — :5173 — opens this checkout's server on it.",
+            kind: .choice(BrowserSearchEngine.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("duckduckgo"),
+            requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.reloadOnSave", section: .browser, group: "Browser", title: "Reload the page when a file is saved",
             help: "For a server without hot reload: a save in the editor, or an agent's edit in the checkout.", kind: .toggle,
             defaultValue: .bool(false), requires: "browser.enabled"),
@@ -1000,6 +1005,40 @@ package enum SettingsSchema {
             key: "browser.toolbarExtensions", section: .browser, group: "Toolbar", title: "Extensions' buttons as a button",
             help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
             defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.tabRow", section: .browser, group: "Layout", title: "The pages' tabs",
+            help: "In the toolbar's row, the address and the pages share one line, as Safari's compact tabs do; in a row of their own, they sit under the toolbar.",
+            kind: .choice(BrowserTabRow.Row.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("compact"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.tabFold", section: .browser, group: "Layout", title: "Fold the pages into one menu",
+            help: "Folded, the pages are one button that counts them and lists them, the tab's and the window's apart — so a narrow browser keeps the address readable.",
+            kind: .choice(BrowserTabRow.Fold.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("auto"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.statusLine", section: .browser, group: "Layout", title: "The status line under the page",
+            help: "Errors and warnings, the requests in words and what agents did, each opening the drawer on its tab. Never: the drawer opens from the ⋯ menu.",
+            kind: .choice(BrowserStatusLine.Mode.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("auto"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.drawerTab", section: .browser, group: "Layout", title: "The drawer opens on",
+            help: "The tab the drawer under the page shows when it is opened without picking one: the status line's own button, a new page's first open.",
+            kind: .choice(BrowserStatusLine.Tab.allCases.map { .init(value: $0.rawValue, label: $0.title) }), defaultValue: .string("console"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.startSections", section: .browser, group: "New Page", title: "What a new page offers",
+            help: "Drag to reorder; tick to show. A page with no address lists these under the address field, each a button that opens it.",
+            kind: .order(BrowserStartView.SectionID.allCases.map { .init(value: $0.rawValue, label: $0.title, toggle: $0.toggleKey) }),
+            defaultValue: .list(BrowserStartView.SectionID.allCases.map(\.rawValue)), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.startServers", section: .browser, group: "New Page", title: "This checkout's servers on a new page",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.startSaved", section: .browser, group: "New Page", title: "Saved addresses on a new page",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.startRecent", section: .browser, group: "New Page", title: "Recently closed pages on a new page",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
         SettingSpec(
             key: "browser.serversShowAgents", section: .browser, group: "Servers", title: "List the agents' own listeners in Servers",
             help:

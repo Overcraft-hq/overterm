@@ -102,11 +102,7 @@ extension TerminalWindowController {
 
     /// A tab's listeners, its containers' and its forwards' as servers.
     package static func browserServers(of tab: Tab) -> [BrowserPanel.Server] {
-        (tab.ports + tab.containerPorts + tab.forwardPorts).compactMap { port in
-            guard let url = port.url else { return nil }
-            let kind: BrowserPanel.Server.Kind = port.forward != nil ? .forward : port.container != nil ? .container : .process
-            return BrowserPanel.Server(url: url, endpoint: port.endpoint, process: port.process, port: port.port, kind: kind, container: port.container)
-        }
+        (tab.ports + tab.containerPorts + tab.forwardPorts).compactMap(BrowserServers.server(of:))
     }
 
     private static func panelPage(_ page: BrowserSession) -> BrowserPanel.Page {
@@ -151,10 +147,23 @@ extension TerminalWindowController {
         actions.openSettings = { [weak self] in self?.openSettings(.browser) }
         actions.openTyped = { [weak self] typed in
             guard let self else { return }
-            guard let url = BrowserLinks.url(fromTyped: typed) else { return NSSound.beep() }
+            guard let url = self.browserURL(fromTyped: typed) else { return NSSound.beep() }
             self.openBrowserAddress(url)
         }
         return actions
+    }
+
+    /// What was typed — in the panel, ⌘K, the address — as an address: a
+    /// bare port the selected tab's server on it, else a URL, else a search
+    /// with `browser.searchEngine`.
+    package func browserURL(fromTyped typed: String) -> URL? {
+        if let tab = store.selected {
+            let servers = Self.browserServers(of: tab)
+            if let port = BrowserStartView.server(forTyped: typed, ports: servers.map(\.port)), let server = servers.first(where: { $0.port == port }) {
+                return server.url
+            }
+        }
+        return BrowserLinks.url(fromTyped: typed, engine: Settings.shared.browserSearchEngine)
     }
 
     /// A row pressed: its own place.

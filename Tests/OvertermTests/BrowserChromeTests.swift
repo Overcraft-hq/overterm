@@ -126,4 +126,63 @@ final class BrowserChromeTests: XCTestCase {
         XCTAssertNil(page.driving)
         XCTAssertEqual(BrowserError.stoppedByPerson.localizedDescription, BrowserDriving.stoppedByPerson)
     }
+
+    // MARK: Tabs in the row, the new page, the address
+
+    func testThePagesFoldWhenNarrowAndSitInTheRowOtherwise() {
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 420), .folded)
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 900), .inline)
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .never, width: 300), .inline)
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .always, width: 2000), .folded)
+        XCTAssertEqual(BrowserTabRow.layout(.separate, fold: .auto, width: 300), .separate, "a row of their own never folds by width")
+        XCTAssertEqual(BrowserTabRow.layout(.separate, fold: .always, width: 900), .folded)
+        XCTAssertEqual(BrowserTabRow.foldTitle(pages: 3), "3 ▾")
+    }
+
+    private func server(_ process: String, _ port: Int) -> BrowserPanel.Server {
+        .init(url: URL(string: "http://localhost:\(port)/")!, endpoint: "localhost:\(port)", process: process, port: port, kind: .process)
+    }
+
+    func testTheNewPageOffersItsSectionsInThePersonsOrder() {
+        var inputs = BrowserStartView.Inputs()
+        inputs.servers = [server("vite", 5173), server("2.1.358", 50060), server("vite", 5173)]
+        inputs.book.pin(URL(string: "https://staging.example/")!, title: "Staging")
+        inputs.book.closed(URL(string: "https://gone.example/")!, title: "Gone", place: .tab)
+        var sections = BrowserStartView.sections(inputs)
+        XCTAssertEqual(sections.map(\.id), [.servers, .saved, .recent])
+        XCTAssertEqual(sections[0].items.map(\.title), ["vite :5173"], "once, the agent's own left out")
+        XCTAssertEqual(sections[0].items.first?.port, 5173)
+        inputs.order = ["recent", "servers"]
+        inputs.enabled = [.servers, .recent]
+        sections = BrowserStartView.sections(inputs)
+        XCTAssertEqual(sections.map(\.id), [.recent, .servers], "the person's order, Saved switched off")
+        XCTAssertTrue(BrowserStartView.sections(BrowserStartView.Inputs()).isEmpty, "nothing to offer: no section")
+    }
+
+    func testABarePortOpensTheTabsServerOnIt() {
+        XCTAssertEqual(BrowserStartView.server(forTyped: ":5173", ports: [5173, 8080]), 5173)
+        XCTAssertEqual(BrowserStartView.server(forTyped: ":51", ports: [5173, 8080]), 5173, "the only one it starts")
+        XCTAssertNil(BrowserStartView.server(forTyped: ":5", ports: [5173, 5432]), "two: none guessed")
+        XCTAssertNil(BrowserStartView.server(forTyped: "5173", ports: [5173]), "a port needs its colon")
+        XCTAssertNil(BrowserStartView.server(forTyped: ":abc", ports: [5173]))
+        XCTAssertTrue(BrowserStartView.isBarePort(" :3000"))
+        XCTAssertFalse(BrowserStartView.isBarePort(":"))
+        XCTAssertEqual(BrowserLinks.url(fromTyped: ":3000")?.absoluteString, "http://localhost:3000", "no server on it: localhost's")
+    }
+
+    func testOnlyAPlainAddressBecomesKCommandsFirstRow() {
+        for typed in [":5173", "localhost:3000", "localhost", "https://example.com", "www.example.com", "127.0.0.1:8080", "192.168.1.4"] {
+            XCTAssertTrue(BrowserStartView.looksLikeAddress(typed), typed)
+        }
+        for typed in ["main.swift", "new tab", "vim", "https://", "1.2.3", "300.1.1.1", ""] {
+            XCTAssertFalse(BrowserStartView.looksLikeAddress(typed), typed)
+        }
+    }
+
+    func testTheSearchEngineIsThePersons() {
+        XCTAssertEqual(BrowserLinks.url(fromTyped: "swift actors", engine: .google)?.absoluteString, "https://www.google.com/search?q=swift%20actors")
+        XCTAssertEqual(BrowserLinks.url(fromTyped: "a&b", engine: .kagi)?.absoluteString, "https://kagi.com/search?q=a%26b")
+        XCTAssertEqual(BrowserLinks.url(fromTyped: "how to swift")?.host, "duckduckgo.com", "DuckDuckGo unless set")
+        XCTAssertEqual(BrowserLinks.url(fromTyped: "localhost:3000", engine: .bing)?.host, "localhost", "an address is never searched")
+    }
 }

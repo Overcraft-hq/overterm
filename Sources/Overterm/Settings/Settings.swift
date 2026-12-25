@@ -635,6 +635,17 @@ package final class Settings: ObservableObject {
     package var browserDrivingBandTint: Bool { bool("browser.drivingBandTint") }
     /// Where the driving band sits.
     package var browserDrivingBandPosition: BrowserDriving.Position { BrowserDriving.Position(rawValue: string("browser.drivingBandPosition")) ?? .top }
+    /// Browser UX stage 4: the pages' tabs in the toolbar's row or their own.
+    package var browserTabRow: BrowserTabRow.Row { BrowserTabRow.Row(rawValue: string("browser.tabRow")) ?? .compact }
+    package var browserTabFold: BrowserTabRow.Fold { BrowserTabRow.Fold(rawValue: string("browser.tabFold")) ?? .auto }
+    package var browserStatusLine: BrowserStatusLine.Mode { BrowserStatusLine.Mode(rawValue: string("browser.statusLine")) ?? .auto }
+    package var browserDrawerTab: BrowserStatusLine.Tab { BrowserStatusLine.Tab(rawValue: string("browser.drawerTab")) ?? .console }
+    /// The new page's sections, in the person's order, those switched on.
+    package var browserStartSections: (order: [String], enabled: Set<BrowserStartView.SectionID>) {
+        (value("browser.startSections")?.list ?? [], Set(BrowserStartView.SectionID.allCases.filter { bool($0.toggleKey) }))
+    }
+    /// What the address field searches with.
+    package var browserSearchEngine: BrowserSearchEngine { BrowserSearchEngine(rawValue: string("browser.searchEngine")) ?? .duckDuckGo }
     /// Browser UX: the agents' own listeners listed in Servers too.
     package var browserServersShowAgents: Bool { bool("browser.serversShowAgents") }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }
