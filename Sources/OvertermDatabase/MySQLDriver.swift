@@ -59,11 +59,21 @@ package actor MySQLDriver: DatabaseCancelling {
                 on: MultiThreadedEventLoopGroup.singleton.next()
             ).get()
             connection = opened
-            if config.readOnly { _ = try? await opened.simpleQuery("SET SESSION TRANSACTION READ ONLY").get() }
+            if config.readOnly {
+                // As Postgres's: one the server wouldn't make so is not opened.
+                do {
+                    _ = try await opened.simpleQuery("SET SESSION TRANSACTION READ ONLY").get()
+                } catch {
+                    await close()
+                    throw DatabaseError.notMadeReadOnly(Self.describe(error))
+                }
+            }
             // Its thread, known before anything runs: Stop kills its query from another connection (DB-U3).
             let id = MySQLCollected(limit: 1)
             _ = try? await opened.simpleQuery("SELECT CONNECTION_ID()", onRow: { id.add($0) }).get()
             threadID = id.result.rows.first?.first.flatMap { $0 }.flatMap { Int($0) }
+        } catch let error as DatabaseError {
+            throw error
         } catch {
             throw DatabaseError.failed(Self.describe(error))
         }

@@ -385,6 +385,15 @@ package struct LogsPane: View {
         return filter.text.isEmpty && filter.level == .all ? "Nothing from \(source) yet." : "Nothing from \(source) matches."
     }
 
+    /// A picker at its own width, or cut short where the bar has no room.
+    private func narrowing(@ViewBuilder _ picker: () -> some View) -> some View {
+        let picker = picker()
+        return ViewThatFits(in: .horizontal) {
+            picker.fixedSize()
+            picker.frame(width: 64)
+        }
+    }
+
     private var toolbar: some View {
         HStack(spacing: 8) {
             HStack(spacing: 4) {
@@ -416,24 +425,26 @@ package struct LogsPane: View {
                 .accessibilityIdentifier(identifier + ".logs.highlight")
             }
             .padding(.horizontal, 7)
-            .frame(minWidth: 100, maxWidth: .infinity)
+            .frame(minWidth: 76, maxWidth: .infinity)
             .frame(height: ChromeMetrics.row(24))
             .quietGround(theme)
-            Picker("", selection: $filter.level) {
-                ForEach(LogFilter.Level.allCases) { Text($0.title).tag($0) }
-            }
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize()
-            .help("Lines shown: all, warnings and errors (stderr's unlevelled lines too), or errors")
-            if let source, sources.count > 1 {
-                Picker("", selection: source) {
-                    Text(verbatim: "All \(noun)s").tag(String?.none)
-                    ForEach(sources, id: \.self) { Text(verbatim: $0).tag(Optional($0)) }
+            narrowing {
+                Picker("", selection: $filter.level) {
+                    ForEach(LogFilter.Level.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                .fixedSize()
+            }
+            .help("Lines shown: all, warnings and errors (stderr's unlevelled lines too), or errors")
+            if let source, sources.count > 1 {
+                narrowing {
+                    Picker("", selection: source) {
+                        Text(verbatim: "All \(noun)s").tag(String?.none)
+                        ForEach(sources, id: \.self) { Text(verbatim: $0).tag(Optional($0)) }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                }
                 .help("One \(noun)'s lines, or all of them merged" as String)
                 .accessibilityIdentifier(identifier + ".logs.service")
             }
@@ -450,8 +461,14 @@ package struct LogsPane: View {
             HStack(spacing: 4) {
                 StatusDot(feed.following ? .good : .idle, color: feed.following ? TabStatusStyle.done : theme.text3)
                     .accessibilityHidden(true)
-                Text(feed.following ? "Following" : "Stopped").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+                // The dot alone where the pane is narrow: its help says it.
+                ViewThatFits(in: .horizontal) {
+                    Text(feed.following ? "Following" : "Stopped").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(feed.following ? "Following" : "Stopped"))
             .help(feed.following ? "New lines appear as they are written" : stoppedHelp)
             Menu {
                 Toggle("Wrap Lines", isOn: view.wrap)
