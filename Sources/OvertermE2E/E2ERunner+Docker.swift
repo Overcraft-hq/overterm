@@ -4374,6 +4374,7 @@ extension E2ERunner {
         await dockerPanelProjectChecks(fake, web: web, db: db)
         await dockerPanelKeyChecks(fake, web: web)
         await dockerPanelFailureChecks(fake, elsewhere: elsewhere)
+        await dockerDatabaseChecks(fake)
         Self.accessibilityTree(false)
         app.sidebarPanel.panel = .files
         check("the panel off the rail lets the poll go", await eventually(2) { !app.dockerPanelShown })

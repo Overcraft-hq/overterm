@@ -17,7 +17,7 @@ extension TerminalWindowController {
             settings: { [weak self] in self?.openSettings(.docker) },
             openPage: { [weak self] in self?.toggleDockerPage(nil) },
             showContainer: { [weak self] in self?.showContainer($0) },
-            openDatabase: { [weak self] in self?.newDatabaseConnection(from: $0) },
+            openDatabase: { [weak self] in self?.openContainerDatabase($0) },
             openFile: { [weak self] source, path in self?.openDockerFile(source, path) },
             downloadFile: { [weak self] source, path in self?.downloadDockerFile(source, path) },
             showTab: { [weak self] id in
@@ -213,6 +213,26 @@ extension TerminalWindowController {
 
     // MARK: Database
 
+    /// A database container's: the connection saved for its server
+    /// already, opened and stood on in the panel, else the form.
+    package func openContainerDatabase(_ guess: DockerDatabaseGuess.Guess) {
+        guard Settings.shared.databaseEnabled, let saved = DatabaseModel.shared.store.saved(like: guess.connection) else {
+            return newDatabaseConnection(from: guess)
+        }
+        showOpenedDatabase(saved)
+    }
+
+    /// A saved connection opened in the Database panel, the page aside.
+    private func showOpenedDatabase(_ saved: DatabaseConnection) {
+        let model = DatabaseModel.shared
+        model.expanded.insert(saved.id.uuidString)
+        Task { await model.session(saved).open() }
+        // A sheet's end gave the keyboard to the page's list; the page
+        // steps aside, so it goes to the terminal.
+        if store.showingOverlay != nil { hideOverlay() }
+        showDatabaseConnection(saved.id)
+    }
+
     /// A database container's connection — or a pod's, through its
     /// forward — in the form, filled in. The page steps aside for the
     /// Database panel once it is saved.
@@ -221,21 +241,15 @@ extension TerminalWindowController {
         // What the scenarios read: the password only in an isolated run,
         // and only while the form shows — it is the form's, then the
         // keychain's, never kept here (rule 9).
-        databaseDraft = DockerDatabaseGuess.Guess(connection: guess.connection, password: AppEnvironment.isIsolated ? guess.password : nil)
+        databaseDraft = DockerDatabaseGuess.Guess(connection: guess.connection, password: AppEnvironment.isIsolated ? guess.password : nil, note: guess.note)
         let model = DatabaseModel.shared
         presentSheet(ended: { [weak self] in self?.databaseDraft?.password = nil }) { [weak self] close in
             DatabaseConnectionForm(
                 connection: guess.connection, isNew: true, store: model.store,
                 done: { saved in
                     close()
-                    guard let saved, let self else { return }
-                    model.expanded.insert(saved.id.uuidString)
-                    Task { await model.session(saved).open() }
-                    // The sheet's end gave the keyboard to the page's list;
-                    // the page steps aside, so it goes to the terminal.
-                    if self.store.showingOverlay != nil { self.hideOverlay() }
-                    self.showDatabase(nil)
-                }, suggestedPassword: guess.password ?? "")
+                    if let saved { self?.showOpenedDatabase(saved) }
+                }, suggestedPassword: guess.password ?? "", note: guess.note)
         }
     }
 
