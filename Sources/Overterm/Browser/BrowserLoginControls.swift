@@ -94,11 +94,15 @@ package final class BrowserLoginControls: NSObject {
 
     /// The page showing now: the key and the bar follow it.
     package func show(_ session: BrowserSession?) {
+        if self.session !== session { notice = nil }
         self.session = session
         observers = []
         if let session {
             session.$logins.combineLatest(session.$driving, session.$url).receive(on: DispatchQueue.main)
                 .sink { [weak self] _, _, _ in self?.update() }
+                .store(in: &observers)
+            session.$url.dropFirst().receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.notice = nil }
                 .store(in: &observers)
         }
         Settings.shared.objectWillChange.receive(on: DispatchQueue.main)
@@ -118,11 +122,21 @@ package final class BrowserLoginControls: NSObject {
         keyButton.isHidden = !showsKey
         keyWidth?.constant = showsKey ? 18 : 0
         let offer = (page?.passwordsOn == true && page?.agentOnPage == false) ? session?.logins.offer : nil
-        saveBar.isHidden = offer == nil
+        saveBar.isHidden = offer == nil && notice == nil
+        saveButton.isHidden = offer == nil
+        neverButton.isHidden = offer == nil
+        notNowButton.title = offer == nil ? "OK" : "Not Now"
         if let offer {
             saveLabel.stringValue = offer.question
             saveButton.title = offer.isUpdate ? "Update" : "Save"
+        } else if let notice {
+            saveLabel.stringValue = notice
         }
+    }
+
+    /// Why a pick wasn't filled, said on the bar until OK or another page.
+    private var notice: String? {
+        didSet { update() }
     }
 
     // MARK: The key's menu
@@ -164,7 +178,7 @@ package final class BrowserLoginControls: NSObject {
         guard let session else { return }
         let result = await session.fillLogin(id, picked: true)
         lastFill = result
-        if case .refused = result { NSSound.beep() }
+        if case .refused(let why) = result { notice = why }
     }
 
     @objc private func managePasswords() { BrowserLogins.shared.openSettings() }
@@ -177,5 +191,11 @@ package final class BrowserLoginControls: NSObject {
     }
 
     @objc private func neverPressed() { session?.answerLoginOffer(.never) }
-    @objc private func notNowPressed() { session?.answerLoginOffer(.notNow) }
+    @objc private func notNowPressed() {
+        if session?.logins.offer == nil {
+            notice = nil
+        } else {
+            session?.answerLoginOffer(.notNow)
+        }
+    }
 }

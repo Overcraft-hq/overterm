@@ -105,11 +105,15 @@ package enum BrowserLoginPolicy {
         package var isPrivate: Bool
         /// An agent drives it, its band lingers, or a call of one is in flight on it.
         package var agentOnPage: Bool
+        /// An agent ran its own script in the document's world (`taints`):
+        /// a listener of its may be waiting for what is filled.
+        package var agentScript: Bool
 
-        package init(passwordsOn: Bool, isPrivate: Bool, agentOnPage: Bool) {
+        package init(passwordsOn: Bool, isPrivate: Bool, agentOnPage: Bool, agentScript: Bool = false) {
             self.passwordsOn = passwordsOn
             self.isPrivate = isPrivate
             self.agentOnPage = agentOnPage
+            self.agentScript = agentScript
         }
     }
 
@@ -120,7 +124,7 @@ package enum BrowserLoginPolicy {
 
     /// A login may be filled: `picked` when the person chose it from the key's menu.
     package static func mayFill(_ page: Page, picked: Bool) -> Bool {
-        page.passwordsOn && !page.agentOnPage && (picked || !page.isPrivate)
+        page.passwordsOn && !page.agentOnPage && !page.agentScript && (picked || !page.isPrivate)
     }
 
     /// The key in the address field shows.
@@ -135,9 +139,25 @@ package enum BrowserLoginPolicy {
     }
 
     /// The agent tools refused on a page a saved password was filled into,
-    /// until its next document: the one that reads the page's fields' values.
-    package static let refusedAfterFill: Set<String> = ["browser_evaluate"]
+    /// until another document shows (a back or forward to it keeps the
+    /// hold): what reads the page's fields, its log and its requests.
+    package static let refusedAfterFill: Set<String> = [
+        "browser_evaluate", "browser_console", "browser_network", "browser_network_request", "browser_snapshot",
+    ]
 
     package static let refusalAfterFill =
-        "The person filled a saved password into this page: scripts can't run on it until it loads another page. browser_snapshot still reads it (secret fields say only whether they are filled)."
+        "The person filled a saved password into this page: it can't be read, nor its console or requests, until the page loads another page."
+
+    /// Whether an agent's call runs script of its own in the page's world:
+    /// an evaluate, a stored value the page may run, a javascript: address.
+    /// The document it acts on is never filled afterwards.
+    package static func taints(tool: String, arguments: [String: Any]) -> Bool {
+        switch tool {
+        case "browser_evaluate", "browser_storage_set": return true
+        case "browser_navigate", "browser_tab_new":
+            let url = (arguments["url"] as? String ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+            return url.hasPrefix("javascript:")
+        default: return false
+        }
+    }
 }

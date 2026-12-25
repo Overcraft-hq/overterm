@@ -286,6 +286,8 @@ package enum BrowserMCP {
         if let refusal = await accessRefusal(target, name: name, arguments: arguments, workspace: workspace, asker: asker, browser: browser) {
             return reply(errorResult(refusal))
         }
+        // Its own script in the page's world: that document is never filled.
+        if BrowserLoginPolicy.taints(tool: name, arguments: arguments) { (target ?? workspace?.active)?.noteAgentScript() }
         let driving = BrowserDrivingCall(asker: asker)
         if let target { driving.drive(target) }
         workspace?.agentCalls.append(driving)
@@ -330,7 +332,8 @@ package enum BrowserMCP {
         (log ?? browser.agentActionLog)?.recordAgentAction(tool: name, action: action, asker: asker, outcome: outcome, permission: permission)
         workspace?.agentCalls.removeAll { $0 === driving }
         driving.end(action: action)
-        return answer
+        // A saved password filled or saved this run is never said to an agent.
+        return BrowserLoginSecretsSeen.shared.scrub(json: answer) as? [String: Any] ?? answer
     }
 
     /// Why an agent's call may not touch `target` now, else nil: the person

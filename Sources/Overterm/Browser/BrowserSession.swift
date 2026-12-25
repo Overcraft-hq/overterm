@@ -303,6 +303,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         guard !isSuspended else { return }
         let shown = stoppedAt != nil && webView.url == stoppedAt ? committed : webView.url
         if url != shown { url = shown }
+        loginsItemChanged()
         if title != webView.title ?? "" { title = webView.title ?? "" }
         if canGoBack != webView.canGoBack { canGoBack = webView.canGoBack }
         if canGoForward != webView.canGoForward { canGoForward = webView.canGoForward }

@@ -43,9 +43,17 @@ package struct BrowserPageLogins {
     package var hasForm: Bool { mainHasForm || !frames.isEmpty }
     /// The save bar's question, if one waits.
     package internal(set) var offer: BrowserLoginOffer?
-    /// A saved password was filled into this document: agents' scripts
-    /// are held on it until the next (`BrowserLoginPolicy.refusedAfterFill`).
+    /// A saved password was filled into this document: agents' reads of
+    /// it are held until the next (`BrowserLoginPolicy.refusedAfterFill`).
     package internal(set) var filled = false
+    /// An agent ran its own script in this document's world: something of
+    /// its may be listening, so nothing is filled into it.
+    package internal(set) var tainted = false
+    /// For the page's life: the history entries whose documents were
+    /// filled or tainted — a back or forward restores the very document
+    /// from WebKit's cache, and its hold with it.
+    var filledItems: [WKBackForwardListItem] = []
+    var taintedItems: [WKBackForwardListItem] = []
     var autofillTried = false
     /// Counts committed documents: a fill begun before one is dropped.
     var document = 0
@@ -77,7 +85,7 @@ extension BrowserSession {
     package var agentOnPage: Bool { driving != nil || drivingCalls > 0 || !openCalls.isEmpty || agentActing() }
 
     package var loginPolicyPage: BrowserLoginPolicy.Page {
-        BrowserLoginPolicy.Page(passwordsOn: Settings.shared.browserPasswords, isPrivate: isPrivate, agentOnPage: agentOnPage)
+        BrowserLoginPolicy.Page(passwordsOn: Settings.shared.browserPasswords, isPrivate: isPrivate, agentOnPage: agentOnPage, agentScript: logins.tainted)
     }
 
     /// What the key in the address field offers here.
@@ -103,8 +111,31 @@ extension BrowserSession {
         var next = BrowserPageLogins()
         next.document = logins.document + 1
         next.committedOrigin = BrowserLoginOrigin(url: webView.url)
+        next.filledItems = logins.filledItems
+        next.taintedItems = logins.taintedItems
+        if let item = webView.backForwardList.currentItem {
+            next.filled = next.filledItems.contains { $0 === item }
+            next.tainted = next.taintedItems.contains { $0 === item }
+        }
         if let offer = logins.offer, Date().timeIntervalSince(offer.offeredAt) < Self.loginOfferLife { next.offer = offer }
         logins = next
+    }
+
+    /// The page's history entry changed — a load, or the page's own
+    /// pushState: a held document's hold goes with every entry it reaches.
+    func loginsItemChanged() {
+        guard logins.filled || logins.tainted, let item = webView.backForwardList.currentItem else { return }
+        if logins.filled, !logins.filledItems.contains(where: { $0 === item }) { logins.filledItems = Self.bounded(logins.filledItems + [item]) }
+        if logins.tainted, !logins.taintedItems.contains(where: { $0 === item }) { logins.taintedItems = Self.bounded(logins.taintedItems + [item]) }
+    }
+
+    private static func bounded(_ items: [WKBackForwardListItem]) -> [WKBackForwardListItem] { Array(items.suffix(200)) }
+
+    /// An agent's tool is about to run its own script in the page's world
+    /// (`BrowserLoginPolicy.taints`): this document is never filled.
+    package func noteAgentScript() {
+        if !logins.tainted { logins.tainted = true }
+        loginsItemChanged()
     }
 
     static func loginOrigin(of frame: WKFrameInfo) -> BrowserLoginOrigin? {
@@ -160,6 +191,7 @@ extension BrowserSession {
         switch answer {
         case .save:
             guard !isPrivate else { return false }
+            BrowserLoginSecretsSeen.shared.note(offer.password)
             return BrowserLogins.shared.save(origin: offer.origin, username: offer.username, password: offer.password, profile: offer.profile) != nil
         case .never:
             BrowserLogins.shared.neverSave(offer.origin, profile: offer.profile)
@@ -195,13 +227,17 @@ extension BrowserSession {
             return .refused("This login is for \(login.origin.shown), not this page.")
         }
         guard let password = BrowserLogins.shared.password(for: login) else { return .missing }
+        // Held before the value reaches the page: no agent's read slips in
+        // while the script runs, and no tool's answer ever says it.
+        BrowserLoginSecretsSeen.shared.note(password)
+        logins.filled = true
+        loginsItemChanged()
         // The script fills only a document of the expected origin: a frame
         // that has moved on since, or a page that changed under the call, gets nothing.
         let answer = try? await webView.callAsyncJavaScript(
             BrowserLoginScript.fillScript, arguments: ["username": login.username, "password": password, "expectedOrigin": origin.key], in: frame,
             contentWorld: BrowserLoginScript.world)
         guard answer as? Bool == true else { return .noField }
-        if document == logins.document { logins.filled = true }
         BrowserLogins.shared.markUsed(id)
         lock.used()
         return .filled
@@ -210,6 +246,9 @@ extension BrowserSession {
     private var fillRefusal: String {
         if !Settings.shared.browserPasswords { return "Saved passwords are off (Settings ▸ Browser ▸ Passwords)." }
         if agentOnPage { return "An agent is using this page: saved passwords are filled only when none is." }
+        if logins.tainted {
+            return "An agent ran its own script on this page, which could read what is typed: saved passwords aren't filled here. Open the page again from its address."
+        }
         return "A Private Page is filled only from the key's menu."
     }
 

@@ -156,7 +156,37 @@ final class BrowserLoginsTests: XCTestCase {
         for name in names {
             XCTAssertFalse(["password", "login", "credential", "autofill", "keychain"].contains { name.lowercased().contains($0) }, name)
         }
-        XCTAssertTrue(BrowserLoginPolicy.refusedAfterFill.contains("browser_evaluate"))
+        for held in ["browser_evaluate", "browser_console", "browser_network", "browser_network_request", "browser_snapshot"] {
+            XCTAssertTrue(BrowserLoginPolicy.refusedAfterFill.contains(held), held)
+        }
+    }
+
+    func testAnAgentsOwnScriptTaintsTheDocument() {
+        XCTAssertTrue(BrowserLoginPolicy.taints(tool: "browser_evaluate", arguments: ["script": "1"]))
+        XCTAssertTrue(BrowserLoginPolicy.taints(tool: "browser_storage_set", arguments: [:]))
+        XCTAssertTrue(BrowserLoginPolicy.taints(tool: "browser_navigate", arguments: ["url": " JavaScript:alert(1)"]))
+        XCTAssertFalse(BrowserLoginPolicy.taints(tool: "browser_navigate", arguments: ["url": "https://example.com"]))
+        XCTAssertFalse(BrowserLoginPolicy.taints(tool: "browser_click", arguments: ["ref": "e1"]))
+        let tainted = BrowserLoginPolicy.Page(passwordsOn: true, isPrivate: false, agentOnPage: false, agentScript: true)
+        XCTAssertFalse(BrowserLoginPolicy.mayFill(tainted, picked: true), "a document an agent ran script in is never filled")
+        XCTAssertNil(BrowserLoginPolicy.autofill(tainted, setting: true, unlocked: true, offered: [(UUID(), .exact)]))
+    }
+
+    func testFilledPasswordsAreScrubbedFromAgentsAnswersInEverySpelling() {
+        let secret = "p@ss w\"rd&1"
+        let text = "typed \(secret); json \"p@ss w\\\"rd&1\"; form pw=p%40ss+w%22rd%261; query p@ss%20w%22rd&1"
+        let scrubbed = BrowserLoginScrub.scrub(text, secrets: [secret])
+        XCTAssertFalse(scrubbed.contains("p@ss"), scrubbed)
+        XCTAssertEqual(scrubbed.components(separatedBy: BrowserLoginScrub.mark).count - 1, 4, scrubbed)
+        let seen = BrowserLoginSecretsSeen()
+        seen.note("abc")
+        XCTAssertTrue(seen.isEmpty, "too short to scrub safely")
+        seen.note("hunter22")
+        let answer = seen.scrub(json: ["content": [["type": "text", "text": "value: hunter22"]], "isError": false]) as? [String: Any]
+        XCTAssertEqual(((answer?["content"] as? [[String: Any]])?.first?["text"] as? String), "value: [password]")
+        XCTAssertEqual(answer?["isError"] as? Bool, false)
+        BrowserLoginSecretsSeen.shared.note("brief-secret-123")
+        XCTAssertFalse(BrowserAgentBrief.cleaned("the page says brief-secret-123", values: []).contains("brief-secret-123"), "an agent's brief too")
     }
 
     func testAnOfferNeverSaysItsPassword() {
