@@ -67,6 +67,18 @@ extension E2ERunner {
         let field = ref(snapshot, "input[password]")
         check("the page's refs", !save.isEmpty && !mail.isEmpty && !field.isEmpty, snapshot)
 
+        // Browser UX stage 3: the band names the agent while it drives the
+        // page and a moment after; Take Over holds its calls until Give Back.
+        check(
+            "the driving band shows after the agent's call, naming it",
+            await eventually(2) { browser.isDrivingBandShown && browser.drivingWords.contains("is using this page") }, browser.drivingWords)
+        session.takeOver()
+        check("…Take Over says so in the band", await eventually(2) { browser.takeOverButton.title == "Give Back" })
+        let held = await tool("browser_snapshot")
+        check("…and holds the agent's next call", held.error && held.text == BrowserDriving.takenOverRefusal, held.text)
+        session.giveBack()
+        check("…Give Back lets it run again", await tool("browser_snapshot").error == false)
+
         // The ring: drawn over the clicked button, in the app's world.
         BrowserAgentActions.ringDuration = 6
         let layout = "document.documentElement.scrollHeight + ',' + document.body.getBoundingClientRect().height + ',' + document.getElementById('tail').getBoundingClientRect().top"

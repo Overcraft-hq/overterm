@@ -118,14 +118,18 @@ package struct BrowserPageMark: Codable, Equatable, Sendable {
     package var title: String?
     package var pinned: Bool?
     package var suspended: Bool?
+    /// Its browser profile; absent for Default's — and in older files,
+    /// whose pages are Default's.
+    package var profile: String?
 
-    package init(title: String? = nil, pinned: Bool = false, suspended: Bool = false) {
+    package init(title: String? = nil, pinned: Bool = false, suspended: Bool = false, profile: String? = nil) {
         self.title = title.flatMap { $0.isEmpty ? nil : $0 }
         self.pinned = pinned ? true : nil
         self.suspended = suspended ? true : nil
+        self.profile = profile == BrowserProfile.defaultID ? nil : profile
     }
 
     package var isPinned: Bool { pinned == true }
     package var isSuspended: Bool { suspended == true }
-    package var isEmpty: Bool { title == nil && !isPinned && !isSuspended }
+    package var isEmpty: Bool { title == nil && !isPinned && !isSuspended && profile == nil }
 }

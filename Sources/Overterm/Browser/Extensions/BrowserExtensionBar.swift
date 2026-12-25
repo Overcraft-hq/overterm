@@ -9,6 +9,11 @@ import Combine
 @MainActor
 package final class BrowserExtensionBar: NSStackView {
     package private(set) weak var workspace: BrowserWorkspace?
+    /// Whether its buttons show in the toolbar (`browser.toolbarExtensions`);
+    /// off, they are under ⋯ ▸ Extensions.
+    package var allowed = true {
+        didSet { if allowed != oldValue { isHidden = lastActions.isEmpty || !allowed } }
+    }
     private weak var page: BrowserSession?
     private var buttons: [String: ExtensionActionButton] = [:]
     private var observer: AnyCancellable?
@@ -57,7 +62,7 @@ package final class BrowserExtensionBar: NSStackView {
             button.update(action, tint: tint)
             if button.superview == nil { addArrangedSubview(button) }
         }
-        isHidden = actions.isEmpty
+        isHidden = actions.isEmpty || !allowed
     }
 
     private func makeButton(_ id: String) -> ExtensionActionButton {
@@ -73,9 +78,10 @@ package final class BrowserExtensionBar: NSStackView {
     @objc private func pressed(_ sender: ExtensionActionButton) { press(sender.extensionID) }
 
     /// The button's press (the scenario's too).
-    package func press(_ id: String) {
+    /// `anchor`: where its popup points — ⋯ when the buttons aren't shown.
+    package func press(_ id: String, anchor shown: NSView? = nil) {
         let page = self.page
-        let anchor = buttons[id]
+        let anchor = shown ?? buttons[id]
         Task { await extensions.press(id, page: page, anchor: anchor) }
     }
 

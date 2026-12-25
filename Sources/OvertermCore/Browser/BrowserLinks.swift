@@ -37,7 +37,7 @@ package enum BrowserLinks {
     /// What was typed in the address bar, as a URL: a URL as it is, a
     /// host[:port][/path] with http:// (https:// for a dotted public name),
     /// anything else a search.
-    package static func url(fromTyped typed: String) -> URL? {
+    package static func url(fromTyped typed: String, engine: BrowserSearchEngine = .duckDuckGo) -> URL? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         if let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https", "file", "about"].contains(scheme) {
@@ -50,8 +50,7 @@ package enum BrowserLinks {
             let secure = !isLocal(url) && url.port == nil
             return URL(string: (secure ? "https://" : "http://") + text)
         }
-        let query = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
-        return URL(string: "https://duckduckgo.com/?q=\(query)")
+        return engine.url(for: text)
     }
 
     /// Where a link opened from outside the browser — the terminal, Tab
@@ -86,5 +85,44 @@ package enum BrowserLinks {
         guard schemeA == schemeB else { return false }
         func port(_ url: URL, _ scheme: String?) -> Int? { url.port ?? (scheme == "https" ? 443 : scheme == "http" ? 80 : nil) }
         return a.host?.lowercased() == b.host?.lowercased() && port(a, schemeA) == port(b, schemeB)
+    }
+}
+
+/// Where the address field searches what isn't an address
+/// (`browser.searchEngine`). Pure.
+package enum BrowserSearchEngine: String, CaseIterable, Sendable {
+    case duckDuckGo = "duckduckgo"
+    case google
+    case bing
+    case kagi
+    case startpage
+    case brave
+
+    package var label: String {
+        switch self {
+        case .duckDuckGo: "DuckDuckGo"
+        case .google: "Google"
+        case .bing: "Bing"
+        case .kagi: "Kagi"
+        case .startpage: "Startpage"
+        case .brave: "Brave Search"
+        }
+    }
+
+    /// The search's address for `query`.
+    package func url(for query: String) -> URL? {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=?#")
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? query
+        let base: String
+        switch self {
+        case .duckDuckGo: base = "https://duckduckgo.com/?q="
+        case .google: base = "https://www.google.com/search?q="
+        case .bing: base = "https://www.bing.com/search?q="
+        case .kagi: base = "https://kagi.com/search?q="
+        case .startpage: base = "https://www.startpage.com/do/search?q="
+        case .brave: base = "https://search.brave.com/search?q="
+        }
+        return URL(string: base + encoded)
     }
 }

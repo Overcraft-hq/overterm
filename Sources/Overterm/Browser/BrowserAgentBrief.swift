@@ -281,10 +281,11 @@ package enum BrowserAgentBrief {
         return String(text.prefix(limit)) + "… (\(text.count) characters in all)"
     }
 
-    /// The tab's secret values out, every address's credentials masked,
+    /// Saved passwords and the tab's secret values out, every address's credentials masked,
     /// then the agents' gate; the whole cut to `totalLimit`.
     package static func cleaned(_ text: String, values: [String]) -> String {
-        var out = Secrets.redact(text, values: values.filter { $0.count >= 4 })
+        // The saved passwords this run filled or saved, first.
+        var out = Secrets.redact(BrowserLoginSecretsSeen.shared.scrub(text), values: values.filter { $0.count >= 4 })
         if let urls = try? NSRegularExpression(pattern: #"https?://[^\s"'`<>()]+"#) {
             let string = out as NSString
             var pieces = ""

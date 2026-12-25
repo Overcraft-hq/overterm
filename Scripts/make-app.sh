@@ -150,6 +150,12 @@ cp "$ROOT/Resources/AppIcon.icns" "$CONTENTS/Resources/AppIcon.icns"
 # A note's reading view: its page and the scripts it runs, offline
 # (Scripts/fetch-notes-web.sh; NoteResources serves them).
 cp -R "$ROOT/Resources/notes" "$CONTENTS/Resources/notes"
+# The browser's Shields: EasyList and EasyPrivacy as WebKit rule lists
+# (Scripts/fetch-content-rules.sh; BrowserShields compiles them once).
+cp -R "$ROOT/Resources/content-rules" "$CONTENTS/Resources/content-rules"
+# Saved passwords' registrable domains: the Public Suffix List
+# (Scripts/fetch-public-suffix.sh; BrowserPublicSuffixes reads it).
+cp -R "$ROOT/Resources/public-suffix" "$CONTENTS/Resources/public-suffix"
 # Settings ▸ About ▸ Acknowledgements: what Overterm ships of others', and
 # their licences (Scripts/fetch-licenses.sh).
 cp -R "$ROOT/Resources/licenses" "$CONTENTS/Resources/licenses"
@@ -232,14 +238,47 @@ cat > "$CONTENTS/Info.plist" <<PLIST
          person is asked per site first (BrowserMediaRequest), then macOS. -->
     <key>NSCameraUsageDescription</key>
     <string>A web page or a program running within ${APP_NAME} would like to use your camera.</string>
+    <!-- A page's navigator.geolocation (macOS 27's WebKit): the person is
+         asked per site first (BrowserSitePermissions), then macOS. -->
+    <key>NSLocationUsageDescription</key>
+    <string>A web page within ${APP_NAME} would like to use your location.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>A web page within ${APP_NAME} would like to use your location.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>A program running within ${APP_NAME} would like to use speech recognition.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>A program running within ${APP_NAME} would like to access your system's audio.</string>
+    <!-- Web links (browser, daily driver): http and https, so macOS lists
+         Overterm among the browsers — never the default until the person
+         picks it (Settings ▸ Browser ▸ Make Overterm the Default Browser).
+         An outside link opens full size, locked (AppDelegate.openWebLinks). -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>Web site URL</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>http</string><string>https</string></array>
+        </dict>
+    </array>
     <!-- Finder's Open With and the Dock icon: a folder opens as a tab, a
          file in the editor. Alternate rank: listed, never the default. -->
     <key>CFBundleDocumentTypes</key>
     <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Web page</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array><string>public.html</string><string>public.xhtml</string></array>
+        </dict>
         <dict>
             <key>CFBundleTypeName</key>
             <string>Folder</string>

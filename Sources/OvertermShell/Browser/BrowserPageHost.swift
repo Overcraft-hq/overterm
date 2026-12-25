@@ -1,9 +1,15 @@
 import AppKit
 import Combine
 
-/// The window's own browser (browser Stage 3; docs/design/browser/analysis.md,
-/// 4.1, 4.2): the Browser Page's pages and the second `BrowserViewController`
-/// that shows them. It belongs to the window, not to a terminal tab, so no
+/// The browser's full size (browser UX, stage 5): over the body, the
+/// column's own `BrowserViewController` lent to it (`container`), so the
+/// same pages and web views show — nothing moves, nothing loads. What it
+/// holds besides is the retired Browser Page's workspace, made only for a
+/// page a session of before left in it.
+///
+/// Before (browser Stage 3; docs/design/browser/analysis.md, 4.1, 4.2):
+/// the Browser Page's pages and the second `BrowserViewController` that
+/// showed them. It belongs to the window, not to a terminal tab, so no
 /// pane's bridge path or token leads to it — no agent sees it. Its pages are
 /// made the first time the page shows (a session's addresses wait until
 /// then), parked off screen while it is hidden, and closed with the window.
@@ -17,9 +23,13 @@ import Combine
 package final class BrowserPageHost {
     /// The window's pages, made the first time they are needed.
     package private(set) var workspace: BrowserWorkspace?
-    /// The page's view of them: made with the page's view, never shared
-    /// with the column (one workspace is never shown in two places).
+    /// The controller that shows in the full size: the column's, while lent.
     package private(set) var controller: BrowserViewController?
+    /// The full size's view, the column's browser put in it while it shows.
+    package var container: NSView?
+    /// What the column showed when the full size took the browser from it
+    /// (nil: it was shut): given back when the full size goes.
+    package var columnBefore: BrowserColumnController.Mode?
     /// What the last session left, loaded when the page first shows.
     package private(set) var pending: BrowserPageSession?
     /// Whether the page is the one over the body now.
@@ -63,12 +73,16 @@ package final class BrowserPageHost {
     /// the page showing, a Private Page or one an agent acts on.
     package func suspendIdlePages(now: Date = Date()) {
         let minutes = Settings.shared.browserSuspendAfter
-        guard minutes > 0, let workspace, let controller else { return }
+        // The pages the browser shows now: the selected tab's, its locked ones with them.
+        guard minutes > 0, let controller, let workspace = controller.workspace ?? workspace else { return }
         let idle = workspace.idlePages(after: minutes, now: now)
         if !idle.isEmpty { controller.suspend(idle, quietly: true) }
     }
 
-    package func setController(_ controller: BrowserViewController) { self.controller = controller }
+    package func setController(_ controller: BrowserViewController?) {
+        self.controller = controller
+        if controller != nil, idleWatch == nil { watchIdlePages() }
+    }
 
     /// The session's part, read back at launch: the pages wait for the page.
     package func restore(_ saved: BrowserPageSession) {
@@ -87,15 +101,12 @@ package final class BrowserPageHost {
     /// the view, or parked off screen with its inspector remembered.
     package func setShowing(_ showing: Bool, ports: [ListeningPort] = []) {
         isShowing = showing
-        guard let controller else { return }
-        controller.show(showing ? workspace : nil, ports: ports)
     }
 
     /// The window closes: every page goes with it, a Private Page's store too.
     package func closeAll() {
         idleWatch?.cancel()
         idleWatch = nil
-        controller?.show(nil, ports: [])
         workspace?.closeAll()
     }
 }

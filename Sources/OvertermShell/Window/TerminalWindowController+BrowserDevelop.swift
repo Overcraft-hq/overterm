@@ -12,7 +12,7 @@ extension TerminalWindowController {
     /// browser on — whether or not its column is open.
     package var developPage: BrowserSession? {
         guard Settings.shared.browserEnabled else { return nil }
-        if store.showingOverlay == .browser { return browserPageHost.workspace?.active }
+        if store.showingOverlay == .browser { return browser?.session }
         guard let tab = store.selected else { return nil }
         return browserWorkspace(for: tab, create: false)?.active
     }

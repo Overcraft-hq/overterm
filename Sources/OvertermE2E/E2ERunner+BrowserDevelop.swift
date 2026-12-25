@@ -38,6 +38,24 @@ extension E2ERunner {
         }
         let all = items(NSApp.mainMenu)
         let develop = ids.compactMap { id in all.first { $0.identifier?.rawValue == id } }
+
+        // Browser UX stage 2: one row — the menus at its end, no tool
+        // shown as a button by default; a switch in Settings shows one.
+        if let browser = app.browser {
+            check("the toolbar shows no tool's button by default", browser.toolbarShown.isEmpty, "\(browser.toolbarShown)")
+            check("…its ✦ and ⋯ menus are there", !browser.agentMenuButton.isHidden && !browser.developMenuButton.isHidden)
+            let toolbarItems = items(browser.developToolbarMenu())
+            check(
+                "…⋯ holds View ▸ Develop's commands",
+                ids.allSatisfy { id in toolbarItems.contains { $0.identifier?.rawValue == id } }, "\(toolbarItems.compactMap(\.identifier?.rawValue))")
+            check(
+                "…✦ holds the agent's hand-offs",
+                browser.agentMenu().items.compactMap(\.identifier?.rawValue).starts(with: ["browserAgentMenu.ask", "browserAgentMenu.pick", "browserAgentMenu.askWhy"]))
+            Settings.shared.set("browser.toolbarInspector", .bool(true))
+            check("a switch shows Web Inspector as a button", await eventually(3) { browser.toolbarShown == [.inspector] }, "\(browser.toolbarShown)")
+            Settings.shared.set("browser.toolbarInspector", nil)
+            check("…and off again", await eventually(3) { browser.toolbarShown.isEmpty })
+        }
         check("View ▸ Develop has its items", develop.count == ids.count, "\(develop.compactMap(\.identifier?.rawValue))")
         // Safari's inspector rows open Develop, each a command (and so a ⌘K row).
         let developMenu = all.first { $0.submenu?.title == "Develop" }?.submenu

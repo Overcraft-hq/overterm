@@ -20,30 +20,28 @@ package enum BrowserMove {
     /// agent, it says the agents lose the page; into a tab, always that they
     /// get it — an agent may start there later.
     package static func title(_ direction: Direction, tabHasAgent: Bool) -> String {
-        switch direction {
-        case .toBrowserPage: tabHasAgent ? "Move to the Browser Page — agents in this tab will no longer see it" : "Move to the Browser Page"
-        case .toTab: "Move to This Tab — agents in this tab will be able to see it"
-        }
+        // Browser UX stage 5: the move is the page's lock (`BrowserAccess`).
+        BrowserAccess.toggleTitle(locked: direction == .toTab, tabHasAgent: tabHasAgent)
     }
 
     /// The verb's short name, for a toolbar button's first line.
     package static func shortTitle(_ direction: Direction) -> String {
         switch direction {
-        case .toBrowserPage: "Move to the Browser Page"
-        case .toTab: "Move to This Tab"
+        case .toBrowserPage: "Lock"
+        case .toTab: "Unlock"
         }
     }
 
     /// ⌘K's second line.
     package static func subtitle(_ direction: Direction) -> String {
         switch direction {
-        case .toBrowserPage: "The page showing, to the window's Browser Page — no agent sees it there"
-        case .toTab: "The Browser Page's page, into this tab's browser — its agents can see it"
+        case .toBrowserPage: "The page showing, locked — no agent sees it, and it stays when you switch tabs"
+        case .toTab: "The page showing, unlocked — this tab's agents can see it"
         }
     }
 
     /// What an agent's call in flight on a page moved out of its tab ends
     /// with, and what it reads next: the page is gone from its tools.
     package static let movedOut =
-        "The person moved this page out of this tab, to the window's Browser Page: no tool reaches it now. browser_tabs lists this tab's pages."
+        "The person locked this page: no tool of this tab reaches it now. browser_tabs lists this tab's pages."
 }

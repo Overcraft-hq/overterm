@@ -4670,81 +4670,182 @@ for that one layout, and keeps the window's frame. Room is
   under 320 × 160 widens it too. Without `_setInspectorAttachmentView:`
   WebKit docks where it likes or opens its window; without `_inspector`
   the right-click's Inspect Element is the way in.
-- **The Browser Page** (browser Stage 3; docs/design/browser/analysis.md,
-  4.1, 4.2, 4.6): `WorkspaceOverlay.browser`, a page over the body declared
-  as a `WorkspacePage` (`TerminalWindowController+BrowserPage`), View ▸
-  Browser Page, ⌥⌘L (`browser.page`). It holds the window's own browser,
-  `BrowserPageHost`: a `BrowserWorkspace` that belongs to no tab and a
-  second `BrowserViewController` showing it — the same toolbar, tab strip,
-  find bar, console, network list and inspector, with the room of the whole
-  body (`setZoomed(true)`, no zoom button) — never the column's workspace.
-  No agent reaches it: the bridge resolves a pane only to its tab's
-  workspace (`agentBrowser(forPane:)` over `browserWorkspaces`), so
-  `browser_tabs` never lists these pages; its ✦ hands a page to the selected
-  tab's agent as the person's own act, masked by that tab's secrets. Its
-  workspace is made the first time the page shows — a session's addresses
-  wait until then (`pending`) —, its showing page is parked off screen while
-  the page is hidden (`setShowing`) and back when it shows; its ✕ asks
-  nothing and leaves the pages behind it, parked, until closed one by one
-  or with the window (`windowClosing`). The right slot and the columns are
-  untouched (`OvertermColumns` not bumped). While it shows, Develop
-  (`developPage`) and its inspector rows act on it (`activeBrowser`).
-  Saved with its window: `SessionState.browserPage`, a `BrowserPageSession`
-  (pure: the addresses `BrowserPageSession.kept` keeps, which showed,
-  whether it was in the strip — `TabStore.addOverlay` puts it back there
-  unshown). ⌘K: Browser Page, New Private Page, Open in the Browser Page….
-  Seams: the rail's panel (Stage 4) lists `BrowserPageHost.workspace`;
-  Move (Stage 5) takes a `BrowserSession` from one workspace into the other,
-  its web view re-parented; the web-extension host (Stage 10) hears of
-  every workspace's pages, a tab's or the window's, as they open, close
-  and are selected (`BrowserExtensions.pageOpened`…), so the Browser
-  Page's workspace is one more extension window and its toolbar has the
-  same extension buttons; a Private Page gets none unless allowed.
-  `BrowserWorkspace.onMake` stays a seam for a host that must hear of a
-  workspace before its first page.
-- **Moving a page** (browser Stage 5; docs/design/browser/analysis.md,
-  4.4): Move to the Browser Page (the column's page) and Move to This Tab
-  (the Browser Page's, into the selected tab — the tab it came from may be
-  gone), on the page's tab menu, the toolbar's swap button
-  (`BrowserViewController.moveVerb`/`onMovePage`, the window deciding), the
-  panel's This Tab and Browser Page rows (`BrowserPanelActions.moveTitle`)
-  and View ▸ Move Page / ⌘K (`browser.movePage`, no key by default). What
-  moves is the `BrowserSession` itself: `BrowserWorkspace.take` removes it
-  without closing it — its hooks cleared, the agent guard's hold on it and
-  what it stopped dropped, its extension tab closed — and `adopt` puts it
-  after the page showing and shows it, its hooks (`wire`) to the new
-  workspace; the one web view is re-parented, so history, script state,
-  console, network log, zoom and a Private Page's store come with it, and
-  nothing loads again. The place it leaves lets go synchronously
-  (`show` on the old workspace parks it, its inspector closed and
-  remembered) before the new place shows it, where the inspector opens
-  again docked (`scheduleInspectorReturn`). The verbs' words (`BrowserMove`,
-  pure) say what it means for the tab's agents: out of a tab with an agent
-  "agents in this tab will no longer see it", into a tab always "will be
-  able to see it". Agents reach only their tab's workspace
-  (`agentBrowser(forPane:)`), so a page moved out leaves their tools —
-  a call in flight on it ends with `BrowserError.moved`
-  (`BrowserSession.endCalls`: its loads and scripts waited on) — and one
-  moved in enters them, the host gate checking at the next read. No tool
-  moves a page. The session follows where each page lives: the tab's
-  `browserPages`, the window's `BrowserPageSession` (a Private Page in
-  neither). Checked by `BrowserMoveTests` and the `browserPage` scenario's
-  `browserPageMoveChecks`.
+- **History** (daily driver): `BrowserHistory` (pure: what is recorded —
+  the web's pages, never a Private Page's or one an agent drives —,
+  frecency from the last ten visits' age buckets times the count, typed
+  visits double, decayed at query time by the last visit; matching on
+  title and address words' starts or anywhere in the address; Safari's
+  inline completion, host first; days; Clear History's ranges), kept by
+  `BrowserHistoryStore` — SQLite at `AppEnvironment.browserHistoryFile`,
+  0600 from its first byte, a row a page per profile, its visits, an FTS5
+  index (prefix 2 and 3) over title and bare address, the bare address
+  indexed for prefixes, favicons by host — on `BrowserHistoryService`'s
+  one serial queue (never the main thread). `BrowserWorkspace` records each
+  visit; `BrowserFavicons` fetches a host's icon once, cookieless, 256 KB at
+  most. The address field's suggestions are `BrowserOmnibox` (pure order:
+  open pages, servers, Saved, history, search) in `BrowserOmniboxPanel`, a
+  panel that never takes the keyboard; ⌘Y (`browser.history`) shows
+  `BrowserHistoryView` in the Browser panel; ⌘K's `webHistory` group reads
+  the same suggestions.
+- **Import** (daily driver): Settings ▸ Browser ▸ Import
+  (`BrowserImportSettings`) runs `BrowserImporter` only on the person's
+  press, after `BrowserImportSheet` named the folder and files. Where it
+  looks is `AppEnvironment.browserImportHome` — the home, or a folder of
+  the run's own in an isolated run or unit test. `BrowserImportReader`
+  copies a Chromium `History` or Safari's `History.db` (with its journal)
+  to a folder of its own, opens the copy (by its real path: the temporary
+  folder is under the `/var` link), reads visits and deletes the copy;
+  `BrowserImport` (pure) reads Chromium's `Local State` names and
+  `Bookmarks`, Safari's `Bookmarks.plist`, its export's `History.json` and
+  a bookmarks HTML, and folds visits into pages; `BrowserHistoryStore.
+  importPages` takes them in one transaction, idempotently; bookmarks go
+  to Saved (`BrowserAddressStore.pinAll`). Read on a GCD thread. Never
+  cookies or passwords; Safari's folder needs Full Disk Access, which the
+  sheet explains.
+- **Vertical tabs** (daily driver, `browser.tabLayout`, `BrowserTabLayout`):
+  full size with the sidebar layout, `BrowserPanel.sections` puts this
+  tab's pages first as `SectionID.tabs` (`BrowserVerticalTabsView`), in the
+  workspace's order — `BrowserWorkspace.move` keeps a drag within its run
+  (`BrowserPageOrder.moved`). The row's pages are `BrowserTabRow.Layout.addressOnly`
+  (‹ ›, the address centred, the buttons) while the panel shows them (`BrowserViewController.tabsPanelOnScreen`),
+  folded into `N ▾` while it doesn't. The right click is the row's own
+  `tabMenu(for:)` (an AppKit catcher over the row that takes only right
+  and middle clicks); ↑↓ ↩ ⌫ are `browserPanelKey`, through `sidebarKey`.
+- **Site permissions** (daily driver): the address field's `siteButton` —
+  at its start while edited, and in compact tabs at rest the mark beside
+  the domain (`BrowserAddressRest.hostMark`, `placeSiteButton`) —
+  opens `siteMenu()` (`BrowserViewController+SiteMenu`: `BrowserSiteSecurity`,
+  permissions, Shields, zoom, site data). `BrowserSitePermissions` (pure:
+  decisions per site and profile, `outcome` — refused whenever an agent
+  drives the page) kept by `BrowserSitePermissionStore`
+  (`AppEnvironment.browserSitePermissionsFile`, 0600);
+  `BrowserSession+SitePermissions` answers WebKit's camera/microphone and
+  (macOS 27) geolocation requests and the notifications shim's
+  (`BrowserWebNotifications`, a page-world script and a
+  `WKScriptMessageHandlerWithReply`; posted through
+  `UNUserNotificationCenter` with `AttentionNotifier.authorized(then:)`,
+  the decision checked at every post). Screen sharing has no WebKit hook:
+  Block wraps `getDisplayMedia`. Settings ▸ Browser ▸ Site Permissions is
+  `BrowserSitePermissionsSettings`.
+- **Shields** (daily driver): `Scripts/fetch-content-rules.sh` fetches
+  EasyList and EasyPrivacy at a pinned gh-pages commit (SHA-checked) and
+  converts them with `Scripts/content-rules/abp2webkit.py` — network rules
+  WebKit can say exactly, generic element hiding, exceptions last in every
+  chunk (`ignore-previous-rules` reaches only its own list), chunks of 40k
+  rules under WebKit's 150k cap; the rest left out and counted — into raw
+  deflated JSON in `Resources/content-rules` (checked in, acknowledged in
+  `Resources/licenses`). `BrowserShields.load` compiles them once into the
+  support folder's rule list store (an isolated run's own), keyed by the
+  pin; `BrowserSession.applyShields`, at each main-frame navigation, adds
+  or removes them by `BrowserShields.applies` — never local servers, the
+  agents' hosts (never `*`) or `browser.shieldsOff`. WebKit reports nothing
+  of what it blocked, so no count is shown.
+- **One browser in two sizes** (browser UX, stage 5; was the Browser Page,
+  browser Stage 3): the column's browser shows beside the terminal (⇧⌘B,
+  `browser.toggle`) or full size over the body (⌥⌘L, `browser.page`,
+  View ▸ Browser Full Size, the "Browser" chip in the strip —
+  `WorkspaceOverlay.browser`, a `WorkspacePage` in
+  `TerminalWindowController+BrowserPage`); ⤢ (`onToggleZoom` →
+  `toggleBrowserSize`) and ⇧⌘B while it is full size go back. Full size
+  is the *same* `BrowserViewController`: `BrowserColumnController.lend`
+  puts its view in the page's container (`BrowserPageHost.container`) and
+  `takeBack` returns it, so the pages, their web views, the console and
+  the inspector are the ones beside the terminal — nothing moves or loads.
+  The column is shut while it is lent (`shutBrowserColumn`, what it showed
+  kept in `BrowserPageHost.columnBefore`) and reopened when the full size
+  goes (`reopenBrowserColumn`). `BrowserPageHost.controller` is the lent
+  controller while it shows (Develop's `developPage`, `activeBrowser`,
+  `askAboutSelection`); its own `workspace` is made only to hold a page a
+  session of before left on the Browser Page, and those are locked into
+  the selected tab's browser the first time the full size shows
+  (`adoptRetiredBrowserPages`). A page made while it shows starts as
+  `browser.newPageAccess` says of one opened full size
+  (`BrowserViewController.opensFullSize`). The session: `SessionState.browserPage`
+  keeps only whether the chip is in the strip; a saved one with pages (an
+  older version's) is merged into the kept pages by `BrowserAccess.migrate`
+  (pure — kept first, then the page's, the shown one kept, nothing lost) and
+  restored as locked pages. `browser.restorePages` off restores none.
+- **A lock on each page** (browser UX, stage 5; `BrowserAccess`, pure):
+  whether this tab's agents can see a page is on its own tab — ✦ they can,
+  🔒 none can — and a press on it switches it (`BrowserTabStrip.onToggleAccess`
+  → `onToggleKeep`); while the tabs are folded the toolbar's lock button
+  and ⋯ say it. The lock is a kept page's isolation (BROW-N8,
+  `BrowserKeptPage`): the tools list and act on `agentPages`/`agentActive`
+  only, a call refuses while a locked page shows, and a locked page is the
+  window's — it stays when you switch tabs (`handKeptPages`). The bridge's
+  per-pane path (`agentBrowser(forPane:)` over `browserWorkspaces`) is
+  unchanged. `browser.movePage` keeps its id as the lock's command
+  (`browserMove(for:)` gives the lock's words; `moveBrowserPage` switches
+  it; a retired Browser Page's page still moves into the tab with
+  `take`/`adopt`); Move to Tab ▸ still takes a page into another tab's
+  browser. What a new page starts as is `browser.newPageAccess` (held when
+  edited outside): `BrowserWorkspace.newPage(origin:)` tells the window
+  (`onNewPage`), which locks it, leaves it open, or marks it
+  `needsAgentAsk` — then the first agent call on it asks through
+  `BrowserMCP.accessAsk` (`WriteConfirmation`, Allow or Lock). A page an
+  agent makes itself (`openTab`, origin `.agent`) is always its tab's.
+- **The chrome** (browser UX, stages 1–4): one row — ‹ ›, the address
+  with ↻ inside it, the pages, then ✦ and ⋯. `BrowserToolbar` (pure)
+  says which tools also show as buttons and in what order
+  (`browser.toolbarOrder` with a switch each, `browser.toolbar<Action>`;
+  the extensions' buttons only by default — `BrowserExtensionBar.allowed`,
+  else ⋯ ▸ Extensions); ✦ (`agentMenu`) holds Ask an Agent About This
+  Page…, Pick an Element, Ask Why (greyed with nothing to ask about) and
+  Capture All Sizes; ⋯ (`developToolbarMenu`) is View ▸ Develop's own
+  items made again (`MainMenu.browserDevelopMenu`, validated by the
+  window), a screenshot, Site Data, Open in Your Browser and the drawer's
+  tabs. `BrowserTabRow` (pure) puts the pages in the toolbar's row, folded
+  into `N ▾` (`pagesMenu`: the window's locked pages and this tab's
+  apart) under 600 pt, or in a row of their own (`browser.tabRow`,
+  `browser.tabFold`). A page with no address is the new-page view
+  (`BrowserStartView`, pure): this checkout's servers, saved addresses and
+  recently closed pages in the person's order (`browser.startSections`);
+  a bare port typed in the address, the panel or ⌘K (`:51`) opens the
+  tab's server on it (`BrowserStartView.server(forTyped:ports:)`), ⌘K's
+  first row opens a typed address (`PaletteModel.typedItem`,
+  `BrowserStartView.looksLikeAddress`), and what isn't an address is
+  searched with `browser.searchEngine` (`BrowserSearchEngine`). Under the
+  page the dev bar is a status line (`BrowserStatusLine`, pure: the parts
+  with news in words — "127 requests, 3 failed" —, `browser.statusLine`),
+  each part opening its drawer tab; the drawer's tabs, Ask Why in Console
+  and Network, Agent only where agents reach the page (`pageAgentsReach`).
+- **The agent driving** (browser UX, stage 3; `BrowserDriving`, pure):
+  every browser call begins and ends on the page it drives
+  (`BrowserMCP.callTool` → `BrowserSession.agentCallBegan`/`agentCallEnded`),
+  so a band names the agent and its last action while a call runs and three
+  seconds after, the page's edge tinted (`browser.drivingBandTint`), its
+  tab's ✦ lit; above or below the page (`browser.drivingBandPosition`).
+  Take Over (`takeOver`) ends the calls in flight and holds the next ones —
+  they read `BrowserDriving.takenOverRefusal` — until Give Back; Stop
+  (`stopAgent`, ⌘. in the browser, `browser.stop`, else the page's load)
+  ends those in flight with `BrowserError.stoppedByPerson`.
 - **The rail's Browser panel** (browser Stage 4; docs/design/browser/
   analysis.md, 4.3, 4.5): `SidebarPanel.browser`, the globe in the rail
   (on with `browser.enabled`), View ▸ Browser Panel (`browser.panel`, no
   key by default). One list of everything the window can show in a
   browser, as `BrowserPanel.sections` (pure) makes it from
-  `BrowserPanel.Inputs`: Browser Page (`BrowserPageHost.workspace`, or its
-  pending addresses), This Tab, Other Tabs of This Checkout (tabs whose
+  `BrowserPanel.Inputs`, an empty section left out (browser UX): Servers
+  first, named by what runs them (`BrowserServers`, pure — `vite :5173`;
+  the agents' own listeners left out unless `browser.serversShowAgents`;
+  the checkout in its header), This Tab (a locked page marked 🔒), Window
+  (a retired Browser Page's unmade pages), Other Tabs of This Checkout (tabs whose
   `checkoutSource` root is the selected tab's; their workspaces or
   `pendingBrowserPages`), Servers (the selected tab's `ports`,
   `containerPorts` and `forwardPorts`, once an address, and the simulator's
-  row with the device the column already knows), Pinned and Recently
-  Closed. A page row opens its own place (`openBrowserPanelRow`); a server,
-  a pinned or a typed address opens beside the terminal, or on the Browser
-  Page with Settings ▸ Browser ▸ `browser.opensIn`; each has Open in the
-  Browser Page and Open in Safari (`BrowserOpenIn`, recorded in an isolated
+  row with the device the column already knows), Saved (the address book's
+  pinned addresses, so "pinned" means a page tab's pin only) and Recently
+  Closed, folded. Where a page opens when nothing says where is
+  `BrowserOpening` (pure): `browser.opensIn` — full size by default, or
+  beside the terminal — for the panel's field, + and rows, ⌘K's address
+  and server rows, the new page's buttons and the title bar's globe; a
+  terminal's link by `browser.linksOpenIn` ("same", or a size kept from
+  before); while the full size is in the strip a page from the panel, ⌘K
+  or the new page opens there and never pops the column too; ⌥-click the
+  other size. ⇧⌘B (beside), ⌥⌘L (full) and ⤢ stay explicit, and an
+  agent's page goes to its tab's browser as before. Every page row
+  (`opensInEitherSize`) and new-page button has Open Full Size and Open
+  Beside (`openBrowserPanelRow(_:size:)`), the panel's ⋯ Open Browser Full
+  Size and Open Browser Beside (`showBrowser`), and rows Open in Safari (`BrowserOpenIn`, recorded in an isolated
   run). `BrowserPanelModel` builds only while it is the panel on screen
   (`updateBrowserPanelVisibility`): every workspace's `changed` reaches it
   through `BrowserWorkspace.anyChanged`, the tabs and the selected tab's
@@ -4760,8 +4861,8 @@ for that one layout, and keeps the window's frame. Room is
   user and password dropped from every address, a Private Page never in
   it. The header's address field suggests from it, pinned first.
 - **Private Page** (decision 6; View ▸ New Private Page,
-  ⇧⌥⌘N, `browser.privatePage`): on the Browser Page while it shows, else in
-  the tab's column. `BrowserSession(isPrivate:)` gets a store of its own,
+  ⇧⌥⌘N, `browser.privatePage`): in the browser as it shows, full size or
+  beside the terminal; marked with a mask. `BrowserSession(isPrivate:)` gets a store of its own,
   `WKWebsiteDataStore.nonPersistent()`, whatever the workspace's store is;
   a popup and a duplicate of one are private too. Its tab says "Private ·"
   (`BrowserTabStrip.title`); it is never in the session (`savedPages`) nor
@@ -4880,7 +4981,36 @@ for that one layout, and keeps the window's frame. Room is
   plain HTTP, asked again after a wrong answer up to three times) — the
   credential goes to WebKit `.forSession`, never into a log or the console,
   and to the keychain only when Remember is ticked (`BrowserPasswords`,
-  memory in an isolated run); a client certificate picked with Security's
+  memory in an isolated run); a login form's password, saved and filled
+  (`BrowserLogins`: one keychain item per login — service
+  `<bundle id>.browser-logins.<profile>`, account the login's id; the
+  data-protection keychain behind user presence where the signature has a
+  keychain group, else — every ad-hoc release today — the login keychain,
+  where the accessibility class isn't enforced and any program may ask
+  for an item (the person allows it) — and a non-secret index,
+  `browser-logins.json`, 0600; memory in an isolated run). Its page script
+  (`BrowserLoginScript`) runs in a content world of its own, its handler
+  registered there only: it says a frame has a password field and what a
+  submitted login typed, from the main frame and frames of its origin only
+  (`BrowserSession+Logins`). The save bar and the address field's key are
+  `BrowserLoginControls`; a fill is the app's — values handed to one
+  frame's fields by `callAsyncJavaScript` in that world, the frame's origin
+  checked against the login's site first (`BrowserLoginSite`, pure: exact
+  host, then its registrable domain by the bundled Public Suffix List,
+  `BrowserPublicSuffixes`, `Scripts/fetch-public-suffix.sh`; never a https
+  login on http), against the main frame's committed origin — never
+  `webView.url`, nothing while a navigation is pending, and the script
+  itself checks `location.origin` — and the keychain item's own origin
+  (`kSecAttrGeneric`), not the index's — after
+  `BrowserLoginLock` (LocalAuthentication; locked by the screen lock, sleep
+  or `browser.passwordsLockAfter` idle). Nothing saves or fills while an
+  agent drives the page or has a call on it (`BrowserLoginPolicy`), a
+  Private Page never saves, no agent's tool touches them; a document an
+  agent ran its own script in is never filled (`BrowserLoginPolicy.taints`),
+  a filled one refuses agents' reads of it (`refusedAfterFill`) — both held
+  by the history entries the document reached, so a back or forward keeps
+  them — and every agent tool's answer and brief has this run's filled and
+  saved passwords scrubbed (`BrowserLoginSecretsSeen`). A client certificate picked with Security's
   identity chooser from the keychain's identities, kept for the run
   (`BrowserClientIdentities`; an isolated run reads no keychain and offers
   only its stand-ins, `isolatedIdentities` — the scenario's self-signed
@@ -5054,10 +5184,10 @@ for that one layout, and keeps the window's frame. Room is
   `BrowserNetworkText.agentBody` — a JSON or form value whose name looks
   secret whole, token shapes and credential pairs anywhere, 16 KB at most.
   Response bodies are not recorded (WebKit's delegate carries none) and it
-  says so. No tool reaches the Browser Page's pages: a pane's bridge path
-  resolves only through `agentBrowser(forPane:)`, its own tab's workspace,
-  and no tool moves a page; the `browserPage` scenario sweeps every index a
-  tool takes past the tab's own pages.
+  says so. No tool reaches a locked page: a pane's bridge path resolves
+  only through `agentBrowser(forPane:)`, its own tab's workspace, whose
+  tools skip locked pages, and no tool locks, unlocks or moves a page; the
+  `browserPage` scenario checks `browser_tabs` before and after a lock.
 - **The camera** (`PaneScreenshot`, BROW-G4): the browser's and the
   simulator's toolbars each have one. The browser's takes the page, masked
   (below; ⌥-click for it as it shows) — `BrowserSession.screenshot(masking:)`,

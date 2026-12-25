@@ -14,14 +14,14 @@ final class BrowserUXTests: XCTestCase {
         menu.items.flatMap { [$0] + ($0.submenu.map(items(of:)) ?? []) }
     }
 
-    /// BROW-U3: Focus the Browser's Address is a command in the menu, with
-    /// no key by default (D-21) — bindable.
-    func testFocusTheAddressIsACommandWithNoKey() throws {
+    /// BROW-U3: Focus the Browser's Address is a command in the menu; the
+    /// browser UX gives it ⌃⌘L by default (⌥⌘O, proposed, is New opencode Tab's).
+    func testFocusTheAddressIsACommandWithItsKey() throws {
         let command = try XCTUnwrap(KeyCommands.byID["browser.focusAddress"])
-        XCTAssertNil(command.defaultKey)
+        XCTAssertEqual(command.defaultKey, "ctrl+cmd+l")
+        XCTAssertEqual(KeyCommands.byID["tabs.newOpencode"]?.defaultKey, "alt+cmd+o", "why not ⌥⌘O")
         let item = try XCTUnwrap(items(of: MainMenu.build()).first { $0.identifier?.rawValue == "browser.focusAddress" })
         XCTAssertEqual(item.action, #selector(TerminalWindowController.focusBrowserAddress(_:)))
-        XCTAssertEqual(item.keyEquivalent, "")
     }
 
     /// BROW-U4: the empty column's list follows the tab's ports while it

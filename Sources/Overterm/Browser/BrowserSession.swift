@@ -53,6 +53,26 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// agent's tool reaches it (`BrowserKeptPage`). Set by
     /// `BrowserWorkspace.setKept`, which keeps the kept ones first.
     @Published package internal(set) var isKept = false
+    /// Browser UX stage 3: the agent driving the page now, or a moment ago
+    /// (`BrowserDriving`); nil while none is.
+    @Published package internal(set) var driving: BrowserDriving.State? {
+        didSet { if driving == nil { permissionRefusal = nil } }
+    }
+    /// A permission the page asked for while an agent drove it, refused:
+    /// the band's words while it shows (`BrowserSitePermissions.agentRefusal`).
+    @Published package internal(set) var permissionRefusal: String?
+    /// The person took the page over: the agent's next calls are held
+    /// until Give Back (`BrowserDriving.takenOverRefusal`).
+    @Published package internal(set) var isTakenOver = false
+    /// `browser.newPageAccess` is "ask": an agent's first call on it asks
+    /// the person first (`BrowserAccess`); set by the window, cleared once answered.
+    package var needsAgentAsk = false
+    /// Agent calls running on it now.
+    package internal(set) var drivingCalls = 0
+    /// The agent calls driving it now, which Stop and Take Over end whole.
+    package internal(set) var openCalls: [BrowserDrivingCall] = []
+    /// The band's linger after the last call.
+    var drivingLinger: Task<Void, Never>?
     /// Suspended (Suspend Tab): made in a page's place with nothing loaded
     /// — that page's web view, its process and inspector let go — its
     /// address and title kept; it loads again when it shows (`wake`).
@@ -65,6 +85,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// Reload on save for this page alone (BROW-G10): nil follows
     /// Settings ▸ Browser, else the page's tab menu set it.
     package var reloadsOnSave: Bool?
+    /// Shields wanted for the page's site now, and the lists on its web view.
+    package internal(set) var shieldsOn = false
+    var shieldsAttached = false
     /// Where the page's file chooser opens: its tab's checkout (BROW-G1).
     package var fileFolder: () -> URL? = { nil }
     /// target=_blank, window.open: a new page in the same browser (its tab
@@ -140,11 +163,17 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// never saved in the session nor offered to reopen — gone when it
     /// closes. A page it opens is private too (WebKit hands it the store).
     package let isPrivate: Bool
+    /// The browser profile it belongs to (`BrowserProfile`), fixed for its
+    /// life: its store is that profile's. Nothing — no agent's tool — moves it.
+    package let profile: String
 
     /// While an agent's call acts on this page (`BrowserWorkspace`'s
     /// guard): a download it starts is asked first, and the certificate
     /// page's buttons do nothing.
     package var agentActing: () -> Bool = { false }
+    /// Saved passwords on this page (`BrowserSession+Logins`): its login
+    /// form's frames, the save bar's offer. Memory only.
+    @Published package internal(set) var logins = BrowserPageLogins()
 
     /// What the page waits on the person for, the first shown as a sheet
     /// on the browser's window (`BrowserPageDialog`). Each is answered
@@ -200,12 +229,19 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// opener's store comes with it). `dataStore`: cookies and storage for
     /// a page of its own — the shared store, or its checkout's
     /// (`BrowserDataStores`).
-    package init(configuration given: WKWebViewConfiguration? = nil, dataStore: WKWebsiteDataStore? = nil, isPrivate: Bool = false) {
+    package init(
+        configuration given: WKWebViewConfiguration? = nil, dataStore: WKWebsiteDataStore? = nil, isPrivate: Bool = false,
+        profile: String = BrowserProfile.defaultID
+    ) {
         let configuration = given ?? WKWebViewConfiguration()
+        self.profile = profile
         // A private page's store is its own and in memory, whatever was asked.
         if given == nil { configuration.websiteDataStore = isPrivate ? .nonPersistent() : dataStore ?? BrowserDataStores.shared }
         self.isPrivate = isPrivate
         configuration.preferences.isElementFullscreenEnabled = true
+        // What it says it is (`browser.userAgent`): Safari's by default.
+        configuration.applicationNameForUserAgent = BrowserUserAgents.applicationName(
+            Settings.shared.browserUserAgent, safariVersion: BrowserUserAgents.installedSafariVersion)
         // The hammer opens the Web Inspector through WebKit's own
         // `_inspector`, which does nothing at all until developer extras
         // are on: `isInspectable` below only buys the right-click Inspect
@@ -239,6 +275,15 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: Self.trustHandler)
         // The picker's answers: its own world's only, never the page's.
         controller.add(WeakMessageHandler(self), contentWorld: BrowserElementPick.world, name: BrowserElementPicker.handler)
+        // Web notifications (daily driver): the page world's shim and its answers — never a Private Page's.
+        if !isPrivate {
+            let book = BrowserSitePermissionStore.shared.book
+            let script = BrowserWebNotifications.script(states: book.notificationStates(profile: profile), screenBlocked: book.screenBlocked(profile: profile))
+            controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            controller.addScriptMessageHandler(BrowserNotificationHandler(self), contentWorld: .page, name: BrowserWebNotifications.handler)
+        }
+        // Saved passwords: their own world and handler, never the page's.
+        BrowserLoginScript.install(in: controller, handler: WeakMessageHandler(self))
         webView.navigationDelegate = self
         webView.uiDelegate = self
         network.attach(to: webView, scripts: controller)
@@ -270,6 +315,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         guard !isSuspended else { return }
         let shown = stoppedAt != nil && webView.url == stoppedAt ? committed : webView.url
         if url != shown { url = shown }
+        loginsItemChanged()
         if title != webView.title ?? "" { title = webView.title ?? "" }
         if canGoBack != webView.canGoBack { canGoBack = webView.canGoBack }
         if canGoForward != webView.canGoForward { canGoForward = webView.canGoForward }
@@ -301,6 +347,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "overterm", contentWorld: .page)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: Self.trustHandler, contentWorld: .page)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserElementPicker.handler, contentWorld: BrowserElementPick.world)
+        if !isPrivate { webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserWebNotifications.handler, contentWorld: .page) }
+        BrowserLoginScript.uninstall(from: webView.configuration.userContentController)
+        logins = BrowserPageLogins()
         onElementPicked = nil
         webView.removeFromSuperview()
         failLoads(CancellationError())
@@ -393,6 +442,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         // A new page: its console is the one that matters — kept under a
         // line naming the new page when Preserve Log is on.
         errorCount = 0
+        loginsProvisionalStarted()
         // The page Overterm shows in a failed load's place is that load
         // still: what it said and counted stays.
         if ownPageLoading {
@@ -418,6 +468,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         stoppedAt = nil
         // A new document: the picker's layer went with the old one.
         endElementPick()
+        loginsCommitted()
         syncState()
         // The site's zoom, as it was left (BROW-U12).
         if let site = BrowserZoom.site(of: webView.url) {
@@ -426,16 +477,21 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         }
     }
 
-    package func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finishLoads() }
+    package func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loginsProvisionalEnded()
+        finishLoads()
+    }
 
     package func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         log("error", "Load failed: \(error.localizedDescription)")
+        loginsProvisionalEnded()
         loadFailed(error as NSError, own: false)
         finishLoads()
     }
 
     package func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let nsError = error as NSError
+        loginsProvisionalEnded()
         // A link that only started a download, or a cancelled load, isn't a failure to show.
         // WebKit's 102 is a load its policy stopped (an agent's off-host
         // navigation, a download): nothing to show either.
@@ -505,6 +561,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         if message.name == BrowserElementPicker.handler {
             return pickMessage(body, mainFrame: message.frameInfo.isMainFrame, world: message.world)
         }
+        if message.name == BrowserLoginScript.handler { return loginMessage(body, frame: message.frameInfo, world: message.world) }
         log(body["level"] as? String ?? "log", body["message"] as? String ?? "", uncaught: body["uncaught"] as? Bool ?? false)
     }
 
@@ -809,6 +866,10 @@ package enum BrowserError: LocalizedError {
     case kept
     /// The person moved the page into another terminal tab (BROW-N8).
     case movedToTab
+    /// The person pressed Stop in the driving band (browser UX).
+    case stoppedByPerson
+    /// The person took the page over (browser UX).
+    case takenOver
 
     package var errorDescription: String? {
         switch self {
@@ -821,6 +882,8 @@ package enum BrowserError: LocalizedError {
         case .moved: BrowserMove.movedOut
         case .kept: BrowserKeptPage.agentRefusal
         case .movedToTab: BrowserKeptPage.movedToOtherTab
+        case .stoppedByPerson: BrowserDriving.stoppedByPerson
+        case .takenOver: BrowserDriving.takenOverInFlight
         }
     }
 }

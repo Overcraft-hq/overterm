@@ -38,6 +38,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// opens (a verb's guard may read): ranked again as you type, never
     /// asked for again.
     private var paletteSelectionRows: [PaletteItem]?
+    /// ⌘K's Web History rows for the query typed, read off the main thread.
+    var paletteWebHistory: [PaletteItem] = []
     package private(set) var tabBarView: NSView?
     private var rightClickMonitor: Any?
     /// The pages' lists' single-letter keys (each page's `ResourceKey`
@@ -636,7 +638,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     closeReview: { [weak self] in self?.closeReview($0) },
                     renameEnded: { [weak self] in self?.focusSelectedTerminal() },
                     setPinned: { [weak self] tab, pinned in self?.store.setPinned(tab, pinned) },
-                    toggleBrowser: { [weak self] in self?.toggleBrowser(nil) },
+                    toggleBrowser: { [weak self] in self?.toggleBrowserFromGlobe() },
                     toggleSimulator: { [weak self] in self?.toggleSimulator(nil) },
                     resume: { [weak self] in self?.resumeTab($0) },
                     resumeAll: { [weak self] in self?.store.tabs.filter(\.isSuspended).forEach { self?.resumeTab($0) } },
@@ -1216,6 +1218,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             .sink { [weak self] query in
                 guard let self, self.paletteView?.isHidden == false else { return }
                 self.palette.restock(self.paletteItems(matching: query))
+                self.readPaletteWebHistory(query)
             }
             .store(in: &cancellables)
         paletteView.translatesAutoresizingMaskIntoConstraints = false
@@ -1463,7 +1466,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             guard let url = URL(string: text), BrowserLinks.opensInside(url, policy: Settings.shared.browserLinks) else { return false }
             DispatchQueue.main.async { [weak self, weak tab] in
                 guard let self, let tab else { return }
-                self.openInBrowser(url, for: tab)
+                // `browser.linksOpenIn`: the size the browser opens in, or its own.
+                self.openLinkInBrowser(url, for: tab)
             }
             return true
         }
@@ -2471,8 +2475,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let first = lost.first { kubernetesPage.terminalProblem = first.help }
         if let i = state.selectedIndex, store.tabs.indices.contains(i) { store.select(index: i) }
         if let saved = state.editor { restoreEditor(saved) }
-        if let saved = state.browserPage { restoreBrowserPage(saved) }
-        if let saved = state.keptBrowserPages { restoreKeptBrowserPages(saved) }
+        // Browser UX: the retired Browser Page's pages locked beside the kept
+        // ones (`BrowserAccess.migrate`); `browser.restorePages` off, none.
+        if Settings.shared.browserRestorePages {
+            if let saved = state.browserPage {
+                restoreBrowserPage(saved, kept: state.keptBrowserPages)
+            } else if let saved = state.keptBrowserPages {
+                restoreKeptBrowserPages(saved)
+            }
+        }
         // A tab inside a stashed or collapsed island must not stay selected.
         if let selected = store.selected, let group = store.group(of: selected), group.isStashed || group.isCollapsed,
             let out = store.tabs.first(where: { store.group(of: $0)?.isStashed != true && store.group(of: $0)?.isCollapsed != true })
@@ -2613,7 +2624,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Every page; a file from before the browser had tabs, its one.
         // Each with its marks (a name given, pinned, suspended).
         let pages = saved.browserPages ?? saved.browserURL.map { [$0] } ?? []
-        if let kept = BrowserSavedPages(pages: pages, active: saved.browserPage, marks: saved.browserMarks) { pendingBrowserPages[tab.id] = kept }
+        // `browser.restorePages` is the launch's; Reopen Closed Tab brings them always.
+        if Settings.shared.browserRestorePages || !store.restoring, let kept = BrowserSavedPages(pages: pages, active: saved.browserPage, marks: saved.browserMarks) {
+            pendingBrowserPages[tab.id] = kept
+        }
         return tab
     }
 
@@ -4794,10 +4808,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// Actions first, then tabs, worktrees and snippets — the order shown
     /// before typing.
+    /// `paletteItems` for an extension's use.
+    func paletteItemsNow(matching query: String) -> [PaletteItem] { paletteItems(matching: query) }
+
     private func paletteItems(matching query: String = "") -> [PaletteItem] {
         if paletteSelectionRows == nil { paletteSelectionRows = selectedRowPaletteItems() }
         // The selected row's verbs first: over a page, they are what ⌘K is for.
         var items: [PaletteItem] = paletteSelectionRows ?? []
+        items += paletteWebHistory
         items += [
             PaletteItem(id: "a.newTab", group: .action, title: "New Tab", subtitle: nil, symbol: "plus", command: "tabs.new") { [weak self] _, _ in
                 self?.newTab(from: self?.store.selected?.terminal)
@@ -6556,6 +6574,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         apiWorkspace.stopAllMocks()
         agentAPIWorkspaces.values.forEach { $0.stopAllMocks() }
         for page in pages.all { page.windowClosing?() }
+        // Every tab's pages go with the window — the full size's are a tab's
+        // now — after the session above has read them.
+        browser?.show(nil, ports: [])
+        for workspace in browserWorkspaces.values { workspace.closeAll() }
         // The Dock badge and the menu bar item count the windows still open.
         Self.attentionCountsChanged()
         for tab in store.tabs {
@@ -6604,6 +6626,7 @@ extension TerminalWindowController: NSMenuItemValidation {
             return Settings.shared.browserEnabled
         }
         if menuItem.action == #selector(focusBrowserAddress(_:)) { return Settings.shared.browserEnabled }
+        if menuItem.action == #selector(showBrowserHistory(_:)) { return Settings.shared.browserEnabled }
         if menuItem.action == #selector(toggleBrowserPage(_:)) {
             menuItem.state = store.showingOverlay == .browser ? .on : .off
             return Settings.shared.browserEnabled
@@ -6612,7 +6635,7 @@ extension TerminalWindowController: NSMenuItemValidation {
         if menuItem.action == #selector(moveShownBrowserPage(_:)) {
             // The verb's own words, what it means for the tab's agents.
             guard let page = shownMovablePage, let move = browserMove(for: page) else {
-                menuItem.title = "Move Page to the Browser Page"
+                menuItem.title = "Lock Page"
                 return false
             }
             menuItem.title = move.title

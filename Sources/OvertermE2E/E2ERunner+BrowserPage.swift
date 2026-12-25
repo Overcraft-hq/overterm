@@ -2,13 +2,14 @@
 import AppKit
 import WebKit
 
-/// Browser Stage 3: the window's Browser Page over the body. Opened by its
-/// command, a page loaded, parked while hidden and back when shown, kept
-/// across a tab switch and its ✕ (which asks nothing), saved with the window
-/// and brought back into another window as the next launch would; a Private
-/// Page's cookie in its own store and nowhere else, gone when it closes; and
-/// no agent's `browser_tabs` lists the page's pages. Pages are an echo
-/// server's on 127.0.0.1: nothing leaves the machine.
+/// Browser UX stage 5: one browser in two sizes. ⌥⌘L shows the column's own
+/// browser full size over the body — the same controller, pages and web
+/// views, the column shut and given back after —; a page opened there starts
+/// locked (🔒, `browser.newPageAccess`'s default), no agent's `browser_tabs`
+/// lists it, and its unlock lets the tab's agents see it; ⤢ goes back beside
+/// the terminal; a session of before's Browser Page comes back locked; a
+/// Private Page's cookie in its own store and nowhere else. Pages are an
+/// echo server's on 127.0.0.1: nothing leaves the machine.
 extension E2ERunner {
     package func browserPageScenario() async {
         let server = E2EEchoServer()
@@ -17,70 +18,54 @@ extension E2ERunner {
         let base = server.baseURL
         app.newTab(nil)
         guard let tab = app.store.selected else { return check("a tab", false) }
-
-        // The right slot and the columns, before.
-        func columns() -> [Bool] { [app.sidebarItem, app.editorItem, app.diffItem, app.browserItem].map { $0?.isCollapsed ?? true } }
-        let columnsBefore = columns()
-        let slotWidthBefore = app.browserItem?.viewController.view.frame.width
+        if app.browserItem?.isCollapsed != false { app.toggleBrowser(nil) }
+        _ = await eventually(3) { self.app.browserItem?.isCollapsed == false }
 
         app.toggleBrowserPage(nil)
-        check("Browser Page shows over the body", await eventually(3) { self.app.store.showingOverlay == .browser })
-        check("…in the strip", app.store.openOverlays.contains(.browser))
-        guard let controller = app.browserPageHost.controller else { return check("the page has its browser", false) }
-        check("its own browser, not the column's", controller !== app.browser)
-        check("no zoom button: it is the whole body", controller.zoomButton.isHidden && controller.isZoomed)
+        check("the browser shows full size over the body", await eventually(3) { self.app.store.showingOverlay == .browser })
+        check("…in the strip, as Browser", app.store.openOverlays.contains(.browser))
+        guard let controller = app.browserPageHost.controller else { return check("full size has the browser", false) }
+        check("the same browser as beside the terminal, never a second", controller === app.browser && app.isBrowserFullSize)
+        check("…the column shut while it is full size", await eventually(3) { self.app.browserItem?.isCollapsed == true })
+        check("⤢ is there to go back, and no × of its own", !controller.zoomButton.isHidden && controller.isZoomed && !controller.showsClose)
 
         let first = URL(string: base + "/cookie/get?page=docs")!
         app.showBrowserPage(first)
-        guard let workspace = app.browserPageHost.workspace, let page = workspace.active else { return check("the page has a page", false) }
+        guard let workspace = app.browserWorkspace(for: tab), let page = workspace.active
+        else { return check("the page opens in the tab's browser", false) }
         check("it loads a local page", await eventually(5) { page.url == first && !page.isLoading })
-        check("its web view is in the page", await eventually(3) { page.webView.isDescendant(of: controller.view) })
-        check("…which is no tab's browser", !app.browserWorkspaces.values.contains { $0 === workspace })
-        check("Develop acts on the page's page while it shows", app.developPage === page)
-        check("the right slot is untouched", columns() == columnsBefore, "\(columns()) vs \(columnsBefore)")
-        check(
-            "…and the column keeps its width", app.browserItem?.viewController.view.frame.width == slotWidthBefore,
-            "\(String(describing: app.browserItem?.viewController.view.frame.width))")
+        check("its web view shows full size", await eventually(3) { page.webView.isDescendant(of: controller.view) && controller.view.window != nil })
+        check("a page opened full size starts locked", page.isKept, "browser.newPageAccess: \(Settings.shared.browserNewPageAccess)")
+        check("Develop acts on it", app.developPage === page)
+        await browserPageAgentChecks(tab: tab, pageURL: first, locked: true)
+        check("unlocked by its own verb", app.moveBrowserPage(page) && !page.isKept)
+        await browserPageAgentChecks(tab: tab, pageURL: first, locked: false)
 
-        // Hidden: parked off screen; shown: back in the page.
-        app.hideOverlay()
-        check("hidden, its page is parked", await eventually(3) { BrowserParking.shared.holds(page.webView) })
-        check("…and Develop goes back to the tab's", app.developPage !== page)
-        app.toggleBrowserPage(nil)
-        check("shown again, its page is back", await eventually(3) { page.webView.isDescendant(of: controller.view) && workspace.active === page })
-
-        // A tab switch leaves it alone.
-        app.newTab(nil)
-        check("a tab switch keeps its pages", workspace.pages.count == 1 && workspace.active === page)
-        app.store.select(tab)
-
-        // Saved with the window.
-        let saved = await eventually(4) { SessionState.load()?.browserPage?.pages == [first.absoluteString] }
-        check("its pages are saved with the window", saved, "\(String(describing: SessionState.load()?.browserPage))")
-        check("…and that it was in the strip", SessionState.load()?.browserPage?.open == true)
+        // ⤢: beside the terminal again, the same page showing.
+        app.toggleBrowserSize()
+        check("⤢ puts it beside the terminal", await eventually(3) { self.app.store.showingOverlay == nil && self.app.browserItem?.isCollapsed == false })
+        check("…the same page, the same web view", await eventually(3) { page.webView.isDescendant(of: controller.view) && controller.view.window != nil })
+        check("…and the controller back in the column", app.browserColumn?.isLent == false)
 
         // ⌘K's rows.
         let rows = app.browserPagePaletteItems().map(\.title)
-        check("⌘K offers the page, a Private Page and an address", ["Browser Page", "New Private Page", "Open in the Browser Page…"].allSatisfy(rows.contains), "\(rows)")
+        check("⌘K offers full size, a Private Page and an address", ["Browser Full Size", "New Private Page", "Open Full Size…"].allSatisfy(rows.contains), "\(rows)")
 
-        await browserPageAgentChecks(tab: tab, pageURL: first)
         await browserPagePrivateChecks(base: base)
+        if app.store.showingOverlay == .browser { app.closeOverlay(.browser) }
         await browserPageMoveChecks(tab: tab, base: base)
+        if app.store.showingOverlay == .browser { app.closeOverlay(.browser) }
         await browserPageTabsChecks(base: base)
-
-        // Its ✕: nothing asked, the pages kept behind it.
+        if app.store.showingOverlay == .browser { app.closeOverlay(.browser) }
+        await browserPageRestoreChecks(tab: tab, pageURL: URL(string: base + "/cookie/get?page=restored")!)
+        if let index = workspace.pages.firstIndex(where: { $0 === page }) { workspace.close(index) }
         check("its ✕ asks nothing", app.pages[.browser]?.mayClose == nil)
-        app.closeOverlay(.browser)
-        check("closed, it leaves the strip", !app.store.openOverlays.contains(.browser) && app.store.showingOverlay == nil)
-        check("…its pages kept, parked", workspace.pages.contains { $0 === page } && BrowserParking.shared.holds(page.webView))
-
-        await browserPageRestoreChecks(pageURL: first)
-        workspace.closeAll()
+        app.closeTabsWithoutAsking([tab])
     }
 
-    /// No pane's bridge reaches the page: `browser_tabs` over HTTP, as an
-    /// agent in the tab calls it, never lists the page's pages.
-    private func browserPageAgentChecks(tab: Tab, pageURL: URL) async {
+    /// What the tab's agent's `browser_tabs` lists over the bridge: never a
+    /// locked page, an unlocked one always.
+    private func browserPageAgentChecks(tab: Tab, pageURL: URL, locked: Bool) async {
         guard let port = BrowserBridge.shared.port else { return check("the bridge listens", false) }
         let tag = tab.terminal.processTag
         let endpoint = URL(string: "http://127.0.0.1:\(port)/mcp/\(tag)")!
@@ -97,51 +82,25 @@ extension E2ERunner {
         _ = await post(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": ["protocolVersion": "2025-06-18"]])
         let answer = await post(["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": ["name": "browser_tabs", "arguments": [:]]])
         let text = (((answer?["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
-        check("an agent's browser_tabs answers", !text.isEmpty, "\(String(describing: answer))")
-        check("…and never lists the Browser Page's pages", !text.contains(pageURL.query ?? "page=docs"), text)
-        check("the pane's browser is its tab's, never the window's", app.agentBrowser(forPane: tag) as AnyObject? !== app.browserPageHost.workspace)
-
-        // Every tool that takes a tab index, over every index past the
-        // tab's own pages — where the Browser Page's would be if a tool
-        // could reach them: none lists, reads, selects or closes one, and
-        // no tool offered moves a page anywhere.
-        let listed = await post(["jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": [:]])
-        let names = (((listed?["result"] as? [String: Any])?["tools"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }
-        check(
-            "no tool offered moves a page or names the Browser Page",
-            !names.isEmpty && !names.contains { $0.contains("move") || $0.contains("browser_page") || $0.contains("adopt") }, "\(names)")
-        guard let pageWorkspace = app.browserPageHost.workspace else { return check("the Browser Page has its pages", false) }
-        let pagesBefore = pageWorkspace.pages.map { ObjectIdentifier($0) }
-        let activeBefore = pageWorkspace.activeIndex
-        let own = app.browserWorkspaces[tab.id]?.pages.count ?? 0
-        var said: [String] = []
-        for index in own..<(own + pageWorkspace.pages.count + 2) {
-            for (name, key) in [("browser_tab_select", "index"), ("browser_network", "tab"), ("browser_network_request", "tab"), ("browser_tab_close", "index")] {
-                var arguments: [String: Any] = [key: index]
-                if name == "browser_network_request" { arguments["id"] = 1 }
-                let answer = await post(["jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": ["name": name, "arguments": arguments]])
-                said.append((((answer?["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? "\(answer as Any)")
-            }
+        let query = pageURL.query ?? "page=docs"
+        if locked {
+            check("an agent's browser_tabs never lists a locked page", !text.contains(query), text)
+        } else {
+            check("…unlocked, the tab's agent's browser_tabs lists it", text.contains(query), text)
         }
-        check("…no index reaches the Browser Page's pages", !said.contains { $0.contains(pageURL.query ?? "page=docs") }, said.joined(separator: "\n"))
-        check(
-            "…which are all still there, as they were",
-            pageWorkspace.pages.map { ObjectIdentifier($0) } == pagesBefore && pageWorkspace.activeIndex == activeBefore
-                && !app.browserWorkspaces.values.contains { $0 === pageWorkspace })
+        check("the pane's browser is its tab's", app.agentBrowser(forPane: tag) as AnyObject? === app.browserWorkspaces[tab.id])
     }
 
-    /// A Private Page: its own store, in memory; its cookie nowhere else,
-    /// not in the session, gone when it closes.
     private func browserPagePrivateChecks(base: String) async {
         let marker = "privatepage\(Int.random(in: 100_000...999_999))"
         let setURL = URL(string: base + "/cookie/set?\(marker)=yes")!
         let showing = app.store.showingOverlay
         app.showBrowserPage()
         app.newPrivateBrowserPage(nil)
-        guard let workspace = app.browserPageHost.workspace, let page = workspace.active, page.isPrivate else {
+        guard let workspace = app.browserPageHost.controller?.workspace, let page = workspace.active, page.isPrivate else {
             return check(
-                "New Private Page opens one on the Browser Page", false,
-                "showing before \(String(describing: showing)), now \(String(describing: app.store.showingOverlay)); pages \(app.browserPageHost.workspace?.pages.map(\.isPrivate) ?? []) active \(app.browserPageHost.workspace?.activeIndex ?? -1); column \(app.browser?.workspace?.pages.map(\.isPrivate) ?? [])"
+                "New Private Page opens one full size", false,
+                "showing before \(String(describing: showing)), now \(String(describing: app.store.showingOverlay)); pages \(app.browserPageHost.controller?.workspace?.pages.map(\.isPrivate) ?? [])"
             )
         }
         // The strip is redrawn on the main queue's next turn: waited for, read safely.
@@ -194,21 +153,21 @@ extension E2ERunner {
 
     /// The session's part brought back in another window, as the next
     /// launch would: in the strip, nothing read until it shows, then its page.
-    private func browserPageRestoreChecks(pageURL: URL) async {
-        app.showBrowserPage()
-        app.saveSession(to: SessionState.defaultURL)
-        guard let saved = SessionState.load()?.browserPage else { return check("the page's part of the session", false) }
-        let other = TerminalWindowController.openWindow(beside: app)
-        defer { other.window?.close() }
-        other.restoreBrowserPage(saved)
-        check("restored, it is in the strip", other.store.openOverlays.contains(.browser) && other.store.showingOverlay == nil)
-        check("…its pages not loaded while it is hidden", other.browserPageHost.workspace == nil)
-        other.toggleBrowserPage(nil)
-        guard let workspace = other.browserPageHost.workspace, let page = workspace.active else { return check("shown, its pages come back", false) }
-        check("shown, its pages come back", workspace.pages.map(\.url) == [pageURL], "\(workspace.pages.map(\.url))")
-        check("…and load", await eventually(5) { page.url == pageURL && !page.isLoading })
-        check("…in that window's page", await eventually(3) { other.browserPageHost.controller.map { page.webView.isDescendant(of: $0.view) } == true })
-        workspace.closeAll()
+    /// A session of before's Browser Page: its pages come back locked in
+    /// the browser, the full size in the strip as it was.
+    private func browserPageRestoreChecks(tab: Tab, pageURL: URL) async {
+        let saved = BrowserPageSession(pages: [pageURL.absoluteString], active: 0, open: true)
+        app.restoreBrowserPage(saved, kept: nil)
+        check("a saved Browser Page puts the full size in the strip", app.store.openOverlays.contains(.browser))
+        if app.browserItem?.isCollapsed != false { app.toggleBrowser(nil) }
+        app.showSelectedBrowser()
+        guard let workspace = app.browserWorkspace(for: tab) else { return check("the tab's browser", false) }
+        let restored = await eventually(5) { workspace.pages.contains { $0.url == pageURL && $0.isKept } }
+        check("…and its page comes back locked, nothing lost", restored, "\(workspace.pages.map { "\($0.url?.absoluteString ?? "-") kept \($0.isKept)" })")
+        for index in workspace.pages.indices.reversed() where workspace.pages[index].url == pageURL {
+            workspace.close(index)
+        }
+        app.closeOverlay(.browser)
     }
 }
 #endif
