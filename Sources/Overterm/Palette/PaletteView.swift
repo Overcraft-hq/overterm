@@ -38,12 +38,13 @@ package struct PaletteView: View {
                         onSubmit: { run in model.selected.map { onChoose($0, run) } },
                         onCancel: onDismiss,
                         onTab: { model.cycleScope($0) },
+                        placeholder: model.choosing == nil ? "Search tabs, worktrees, snippets, actions…" : "Search its values…",
                         textColor: NSColor(theme.text)
                     )
                 }
                 .frame(height: ChromeMetrics.row(50))
                 .padding(.horizontal, 16)
-                scopes
+                if let choosing = model.choosing { choosingBar(choosing) } else { scopes }
                 Divider().opacity(0.4)
                 HStack(alignment: .top, spacing: 0) {
                     results.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -81,6 +82,30 @@ package struct PaletteView: View {
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
+    }
+
+    /// In the scopes' place while a setting's values are listed: which
+    /// setting, and the way back.
+    private func choosingBar(_ item: PaletteItem) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                model.stopChoosing()
+            } label: {
+                Image(systemName: "chevron.left").font(.system(size: ChromeMetrics.text(11), weight: .semibold))
+                    .frame(width: 24, height: ChromeMetrics.row(24))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.text2)
+            .help("Back (esc)")
+            .accessibilityLabel("Back")
+            Text(verbatim: item.title).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("palette.choosing")
     }
 
     private func title(of group: PaletteItem.Group?) -> String {
@@ -149,9 +174,9 @@ package struct PaletteView: View {
             if model.selected?.group == .terraform { hint("⌥↩", "terminal in this root") }
             if model.selected?.group == .activity { hint("⌥↩", "open the port, or go to the tab") }
             if let alternate = model.selected?.alternate { hint("⌥↩", alternate) }
-            hint("⇥", "next tab")
+            if model.choosing == nil { hint("⇥", "next tab") }
             Spacer()
-            hint("esc", "close")
+            hint("esc", model.choosing == nil ? "close" : "back")
         }
         .padding(.horizontal, 16)
         .frame(height: ChromeMetrics.row(32))
@@ -328,9 +353,7 @@ package struct PaletteField: NSViewRepresentable {
         field.focusRingType = .none
         field.font = .systemFont(ofSize: ChromeMetrics.text(fontSize))
         field.textColor = textColor
-        field.placeholderAttributedString = NSAttributedString(
-            string: placeholder,
-            attributes: [.foregroundColor: textColor.withAlphaComponent(0.4), .font: NSFont.systemFont(ofSize: ChromeMetrics.text(fontSize))])
+        field.placeholderAttributedString = placeholderText
         field.delegate = context.coordinator
         if focusesOnAppear { Self.focus(field) }
         return field
@@ -349,8 +372,15 @@ package struct PaletteField: NSViewRepresentable {
         }
     }
 
+    private var placeholderText: NSAttributedString {
+        NSAttributedString(
+            string: placeholder,
+            attributes: [.foregroundColor: textColor.withAlphaComponent(0.4), .font: NSFont.systemFont(ofSize: ChromeMetrics.text(fontSize))])
+    }
+
     package func updateNSView(_ field: NSTextField, context: Context) {
         if field.stringValue != text { field.stringValue = text }
+        if field.placeholderAttributedString?.string != placeholder { field.placeholderAttributedString = placeholderText }
         (field as? PaletteTextField)?.onCommandSubmit = onCommandSubmit
         (field as? PaletteTextField)?.onShiftCommandSubmit = onShiftCommandSubmit
         context.coordinator.parent = self

@@ -1173,6 +1173,14 @@ history row is a guess at what you meant, and an action named for what you
 typed is not (a long command containing n, c and l somewhere outranked
 "New Claude Tab" for "ncl").
 
+**A setting changes in place** (`PaletteSettings`): Return turns a plain
+on/off one, and one of a few values lists them in the palette's place
+(`PaletteItem.choices`, `PaletteModel.choose`), the one in use marked; Esc
+goes back to the rows. Every other kind opens its row in Settings, and so
+does every security one — held (`heldWhenEditedOutside`), an agent's, or
+listed in `guarded`: none is ever changed from ⌘K. A write is
+`Settings.set`, the file edited in place.
+
 **Over a page that lists resources, the selected row's verbs come first**
 (SET-N1). A `WorkspacePage` says what is selected with `selectedVerbs` —
 Docker's, Kubernetes' and Activity's models return the row's name and its

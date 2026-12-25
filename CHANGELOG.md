@@ -12,6 +12,7 @@ version is tagged `v<version>`.
 - Panes: Rename Pane… — a double-click on its header, or its menu — keeps a name of yours on it across launches, and Split Best Fit splits along the longer side (both in ⌘K and Settings ▸ Shortcuts, no key by default)
 - Dock: the icon's menu lists the tabs that need you, most urgent first — one press goes there
 - Links: `overterm://` opens a tab, a setting, a checkout folder or a pull request's review — the last two ask first, and no link runs or types anything; File ▸ Copy Link to Tab makes one
+- ⌘K: a setting with a few values lists them in place, the one in use marked — a security setting still only opens in Settings
 - Kubernetes: a delete no longer asks for the name typed, on production too — it is still asked, and says what goes with it (helm uninstall and a force delete the same)
 - Kubernetes: several rows of any kind are deleted together — ⌘-click or ⇧-click them, then ⌫ — but namespaces, custom resource definitions and Argo CD or Flux objects, one at a time
 - Kubernetes: what fails is one press away — the count by a list's title, and an Overview card's, show only those (`is:failing` reads workloads, Jobs and nodes too); an empty list offers Clear Filter and All Namespaces, a failed detail Try Again, and `+` makes a new object from a template

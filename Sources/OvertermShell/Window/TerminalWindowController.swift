@@ -1188,7 +1188,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 model: palette,
                 theme: theme,
                 onChoose: { [weak self] item, run in self?.choosePaletteItem(item, run: run) },
-                onDismiss: { [weak self] in self?.hidePalette() }
+                onDismiss: { [weak self] in
+                    // Esc from a setting's values goes back to the rows first.
+                    guard let self, !self.palette.stopChoosing() else { return }
+                    self.hidePalette()
+                }
             ))
         // The themes, read once a launch when ⌘K first opens: their rows
         // join the palette showing when they arrive.
@@ -5034,6 +5038,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         guard item.unavailable == nil else {
             NSSound.beep()
             return false
+        }
+        // A setting's values, listed in the palette's place.
+        if run, item.choices != nil {
+            palette.choose(item)
+            return true
         }
         hidePalette()
         item.perform(run, palette.values)
