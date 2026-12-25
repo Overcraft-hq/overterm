@@ -91,6 +91,11 @@ extension E2ERunner {
         lock.authenticate = { _ in false }
         if let saved { await browser.loginControls.fill(saved.id) }
         check("not unlocked, nothing is filled", browser.loginControls.lastFill == .locked, "\(browser.loginControls.lastFill as Any)")
+        // Nobody touches the keyboard while scenarios run: a Mac left alone
+        // past the limit is locked again as soon as it is unlocked.
+        let systemIdle = lock.systemIdle
+        lock.systemIdle = { 0 }
+        defer { lock.systemIdle = systemIdle }
         var asked = 0
         lock.authenticate = { _ in
             asked += 1
