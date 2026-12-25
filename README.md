@@ -108,7 +108,7 @@ that says nothing (opencode) still marks its tab.
       <h3>Database <kbd>⌥⌘B</kbd></h3>
       PostgreSQL, MySQL, SQLite, DuckDB, Redshift, ClickHouse and BigQuery: schemas in the
       sidebar, any <code>.sql</code> file a console with completion, results in a
-      grid you export. Redis as Redis Insight has it — keys as folders, each type's
+      grid you export. The databases running in Docker are listed by themselves. Redis as Redis Insight has it — keys as folders, each type's
       value edited, the server's INFO, slow log, Pub/Sub and profiler. Prometheus,
       Loki and Tempo too: PromQL graphed, logs followed live, a log line's trace
       opened as its waterfall. Queries saved under their connection. Passwords stay

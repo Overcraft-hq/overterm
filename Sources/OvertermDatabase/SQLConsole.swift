@@ -21,7 +21,7 @@ package final class SQLConsole: ObservableObject {
         package var limit: Int?
     }
 
-    package let file: URL
+    package private(set) var file: URL
     private let model: DatabaseModel
     @Published package private(set) var connection: DatabaseConnection?
     @Published package private(set) var runs: [Run] = []
@@ -62,6 +62,11 @@ package final class SQLConsole: ObservableObject {
     }
 
     package var session: DatabaseSession? { connection.map(model.session) }
+
+    /// Its file went elsewhere: an unsaved connection's console, once saved.
+    package func moved(from old: URL, to new: URL) {
+        if file.standardizedFileURL == old.standardizedFileURL { file = new }
+    }
 
     package func use(_ connection: DatabaseConnection?) {
         for run in runs { run.tail?.stop() }

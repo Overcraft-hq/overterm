@@ -158,8 +158,37 @@ package final class DockerModel: ObservableObject {
 
     /// Starts watching the engine, if it isn't already.
     package func start() {
+        lookedOnly = false
+        begin()
+    }
+
+    private func begin() {
         guard watching == nil else { return }
         watching = Task { [weak self] in await self?.watch() }
+    }
+
+    /// Who only looks at the list (the Database panel's Found Here), and
+    /// whether the engine is watched for them alone.
+    private var lookers = 0
+    private var lookedOnly = false
+
+    /// Looks at the containers without showing Docker: no poll, and Docker
+    /// Desktop asked quietly, never woken. A remote engine's ssh isn't
+    /// opened for it: that one is looked at once something else watches it.
+    package func look() {
+        lookers += 1
+        guard watching == nil, let endpoint = override ?? resolve() else { return }
+        if case .ssh = endpoint.address { return }
+        lookedOnly = true
+        begin()
+    }
+
+    /// Looked no more: a watch nothing else asked for since ends.
+    package func endLook() {
+        lookers = max(0, lookers - 1)
+        guard lookers == 0, lookedOnly, viewers == 0, wanted.isEmpty else { return }
+        lookedOnly = false
+        stop()
     }
 
     /// Stops it: nothing is read, the lists empty; a remote engine's ssh
@@ -180,7 +209,7 @@ package final class DockerModel: ObservableObject {
     package func reconnect() {
         stop()
         attempt = 0
-        start()
+        begin()
     }
 
     /// A scenario's own engine (the fake one), in place of the user's.

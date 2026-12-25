@@ -54,8 +54,12 @@ extension DockerPageModel {
     /// said, with the next step (`DockerDatabaseGuess.Refusal`): on the page
     /// while it is on screen, else in an alert over the window the verb was
     /// pressed in (the panel's menu, the right-hand pane). `act`: who starts
-    /// it then (the panel has its own).
-    package func openInDatabase(_ container: ContainerSummary, act: ((DockerEngine.ContainerAction) -> Void)? = nil) {
+    /// it then (the panel has its own). `then`: what is done with the
+    /// connection in place of the form (the Database panel's Connect
+    /// Without Saving).
+    package func openInDatabase(
+        _ container: ContainerSummary, act: ((DockerEngine.ContainerAction) -> Void)? = nil, then: ((DockerDatabaseGuess.Guess) -> Void)? = nil
+    ) {
         guard Settings.shared.databaseEnabled else { return sayNoDatabase(container, Self.databaseOff) }
         let reference = imageReference(of: container)
         guard DockerDatabaseGuess.kind(of: container, reference: reference) != nil || needsInspectForDatabase(container) else {
@@ -74,7 +78,7 @@ extension DockerPageModel {
             // As it is now: the list's row may be from before it stopped.
             let now = docker.container(container.Id) ?? container
             switch DockerDatabaseGuess.find(now, env: detail.env, endpoint: docker.endpoint, reference: detail.Config.Image, detail: detail) {
-            case .success(let guess): actions?.openDatabase(guess)
+            case .success(let guess): (then ?? { [weak self] in self?.actions?.openDatabase($0) })(guess)
             case .failure(let refusal): refuseDatabase(now, refusal, detail: detail, act: act)
             }
         }

@@ -325,7 +325,7 @@ extension DatabaseModel {
     /// A storage connection's session — one an id, made on first need.
     package func storage(_ connection: DatabaseConnection) -> StorageSession {
         if let session = storageSessions[connection.id], session.connection == connection { return session }
-        let session = StorageSession(connection, secrets: store.secrets)
+        let session = StorageSession(connection, secrets: secrets(for: connection.id))
         storageSessions[connection.id] = session
         return session
     }

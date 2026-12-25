@@ -19,6 +19,7 @@ package enum DatabaseRowMenus {
         case .table(let table): return self.table(table, connection: connection, actions: actions)
         case .column(let column): return self.column(column)
         case .unread(let unread): return self.unread(row, unread, model: model)
+        case .found(let found): return self.found(found, actions: actions)
         case .folder(let bucket, let prefix):
             return folder(bucket: bucket, prefix: prefix, treeKey: row.key, session: model.storage(connection), model: model, actions: actions)
         case .object(let bucket, let object, let parent):
@@ -29,6 +30,27 @@ package enum DatabaseRowMenus {
     /// A part that couldn't be read: read again, or its words copied.
     package static func unread(_ row: DatabaseTreeRow, _ unread: DatabaseUnread, model: DatabaseModel) -> [RowMenuEntry] {
         [.item(unread.verb) { model.retry(row) }, .item("Copy Error") { copy(unread.text) }]
+    }
+
+    /// A database found, not connected to: the form filled in, or
+    /// connected to for this run alone.
+    package static func found(_ found: FoundDatabase, actions: DatabaseActions) -> [RowMenuEntry] {
+        [
+            .item("New Connection…") { actions.openFound(found) },
+            .item("Connect Without Saving") { actions.connectFound(found) },
+            .divider,
+            .item("Show in Docker") { actions.showFound(found) },
+            .item("Copy Name") { copy(found.name) },
+        ]
+    }
+
+    /// A connection of this run only: kept, or let go.
+    private static func unsaved(_ connection: DatabaseConnection, actions: DatabaseActions) -> [RowMenuEntry] {
+        [
+            .divider,
+            .item("Save…") { actions.saveUnsaved(connection) },
+            .item("Forget…", destructive: true) { actions.forget(connection) },
+        ]
     }
 
     // MARK: Databases
@@ -66,6 +88,7 @@ package enum DatabaseRowMenus {
         {
             entries.append(.item("Migrations…") { actions.migrations(connection, checkout) })
         }
+        if model.isUnsaved(connection.id) { return entries + unsaved(connection, actions: actions) }
         // Derived for a checkout's moved port (DB-N5): the saved one is edited, not this.
         if let from = connection.derivedFrom {
             let original = model.store.connection(from)
@@ -363,6 +386,7 @@ package enum DatabaseRowMenus {
         }
         entries.append(.divider)
         if session.isOpen { entries.append(.item("Disconnect") { model.disconnect(connection) }) }
+        if model.isUnsaved(connection.id) { return entries + unsaved(connection, actions: actions).dropFirst() }
         entries +=
             [
                 .item("Edit Connection…") { actions.edit(connection, nil) },

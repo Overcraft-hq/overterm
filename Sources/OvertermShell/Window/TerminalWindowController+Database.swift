@@ -58,6 +58,11 @@ extension TerminalWindowController {
             }
         }
         actions.typeInTab = databaseActionsTypeInTab
+        actions.openFound = { [weak self] in self?.openFoundDatabase($0) }
+        actions.connectFound = { [weak self] in self?.connectFoundDatabase($0) }
+        actions.showFound = { [weak self] in self?.revealOnDockerPage($0.id) }
+        actions.saveUnsaved = { [weak self] in self?.saveUnsavedDatabase($0) }
+        actions.forget = { [weak self] in self?.forgetUnsavedDatabase($0) }
         actions.copyLinkValid = { [weak self] session, bucket, key, seconds in self?.copyStorageLink(session, bucket, key, expires: seconds) }
         actions.importCSV = { [weak self] connection, table in
             guard let window = self?.window else { return }
@@ -132,6 +137,7 @@ extension TerminalWindowController {
         BrowserBridge.shared.update()
         if !Settings.shared.databaseEnabled, sidebarPanel.panel == .database { sidebarPanel.panel = .files }
         updateDatabaseVisibility()
+        DatabaseModel.shared.restartDiscovery()
         // The rail lists its icons from the setting: drawn again.
         sidebarPanel.objectWillChange.send()
     }

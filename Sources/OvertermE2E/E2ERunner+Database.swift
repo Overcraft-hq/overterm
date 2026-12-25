@@ -5,6 +5,8 @@ import SQLite3
 /// The database client, on a SQLite file — no server needed.
 extension E2ERunner {
     package func databaseScenario() async {
+        // With nothing saved yet: what the panel finds by itself.
+        await databaseFoundChecks()
         let file = scratch.appendingPathComponent("shop.sqlite")
         try? FileManager.default.removeItem(at: file)
         var db: OpaquePointer?

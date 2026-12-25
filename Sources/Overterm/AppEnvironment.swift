@@ -105,6 +105,16 @@ package enum AppEnvironment {
             .appendingPathComponent("\(bundleIdentifier).models-\(getpid())", isDirectory: true)
     }()
 
+    /// The consoles of database connections that aren't saved, removed at
+    /// quit: this run's own folder, as the screenshots'.
+    package static let runConsolesDirectory: URL = {
+        if isIsolated || env["OVERTERM_SUPPORT_DIR"] != nil {
+            return supportDirectory.appendingPathComponent("RunConsoles", isDirectory: true)
+        }
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(bundleIdentifier).consoles-\(getpid())", isDirectory: true)
+    }()
+
     /// Where the browser's downloads go (browser plan, Stage 2): the
     /// person's Downloads folder; an isolated run's own folder instead.
     package static let downloadsDirectory: URL = {

@@ -6400,6 +6400,33 @@ destroying statement are there too).
   service account key is never in it** — the login keychain holds it
   (`KeychainDatabaseSecrets`, account `<id>|password`), and loses it with
   the connection. An isolated run keeps secrets in memory.
+- **Found Here** (`DatabaseDiscovery`, pure; `DatabaseModel.found`): the
+  database containers that aren't saved yet, listed by the panel by itself
+  — the window's checkout's compose stacks' first, then the rest, running
+  before stopped —, first in the empty panel and in the "+" menu. Who finds
+  them is a hook (`DatabaseModel.discoveryStorage`), since this module
+  doesn't know Docker's: `DockerDatabaseDiscovery` reads `DockerModel`'s
+  containers by Open in Database's own rule. It goes on only while a window
+  shows the panel and `database.discover` is on; it looks
+  (`DockerModel.look`): the event stream and a list a change, no poll, no
+  inspect, Docker Desktop never woken, a remote engine's ssh never opened
+  for it, and a watch begun for the panel alone ends with it. No engine is
+  an empty list, never an error. An image only an inspect could tell (listed
+  by its ID, built under names that say nothing) isn't listed. One already
+  saved isn't either: known by its address, unless that connection is named
+  after another found here (two projects taking turns on a port); one that
+  can't be reached now only by its name and kind — so a stopped database
+  whose connection was renamed is listed.
+  ↩ is Docker's Open in Database, its refusals and next steps with it.
+- **Not saved** (`DatabaseUnsaved`): Connect Without Saving makes a
+  connection of this run only. It and its password are in memory
+  (`runSecrets`): not in `connections.json`, the keychain, `history.json`,
+  `saved.json`, the defaults' file-to-connection map or the editor's session
+  — its id is in `runOnly`, which each write leaves out. Its console is a
+  file in `AppEnvironment.runConsolesDirectory`, removed at quit. It isn't in
+  the store, so no agent's tool lists it. Save… is the form; `keep` then
+  gives the open session the store's secrets, writes what it ran and moves
+  the console beside the others. Forget… drops all of it.
 - **Drivers** (`DatabaseDriver`): one actor a connection, the same four
   things each — a statement (columns, types, rows as text, the row limit
   kept and whether there were more) and the catalog (schemas, tables, a

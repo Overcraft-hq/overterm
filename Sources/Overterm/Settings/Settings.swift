@@ -735,6 +735,8 @@ package final class Settings: ObservableObject {
     /// The vault's folders agents' notes tools reach (NOTE-G5): `*` the whole vault.
     package var notesAgentFolders: [String] { value("notes.agentFolders")?.list ?? ["*"] }
     package var databaseEnabled: Bool { bool("database.enabled") }
+    /// The panel's Found Here.
+    package var databaseDiscover: Bool { databaseEnabled && bool("database.discover") }
     package var sessionsEnabled: Bool { bool("general.sessions") }
     package var snippetsEnabled: Bool { bool("general.snippets") }
     package var databaseRowLimit: Int { Int(number("database.rowLimit") ?? 500) }

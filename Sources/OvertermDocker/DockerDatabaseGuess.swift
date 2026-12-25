@@ -153,6 +153,11 @@ package enum DockerDatabaseGuess {
         return kind(readings: DockerClient.readings(components)) ?? DockerClient.kind(of: container, reference: reference, detail: detail)?.database
     }
 
+    /// What its connection is called: its compose project and service, else its name.
+    package static func connectionName(_ container: ContainerSummary) -> String {
+        [container.composeProject, container.composeService].compactMap { $0 }.joined(separator: " ").nonEmpty ?? container.name
+    }
+
     package static func guess(
         _ container: ContainerSummary, env: [(key: String, value: String)], endpoint: DockerEndpoint? = nil, reference: String? = nil
     ) -> Guess? {
@@ -178,8 +183,7 @@ package enum DockerDatabaseGuess {
             if mode == "host" || mode == "none" || mode.hasPrefix("container:") { return .failure(.network(mode, kind, port: inside)) }
             return .failure(.notPublished(kind, port: inside, instead: Array(Set(ports.map(\.containerPort))).sorted()))
         }
-        var connection = DatabaseConnection(
-            name: [container.composeProject, container.composeService].compactMap { $0 }.joined(separator: " ").nonEmpty ?? container.name, kind: kind)
+        var connection = DatabaseConnection(name: connectionName(container), kind: kind)
         // Its addressing and region first: the provider's own endpoint gives way to the port below.
         if kind == .s3 { connection.apply(.minio) }
         connection.host = published.hostIP ?? "127.0.0.1"

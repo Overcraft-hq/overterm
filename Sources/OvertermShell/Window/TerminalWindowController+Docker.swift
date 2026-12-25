@@ -223,10 +223,14 @@ extension TerminalWindowController {
     }
 
     /// A saved connection opened in the Database panel, the page aside.
-    private func showOpenedDatabase(_ saved: DatabaseConnection) {
+    package func showOpenedDatabase(_ saved: DatabaseConnection) {
         let model = DatabaseModel.shared
         model.expanded.insert(saved.id.uuidString)
-        Task { await model.session(saved).open() }
+        if saved.kind.isStorage {
+            Task { await model.storage(saved).open() }
+        } else {
+            Task { await model.session(saved).open() }
+        }
         // A sheet's end gave the keyboard to the page's list; the page
         // steps aside, so it goes to the terminal.
         if store.showingOverlay != nil { hideOverlay() }
@@ -746,6 +750,8 @@ extension TerminalWindowController {
             // and an agents' setting reconnects nothing.
             DockerModel.shared.reconnect()
         }
+        // The Database panel's Found Here, off or on another engine.
+        if !keys.isDisjoint(with: ["docker.enabled", "docker.endpoint", "docker.context"]) { DatabaseModel.shared.restartDiscovery() }
         // The rail lists its icons from the setting: drawn again.
         sidebarPanel.objectWillChange.send()
     }

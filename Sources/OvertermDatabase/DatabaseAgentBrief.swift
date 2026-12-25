@@ -66,10 +66,12 @@ package struct DatabaseAgentBrief: Equatable {
     package static let rowCap = 20
 
     package static func make(
-        _ about: Subject, connection: DatabaseConnection, version: String?, tables: [Table], rows: QueryResult? = nil
+        _ about: Subject, connection: DatabaseConnection, version: String?, tables: [Table], rows: QueryResult? = nil,
+        unsaved: Bool = false
     ) -> DatabaseAgentBrief {
         let engine = connection.kind.title + (version.map { " \(DatabaseAgentBrief.masked($0))" } ?? "")
-        var lines = ["Database: \(engine) — the saved connection “\(connection.name)”\(connection.isProduction ? ", production" : "")."]
+        let which = unsaved ? "the connection “\(connection.name)”, not saved, so no tool of yours lists it" : "the saved connection “\(connection.name)”"
+        var lines = ["Database: \(engine) — \(which)\(connection.isProduction ? ", production" : "")."]
         let message: String
         let subject: String
         func statement(_ sql: String, title: String = "Statement") {
@@ -230,7 +232,7 @@ package struct DatabaseAgentBrief: Equatable {
                 tables.append(Table(schema: schema, name: name, columns: columns, structure: structure))
             }
         }
-        return make(about, connection: connection, version: version, tables: tables, rows: rows)
+        return make(about, connection: connection, version: version, tables: tables, rows: rows, unsaved: session.unsaved)
     }
 
     /// The window's Ask an Agent sheet, set by the shell.

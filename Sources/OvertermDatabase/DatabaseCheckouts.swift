@@ -189,13 +189,13 @@ extension DatabaseModel {
         return bindings[connection.id]?.contains(checkoutKey(checkout)) == true
     }
 
-    /// The panel's sections for the window's checkout.
+    /// The panel's sections for the window's checkout, this run's unsaved ones last.
     package func panelSections() -> [DatabaseConnectionGroups.Section] {
         let key = checkout.map(checkoutKey)
         let sections = DatabaseCheckouts.sections(
             store.connections, checkout: key, bindings: bindings, moves: moves(for: key), repository: repository(of: key))
         if let key { remember(sections.flatMap(\.connections), checkout: key) }
-        return sections
+        return unsaved.isEmpty ? sections : sections + [DatabaseConnectionGroups.Section(title: Self.unsavedTitle, connections: unsaved)]
     }
 
     /// The checkout's own connections, derived ones remembered.
@@ -215,7 +215,7 @@ extension DatabaseModel {
     /// A connection saved, or one derived for a checkout, by id — derived
     /// again from the saved one as it is now, for its own checkout.
     package func anyConnection(_ id: UUID) -> DatabaseConnection? {
-        if let saved = store.connection(id) { return saved }
+        if let saved = store.connection(id) ?? unsaved.first(where: { $0.id == id }) { return saved }
         if let checkout = derivedCheckouts[id], let found = here(for: checkout).first(where: { $0.id == id }) { return found }
         return panelSections().lazy.flatMap(\.connections).first { $0.id == id }
     }

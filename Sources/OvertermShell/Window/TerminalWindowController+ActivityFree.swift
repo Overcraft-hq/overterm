@@ -91,7 +91,7 @@ extension TerminalWindowController {
             guard let tunnel = SSHTunnel.listed().first(where: { $0.pid == pid }) else {
                 return tell("Not freed", "The tunnel closed since it was listed: nothing was done.")
             }
-            guard let connection = database.store.connection(tunnel.connection) else {
+            guard let connection = database.anyConnection(tunnel.connection) else {
                 return tell("Not freed", "No connection owns the tunnel “\(DockerMCP.displayed(name))” now: nothing was done.")
             }
             database.disconnect(connection)
