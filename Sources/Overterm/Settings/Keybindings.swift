@@ -565,6 +565,21 @@ package enum KeyCommands {
         // band's Stop), else the page's load, as Safari's ⌘. does. None of
         // KeyCommands' nor Ghostty v1.4.0's macOS defaults; no menu item.
         .init("browser.stop", "Stop the Agent or the Page's Load", group: "Panels", key: "cmd+.", menu: false, browser: true),
+        // Daily driver: Safari's page keys, browser-scoped — while the full
+        // size is the strip's selected chip, whatever has the keyboard in
+        // the window; beside the terminal, while the browser has it. With a
+        // terminal tab selected, ⌘T, ⌘W, ⌘R, ⌘[ … keep their meaning.
+        .init("browser.newPage", "New Page", group: "Panels", key: "cmd+t", menu: false, browser: true),
+        .init("browser.closePage", "Close Page", group: "Panels", key: "cmd+w", menu: false, browser: true),
+        .init("browser.reopenPage", "Reopen Closed Page", group: "Panels", key: "shift+cmd+t", menu: false, browser: true),
+        .init("browser.openLocation", "Open Location", group: "Panels", key: "cmd+l", menu: false, browser: true),
+        .init("browser.reload", "Reload Page", group: "Panels", key: "cmd+r", menu: false, browser: true),
+        .init("browser.reloadFromOrigin", "Reload Page from Origin", group: "Panels", key: "shift+cmd+r", menu: false, browser: true),
+        .init("browser.back", "Back", group: "Panels", key: "cmd+[", menu: false, browser: true),
+        .init("browser.forward", "Forward", group: "Panels", key: "cmd+]", menu: false, browser: true),
+        .init("browser.printKey", "Print the Page", group: "Panels", key: "cmd+p", menu: false, browser: true),
+        .init("browser.saveAddress", "Save the Address", group: "Panels", key: "cmd+d", menu: false, browser: true),
+        .init("browser.find", "Find in Page", group: "Panels", key: "cmd+f", menu: false, browser: true),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
         // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
         .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),

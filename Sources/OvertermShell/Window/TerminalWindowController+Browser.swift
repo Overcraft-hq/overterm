@@ -35,6 +35,9 @@ extension TerminalWindowController {
         browser.onClose = { [weak self] in self?.closeBrowser() }
         // ⤢ (browser UX): beside the terminal ↔ full size, the same pages.
         browser.onToggleZoom = { [weak self] in self?.toggleBrowserSize() }
+        // ⌘W on the last page full size: the chip closes, unasked; ⌘P prints.
+        browser.onCloseLastPage = { [weak self] in self?.closeOverlay(.browser) }
+        browser.onPrint = { [weak self] in self?.printBrowserPage(nil) }
         browser.onStartItemOpened = { [weak self] size, other in self?.browserStartItemOpened(size: size, other: other) }
         browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }

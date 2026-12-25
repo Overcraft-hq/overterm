@@ -886,8 +886,28 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             responder === view || responder.isDescendant(of: view) || (responder as? NSTextView)?.delegate === address
                 || (responder as? NSTextView)?.delegate === findField
         else { return false }
-        // Web Inspector's keys (`KeyCommand.browser`), as bound now.
+        return handlePageKey(event)
+    }
+
+    /// The full size the strip's selected chip (daily driver): its keys win
+    /// wherever the keyboard is in the window — the rail, a panel's field —
+    /// as Safari's do in its window. The window asks (`browserChipKey`).
+    package func handleChipKey(_ event: NSEvent) -> Bool { handlePageKey(event, chip: true) }
+
+    /// ⌘W on the last page while the keys follow the chip: the chip closes.
+    package var onCloseLastPage: (() -> Void)?
+    /// ⌘P: the window's Print Page (`printBrowserPage`).
+    package var onPrint: (() -> Void)?
+
+    private func handlePageKey(_ event: NSEvent, chip: Bool = false) -> Bool {
+        // The browser-scoped commands (`KeyCommand.browser`), as bound now.
         if let combo = KeyCombo(event: event), let command = KeyCommands.all.first(where: { $0.browser && Keybindings.shared.key(for: $0) == combo }) {
+            if chip, command.id == "browser.closePage", (workspace?.pages.count ?? 0) <= 1 {
+                if let workspace, let page = workspace.pages.first, page.isPinned { return performBrowserCommand(command.id) }
+                if let workspace, !workspace.pages.isEmpty { closePage(workspace.activeIndex) }
+                onCloseLastPage?()
+                return true
+            }
             return performBrowserCommand(command.id)
         }
         // An extension's command bound to this key (Stage 10).
@@ -895,18 +915,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let flags = event.modifierFlags.intersection([.command, .control, .shift, .option])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (flags, key, event.keyCode) {
-        case ([.command], "t", _): newPage()
-        case ([.command, .shift], "t", _): reopenClosedPage()
-        case ([.command], "w", _):
-            guard let workspace, !workspace.pages.isEmpty else { return false }
-            closePage(workspace.activeIndex)
-        case ([.command], "l", _): focusAddress()
-        case ([.command], "r", _): session?.reload()
-        case ([.command], "[", _): session?.goBack()
-        case ([.command], "]", _): session?.goForward()
         case ([.control], _, 48): cyclePage(1)
         case ([.control, .shift], _, 48): cyclePage(-1)
-        case ([.command], "f", _): showFind()
         case ([.command], "g", _): findAgain(backwards: false)
         case ([.command, .shift], "g", _): findAgain(backwards: true)
         case ([.command], "=", _), ([.command], "+", _), ([.command, .shift], "=", _), ([.command, .shift], "+", _): zoomPage(1)
@@ -931,6 +941,23 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         case "browser.timeline": toggleTimelineRecording()
         case "browser.privatePage": newPrivatePage()
         case "browser.stop": stopPressed()
+        case "browser.newPage": newPage()
+        case "browser.closePage":
+            guard let workspace, !workspace.pages.isEmpty else { return false }
+            closePage(workspace.activeIndex)
+        case "browser.reopenPage": reopenClosedPage()
+        case "browser.openLocation": focusAddress()
+        case "browser.reload": session?.reload()
+        case "browser.reloadFromOrigin": session?.webView.reloadFromOrigin()
+        case "browser.back": session?.goBack()
+        case "browser.forward": session?.goForward()
+        case "browser.find": showFind()
+        case "browser.printKey":
+            guard session?.url != nil, let onPrint else { return false }
+            onPrint()
+        case "browser.saveAddress":
+            guard let page = session, !page.isPrivate, let url = page.url else { return false }
+            BrowserAddressStore.shared.pin(url, title: page.title, profile: page.profile)
         default: return false
         }
         return true
@@ -2545,7 +2572,7 @@ package final class BrowserTabStrip: NSView {
         stack.spacing = 2
         // Equal widths are the unpinned tabs' own constraints (`update`).
         stack.distribution = .fill
-        EditorHeaderView.style(plus, "plus", tip: "New Tab — ⌘T", color: theme.text, target: self, action: #selector(newTab), size: 11)
+        EditorHeaderView.style(plus, "plus", tip: KeyHints.help("New Tab", command: "browser.newPage"), color: theme.text, target: self, action: #selector(newTab), size: 11)
         plus.identifier = NSUserInterfaceItemIdentifier("browserNewTab")
         for view in [stack, plus] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -2746,7 +2773,7 @@ private final class BrowserTabView: NSView {
             lead = spinner
         }
         let leads = true
-        EditorHeaderView.style(closeButton, "xmark", tip: "Close Tab — ⌘W", color: theme.text, target: self, action: #selector(closeTab), size: 8)
+        EditorHeaderView.style(closeButton, "xmark", tip: KeyHints.help("Close Tab", command: "browser.closePage"), color: theme.text, target: self, action: #selector(closeTab), size: 8)
         closeButton.isHidden = !isActive
         for view in [lead, label, closeButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false

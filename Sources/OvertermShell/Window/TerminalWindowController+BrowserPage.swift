@@ -104,6 +104,17 @@ extension TerminalWindowController {
         if let before { reopenBrowserColumn(before) } else { showSelectedBrowser() }
     }
 
+    /// Keys follow the chip (daily driver): while the full size is the
+    /// strip's selected chip, Safari's page keys act on it wherever the
+    /// keyboard is in this window — not over a sheet or the palette. With
+    /// a terminal tab selected nothing here runs.
+    package func handleBrowserChipKey(_ event: NSEvent) -> Bool {
+        guard store.showingOverlay == .browser, isBrowserFullSize, event.window ?? window === window, window?.attachedSheet == nil,
+            paletteView?.isHidden != false, let controller = browserPageHost.controller
+        else { return false }
+        return controller.handleChipKey(event)
+    }
+
     /// Whether the browser shows full size now.
     package var isBrowserFullSize: Bool { browserColumn?.isLent == true && store.showingOverlay == .browser }
 
