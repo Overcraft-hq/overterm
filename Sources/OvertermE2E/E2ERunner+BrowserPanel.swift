@@ -94,8 +94,8 @@ extension E2ERunner {
         // Servers: the tab's, a container's published one; beside the terminal by default.
         let port = Int(server.port)
         tab.containerPorts = [ListeningPort(pid: 0, process: "web", port: port, address: "127.0.0.1", container: "app-web-1", host: "127.0.0.1")]
-        if let row = await rowWhen(.servers, { $0.subtitle.contains("app-web-1") }) {
-            check("a container's published port is a server", row.symbol == "shippingbox", row.spoken)
+        if let row = await rowWhen(.servers, { $0.title == "web" && $0.subtitle.contains("docker") }) {
+            check("a container's published port is a server, named by its service", row.symbol == "shippingbox" && row.subtitle.hasPrefix(":\(port)"), row.spoken)
             let pagesBefore = workspace.pages.count
             app.openBrowserPanelRow(row)
             check(
@@ -118,7 +118,7 @@ extension E2ERunner {
                 Settings.shared.set("browser.opensIn", nil)
                 app.hideOverlay()
             } else {
-                check("Pin puts it in Pinned", false, "\(panel.rows(.pinned).map(\.spoken))")
+                check("Save Address puts it in Saved", false, "\(panel.rows(.pinned).map(\.spoken))")
             }
         } else {
             check("the tab's container port is in Servers", false, "\(panel.rows(.servers).map(\.spoken))")

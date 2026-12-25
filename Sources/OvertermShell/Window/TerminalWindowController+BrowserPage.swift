@@ -38,6 +38,8 @@ extension TerminalWindowController {
         controller.setZoomed(true)
         controller.zoomButton.isHidden = true
         controller.onClose = { [weak self] in self?.closeOverlay(.browser) }
+        // No agent reaches the window's pages: no Agent tab, no count.
+        controller.agentsReach = { _ in false }
         controller.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         controller.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
         controller.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }

@@ -14,31 +14,30 @@ package enum BrowserPanel {
         case page
     }
 
+    /// The sections, in the panel's order (browser UX): the tab's servers
+    /// first — the reason to have a browser built for development —, then
+    /// the pages open, the saved addresses, and those closed lately, folded.
+    /// The raw values stay as they were: the scenarios and identifiers read them.
     package enum SectionID: String, CaseIterable, Sendable {
-        case browserPage, thisTab, otherTabs, servers, pinned, recentlyClosed
+        case servers, thisTab, browserPage, otherTabs, pinned, recentlyClosed
 
         package var title: String {
             switch self {
-            case .browserPage: "Browser Page"
+            case .browserPage: "Window"
             case .thisTab: "This Tab"
             case .otherTabs: "Other Tabs of This Checkout"
             case .servers: "Servers"
-            case .pinned: "Pinned"
+            case .pinned: "Saved"
             case .recentlyClosed: "Recently Closed"
             }
         }
 
-        /// What an empty section says; nil hides it while empty.
-        package var empty: String? {
-            switch self {
-            case .browserPage: "No pages on the Browser Page."
-            case .thisTab: "No pages in this tab's browser."
-            case .servers: "Nothing this tab serves."
-            case .pinned: "Pin an address from a row's menu."
-            case .otherTabs, .recentlyClosed: nil
-            }
-        }
+        /// Shown folded until opened: what was closed lately is rarely wanted.
+        package var startsFolded: Bool { self == .recentlyClosed }
     }
+
+    /// The one line a panel with nothing in any section says.
+    package static let emptyLine = "Start a dev server in a tab, or type an address."
 
     /// What a row opens.
     package enum Target: Equatable, Sendable {
@@ -79,7 +78,11 @@ package enum BrowserPanel {
     package struct Section: Identifiable, Equatable, Sendable {
         package var id: SectionID
         package var rows: [Row]
-        package var title: String { id.title }
+        /// What follows the title: Servers' checkout.
+        package var detail: String? = nil
+        package var title: String { detail.map { "\(id.title) · \($0)" } ?? id.title }
+        /// The header as a folded section says it: its rows counted.
+        package var foldedTitle: String { "\(title) (\(rows.count))" }
     }
 
     /// A count of problems in words; nil for none.
@@ -125,15 +128,37 @@ package enum BrowserPanel {
         package var endpoint: String
         package var detail: String
         package var kind: Kind
+        /// What runs it: the process's name, a container's service, a
+        /// forward's target (`BrowserServers.name`).
+        package var process: String
+        package var port: Int
+        /// A container's name, for a container's.
+        package var container: String?
 
         package enum Kind: Sendable { case process, container, forward }
 
         package init(url: URL, endpoint: String, detail: String, kind: Kind) {
+            self.init(url: url, endpoint: endpoint, process: detail, port: url.port ?? 0, kind: kind)
+            self.detail = detail
+        }
+
+        package init(url: URL, endpoint: String, process: String, port: Int, kind: Kind, container: String? = nil) {
             self.url = url
             self.endpoint = endpoint
-            self.detail = detail
+            self.process = process
+            self.port = port
             self.kind = kind
+            self.container = container
+            detail = container.map { "\(process) — \($0)" } ?? process
         }
+
+        /// Named as the panel says it.
+        package var named: BrowserServers.Named {
+            BrowserServers.name(process: process, endpoint: endpoint, port: port, container: kind == .container ? (container ?? "") : nil, isForward: kind == .forward)
+        }
+
+        /// The agents' own listeners: left out unless asked for.
+        package var isAgents: Bool { kind == .process && BrowserServers.isAgentListener(process: process) }
     }
 
     package struct Inputs: Equatable, Sendable {
@@ -145,6 +170,10 @@ package enum BrowserPanel {
         /// The simulator's row: switched on, and the device it knows of (nil before any is read).
         package var simulator: SimulatorFact?
         package var book = BrowserAddressBook()
+        /// The selected tab's checkout, named in Servers' header.
+        package var checkout: String?
+        /// `browser.serversShowAgents`: the agents' own listeners listed too.
+        package var showAgentServers = false
 
         package struct SimulatorFact: Equatable, Sendable {
             package var device: String?
@@ -159,25 +188,36 @@ package enum BrowserPanel {
         package init() {}
     }
 
-    /// Every section, in the panel's order; a section with nothing to show
-    /// is kept when it says so (`SectionID.empty`), else left out.
+    /// Every section with rows, in the panel's order: an empty one is left
+    /// out, and a panel with none says `emptyLine`.
     package static func sections(_ inputs: Inputs) -> [Section] {
         let book = inputs.book
         func pinned(_ url: URL?) -> Bool { book.isPinned(url) }
         func pageRow(_ page: Page, id: String, target: Target, showing: Bool) -> Row {
             Row(
                 id: id, title: page.title.isEmpty ? (page.url.map(display) ?? "New Page") : page.title,
-                subtitle: page.url.map(display) ?? "", symbol: page.isPrivate ? "hand.raised" : "globe", target: target, url: page.url,
+                subtitle: page.url.map(display) ?? "", symbol: page.isPrivate ? privateSymbol : "globe", target: target, url: page.url,
                 isPrivate: page.isPrivate, isShowing: showing, isPinned: !page.isPrivate && pinned(page.url), problems: page.problems)
         }
         var sections: [Section] = []
 
-        sections.append(
-            Section(
-                id: .browserPage,
-                rows: inputs.windowPages.enumerated().map { index, page in
-                    pageRow(page, id: "page.\(index)", target: .windowPage(index: index), showing: index == inputs.windowActive)
-                }))
+        var servers: [Row] = []
+        var seen: Set<String> = []
+        for server in inputs.servers where inputs.showAgentServers || !server.isAgents {
+            guard seen.insert(server.url.absoluteString).inserted else { continue }
+            let named = server.named
+            servers.append(
+                Row(
+                    id: "server.\(server.url.absoluteString)", title: named.name,
+                    subtitle: [named.place, named.via].filter { !$0.isEmpty }.joined(separator: "  ·  "),
+                    symbol: server.kind == .container ? "shippingbox" : server.kind == .forward ? "helm" : "network",
+                    target: .address(server.url), url: server.url, isPinned: pinned(server.url)))
+        }
+        if let simulator = inputs.simulator {
+            let state = simulator.device.map { "\($0)\(simulator.booted ? "" : " — not running")" } ?? "The iOS simulator, in the column"
+            servers.append(Row(id: "simulator", title: "Simulator", subtitle: state, symbol: "iphone", target: .simulator))
+        }
+        sections.append(Section(id: .servers, rows: servers, detail: inputs.checkout.flatMap { $0.isEmpty ? nil : $0 }))
 
         let thisTab = inputs.thisTab
         sections.append(
@@ -185,6 +225,13 @@ package enum BrowserPanel {
                 id: .thisTab,
                 rows: (thisTab?.pages ?? []).enumerated().map { index, page in
                     pageRow(page, id: "tab.\(index)", target: .tabPage(tab: thisTab!.id, index: index), showing: index == thisTab!.active)
+                }))
+
+        sections.append(
+            Section(
+                id: .browserPage,
+                rows: inputs.windowPages.enumerated().map { index, page in
+                    pageRow(page, id: "page.\(index)", target: .windowPage(index: index), showing: index == inputs.windowActive)
                 }))
 
         var others: [Row] = []
@@ -197,21 +244,6 @@ package enum BrowserPanel {
         }
         sections.append(Section(id: .otherTabs, rows: others))
 
-        var servers: [Row] = []
-        var seen: Set<String> = []
-        for server in inputs.servers where seen.insert(server.url.absoluteString).inserted {
-            servers.append(
-                Row(
-                    id: "server.\(server.url.absoluteString)", title: server.endpoint, subtitle: server.detail,
-                    symbol: server.kind == .container ? "shippingbox" : server.kind == .forward ? "helm" : "network",
-                    target: .address(server.url), url: server.url, isPinned: pinned(server.url)))
-        }
-        if let simulator = inputs.simulator {
-            let state = simulator.device.map { "\($0)\(simulator.booted ? "" : " — not running")" } ?? "The iOS simulator, in the column"
-            servers.append(Row(id: "simulator", title: "Simulator", subtitle: state, symbol: "iphone", target: .simulator))
-        }
-        sections.append(Section(id: .servers, rows: servers))
-
         sections.append(
             Section(
                 id: .pinned,
@@ -219,7 +251,7 @@ package enum BrowserPanel {
                     guard let url = URL(string: entry.url) else { return nil }
                     return Row(
                         id: "pinned.\(entry.url)", title: entry.title.isEmpty ? display(url) : entry.title, subtitle: display(url),
-                        symbol: "pin", target: .address(url), url: url, isPinned: true)
+                        symbol: savedSymbol, target: .address(url), url: url, isPinned: true)
                 }))
 
         sections.append(
@@ -227,14 +259,19 @@ package enum BrowserPanel {
                 id: .recentlyClosed,
                 rows: book.closed.compactMap { entry in
                     guard let url = URL(string: entry.url) else { return nil }
-                    let place = entry.place == .browserPage ? "Browser Page" : "beside the terminal"
+                    let place = entry.place == .browserPage ? "full size" : "beside the terminal"
                     return Row(
                         id: "closed.\(entry.id)", title: entry.title.isEmpty ? display(url) : entry.title, subtitle: "\(display(url)) — \(place)",
                         symbol: "clock.arrow.circlepath", target: .closed(entry), url: url, isPinned: pinned(url))
                 }))
 
-        return sections.filter { !$0.rows.isEmpty || $0.id.empty != nil }
+        return sections.filter { !$0.rows.isEmpty }
     }
+
+    /// A Private Page's mark: a mask, never a hand (which reads as "stop").
+    package static let privateSymbol = "theatermasks"
+    /// A saved address's mark.
+    package static let savedSymbol = "bookmark"
 
     /// An address as a row shows it: no scheme, no trailing slash alone.
     package static func display(_ url: URL) -> String {

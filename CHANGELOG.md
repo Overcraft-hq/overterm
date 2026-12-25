@@ -33,6 +33,8 @@ version is tagged `v<version>`.
 - Editor: a Word, Excel or PowerPoint file (.docx, .doc, .xlsx, .xls, .pptx, .ppt), a Pages, Numbers or Keynote one and OpenDocument's open as Quick Look draws them — every sheet, scrollable, selectable, read only — with Open in its app and Reveal in Finder beside it, where they said "Binary file."
 - Charts: a short chart (Activity's CPU and memory meters) shows fewer y labels instead of drawing them over each other
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
+- Browser: the panel puts the tab's servers first, named by what runs them (`vite :5173`) without the agents' own listeners; empty sections are left out, Recently Closed folds, Pinned addresses are Saved, and a Private Page is marked with a mask
+- Browser: the dev bar says its requests in words ("127 requests, 3 failed"), the Storage tab is titled from the start, and Agent shows only on pages agents can reach
 
 ## 2.0.1 — 2026-12-24
 

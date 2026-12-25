@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// The rail's Browser panel (`SidebarPanel.browser`, browser Stage 4): New
-/// Page, New Private Page and an address field in its header — suggesting
-/// pinned and recently visited addresses — then the window's pages, this
-/// tab's, the checkout's other tabs', the tab's servers and the simulator,
-/// the pinned addresses and the pages closed lately. Drawn only while the
-/// panel shows; its rows are `BrowserPanelModel`'s.
+/// The rail's Browser panel (`SidebarPanel.browser`, browser Stage 4; the
+/// browser UX's servers first): New Page and a ⋯ menu (New Private Page,
+/// Browser Settings…) in its header, an address field suggesting saved and
+/// recently visited addresses, then the tab's servers and the simulator,
+/// this tab's pages, the window's, the checkout's other tabs', the saved
+/// addresses and — folded — the pages closed lately. An empty section is
+/// left out. Drawn only while the panel shows; its rows are `BrowserPanelModel`'s.
 struct BrowserPanelView: View {
     @ObservedObject var model: BrowserPanelModel
     @ObservedObject var addresses: BrowserAddressStore
@@ -14,12 +15,29 @@ struct BrowserPanelView: View {
     let actions: BrowserPanelActions
     @State private var typed = ""
     @FocusState private var addressFocused: Bool
+    /// The folded sections the person opened (Recently Closed starts folded).
+    @State private var unfolded: Set<BrowserPanel.SectionID> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelHeader(title: "Browser", group: group, theme: theme) {
                 PanelHeaderButton(symbol: "plus", help: "New Page", action: actions.newPage, theme: theme)
-                PanelHeaderButton(symbol: "hand.raised", help: "New Private Page", action: actions.newPrivatePage, theme: theme)
+                Menu {
+                    Button("New Private Page", action: actions.newPrivatePage)
+                    Divider()
+                    Button("Browser Settings…", action: actions.openSettings)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: ChromeMetrics.text(11)))
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .foregroundStyle(theme.text2)
+                .help("More")
+                .accessibilityIdentifier("browser.panel.more")
             }
             addressField
             let suggestions = addressFocused ? addresses.book.suggestions(for: typed) : []
@@ -49,24 +67,50 @@ struct BrowserPanelView: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.sections) { section in
-                        Text(verbatim: section.title)
-                            .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
-                            .textCase(.uppercase)
+                    if model.sections.isEmpty {
+                        Text(verbatim: BrowserPanel.emptyLine)
+                            .font(.system(size: ChromeMetrics.text(11)))
                             .foregroundStyle(theme.text3)
                             .padding(.horizontal, 12)
                             .padding(.top, 10)
-                            .padding(.bottom, 2)
-                            .accessibilityAddTraits(.isHeader)
-                        if section.rows.isEmpty, let empty = section.id.empty {
-                            Text(verbatim: empty)
-                                .font(.system(size: ChromeMetrics.text(11)))
+                            .accessibilityIdentifier("browser.panel.empty")
+                    }
+                    ForEach(model.sections) { section in
+                        let folded = section.id.startsFolded && !unfolded.contains(section.id)
+                        if section.id.startsFolded {
+                            Button {
+                                if folded { unfolded.insert(section.id) } else { unfolded.remove(section.id) }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: folded ? "chevron.right" : "chevron.down")
+                                        .font(.system(size: ChromeMetrics.text(8), weight: .semibold))
+                                    Text(verbatim: section.foldedTitle)
+                                        .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                                        .textCase(.uppercase)
+                                }
                                 .foregroundStyle(theme.text3)
                                 .padding(.horizontal, 12)
-                                .padding(.vertical, 2)
+                                .padding(.top, 10)
+                                .padding(.bottom, 2)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("browser.panel.fold.\(section.id.rawValue)")
+                        } else {
+                            Text(verbatim: section.title)
+                                .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                                .textCase(.uppercase)
+                                .foregroundStyle(theme.text3)
+                                .padding(.horizontal, 12)
+                                .padding(.top, 10)
+                                .padding(.bottom, 2)
+                                .accessibilityAddTraits(.isHeader)
                         }
-                        ForEach(section.rows) { row in
-                            BrowserPanelRowView(row: row, section: section.id, theme: theme, actions: actions)
+                        if !folded {
+                            ForEach(section.rows) { row in
+                                BrowserPanelRowView(row: row, section: section.id, theme: theme, actions: actions)
+                            }
                         }
                     }
                 }
@@ -77,7 +121,7 @@ struct BrowserPanelView: View {
     }
 
     private var addressField: some View {
-        TextField("Address or search", text: $typed)
+        TextField("Address, server or search", text: $typed)
             .textFieldStyle(.roundedBorder)
             .font(.system(size: ChromeMetrics.text(12)))
             .focused($addressFocused)
@@ -128,7 +172,7 @@ private struct BrowserPanelRowView: View {
                     .help(BrowserPanel.problemsText(row.problems).map { "\($0) since you looked at its tab" } ?? "")
             }
             if row.isPinned, section != .pinned {
-                Image(systemName: "pin.fill").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(theme.text3)
+                Image(systemName: "bookmark.fill").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(theme.text3)
             }
         }
         .padding(.horizontal, 12)
@@ -151,7 +195,7 @@ private struct BrowserPanelRowView: View {
         if let url = row.url {
             switch row.target {
             case .address, .closed:
-                Button("Open in the Browser Page") { actions.openInBrowserPage(url) }
+                Button("Open Full Size") { actions.openInBrowserPage(url) }
             default:
                 EmptyView()
             }
@@ -161,9 +205,9 @@ private struct BrowserPanelRowView: View {
             if !row.isPrivate {
                 Divider()
                 if row.isPinned {
-                    Button("Unpin") { actions.unpin(url) }
+                    Button("Remove from Saved") { actions.unpin(url) }
                 } else {
-                    Button("Pin") { actions.pin(url, row.title) }
+                    Button("Save Address") { actions.pin(url, row.title) }
                 }
             }
         }

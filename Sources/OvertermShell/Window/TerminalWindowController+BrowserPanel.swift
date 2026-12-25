@@ -89,23 +89,24 @@ extension TerminalWindowController {
                 .compactMap(browserPanelPages)
         }
         if let selected {
-            inputs.servers = (selected.ports + selected.containerPorts + selected.forwardPorts).compactMap { port in
-                guard let url = port.url else { return nil }
-                let kind: BrowserPanel.Server.Kind = port.forward != nil ? .forward : port.container != nil ? .container : .process
-                let detail =
-                    switch kind {
-                    case .forward: "port-forward — \(port.process)"
-                    case .container: port.container.map { "\(port.process) — \($0)" } ?? port.process
-                    case .process: port.process
-                    }
-                return BrowserPanel.Server(url: url, endpoint: port.endpoint, detail: detail, kind: kind)
-            }
+            inputs.servers = Self.browserServers(of: selected)
+            inputs.checkout = selected.checkoutSource?.root.lastPathComponent
         }
+        inputs.showAgentServers = Settings.shared.browserServersShowAgents
         if Settings.shared.simulatorEnabled {
             let device = browserColumn?.simulator.selected
             inputs.simulator = .init(device: device?.name, booted: device?.isBooted ?? false)
         }
         return inputs
+    }
+
+    /// A tab's listeners, its containers' and its forwards' as servers.
+    package static func browserServers(of tab: Tab) -> [BrowserPanel.Server] {
+        (tab.ports + tab.containerPorts + tab.forwardPorts).compactMap { port in
+            guard let url = port.url else { return nil }
+            let kind: BrowserPanel.Server.Kind = port.forward != nil ? .forward : port.container != nil ? .container : .process
+            return BrowserPanel.Server(url: url, endpoint: port.endpoint, process: port.process, port: port.port, kind: kind, container: port.container)
+        }
     }
 
     private static func panelPage(_ page: BrowserSession) -> BrowserPanel.Page {
@@ -147,6 +148,7 @@ extension TerminalWindowController {
         }
         actions.newPage = { [weak self] in self?.openBrowserPanelNewPage(isPrivate: false) }
         actions.newPrivatePage = { [weak self] in self?.openBrowserPanelNewPage(isPrivate: true) }
+        actions.openSettings = { [weak self] in self?.openSettings(.browser) }
         actions.openTyped = { [weak self] typed in
             guard let self else { return }
             guard let url = BrowserLinks.url(fromTyped: typed) else { return NSSound.beep() }

@@ -68,6 +68,8 @@ package struct BrowserPanelActions {
     package var move: (BrowserPanel.Row) -> Void = { _ in }
     package var newPage: () -> Void = {}
     package var newPrivatePage: () -> Void = {}
+    /// The header's ⋯ ▸ Browser Settings….
+    package var openSettings: () -> Void = {}
     /// The header's address field, ↩: as `browser.opensIn` says.
     package var openTyped: (String) -> Void = { _ in }
 

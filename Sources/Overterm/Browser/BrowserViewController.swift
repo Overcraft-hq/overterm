@@ -46,6 +46,15 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// The selected tab's browser, made if it has none (the empty state's
     /// buttons, the address bar, ⌘T).
     package var makeWorkspace: (() -> BrowserWorkspace?)?
+    /// Whether a tab's agents can reach `page` (its ✦): the Agent tab and
+    /// its count show only then. Nil: every page but a kept one.
+    package var agentsReach: ((BrowserSession) -> Bool)?
+
+    /// Whether agents can reach the page showing.
+    package var pageAgentsReach: Bool {
+        guard let session else { return false }
+        return agentsReach?(session) ?? !session.isKept
+    }
 
     package let chrome: ChromeTheme
     package let theme: EditorTheme
@@ -328,6 +337,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         consoleHandle.isHidden = true
         consoleHandle.setAccessibilityElement(false)
+        // Titled from the start: untitled, AppKit's button said "Button".
+        updateStorageButton()
+        consoleClear.isHidden = true
         for view in [consoleButton, networkButton, storageButton, agentButton, consoleControls, askWhyButton, clear] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             strip.addSubview(view)
@@ -1692,7 +1704,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         consolePanel.isHidden = showsNetwork || showsStorage || showsAgent
         agentActionsPanel.isHidden = !(isConsoleOpen && showsAgent)
         siteDataPanel.isHidden = !showsStorage
-        consoleClear.isHidden = showsStorage
+        // Clear acts on the tab shown: nothing to act on while none is.
+        consoleClear.isHidden = !isConsoleOpen || showsStorage
         updateStorageButton()
         // Read only while it is the tab shown; nothing kept once it isn't.
         if showsStorage { readSiteData() } else { forgetSiteData() }
@@ -1719,6 +1732,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         if refused == 0, failed == 0 { add("   \(count)", theme.text.withAlphaComponent(0.45)) }
         agentButton.attributedTitle = title
         agentButton.setAccessibilityLabel("Agent: \(count) actions, \(refused) refused, \(failed) failed")
+        // No agent reaches the page: no Agent tab, no "Agent 0".
+        agentButton.isHidden = !pageAgentsReach
         if isConsoleOpen && showsAgent { agentActionsPanel.show(actions) }
     }
 
@@ -1733,13 +1748,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
         add(isConsoleOpen && showsNetwork ? "▾ Network" : "▸ Network", theme.text.withAlphaComponent(0.6))
         let failed = log.failedCount
-        if !available {
-            add("   unavailable", theme.text.withAlphaComponent(0.45))
-        } else if failed > 0 {
-            add("   ✕ \(failed)", theme.error)
-        } else {
-            add("   \(log.requests.count)", theme.text.withAlphaComponent(0.45))
-        }
+        // In words: "127 requests, 3 failed", never a bare number.
+        add("   " + BrowserStatusLine.requests(total: log.requests.count, failed: failed, available: available), failed > 0 ? theme.error : theme.text.withAlphaComponent(0.45))
         networkButton.attributedTitle = title
         networkButton.setAccessibilityLabel(available ? "Network: \(log.requests.count) requests, \(failed) failed" : "Network: unavailable")
         networkButton.toolTip = available ? "The page's requests — failed ones counted" : BrowserNetworkRecorder.unavailableText

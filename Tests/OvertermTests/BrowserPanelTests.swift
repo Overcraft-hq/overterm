@@ -117,11 +117,13 @@ final class BrowserPanelTests: XCTestCase {
             .init(id: tab, title: "api", pages: [.init(title: "App", url: url("http://localhost:3000/"))], active: 0),
         ]
         inputs.servers = [
-            .init(url: url("http://localhost:3000/"), endpoint: "localhost:3000", detail: "node", kind: .process),
-            .init(url: url("http://localhost:3000/"), endpoint: "localhost:3000", detail: "node", kind: .process),
-            .init(url: url("http://localhost:5432/"), endpoint: "localhost:8081", detail: "web — app-web-1", kind: .container),
-            .init(url: url("http://localhost:9090/"), endpoint: "localhost:9090", detail: "port-forward — prometheus", kind: .forward),
+            .init(url: url("http://localhost:3000/"), endpoint: "localhost:3000", process: "node", port: 3000, kind: .process),
+            .init(url: url("http://localhost:3000/"), endpoint: "localhost:3000", process: "node", port: 3000, kind: .process),
+            .init(url: url("http://localhost:5432/"), endpoint: "localhost:8081", process: "web", port: 8081, kind: .container, container: "app-web-1"),
+            .init(url: url("http://localhost:9090/"), endpoint: "localhost:9090", process: "prometheus", port: 9090, kind: .forward),
+            .init(url: url("http://localhost:50060/"), endpoint: "127.0.0.1:50060", process: "2.1.358", port: 50060, kind: .process),
         ]
+        inputs.checkout = "feat-settings"
         inputs.simulator = .init(device: "iPhone 17", booted: true)
         inputs.book.pin(url("http://localhost:3000/"), title: "App")
         inputs.book.closed(url("https://gone.example/"), title: "Gone", place: .browserPage)
@@ -140,19 +142,41 @@ final class BrowserPanelTests: XCTestCase {
         XCTAssertTrue(rows(.thisTab)[0].isPinned)
         XCTAssertEqual(rows(.otherTabs).map(\.title), ["Queue"], "the selected tab isn't another tab")
         XCTAssertTrue(rows(.otherTabs)[0].subtitle.hasPrefix("worker"))
-        XCTAssertEqual(rows(.servers).map(\.title), ["localhost:3000", "localhost:8081", "localhost:9090", "Simulator"], "an address once")
+        XCTAssertEqual(rows(.servers).map(\.title), ["node", "web", "prometheus", "Simulator"], "an address once, named by what runs it; the agent's own left out")
+        XCTAssertEqual(rows(.servers).map(\.subtitle).prefix(3), [":3000", ":8081  ·  docker", ":9090  ·  port-forward"])
+        XCTAssertEqual(sections.first?.title, "Servers · feat-settings", "the checkout in Servers' header")
         XCTAssertEqual(rows(.servers).map(\.symbol), ["network", "shippingbox", "helm", "iphone"])
         XCTAssertEqual(rows(.servers).last?.target, .simulator)
         XCTAssertEqual(rows(.servers).last?.subtitle, "iPhone 17")
         XCTAssertEqual(rows(.pinned).map(\.target), [.address(url("http://localhost:3000/"))])
         XCTAssertEqual(rows(.recentlyClosed).first?.title, "Gone")
-        XCTAssertTrue(rows(.recentlyClosed).first?.subtitle.hasSuffix("Browser Page") == true)
+        XCTAssertTrue(rows(.recentlyClosed).first?.subtitle.hasSuffix("full size") == true)
+        XCTAssertEqual(rows(.browserPage)[1].symbol, BrowserPanel.privateSymbol, "a mask, never a hand")
+        XCTAssertEqual(rows(.pinned).first?.symbol, BrowserPanel.savedSymbol)
+        XCTAssertEqual(BrowserPanel.SectionID.pinned.title, "Saved", "pinned means a page tab's pin only")
     }
 
-    func testEmptySectionsSayWhyOrStepAside() {
-        let sections = BrowserPanel.sections(BrowserPanel.Inputs())
-        XCTAssertEqual(sections.map(\.id), [.browserPage, .thisTab, .servers, .pinned], "Other Tabs and Recently Closed hide while empty")
-        XCTAssertTrue(sections.allSatisfy { $0.rows.isEmpty })
+    func testEmptySectionsAreLeftOut() {
+        XCTAssertTrue(BrowserPanel.sections(BrowserPanel.Inputs()).isEmpty, "empty means silent: the view says one line")
+        XCTAssertFalse(BrowserPanel.emptyLine.isEmpty)
+        var inputs = BrowserPanel.Inputs()
+        inputs.book.closed(url("https://gone.example/"), title: "Gone", place: .tab)
+        let sections = BrowserPanel.sections(inputs)
+        XCTAssertEqual(sections.map(\.id), [.recentlyClosed])
+        XCTAssertTrue(sections[0].id.startsFolded)
+        XCTAssertEqual(sections[0].foldedTitle, "Recently Closed (1)")
+    }
+
+    func testTheAgentsOwnListenersShowOnlyWhenAsked() {
+        var inputs = BrowserPanel.Inputs()
+        inputs.servers = [
+            .init(url: url("http://localhost:50060/"), endpoint: "127.0.0.1:50060", process: "2.1.358", port: 50060, kind: .process),
+            .init(url: url("http://localhost:7000/"), endpoint: "localhost:7000", process: "claude", port: 7000, kind: .process),
+            .init(url: url("http://localhost:7001/"), endpoint: "localhost:7001", process: "playwright-mcp", port: 7001, kind: .process),
+        ]
+        XCTAssertTrue(BrowserPanel.sections(inputs).isEmpty)
+        inputs.showAgentServers = true
+        XCTAssertEqual(BrowserPanel.sections(inputs).first?.rows.count, 3)
     }
 
     func testTheSettingDefaultsBesideTheTerminal() {

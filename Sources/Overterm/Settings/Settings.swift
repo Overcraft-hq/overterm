@@ -626,6 +626,8 @@ package final class Settings: ObservableObject {
     package var browserSuspendAfter: Int { browserEnabled ? max(0, Int(number("browser.suspendAfter") ?? 0)) : 0 }
     /// Where the rail panel's servers, pinned and typed addresses open (browser Stage 4).
     package var browserOpensIn: BrowserPanel.OpensIn { BrowserPanel.OpensIn(rawValue: string("browser.opensIn")) ?? .column }
+    /// Browser UX: the agents' own listeners listed in Servers too.
+    package var browserServersShowAgents: Bool { bool("browser.serversShowAgents") }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }
     /// The files whose change reloads a page (BROW-G10); empty: any.
     package var browserReloadPatterns: [String] {
