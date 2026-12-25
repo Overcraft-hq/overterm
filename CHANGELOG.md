@@ -34,6 +34,7 @@ version is tagged `v<version>`.
 - Charts: a short chart (Activity's CPU and memory meters) shows fewer y labels instead of drawing them over each other
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
 - Menu bar: the item opens a menu — what needs you, this Mac's CPU, memory and disk, the agents' work and quota with its age, the clipboard history's state — and Settings ▸ General ▸ Menu Bar shows it always or never, and CPU, memory, disk, the quota gauge or agents working beside its icon (all off by default)
+- Terminal: `exit` closes a pane that came back with its text, as it does any other, where it said "Press any key to close the terminal"
 
 ## 2.0.1 — 2026-12-24
 
