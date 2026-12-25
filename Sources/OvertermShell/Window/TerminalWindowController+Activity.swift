@@ -24,7 +24,8 @@ extension TerminalWindowController {
         LeftBehindLedger.shared.fill(&context)
         for controller in windows.compactMap({ $0.windowController as? TerminalWindowController }) {
             let window = controller.window?.windowNumber
-            for tab in controller.store.tabs {
+            // One closed a moment ago runs on: nothing in it is left behind yet.
+            for tab in controller.store.liveTabs {
                 for pane in tab.terminals {
                     let login = surfaces.login(of: pane)
                     // Its pty, asked once more now that its `login` runs (7.10).
@@ -523,7 +524,7 @@ extension TerminalWindowController {
     package static func locate(pane tag: String) -> (TerminalWindowController, Tab)? {
         for window in (NSApp as NSApplication?)?.windows ?? [] {
             guard let controller = window.windowController as? TerminalWindowController else { continue }
-            if let tab = controller.store.tabs.first(where: { $0.terminals.contains { $0.processTag == tag } }) { return (controller, tab) }
+            if let tab = controller.store.liveTabs.first(where: { $0.terminals.contains { $0.processTag == tag } }) { return (controller, tab) }
         }
         return nil
     }

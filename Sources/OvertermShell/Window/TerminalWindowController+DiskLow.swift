@@ -101,7 +101,7 @@ package final class DiskLowWatch {
         for window in (NSApp as NSApplication?)?.windows ?? [] {
             guard let controller = window.windowController as? TerminalWindowController else { continue }
             var changed = false
-            for tab in controller.store.tabs where tab.terminals.contains(where: { gone.contains($0.processTag) }) {
+            for tab in controller.store.liveTabs where tab.terminals.contains(where: { gone.contains($0.processTag) }) {
                 // Only when no other pane of the tab still says it.
                 guard !tab.terminals.contains(where: { DiskPaneMarks.shared.marks[$0.processTag] != nil }) else { continue }
                 if tab.activity.diskRecovered() { changed = true }

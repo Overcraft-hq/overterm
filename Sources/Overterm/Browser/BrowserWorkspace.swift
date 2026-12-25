@@ -301,6 +301,11 @@ package final class BrowserWorkspace: ObservableObject {
         changed.send()
     }
 
+    /// Its tab was closed for its grace, or is back: nothing plays unseen.
+    package func setMediaSuspended(_ suspended: Bool) {
+        for page in pages { page.webView.setAllMediaPlaybackSuspended(suspended) }
+    }
+
     /// Every page closes — the tab or the window going, not a page closed:
     /// nothing goes to Recently Closed.
     package func closeAll() {

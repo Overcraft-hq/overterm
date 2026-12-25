@@ -350,4 +350,17 @@ final class UpdatesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.appendingPathComponent("Overterm-99.0.0.dmg").path))
         guard case .mismatched = updates.downloadCheck else { return XCTFail(String(describing: updates.downloadCheck)) }
     }
+
+    // MARK: Installed under the running app
+
+    func testANewerBundleUnderTheRunningApp() {
+        func build(_ version: String, _ number: String, _ commit: String) -> UpdateChecker.Build { .init(version: version, number: number, commit: commit) }
+        let running = build("2.0.2", "900", "aaa")
+        XCTAssertNil(UpdateChecker.installedWords(running: running, disk: running))
+        XCTAssertEqual(UpdateChecker.installedWords(running: running, disk: build("2.0.3", "910", "bbb")), "2.0.3")
+        XCTAssertEqual(UpdateChecker.installedWords(running: running, disk: build("2.0.2", "901", "bbb")), "A new build of 2.0.2")
+        XCTAssertNil(UpdateChecker.installedWords(running: running, disk: build("2.0.2", "890", "bbb")), "an older build is no update")
+        XCTAssertNil(UpdateChecker.installedWords(running: running, disk: build("2.0.1", "950", "bbb")))
+        XCTAssertNil(UpdateChecker.Build(plist: [:]))
+    }
 }

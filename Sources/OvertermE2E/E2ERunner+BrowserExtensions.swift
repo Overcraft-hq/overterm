@@ -163,6 +163,8 @@ extension E2ERunner {
 
         // The host made again, as at a launch: the grant from the list, the storage from WebKit's folder.
         workspace.closeAll()
+        await pause(0.5)
+        check("a closed page's view is let go, not parked", page.webView.window == nil && page.isClosed)
         await extensions.restartHost()
         app.openInBrowser(pageURL, for: tab, newPage: true)
         guard let again = workspace.active else { return check("a page after the host is made again", false) }

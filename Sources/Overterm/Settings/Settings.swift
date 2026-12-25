@@ -467,6 +467,8 @@ package final class Settings: ObservableObject {
     package var restoreScrollback: Bool { restoreTabs && bool("general.restoreScrollback") }
     package var scrollbackLines: Int { Int(number("general.scrollbackLines") ?? 2000) }
     package var newTabDirectory: NewTabDirectory { NewTabDirectory(rawValue: string("general.newTabDirectory")) ?? .current }
+    /// Seconds a closed tab's programs go on for (`CloseGrace`).
+    package var closeGrace: Int { Int(number("general.closeGrace") ?? 30) }
     package var confirmClose: CloseConfirmation { CloseConfirmation(rawValue: string("general.confirmClose")) ?? .always }
     package var tabPeekGesture: TabPeekGesture.Fingers { TabPeekGesture.Fingers(rawValue: string("general.tabPeekGesture")) ?? .three }
     package var checkForUpdates: Bool { bool("updates.checkDaily") }

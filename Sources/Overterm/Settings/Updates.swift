@@ -388,7 +388,68 @@ package final class UpdateChecker: ObservableObject {
             default: nil
             }
         let what = checked.map { " (\($0))" } ?? ""
-        return "Opened \(name)\(what) — drag Overterm to Applications, then relaunch."
+        return "Opened \(name)\(what) — quit Overterm, then drag the new one to Applications."
+    }
+
+    // MARK: Installed under the running app
+
+    /// What the bundle on disk says it is.
+    package struct Build: Equatable, Sendable {
+        package var version: String
+        /// CFBundleVersion: the commit count.
+        package var number: String
+        package var commit: String
+
+        package init(version: String, number: String, commit: String) {
+            self.version = version
+            self.number = number
+            self.commit = commit
+        }
+
+        /// From an Info.plist; nil when it says no version.
+        package init?(plist: [String: Any]) {
+            guard let version = plist["CFBundleShortVersionString"] as? String else { return nil }
+            self.init(version: version, number: plist["CFBundleVersion"] as? String ?? "", commit: plist[AboutPanel.commitKey] as? String ?? "")
+        }
+    }
+
+    /// The newer Overterm put in this one's place while it runs, in the
+    /// chip's words ("2.0.3", "A new build of 2.0.2"); nil when there is none.
+    @Published package private(set) var installed: String?
+
+    /// `disk` over `running`: a later version, or another, later build of
+    /// the same one (`make install`). An older one is nobody's update.
+    package nonisolated static func installedWords(running: Build, disk: Build) -> String? {
+        if isNewer(disk.version, than: running.version) { return disk.version }
+        guard disk.version == running.version, disk.commit != running.commit, let new = Int(disk.number), let old = Int(running.number), new >= old
+        else { return nil }
+        return "A new build of \(disk.version)"
+    }
+
+    /// Reads the bundle's Info.plist again — as the app comes forward,
+    /// never on a timer —, off the main thread: the running copy keeps its
+    /// own in memory. `plist` and `running` are a scenario's.
+    package func noteInstalled(
+        plist: URL = Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist"), running: Build? = Build(plist: Bundle.main.infoDictionary ?? [:])
+    ) {
+        guard let running else { return }
+        Task { [weak self] in
+            let disk = await Self.build(at: plist)
+            guard let self else { return }
+            // Gone for a moment while it is being replaced: the last answer stands.
+            guard let disk else { return }
+            let words = Self.installedWords(running: running, disk: disk)
+            if words != self.installed { self.installed = words }
+        }
+    }
+
+    private nonisolated static func build(at plist: URL) async -> Build? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let read = (try? Data(contentsOf: plist)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }
+                continuation.resume(returning: (read as? [String: Any]).flatMap(Build.init(plist:)))
+            }
+        }
     }
 
     /// SemVer's MAJOR.MINOR.PATCH, compared as numbers (1.10.0 > 1.9.0).

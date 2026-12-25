@@ -151,6 +151,8 @@ package final class TerminalView: NSView {
     /// Called when the surface asks to close — the process exited, or the user
     /// pressed a close binding. The argument is whether the process is alive.
     package var onClose: ((Bool) -> Void)?
+    /// Its shell was started by the launcher that prints a pane's saved text.
+    package private(set) var runsLauncher = false
 
     private var focused = false
     private var markedText = NSMutableAttributedString()
@@ -267,6 +269,7 @@ package final class TerminalView: NSView {
         for (key, value) in extra { env.append(ghostty_env_var_s(key: key, value: value)) }
         // A restored pane runs the launcher (named after the shell) instead.
         let launcher = restoring.flatMap { _ in Scrollback.launcher() }
+        runsLauncher = launcher != nil
         let commandC = launcher.map { strdup($0) }
         let restoreKey = strdup(Scrollback.fileVariable)
         let restoreValue = restoring.map { strdup($0.path) }

@@ -67,7 +67,7 @@ extension TerminalWindowController {
 
     /// The scope a sheet names: its tab, or outside every tab.
     private func heldScope(_ subject: ActivityVerbSubject) -> String {
-        if let tab = subject.tab, let (_, found) = Self.activityWindow(of: tab) {
+        if let tab = subject.tab, let (_, found) = Self.activityWindow(of: tab, live: true) {
             return ActivityPortFree.scope(tab: found.title, checkout: found.checkoutSource?.root.lastPathComponent, agent: subject.agent ?? found.agent)
         }
         return "Outside every tab"

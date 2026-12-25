@@ -591,6 +591,8 @@ final class E2ETests: XCTestCase {
     func testOverview() throws { try run("overview") }
     func testPeek() throws { try run("peek") }
     func testPeekFilter() throws { try run("peekFilter") }
+    func testQuitWhenDone() throws { try run("quitWhenDone") }
+    func testCloseGrace() throws { try run("closeGrace") }
     func testScrollback() throws { try run("scrollback") }
     func testOpenFromFinder() throws { try run("openFromFinder") }
     func testSessions() throws { try run("sessions") }

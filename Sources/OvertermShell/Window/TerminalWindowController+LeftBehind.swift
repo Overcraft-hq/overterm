@@ -41,8 +41,8 @@ extension TerminalWindowController {
     /// SIGTERM to each the policy lets a Stop send now, off the main thread;
     /// what wasn't sent, or was refused, is said.
     package func leftBehindStop(_ targets: [ActivitySignalTarget], pick: LeftBehindStop.Pick = .bulk) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
+        // Held until it is sent: a closing window's own stop too.
+        Task { @MainActor in
             guard let checked = await self.leftBehindChecked(targets, pick: pick) else {
                 return self.tell("Not sent", "The processes couldn't be read again: nothing was sent.")
             }

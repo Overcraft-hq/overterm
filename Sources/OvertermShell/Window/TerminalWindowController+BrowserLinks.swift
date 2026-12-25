@@ -41,7 +41,7 @@ extension TerminalWindowController {
 
     /// The terminal tab whose browser holds `page`.
     package func tab(owningPage page: BrowserSession) -> Tab? {
-        store.tabs.first { tab in browserWorkspaces[tab.id]?.pages.contains { $0 === page } == true }
+        store.liveTabs.first { tab in browserWorkspaces[tab.id]?.pages.contains { $0 === page } == true }
     }
 
     /// Where a tab's page's files are: the checkout the sidebar shows for it.

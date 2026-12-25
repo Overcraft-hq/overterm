@@ -57,7 +57,24 @@ extension E2ERunner {
         check("as a plain shell", await eventually(10) { plain.terminal.shellReported })
         check("without the text", plain.terminal.visibleText?.contains("secret-marker-42") != true)
         check("nothing left of those two to reopen", app.closedTabs.tabs.count == before)
-        app.closeTabsWithoutAsking([reopened, plain])
+        await exitClosesAReopenedPane(reopened, pane: first)
+        app.closeTabsWithoutAsking([plain])
+    }
+
+    /// `exit` in a pane that came back with its text closes it at once, as
+    /// in any other: it runs the launcher as Ghostty's `command`, which turns
+    /// on `wait-after-command` — "Press any key to close the terminal."
+    private func exitClosesAReopenedPane(_ tab: Tab, pane: TerminalView) async {
+        pane.insertText("exit")
+        pane.pressReturn()
+        check(
+            "exit closes a pane that came back with its text",
+            await eventually(8) { tab.terminals.count == 1 && !tab.terminals.contains { $0 === pane } }, pane.visibleText ?? "no surface")
+        let other = tab.terminals[0]
+        _ = await eventually(10) { other.shellReported }
+        other.insertText("exit")
+        other.pressReturn()
+        check("and the last one's exit its tab", await eventually(8) { !self.app.store.tabs.contains { $0 === tab } })
     }
 }
 #endif

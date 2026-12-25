@@ -130,6 +130,7 @@ extension TerminalWindowController {
             before
                 ?? TaskRecord(worktree: key, repo: TaskRecord.key(repo), branch: worktree.branch ?? ""),
             head: head.isEmpty ? nil : head, committed: commit && facts.uncommitted > 0)
+        endClosing(in: worktree)
         closeTabsWithoutAsking(tabs(in: worktree))
         do {
             _ = try await Git.run(["worktree", "remove", worktree.path.path], in: repo)

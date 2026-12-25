@@ -141,6 +141,8 @@ package struct PromptQueue: Equatable, Sendable {
         case settling
         /// The last one sent hasn't begun its turn yet.
         case sent
+        /// Overterm quits once the agents finish: nothing new begins.
+        case quitting
 
         /// What the queue's line says.
         package var words: String {
@@ -158,6 +160,7 @@ package struct PromptQueue: Equatable, Sendable {
             case .locked: "held: the pane's input is locked"
             case .settling: "sending…"
             case .sent: "waits for the last one to start"
+            case .quitting: "held: Overterm quits when the agents finish"
             }
         }
     }

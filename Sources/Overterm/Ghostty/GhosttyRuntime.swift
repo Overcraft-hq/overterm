@@ -639,6 +639,16 @@ package final class GhosttyRuntime {
             view.onEvent?(.commandFinished(exitCode: finished.exit_code < 0 ? nil : Int(finished.exit_code), seconds: Double(finished.duration) / 1e9))
             return true
 
+        // A pane that came back with its text runs the launcher as
+        // Ghostty's `command`, which turns wait-after-command on: its exit
+        // would leave "Press any key to close the terminal." It closes as
+        // any other shell's does. One that ended at once, by Ghostty's own
+        // 250 ms, keeps the message that says it failed to start.
+        case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
+            guard let view, view.runsLauncher, action.action.child_exited.timetime_ms > 250 else { return false }
+            DispatchQueue.main.async { [weak view] in view?.onClose?(false) }
+            return true
+
         default:
             return false
         }

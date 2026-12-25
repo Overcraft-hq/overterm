@@ -158,7 +158,7 @@ extension TerminalWindowController {
         var titles: [UUID: String] = [:]
         for window in (NSApp as NSApplication?)?.windows ?? [] {
             guard let controller = window.windowController as? TerminalWindowController else { continue }
-            for tab in controller.store.tabs { titles[tab.id] = tab.title }
+            for tab in controller.store.liveTabs { titles[tab.id] = tab.title }
         }
         return titles
     }
@@ -175,7 +175,7 @@ extension TerminalWindowController {
             let worktrees = controller.worktrees.worktrees
             let repository = worktrees.first(where: \.isMain).map { $0.path.lastPathComponent }
             for worktree in worktrees where !worktree.isPrunable { checkouts.insert(worktree.path.standardizedFileURL.path) }
-            for tab in controller.store.tabs {
+            for tab in controller.store.liveTabs {
                 let checkout = activityCheckout(of: tab)
                 if let checkout { checkouts.insert(checkout) }
                 let worktree = checkout.flatMap { path in worktrees.first { $0.path.standardizedFileURL.path == path } }
@@ -442,11 +442,12 @@ extension TerminalWindowController {
         activityTerminal(ActivityTerminalRequest(directory: NSHomeDirectory(), command: ActivityPageModel.sampleCommand(pid)))
     }
 
-    /// The window holding tab `id`.
-    package static func activityWindow(of id: UUID) -> (TerminalWindowController, Tab)? {
+    /// The window holding tab `id`; with `live`, one closed a moment ago
+    /// too — to say whose a process is, never to go to.
+    package static func activityWindow(of id: UUID, live: Bool = false) -> (TerminalWindowController, Tab)? {
         for window in (NSApp as NSApplication?)?.windows ?? [] {
             guard let controller = window.windowController as? TerminalWindowController else { continue }
-            if let tab = controller.store.tabs.first(where: { $0.id == id }) { return (controller, tab) }
+            if let tab = (live ? controller.store.liveTabs : controller.store.tabs).first(where: { $0.id == id }) { return (controller, tab) }
         }
         return nil
     }
