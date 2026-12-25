@@ -35,6 +35,7 @@ extension E2ERunner {
         await progressChecks(first, beside: second)
         await muteChecks(first, beside: second)
         await historyChecks(first, second)
+        await soundChecks(first, beside: second)
     }
 
     /// OSC 9;4's number, from the pty to the bar.
@@ -138,6 +139,29 @@ extension E2ERunner {
         await eventually(3) { self.app.store.pageShowing }
         press("tabs.back")
         check("from a page, Back is the tab it covers", await eventually(3) { !self.app.store.pageShowing } && app.store.selectedID == second.id)
+    }
+
+    /// A sound per kind of event, the old switch still over all of them.
+    private func soundChecks(_ tab: Tab, beside other: Tab) async {
+        let settings = Settings.shared
+        app.store.select(other)
+        settings.set("notifications.soundWaiting", .string("Glass"))
+        settings.set("notifications.soundFinished", .string("none"))
+        defer { ["notifications.soundWaiting", "notifications.soundFinished", "notifications.sound"].forEach { settings.set($0, nil) } }
+        // Overterm in front posts nothing: under load a run's app can be.
+        if NSApp.isActive { NSApp.deactivate() }
+        guard await eventually(3, { !NSApp.isActive }) else { return note("sounds not checked: the app stayed in front") }
+        tab.activity.seen()
+        if tab.activity.handle(.bell, visible: false) { app.notifyUnlessHeld(tab) }
+        check("a waiting tab's notification has its own sound", AttentionNotifier.lastSound == .named("Glass"), "\(String(describing: AttentionNotifier.lastSound))")
+        tab.activity.seen()
+        if tab.activity.handle(.commandFinished(exitCode: 0, seconds: 60), visible: false) { app.notifyUnlessHeld(tab) }
+        check("a finished one's is silent, as picked", AttentionNotifier.lastSound == .silent)
+        settings.set("notifications.sound", .bool(false))
+        tab.activity.seen()
+        if tab.activity.handle(.bell, visible: false) { app.notifyUnlessHeld(tab) }
+        check("with sounds off, none", AttentionNotifier.lastSound == .silent)
+        tab.activity.seen()
     }
 
     /// The waiting tab says what it asks, until answered.

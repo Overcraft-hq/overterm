@@ -575,4 +575,27 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(settings.reset(["general.confirmClose"]))
         XCTAssertEqual(text(), broken)
     }
+
+    /// A sound per kind of event; the switch there was before still
+    /// silences all of them, in a settings.json that has only it.
+    func testASoundPerKindOfEvent() {
+        let settings = Settings(url: url, watch: false)
+        XCTAssertEqual(settings.sound(for: .waiting), .standard)
+        settings.set("notifications.soundWaiting", .string("Glass"))
+        settings.set("notifications.soundFinished", .string("none"))
+        XCTAssertEqual(settings.sound(for: .waiting), .named("Glass"))
+        XCTAssertEqual(settings.sound(for: .done), .silent)
+        XCTAssertEqual(settings.sound(for: .failed), .standard)
+        settings.set("notifications.sound", .bool(false))
+        for mark in [TabActivity.Mark.waiting, .done, .failed] { XCTAssertEqual(settings.sound(for: mark), .silent) }
+    }
+
+    func testNotificationSoundsAreMacOSsOwn() {
+        for name in NotificationSound.names {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: "/System/Library/Sounds/\(name).aiff"), name)
+            XCTAssertEqual(NotificationSound(id: name).id, name)
+        }
+        XCTAssertEqual(NotificationSound(id: "Nope"), .standard, "an unknown name still sounds")
+        XCTAssertNil(NotificationSound.silent.system)
+    }
 }

@@ -1487,7 +1487,17 @@ package enum SettingsSchema {
             kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
         SettingSpec(
             key: "notifications.sound", section: .notifications, group: "When a tab needs you", title: "Play a sound with a notification",
-            kind: .toggle, defaultValue: .bool(true), requires: "notifications.enabled"),
+            help: "Off, no notification has one, whatever is picked below.", kind: .toggle, defaultValue: .bool(true),
+            requires: "notifications.enabled"),
+        SettingSpec(
+            key: "notifications.soundWaiting", section: .notifications, group: "When a tab needs you", title: "Sound when an agent waits for you",
+            kind: .choice(NotificationSound.options), defaultValue: .string(NotificationSound.standard.id), requires: "notifications.sound"),
+        SettingSpec(
+            key: "notifications.soundFinished", section: .notifications, group: "When a tab needs you", title: "Sound when work finishes",
+            kind: .choice(NotificationSound.options), defaultValue: .string(NotificationSound.standard.id), requires: "notifications.sound"),
+        SettingSpec(
+            key: "notifications.soundFailed", section: .notifications, group: "When a tab needs you", title: "Sound when something fails",
+            kind: .choice(NotificationSound.options), defaultValue: .string(NotificationSound.standard.id), requires: "notifications.sound"),
         SettingSpec(
             key: "notifications.answers", section: .notifications, group: "When a tab needs you",
             title: "Answer a waiting agent from its notification",
