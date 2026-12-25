@@ -84,6 +84,10 @@ package struct DiskCacheRow: Identifiable, Equatable, Sendable {
 
     package var entry: DiskCacheEntry
     package var bytes: Int64?
+    /// What its Clean could free at most: `bytes` but files hard-linked
+    /// from elsewhere (pnpm's store, linked into projects' node_modules);
+    /// nil: as `bytes`.
+    package var frees: Int64?
     /// The walk stopped at its bound: `bytes` is at least this much.
     package var partial = false
     package var state: State = .measuring
@@ -92,9 +96,10 @@ package struct DiskCacheRow: Identifiable, Equatable, Sendable {
     /// Its dry run was typed: Clean types the command itself next.
     package var dryRunTyped = false
 
-    package init(entry: DiskCacheEntry, bytes: Int64? = nil, partial: Bool = false, state: State = .measuring, unreadable: Int = 0) {
+    package init(entry: DiskCacheEntry, bytes: Int64? = nil, partial: Bool = false, state: State = .measuring, unreadable: Int = 0, frees: Int64? = nil) {
         self.entry = entry
         self.bytes = bytes
+        self.frees = frees
         self.partial = partial
         self.state = state
         self.unreadable = unreadable
@@ -111,15 +116,18 @@ package struct DiskCacheRow: Identifiable, Equatable, Sendable {
             guard let bytes else { return "—" }
             var words = (partial || unreadable > 0 ? "≥ " : "") + DiskBytes.text(bytes)
             if unreadable > 0 { words += " (\(unreadable) folder\(unreadable == 1 ? "" : "s") not readable)" }
+            if let frees, frees < bytes { words += ", frees up to " + DiskBytes.text(frees) }
             return words
         }
     }
 
-    /// What its Clean would free at most, when there is anything to: the
-    /// whole only where the command removes the whole (`removesWhole`).
+    /// What its Clean would free at most, when there is anything to:
+    /// never a file another name outside it keeps (`frees`); the whole
+    /// only where the command removes the whole (`removesWhole`).
     package var reclaimable: Int64? {
-        guard entry.clean.cleans, state == .measured, let bytes, bytes > 0 else { return nil }
-        return bytes
+        guard entry.clean.cleans, state == .measured, let bytes else { return nil }
+        let freed = min(bytes, frees ?? bytes)
+        return freed > 0 ? freed : nil
     }
 
     /// What its Clean frees as said: "up to" where the tool keeps part.
@@ -159,6 +167,8 @@ package enum DiskCaches {
                     id: "docker-volumes", name: "Docker volumes", paths: [], clean: .docker, note: "a volume's data is gone for good", strong: true),
             ]
         }
+        let pnpm = at(pnpmStore)
+        if exists(pnpm) { entries += pnpmEntries(store: pnpm, fileManager: fileManager) }
         for item in commands where exists(at(item.path)) {
             entries.append(
                 DiskCacheEntry(
@@ -230,10 +240,58 @@ package enum DiskCaches {
 
     package static let downloadsID = "downloads-installers"
 
+    /// pnpm's store on macOS, under the home: a folder per store layout
+    /// (`v3`, `v10`, `v11`) — each pnpm major that changed the layout
+    /// starts a new one beside the old.
+    package static let pnpmStore = "Library/pnpm/store"
+
+    /// pnpm's rows: the current store — the highest `v<N>`, the one `pnpm
+    /// store path` names — cleaned by `pnpm store prune`, which prunes it
+    /// alone and keeps what projects use ("up to"); and every older layout's
+    /// store, which no prune ever reaches, to the Trash — never the current
+    /// one. A store with no `v<N>` folder is one row, as before.
+    package static func pnpmEntries(store: String, fileManager: FileManager = .default) -> [DiskCacheEntry] {
+        let prune = "pnpm store prune"
+        let keeps = "only what no project references goes"
+        let versions = pnpmVersions(store: store, fileManager: fileManager)
+        guard let current = versions.last else {
+            return [DiskCacheEntry(id: "pnpm", name: "pnpm store", paths: [store], clean: .command(prune), note: keeps, removesWhole: false)]
+        }
+        var entries = [
+            DiskCacheEntry(
+                id: "pnpm", name: "pnpm store (\(current.name))", paths: [current.path], clean: .command(prune), note: keeps, removesWhole: false)
+        ]
+        let old = versions.dropLast()
+        if !old.isEmpty {
+            entries.append(
+                DiskCacheEntry(
+                    id: "pnpm-old", name: "Old pnpm stores (\(old.map(\.name).joined(separator: ", ")))", paths: old.map(\.path),
+                    clean: .trash(old.map(\.path)),
+                    note:
+                        "the pnpm you have no longer uses these; projects installed with an older pnpm keep working — their node_modules hold the files — and install again from the current store"
+                ))
+        }
+        return entries
+    }
+
+    /// The store's `v<N>` folders — folders, not links —, oldest first.
+    package static func pnpmVersions(store: String, fileManager: FileManager = .default) -> [(name: String, path: String)] {
+        let root = (store as NSString).standardizingPath
+        return ((try? fileManager.contentsOfDirectory(atPath: root)) ?? [])
+            .compactMap { name -> (number: Int, name: String, path: String)? in
+                guard name.hasPrefix("v"), let number = Int(name.dropFirst()), String(number) == name.dropFirst() else { return nil }
+                let path = (root as NSString).appendingPathComponent(name)
+                var info = stat()
+                guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, DiskPaths.isInside(path, root), path != root else { return nil }
+                return (number, name, path)
+            }
+            .sorted { $0.number < $1.number }
+            .map { ($0.name, $0.path) }
+    }
+
     /// The tools' own commands: what each removes, its dry run where it has
     /// one, and whether it takes everything measured.
     package static let commands: [(id: String, name: String, path: String, command: String, note: String, strong: Bool, dryRun: String?, whole: Bool)] = [
-        ("pnpm", "pnpm store", "Library/pnpm/store", "pnpm store prune", "only what no project references goes", false, nil, false),
         ("npm", "npm cache", ".npm/_cacache", "npm cache clean --force", "npm heals its cache itself: clearing it only costs downloads", false, nil, true),
         ("yarn", "Yarn cache", "Library/Caches/Yarn", "yarn cache clean", "", false, nil, true),
         ("uv", "uv cache", ".cache/uv", "uv cache clean", "", false, nil, true),

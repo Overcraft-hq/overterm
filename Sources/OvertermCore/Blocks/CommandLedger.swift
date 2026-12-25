@@ -4,7 +4,7 @@ import Foundation
 /// occupies, and how it went.
 package struct CommandBlock: Identifiable, Equatable {
     package let id: Int
-    package let command: String
+    package var command: String
     /// The first row of its output, counted from the oldest row libghostty
     /// still holds. Rows shift when the scrollback is trimmed; the ledger
     /// shifts them with it.
@@ -209,15 +209,33 @@ package struct CommandLedger: Equatable {
     /// commands, each closed the running block and opened another mid-
     /// output, and the agent's exit then marked a block over its own text
     /// failed. The same title twice is the shell re-announcing, too.
+    ///
+    /// But a title that is the running command said in full is the shell
+    /// still announcing it: a zsh whose own config titles at preexec too
+    /// (oh-my-zsh's, cut at the first `>`, or at 100 characters with
+    /// "...") sends that before Ghostty's whole line, and the history kept
+    /// `echo hi >` for `echo hi > out.txt`. The longer one names it.
     package mutating func began(command: String) {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if running != nil { return }
+        if let last = blocks.indices.last, blocks[last].isRunning {
+            if Self.completes(blocks[last].command, with: trimmed) { blocks[last].command = trimmed }
+            return
+        }
         closedByPrompt = nil
         blocks.append(
             CommandBlock(id: nextID, command: trimmed, startRow: total, endRow: total, exit: nil, seconds: nil))
         nextID += 1
         if blocks.count > Self.limit { blocks.removeFirst(blocks.count - Self.limit) }
+    }
+
+    /// Whether `title` is `running` said in full: `running` a shorter
+    /// start of it, less a trailing ellipsis. Pure.
+    package nonisolated static func completes(_ running: String, with title: String) -> Bool {
+        var start = Substring(running)
+        for mark in ["...", "…"] where start.hasSuffix(mark) { start = start.dropLast(mark.count) }
+        start = Substring(start.trimmingCharacters(in: .whitespaces))
+        return !start.isEmpty && title.count > running.count && title.hasPrefix(start)
     }
 
     /// `COMMAND_FINISHED`. Without a title first there is no block to close

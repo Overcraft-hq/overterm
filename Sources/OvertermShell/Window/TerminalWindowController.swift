@@ -1138,7 +1138,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // where the tab strip is.
         pages.add(
             .settings,
-            NSHostingView(rootView: SettingsPageView(model: settingsPage, settings: .shared, keybindings: .shared, theme: theme)),
+            SettingsPageView.hostingView(model: settingsPage, settings: .shared, keybindings: .shared, theme: theme),
             in: content, below: titleBottom)
         settingsPage.typeInNewTab = { [weak self] line in self?.typeFromSettings(line) }
 
@@ -2005,11 +2005,27 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             let kept = AppEnvironment.defaults.double(forKey: Self.sidebarPanelWidthKey)
             let wanted = min(max(kept > 0 ? kept : 260, sidebarItem.minimumThickness), sidebarItem.maximumThickness)
             split.splitView.setPosition(wanted, ofDividerAt: 0)
+            givePanelWidthBack(wanted)
         }
         split.splitView.layoutSubtreeIfNeeded()
         // The keyboard in the panel that went: back to the terminal.
         if hidden, focusedColumn == .sidebar, window?.firstResponder !== sidebarKeyTarget?() {
             isEditorZoomed ? editor?.focus() : focusSelectedTerminal()
+        }
+    }
+
+    /// The panel's width given back again once the column has settled: a
+    /// column shut by ⌘B and opened with its panel (View ▸ Overgit) is
+    /// opened at the rail's width, and the split view applies that — or
+    /// ⌘B's animation, still running, lands — after `setPosition`, leaving
+    /// the column at its minimum. Only a column left at its minimum is
+    /// moved, so a divider dragged meanwhile is never fought.
+    private func givePanelWidthBack(_ wanted: CGFloat, tries: Int = 0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + (tries == 0 ? 0 : 0.15)) { [weak self] in
+            guard let self, let item = self.sidebarItem, !item.isCollapsed, !self.sidebarPanel.panelHidden else { return }
+            let width = item.viewController.view.frame.width
+            if width < wanted - 1, width <= item.minimumThickness + 1 { self.split.splitView.setPosition(wanted, ofDividerAt: 0) }
+            if tries < 4 { self.givePanelWidthBack(wanted, tries: tries + 1) }
         }
     }
 
