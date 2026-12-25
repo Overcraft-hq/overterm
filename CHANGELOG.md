@@ -8,6 +8,14 @@ version is tagged `v<version>`.
 
 ## 2.0.2 — 2026-12-24
 
+- Panes: a quieter header — the program first, its folder dimmed after it, the split, zoom and close buttons only on the focused pane or under the pointer; `appearance.paneHeaders` can be "hover", over the terminal while the pointer is at the pane's top, a warning always kept
+- Panes: Rename Pane… — a double-click on its header, or its menu — keeps a name of yours on it across launches, and Split Best Fit splits along the longer side (both in ⌘K and Settings ▸ Shortcuts, no key by default)
+- Dock: the icon's menu lists the tabs that need you, most urgent first — one press goes there
+- Links: `overterm://` opens a tab, a setting, a checkout folder or a pull request's review — the last two ask first, and no link runs or types anything; File ▸ Copy Link to Tab makes one
+- Shortcuts app: New Task (opens the sheet), Open Checkout (asks first) and Go to the Tab That Needs You
+- ⌘K: a setting with a few values lists them in place, the one in use marked — a security setting still only opens in Settings
+- Tab strip: right-click a button at its end to hide it (pull request, branch note, browser, simulator, changes, usage); the same menu, or Settings ▸ Appearance ▸ Toolbar, brings it back
+- Shortcuts: keybindings.json takes two keys one after the other (`"cmd+j t"`) — a small panel lists what may follow, Esc gives it up; none by default, and one that begins with a key already in use is off and said
 - Kubernetes: a delete no longer asks for the name typed, on production too — it is still asked, and says what goes with it (helm uninstall and a force delete the same)
 - Kubernetes: several rows of any kind are deleted together — ⌘-click or ⇧-click them, then ⌫ — but namespaces, custom resource definitions and Argo CD or Flux objects, one at a time
 - Kubernetes: what fails is one press away — the count by a list's title, and an Overview card's, show only those (`is:failing` reads workloads, Jobs and nodes too); an empty list offers Clear Filter and All Namespaces, a failed detail Try Again, and `+` makes a new object from a template
@@ -18,12 +26,15 @@ version is tagged `v<version>`.
 - Kubernetes: a star beside a kind keeps it in Favourites on top of the sidebar (`kubernetes.favoriteKinds`), Find a kind searches every kind by title, full or short name, and a section unfolded by its chevron stays so
 - Kubernetes: a workload's detail closed no longer reads the pinned contexts once more for its version map
 - Kubernetes: lists read quieter — numbers against the right edge under their titles, no rules between them, a dot for every status and coloured words only for one that fails or waits — and text, corners and gaps are the same size on every page
+- Kubernetes: a list of thousands of pods that keep changing no longer slows the app — 10,000 of them, 150 changing a second, take a quarter of the main thread's time they did
+- Logs (a pod's, a container's, a project's, a Kafka topic's): one left open on a busy service no longer slows the app or grows in memory — only what comes is drawn, what is kept is bounded in bytes too — and scrolled up, the line being read stays put while older ones go
 - Docker, Activity and Disk: the same quieter lists — roomier rows, numbers against the right edge under their titles, a dash where there is none, a container's status in colour only when it failed or waits — under a page title of one size
 - Charts (Kubernetes' and Activity's): a larger name and value, thicker lines, only the first line filled
 - Disk: right-click a Tools row or several — Clean Selected asks once for them all (the commands typed into one tab, left for Return; the folders to the Trash; Docker's left to its page, said), with Reveal in Finder, Copy Command and Measure Selected Again; `c` and ⌫ do the same on a selection
 - Settings: the search keeps up with typing — the page follows after a short pause, and works out its matches once a query instead of on every redraw
 - Settings: the rail's panel list (General ▸ Sidebar) no longer takes the page's scrolling under the pointer or cuts off its last row; a row's right-click menu and ⌥⌘↑/↓ move it too
 - Terminal: a failed command's red frame is no longer drawn over a program still running — an agent retitling itself opens no new command, and a cleared scrollback leaves no frame on the text printed after it
+- Terminal: a new pane no longer takes a closed one's command for its own (a saved layout could keep it), and a closed pane's record is let go
 - Notes: diagrams in the reading view are drawn by mermaid 13, in the colours they had — labels as SVG text, and no copy of DOMPurify of its own left behind
 - Dependencies: DOMPurify 3.5.2 (the notes' HTML sanitiser), markdown-it 15.2, its footnotes 4.1, highlight.js 11.13, SwiftNIO 2.106.1, NIO SSL 2.39.1, MySQLNIO 1.10 and swift-log 1.18
 - Search (⌘F): Open Results in a Tab and the file keys stay on one line beside the scopes — shortened, then the hint dropped, when the overlay is narrow
@@ -40,6 +51,14 @@ version is tagged `v<version>`.
 - Notifications: a sound of its own for a tab that waits, one that finished and one that failed — macOS's alert sounds, or none (Settings ▸ Notifications); the switch for all sounds stays over them
 - Tabs: the icon is the program's — an editor, Node, Python, Go, a database, tests and more, each with its own tint —, two tiles for a split running different ones; the same in the strip, the Tabs panel and Tab Peek
 - Tabs: resting on a tab shows a card — each pane's program or agent, folder, branch and how long it has worked, waited or run, the question, ports and pull request — in place of the plain tooltip
+- Menu bar: the item opens a menu — what needs you, this Mac's CPU, memory and disk, the agents' work and quota with its age, the clipboard history's state — and Settings ▸ General ▸ Menu Bar shows it always or never, and CPU, memory, disk, the quota gauge or agents working beside its icon (all off by default)
+- Window: the right card (the changes, the pull request, a Docker container, any of its panes) resizes again by dragging its edge — the press went to a shut column's divider, which moved nothing
+- Window: the right pane has a × at the end of its tabs — it gives the slot back to what it took it from, and a Docker container's or project's detail closes with its tab
+- Docker: a container's detail tabs keep their whole words in a narrow card and scroll sideways, where they were cut to "Ove… Lo… Fil…"
+- Sidebar: pressing the shown panel's icon in the rail hides the panel and leaves the rail, as VS Code's activity bar does — pressed again, or another icon, the panel is back at its width; the panel's own key does the same while the keyboard is in it (Settings ▸ General ▸ Sidebar, on by default)
+- Kubernetes: an unbound checkout's rail says where the page points — kubeconfig's current context, production said — and whose warnings it shows, and offers that context and the files' one namespace as a one-press binding beside Choose Another…, saying why when there's no plain answer
+- Settings: a search applies without a stutter — its list makes only the rows on screen, the section stays under it, and a letter typed or the field cleared takes a few hundredths of a second where "a" took more than one
+- Disk: pnpm's store is two rows — the store your pnpm uses, which `pnpm store prune` cleans, and the older pnpm versions' stores that prune never reaches (`v3, v10`…), offered to the Trash — and a store's size says how much of it cleaning frees, leaving out files a project's node_modules links to
 
 ## 2.0.1 — 2026-12-24
 

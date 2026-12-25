@@ -1180,7 +1180,7 @@ What makes it end-to-end without being dangerous:
 
 Scenarios: `terminal`, `tabs`, `rename`, `pin`, `close`, `editor`, `diff`,
 `branchDiff`, `why`, `diffStyle`, `layout`, `session`, `task`, `snippets`, `attention`,
-`marks`, `palette`, `reorder`, `info`, `activity`, `claude`, `disk`, `diskPage`, `diskReclaim`, `diskPerf`, `clipboard`,
+`marks`, `palette`, `chrome` (the Dock's menu, `overterm://` links, a setting chosen in ⌘K, the strip's buttons hidden, two-step keys), `reorder`, `info`, `activity`, `claude`, `disk`, `diskPage`, `diskReclaim`, `diskPerf`, `clipboard`,
 `openWith`, `dropFiles`, `peek`, `groups`, `blocks`, `inbox`, `askAgent`,
 `dropSplit`, `settings`, `themes`, `browser` (the browser column, its tabs, a page's console,
 and the MCP server over real HTTP as an agent would use it), `fileActions` (the file tree's New File…, Rename…,

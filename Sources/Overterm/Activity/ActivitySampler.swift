@@ -490,10 +490,11 @@ package final class ActivitySampler: @unchecked Sendable {
         asked += focus.filter { $0.isOwn(by: uid) }.map { ProcessFolders.Request(identity: $0.identity) }
         let folders = asked.isEmpty ? [:] : self.folders.folders(asked, now: kernel.uptime(), limit: limits.foldersPerTick)
 
-        // The meters at the full level (6.4); nettop's listeners every 5th
-        // tick while Listening shows (stage 4).
+        // The meters at the full level (6.4), and wherever they are wanted
+        // alone (the menu bar item's); nettop's listeners every 5th tick
+        // while Listening shows (stage 4).
         var meters: SystemMeters?
-        if demand.full, let counters = kernel.meterCounters() {
+        if demand.readsMeters, let counters = kernel.meterCounters() {
             let previous = lastMeters.flatMap { now >= $0.time && now - $0.time <= limits.baselineAge ? $0 : nil }
             let seconds = previous.map { Double(now - $0.time) / 1_000_000_000 }
             meters = SystemMeters.from(counters, previous: previous?.counters, seconds: seconds)

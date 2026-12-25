@@ -78,13 +78,20 @@ package struct ContainerDetailView: View {
         .accessibilityIdentifier("docker.detail")
     }
 
+    /// Whole words, scrolled sideways where they don't fit: in the right
+    /// slot's narrow card they truncated to "Ove… Lo… Fil…".
     private var tabs: some View {
+        ScrollView(.horizontal, showsIndicators: false) { tabRow }
+    }
+
+    private var tabRow: some View {
         HStack(spacing: 4) {
             ForEach(DockerTerminals.tabs(withTerminal: shell != nil)) { item in
                 Button {
                     tab = item
                 } label: {
                     Text(item.title)
+                        .lineLimit(1).fixedSize()
                         .font(.system(size: ChromeMetrics.text(12), weight: tab == item ? .semibold : .regular))
                         .foregroundStyle(tab == item ? theme.text : theme.text2)
                         .padding(.horizontal, 8)

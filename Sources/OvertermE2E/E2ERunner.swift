@@ -123,6 +123,7 @@ package final class E2ERunner {
         "overgit": { await $0.overgitScenario() },
         "overgitGit": { await $0.overgitGitScenario() },
         "appearance": { await $0.appearanceScenario() },
+        "chrome": { await $0.chromeScenario() },
         "overgitWork": { await $0.overgitWorkScenario() },
         "gitFailures": { await $0.gitFailuresScenario() },
         "gitCommands": { await $0.gitCommandsScenario() },
@@ -2261,6 +2262,12 @@ package final class E2ERunner {
             "and the window's inset is unchanged",
             content.frame.maxX - (body.frame.minX + (opened.last?.maxX ?? 0)) == CardColumn.gap,
             "\(opened.map { $0.integral })")
+        await rightSlotDrags("the changes")
+        app.rightPane.containerOpened = true
+        app.rightPane.mode = .container
+        await rightSlotDrags("Docker's container")
+        app.rightPane.mode = .changes
+        app.rightPane.containerOpened = false
         app.toggleDiff(nil)
         // The strip is the row the traffic lights sit in, or the tabs float
         // above or below them.
@@ -3842,7 +3849,7 @@ package final class E2ERunner {
     /// queued when the press is handled, so a tracking loop the press starts
     /// (the title bar's) takes them from the queue, as it does a real hand's
     /// — `drag(from:to:)` hands each to the app in turn, past any such loop.
-    private func queuedDrag(from start: NSPoint, to end: NSPoint, steps: Int = 12) async {
+    func queuedDrag(from start: NSPoint, to end: NSPoint, steps: Int = 12) async {
         func mouse(_ type: NSEvent.EventType, _ p: NSPoint) -> NSEvent {
             NSEvent.mouseEvent(
                 with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -5397,6 +5404,7 @@ package final class E2ERunner {
         app.removePane(right, from: tab)
         check("a late close of a gone pane leaves the tab", app.store.tabs.contains { $0.id == tab.id } && tab.terminals == [first])
         await paneLayoutChecks()
+        await paneNameChecks()
     }
 
     /// A stand-in gh (fixtures in, posts logged) drives the real calls:

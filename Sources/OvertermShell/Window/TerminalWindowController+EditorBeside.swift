@@ -43,7 +43,7 @@ extension TerminalWindowController {
 
     /// The Files panel is the one showing.
     package var filesPanelShowing: Bool {
-        sidebarItem?.isCollapsed == false && sidebarPanel.panel == .files && store.showingOverlay == nil
+        sidebarPanelOnScreen && sidebarPanel.panel == .files && store.showingOverlay == nil
     }
 
     private func editorFileShown(_ url: URL?) {
@@ -56,7 +56,7 @@ extension TerminalWindowController {
     /// The editor header's Reveal in Files: the sidebar on Files, the
     /// file's folders open and its row picked.
     package func revealInFiles(_ url: URL) {
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        openSidebarPanel()
         if sidebarPanel.panel != .files { sidebarPanel.panel = .files }
         if !tree.reveal(url) { NSSound.beep() }
     }

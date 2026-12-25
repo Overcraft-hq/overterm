@@ -310,6 +310,13 @@ package final class KubernetesModel: ObservableObject {
     /// the app's defaults (an isolated run's own suite); a test's own.
     package var defaults: UserDefaults = AppEnvironment.defaults
     package var flushInterval: Duration = .milliseconds(120)
+    /// The wait before a batch of changes shows: longer the more rows there
+    /// are, half a second at most — a list of 10,000 is drawn twice a
+    /// second, not eight times.
+    package nonisolated static func pace(_ interval: Duration, rows: Int) -> Duration {
+        guard rows > 1000 else { return interval }
+        return max(interval, min(interval * rows / 1000, .milliseconds(500)))
+    }
     package var statusInterval: Duration = .seconds(1)
     /// The longest a follow waits before asking a failing server again
     /// (`KubeClient.maxBackoff`); a test's shorter.
@@ -1046,7 +1053,7 @@ package final class KubernetesModel: ObservableObject {
             return
         }
         guard flushing == nil else { return }
-        let interval = flushInterval
+        let interval = Self.pace(flushInterval, rows: rows.count)
         flushing = Task { [weak self] in
             try? await Task.sleep(for: interval)
             guard !Task.isCancelled, let self else { return }

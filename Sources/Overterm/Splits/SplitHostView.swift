@@ -15,6 +15,10 @@ package final class SplitHostView: NSView {
     package nonisolated(unsafe) static var presenting = false
     /// Settings ▸ Appearance ▸ Pane headers: "Only when a tab is split".
     package static var headersOnlyWhenSplit: Bool { Settings.shared.string("appearance.paneHeaders") == "whenSplit" }
+    /// "On hover": the terminal has the whole pane, and its header comes over
+    /// its top while the pointer is there — or stays, taking its room, while
+    /// it holds something that must be read (`PaneHeaderNeed`).
+    package static var headersOnHover: Bool { Settings.shared.string("appearance.paneHeaders") == "hover" }
     /// How far from the 1 pt line a divider can still be grabbed.
     private static let grab: CGFloat = 4
 
@@ -63,6 +67,11 @@ package final class SplitHostView: NSView {
     private var maps: [ObjectIdentifier: NSView] = [:]
     private var frames: [ObjectIdentifier: NSView] = [:]
     private var dims: [ObjectIdentifier: NSView] = [:]
+    /// What each header has to say, as it last told the host.
+    private var needs: [ObjectIdentifier: PaneHeaderNeed] = [:]
+    /// The pane whose top the pointer is at, with headers on hover.
+    private var hoveredPane: ObjectIdentifier?
+    private var headerTracking: NSTrackingArea?
     /// The frame round a pane Mirror Keys types into (TERM-N8).
     private var mirrorFrames: [ObjectIdentifier: NSView] = [:]
     private var visible = true
@@ -113,6 +122,7 @@ package final class SplitHostView: NSView {
         for (id, header) in headers where !panes.contains(where: { ObjectIdentifier($0) == id }) {
             header.removeFromSuperview()
             headers[id] = nil
+            needs[id] = nil
         }
         for (id, map) in maps where !panes.contains(where: { ObjectIdentifier($0) == id }) {
             map.removeFromSuperview()
@@ -210,9 +220,11 @@ package final class SplitHostView: NSView {
             pane.frame = rect
             return
         }
-        let height = headed ? Self.headerHeight : 0
+        let floats = floats(pane)
+        let height = headed && !floats ? Self.headerHeight : 0
         header.isHidden = previewing || !headed
-        header.frame = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: height)
+        header.frame = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: headed ? Self.headerHeight : 0)
+        showHeader(header, of: pane)
         let body = CGRect(
             x: rect.minX, y: rect.minY + height,
             width: rect.width, height: max(rect.height - height, 0))
@@ -287,6 +299,61 @@ package final class SplitHostView: NSView {
     /// How many panes show Mirror Keys' frame — for the E2E scenario.
     package var mirrorFramedPanes: Int { mirrorFrames.values.count { !$0.isHidden } }
 
+    // MARK: Headers on hover
+
+    /// `pane`'s header takes no room now: it comes over the terminal.
+    private func floats(_ pane: TerminalView) -> Bool {
+        Self.headersOnHover && needs[ObjectIdentifier(pane)] != .stays
+    }
+
+    /// Clear, never hidden: a hidden one leaves accessibility and stops
+    /// saying what it needs.
+    private func showHeader(_ header: NSView, of pane: TerminalView) {
+        let id = ObjectIdentifier(pane)
+        let shown = !floats(pane) || hoveredPane == id || needs[id] == .shows
+        // Over the scroll map and the failed command's ring, made after it.
+        if shown, floats(pane), header.alphaValue == 0 { addSubview(header, positioned: .above, relativeTo: nil) }
+        header.alphaValue = shown ? 1 : 0
+    }
+
+    /// Whether `pane`'s header can be seen now.
+    package func showsHeader(of pane: TerminalView) -> Bool {
+        guard let header = header(of: pane) else { return false }
+        return !header.isHidden && header.alphaValue > 0
+    }
+
+    package func setNeed(_ need: PaneHeaderNeed, of pane: TerminalView) {
+        let id = ObjectIdentifier(pane)
+        guard needs[id] ?? .nothing != need else { return }
+        needs[id] = need
+        if Self.headersOnHover { needsLayout = true }
+    }
+
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard headerTracking == nil else { return }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        headerTracking = area
+    }
+
+    package override func mouseMoved(with event: NSEvent) { pointerMoved(to: convert(event.locationInWindow, from: nil)) }
+    package override func mouseEntered(with event: NSEvent) { pointerMoved(to: convert(event.locationInWindow, from: nil)) }
+    package override func mouseExited(with event: NSEvent) { pointerMoved(to: nil) }
+
+    /// The pointer is at `point`, or has left.
+    package func pointerMoved(to point: CGPoint?) {
+        var over: ObjectIdentifier?
+        if Self.headersOnHover, let point {
+            over = headers.first { !$0.value.isHidden && $0.value.frame.contains(point) }?.key
+        }
+        guard over != hoveredPane else { return }
+        hoveredPane = over
+        for pane in tree?.leaves ?? [] {
+            if let header = header(of: pane) { showHeader(header, of: pane) }
+        }
+    }
+
     /// How many panes are dimmed — for the E2E scenario, which cannot tell
     /// a dim from a header by class alone.
     package var dimmedPanes: Int { dims.values.count { !$0.isHidden } }
@@ -318,7 +385,14 @@ package final class SplitHostView: NSView {
     package override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
         if !isHidden, divider(at: local) != nil { return self }
-        return super.hitTest(point)
+        let hit = super.hitTest(point)
+        // A header nobody sees takes no press from the terminal under it.
+        if let hit, let clear = headers.first(where: { $0.value.alphaValue == 0 && hit.isDescendant(of: $0.value) }),
+            let pane = tree?.leaves.first(where: { ObjectIdentifier($0) == clear.key })
+        {
+            return pane.hitTest(local) ?? hit
+        }
+        return hit
     }
 
     package override func resetCursorRects() {
@@ -350,4 +424,18 @@ package final class SplitHostView: NSView {
 /// Draws, never takes a click: the dim over unfocused panes.
 private final class PassThroughView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// What a pane's header has to say while headers show on hover.
+package enum PaneHeaderNeed: Int, Comparable, Sendable {
+    case nothing
+    /// Something passing — what a key just did, a clipboard request: the
+    /// header comes over the terminal for as long as it is said, and
+    /// nothing in the pane reflows for it.
+    case shows
+    /// A warning or a chip — production, a lock, a sandbox: the header
+    /// stays, in its own room, hiding no line of the terminal.
+    case stays
+
+    package static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 }

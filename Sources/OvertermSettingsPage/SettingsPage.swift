@@ -3,6 +3,12 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The Settings page's applied search (`SettingsPageModel.search`).
+@MainActor
+package final class SettingsSearchState: ObservableObject {
+    @Published package var text = ""
+}
+
 /// What the Settings page shows.
 @MainActor
 package final class SettingsPageModel: ObservableObject {
@@ -104,7 +110,15 @@ package final class SettingsPageModel: ObservableObject {
     /// The search applied to the page. Its field holds what is typed and
     /// sets this after `searchDelay` (`SettingsSearchField`); set here, it
     /// applies at once.
-    @Published package var search = ""
+    package var search: String {
+        get { searchState.text }
+        set { searchState.text = newValue }
+    }
+    /// The applied search, observed apart from the page: only the views
+    /// that show it follow a query. As one of the page's own, it drew
+    /// every view watching the page again — each setting, the section
+    /// under the list, the themes gallery — at every query.
+    package let searchState = SettingsSearchState()
     /// How long typing pauses before the page follows the field: 120 ms.
     package nonisolated static let searchDelay: UInt64 = 120_000_000
     /// The setting the page was opened on (⌘K's): scrolled to and marked.
@@ -465,6 +479,28 @@ package final class SettingsPageModel: ObservableObject {
     private var searchIndex: SettingsSearchIndex?
     private var searchCache: SettingsSearchResults?
 
+    /// The answer for no query: every row, what a section's page shows —
+    /// the same while a search's list is over it.
+    package var unfiltered: SettingsSearchResults {
+        if let made = unfilteredCache { return made }
+        let index = searchIndex ?? SettingsSearchIndex.make()
+        searchIndex = index
+        let made = index.results(for: "")
+        unfilteredCache = made
+        return made
+    }
+    private var unfilteredCache: SettingsSearchResults?
+
+    /// The search's list as rows, worked out once a query.
+    package var resultItems: [SettingsResultItem] {
+        let results = searchResults
+        if let cached = itemsCache, cached.query == results.query { return cached.items }
+        let items = SettingsResultItem.list(results)
+        itemsCache = (results.query, items)
+        return items
+    }
+    private var itemsCache: (query: String, items: [SettingsResultItem])?
+
     /// A search with text: every matching row, under its section, in one
     /// list (SET-U5).
     package var searching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -515,13 +551,26 @@ package final class SettingsPageModel: ObservableObject {
 /// The Settings tab: sections on the left, the chosen one on the right —
 /// as controls, or as the JSON file they write.
 package struct SettingsPageView: View {
+    /// The page as the window holds it: pinned by its constraints, never
+    /// sized by its content. With the hosting view's default sizing, every
+    /// change — each query applied — measured the whole page's ideal and
+    /// minimum size, every row of the search's lazy list made and laid out
+    /// to find it.
+    package static func hostingView(model: SettingsPageModel, settings: Settings, keybindings: Keybindings, theme: ChromeTheme) -> NSHostingView<Self> {
+        let host = NSHostingView(rootView: SettingsPageView(model: model, settings: settings, keybindings: keybindings, theme: theme))
+        host.sizingOptions = []
+        return host
+    }
+
     @ObservedObject package var model: SettingsPageModel
     @ObservedObject package var settings: Settings
     @ObservedObject package var keybindings: Keybindings
     @ObservedObject package var theme: ChromeTheme
+    @ObservedObject private var search: SettingsSearchState
 
     package init(model: SettingsPageModel, settings: Settings, keybindings: Keybindings, theme: ChromeTheme) {
         self._model = ObservedObject(wrappedValue: model)
+        self._search = ObservedObject(wrappedValue: model.searchState)
         self._settings = ObservedObject(wrappedValue: settings)
         self._keybindings = ObservedObject(wrappedValue: keybindings)
         self._theme = ObservedObject(wrappedValue: theme)
@@ -544,7 +593,7 @@ package struct SettingsPageView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.dimText)
-                SettingsSearchField(model: model)
+                SettingsSearchField(model: model, search: search)
             }
             .padding(.horizontal, 10)
             .frame(height: ChromeMetrics.row(30))
@@ -629,93 +678,54 @@ package struct SettingsPageView: View {
             .padding(.horizontal, 32)
             .padding(.top, 24)
             .padding(.bottom, 12)
-            if showsResults {
-                results
-            } else if model.mode == .json && model.section != .about {
+            if model.mode == .json && model.section != .about {
                 SettingsJSONView(model: model, settings: settings, keybindings: keybindings, theme: theme)
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 22) {
-                            problems
-                            sectionBody
-                        }
-                        .padding(.horizontal, 32)
-                        .padding(.bottom, 32)
-                        // The themes gallery wants the window; a column of
-                        // controls is unreadable that wide.
-                        .frame(maxWidth: model.section == .themes ? 1240 : 760, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        // The page's scroll view, for what inside it scrolls
-                        // (the themes gallery's arrows): a reader inside it can't.
-                        .environment(\.settingsScroll, proxy)
-                    }
-                    // Opened on a setting (⌘K): its row brought into view.
-                    .onAppear { scroll(proxy) }
-                    .onChange(of: model.focusRequest) { _, _ in scroll(proxy) }
+                // The section stays under the search's list, hidden: the
+                // first letter typed and the field cleared each made the
+                // whole section again — a tenth of a second and more.
+                ZStack(alignment: .topLeading) {
+                    sectionPage
+                        .opacity(showsResults ? 0 : 1)
+                        .allowsHitTesting(!showsResults)
+                        .accessibilityHidden(showsResults)
+                    if showsResults { results }
                 }
+                // The rest of the page, whatever is in it: the stacks
+                // around never measure the lists to place them.
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
             }
+        }
+    }
+
+    /// The section's controls, scrolling.
+    private var sectionPage: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    problems
+                    sectionBody
+                }
+                .padding(.horizontal, 32)
+                .padding(.bottom, 32)
+                // The themes gallery wants the window; a column of
+                // controls is unreadable that wide.
+                .frame(maxWidth: model.section == .themes ? 1240 : 760, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // The page's scroll view, for what inside it scrolls
+                // (the themes gallery's arrows): a reader inside it can't.
+                .environment(\.settingsScroll, proxy)
+            }
+            // Opened on a setting (⌘K): its row brought into view.
+            .onAppear { scroll(proxy) }
+            .onChange(of: model.focusRequest) { _, _ in scroll(proxy) }
         }
     }
 
     /// Every matching row under its section's header, one scrolling list
     /// (SET-U5); a header opens its section.
     private var results: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    if model.sections.isEmpty {
-                        Text(verbatim: "No setting or shortcut matches.").foregroundStyle(theme.dimText)
-                    }
-                    ForEach(model.sections) { section in
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Label(section.title, systemImage: section.symbol)
-                                    .font(.system(size: ChromeMetrics.text(17), weight: .semibold)).foregroundStyle(theme.text)
-                                Spacer()
-                                Button("Open \(section.title)" as String) {
-                                    model.search = ""
-                                    model.select(section, settings: settings, keybindings: keybindings)
-                                }
-                                .buttonStyle(.link)
-                            }
-                            .id(SettingsPageModel.resultsAnchor(section))
-                            .accessibilityIdentifier(SettingsPageModel.resultsAnchor(section))
-                            matches(in: section)
-                        }
-                    }
-                }
-                .padding(.horizontal, 32)
-                .padding(.bottom, 32)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .onChange(of: model.revealRequest) { _, _ in
-                guard let section = model.revealed else { return }
-                withMotion { proxy.scrollTo(SettingsPageModel.resultsAnchor(section), anchor: .top) }
-            }
-            .onAppear { scroll(proxy) }
-            .onChange(of: model.focusRequest) { _, _ in scroll(proxy) }
-        }
-    }
-
-    /// A section's rows the search found: its settings, or its commands.
-    /// Themes' gallery and About's page stay on their own pages.
-    @ViewBuilder private func matches(in section: SettingsSection) -> some View {
-        switch section {
-        case .shortcuts:
-            ShortcutsSettings(model: model, keybindings: keybindings, theme: theme)
-        case .about:
-            SpecRows(section: section, model: model, settings: settings, theme: theme)
-            // Only its words matched: its page, the one row counted.
-            if model.searchResults.aboutPageOnly {
-                Text(verbatim: "Overterm's version, its updates and what each release changed are on About.")
-                    .foregroundStyle(theme.dimText)
-                    .accessibilityIdentifier("settings.results.about.page")
-            }
-        default:
-            SpecRows(section: section, model: model, settings: settings, theme: theme)
-        }
+        SettingsResultsList(model: model, search: search, settings: settings, keybindings: keybindings, theme: theme)
     }
 
     private func scroll(_ proxy: ScrollViewProxy) {
@@ -726,7 +736,7 @@ package struct SettingsPageView: View {
     }
 
     @ViewBuilder private var problems: some View {
-        let list = model.section == .shortcuts ? keybindings.problems : settings.problems
+        let list = model.section == .shortcuts ? keybindings.problems + keybindings.sequenceProblems : settings.problems
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(list, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.callout) }
@@ -763,6 +773,214 @@ package struct SettingsPageView: View {
     }
 }
 
+/// One row of the search's list: a section's header, a group's title, a
+/// setting, a command… — each its own item of one lazy stack, so a query
+/// makes and lays out only the rows on screen.
+package enum SettingsResultItem: Identifiable {
+    case empty
+    case header(SettingsSection, first: Bool)
+    case groupTitle(SettingsSection, String)
+    case spec(SettingSpec)
+    case aboutPage
+    case shortcutsHint
+    case command(KeyCommand)
+    case mouseTitle
+    case mouse(Int, Shortcut)
+    case pageKeysNote
+    case pageHeading(String)
+    case pageKey(String, Int, Shortcut)
+
+    /// A setting's is its key and a header's its anchor: what the list
+    /// scrolls to (⌘K's focus, a section picked in the sidebar).
+    package var id: String {
+        switch self {
+        case .empty: "empty"
+        case .header(let section, _): SettingsPageModel.resultsAnchor(section)
+        case .groupTitle(let section, let title): "group.\(section.rawValue).\(title)"
+        case .spec(let spec): spec.key
+        case .aboutPage: "about.page"
+        case .shortcutsHint: "shortcuts.hint"
+        case .command(let command): "command.\(command.id)"
+        case .mouseTitle: "mouse"
+        case .mouse(let index, _): "mouse.\(index)"
+        case .pageKeysNote: "pageKeys.note"
+        case .pageHeading(let heading): "pageKeys.\(heading)"
+        case .pageKey(let heading, let index, _): "pageKeys.\(heading).\(index)"
+        }
+    }
+
+    /// The rows `results` shows, in the order the page draws them. Pure.
+    package static func list(_ results: SettingsSearchResults) -> [SettingsResultItem] {
+        var items: [SettingsResultItem] = []
+        if results.sections.isEmpty { items.append(.empty) }
+        for section in results.sections {
+            items.append(.header(section, first: items.isEmpty))
+            switch section {
+            case .shortcuts:
+                if !results.searching || !results.commands.isEmpty { items.append(.shortcutsHint) }
+                for group in results.commandGroups where !group.commands.isEmpty {
+                    items.append(.groupTitle(section, group.title))
+                    items += group.commands.map { .command($0) }
+                }
+                if !results.mouse.isEmpty {
+                    items.append(.mouseTitle)
+                    items += results.mouse.enumerated().map { .mouse($0.offset, $0.element) }
+                }
+                if !results.pageKeys.isEmpty { items.append(.pageKeysNote) }
+                for group in results.pageKeys {
+                    items.append(.pageHeading(group.heading))
+                    items += group.rows.enumerated().map { .pageKey(group.heading, $0.offset, $0.element) }
+                }
+            default:
+                for group in results.groups(in: section) {
+                    items.append(.groupTitle(section, group.title))
+                    items += group.specs.map { .spec($0) }
+                }
+                if section == .about && results.aboutPageOnly { items.append(.aboutPage) }
+            }
+        }
+        return items
+    }
+}
+
+/// The search's list (SET-U5): one lazy stack over `SettingsResultItem`s.
+/// A stack of every match — "a" matches nearly every setting, command and
+/// page key — made and laid out each one on every query: over a second.
+private struct SettingsResultsList: View {
+    @ObservedObject var model: SettingsPageModel
+    @ObservedObject var search: SettingsSearchState
+    @ObservedObject var settings: Settings
+    @ObservedObject var keybindings: Keybindings
+    @ObservedObject var theme: ChromeTheme
+    /// The command whose key is being recorded.
+    @State private var recording: String?
+
+    /// The spacing the section stacks it replaces gave: between a
+    /// section's parts, and between sections.
+    private static let partGap: CGFloat = 10
+    private static let sectionGap: CGFloat = 22
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(model.resultItems) { item in
+                        row(item)
+                    }
+                }
+                .padding(.horizontal, 32)
+                .padding(.bottom, 32)
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: model.revealRequest) { _, _ in
+                guard let section = model.revealed else { return }
+                withMotion { proxy.scrollTo(SettingsPageModel.resultsAnchor(section), anchor: .top) }
+            }
+            .onAppear { scroll(proxy) }
+            .onChange(of: model.focusRequest) { _, _ in scroll(proxy) }
+        }
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy) {
+        guard let key = model.focus else { return }
+        DispatchQueue.main.async { withMotion { proxy.scrollTo(key, anchor: .center) } }
+    }
+
+    private var divider: some View { Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1) }
+
+    private func title(_ text: Text) -> some View {
+        text.font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.top, Self.partGap).padding(.bottom, 6)
+    }
+
+    /// Spaced as the stacks it replaces spaced them (`partGap`, `sectionGap`).
+    @ViewBuilder private func row(_ item: SettingsResultItem) -> some View {
+        switch item {
+        case .empty:
+            Text(verbatim: "No setting or shortcut matches.").foregroundStyle(theme.dimText)
+        case .header(let section, let first):
+            HStack {
+                Label(section.title, systemImage: section.symbol)
+                    .font(.system(size: ChromeMetrics.text(17), weight: .semibold)).foregroundStyle(theme.text)
+                Spacer()
+                Button("Open \(section.title)" as String) {
+                    model.search = ""
+                    model.select(section, settings: settings, keybindings: keybindings)
+                }
+                .buttonStyle(.link)
+            }
+            .padding(.top, first ? 0 : Self.sectionGap)
+            .id(SettingsPageModel.resultsAnchor(section))
+            .accessibilityIdentifier(SettingsPageModel.resultsAnchor(section))
+        case .groupTitle(_, let text):
+            title(Text(verbatim: text))
+        case .spec(let spec):
+            VStack(alignment: .leading, spacing: 0) {
+                SettingRow(spec: spec, model: model, settings: settings, theme: theme)
+                    // The row ⌘K opened the page on, marked until another is.
+                    .background(RoundedRectangle(cornerRadius: 6).fill(model.focus == spec.key ? theme.selected : .clear).padding(.horizontal, -8))
+                    .accessibilityAddTraits(model.focus == spec.key ? .isSelected : [])
+                divider
+            }
+            .id(spec.key)
+        case .aboutPage:
+            // Only its words matched: its page, the one row counted.
+            Text(verbatim: "Overterm's version, its updates and what each release changed are on About.")
+                .foregroundStyle(theme.dimText)
+                .padding(.top, Self.partGap)
+                .accessibilityIdentifier("settings.results.about.page")
+        case .shortcutsHint:
+            HStack {
+                Text("Click a shortcut, then press the keys. Esc cancels; ⌫ removes it.")
+                    .font(.caption).foregroundStyle(theme.dimText)
+                Spacer()
+                Button("Reset All") { keybindings.resetAll() }.disabled(keybindings.entries.isEmpty)
+            }
+            .padding(.top, Self.partGap)
+        case .command(let command):
+            VStack(alignment: .leading, spacing: 0) {
+                ShortcutRow(
+                    command: command, model: model, clash: model.shortcutClash?.command == command.id ? model.shortcutClash : nil, keybindings: keybindings,
+                    theme: theme, recording: $recording)
+                divider
+            }
+        case .mouseTitle:
+            title(Text("Mouse and dropping"))
+        case .mouse(_, let shortcut):
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(verbatim: shortcut.title).foregroundStyle(theme.text)
+                    Spacer()
+                    Text(verbatim: shortcut.keys).foregroundStyle(theme.dimText)
+                }
+                .padding(.vertical, 8)
+                divider
+            }
+        case .pageKeysNote:
+            Text(verbatim: "The pages' own keys, answered while a page's list has the keyboard. They can't be changed here; ? on a page lists them too.")
+                .font(.caption).foregroundStyle(theme.dimText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Self.partGap)
+                .accessibilityIdentifier("settings.pageKeys.note")
+        case .pageHeading(let heading):
+            // The group's element: its rows lie beside it in the lazy list.
+            title(Text(verbatim: heading))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("settings.pageKeys.\(heading)")
+        case .pageKey(_, _, let shortcut):
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(verbatim: shortcut.title).foregroundStyle(theme.text)
+                    Spacer()
+                    Text(verbatim: shortcut.keys).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.dimText)
+                }
+                .padding(.vertical, 8)
+                divider
+            }
+        }
+    }
+}
+
 /// The search's field. What is typed stays here, so a keystroke redraws
 /// the field alone — bound to the model, every keystroke redrew the whole
 /// page and every row in it. The page follows after a pause in typing
@@ -770,7 +988,8 @@ package struct SettingsPageView: View {
 /// Return is pressed; the model's `search` set from elsewhere (a picked
 /// row, Open, a scenario) comes back into the field.
 private struct SettingsSearchField: View {
-    @ObservedObject var model: SettingsPageModel
+    let model: SettingsPageModel
+    @ObservedObject var search: SettingsSearchState
     @State private var text = ""
     /// What this field last gave the model: a change to `search` that isn't
     /// it came from elsewhere.
@@ -946,8 +1165,8 @@ private struct SpecRows: View {
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
-        // The search's rows, worked out once a query: every one with none.
-        ForEach(model.searchResults.groups(in: section)) { group in
+        // Every row: the page's own, never the search's (`SettingsResultsList`).
+        ForEach(model.unfiltered.groups(in: section)) { group in
             VStack(alignment: .leading, spacing: 0) {
                 Text(group.title).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
                 ForEach(group.specs) { spec in
@@ -967,7 +1186,10 @@ private struct SpecRows: View {
 /// way back to the default when it is set.
 private struct SettingRow: View {
     let spec: SettingSpec
-    @ObservedObject var model: SettingsPageModel
+    /// Not observed: a row reads nothing of the page's state, only calls
+    /// it. Observed, every row drew itself again at every change of the
+    /// page — each query applied.
+    let model: SettingsPageModel
     @ObservedObject var settings: Settings
     @ObservedObject var theme: ChromeTheme
     /// A help that names a command says its key as bound now (`SettingSpec.helpText`).
@@ -1205,7 +1427,8 @@ private struct SettingListEditor: View {
 private struct SettingEntriesSummary: View {
     let spec: SettingSpec
     let entries: SettingEntries
-    @ObservedObject var model: SettingsPageModel
+    /// Only called (`SettingRow.model`).
+    let model: SettingsPageModel
     @ObservedObject var settings: Settings
     @ObservedObject var theme: ChromeTheme
 
@@ -1750,7 +1973,7 @@ private struct SettingsJSONView: View {
                 if let typingError {
                     Label(typingError, systemImage: "xmark.octagon").foregroundStyle(.red)
                 } else {
-                    ForEach(isKeybindings ? keybindings.problems : settings.problems, id: \.self) {
+                    ForEach(isKeybindings ? keybindings.problems + keybindings.sequenceProblems : settings.problems, id: \.self) {
                         Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
                 }
@@ -1825,8 +2048,8 @@ private struct ShortcutsSettings: View {
     @State private var recording: String?
 
     var body: some View {
-        // One list for the rows and the search's count, worked out once a query.
-        let rows = model.searchResults
+        // Every row: the page's own, never the search's (`SettingsResultsList`).
+        let rows = model.unfiltered
         let searching = rows.searching
         // Searching, a header shows only over rows of its own.
         if !searching || !rows.commands.isEmpty {
@@ -1843,7 +2066,9 @@ private struct ShortcutsSettings: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(group.title).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
                     ForEach(commands) { command in
-                        ShortcutRow(command: command, model: model, keybindings: keybindings, theme: theme, recording: $recording)
+                        ShortcutRow(
+                            command: command, model: model, clash: model.shortcutClash?.command == command.id ? model.shortcutClash : nil, keybindings: keybindings,
+                            theme: theme, recording: $recording)
                         Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
                     }
                 }
@@ -1893,7 +2118,10 @@ private struct ShortcutsSettings: View {
 
 private struct ShortcutRow: View {
     let command: KeyCommand
-    @ObservedObject var model: SettingsPageModel
+    /// Only called; what the row shows of it is `clash` (`SettingRow.model`).
+    let model: SettingsPageModel
+    /// The page's clash when it is this command's.
+    let clash: SettingsPageModel.ShortcutClash?
     @ObservedObject var keybindings: Keybindings
     @ObservedObject var theme: ChromeTheme
     @Binding var recording: String?
@@ -1901,7 +2129,7 @@ private struct ShortcutRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             row
-            if let clash = model.shortcutClash, clash.command == command.id { question(clash) }
+            if let clash { question(clash) }
         }
         .padding(.vertical, 7)
     }
@@ -1935,6 +2163,11 @@ private struct ShortcutRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(command.title).foregroundStyle(theme.text)
                 Text(verbatim: command.id).font(.system(size: ChromeMetrics.text(10), design: .monospaced)).foregroundStyle(theme.dimText.opacity(0.7))
+                let steps = keybindings.sequences.filter { $0.command == command.id }
+                if !steps.isEmpty {
+                    Text(verbatim: "Also " + steps.map(\.sequence.display).joined(separator: ", ")).font(.caption).foregroundStyle(theme.dimText)
+                        .accessibilityIdentifier("settings.shortcut.sequence.\(command.id)")
+                }
                 // The clash said in the row, not only in a tooltip (SET-U8).
                 if !clashes.isEmpty {
                     Label(

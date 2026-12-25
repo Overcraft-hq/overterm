@@ -55,13 +55,16 @@ package struct SessionState: Codable, Equatable {
         package var paneQueues: [PromptQueue.Saved?]? = nil
         /// Mute Tab (absent in older session files, and for a tab not muted).
         package var isMuted: Bool? = nil
+        /// The names given to panes by hand (Rename Pane), in reading order;
+        /// absent when none has one, and in older session files.
+        package var paneNames: [String?]? = nil
 
         package init(
             workingDirectory: String? = nil, customTitle: String? = nil, color: String? = nil, isPinned: Bool, agent: Agent? = nil, attachedCheckout: String? = nil, panes: PaneLayout? = nil,
             focusedPane: Int? = nil, scrollback: String? = nil, group: Int? = nil, browserURL: String? = nil, browserPages: [String]? = nil, browserPage: Int? = nil,
             kubeContext: KubeTerminalPin? = nil, paneKubeContexts: [KubeTerminalPin?]? = nil, paneAgents: [AgentResume?]? = nil,
             fontSize: Float? = nil, zoomedPane: Int? = nil, paneQueues: [PromptQueue.Saved?]? = nil,
-            browserMarks: [BrowserPageMark]? = nil, isMuted: Bool? = nil
+            browserMarks: [BrowserPageMark]? = nil, paneNames: [String?]? = nil, isMuted: Bool? = nil
         ) {
             self.workingDirectory = workingDirectory
             self.customTitle = customTitle
@@ -84,6 +87,13 @@ package struct SessionState: Codable, Equatable {
             self.paneQueues = paneQueues
             self.browserMarks = browserMarks
             self.isMuted = isMuted
+            self.paneNames = paneNames
+        }
+
+        /// Pane `index`'s (reading order) given name, if any.
+        package func name(ofPane index: Int) -> String? {
+            guard let paneNames, paneNames.indices.contains(index) else { return nil }
+            return paneNames[index]
         }
 
         /// Pane `index`'s (reading order) scheduled prompts, if any.

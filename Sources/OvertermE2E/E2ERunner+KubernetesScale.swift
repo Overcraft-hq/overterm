@@ -3,12 +3,14 @@ import AppKit
 import Foundation
 
 /// The Kubernetes page at a large cluster's scale on FakeKubeAPI
-/// (docs/design/kubernetes/analysis.md, Section 10): 5,000 pods across 50
+/// (docs/design/kubernetes/analysis.md, Section 10): 10,000 pods across 50
 /// namespaces, each namespace's ten Deployments, their ReplicaSets and a
 /// Service each — and in `acme-00` one Deployment of 200 pods. Every
 /// namespace listed: the first list's time to rows (a streaming list),
 /// the list scrolled top to bottom (as `dockerPerf` scrolls), a burst of
-/// 500 watch events across namespaces applied, the Overview's health
+/// 500 watch events across namespaces applied, the list kept open while the
+/// cluster changes all the time and while a Deployment's merged logs run
+/// (the main thread's time and the memory's growth), the Overview's health
 /// checks read and decoded, the 200-pod Deployment's dependency tree, and
 /// the footprint after. Timed by the page's own models and views (no
 /// system events). Its kubeconfig is OVERTERM_KUBECONFIG's file, whose
@@ -37,9 +39,9 @@ extension E2ERunner {
         defer { fake.stop() }
 
         // 50 namespaces: acme-00 holds `big`, 200 pods; the 49 others the
-        // other 4,800, by ten Deployments each.
+        // other 9,800, by ten Deployments each.
         let namespaces = (0..<50).map { String(format: "acme-%02d", $0) }
-        let count = 5000
+        let count = 10000
         let bigPods = 200
         fake.addNamespace("shop")
         for namespace in namespaces { fake.addNamespace(namespace) }
@@ -92,11 +94,20 @@ extension E2ERunner {
         for namespace in others {
             for app in 0..<10 { _ = deployment("web-\(app)", namespace: namespace, replicas: 10) }
         }
+        // What a real pod's row carries beside its cells: its metadata,
+        // two writers' managedFields the most of it.
+        let managed: [[String: Any]] = ["kube-controller-manager", "kubelet"].map { manager in
+            [
+                "manager": manager, "operation": "Update", "apiVersion": "v1", "time": "2026-12-25T10:00:00Z", "fieldsType": "FieldsV1",
+                "fieldsV1": Dictionary(uniqueKeysWithValues: (0..<30).map { ("f:field-\($0)-of-the-status", ["f:lastTransitionTime": [String: String]()]) }),
+            ]
+        }
         for index in 0..<(count - bigPods) {
             let namespace = others[index % others.count]
             let app = (index / others.count) % 10
             let name = String(format: "web-\(app)-7c9d-%04d", index)
             fake.addPod(name, namespace: namespace, labels: ["app": "web-\(app)"])
+            fake.setManagedFields("pods", name, namespace: namespace, managed)
             fake.setPodMetrics(name, namespace: namespace, [("app", "\(index % 900 + 1)m", "\(index % 500 + 16)Mi")])
         }
         do {
@@ -120,7 +131,7 @@ extension E2ERunner {
         let opened = CACurrentMediaTime()
         model.setScope(.all)
         check(
-            "5,000 pods listed in every namespace", await eventually(30) { model.rows.count == count && model.listState == .live },
+            "10,000 pods listed in every namespace", await eventually(30) { model.rows.count == count && model.listState == .live },
             "\(model.rows.count) \(model.listState)")
         var table: NSTableView?
         var scroll: NSScrollView?
@@ -200,6 +211,68 @@ extension E2ERunner {
         note("kubernetes scale: burst of \(burstCount) events across \(others.count) namespaces applied in \(Int(burstTime)) ms")
         check("in under 3 s", burstTime < 3000, "\(Int(burstTime)) ms")
         check("by the one watch", fake.requests.filter { $0.isWatch && $0.path == "/api/v1/pods" }.count == 1)
+
+        // Left open while the cluster changes: 150 pods a second.
+        let everyPod = (0..<(count - bigPods)).map { index in
+            (namespace: others[index % others.count], name: String(format: "web-\((index / others.count) % 10)-7c9d-%04d", index))
+        }
+        func changing(_ seconds: Double, also: (@Sendable (Int) -> Void)? = nil) async -> (busy: Double, held: Double, grew: Double) {
+            let before = Self.footprintMB()
+            let stall = MainThreadStall()
+            let cpu = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            stall.start()
+            let sending = Task.detached {
+                let start = ContinuousClock.now
+                var next = 0
+                for tick in 0..<Int(seconds * 10) {
+                    for _ in 0..<15 {
+                        let pod = everyPod[(next * 37) % everyPod.count]
+                        fake.updatePod(pod.name, namespace: pod.namespace) { $0.restarts += 1 }
+                        next += 1
+                    }
+                    also?(tick)
+                    try? await Task.sleep(until: start + .milliseconds(100 * (tick + 1)), clock: .continuous)
+                }
+            }
+            _ = await sending.value
+            let held = stall.stop()
+            let busy = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpu) / 1e9 / seconds * 100
+            return (busy, held, Self.footprintMB() - before)
+        }
+        func said(_ read: (busy: Double, held: Double, grew: Double)) -> String {
+            String(format: "main thread %.0f%% busy, held at most %.0f ms, footprint %+.0f MB", read.busy, read.held, read.grew)
+        }
+        let quiet = await changing(1)
+        _ = quiet
+        let open = await changing(20)
+        note("kubernetes scale: list open 20 s, 150 changes a second: \(said(open))")
+        page.selection = ["acme-01/" + everyPod[0].name]
+        let detailed = await changing(10)
+        note("kubernetes scale: a pod selected, 10 s of the same: \(said(detailed))")
+        page.filter = "web-3"
+        let filtered = await changing(10)
+        note("kubernetes scale: filtered, 10 s of the same: \(said(filtered))")
+        page.filter = ""
+
+        // A Deployment's merged logs beside it all, ten pods of 50 lines a second.
+        if let deployments = model.discovery?.kind("deployments") {
+            page.showKind(deployments)
+            _ = await eventually(20) { model.kind.fullName == "deployments.apps" && model.rows.count > 1 }
+            page.selection = ["acme-00/big"]
+            page.giveListTheKeyboard()
+            check("l on big is its logs", page.press("l") && page.detailTab == .logs)
+            _ = await eventually(15) { (page.detail?.merged?.streams.count ?? 0) >= 10 }
+            let followed = (page.detail?.merged?.streams ?? []).map(\.key.pod)
+            let logs = await changing(20) { tick in
+                for pod in followed {
+                    for line in 0..<5 { fake.appendLog(pod, namespace: "acme-00", "GET /orders/\(tick * 5 + line) 200 in 12 ms from 10.0.0.7, upstream web-7c9d") }
+                }
+            }
+            note("kubernetes scale: \(followed.count) pods' merged logs, 50 lines a second each, 20 s: \(said(logs)), \(page.detail?.merged?.feed.lines.count ?? 0) lines kept")
+            page.closeDetail()
+            page.showKind(.pods)
+            _ = await eventually(20) { model.kind == .pods && model.rows.count == count }
+        }
 
         // The Overview's health checks: every namespace's lists, bounded, read and decoded.
         fake.forgetRequests()

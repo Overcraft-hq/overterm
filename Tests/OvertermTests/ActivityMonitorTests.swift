@@ -246,6 +246,40 @@ final class ActivityMonitorTests: XCTestCase {
         XCTAssertFalse(light.reads(paneB))
     }
 
+    /// The meters alone (the menu bar item's): their own level, which a
+    /// full tick covers and a light one doesn't, merged with any other.
+    func testTheMetersAreALevelOfTheirOwn() {
+        let meters = ActivityDemand(.meters)
+        XCTAssertFalse(meters.isEmpty)
+        XCTAssertTrue(meters.readsMeters)
+        XCTAssertFalse(meters.readsPanes, "no pane is read for them")
+        XCTAssertTrue(ActivityDemand(.full).covers(meters))
+        XCTAssertTrue(ActivityDemand(.full).readsMeters)
+        XCTAssertFalse(ActivityDemand(.light(tabs: nil)).covers(meters))
+        XCTAssertFalse(ActivityDemand(.light(tabs: nil)).readsMeters)
+        let merged = ActivityDemand(.light(tabs: [tabA])).merged(meters)
+        XCTAssertTrue(merged.meters)
+        XCTAssertEqual(merged.tabs, [tabA])
+        XCTAssertTrue(merged.covers(meters))
+        XCTAssertFalse(meters.covers(ActivityDemand(.light(tabs: [tabA]))))
+    }
+
+    /// A meters want reads the meters without a full tick; one that drops
+    /// it reads them no more.
+    func testAMetersWantReadsTheMetersAlone() async {
+        kernel.setMeters(
+            SystemMeterCounters(
+                cores: [[10, 10, 80, 0]], performanceCores: nil, efficiencyCores: nil, memory: 16 << 30, pageSize: 16_384, wired: 100,
+                compressed: 100, internalPages: 1_000, externalPages: 500, purgeable: 0, free: 10, pressureLevel: 1, swapUsed: 0,
+                swapTotal: 0, load: [1, 1, 1], uptime: 60, thermal: 0, lowPower: false))
+        let item = Owner()
+        monitor.want(item, .meters, every: .seconds(60))
+        await eventually("the meters read") { monitor.snapshot?.meters != nil }
+        XCTAssertEqual(monitor.snapshot?.demand.full, false, "without a full tick")
+        monitor.unwant(item)
+        XCTAssertFalse(monitor.demand.meters)
+    }
+
     /// One-off censuses (7.1): full, at most one every 2 s — one younger
     /// answers, one in flight is shared — and none starts the ticks.
     func testOneOffCensusesAreCoalesced() async throws {

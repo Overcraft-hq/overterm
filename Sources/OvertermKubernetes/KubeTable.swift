@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A list as the API server formats it (`as=Table;v=v1;g=meta.k8s.io`):
 /// `kubectl get`'s own columns, a CRD's `additionalPrinterColumns`
@@ -338,10 +339,84 @@ package enum KubeTableReader {
 package struct KubeRows: Equatable, Sendable {
     package private(set) var columns: [KubeColumn] = []
     package private(set) var rows: [KubeRowID: KubeRow] = [:]
+    /// By namespace, then name — kept so as rows change: sorting 10,000
+    /// again at every batch of a busy cluster's changes, several times a
+    /// drawing, was most of the main thread's work.
+    package private(set) var sorted: [KubeRow] = []
+    /// A number for each of `sorted`'s rows, another one once the row
+    /// changed, never used twice: what was worked out of a row is kept by it.
+    package private(set) var stamps: [Int] = []
+    /// Another one once any row or column changed.
+    package private(set) var version = 0
     /// Where a watch would resume.
     package private(set) var resourceVersion: String?
 
     package init() {}
+
+    package static func == (a: KubeRows, b: KubeRows) -> Bool {
+        a.resourceVersion == b.resourceVersion && (a.version == b.version || (a.columns == b.columns && a.rows == b.rows))
+    }
+
+    private static let lastStamp = OSAllocatedUnfairLock(initialState: 0)
+
+    private static func newStamps(_ count: Int) -> Range<Int> {
+        lastStamp.withLock {
+            defer { $0 += count }
+            return ($0 + 1)..<($0 + 1 + count)
+        }
+    }
+
+    /// Where `id` is among `sorted`, or would be.
+    private func place(of id: KubeRowID) -> Int {
+        var (low, high) = (0, sorted.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if sorted[middle].id < id { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
+    private mutating func change(_ changes: [KubeRowChange]) {
+        let fresh = Self.newStamps(changes.count + 1)
+        version = fresh.upperBound - 1
+        // Each put in moves those after it: many at once are sorted instead.
+        if changes.count > max(256, sorted.count / 8) {
+            var stampOf = Dictionary(uniqueKeysWithValues: zip(sorted.lazy.map(\.id), stamps))
+            for (change, stamp) in zip(changes, fresh) {
+                switch change {
+                case .added(let row), .modified(let row):
+                    rows[row.id] = row
+                    stampOf[row.id] = stamp
+                case .deleted(let id):
+                    rows[id] = nil
+                }
+            }
+            sorted = rows.values.sorted { $0.id < $1.id }
+            stamps = sorted.map { stampOf[$0.id] ?? 0 }
+            return
+        }
+        for (change, stamp) in zip(changes, fresh) {
+            let id = change.id
+            let known = rows[id] != nil
+            let at = place(of: id)
+            switch change {
+            case .added(let row), .modified(let row):
+                rows[id] = row
+                if known {
+                    sorted[at] = row
+                    stamps[at] = stamp
+                } else {
+                    sorted.insert(row, at: at)
+                    stamps.insert(stamp, at: at)
+                }
+            case .deleted:
+                guard known else { continue }
+                rows[id] = nil
+                sorted.remove(at: at)
+                stamps.remove(at: at)
+            }
+        }
+    }
 
     package init(_ table: KubeTable) {
         apply(.listed(table))
@@ -352,14 +427,13 @@ package struct KubeRows: Equatable, Sendable {
         case .listed(let table):
             columns = table.columns
             rows = Dictionary(table.rows.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+            sorted = rows.values.sorted { $0.id < $1.id }
+            let fresh = Self.newStamps(sorted.count + 1)
+            stamps = Array(fresh.dropLast())
+            version = fresh.upperBound - 1
             resourceVersion = table.resourceVersion
         case .changed(let changes, let version):
-            for change in changes {
-                switch change {
-                case .added(let row), .modified(let row): rows[row.id] = row
-                case .deleted(let id): rows[id] = nil
-                }
-            }
+            if !changes.isEmpty { change(changes) }
             if let version { resourceVersion = version }
         case .bookmark(let version):
             resourceVersion = version
@@ -368,8 +442,6 @@ package struct KubeRows: Equatable, Sendable {
         }
     }
 
-    /// By namespace, then name.
-    package var sorted: [KubeRow] { rows.values.sorted { $0.id < $1.id } }
     package var count: Int { rows.count }
     package subscript(_ id: KubeRowID) -> KubeRow? { rows[id] }
 }

@@ -7,7 +7,7 @@ package enum PaneMenu {
     package enum Command: Equatable {
         case copy, paste, selectAll
         case askAgent, copyLastOutput, rerun, commands, openOutput, saveOutput, search
-        case splitRight, splitDown, zoom, clear
+        case splitRight, splitDown, splitBestFit, zoom, rename, clear
         case suspend, resume, lockInput, unlockInput, tabInfo, closePane
     }
 
@@ -59,7 +59,9 @@ package enum PaneMenu {
             [
                 Entry(command: .splitRight, title: "Split Right", enabled: true),
                 Entry(command: .splitDown, title: "Split Down", enabled: true),
+                Entry(command: .splitBestFit, title: "Split Best Fit", enabled: true),
                 Entry(command: .zoom, title: state.isZoomed ? "Unzoom Pane" : "Zoom Pane", enabled: state.isSplit),
+                Entry(command: .rename, title: "Rename Pane…", enabled: true),
                 Entry(command: .clear, title: "Clear the Screen", enabled: !state.isLocked),
             ],
             [
@@ -142,6 +144,8 @@ extension TerminalWindowController {
         case .search: showSpotlight(for: pane, needle: nil)
         case .splitRight: split(pane, .right)
         case .splitDown: split(pane, .down)
+        case .splitBestFit: splitBestFit(pane)
+        case .rename: showPaneRename(for: pane)
         case .zoom: toggleSplitZoom(pane)
         case .clear: if !pane.refusesInput(.typed) { pane.perform(binding: "clear_screen") }
         case .suspend: suspendTab(tab)

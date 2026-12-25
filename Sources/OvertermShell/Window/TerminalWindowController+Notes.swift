@@ -91,7 +91,7 @@ extension TerminalWindowController {
     /// The panel reads the vault only while some window shows it (CLAUDE.md).
     /// Only the vault the panel shows reads for this window.
     package func updateNotesVisibility(panel: SidebarPanel? = nil, showing: NotesModel? = nil) {
-        let shown = sidebarItem?.isCollapsed == false && window?.isVisible != false
+        let shown = sidebarPanelOnScreen && window?.isVisible != false
         let visible = shown && (panel ?? sidebarPanel.panel) == .notes && Settings.shared.notesEnabled
         let showing = showing ?? panelNotes
         for model in [notes] + NotesModel.openedDocs { model.setVisible(visible && model === showing, for: self) }
@@ -109,7 +109,8 @@ extension TerminalWindowController {
     /// View ▸ Notes: the sidebar, on the notes.
     @objc package func showNotes(_ sender: Any?) {
         guard Settings.shared.notesEnabled else { return }
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(.notes, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = .notes
         updateNotesVisibility(panel: .notes)
     }

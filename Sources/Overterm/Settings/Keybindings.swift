@@ -313,6 +313,7 @@ package enum KeyCommands {
         .init("tabs.pin", "Pin / Unpin Tab", group: "Tabs"),
         // TERM-U4: Suspend Tab and Resume Tab as one command, in the menu
         // and ⌘K, bindable; no key by default.
+        .init("tabs.copyLink", "Copy Link to Tab", group: "Tabs"),
         .init("tabs.suspend", "Suspend / Resume Tab", group: "Tabs"),
         // In the menu, the tab's menu and ⌘K, bindable; no key by default.
         .init("tabs.mute", "Mute / Unmute Tab", group: "Tabs"),
@@ -379,6 +380,7 @@ package enum KeyCommands {
         // Panes
         .init("splits.right", "Split Right", group: "Panes", key: "cmd+d", ghostty: "new_split:right"),
         .init("splits.down", "Split Down", group: "Panes", key: "shift+cmd+d", ghostty: "new_split:down"),
+        .init("splits.bestFit", "Split Best Fit", group: "Panes"),
         .init("splits.next", "Next Pane", group: "Panes", key: "cmd+]", ghostty: "goto_split:next"),
         .init("splits.previous", "Previous Pane", group: "Panes", key: "cmd+[", ghostty: "goto_split:previous"),
         .init("splits.zoom", "Zoom Pane", group: "Panes", key: "shift+cmd+enter", ghostty: "toggle_split_zoom"),
@@ -387,6 +389,7 @@ package enum KeyCommands {
         .init("splits.swap", "Swap with Next Pane", group: "Panes"),
         .init("splits.rotate", "Rotate Split", group: "Panes"),
         .init("splits.moveToNewTab", "Move Pane to New Tab", group: "Panes"),
+        .init("splits.rename", "Rename Pane", group: "Panes"),
         .init("splits.lockInput", "Lock Pane Input", group: "Panes"),
         // ACT-U9: the focused pane's server, or a choice of them; no key by default.
         .init("splits.openPort", "Open This Pane's Server", group: "Panes"),
@@ -730,6 +733,8 @@ package final class Keybindings: ObservableObject {
     private var knownText: String?
     private var watcher: DirectoryWatcher?
     private var parses = true
+    /// The menus' own keys no command has (⌘Q, ⌘C), by `menuSignature`.
+    package private(set) var fixedMenuKeys: [String: String] = [:]
 
     package init(url: URL, ghosttyDefault: @escaping (String) -> KeyCombo?, watch: Bool = true) {
         self.url = url
@@ -762,7 +767,8 @@ package final class Keybindings: ObservableObject {
     /// The key `entries` would give it.
     private func key(for command: KeyCommand, in entries: [Entry]) -> KeyCombo? {
         var key = defaultKey(command)
-        for entry in entries {
+        // A two-step key is beside the single one, never instead of it.
+        for entry in entries where KeySequence(entry.key) == nil {
             if entry.command == command.id {
                 key = KeyCombo(entry.key)
             } else if entry.command == "-" + command.id, KeyCombo(entry.key) == key {
@@ -817,7 +823,7 @@ package final class Keybindings: ObservableObject {
 
     /// `entries` with `command` on `key` (nil: none), as few lines as say it.
     private func binding(_ command: KeyCommand, to key: KeyCombo?, in entries: [Entry]) -> [Entry] {
-        var kept = entries.filter { $0.command != command.id && $0.command != "-" + command.id }
+        var kept = entries.filter { ($0.command != command.id && $0.command != "-" + command.id) || KeySequence($0.key) != nil }
         let fallback = defaultKey(command)
         if key != fallback {
             if let key {
@@ -855,6 +861,7 @@ package final class Keybindings: ObservableObject {
         let header = """
             // Overterm keybindings (Settings ▸ Keyboard Shortcuts writes this file; editing it by hand works too).
             // { "key": "cmd+shift+d", "command": "splits.down" } binds a key; "-splits.down" removes that key from it.
+            // Two keys, one after the other: { "key": "cmd+j d", "command": "splits.down" }.
             """
         guard !entries.isEmpty else { return header + "\n[\n]\n" }
         let lines = entries.map { "  { \"key\": \(SettingValue.string($0.key).json), \"command\": \(SettingValue.string($0.command).json) }" }
@@ -891,7 +898,7 @@ package final class Keybindings: ObservableObject {
                 found.append("Entry \(index + 1) needs a \"key\" and a \"command\".")
                 continue
             }
-            guard KeyCombo(key) != nil else {
+            guard KeyCombo(key) != nil || KeySequence(key) != nil else {
                 found.append("\"\(key)\" isn't a key Overterm can bind (entry \(index + 1)).")
                 continue
             }
@@ -958,7 +965,12 @@ package final class Keybindings: ObservableObject {
         guard let menu else { return }
         for item in menu.items {
             apply(to: item.submenu)
-            guard let id = item.identifier?.rawValue, let command = KeyCommands.byID[id] else { continue }
+            guard let id = item.identifier?.rawValue, let command = KeyCommands.byID[id] else {
+                if !item.keyEquivalent.isEmpty {
+                    fixedMenuKeys[KeyCombo.menuSignature(key: item.keyEquivalent, modifiers: item.keyEquivalentModifierMask)] = item.title
+                }
+                continue
+            }
             if let key = command.menuKey(key(for: command)) {
                 let (equivalent, modifiers) = key.menuKey
                 item.keyEquivalent = equivalent
