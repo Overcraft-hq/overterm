@@ -733,7 +733,7 @@ package final class DiskPageModel: ObservableObject {
         guard !entry.paths.isEmpty else { return DiskCacheRow(entry: entry, bytes: 0, state: .measured) }
         // The census's: every window's Tools share one measurement.
         let size = DiskCensus.sized(entry.paths, key: entry.id, seconds: measureSeconds, fresh: fresh, isCancelled: { cancel?.isCancelled ?? false })
-        return DiskCacheRow(entry: entry, bytes: size?.bytes ?? 0, partial: size?.partial ?? false, state: .measured, unreadable: size?.unreadable ?? 0)
+        return DiskCacheRow(entry: entry, bytes: size?.bytes ?? 0, partial: size?.partial ?? false, state: .measured, unreadable: size?.unreadable ?? 0, frees: size?.frees)
     }
 
     private func listed(_ entries: [DiskCacheEntry], cancel: DiskCancel) {

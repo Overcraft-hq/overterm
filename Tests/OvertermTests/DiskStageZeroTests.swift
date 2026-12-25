@@ -322,7 +322,8 @@ final class DiskStageZeroTests: XCTestCase {
         XCTAssertEqual(byID["brew"]?.dryRun, "brew cleanup -n -s")
         XCTAssertEqual(byID["go-build"]?.dryRun, "go clean -n -cache")
         XCTAssertEqual(byID["go-mod"]?.dryRun, "go clean -n -modcache")
-        XCTAssertFalse(byID["pnpm"]?.whole ?? true, "pnpm store prune keeps what projects reference")
+        XCTAssertNil(byID["pnpm"], "pnpm's rows come from its store's layouts (DiskPnpmStoreTests)")
+        XCTAssertFalse(DiskCaches.pnpmEntries(store: "/nowhere/store").first?.removesWhole ?? true, "pnpm store prune keeps what projects reference")
         XCTAssertFalse(byID["brew"]?.whole ?? true)
         XCTAssertTrue(byID["brew"]?.note.contains("old installed versions") == true, "the question says what brew cleanup also removes")
         for id in ["go-build", "go-mod", "uv", "npm"] { XCTAssertTrue(byID[id]?.whole ?? false, id) }
