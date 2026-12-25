@@ -185,6 +185,8 @@ extension TerminalWindowController {
             Task { _ = await deleteSnippet(snippet) }
             return true
         }
+        // The Browser panel's vertical tabs: ↑↓ move, ↩ selects, ⌫ closes, m its menu.
+        if sidebarPanel.panel == .browser, browserPanelKey(event) { return true }
         guard let key = SidebarKey(event) else { return false }
         if key == .escape {
             focusSelectedTerminal()

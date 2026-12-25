@@ -132,7 +132,7 @@ final class BrowserPanelTests: XCTestCase {
 
     func testEverySectionHasItsRowsAndWhereEachOpens() {
         let sections = BrowserPanel.sections(inputs())
-        XCTAssertEqual(sections.map(\.id), BrowserPanel.SectionID.allCases)
+        XCTAssertEqual(sections.map(\.id), BrowserPanel.SectionID.allCases.filter { $0 != .tabs }, "the vertical tabs only at full size")
         func rows(_ id: BrowserPanel.SectionID) -> [BrowserPanel.Row] { sections.first { $0.id == id }?.rows ?? [] }
         XCTAssertEqual(rows(.browserPage).map(\.target), [.windowPage(index: 0), .windowPage(index: 1)])
         XCTAssertEqual(rows(.browserPage).map(\.isShowing), [false, true])

@@ -112,6 +112,8 @@ package enum BrowserTabRow {
         case inline
         /// One `N ▾` button in the toolbar's row.
         case folded
+        /// None: the rail's vertical tabs have them (`BrowserTabLayout`).
+        case hidden
     }
 
     /// Narrower than this, `auto` folds the pages: pills under it leave
@@ -135,6 +137,16 @@ package enum BrowserTabRow {
         case .always: return .folded
         case .never: return fits ? .inline : .separate
         case .auto: return width < foldWidth || !fits ? .folded : .inline
+        }
+    }
+
+    /// The layout with `browser.tabLayout` over it: the row's pages
+    /// as set, none, or folded (`BrowserTabLayout.rowPages`).
+    package static func layout(_ set: Layout, pages: BrowserTabLayout.RowPages) -> Layout {
+        switch pages {
+        case .asSet: set
+        case .none: .hidden
+        case .folded: .folded
         }
     }
 

@@ -1095,6 +1095,12 @@ package enum SettingsSchema {
             help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
             defaultValue: .bool(true), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.tabLayout", section: .browser, group: "Layout", title: "Where full size lists its pages",
+            help:
+                "In the sidebar, the rail's Browser panel lists the pages as vertical tabs while the browser shows full size, and the row shows only the address — folded into one menu when the panel isn't open. Beside the terminal the row always has them.",
+            kind: .choice(BrowserTabLayout.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("row"),
+            requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.tabRow", section: .browser, group: "Layout", title: "The pages' tabs",
             help: "In the toolbar's row, the address and the pages share one line, as Safari's compact tabs do; in a row of their own, they sit under the toolbar.",
             kind: .choice(BrowserTabRow.Row.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("compact"),

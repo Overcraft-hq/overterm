@@ -56,7 +56,15 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     /// Shown full size (browser UX): a page made here starts as
     /// `browser.newPageAccess` says of one opened full size.
-    package var opensFullSize = false
+    package var opensFullSize = false {
+        didSet { if opensFullSize != oldValue { applyTabRow() } }
+    }
+    /// The rail's Browser panel is on screen (daily driver): with
+    /// `browser.tabLayout` on the sidebar its vertical tabs have the pages,
+    /// and full size the row shows only the address.
+    package var tabsPanelOnScreen = false {
+        didSet { if tabsPanelOnScreen != oldValue { applyTabRow() } }
+    }
 
     /// Whether agents can reach the page showing.
     package var pageAgentsReach: Bool {
@@ -1139,7 +1147,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         // A tab's page: its ✦ / 🔒 is on its tab — here only while the
         // tabs are folded into `N ▾`. A retired Browser Page's: Move.
         let locked = session.flatMap { keepState?($0) }
-        moveButton.isHidden = verb == nil || (locked != nil && tabLayout != .folded)
+        moveButton.isHidden = verb == nil || (locked != nil && tabLayout != .folded && tabLayout != .hidden)
         let symbol = locked.map { $0 ? "lock.fill" : "sparkles" } ?? "rectangle.2.swap"
         moveButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
         moveButton.toolTip = verb
@@ -1771,9 +1779,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     /// The layout the settings and the browser's width ask for now.
     private var wantedTabLayout: BrowserTabRow.Layout {
-        BrowserTabRow.layout(
+        let set = BrowserTabRow.layout(
             Settings.shared.browserTabRow, fold: Settings.shared.browserTabFold, width: Double(viewIfLoaded?.bounds.width ?? 0),
             pages: workspace?.pages.count ?? 0)
+        return BrowserTabRow.layout(set, pages: Settings.shared.browserTabLayout.rowPages(fullSize: opensFullSize, panelOnScreen: tabsPanelOnScreen))
     }
 
     /// The pages under the toolbar, beside the address, or folded into `N ▾`.
@@ -1785,9 +1794,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         switch layout {
         case .separate: NSLayoutConstraint.activate(tabSeparate + [fieldTrailing])
         case .inline: NSLayoutConstraint.activate(tabInline)
-        case .folded: NSLayoutConstraint.activate(tabFolded + [fieldTrailing])
+        case .folded, .hidden: NSLayoutConstraint.activate(tabFolded + [fieldTrailing])
         }
-        strip.isHidden = layout == .folded
+        strip.isHidden = layout == .folded || layout == .hidden
         pagesButton.isHidden = layout != .folded
         updatePagesButton()
         updateMoveButton()
