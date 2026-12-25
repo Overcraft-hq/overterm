@@ -134,7 +134,7 @@ that says nothing (opencode) still marks its tab.
     <td><img alt="A production context's pods and a pod's CPU and memory over an hour" src="docs/assets/screenshot-kubernetes.png"></td>
     <td>
       <h3>Kubernetes <kbd>⌥⌘J</kbd></h3>
-      Your kubeconfig's contexts, production marked in red everywhere. Every
+      Your kubeconfig's contexts, the ones you mark production in red everywhere. Every
       kind live in the server's own columns, k9s's keys, an Overview of the
       cluster; logs, a pod's shell and port-forwards in your terminals. Writes
       are confirmed naming the context, several rows deleted together,
@@ -149,11 +149,11 @@ that says nothing (opencode) still marks its tab.
     <td>
       <h3>Terraform <kbd>⌥⌘E</kbd></h3>
       The checkout's roots with their workspace, backend and class — production
-      by its names, and once seen always. A plan in the right slot, read as
+      only where you mark it. A plan in the right slot, read as
       data: replaces first and why, drift, never a sensitive value. Apply only
       that plan, confirmed, the root's name typed on production; state and
       outputs masked, Check Drift, <code>terraform test</code>. Claude Code
-      starts with Terraform's writes denied where a root is production, and
+      starts with Terraform's writes denied where a root is marked production, and
       agents get <code>tf_</code> tools over MCP.
     </td>
   </tr>
@@ -320,7 +320,7 @@ at once. **Themes** is a gallery — each theme drawn as a little window in its
 own colours: Ghostty's 800-odd, and yours from `~/.config/ghostty/themes`.
 **Kubernetes** and **Terraform** have their own sections:
 `kubernetes.contexts` and `terraform.roots` hold each context's and root's
-class and `writable` (every one is writable unless it says `false`; on
+class — production only when you say so, never by its name — and `writable` (every one is writable unless it says `false`; on
 production each change is still asked, its name typed for a destroy or an
 apply), `kubernetes.agentWrites` names the contexts agents
 may change — a remote or production one only where its entry also sets
