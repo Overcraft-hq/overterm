@@ -96,6 +96,7 @@ package final class E2ERunner {
         "accessibilityAudit": { await $0.accessibilityAuditScenario() },
         "editorBeside": { await $0.editorBesideScenario() },
         "filePreview": { await $0.filePreviewScenario() },
+        "model3D": { await $0.model3DScenario() },
         "mcpApprovals": { await $0.mcpApprovalsScenario() },
         "overview": { await $0.overviewScenario() },
         "peek": { await $0.peekScenario() },

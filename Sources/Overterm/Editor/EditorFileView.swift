@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import OvertermModelKit
 import PDFKit
 import QuickLookThumbnailing
 import QuickLookUI
@@ -22,6 +23,8 @@ package final class EditorFileModel: ObservableObject {
         case table(FileTable, readInPart: Bool)
         /// Quick Look draws it; `modification` tells a rewrite from the last.
         case document(URL, modification: Date?)
+        /// A 3D file: how it is looked at is kept while the file is written again.
+        case model(ModelPreview)
         /// Quick Look has nothing for it: said as any binary file is.
         case unpreviewable
         case failed(String)
@@ -29,9 +32,13 @@ package final class EditorFileModel: ObservableObject {
 
     @Published package private(set) var phase = Phase.reading
     package let kind: FileViewKind
+    /// The buffer has edits the file doesn't: a 3D file's preview says so.
+    @Published package var unsaved = false
     /// What the phase was read from: read again when it changes.
     private var shown: Key?
     private var generation = 0
+    /// A 3D file being read, its helper with it: ended with the tab.
+    private var reading: Task<Void, Never>?
 
     private struct Key: Equatable {
         var url: URL
@@ -40,6 +47,15 @@ package final class EditorFileModel: ObservableObject {
     }
 
     package init(kind: FileViewKind) { self.kind = kind }
+
+    deinit { reading?.cancel() }
+
+    /// Its tab closed: nothing more is read, and a 3D file's scene is let go.
+    package func close() {
+        reading?.cancel()
+        generation += 1
+        if case .model = phase { phase = .reading }
+    }
 
     /// The file changed on disk: read again the next time it shows.
     package func invalidate() { shown = nil }
@@ -54,6 +70,7 @@ package final class EditorFileModel: ObservableObject {
         generation += 1
         let generation = generation
         let kind = kind
+        if case .model(let format, _) = kind { return readModel(url, format: format, generation: generation) }
         let text = text()
         // Rows read again keep showing until the new ones come: no flash.
         // A document keeps Quick Look's view, refreshed in place.
@@ -75,6 +92,31 @@ package final class EditorFileModel: ObservableObject {
         }
     }
 
+    /// A 3D file read by the helper. What shows stays while it is read again,
+    /// and when it can't be — half written, mid-export — with a line saying so.
+    private func readModel(_ url: URL, format: ModelFormat, generation: Int) {
+        reading?.cancel()
+        if case .model = phase {} else { phase = .reading }
+        reading = Task { [weak self] in
+            let answer = await ModelPreview.read(url, format: format)
+            guard let self, !Task.isCancelled, self.generation == generation else { return }
+            switch answer {
+            case .success(let read):
+                if case .model(let preview) = self.phase {
+                    preview.replace(read.scene, bytes: read.bytes)
+                } else {
+                    self.phase = .model(ModelPreview(scene: read.scene, bytes: read.bytes))
+                }
+            case .failure(let error):
+                guard case .model(let preview) = self.phase else { return self.phase = .failed(error.sentence) }
+                // Still being written, usually: said only if nothing newer comes.
+                try? await Task.sleep(for: .milliseconds(800))
+                guard !Task.isCancelled, self.generation == generation else { return }
+                preview.stale = "The file as it is now can't be shown: \(error.sentence) This is the last version that could."
+            }
+        }
+    }
+
     /// What a check reads: the phase in a few words.
     package var summary: String {
         switch phase {
@@ -83,6 +125,7 @@ package final class EditorFileModel: ObservableObject {
         case .pdf(let document, _): "pdf \(document.pageCount) pages"
         case .table(let table, _): "table \(table.rows.count) rows \(table.columns.count) columns"
         case .document: "document"
+        case .model(let preview): preview.summary
         case .unpreviewable: "unpreviewable"
         case .failed(let why): "failed: \(why)"
         }
@@ -93,6 +136,7 @@ package final class EditorFileModel: ObservableObject {
         switch phase {
         case .reading, .failed, .unpreviewable: nil
         case .document: "Quick Look preview — read only"
+        case .model(let preview): preview.status
         case .image(_, let pixels, let bytes): "\(Int(pixels.width)) × \(Int(pixels.height)) px — \(FileViewKind.byteSize(bytes))"
         case .pdf(let document, let bytes): "\(document.pageCount) \(document.pageCount == 1 ? "page" : "pages") — \(FileViewKind.byteSize(bytes))"
         case .table(let table, let readInPart): table.columns.isEmpty ? nil : FileViewKind.rowsSentence(table, readInPart: readInPart)
@@ -154,6 +198,8 @@ package final class EditorFileModel: ObservableObject {
             return .table(table, readInPart: cut)
         case .document:
             return .document(url, modification: attributes[.modificationDate] as? Date)
+        // Read by `readModel`, never here.
+        case .model: return .unpreviewable
         case .image, .pdf, .svg:
             guard size <= Int64(FileViewKind.fileBytes) else {
                 return .failed("Too large to preview here (\(FileViewKind.byteSize(size))).")
@@ -291,6 +337,9 @@ struct EditorFileView: View {
                 }
                 .controlSize(.small)
                 .padding(.trailing, 12)
+            case .model(let preview):
+                ModelPreviewView(
+                    preview: preview, theme: theme, name: name, unsaved: model.unsaved ? "Your unsaved edits aren't drawn: this is the file as it was saved." : nil)
             case .unpreviewable:
                 // Today's "Binary file." and its two ways out.
                 VStack(spacing: 12) {
@@ -396,7 +445,9 @@ extension EditorViewController {
     /// The preview's view taken down — Quick Look's closed with it — when
     /// `buffer`, the one it shows, closes.
     func closeFileView(of buffer: EditorBuffer) {
-        guard let model = buffer.filePart, fileHostModel === model else { return }
+        guard let model = buffer.filePart else { return }
+        defer { model.close() }
+        guard fileHostModel === model else { return }
         fileHostModel = nil
         fileHost.rootView = AnyView(EmptyView())
     }
@@ -424,7 +475,11 @@ extension EditorViewController {
         let model = buffer.filePart ?? EditorFileModel(kind: kind)
         let fresh = buffer.filePart == nil || fileHostModel !== model
         buffer.filePart = model
-        let held = document.unavailable == nil
+        // A 3D file is drawn as saved: what is beside it, and a reader of its
+        // own, go by the file. Edits not saved are said to be missing.
+        var held = document.unavailable == nil
+        if case .model = kind { held = false }
+        model.unsaved = document.isDirty
         model.show(url, version: held ? buffer.version : nil) { held ? buffer.storage.string : nil }
         if fresh {
             fileHostModel = model

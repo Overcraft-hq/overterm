@@ -1,4 +1,5 @@
 import Foundation
+import OvertermModelKit
 import UniformTypeIdentifiers
 
 /// A data file's rows, as text — CSV, TSV, JSON Lines. The editor's
@@ -123,6 +124,10 @@ package enum FileViewKind: Equatable, Sendable {
     case document
     /// `,` CSV, a tab TSV, nil JSON Lines.
     case table(Character?)
+    /// A 3D file: drawn from what the helper reads of it. `isText` where the
+    /// format is written as text too (OBJ, STEP, an ASCII STL) — by the name,
+    /// then by the first bytes (`settled`).
+    case model(ModelFormat, isText: Bool)
 
     /// Rows past this many aren't shown; the footer says the file has more.
     package static let rowLimit = 5000
@@ -143,6 +148,8 @@ package enum FileViewKind: Equatable, Sendable {
         case "csv": .table(",")
         case "tsv", "tab": .table("\t")
         case "jsonl", "ndjson": .table(nil)
+        case let ext where ModelFormat.of(extension: ext) != nil:
+            ModelFormat.of(extension: ext).map { .model($0, isText: ModelFormat.mayBeText(extension: ext)) }
         case let ext where isDocument(ext) && !ambiguousDocuments.contains(ext): .document
         default: nil
         }
@@ -159,6 +166,23 @@ package enum FileViewKind: Equatable, Sendable {
         guard let head else { return .document }
         // A zip (every Keynote since '09) or a NUL: not text.
         return head.starts(with: [0x50, 0x4B, 0x03, 0x04]) || head.contains(0) ? .document : nil
+    }
+
+    /// Whether the kind waits for the file's first bytes: an STL, a PLY and a
+    /// USD are text or binary under one name.
+    package var isSettledByBytes: Bool { if case .model(_, isText: true) = self { true } else { false } }
+
+    /// The kind by the file's first bytes: a 3D file that isn't text is only
+    /// ever a preview.
+    package func settled(by head: Data) -> FileViewKind {
+        guard case .model(let format, isText: true) = self else { return self }
+        return .model(format, isText: !head.contains(0))
+    }
+
+    /// The same way of showing, whichever of text or binary it is.
+    package func isSameKind(as other: FileViewKind?) -> Bool {
+        if case .model(let format, _) = self, case .model(let new, _) = other { return format == new }
+        return self == other
     }
 
     /// Extensions a text file has too: decided by the bytes, never the name.
@@ -198,6 +222,7 @@ package enum FileViewKind: Equatable, Sendable {
         switch self {
         case .image, .pdf, .document: false
         case .svg, .table: true
+        case .model(_, let isText): isText
         }
     }
 
@@ -209,6 +234,7 @@ package enum FileViewKind: Equatable, Sendable {
     package var previewKind: PreviewKind {
         switch self {
         case .table: .table
+        case .model: .model
         case .image, .pdf, .svg, .document: .image
         }
     }

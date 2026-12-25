@@ -192,7 +192,9 @@ extension EditorViewController {
     package func updateInlineDiffBar() {
         guard isViewLoaded else { return }
         let buffer = active
-        let available = buffer.map(canShowInlineDiff) ?? false
+        // A 3D file drawn has no lines to compare: only its text does.
+        let isDrawn = buffer.map { if $0.showsPreview, case .model = $0.fileKind { true } else { false } } ?? false
+        let available = !isDrawn && (buffer.map(canShowInlineDiff) ?? false)
         header.setInlineDiff(available: available, showing: available && buffer?.inlineDiff != nil)
         var show = false
         if let buffer, available, let state = buffer.inlineDiff {

@@ -583,6 +583,8 @@ final class E2ETests: XCTestCase {
     /// reloaded or asked about, the tree's marks and following, Go to File, ⌘L.
     func testEditorBeside() throws { try run("editorBeside") }
     func testFilePreview() throws { try run("filePreview") }
+    /// A 3D file of each format, drawn, turned, written again, light and dark.
+    func testModel3D() throws { try run("model3D") }
     func testMCPApprovals() throws { try run("mcpApprovals") }
     func testOverview() throws { try run("overview") }
     func testPeek() throws { try run("peek") }
