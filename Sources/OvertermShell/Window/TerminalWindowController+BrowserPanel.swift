@@ -49,14 +49,15 @@ extension TerminalWindowController {
 
     /// On screen: the sidebar open on the panel, the browser on.
     package func updateBrowserPanelVisibility(panel: SidebarPanel? = nil) {
-        let shown = sidebarItem?.isCollapsed == false && (panel ?? sidebarPanel.panel) == .browser && Settings.shared.browserEnabled
+        let shown = sidebarPanelOnScreen && (panel ?? sidebarPanel.panel) == .browser && Settings.shared.browserEnabled
         if browserPanel.panelVisible != shown { browserPanel.panelVisible = shown }
     }
 
     /// View ▸ Browser Panel (`browser.panel`, no key by default): the sidebar, on it.
     @objc package func showBrowserPanel(_ sender: Any?) {
         guard Settings.shared.browserEnabled else { return NSSound.beep() }
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(.browser, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = .browser
         updateBrowserPanelVisibility(panel: .browser)
     }

@@ -67,7 +67,7 @@ extension TerminalWindowController {
     /// On screen: the sidebar open on the panel, Terraform on, the window visible.
     package func updateTerraformPanelVisibility(panel: SidebarPanel? = nil) {
         let shown =
-            sidebarItem?.isCollapsed == false && (panel ?? sidebarPanel.panel) == .terraform && Settings.shared.terraformEnabled
+            sidebarPanelOnScreen && (panel ?? sidebarPanel.panel) == .terraform && Settings.shared.terraformEnabled
             && kubernetesPage.windowVisible && window != nil
         if terraformPanel.panelVisible != shown { terraformPanel.panelVisible = shown }
     }
@@ -75,7 +75,8 @@ extension TerminalWindowController {
     /// ⌥⌘E: the sidebar, on the Terraform panel.
     @objc package func showTerraformPanel(_ sender: Any?) {
         guard Settings.shared.terraformEnabled else { return openSettings(.terraform, focus: "terraform.enabled") }
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(.terraform, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = .terraform
         updateTerraformPanelVisibility(panel: .terraform)
     }
