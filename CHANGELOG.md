@@ -20,6 +20,10 @@ version is tagged `v<version>`.
 - Kubernetes: lists read quieter — numbers against the right edge under their titles, no rules between them, a dot for every status and coloured words only for one that fails or waits — and text, corners and gaps are the same size on every page
 - Docker, Activity and Disk: the same quieter lists — roomier rows, numbers against the right edge under their titles, a dash where there is none, a container's status in colour only when it failed or waits — under a page title of one size
 - Charts (Kubernetes' and Activity's): a larger name and value, thicker lines, only the first line filled
+- Disk: right-click a Tools row or several — Clean Selected asks once for them all (the commands typed into one tab, left for Return; the folders to the Trash; Docker's left to its page, said), with Reveal in Finder, Copy Command and Measure Selected Again; `c` and ⌫ do the same on a selection
+- Settings: the search keeps up with typing — the page follows after a short pause, and works out its matches once a query instead of on every redraw
+- Settings: the rail's panel list (General ▸ Sidebar) no longer takes the page's scrolling under the pointer or cuts off its last row; a row's right-click menu and ⌥⌘↑/↓ move it too
+- Terminal: a failed command's red frame is no longer drawn over a program still running — an agent retitling itself opens no new command, and a cleared scrollback leaves no frame on the text printed after it
 
 ## 2.0.1 — 2026-12-24
 

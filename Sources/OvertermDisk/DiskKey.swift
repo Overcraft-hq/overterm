@@ -91,7 +91,7 @@ package enum DiskKey: String, ResourceKey {
         case .wider: "Wider, back to the whole Mac"
         case .trash: "Move to Trash… — asked; ticked rows reviewed together; a worktree: Remove Worktree…, the window's own removal"
         case .tick: "Tick a checkout's build output or dependencies for the review — again unticks; ⌫ reviews them"
-        case .clean: "Clean: the tool's own command typed in a new tab, left for your Return — its dry run first"
+        case .clean: "Clean: the tool's own command typed in a new tab, left for your Return — its dry run first; several tools selected: Clean Selected, on one question (⌫ too)"
         case .reveal: "Reveal in the Files panel — ⌥o in Finder"
         case .goTo: "Go to its tab"
         case .measure: "Measure again"

@@ -66,17 +66,137 @@ final class CommandLedgerTests: XCTestCase {
         XCTAssertEqual(ledger.failures.count, 1)
     }
 
-    /// The shell re-announcing the same command is not a second run; a
-    /// different one closes the first, because a title cannot say "both".
+    /// The shell re-announcing the same command is not a second run; the
+    /// next command is one once the prompt came back between them, as it
+    /// does in a real shell.
     func testTheSameTitleTwiceIsOneCommand() {
         var ledger = CommandLedger()
         at(&ledger, rows: 10)
         ledger.began(command: "vim")
         ledger.began(command: "vim")
         XCTAssertEqual(ledger.blocks.count, 1)
+        ledger.prompted()
         ledger.began(command: "git status")
         XCTAssertEqual(ledger.blocks.count, 2)
         XCTAssertFalse(ledger.blocks[0].isRunning)
+        XCTAssertTrue(ledger.blocks[1].isRunning)
+    }
+
+    /// An agent retitles itself while it runs ("✳ Working…", "✳ Port"):
+    /// those are its own titles, not commands. Taken for commands, each
+    /// opened a block mid-output, and its exit marked one over its own
+    /// text failed — red frames over the conversation.
+    func testAnAgentRetitlingWhileItRunsIsStillOneCommand() {
+        var ledger = CommandLedger()
+        at(&ledger, rows: 100)
+        ledger.began(command: "claude")
+        at(&ledger, rows: 300)
+        ledger.began(command: "✳ Working…")
+        at(&ledger, rows: 500)
+        ledger.began(command: "✳ Port")
+        at(&ledger, rows: 700)
+        XCTAssertEqual(ledger.blocks.map(\.command), ["claude"])
+        XCTAssertEqual(ledger.running?.startRow, 100)
+        XCTAssertEqual(ledger.running?.endRow, 699)
+        ledger.finished(exitCode: 130, seconds: 60)
+        XCTAssertEqual(ledger.blocks.count, 1)
+        XCTAssertEqual(ledger.blocks[0].exit, 130)
+        XCTAssertNil(ledger.running)
+    }
+
+    /// Its exit is its own: the command before it keeps how it went, and
+    /// the next one after the prompt starts clean.
+    func testAnAgentsExitAppliesToItsBlockOnly() {
+        var ledger = CommandLedger()
+        at(&ledger, rows: 100)
+        ledger.began(command: "make")
+        at(&ledger, rows: 150)
+        ledger.finished(exitCode: 0, seconds: 1)
+        ledger.prompted()
+        ledger.began(command: "claude")
+        at(&ledger, rows: 400)
+        ledger.began(command: "✳ Working…")
+        ledger.finished(exitCode: 1, seconds: 30)
+        ledger.prompted()
+        ledger.began(command: "ls")
+        at(&ledger, rows: 450)
+        ledger.finished(exitCode: 0, seconds: 0.1)
+        XCTAssertEqual(ledger.blocks.map(\.command), ["make", "claude", "ls"])
+        XCTAssertEqual(ledger.blocks.map(\.exit), [0, 1, 0])
+        XCTAssertEqual(ledger.failures.map(\.command), ["claude"])
+    }
+
+    /// While something runs no failure is framed nor walked to: the
+    /// program owns the screen, and old rows no longer say what is drawn.
+    /// At the prompt they are back.
+    func testNoFailureIsFramedWhileACommandRuns() {
+        var ledger = CommandLedger()
+        at(&ledger, rows: 100)
+        ledger.began(command: "make test")
+        at(&ledger, rows: 200)
+        ledger.finished(exitCode: 2, seconds: 3)
+        ledger.prompted()
+        XCTAssertEqual(ledger.framedFailures.map(\.command), ["make test"])
+        ledger.began(command: "claude")
+        at(&ledger, rows: 260)
+        XCTAssertEqual(ledger.locatedFailures.map(\.command), ["make test"])
+        XCTAssertTrue(ledger.framedFailures.isEmpty)
+        XCTAssertNil(ledger.nextFailure(after: 0))
+        ledger.finished(exitCode: 0, seconds: 9)
+        ledger.prompted()
+        XCTAssertEqual(ledger.framedFailures.map(\.command), ["make test"])
+        XCTAssertEqual(ledger.nextFailure(after: 0)?.command, "make test")
+    }
+
+    /// The scrollback cleared (`clear`, `\e[3J`, an agent reprinting its
+    /// transcript): the old blocks stay listed but at no row — slid down,
+    /// a failure was framed over whatever was printed there next. What is
+    /// running owns what is there now.
+    func testClearingTheScrollbackLeavesNoBlockOnRowsThatAreGone() {
+        var ledger = CommandLedger()
+        at(&ledger, rows: 100)
+        ledger.began(command: "make test")
+        at(&ledger, rows: 900)
+        ledger.finished(exitCode: 2, seconds: 3)
+        ledger.prompted()
+        ledger.began(command: "claude --resume")
+        at(&ledger, rows: 1_000)
+        // Cleared, then reprinted before the renderer said so: 1,000 → 300.
+        at(&ledger, rows: 300)
+        XCTAssertEqual(ledger.blocks.map(\.command), ["make test", "claude --resume"])
+        XCTAssertTrue(ledger.blocks[0].lost)
+        XCTAssertFalse(ledger.blocks[0].isLocated)
+        XCTAssertNil(ledger.position(of: ledger.blocks[0]))
+        XCTAssertEqual(ledger.running?.startRow, 0)
+        XCTAssertEqual(ledger.running?.endRow, 299)
+        ledger.finished(exitCode: 0, seconds: 5)
+        ledger.prompted()
+        at(&ledger, rows: 400)
+        XCTAssertTrue(ledger.framedFailures.isEmpty, "the failure's rows are gone")
+        XCTAssertNil(ledger.nextFailure(after: 0))
+        XCTAssertEqual(ledger.failures.count, 1, "still counted, still listed")
+        // A trim after it leaves the lost block alone.
+        ledger.began(command: "seq 1 5000")
+        at(&ledger, rows: 5_000)
+        ledger.finished(exitCode: 0, seconds: 1)
+        at(&ledger, rows: 4_800)
+        XCTAssertEqual(ledger.blocks.first?.command, "make test")
+        XCTAssertFalse(ledger.blocks[0].isLocated)
+    }
+
+    /// Cleared down to the screen alone (`clear` at a prompt): a finished
+    /// block, the newest too, takes none of the rows printed after it.
+    func testClearingToTheScreenUnplacesEvenTheNewestBlock() {
+        var ledger = CommandLedger()
+        at(&ledger, rows: 100)
+        ledger.began(command: "false")
+        at(&ledger, rows: 160)
+        ledger.finished(exitCode: 1, seconds: 0.1)
+        ledger.prompted()
+        at(&ledger, rows: 40)
+        at(&ledger, rows: 120)
+        XCTAssertFalse(ledger.blocks[0].isLocated)
+        XCTAssertTrue(ledger.framedFailures.isEmpty)
     }
 
     func testAnEmptyTitleIsNotACommand() {
@@ -97,7 +217,7 @@ final class CommandLedgerTests: XCTestCase {
 
     /// The scrollback filling up moves every row down. Anything that falls
     /// off the top goes with it — drawn at row 0 it would frame the wrong
-    /// output.
+    /// output. A trim is a page off a full scrollback, a small part of it.
     func testTrimmingTheScrollbackSlidesTheBlocksDown() {
         var ledger = CommandLedger()
         at(&ledger, rows: 100)
@@ -105,14 +225,15 @@ final class CommandLedgerTests: XCTestCase {
         at(&ledger, rows: 150)
         ledger.finished(exitCode: 0, seconds: 1)
         ledger.began(command: "second")
-        at(&ledger, rows: 300)
+        at(&ledger, rows: 1_000)
         ledger.finished(exitCode: 0, seconds: 1)
-        // 200 rows dropped: "first" (100…149) is gone, "second" (150…299)
-        // becomes 0…99.
-        at(&ledger, rows: 100)
+        // 200 rows dropped: "first" (100…149) is gone, "second" (150…999)
+        // becomes 0…799.
+        at(&ledger, rows: 800)
         XCTAssertEqual(ledger.blocks.map(\.command), ["second"])
         XCTAssertEqual(ledger.blocks[0].startRow, 0)
-        XCTAssertEqual(ledger.blocks[0].endRow, 99)
+        XCTAssertEqual(ledger.blocks[0].endRow, 799)
+        XCTAssertTrue(ledger.blocks[0].isLocated)
     }
 
     /// The renderer reports the scrollbar on its own cadence, so the scroll

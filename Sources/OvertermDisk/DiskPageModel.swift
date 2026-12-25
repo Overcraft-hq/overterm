@@ -155,6 +155,16 @@ package struct DiskPageActions {
     package var type: @MainActor (_ entry: DiskCacheEntry, _ command: String, _ dryRun: Bool, _ frees: String?, _ typed: @escaping @MainActor () -> Void) -> Void = {
         _, _, _, _, _ in
     }
+    /// Clean Selected (several Tools rows): one question for the plan —
+    /// its commands typed into one new tab and left for Return, `trash`'s
+    /// folders through the same checks as a single Move to Trash (the
+    /// never-list and what runs read before the question, everything again
+    /// at the button) —; `typed` once the line is typed, `moved` with what
+    /// went to the Trash.
+    package var cleanSelected:
+        @MainActor (
+            _ plan: DiskCleanPlan, _ trash: DiskTrashRequest?, _ typed: @escaping @MainActor () -> Void, _ moved: @escaping @MainActor ([String]) -> Void
+        ) -> Void = { _, _, _, _ in }
     /// The checkouts Overterm knows: the window's tabs' and their worktrees'.
     package var checkouts: @MainActor () -> [String] = { [] }
     /// Every checkout every window knows, with what the windows say of it
@@ -177,6 +187,8 @@ package struct DiskPageActions {
     /// Docker is on in Settings.
     package var dockerEnabled: @MainActor () -> Bool = { false }
     package var reveal: @MainActor (String) -> Void = { path in NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+    /// Several rows' folders selected in one Finder window.
+    package var revealPaths: @MainActor ([String]) -> Void = { paths in NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) }) }
     /// Storage Settings, Disk Utility: an isolated run records them.
     package var openExternal: @MainActor (URL) -> Void = { url in NSWorkspace.shared.open(url) }
     /// A folder for Folders, picked by the person.
@@ -837,6 +849,20 @@ package final class DiskPageModel: ObservableObject {
         remeasure(DiskCaches.downloadsID)
     }
 
+    /// Clean Selected's commands typed: each row as its own Clean leaves
+    /// it — its dry run typed, or run in the tab.
+    func markTyped(_ plan: DiskCleanPlan) {
+        for step in plan.typed {
+            guard let at = caches.firstIndex(where: { $0.id == step.id }) else { continue }
+            if step.dryRun {
+                caches[at].dryRunTyped = true
+            } else {
+                caches[at].state = .ranInTab
+                caches[at].dryRunTyped = false
+            }
+        }
+    }
+
     /// One cache measured again; a feature's rows read again.
     package func remeasure(_ id: String) {
         guard let at = caches.firstIndex(where: { $0.id == id }) else { return }
@@ -1342,6 +1368,8 @@ package final class DiskPageModel: ObservableObject {
 
     /// The verbs of `ids`' rows: one list, the right-click menu's and ⌘K's.
     package func verbs(for ids: Set<String>) -> [ResourceVerb] {
+        // Several of Tools' rows: Clean Selected and the rest, for them all.
+        if ids.count > 1, section == .tools { return selectionVerbs(ids) }
         guard ids.count == 1, let id = ids.first, let row = row(id) else { return [] }
         if section == .agents, case .cache(let agent) = row { return agentVerbs(agent) }
         switch row {
@@ -1615,6 +1643,10 @@ package final class DiskPageModel: ObservableObject {
         case .trash where section == .folders && !ticked.isEmpty:
             reviewTicked()
             return .success(())
+        case .trash where section == .tools && selection.count > 1:
+            // ⌫ on several tools: Clean Selected, as `c` — one question.
+            guard let verb = verb(DiskKey.clean.key) else { return .failure(Refusal(why: Self.notForKey(key, in: section))) }
+            return perform(verb)
         case .tick:
             if let why = tick() { return .failure(Refusal(why: why)) }
             return .success(())
@@ -1780,6 +1812,9 @@ package final class DiskPageModel: ObservableObject {
 
     /// ⌘K's verbs of the selection.
     package func selectedVerbs() -> ResourceSelection? {
+        if selection.count > 1, section == .tools {
+            return ResourceSelection(subject: "\(selection.count) selected tools", verbs: selectionVerbs(selection))
+        }
         guard let id = selection.first, let row = row(id) else { return nil }
         let verbs = verbs(for: [id])
         guard !verbs.isEmpty else { return nil }

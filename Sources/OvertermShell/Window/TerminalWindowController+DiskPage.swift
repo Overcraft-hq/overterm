@@ -67,6 +67,7 @@ extension TerminalWindowController {
         actions.goToTab = { path in Self.diskGoToTab(in: path) }
         actions.showInFiles = { [weak self] path in self?.revealInFiles(URL(fileURLWithPath: path)) }
         actions.dockerCleanUp = { [weak self] in self?.diskDockerCleanUp() }
+        actions.cleanSelected = { [weak self] plan, trash, typed, moved in self?.diskCleanSelected(plan, trash: trash, typed: typed, moved: moved) }
         actions.dockerEnabled = { Settings.shared.dockerEnabled }
         actions.wantDocker = { wanted in
             // The engine's `/system/df`, while Tools shows.
@@ -274,35 +275,102 @@ extension TerminalWindowController {
         // A checkout's folders: the review (stage 3).
         if !request.review.isEmpty { return diskReview(request, done: done) }
         if let why = request.stillRefused?() { return diskSay("Not moved to the Trash", [why]) }
-        var items: [DiskReclaimItem] = []
-        var refused: [String] = []
-        for item in request.items {
-            let facts = DiskPathFacts.read(item.path)
-            if let why = DiskReclaimCheck.refusal(item, facts: facts, context: request.context) {
-                refused.append("\(DiskBytes.tilde(item.path, home: request.context.home)): \(why)")
-                continue
-            }
-            // A cache's folder: what it is now is what the button may move.
-            items.append(item.identity == nil ? DiskReclaimItem(path: item.path, identity: facts.identity, unreadWhole: item.unreadWhole) : item)
-        }
+        let standing = diskTrashStanding(request)
+        var refused = standing.refused.map { "\(DiskBytes.tilde($0.path, home: request.context.home)): \($0.why)" }
+        let items = standing.items
         guard !items.isEmpty else { return diskSay("Not moved to the Trash", refused) }
         Task { @MainActor [weak self] in
             // What runs in it, mounts it or writes there, read before the
             // question as at the press (6.8, checks 3–5).
             guard let self else { return }
-            let live = await self.diskLiveFacts(items.map(\.path), checkouts: [:])
-            var asking: [DiskReclaimItem] = []
-            for item in items {
-                if let scanned = item.scanned, Date().timeIntervalSince(scanned) > DiskReclaimCheck.stale {
-                    refused.append("\(DiskBytes.tilde(item.path, home: request.context.home)): The scan that listed it is older than 10 minutes: Measure Again.")
-                } else if let why = DiskReclaimCheck.liveRefusal(item, live: live[item.path]) {
-                    refused.append("\(DiskBytes.tilde(item.path, home: request.context.home)): \(why)")
+            let live = await self.diskTrashLive(items)
+            refused += live.refused.map { "\(DiskBytes.tilde($0.path, home: request.context.home)): \($0.why)" }
+            guard !live.items.isEmpty else { return self.diskSay("Not moved to the Trash", refused) }
+            self.diskAsk(request, items: live.items, refused: refused, on: window, done: done)
+        }
+    }
+
+    /// The never-list, read now for each item: what may be asked about,
+    /// and what is refused with why.
+    func diskTrashStanding(_ request: DiskTrashRequest) -> (items: [DiskReclaimItem], refused: [(path: String, why: String)]) {
+        var items: [DiskReclaimItem] = []
+        var refused: [(path: String, why: String)] = []
+        for item in request.items {
+            let facts = DiskPathFacts.read(item.path)
+            if let why = DiskReclaimCheck.refusal(item, facts: facts, context: request.context) {
+                refused.append((item.path, why))
+                continue
+            }
+            // A cache's folder: what it is now is what the button may move.
+            items.append(item.identity == nil ? DiskReclaimItem(path: item.path, identity: facts.identity, unreadWhole: item.unreadWhole) : item)
+        }
+        return (items, refused)
+    }
+
+    /// What runs in each folder, mounts it or writes there (6.8, checks
+    /// 3–5), and a scan too old: what may be asked about, the rest refused.
+    func diskTrashLive(_ items: [DiskReclaimItem]) async -> (items: [DiskReclaimItem], refused: [(path: String, why: String)]) {
+        guard !items.isEmpty else { return ([], []) }
+        let live = await diskLiveFacts(items.map(\.path), checkouts: [:])
+        var asking: [DiskReclaimItem] = []
+        var refused: [(path: String, why: String)] = []
+        for item in items {
+            if let scanned = item.scanned, Date().timeIntervalSince(scanned) > DiskReclaimCheck.stale {
+                refused.append((item.path, "The scan that listed it is older than 10 minutes: Measure Again."))
+            } else if let why = DiskReclaimCheck.liveRefusal(item, live: live[item.path]) {
+                refused.append((item.path, why))
+            } else {
+                asking.append(item)
+            }
+        }
+        return (asking, refused)
+    }
+
+    /// Clean Selected: one question for every selected row — the commands
+    /// typed into one new tab, the folders to the Trash (what may not go
+    /// read first, left out and said), Docker's and the rest only said —;
+    /// at the button the line typed and left for Return (D-7), then each
+    /// folder read again and moved (`diskRunEach`), as a single row's.
+    package func diskCleanSelected(
+        _ plan: DiskCleanPlan, trash: DiskTrashRequest?, typed: @escaping @MainActor () -> Void, moved: @escaping @MainActor ([String]) -> Void
+    ) {
+        guard let window else { return }
+        let home = AppEnvironment.diskHome.path
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var items: [DiskReclaimItem] = []
+            var refused: [String: String] = [:]
+            if let trash {
+                if let why = trash.stillRefused?() {
+                    for item in trash.items { refused[item.path] = why }
                 } else {
-                    asking.append(item)
+                    let standing = self.diskTrashStanding(trash)
+                    let live = await self.diskTrashLive(standing.items)
+                    items = live.items
+                    for one in standing.refused + live.refused { refused[one.path] = one.why }
                 }
             }
-            guard !asking.isEmpty else { return self.diskSay("Not moved to the Trash", refused) }
-            self.diskAsk(request, items: asking, refused: refused, on: window, done: done)
+            let asked = plan.excluding(refused)
+            let leftOut = refused.keys.sorted().map { "\(DiskBytes.tilde($0, home: home)): \(refused[$0] ?? "")" }
+            guard asked.acts else { return self.diskSay("Nothing cleaned", leftOut) }
+            let toMove = items
+            let question = WriteConfirmation(
+                title: asked.title, scope: "This Mac · ~", detail: asked.detail(home: home, leftOut: leftOut), button: asked.button, destroys: true)
+            question.present(on: window) { [weak self] _ in
+                guard let self else { return }
+                if let line = asked.line {
+                    self.activityTerminal(ActivityTerminalRequest(directory: home, command: line, run: false))
+                    typed()
+                }
+                guard let trash, !toMove.isEmpty else { return }
+                if let why = trash.stillRefused?() { return self.diskSay("Not moved to the Trash", [why]) }
+                Task { @MainActor in
+                    let outcome = await self.diskRunEach(toMove, context: trash.context, checkouts: [:])
+                    moved(outcome.moved)
+                    guard !outcome.skipped.isEmpty else { return }
+                    self.diskSay("Not everything went to the Trash", outcome.skipped.map { "\(DiskBytes.tilde($0.path, home: home)): \($0.why)" })
+                }
+            }
         }
     }
 
