@@ -2050,7 +2050,24 @@ private final class BrowserTabView: NSView {
     private let closeButton = NSButton()
     private var hovering = false {
         // A pinned tab has no ✕: it stays open until unpinned.
-        didSet { closeButton.isHidden = isPinned || !(hovering || isActive) }
+        didSet {
+            closeButton.isHidden = isPinned || !(hovering || isActive)
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    /// The ✕ takes the pointing hand while it shows, as a link would: it
+    /// is a button on a tab that is itself pressed, and the arrow left it
+    /// looking like part of the title.
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard !closeButton.isHidden, closeButton.superview === self else { return }
+        addCursorRect(closeButton.frame, cursor: .pointingHand)
+    }
+
+    override func layout() {
+        super.layout()
+        window?.invalidateCursorRects(for: self)
     }
 
     init(
