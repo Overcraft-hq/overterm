@@ -425,6 +425,7 @@ package struct TimePlot: Sendable {
         let highest = (drawn.flatMap { $0.upper.map(\.value) } + peakSeries.flatMap { $0.points.map(\.value) }).max() ?? 0
         let referenceHighest = references.compactMap { $0.points.map(\.value).max() }.max() ?? 0
         (top, yTicks) = Self.niceScale(max(highest, referenceHighest), unit: data.unit)
+        yTicks = Self.spaced(yTicks, height: self.frame.height)
         timeTicks = Self.timeTicks(start: start, end: end, width: frame.width, timeZone: timeZone)
 
         let frame = self.frame
@@ -647,6 +648,25 @@ package struct TimePlot: Sendable {
         let top = (value / step * (1 - 1e-9)).rounded(.up) * step
         let count = Int((top / step).rounded())
         return (top * scale, (0...count).map { Double($0) * step * scale })
+    }
+
+    /// The least room between two y labels: a 10 pt monospaced line and a
+    /// little air. A short chart (Activity's meters) had five labels in
+    /// 60 pt, drawn over each other.
+    package static let yLabelGap: CGFloat = 13
+
+    /// The ticks a chart of `height` has room for: every other one, every
+    /// third…, from 0, so no two labels are closer than `yLabelGap`; the
+    /// top stays when it falls on the stride, else the last kept is the
+    /// highest. Never fewer than two (0 and one above it).
+    package static func spaced(_ ticks: [Double], height: CGFloat) -> [Double] {
+        guard ticks.count > 2, height > 0 else { return ticks }
+        let pitch = height / CGFloat(ticks.count - 1)
+        guard pitch < yLabelGap else { return ticks }
+        let stride = Int((yLabelGap / max(pitch, 0.1)).rounded(.up))
+        var kept = Swift.stride(from: 0, to: ticks.count, by: stride).map { ticks[$0] }
+        if kept.count < 2, let last = ticks.last { kept = [ticks[0], last] }
+        return kept
     }
 
     /// The time ticks: the smallest interval that keeps them 70 pt apart, on whole local minutes, hours or days.
