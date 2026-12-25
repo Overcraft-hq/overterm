@@ -216,6 +216,16 @@ for font in sorted(fonts):
     pretty = {"Lilita": "Lilita One", "Cascadia": "Cascadia Code", "ComicShanns": "Comic Shanns", "Liberation": "Liberation Sans"}.get(font, font)
     add("Notes", f"{pretty} (font)", f"in Excalidraw {excalidraw}", home, text)
 
+# ── Browser: Shields' filter lists (Scripts/fetch-content-rules.sh) ───────
+rules_commit = re.search(r'COMMIT="([0-9a-f]+)"', read(os.path.join(root, "Scripts", "fetch-content-rules.sh"))).group(1)
+for name in ("EasyList", "EasyPrivacy"):
+    add("Browser", name, f"gh-pages {rules_commit[:8]}", "https://easylist.to", file="content-rules/licenses/easylist.txt",
+        license="CC-BY-SA-3.0 OR GPL-3.0-or-later")
+# ── Browser: the Public Suffix List (Scripts/fetch-public-suffix.sh) ───────
+psl_commit = re.search(r'COMMIT="([0-9a-f]+)"', read(os.path.join(root, "Scripts", "fetch-public-suffix.sh"))).group(1)
+add("Browser", "Public Suffix List", f"main {psl_commit[:8]}", "https://publicsuffix.org", file="public-suffix/licenses/public-suffix-list.txt",
+    license="MPL-2.0")
+
 with open(os.path.join(out, "index.json"), "w", encoding="utf-8") as f:
     json.dump(entries, f, indent=1, ensure_ascii=False)
     f.write("\n")

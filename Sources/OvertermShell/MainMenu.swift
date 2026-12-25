@@ -150,13 +150,13 @@ package enum MainMenu {
         // Ticked while the pane shows (TerminalWindowController.validateMenuItem).
         command(viewMenu, "Changes", #selector(TerminalWindowController.toggleDiff(_:)), "changes.toggle")
         // Ticked while the column shows; off with Settings ▸ Browser.
-        command(viewMenu, "Browser", #selector(TerminalWindowController.toggleBrowser(_:)), "browser.toggle")
+        command(viewMenu, "Browser Beside the Terminal", #selector(TerminalWindowController.toggleBrowser(_:)), "browser.toggle")
         // The window's own browser, a page over the body (browser Stage 3);
         // its key again goes back to the terminal.
-        command(viewMenu, "Browser Page", #selector(TerminalWindowController.toggleBrowserPage(_:)), "browser.page")
+        command(viewMenu, "Browser Full Size", #selector(TerminalWindowController.toggleBrowserPage(_:)), "browser.page")
         // A page to the other place: the column's to the Browser Page, the
         // Browser Page's into this tab (browser Stage 5); titled as it moves.
-        command(viewMenu, "Move Page to the Browser Page", #selector(TerminalWindowController.moveShownBrowserPage(_:)), "browser.movePage")
+        command(viewMenu, "Lock Page", #selector(TerminalWindowController.moveShownBrowserPage(_:)), "browser.movePage")
         // The title bar's phone; off with Settings ▸ Simulator.
         command(viewMenu, "Simulator", #selector(TerminalWindowController.toggleSimulator(_:)), "simulator.toggle")
         command(viewMenu, "Pull Request", #selector(TerminalWindowController.showPullRequest(_:)), "pullRequest.show")
@@ -226,6 +226,7 @@ package enum MainMenu {
         // The sidebar on the rail's Browser panel (browser Stage 4); no key by
         // default, here so View stays short.
         command(columns, "Browser Panel", #selector(TerminalWindowController.showBrowserPanel(_:)), "browser.panel")
+        command(columns, "Browser History", #selector(TerminalWindowController.showBrowserHistory(_:)), "browser.history")
         command(columns, "Next Column", #selector(TerminalWindowController.focusNextColumn(_:)), "columns.next")
         command(columns, "Previous Column", #selector(TerminalWindowController.focusPreviousColumn(_:)), "columns.previous")
 
@@ -348,7 +349,22 @@ package enum MainMenu {
     /// browser shows a page (`validateDevelopMenuItem`). User Agent's
     /// presets are Safari's list, not commands; Other… is.
     private static func developMenu(_ viewMenu: NSMenu) {
-        let develop = submenu(viewMenu, "Develop")
+        fillDevelop(submenu(viewMenu, "Develop"))
+    }
+
+    /// The browser toolbar's ⋯ (browser UX): View ▸ Develop's items, made
+    /// again for the toolbar's pop-up — the same commands, validated by the
+    /// window as the menu bar's are — without what ✦ holds.
+    package static func browserDevelopMenu() -> NSMenu {
+        let develop = NSMenu(title: "Develop")
+        fillDevelop(develop)
+        for id in ["browser.captureSizes", "browser.pickElement"] {
+            if let item = develop.items.first(where: { $0.identifier?.rawValue == id }) { develop.removeItem(item) }
+        }
+        return develop
+    }
+
+    private static func fillDevelop(_ develop: NSMenu) {
         // Safari's Web Inspector rows (analysis 4.7), first as in Safari's
         // Develop menu. Their keys act only while a browser has the
         // keyboard, so the items carry none: their tooltips say which.

@@ -760,9 +760,16 @@ package struct SettingsPageView: View {
         case .themes:
             ThemesSettings(model: model, settings: settings, catalog: .shared, theme: theme)
         default:
+            if model.section == .browser { BrowserPresetsSettings(settings: settings, theme: theme) }
             SpecRows(section: model.section, model: model, settings: settings, theme: theme)
             if model.section == .appearance || model.section == .terminal { GhosttyNote(model: model, theme: theme) }
-            if model.section == .browser { BrowserExtensionsSettings(extensions: .shared, settings: settings, theme: theme) }
+            if model.section == .browser {
+                BrowserDefaultSettings(theme: theme)
+                BrowserSitePermissionsSettings(store: .shared, settings: settings, theme: theme)
+                BrowserImportSettings(settings: settings, theme: theme)
+                BrowserPasswordsSettings(logins: .shared, settings: settings, theme: theme)
+                BrowserExtensionsSettings(extensions: .shared, settings: settings, theme: theme)
+            }
             if model.section == .clipboard { ClipboardSettingsStatus(history: .shared, theme: theme) }
             if model.section == .general { SecuritySettingsHistoryView(settings: settings, theme: theme) }
             if model.section == .agents {
@@ -1203,6 +1210,8 @@ private struct SettingRow: View {
             under { SettingOrderList(spec: spec, options: options, settings: settings, theme: theme) }
         case .list(let placeholder):
             under { SettingListEditor(spec: spec, placeholder: placeholder, settings: settings, theme: theme) }
+        case .entries where spec.key == BrowserProfiles.key:
+            under { BrowserProfilesEditor(settings: settings, theme: theme) }
         case .entries(let entries):
             under { SettingEntriesSummary(spec: spec, entries: entries, model: model, settings: settings, theme: theme) }
         default:
@@ -1270,6 +1279,14 @@ private struct SettingRow: View {
     private var unsetLabel: String { "From your Ghostty config" }
 
     @ViewBuilder private var control: some View {
+        if spec.key == "browser.agentProfile" {
+            BrowserAgentProfilePicker(spec: spec, settings: settings)
+        } else {
+            plainControl
+        }
+    }
+
+    @ViewBuilder private var plainControl: some View {
         switch spec.kind {
         case .toggle:
             if spec.defaultValue == nil {

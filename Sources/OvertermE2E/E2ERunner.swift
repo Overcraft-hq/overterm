@@ -1451,6 +1451,7 @@ package final class E2ERunner {
         await browserCameraChecks()
         await browserMaskChecks(tab: tab) { await tool($0) }
         await browserPageBasicsChecks(tab: tab) { await tool($0, $1) }
+        await browserLoginChecks(tab: tab) { await tool($0, $1) }
         await browserNetworkChecks(workspace: workspace) { text(await tool($0, $1)) }
         await browserNetworkScriptChecks(workspace: workspace) { text(await tool($0, $1)) }
         await browserLinksChecks(tab: tab, workspace: workspace)
@@ -1522,6 +1523,7 @@ package final class E2ERunner {
             "closing the pane gives the browser back what it took",
             await eventually(2) { self.app.browserItem?.isCollapsed == false && self.app.diffItem?.isCollapsed == true })
         await browserFocusAddressChecks(tab: tab, second: scratch.appendingPathComponent("second.html"))
+        await browserCompactRowChecks(tab: tab, page: scratch.appendingPathComponent("second.html"))
         await browserPortsChecks()
         await browserLinkPlacementChecks()
         await browserExtensionChecks(agentTools: listedTools.compactMap { $0["name"] as? String })
@@ -1531,6 +1533,11 @@ package final class E2ERunner {
         await browserElementPickerChecks(tab: tab)
         await browserErrorAttentionChecks(tab: tab)
         await browserPanelChecks(tab: tab)
+        await browserProfileChecks(tab: tab)
+        await browserHistoryChecks(tab: tab)
+        await browserVerticalTabsChecks(tab: tab)
+        await browserSitePermissionsChecks(tab: tab)
+        await browserImportChecks()
         await browserKeepChecks(tab: tab)
 
         // Off in Settings: no column, no pages, links go to your browser.

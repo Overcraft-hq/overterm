@@ -5,9 +5,9 @@ import AppKit
 /// however the pages change; shown, each section has its rows — the Browser
 /// Page's, this tab's, the checkout's other tabs', the tab's servers (a
 /// container's published port among them) and the simulator, pinned and
-/// recently closed — and a press opens each one's own place: a server
-/// beside the terminal by default, on the Browser Page with
-/// `browser.opensIn`. Pinned and closed addresses are kept in this run's
+/// recently closed — and a press opens each one's own place: full size by
+/// default (`browser.opensIn`), beside the terminal when set so or from a
+/// row's Open Beside, and full size whenever the full size is in the strip. Pinned and closed addresses are kept in this run's
 /// support folder and read back as the next launch would; a Private Page
 /// is in neither. Pages are an echo server's on 127.0.0.1.
 extension E2ERunner {
@@ -38,41 +38,50 @@ extension E2ERunner {
             "This Tab lists the tab's page", await eventually(3) { panel.rows(.thisTab).contains { $0.url?.query == "panel=hidden" } },
             "\(panel.rows(.thisTab).map(\.spoken))")
 
-        // The Browser Page's pages, and a press opening the page on one.
+        // Browser UX: a page opened full size is the tab's, locked (🔒) —
+        // listed with This Tab's, its press opening the browser on it.
         let docs = URL(string: base + "/cookie/get?panel=docs")!
         app.showBrowserPage(docs)
-        guard let pageWorkspace = app.browserPageHost.workspace else { return check("the Browser Page has pages", false) }
+        guard let selected = app.store.selected, let pageWorkspace = app.browserWorkspace(for: selected) else { return check("full size has pages", false) }
         _ = await eventually(5) { pageWorkspace.active?.url == docs && pageWorkspace.active?.isLoading == false }
         let notes = URL(string: base + "/cookie/get?panel=notes")!
         pageWorkspace.newPage(notes)
         _ = await eventually(5) { pageWorkspace.active?.url == notes && pageWorkspace.active?.isLoading == false }
         app.hideOverlay()
         check(
-            "Browser Page lists the window's pages",
-            await eventually(3) { panel.rows(.browserPage).compactMap(\.url).filter { $0 == docs || $0 == notes }.count == 2 },
-            "\(panel.rows(.browserPage).map(\.spoken))")
-        if let row = panel.rows(.browserPage).first(where: { $0.url == docs }), case .windowPage(let index) = row.target {
+            "This Tab lists the pages opened full size, the locked one marked",
+            await eventually(3) {
+                panel.rows(.thisTab).contains { $0.url == docs && $0.symbol == BrowserPanel.lockedSymbol } && panel.rows(.thisTab).contains { $0.url == notes }
+            },
+            "\(panel.rows(.thisTab).map(\.spoken))")
+        if let row = panel.rows(.thisTab).first(where: { $0.url == docs }), case .tabPage(_, let index) = row.target {
             app.openBrowserPanelRow(row)
-            check(
-                "a press on one opens the Browser Page on it",
-                await eventually(3) { self.app.store.showingOverlay == .browser && pageWorkspace.activeIndex == index })
+            check("a press on one shows the browser on it", await eventually(3) { pageWorkspace.activeIndex == index })
         } else {
-            check("a Browser Page row for the page", false)
+            check("a This Tab row for the locked page", false)
         }
 
         // This tab's row: the terminal back, the column on the page.
         workspace.newPage(URL(string: base + "/cookie/get?panel=second")!)
         _ = await eventually(5) { workspace.active?.url?.query == "panel=second" && workspace.active?.isLoading == false }
         if let row = await rowWhen(.thisTab, { $0.url?.query == "panel=hidden" }), case .tabPage(_, let index) = row.target {
+            check("a page row opens in either size", row.opensInEitherSize)
             app.openBrowserPanelRow(row)
             check(
-                "a press on this tab's page opens the column on it, over the Browser Page",
+                "by default a press opens it full size, in the strip's Browser tab, the column never popped open",
+                await eventually(3) { self.app.isBrowserFullSize && workspace.activeIndex == index && self.app.browserItem?.isCollapsed != false })
+            app.openBrowserPanelRow(row, size: .beside)
+            check(
+                "its menu's Open Beside opens the column on it, over the full size",
                 await eventually(3) {
                     self.app.store.showingOverlay == nil && self.app.browserItem?.isCollapsed == false && workspace.activeIndex == index
                 })
         } else {
             check("a This Tab row for the page", false, "\(panel.rows(.thisTab).map(\.spoken))")
         }
+        // From here, beside the terminal, as someone who set it so.
+        Settings.shared.set("browser.opensIn", .string("column"))
+        defer { Settings.shared.set("browser.opensIn", nil) }
 
         // Another tab of this checkout: its pages, by tab; a press goes there.
         app.newTab(nil)
@@ -94,8 +103,8 @@ extension E2ERunner {
         // Servers: the tab's, a container's published one; beside the terminal by default.
         let port = Int(server.port)
         tab.containerPorts = [ListeningPort(pid: 0, process: "web", port: port, address: "127.0.0.1", container: "app-web-1", host: "127.0.0.1")]
-        if let row = await rowWhen(.servers, { $0.subtitle.contains("app-web-1") }) {
-            check("a container's published port is a server", row.symbol == "shippingbox", row.spoken)
+        if let row = await rowWhen(.servers, { $0.title == "web" && $0.subtitle.contains("docker") }) {
+            check("a container's published port is a server, named by its service", row.symbol == "shippingbox" && row.subtitle.hasPrefix(":\(port)"), row.spoken)
             let pagesBefore = workspace.pages.count
             app.openBrowserPanelRow(row)
             check(
@@ -106,19 +115,25 @@ extension E2ERunner {
             app.browserPanelActions.openInSafari(row.url!)
             check(
                 "…Open in Safari hands Safari the address alone", await eventually(3) { BrowserOpenIn.recorded.count == recorded + 1 && BrowserOpenIn.recorded.last?.url == row.url })
-            // Pinned, it opens where the setting says.
-            app.browserPanelActions.pin(row.url!, "Web")
+            // Saved: beside, as set — but full size while the full size is in the strip.
+            app.browserPanelActions.pin(row.url!, "Web", BrowserProfile.defaultID)
             if let pinned = await rowWhen(.pinned, { $0.url == row.url }) {
-                Settings.shared.set("browser.opensIn", .string("page"))
+                app.showBrowserPage()
+                app.hideOverlay()
                 let pageCount = pageWorkspace.pages.count
                 app.openBrowserPanelRow(pinned)
                 check(
-                    "a pinned address opens on the Browser Page when browser.opensIn says so",
-                    await eventually(5) { self.app.store.showingOverlay == .browser && pageWorkspace.pages.count == pageCount + 1 && pageWorkspace.active?.url == row.url })
-                Settings.shared.set("browser.opensIn", nil)
-                app.hideOverlay()
+                    "with the full size in the strip, a saved address opens there and selects it, whatever the setting",
+                    await eventually(5) {
+                        self.app.store.showingOverlay == .browser && pageWorkspace.pages.count == pageCount + 1 && pageWorkspace.active?.url == row.url
+                            && self.app.browserItem?.isCollapsed != false
+                    })
+                app.closeOverlay(.browser)
+                _ = await eventually(3) { !self.app.isBrowserFullOpen }
+                // Opened full size it started locked, in every tab's browser: closed for what follows.
+                if let index = pageWorkspace.pages.lastIndex(where: { $0.url == row.url }) { pageWorkspace.close(index) }
             } else {
-                check("Pin puts it in Pinned", false, "\(panel.rows(.pinned).map(\.spoken))")
+                check("Save Address puts it in Saved", false, "\(panel.rows(.pinned).map(\.spoken))")
             }
         } else {
             check("the tab's container port is in Servers", false, "\(panel.rows(.servers).map(\.spoken))")
@@ -138,7 +153,7 @@ extension E2ERunner {
             let pagesBefore = workspace.pages.count
             app.openBrowserPanelRow(row)
             check(
-                "a press reopens it where it was closed, beside the terminal",
+                "a press reopens it beside the terminal, as set",
                 await eventually(5) { workspace.pages.count == pagesBefore + 1 && workspace.active?.url?.query == "panel=second" })
             check("…and it leaves the list", await eventually(3) { !panel.rows(.recentlyClosed).contains { $0.url?.query == "panel=second" } })
         } else {
@@ -149,7 +164,7 @@ extension E2ERunner {
         check("the address field suggests visited addresses", book.suggestions(for: "127.0.0.1").contains { $0.url.contains("panel=") }, "\(book.recent.map(\.url))")
 
         // Kept in this run's support folder, read back as the next launch would.
-        pageWorkspace.close(pageWorkspace.pages.firstIndex { $0.url == notes } ?? 0)
+        for url in [notes, docs] { if let index = pageWorkspace.pages.firstIndex(where: { $0.url == url }) { pageWorkspace.close(index) } }
         BrowserAddressStore.shared.saveNow()
         let file = AppEnvironment.browserAddressesFile
         let real = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Overterm")
@@ -161,8 +176,8 @@ extension E2ERunner {
             "after a relaunch, the pinned address is still pinned",
             relaunched.book.pinned.contains { $0.url.hasSuffix(":\(port)") || $0.url.hasSuffix(":\(port)/") }, "\(relaunched.book.pinned)")
         check(
-            "…and the Browser Page's closed page is still in Recently Closed, with its place",
-            relaunched.book.closed.contains { $0.url == notes.absoluteString && $0.place == .browserPage }, "\(relaunched.book.closed)")
+            "…and the page closed full size is still in Recently Closed, as the tab's",
+            relaunched.book.closed.contains { $0.url == notes.absoluteString && $0.place == .tab }, "\(relaunched.book.closed)")
         let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         check("…and the file holds nothing of the Private Page", !text.contains("panel=secret"))
 
@@ -170,6 +185,44 @@ extension E2ERunner {
         app.browserPanelActions.newPrivatePage()
         check("New Private Page opens one beside the terminal", await eventually(3) { workspace.active?.isPrivate == true })
         if let index = workspace.pages.firstIndex(where: \.isPrivate) { workspace.close(index) }
+
+        // The header's ⋯ ▸ Browser Opens: a ticked pair, the setting — and the browser showing moved with it.
+        func opensIn() -> String? { Settings.shared.value("browser.opensIn")?.string }
+        app.browserPanelActions.chooseSize(.full)
+        check("⋯ ▸ Browser Opens ▸ Full Size sets where pages open", opensIn() == "page", "\(opensIn() ?? "nil")")
+        check("…and moves the browser beside the terminal to full size", await eventually(3) { self.app.isBrowserFullSize })
+        app.browserPanelActions.chooseSize(.beside)
+        check("⋯ ▸ Browser Opens ▸ Beside the Terminal sets it back", opensIn() == "column", "\(opensIn() ?? "nil")")
+        check(
+            "…and puts the same browser beside the terminal, the full size's chip gone, not selected",
+            await eventually(3) {
+                self.app.store.showingOverlay == nil && self.app.browserItem?.isCollapsed == false && self.app.browserColumn?.isLent == false
+                    && !self.app.isBrowserFullOpen && self.app.browser?.opensFullSize == false
+            })
+        // The owner's case: the full size in the strip but not on screen, nothing beside.
+        app.closeBrowser()
+        app.showBrowserPage()
+        _ = await eventually(3) { self.app.isBrowserFullSize }
+        app.hideOverlay()
+        _ = await eventually(3) { self.app.store.showingOverlay == nil }
+        check("(the full size in the strip, nothing shown)", app.isBrowserFullOpen && app.browserItem?.isCollapsed != false)
+        app.browserPanelActions.chooseSize(.beside)
+        check(
+            "with no browser showing, Beside the Terminal only says where the next page opens — the hidden chip no longer forcing full size",
+            opensIn() == "column" && !app.isBrowserFullOpen && app.browserItem?.isCollapsed != false
+                && Settings.shared.browserOpenSize(for: .panel, fullOpen: app.isBrowserFullOpen) == .beside)
+        app.browserPanelActions.chooseSize(.full)
+        await pause(0.3)
+        check(
+            "…and Full Size likewise, nothing opened",
+            opensIn() == "page" && app.store.showingOverlay == nil && app.browserItem?.isCollapsed != false)
+        if let menu = app.browser?.developToolbarMenu() {
+            let ticked = menu.items.filter { $0.identifier?.rawValue.hasPrefix("browserDevelopMenu.opens.") == true }
+            check(
+                "the browser's own ⋯ has the same pair, the setting ticked",
+                ticked.map(\.title) == ["Full Size", "Beside the Terminal"] && ticked.map(\.state) == [.on, .off], "\(ticked.map(\.title))")
+        }
+        Settings.shared.set("browser.opensIn", .string("column"))
 
         // Hidden again: nothing built.
         app.sidebarPanel.panel = .files

@@ -25,17 +25,22 @@ extension E2ERunner {
             app.browserItem?.isCollapsed == false && app.browserButton.isOpen, "collapsed \(app.browserItem?.isCollapsed as Any)")
         app.focusBrowserAddress(nil)
         check("asked again, it never shuts the column (⇧⌘B does)", app.browserItem?.isCollapsed == false)
-        check("it is a command, in the menu", KeyCommands.byID["browser.focusAddress"] != nil && KeyCommands.byID["browser.focusAddress"]?.defaultKey == nil)
+        check("it is a command, in the menu, with a key of its own", KeyCommands.byID["browser.focusAddress"]?.defaultKey != nil)
 
         let items = app.browserPaletteItems()
         guard let open = items.first(where: { $0.id == "a.openInBrowser" }) else { return check("⌘K offers Open in Browser…", false) }
         check("⌘K offers Open in Browser…, with a field for the address", open.placeholders == ["address"])
+        // Beside, as set: full size its page would start locked, in every tab's browser.
+        Settings.shared.set("browser.opensIn", .string("column"))
         open.perform(true, ["address": second.absoluteString])
         check(
             "…which opens what is typed in this tab's browser",
             await eventually(5) { self.app.browserWorkspaces[tab.id]?.pages.contains { $0.url?.lastPathComponent == second.lastPathComponent } == true },
             "\(app.browserWorkspaces[tab.id]?.pages.map { $0.url?.absoluteString ?? "-" } ?? [])")
+        Settings.shared.set("browser.opensIn", nil)
     }
+
+    private static func subviews(of view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(subviews(of:)) }
 
     /// BROW-U4: a server started while the empty column shows is offered
     /// at once, not after a tab switch — and ⌘K has a row for it (U3).
@@ -65,6 +70,16 @@ extension E2ERunner {
         check(
             "…and ⌘K has a row to open it", app.browserPaletteItems().contains { $0.title.hasSuffix(":\(port) in Browser") },
             app.browserPaletteItems().map(\.title).joined(separator: ", "))
+        // Its button offers both sizes, and says what ⌥-click does.
+        let button = app.browser.flatMap { browser in
+            Self.subviews(of: browser.view).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "browserPort-\(port)" }
+        }
+        check(
+            "the new page's button has Open Full Size and Open Beside in its menu",
+            button?.menu?.items.map(\.title) == ["Open Full Size", "Open Beside"], "\(button?.menu?.items.map(\.title) ?? [])")
+        check(
+            "…and its tooltip names ⌥-click as the keys are drawn", button?.toolTip?.contains(KeyHints.click(option: true)) == true,
+            button?.toolTip ?? "no button")
     }
 
     /// BROW-U5: a link from outside the browser doesn't take the place of

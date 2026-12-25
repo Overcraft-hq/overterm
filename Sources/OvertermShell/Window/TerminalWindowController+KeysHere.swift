@@ -26,6 +26,8 @@ extension TerminalWindowController {
     /// The surface the keyboard is on: the editor or the browser column
     /// when one of theirs has it, else the terminal.
     package var keysSurface: KeySheet.Surface {
+        // The full size the selected chip: its keys, wherever the keyboard is.
+        if isBrowserFullSize { return .browser }
         if focusedColumn == .editor { return .editor }
         if let responder = window?.firstResponder as? NSView, let browser = browserColumn?.view, browserItem?.isCollapsed == false,
             responder.isDescendant(of: browser)

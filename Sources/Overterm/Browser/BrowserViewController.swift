@@ -11,6 +11,12 @@ import WebKit
 package final class BrowserViewController: NSViewController, NSSearchFieldDelegate, NSTextViewDelegate {
     package var onClose: (() -> Void)?
     package var onToggleZoom: (() -> Void)?
+    /// ⋯ ▸ Browser Opens: `browser.opensIn` set, this browser moved to it (`BrowserOpening.choose`).
+    package var onChooseSize: ((BrowserOpening.Size) -> Void)?
+    /// A new-page view's button opened its address in this page: the size
+    /// asked for — its menu's Open Full Size or Open Beside —, or nil for
+    /// `browser.opensIn`'s; `true`, ⌥ held — the other size (`BrowserOpening`).
+    package var onStartItemOpened: ((BrowserOpening.Size?, Bool) -> Void)?
     /// The column wide (`ZoomedColumn.browser`), for an inspector that has
     /// no room in it (`BrowserInspectorPlace`).
     package var onWiden: (() -> Void)?
@@ -29,6 +35,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package var onOpenRequestInAPI: ((BrowserSession, BrowserNetworkLog.Request, Bool) -> Void)?
     /// "Clear All Browser Data…": the window asks first, then clears.
     package var onClearAllData: (() -> Void)?
+    /// The site menu's Site Settings…: Settings ▸ Browser, at Site Permissions.
+    package var onOpenSiteSettings: (() -> Void)?
     /// Browser Stage 5: the verb that moves a page to the other place —
     /// the column's to the Browser Page, the Browser Page's into the tab —
     /// in words that say what it means for the tab's agents; nil when the
@@ -46,6 +54,30 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// The selected tab's browser, made if it has none (the empty state's
     /// buttons, the address bar, ⌘T).
     package var makeWorkspace: (() -> BrowserWorkspace?)?
+    /// Whether a tab's agents can reach `page` (its ✦): the Agent tab and
+    /// its count show only then. Nil: every page but a kept one.
+    package var agentsReach: ((BrowserSession) -> Bool)?
+
+    /// Shown full size (browser UX): a page made here starts as
+    /// `browser.newPageAccess` says of one opened full size.
+    package var opensFullSize = false {
+        didSet {
+            zoomButton.toolTip = Self.zoomHelp(full: opensFullSize)
+            if opensFullSize != oldValue { applyTabRow() }
+        }
+    }
+    /// The rail's Browser panel is on screen (daily driver): with
+    /// `browser.tabLayout` on the sidebar its vertical tabs have the pages,
+    /// and full size the row shows only the address.
+    package var tabsPanelOnScreen = false {
+        didSet { if tabsPanelOnScreen != oldValue { applyTabRow() } }
+    }
+
+    /// Whether agents can reach the page showing.
+    package var pageAgentsReach: Bool {
+        guard let session else { return false }
+        return agentsReach?(session) ?? !session.isKept
+    }
 
     package let chrome: ChromeTheme
     package let theme: EditorTheme
@@ -63,9 +95,84 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private let forward = NSButton()
     private let reload = NSButton()
     package private(set) var cameraButton = NSButton()
+    /// The toolbar's buttons the person may show or leave in a menu
+    /// (`BrowserToolbar`, `browser.toolbarOrder`).
+    private let askButton = NSButton()
+    private let inspectButton = NSButton()
+    private let siteDataButton = NSButton()
+    private let externalButton = NSButton()
+    private let closeButton = NSButton()
+    /// ✦▾: what an agent is handed — the page, an element, its errors.
+    package private(set) var agentMenuButton = NSButton()
+    /// ⋯: Develop — View ▸ Develop's items, Site Data, Open in Your Browser.
+    package private(set) var developMenuButton = NSButton()
+    /// Whether the row ends with ×: the full size has none — its chip in the
+    /// window's strip, and its key, close it.
+    package var showsClose = true {
+        didSet { closeButton.isHidden = !showsClose }
+    }
+    /// The row's end: the buttons shown, in the person's order, then the menus.
+    private let trailing = NSStackView()
+    private var settingsWatch: AnyCancellable?
+    /// View ▸ Develop's items, made fresh for ⋯ (the window's; nil in a unit test).
+    package var developMenu: (() -> NSMenu?)?
     package private(set) var address = NSTextField()
+    /// The site's icon at the field's start (daily driver): its menu —
+    /// connection, permissions, Shields, zoom, site data (`siteMenu`).
+    package private(set) var siteButton = NSButton()
     private let progress = NSView()
     private var progressWidth: NSLayoutConstraint!
+    /// Browser UX stage 3: the band over (or under) the page while an agent
+    /// drives it, with Take Over / Give Back and Stop.
+    package private(set) lazy var drivingBand = BrowserBackground(color: chrome.stripNS.blended(withFraction: 0.18, of: theme.info) ?? chrome.stripNS)
+    private let drivingLabel = NSTextField(labelWithString: "")
+    package private(set) var takeOverButton = NSButton(title: "Take Over", target: nil, action: nil)
+    package private(set) var stopAgentButton = NSButton(title: "Stop", target: nil, action: nil)
+    private var drivingHeight: NSLayoutConstraint!
+    private var bandAbove: [NSLayoutConstraint] = []
+    private var bandBelow: [NSLayoutConstraint] = []
+    /// Browser UX stage 4: the pages folded into one button (`N ▾`).
+    package private(set) var pagesButton = NSButton()
+    /// How the pages' tabs are laid out now (`BrowserTabRow`).
+    package private(set) var tabLayout: BrowserTabRow.Layout = .separate
+    private var tabSeparate: [NSLayoutConstraint] = []
+    private var tabInline: [NSLayoutConstraint] = []
+    private var tabFolded: [NSLayoutConstraint] = []
+    /// The status line under the page and its parts' stack.
+    private var statusBar: BrowserBackground?
+    private let statusParts = NSStackView()
+    private var statusHeight: NSLayoutConstraint!
+    /// The status line's own button: the drawer open on its default tab, or shut.
+    package private(set) var drawerButton = NSButton()
+    /// What the page has to say, as the status line reads it.
+    package private(set) var statusFacts = BrowserStatusLine.Facts()
+    /// The address field's end: at the row's buttons.
+    private var fieldTrailing: NSLayoutConstraint!
+    /// The address's well — the address, ↻, the zoom level, the progress —
+    /// in the toolbar, or compact the page showing's tab in the strip.
+    private lazy var addressBox = BrowserBackground(color: EditorPicker.surface(theme), radius: 6)
+    private lazy var toolbarRow = BrowserBackground(color: chrome.stripNS)
+    /// Compact (browser UX): the address at rest — its site's mark and
+    /// domain, centred; a click (or ⌘L) makes it the address to edit.
+    package private(set) lazy var addressRest = BrowserAddressRest(theme: theme)
+    /// Compact: the page showing's ✦ / 🔒 at the address's start.
+    package private(set) var activeAccess = NSButton()
+    /// Compact: the page showing's profile colour along the address's foot.
+    private let activeProfileMark = NSView()
+    private var fieldInRow: [NSLayoutConstraint] = []
+    private var tabCompact: [NSLayoutConstraint] = []
+    private var tabAddressOnly: [NSLayoutConstraint] = []
+    private var addressAfterEdge: NSLayoutConstraint!
+    private var addressAfterAccess: NSLayoutConstraint!
+    /// The site button in the field: after its edge or the ✦ / 🔒, the address after it.
+    private var siteAfterEdge: NSLayoutConstraint!
+    private var siteAfterAccess: NSLayoutConstraint!
+    private var addressAfterSite: NSLayoutConstraint!
+    private var siteCentred: NSLayoutConstraint!
+    /// The tabs in the sidebar: the address this wide at most.
+    package static let addressOnlyWidth: CGFloat = 640
+    /// The one row of chrome's height (browser UX: 34 pt, was 38).
+    package static let toolbarHeight: CGFloat = 34
     private let page = NSView()
     /// A line said over the page's foot for a while: why a link went to
     /// the Web Inspector rather than the editor.
@@ -152,6 +259,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private let zoomLevel = NSButton()
     /// The web extensions' buttons, between the address and the camera (Stage 10).
     package private(set) lazy var extensionBar = BrowserExtensionBar(tint: theme.text)
+    /// Saved passwords: the address field's key and the save bar (R3).
+    package private(set) lazy var loginControls = BrowserLoginControls(
+        text: theme.text, background: chrome.stripNS.blended(withFraction: 0.12, of: theme.info) ?? chrome.stripNS)
 
     package init(chrome: ChromeTheme, background: NSColor) {
         self.chrome = chrome
@@ -170,11 +280,18 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         strip.onClose = { [weak self] in self?.closePage($0) }
         strip.onNew = { [weak self] in self?.newPage() }
         strip.onMenu = { [weak self] in self?.tabMenu(for: $0) }
+        // The page's ✦ / 🔒 (browser UX): its lock switched.
+        strip.onToggleAccess = { [weak self] index in
+            guard let self, let workspace = self.workspace, workspace.pages.indices.contains(index), self.keepState?(workspace.pages[index]) != nil else {
+                return NSSound.beep()
+            }
+            self.onToggleKeep?(workspace.pages[index])
+        }
         strip.onRename = { [weak self] index in
             guard let self, let workspace = self.workspace, workspace.pages.indices.contains(index) else { return }
             self.rename(workspace.pages[index])
         }
-        let toolbar = BrowserBackground(color: chrome.stripNS)
+        let toolbar = toolbarRow
         let text = theme.text
 
         func button(_ button: NSButton, _ symbol: String, _ tip: String, _ action: Selector, id: String) {
@@ -187,25 +304,38 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         button(
             cameraButton, "camera", "Take a Screenshot — secrets boxed out; ⌥-click for the page unmasked. Copied, and kept to drag out", #selector(takeScreenshot as () -> Void),
             id: "browserScreenshot")
-        let ask = NSButton()
+        let ask = askButton
         button(ask, "sparkles", "Ask an Agent About This Page", #selector(askAgent), id: "browserAskAgent")
         button(
             pickButton, "scope", KeyHints.help("Pick an Element — click one on the page to ask an agent about it; Esc cancels", command: "browser.pickElement"),
             #selector(toggleElementPick), id: "browserPickElement")
-        let inspect = NSButton()
+        let inspect = inspectButton
         button(inspect, "hammer", KeyHints.help("Web Inspector", command: "browser.inspector"), #selector(toggleInspector), id: "browserInspector")
         button(
             deviceButton, "iphone", KeyHints.help("Device Mode — the page at a phone's or tablet's size", command: "browser.deviceMode"),
             #selector(toggleDeviceMode), id: "browserDeviceMode")
-        let siteData = NSButton()
+        let siteData = siteDataButton
         button(siteData, "eraser", "Site Data", #selector(showSiteDataMenu(_:)), id: "browserSiteData")
-        let external = NSButton()
+        let external = externalButton
         button(external, "safari", "Open in Your Browser", #selector(openExternally), id: "browserExternal")
         button(moveButton, "rectangle.2.swap", "Move Page", #selector(movePagePressed), id: "browserMovePage")
         moveButton.isHidden = true
-        button(zoomButton, "arrow.up.left.and.arrow.down.right", "Zoom Browser", #selector(toggleZoom), id: "browserZoom")
-        let close = NSButton()
+        button(zoomButton, "arrow.up.left.and.arrow.down.right", Self.zoomHelp(full: false), #selector(toggleZoom), id: "browserZoom")
+        let close = closeButton
         button(close, "xmark", "Close Browser", #selector(closeBrowser), id: "closeBrowser")
+        button(agentMenuButton, "sparkles", "Ask an Agent — about this page, an element you pick, its errors", #selector(showAgentMenu(_:)), id: "browserAgentMenu")
+        agentMenuButton.setAccessibilityLabel("Agent menu")
+        pagesButton.isBordered = false
+        pagesButton.target = self
+        pagesButton.action = #selector(showPagesMenu(_:))
+        pagesButton.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        pagesButton.contentTintColor = text
+        pagesButton.identifier = NSUserInterfaceItemIdentifier("browserPagesMenu")
+        pagesButton.toolTip = "The pages — this tab's and the window's"
+        pagesButton.setContentHuggingPriority(.required, for: .horizontal)
+        pagesButton.isHidden = true
+        button(developMenuButton, "ellipsis.circle", "Develop — Web Inspector, Device Mode, site data and more", #selector(showDevelopMenu(_:)), id: "browserDevelopMenu")
+        developMenuButton.setAccessibilityLabel("Develop menu")
         zoomLevel.isBordered = false
         zoomLevel.target = self
         zoomLevel.action = #selector(resetZoom)
@@ -224,17 +354,44 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         address.focusRingType = .none
         address.lineBreakMode = .byTruncatingTail
         address.cell?.isScrollable = true
+        // A long address scrolls inside the field, never widening it (compact's tab least of all).
+        address.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         address.delegate = self
         address.identifier = NSUserInterfaceItemIdentifier("browserAddress")
-        let field = BrowserBackground(color: EditorPicker.surface(theme), radius: 6)
+        let field = addressBox
         progress.wantsLayer = true
         progress.layer?.backgroundColor = theme.info.cgColor
-        for view in [address, progress, zoomLevel] as [NSView] {
+        addressRest.onClick = { [weak self] in self?.focusAddress() }
+        activeAccess.isBordered = false
+        activeAccess.target = self
+        activeAccess.action = #selector(activeAccessPressed)
+        activeAccess.identifier = NSUserInterfaceItemIdentifier("browserActiveAccess")
+        activeAccess.isHidden = true
+        activeProfileMark.wantsLayer = true
+        activeProfileMark.layer?.cornerRadius = 1
+        activeProfileMark.isHidden = true
+        activeProfileMark.setAccessibilityElement(false)
+        // The site menu's button: at the field's start while editing, the
+        // site's mark beside the domain at rest (`placeSiteButton`).
+        siteButton.isBordered = false
+        siteButton.imagePosition = .imageOnly
+        siteButton.target = self
+        siteButton.action = #selector(showSiteMenu(_:))
+        siteButton.identifier = NSUserInterfaceItemIdentifier("browserSiteButton")
+        siteButton.contentTintColor = text.withAlphaComponent(0.6)
+        siteButton.translatesAutoresizingMaskIntoConstraints = false
+        updateSiteButton(url: nil)
+        // ↻ inside the field, as Safari has it.
+        for view in [siteButton, address, addressRest, activeAccess, activeProfileMark, progress, zoomLevel, reload] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             field.addSubview(view)
         }
 
-        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, pickButton, inspect, deviceButton, siteData, external, moveButton, zoomButton, close]
+        trailing.orientation = .horizontal
+        trailing.alignment = .centerY
+        trailing.spacing = 2
+        trailing.setHuggingPriority(.required, for: .horizontal)
+        let views: [NSView] = [back, forward, field, trailing]
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
@@ -286,6 +443,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let clear = consoleClear
         EditorHeaderView.style(clear, "trash", tip: "Clear the Console", color: text, target: self, action: #selector(clearConsole), size: 10)
         let strip = BrowserBackground(color: chrome.stripNS)
+        statusBar = strip
+        strip.identifier = NSUserInterfaceItemIdentifier("browserStatusLine")
+        EditorHeaderView.style(drawerButton, "chevron.up", tip: "Show the drawer", color: text, target: self, action: #selector(toggleDrawer), size: 10)
+        drawerButton.identifier = NSUserInterfaceItemIdentifier("browserDrawerButton")
+        statusParts.orientation = .horizontal
+        statusParts.alignment = .centerY
+        statusParts.spacing = 14
         for level in BrowserConsoleFilter.Level.allCases {
             let chip = NSButton(title: level.rawValue, target: self, action: #selector(toggleLevel(_:)))
             chip.setButtonType(.pushOnPushOff)
@@ -328,7 +492,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         consoleHandle.isHidden = true
         consoleHandle.setAccessibilityElement(false)
-        for view in [consoleButton, networkButton, storageButton, agentButton, consoleControls, askWhyButton, clear] as [NSView] {
+        // Titled from the start: untitled, AppKit's button said "Button".
+        updateStorageButton()
+        consoleClear.isHidden = true
+        for view in [consoleButton, networkButton, storageButton, agentButton] { statusParts.addArrangedSubview(view) }
+        for view in [statusParts, consoleControls, askWhyButton, clear, drawerButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             strip.addSubview(view)
         }
@@ -386,14 +554,39 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             capture(session)
         }
         deviceBar.isHidden = true
+        drivingLabel.font = .systemFont(ofSize: 11.5)
+        drivingLabel.textColor = theme.text.withAlphaComponent(0.9)
+        drivingLabel.lineBreakMode = .byTruncatingTail
+        drivingLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        drivingLabel.setAccessibilityIdentifier("browserDrivingWords")
+        for (button, action, id) in [
+            (takeOverButton, #selector(takeOverPressed), "browserTakeOver"), (stopAgentButton, #selector(stopAgentPressed), "browserStopAgent"),
+        ] {
+            button.target = self
+            button.action = action
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+            button.font = .systemFont(ofSize: 11)
+            button.identifier = NSUserInterfaceItemIdentifier(id)
+            button.setContentHuggingPriority(.required, for: .horizontal)
+        }
+        takeOverButton.toolTip = "Hold the agent's next calls until you give the page back"
+        stopAgentButton.toolTip = KeyHints.help("Stop the agent's calls on this page", command: "browser.stop")
+        drivingBand.identifier = NSUserInterfaceItemIdentifier("browserDrivingBand")
+        drivingBand.isHidden = true
+        for view in [drivingLabel, takeOverButton, stopAgentButton] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            drivingBand.addSubview(view)
+        }
         pageContainer.backdrop = chrome.stripNS.blended(withFraction: 0.35, of: .black) ?? chrome.stripNS
         pageContainer.onLayout = { [weak self] scale in self?.deviceBar.showScale(scale) }
-        for view in [toolbar, self.strip, findBar, deviceBar, page, empty, consolePanel, networkPanel, siteDataPanel, agentActionsPanel, strip, consoleHandle, noteBox] as [NSView] {
+        for view in [toolbar, self.strip, findBar, deviceBar, drivingBand, page, empty, consolePanel, networkPanel, siteDataPanel, agentActionsPanel, strip, consoleHandle, noteBox] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         downloadBar.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(downloadBar)
+        NSLayoutConstraint.activate(loginControls.install(in: field, before: zoomLevel, over: page, root: root))
         NSLayoutConstraint.activate([
             downloadBar.leadingAnchor.constraint(equalTo: page.leadingAnchor),
             downloadBar.trailingAnchor.constraint(equalTo: page.trailingAnchor),
@@ -403,45 +596,95 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         consoleHeight = consolePanel.heightAnchor.constraint(equalToConstant: 0)
         findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
         deviceHeight = deviceBar.heightAnchor.constraint(equalToConstant: 0)
+        drivingHeight = drivingBand.heightAnchor.constraint(equalToConstant: 0)
+        bandAbove = [
+            drivingBand.topAnchor.constraint(equalTo: deviceBar.bottomAnchor), page.topAnchor.constraint(equalTo: drivingBand.bottomAnchor),
+            page.bottomAnchor.constraint(equalTo: consolePanel.topAnchor),
+        ]
+        bandBelow = [
+            page.topAnchor.constraint(equalTo: deviceBar.bottomAnchor), drivingBand.topAnchor.constraint(equalTo: page.bottomAnchor),
+            drivingBand.bottomAnchor.constraint(equalTo: consolePanel.topAnchor),
+        ]
         findBar.isHidden = true
+        fieldTrailing = field.trailingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -6)
+        fieldInRow = [field.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 6), field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor)]
+        addressAfterEdge = address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8)
+        addressAfterAccess = address.leadingAnchor.constraint(equalTo: activeAccess.trailingAnchor, constant: 4)
+        siteAfterEdge = siteButton.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 3)
+        siteAfterAccess = siteButton.leadingAnchor.constraint(equalTo: activeAccess.trailingAnchor, constant: 2)
+        addressAfterSite = address.leadingAnchor.constraint(equalTo: siteButton.trailingAnchor, constant: 2)
+        siteCentred = siteButton.centerYAnchor.constraint(equalTo: field.centerYAnchor)
+        NSLayoutConstraint.activate([siteAfterEdge, addressAfterSite, siteCentred])
+        // Compact: the pages fill the row between ‹ › and the buttons, the address one of them.
+        tabCompact = [
+            self.strip.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            self.strip.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 4),
+            self.strip.trailingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -4), findBar.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+        ]
+        // The tabs in the sidebar: the address alone, centred, 640 pt at most.
+        let centred = field.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
+        centred.priority = .defaultHigh
+        let wide = field.widthAnchor.constraint(equalToConstant: Self.addressOnlyWidth)
+        wide.priority = .defaultLow
+        tabAddressOnly = [
+            field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor), centred, wide,
+            field.widthAnchor.constraint(lessThanOrEqualToConstant: Self.addressOnlyWidth),
+            field.leadingAnchor.constraint(greaterThanOrEqualTo: forward.trailingAnchor, constant: 6),
+            field.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -6),
+            self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor), self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), findBar.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+        ]
+        tabSeparate = [
+            self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor), self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), findBar.topAnchor.constraint(equalTo: self.strip.bottomAnchor),
+        ]
+        tabInline = [
+            self.strip.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            self.strip.leadingAnchor.constraint(equalTo: field.trailingAnchor, constant: 4),
+            self.strip.trailingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -4),
+            field.widthAnchor.constraint(equalTo: toolbar.widthAnchor, multiplier: 0.42), findBar.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+        ]
+        // Folded, the strip keeps a place — hidden, its tabs still laid out.
+        tabFolded = [
+            self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor), self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), findBar.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+        ]
+        statusHeight = strip.heightAnchor.constraint(equalToConstant: 24)
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: root.topAnchor),
             toolbar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            toolbar.heightAnchor.constraint(equalToConstant: 38),
+            toolbar.heightAnchor.constraint(equalToConstant: Self.toolbarHeight),
             back.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 8),
             forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 2),
-            reload.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 2),
-            field.leadingAnchor.constraint(equalTo: reload.trailingAnchor, constant: 6),
-            field.trailingAnchor.constraint(equalTo: extensionBar.leadingAnchor, constant: -4),
-            extensionBar.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
-            extensionBar.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
-            cameraButton.trailingAnchor.constraint(equalTo: ask.leadingAnchor, constant: -2),
+            trailing.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
+            trailing.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             field.heightAnchor.constraint(equalToConstant: 24),
-            field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
-            address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8),
-            address.trailingAnchor.constraint(equalTo: zoomLevel.leadingAnchor, constant: -4),
-            zoomLevel.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -6),
+            activeAccess.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 6),
+            activeAccess.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            activeAccess.widthAnchor.constraint(equalToConstant: 14),
+            addressRest.leadingAnchor.constraint(equalTo: address.leadingAnchor),
+            addressRest.trailingAnchor.constraint(equalTo: address.trailingAnchor),
+            addressRest.topAnchor.constraint(equalTo: field.topAnchor),
+            addressRest.bottomAnchor.constraint(equalTo: field.bottomAnchor),
+            activeProfileMark.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 6),
+            activeProfileMark.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -6),
+            activeProfileMark.bottomAnchor.constraint(equalTo: field.bottomAnchor),
+            activeProfileMark.heightAnchor.constraint(equalToConstant: 2),
+            siteButton.widthAnchor.constraint(equalToConstant: 20),
+            siteButton.heightAnchor.constraint(equalToConstant: 20),
+            address.trailingAnchor.constraint(equalTo: loginControls.keyButton.leadingAnchor, constant: -4),
+            zoomLevel.trailingAnchor.constraint(equalTo: reload.leadingAnchor, constant: -2),
             zoomLevel.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            reload.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -2),
+            reload.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            reload.widthAnchor.constraint(equalToConstant: 22),
             address.centerYAnchor.constraint(equalTo: field.centerYAnchor),
             progress.leadingAnchor.constraint(equalTo: field.leadingAnchor),
             progress.bottomAnchor.constraint(equalTo: field.bottomAnchor),
             progress.heightAnchor.constraint(equalToConstant: 2),
             progressWidth,
-            ask.trailingAnchor.constraint(equalTo: pickButton.leadingAnchor, constant: -2),
-            pickButton.trailingAnchor.constraint(equalTo: inspect.leadingAnchor, constant: -2),
-            inspect.trailingAnchor.constraint(equalTo: deviceButton.leadingAnchor, constant: -2),
-            deviceButton.trailingAnchor.constraint(equalTo: siteData.leadingAnchor, constant: -2),
-            siteData.trailingAnchor.constraint(equalTo: external.leadingAnchor, constant: -2),
-            external.trailingAnchor.constraint(equalTo: moveButton.leadingAnchor, constant: -2),
-            moveButton.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
-            zoomButton.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -2),
-            close.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
-            self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
-            self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             self.strip.heightAnchor.constraint(equalToConstant: 30),
-            findBar.topAnchor.constraint(equalTo: self.strip.bottomAnchor),
             findBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             findBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             findHeight,
@@ -463,10 +706,18 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             deviceBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             deviceBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             deviceHeight,
-            page.topAnchor.constraint(equalTo: deviceBar.bottomAnchor),
             page.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            page.bottomAnchor.constraint(equalTo: consolePanel.topAnchor),
+            drivingBand.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            drivingBand.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            drivingHeight,
+            drivingLabel.leadingAnchor.constraint(equalTo: drivingBand.leadingAnchor, constant: 10),
+            drivingLabel.centerYAnchor.constraint(equalTo: drivingBand.centerYAnchor),
+            takeOverButton.leadingAnchor.constraint(greaterThanOrEqualTo: drivingLabel.trailingAnchor, constant: 8),
+            takeOverButton.centerYAnchor.constraint(equalTo: drivingBand.centerYAnchor),
+            stopAgentButton.leadingAnchor.constraint(equalTo: takeOverButton.trailingAnchor, constant: 6),
+            stopAgentButton.trailingAnchor.constraint(equalTo: drivingBand.trailingAnchor, constant: -10),
+            stopAgentButton.centerYAnchor.constraint(equalTo: drivingBand.centerYAnchor),
             empty.centerXAnchor.constraint(equalTo: page.centerXAnchor),
             empty.centerYAnchor.constraint(equalTo: page.centerYAnchor),
             empty.widthAnchor.constraint(lessThanOrEqualTo: page.widthAnchor, constant: -40),
@@ -477,30 +728,27 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             strip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             strip.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            strip.heightAnchor.constraint(equalToConstant: 24),
-            consoleButton.leadingAnchor.constraint(equalTo: strip.leadingAnchor, constant: 10),
-            consoleButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
-            clear.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -10),
+            statusHeight,
+            statusParts.leadingAnchor.constraint(equalTo: strip.leadingAnchor, constant: 10),
+            statusParts.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            drawerButton.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -8),
+            drawerButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
+            drawerButton.widthAnchor.constraint(equalToConstant: 20),
+            clear.trailingAnchor.constraint(equalTo: drawerButton.leadingAnchor, constant: -6),
             clear.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
-            networkButton.leadingAnchor.constraint(equalTo: consoleButton.trailingAnchor, constant: 14),
-            networkButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             networkPanel.topAnchor.constraint(equalTo: consolePanel.topAnchor),
             networkPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
             networkPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
             networkPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
-            storageButton.leadingAnchor.constraint(equalTo: networkButton.trailingAnchor, constant: 14),
-            storageButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             siteDataPanel.topAnchor.constraint(equalTo: consolePanel.topAnchor),
             siteDataPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
             siteDataPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
             siteDataPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
-            agentButton.leadingAnchor.constraint(equalTo: storageButton.trailingAnchor, constant: 14),
-            agentButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
             agentActionsPanel.topAnchor.constraint(equalTo: consolePanel.topAnchor),
             agentActionsPanel.bottomAnchor.constraint(equalTo: consolePanel.bottomAnchor),
             agentActionsPanel.leadingAnchor.constraint(equalTo: consolePanel.leadingAnchor),
             agentActionsPanel.trailingAnchor.constraint(equalTo: consolePanel.trailingAnchor),
-            consoleControls.leadingAnchor.constraint(equalTo: agentButton.trailingAnchor, constant: 12),
+            consoleControls.leadingAnchor.constraint(equalTo: statusParts.trailingAnchor, constant: 12),
             consoleControls.trailingAnchor.constraint(lessThanOrEqualTo: askWhyButton.leadingAnchor, constant: -8),
             askWhyButton.trailingAnchor.constraint(equalTo: clear.leadingAnchor, constant: -10),
             askWhyButton.centerYAnchor.constraint(equalTo: strip.centerYAnchor),
@@ -518,10 +766,23 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             noteLabel.bottomAnchor.constraint(equalTo: noteBox.bottomAnchor, constant: -6),
             noteLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
         ])
-        for view in [back, forward, reload, cameraButton, ask, pickButton, inspect, deviceButton, siteData, external, moveButton, zoomButton, close] {
+        for view in [back, forward] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
+        for view in [cameraButton, ask, pickButton, inspect, deviceButton, siteData, external, moveButton, agentMenuButton, developMenuButton, zoomButton, close] {
+            view.widthAnchor.constraint(equalToConstant: 24).isActive = true
+            view.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        }
+        applyToolbar()
+        placeDrivingBand()
+        applyTabRow()
+        settingsWatch = Settings.shared.changes
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] keys in
+                guard keys.contains(where: { $0.hasPrefix("browser.") }) else { return }
+                self?.browserSettingsChanged()
+            }
         pageContainer.translatesAutoresizingMaskIntoConstraints = true
         pageContainer.autoresizingMask = [.width, .height]
         pageContainer.identifier = NSUserInterfaceItemIdentifier("browserPageContainer")
@@ -621,6 +882,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             session.$agentActions.receive(on: DispatchQueue.main)
                 .sink { [weak self] actions in self?.updateAgentActions(actions) }
                 .store(in: &observers)
+            session.$driving.combineLatest(session.$isTakenOver).dropFirst().receive(on: DispatchQueue.main)
+                .sink { [weak self] _, _ in self?.updateDrivingBand() }
+                .store(in: &observers)
+            session.$permissionRefusal.dropFirst().receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.updateDrivingBand() }
+                .store(in: &observers)
         } else {
             updateToolbar(url: nil, loading: false, back: false, forward: false)
             consoleSession = nil
@@ -638,7 +905,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             readSiteData()
         }
         extensionBar.show(session, in: workspace)
+        loginControls.show(session)
         updateMoveButton()
+        updateDrivingBand()
+        updateAddressRest()
+        // A page more or fewer may no longer fit beside the address.
+        if wantedTabLayout != tabLayout { applyTabRow() } else { updatePagesButton() }
+        updateStatusLine()
         let showsEmpty = session?.url == nil
         empty.isHidden = !showsEmpty
         if showsEmpty { fillEmpty(ports: ports) }
@@ -692,7 +965,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func newPage(_ url: URL? = nil) {
         guard let workspace = workspace ?? makeWorkspace?() else { return }
         if workspace !== self.workspace { show(workspace, ports: ports) }
-        workspace.newPage(url)
+        workspace.newPage(url, origin: opensFullSize ? .full : .tab)
         if url == nil { focusAddress() }
     }
 
@@ -722,8 +995,28 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             responder === view || responder.isDescendant(of: view) || (responder as? NSTextView)?.delegate === address
                 || (responder as? NSTextView)?.delegate === findField
         else { return false }
-        // Web Inspector's keys (`KeyCommand.browser`), as bound now.
+        return handlePageKey(event)
+    }
+
+    /// The full size the strip's selected chip (daily driver): its keys win
+    /// wherever the keyboard is in the window — the rail, a panel's field —
+    /// as Safari's do in its window. The window asks (`browserChipKey`).
+    package func handleChipKey(_ event: NSEvent) -> Bool { handlePageKey(event, chip: true) }
+
+    /// ⌘W on the last page while the keys follow the chip: the chip closes.
+    package var onCloseLastPage: (() -> Void)?
+    /// ⌘P: the window's Print Page (`printBrowserPage`).
+    package var onPrint: (() -> Void)?
+
+    private func handlePageKey(_ event: NSEvent, chip: Bool = false) -> Bool {
+        // The browser-scoped commands (`KeyCommand.browser`), as bound now.
         if let combo = KeyCombo(event: event), let command = KeyCommands.all.first(where: { $0.browser && Keybindings.shared.key(for: $0) == combo }) {
+            if chip, command.id == "browser.closePage", (workspace?.pages.count ?? 0) <= 1 {
+                if let workspace, let page = workspace.pages.first, page.isPinned { return performBrowserCommand(command.id) }
+                if let workspace, !workspace.pages.isEmpty { closePage(workspace.activeIndex) }
+                onCloseLastPage?()
+                return true
+            }
             return performBrowserCommand(command.id)
         }
         // An extension's command bound to this key (Stage 10).
@@ -731,18 +1024,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let flags = event.modifierFlags.intersection([.command, .control, .shift, .option])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (flags, key, event.keyCode) {
-        case ([.command], "t", _): newPage()
-        case ([.command, .shift], "t", _): reopenClosedPage()
-        case ([.command], "w", _):
-            guard let workspace, !workspace.pages.isEmpty else { return false }
-            closePage(workspace.activeIndex)
-        case ([.command], "l", _): focusAddress()
-        case ([.command], "r", _): session?.reload()
-        case ([.command], "[", _): session?.goBack()
-        case ([.command], "]", _): session?.goForward()
         case ([.control], _, 48): cyclePage(1)
         case ([.control, .shift], _, 48): cyclePage(-1)
-        case ([.command], "f", _): showFind()
         case ([.command], "g", _): findAgain(backwards: false)
         case ([.command, .shift], "g", _): findAgain(backwards: true)
         case ([.command], "=", _), ([.command], "+", _), ([.command, .shift], "=", _), ([.command, .shift], "+", _): zoomPage(1)
@@ -766,6 +1049,24 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         case "browser.pageSource": showPageSource()
         case "browser.timeline": toggleTimelineRecording()
         case "browser.privatePage": newPrivatePage()
+        case "browser.stop": stopPressed()
+        case "browser.newPage": newPage()
+        case "browser.closePage":
+            guard let workspace, !workspace.pages.isEmpty else { return false }
+            closePage(workspace.activeIndex)
+        case "browser.reopenPage": reopenClosedPage()
+        case "browser.openLocation": focusAddress()
+        case "browser.reload": session?.reload()
+        case "browser.reloadFromOrigin": session?.webView.reloadFromOrigin()
+        case "browser.back": session?.goBack()
+        case "browser.forward": session?.goForward()
+        case "browser.find": showFind()
+        case "browser.printKey":
+            guard session?.url != nil, let onPrint else { return false }
+            onPrint()
+        case "browser.saveAddress":
+            guard let page = session, !page.isPrivate, let url = page.url else { return false }
+            BrowserAddressStore.shared.pin(url, title: page.title, profile: page.profile)
         default: return false
         }
         return true
@@ -802,7 +1103,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         item("Open in Your Browser", #selector(openTabExternally(_:)), enabled: page.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false, id: "browserTabExternal")
         let keep = keepState?(page)
         let targets = moveTargets?(page)
-        if let move = moveVerb?(page) {
+        // A tab's page is locked by its own item below; Move is a retired
+        // Browser Page's page's alone.
+        if keep == nil, let move = moveVerb?(page) {
             menu.addItem(.separator())
             item(move, #selector(moveTab(_:)), id: "browserTabMove")
         } else if keep != nil || targets != nil {
@@ -942,7 +1245,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func updateMoveButton() {
         guard isViewLoaded else { return }
         let verb = session.flatMap { moveVerb?($0) }
-        moveButton.isHidden = verb == nil
+        // A tab's page: its ✦ / 🔒 is on its tab — here only while the
+        // tabs are folded into `N ▾`. A retired Browser Page's: Move.
+        let locked = session.flatMap { keepState?($0) }
+        moveButton.isHidden = verb == nil || (locked != nil && tabLayout != .folded && tabLayout != .addressOnly)
+        let symbol = locked.map { $0 ? "lock.fill" : "sparkles" } ?? "rectangle.2.swap"
+        moveButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
         moveButton.toolTip = verb
         moveButton.setAccessibilityLabel(verb ?? "Move Page")
     }
@@ -979,28 +1287,33 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         workspace.select((workspace.activeIndex + step + workspace.pages.count) % workspace.pages.count)
     }
 
+    /// The new-page view (browser UX, stage 4): this tab's servers, the
+    /// saved addresses and the pages closed lately, in the order and with
+    /// the sections `browser.startSections` says; with none, a line saying
+    /// what to do.
     private func fillEmpty(ports: [ListeningPort]) {
         empty.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        offeredPorts = ports.prefix(6).filter { $0.url != nil }.map(\.port)
+        var inputs = BrowserStartView.Inputs()
+        inputs.servers = ports.compactMap(BrowserServers.server(of:))
+        inputs.book = BrowserAddressStore.shared.book
+        inputs.showAgentServers = Settings.shared.browserServersShowAgents
+        let wanted = Settings.shared.browserStartSections
+        inputs.order = wanted.order
+        inputs.enabled = wanted.enabled
+        let sections = BrowserStartView.sections(inputs)
+        startSections = sections
+        startItems = sections.flatMap(\.items)
+        offeredPorts = sections.first { $0.id == .servers }?.items.compactMap(\.port) ?? []
         let icon = NSImageView(image: NSImage(systemSymbolName: "globe", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 28, weight: .light)
         icon.contentTintColor = theme.text.withAlphaComponent(0.35)
         empty.addArrangedSubview(icon)
-        let title = NSTextField(labelWithString: ports.isEmpty ? "Type an address above" : "This tab serves")
-        title.font = .systemFont(ofSize: 13, weight: .medium)
-        title.textColor = theme.text.withAlphaComponent(0.7)
-        empty.addArrangedSubview(title)
-        for port in ports.prefix(6) {
-            guard let url = port.url else { continue }
-            let open = NSButton(title: "\(port.endpoint)  ·  \(port.process)", target: self, action: #selector(openPort(_:)))
-            open.bezelStyle = .rounded
-            open.identifier = NSUserInterfaceItemIdentifier("browserPort-\(port.port)")
-            open.toolTip = url.absoluteString
-            open.tag = port.port
-            empty.addArrangedSubview(open)
-        }
-        if ports.isEmpty {
-            let hint = NSTextField(labelWithString: "Links to localhost clicked in the terminal open here, and a tab's servers are offered once it runs one.")
+        guard !sections.isEmpty else {
+            let title = NSTextField(labelWithString: "Type an address above")
+            title.font = .systemFont(ofSize: 13, weight: .medium)
+            title.textColor = theme.text.withAlphaComponent(0.7)
+            empty.addArrangedSubview(title)
+            let hint = NSTextField(labelWithString: "Start a dev server in a tab and it is offered here; links to localhost clicked in the terminal open here too.")
             hint.font = .systemFont(ofSize: 11)
             hint.textColor = theme.text.withAlphaComponent(0.45)
             hint.alignment = .center
@@ -1008,11 +1321,82 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             hint.maximumNumberOfLines = 3
             hint.preferredMaxLayoutWidth = 280
             empty.addArrangedSubview(hint)
+            return
         }
+        var index = 0
+        for section in sections {
+            let header = NSTextField(labelWithString: section.id.title.uppercased())
+            header.font = .systemFont(ofSize: 10, weight: .semibold)
+            header.textColor = theme.text.withAlphaComponent(0.5)
+            header.setAccessibilityRole(.staticText)
+            header.setAccessibilityIdentifier("browserStart-\(section.id.rawValue)")
+            empty.addArrangedSubview(header)
+            empty.setCustomSpacing(4, after: header)
+            for item in section.items {
+                let words = item.subtitle.isEmpty ? item.title : "\(item.title)  ·  \(item.subtitle)"
+                let open = NSButton(title: words, target: self, action: #selector(openStartItem(_:)))
+                open.bezelStyle = .rounded
+                open.lineBreakMode = .byTruncatingMiddle
+                open.identifier = NSUserInterfaceItemIdentifier(item.port.map { "browserPort-\($0)" } ?? "browserStart-\(section.id.rawValue)-\(index)")
+                open.toolTip = startItemHelp(item)
+                open.tag = index
+                open.menu = startItemMenu(index)
+                empty.addArrangedSubview(open)
+                index += 1
+            }
+            if let last = empty.arrangedSubviews.last { empty.setCustomSpacing(14, after: last) }
+        }
+    }
+
+    /// The new-page view's sections now — the scenario's.
+    package private(set) var startSections: [BrowserStartView.Section] = []
+    private var startItems: [BrowserStartView.Item] = []
+
+    /// A new-page view's button: its address in this page.
+    @objc private func openStartItem(_ sender: NSButton) {
+        guard startItems.indices.contains(sender.tag) else { return }
+        let item = startItems[sender.tag]
+        openStartItem(item, size: nil, other: NSApp.currentEvent?.modifierFlags.contains(.option) == true)
+    }
+
+    /// A new-page view's button's menu: Open Full Size, Open Beside.
+    @objc private func openStartItemSized(_ sender: NSMenuItem) {
+        guard startItems.indices.contains(sender.tag), let raw = sender.representedObject as? String,
+            let size = BrowserOpening.Size(rawValue: raw)
+        else { return }
+        openStartItem(startItems[sender.tag], size: size, other: false)
+    }
+
+    private func openStartItem(_ item: BrowserStartView.Item, size: BrowserOpening.Size?, other: Bool) {
+        // A page closed lately leaves Recently Closed, as the panel's row does.
+        if let closed = item.closed { BrowserAddressStore.shared.reopened(closed) }
+        open(item.url)
+        onStartItemOpened?(size, other)
+    }
+
+    private func startItemMenu(_ index: Int) -> NSMenu {
+        let menu = NSMenu()
+        for size in BrowserOpening.Size.allCases {
+            let entry = NSMenuItem(title: size.openTitle, action: #selector(openStartItemSized(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.tag = index
+            entry.representedObject = size.rawValue
+            entry.identifier = NSUserInterfaceItemIdentifier("browserStartOpen-\(size.rawValue)")
+            menu.addItem(entry)
+        }
+        return menu
+    }
+
+    /// Its address, and what ⌥-click does — the key as `KeyHints` says it.
+    private func startItemHelp(_ item: BrowserStartView.Item) -> String {
+        let here: BrowserOpening.Size = opensFullSize ? .full : .beside
+        let other = Settings.shared.browserOpenSize(for: .newPageView, fullOpen: here == .full, other: true)
+        return "\(item.url.absoluteString)\n\(KeyHints.click(option: true)): \(other == .full ? "open full size" : "open beside the terminal")"
     }
 
     private func updateToolbar(url: URL?, loading: Bool, back canBack: Bool, forward canForward: Bool) {
         if address.currentEditor() == nil { address.stringValue = url?.absoluteString ?? "" }
+        updateAddressRest()
         back.isEnabled = canBack
         forward.isEnabled = canForward
         reload.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)?
@@ -1021,6 +1405,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         empty.isHidden = url != nil
         cameraButton.isEnabled = url != nil
         showZoomLevel()
+        updateSiteButton(url: url)
     }
 
     // MARK: Find and zoom (BROW-U12)
@@ -1081,8 +1466,100 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             filter.text = consoleFilterField.stringValue
             return setConsoleFilter(filter)
         }
+        if notification.object as? NSTextField === address {
+            addressChanged()
+            return
+        }
         guard field === findField else { return }
         find(backwards: false)
+    }
+
+    package func controlTextDidEndEditing(_ notification: Notification) {
+        guard notification.object as? NSTextField === address else { return }
+        omnibox?.hide()
+        // Compact: the domain again, once the field has let go of the editor.
+        DispatchQueue.main.async { [weak self] in self?.updateAddressRest() }
+        // The window's field editor is shared: the system's selection back for the next field.
+        (notification.userInfo?["NSFieldEditor"] as? NSTextView)?.selectedTextAttributes = [
+            .backgroundColor: NSColor.selectedTextBackgroundColor, .foregroundColor: NSColor.selectedTextColor,
+        ]
+        typedAddress = ""
+        deleting = false
+    }
+
+    // MARK: The address field's suggestions (daily driver)
+
+    private var omnibox: BrowserOmniboxPanel?
+    /// What the person typed, without the inline completion after it.
+    package private(set) var typedAddress = ""
+    /// The last change took text away: no completion until more is typed.
+    private var deleting = false
+    private var omniboxQuery = 0
+
+    /// The suggestions showing now — the scenario's.
+    package var omniboxRows: [BrowserOmnibox.Row] { omnibox?.isShown == true ? omnibox?.rows ?? [] : [] }
+
+    /// The profile the field's history is read from: the page's, else the one new pages open in.
+    private var addressProfile: String { session?.profile ?? BrowserProfileState.shared.currentNewPageProfile }
+
+    private func addressChanged() {
+        guard let editor = address.currentEditor() as? NSTextView else { return }
+        let now = editor.string
+        // A selection at the end is the completion still offered: what was typed is before it.
+        let typed =
+            editor.selectedRange().length > 0 && NSMaxRange(editor.selectedRange()) == (now as NSString).length
+            ? (now as NSString).substring(to: editor.selectedRange().location) : now
+        if typed.count > typedAddress.count { deleting = false } else if typed.count < typedAddress.count { deleting = true }
+        typedAddress = typed
+        suggest(for: typed)
+    }
+
+    private func suggest(for typed: String) {
+        let text = typed.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, Settings.shared.browserEnabled else {
+            omnibox?.hide()
+            return
+        }
+        omniboxQuery += 1
+        let query = omniboxQuery
+        let filter = BrowserProfileState.shared.currentFilter ?? addressProfile
+        BrowserHistoryService.shared.suggestions(for: text, profile: filter, limit: 12) { [weak self] history in
+            guard let self, query == self.omniboxQuery, self.address.currentEditor() != nil else { return }
+            self.showSuggestions(typed: typed, history: history)
+        }
+    }
+
+    private func showSuggestions(typed: String, history: [BrowserHistory.Entry]) {
+        let pages = (workspace?.pages ?? []).map { BrowserOmnibox.Page(title: $0.shownTitle, url: $0.url) }
+        let engine = Settings.shared.browserSearchEngine
+        let book = BrowserAddressStore.shared.book.filtered(BrowserProfileState.shared.currentFilter)
+        let rows = BrowserOmnibox.rows(
+            typed: typed, pages: pages, servers: ports.compactMap(BrowserServers.server(of:)), saved: book.pinned, history: history,
+            search: engine.url(for: typed.trimmingCharacters(in: .whitespaces)), engine: engine.label)
+        if omnibox == nil {
+            omnibox = BrowserOmniboxPanel(chrome: chrome)
+            omnibox?.onPick = { [weak self] row in self?.openSuggestion(row) }
+        }
+        omnibox?.show(rows, under: address)
+        // Inline: the best address that starts with what was typed, the rest selected.
+        guard !deleting, let editor = address.currentEditor() as? NSTextView, editor.string == typed || editor.string.hasPrefix(typed),
+            let completed = BrowserHistory.inlineCompletion(for: typed, among: history)
+        else { return }
+        editor.string = completed
+        // The completion's selection in the panel's picked colour, readable in either theme.
+        if let colors = omnibox?.colors { editor.selectedTextAttributes = [.backgroundColor: colors.highlight, .foregroundColor: colors.text] }
+        editor.setSelectedRange(NSRange(location: (typed as NSString).length, length: (completed as NSString).length - (typed as NSString).length))
+    }
+
+    /// A suggestion opened: its page shown, or its address loaded here.
+    private func openSuggestion(_ row: BrowserOmnibox.Row) {
+        omnibox?.hide()
+        if case .page(let index) = row.kind, let workspace, workspace.pages.indices.contains(index) {
+            workspace.select(index)
+        } else {
+            open(row.url)
+        }
+        view.window?.makeFirstResponder(session?.webView)
     }
 
     /// ⌘+ ⌘− (a step of Safari's), ⌘0 (100%): the page showing and every
@@ -1098,6 +1575,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     }
 
     @objc private func resetZoom() { zoomPage(0) }
+
+    /// The zoom level in the field, said again (the site menu's zoom).
+    func updateToolbarZoom() { showZoomLevel() }
 
     /// "125%" in the address field while the page isn't at 100%.
     private func showZoomLevel() {
@@ -1121,11 +1601,16 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let title = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
-        add(isConsoleOpen && !showsNetwork && !showsStorage && !showsAgent ? "▾ Console" : "▸ Console", theme.text.withAlphaComponent(0.6))
-        if errors > 0 { add("   ✕ \(errors)", theme.error) }
-        if warnings > 0 { add("   ⚠ \(warnings)", theme.warning) }
-        if errors == 0, warnings == 0 { add("   \(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
+        // Open, the drawer's tab; shut, the status line's part in words.
+        if isConsoleOpen { add(!showsNetwork && !showsStorage && !showsAgent ? "▾ Console   " : "Console   ", theme.text.withAlphaComponent(0.6)) }
+        if errors > 0 { add("✕ \(errors)", theme.error) }
+        if warnings > 0 { add(errors > 0 ? "  ⚠ \(warnings)" : "⚠ \(warnings)", theme.warning) }
+        if errors == 0, warnings == 0 { add(entries.count == 1 ? "1 logged" : "\(entries.count) logged", theme.text.withAlphaComponent(0.45)) }
         consoleButton.attributedTitle = title
+        statusFacts.errors = errors
+        statusFacts.warnings = warnings
+        statusFacts.logged = entries.count
+        updateStatusLine()
         consoleButton.setAccessibilityLabel("Console: \(errors) errors, \(warnings) warnings")
         updateAskWhy(console: entries, log: nil)
         guard isConsoleOpen, let storage = consoleText.textStorage else { return }
@@ -1292,7 +1777,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             askWhyButton.isHidden = true
             return
         }
-        askWhyButton.isHidden = !BrowserAgentBrief.hasProblems(console: console ?? session.console, log: log ?? session.network.log)
+        // In the drawer's Console and Network headers (and in ✦ always).
+        let onTab = isConsoleOpen && !showsStorage && !showsAgent
+        askWhyButton.isHidden = !onTab || !BrowserAgentBrief.hasProblems(console: console ?? session.console, log: log ?? session.network.log)
     }
 
     /// `text` over the page's foot for eight seconds.
@@ -1334,22 +1821,487 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// remembered as the height it opens at.
     package func setConsoleHeight(_ height: CGFloat) {
         guard isConsoleOpen else { return }
-        let room = max(60, view.bounds.height - 38 - 30 - 24 - 80)
+        let room = max(60, view.bounds.height - Self.toolbarHeight - 30 - 24 - 80)
         consoleHeight.constant = min(max(60, height), room)
         openConsoleHeight = consoleHeight.constant
+    }
+
+    /// ⤢'s tooltip: it switches this browser only — where pages open is ⋯ ▸ Browser Opens.
+    package static func zoomHelp(full: Bool) -> String {
+        "\(full ? "Beside the Terminal" : "Full Size") — this browser only; where pages open is ⋯ ▸ Browser Opens"
     }
 
     package func setZoomed(_ zoomed: Bool) {
         isZoomed = zoomed
         let symbol = zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
         zoomButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
-        zoomButton.toolTip = zoomed ? "Give the Terminal Back" : "Zoom Browser"
+        zoomButton.toolTip = Self.zoomHelp(full: opensFullSize)
     }
 
     package func focusAddress() {
         _ = view
+        // A fresh start for the suggestions: nothing typed yet.
+        typedAddress = ""
+        deleting = false
+        // Compact: the domain at rest becomes the whole address to edit.
+        addressRest.isHidden = true
+        address.isHidden = false
+        if address.currentEditor() == nil { address.stringValue = session?.url?.absoluteString ?? "" }
         view.window?.makeFirstResponder(address)
+        // The site button back at the field's start while it is edited.
+        updateAddressRest()
         address.currentEditor()?.selectAll(nil)
+    }
+
+    // MARK: The toolbar's buttons and menus (browser UX, stage 2)
+
+    /// The buttons the person shows beside the address, in their order
+    /// (`browser.toolbarOrder`); the rest wait in ✦ and ⋯. Then the
+    /// menus, Move while the page can move, ⤢ and ×.
+    package func applyToolbar() {
+        let shown = Set(Settings.shared.browserToolbarVisible)
+        let order = BrowserToolbar.visible(order: Settings.shared.value("browser.toolbarOrder")?.list ?? []) { _ in true }
+        let views: [BrowserToolbar.Action: NSView] = [
+            .askAgent: askButton, .pickElement: pickButton, .screenshot: cameraButton, .inspector: inspectButton, .deviceMode: deviceButton,
+            .siteData: siteDataButton, .openExternally: externalButton, .extensions: extensionBar,
+        ]
+        for view in trailing.arrangedSubviews { trailing.removeArrangedSubview(view) }
+        trailing.addArrangedSubview(pagesButton)
+        for action in order {
+            guard let view = views[action] else { continue }
+            trailing.addArrangedSubview(view)
+            if action == .extensions { extensionBar.allowed = shown.contains(.extensions) } else { view.isHidden = !shown.contains(action) }
+        }
+        for view in [moveButton, agentMenuButton, developMenuButton, zoomButton, closeButton] as [NSView] { trailing.addArrangedSubview(view) }
+        updateMoveButton()
+    }
+
+    /// The buttons shown now, by action — the scenario's.
+    package var toolbarShown: [BrowserToolbar.Action] {
+        let views: [(BrowserToolbar.Action, NSView)] = [
+            (.askAgent, askButton), (.pickElement, pickButton), (.screenshot, cameraButton), (.inspector, inspectButton), (.deviceMode, deviceButton),
+            (.siteData, siteDataButton), (.openExternally, externalButton),
+        ]
+        return views.filter { !$0.1.isHidden && $0.1.superview != nil }.map(\.0)
+    }
+
+    /// A Settings ▸ Browser change: the toolbar laid out again.
+    private func browserSettingsChanged() {
+        applyToolbar()
+        placeDrivingBand()
+        updateDrivingBand()
+        applyTabRow()
+        updateStatusLine()
+        if !empty.isHidden { fillEmpty(ports: ports) }
+    }
+
+    // MARK: The pages in the row (browser UX, stage 4)
+
+    package override func viewDidLayout() {
+        super.viewDidLayout()
+        if wantedTabLayout != tabLayout { applyTabRow() }
+    }
+
+    /// The layout the settings and the browser's width ask for now.
+    private var wantedTabLayout: BrowserTabRow.Layout {
+        let width = Double(viewIfLoaded?.bounds.width ?? 0)
+        let pages = workspace?.pages ?? []
+        let set = BrowserTabRow.layout(
+            Settings.shared.browserTabRow, fold: Settings.shared.browserTabFold, width: width, pages: pages.count, active: workspace?.activeIndex ?? 0,
+            pinned: pages.map(\.isPinned), rowWidth: compactRowWidth)
+        return BrowserTabRow.layout(set, pages: Settings.shared.browserTabLayout.rowPages(fullSize: opensFullSize, panelOnScreen: tabsPanelOnScreen))
+    }
+
+    /// What compact's tabs have: the row less ‹ ›, the buttons (but `N ▾`) and the margins.
+    private var compactRowWidth: Double {
+        let buttons = trailing.fittingSize.width - (pagesButton.isHidden ? 0 : pagesButton.fittingSize.width + trailing.spacing)
+        return Double((viewIfLoaded?.bounds.width ?? 0) - 62 - buttons - 8 - 4 - 8)
+    }
+
+    /// The pages compact — filling the row, the one showing the address —,
+    /// under the toolbar, beside the address, folded into `N ▾`, or in the sidebar.
+    package func applyTabRow() {
+        guard let fieldTrailing else { return }
+        let layout = wantedTabLayout
+        tabLayout = layout
+        let field = addressBox
+        NSLayoutConstraint.deactivate(tabSeparate + tabInline + tabFolded + tabCompact + tabAddressOnly + fieldInRow + [fieldTrailing])
+        let compact = layout == .compact || layout == .compactFolded
+        if compact {
+            strip.host(field)
+        } else {
+            strip.host(nil)
+            if field.superview !== toolbarRow { toolbarRow.addSubview(field) }
+        }
+        switch layout {
+        case .separate: NSLayoutConstraint.activate(tabSeparate + fieldInRow + [fieldTrailing])
+        case .inline: NSLayoutConstraint.activate(tabInline + fieldInRow)
+        case .folded: NSLayoutConstraint.activate(tabFolded + fieldInRow + [fieldTrailing])
+        case .compact, .compactFolded: NSLayoutConstraint.activate(tabCompact)
+        case .addressOnly: NSLayoutConstraint.activate(tabAddressOnly)
+        }
+        strip.compactFolded = layout == .compactFolded
+        strip.isHidden = layout == .folded || layout == .addressOnly
+        pagesButton.isHidden = layout != .folded && layout != .compactFolded
+        strip.update(workspace)
+        updateAddressRest()
+        updatePagesButton()
+        updateMoveButton()
+    }
+
+    /// Compact: the address at rest — its site's mark and domain — unless
+    /// it is being edited or there is no page; the page showing's ✦ / 🔒
+    /// and profile colour at its start and foot.
+    package func updateAddressRest() {
+        let compact = tabLayout.restsAsDomain
+        let editing = address.currentEditor() != nil
+        let url = session?.url
+        let resting = compact && !editing && url != nil
+        addressRest.show(url: url, title: session.map { BrowserTabStrip.title(of: $0) } ?? "", narrow: addressBox.bounds.width < BrowserTabRow.activeMinimum)
+        addressRest.isHidden = !resting
+        address.isHidden = resting
+        let access = compact && session != nil
+        activeAccess.isHidden = !access
+        placeSiteButton(resting: resting, afterAccess: access)
+        if let session, access {
+            let locked = session.isKept
+            activeAccess.image = NSImage(
+                systemSymbolName: locked ? "lock.fill" : "sparkles", accessibilityDescription: locked ? "Locked: no agent can see it" : "This tab's agents can see it")?
+                .withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
+            activeAccess.contentTintColor = session.driving != nil ? theme.info : theme.text.withAlphaComponent(locked ? 0.7 : 0.4)
+            activeAccess.toolTip = BrowserAccess.chipTip(locked: locked)
+        }
+        let profiles = Settings.shared.browserProfiles
+        if compact, let session, BrowserProfiles.showsProfiles(profiles) {
+            let (red, green, blue) = BrowserProfiles.profile(session.profile, in: profiles).color.rgb
+            activeProfileMark.layer?.backgroundColor = NSColor(srgbRed: red, green: green, blue: blue, alpha: 0.9).cgColor
+            activeProfileMark.isHidden = false
+        } else {
+            activeProfileMark.isHidden = true
+        }
+    }
+
+    /// The site menu's button is the address's one mark: beside the domain
+    /// at rest (the rest view's mark), at the field's start — after the ✦ /
+    /// 🔒 in compact — while the address is edited or shown whole.
+    private func placeSiteButton(resting: Bool, afterAccess: Bool) {
+        if resting {
+            NSLayoutConstraint.deactivate([siteAfterEdge, siteAfterAccess, addressAfterSite, siteCentred])
+            addressRest.hostMark(siteButton)
+            addressAfterEdge.isActive = !afterAccess
+            addressAfterAccess.isActive = afterAccess
+        } else {
+            addressRest.hostMark(nil)
+            if siteButton.superview !== addressBox { addressBox.addSubview(siteButton) }
+            NSLayoutConstraint.deactivate([addressAfterEdge, addressAfterAccess])
+            siteAfterEdge.isActive = !afterAccess
+            siteAfterAccess.isActive = afterAccess
+            NSLayoutConstraint.activate([addressAfterSite, siteCentred])
+        }
+    }
+
+    /// The page showing's ✦ / 🔒 in the compact address: its lock switched, as its tab's would.
+    @objc private func activeAccessPressed() {
+        guard let index = workspace?.activeIndex else { return NSSound.beep() }
+        strip.onToggleAccess?(index)
+    }
+
+    /// `N ▾`'s count.
+    private func updatePagesButton() {
+        let count = workspace?.pages.count ?? 0
+        pagesButton.title = BrowserTabRow.foldTitle(pages: count)
+        pagesButton.setAccessibilityLabel(count == 1 ? "1 page" : "\(count) pages")
+    }
+
+    /// `N ▾` pressed: the pages, this tab's and the window's apart, and New Page.
+    @objc package func showPagesMenu(_ sender: NSButton) {
+        pagesMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// The pages' menu: the window's (kept, 🔒) first, then this tab's, each
+    /// ticked while it shows.
+    package func pagesMenu() -> NSMenu {
+        let menu = NSMenu(title: "Pages")
+        menu.autoenablesItems = false
+        let pages = workspace?.pages ?? []
+        let active = workspace?.activeIndex ?? -1
+        func header(_ title: String) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        let groups: [(String, [Int])] = [
+            ("Window", pages.indices.filter { pages[$0].isKept }), ("This Tab", pages.indices.filter { !pages[$0].isKept }),
+        ]
+        for (title, indices) in groups where !indices.isEmpty {
+            if menu.items.count > 0 { menu.addItem(.separator()) }
+            header(title)
+            for index in indices {
+                let page = pages[index]
+                let item = NSMenuItem(title: BrowserTabStrip.title(of: page), action: #selector(selectPageItem(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = index
+                item.state = index == active ? .on : .off
+                item.indentationLevel = 1
+                item.image = NSImage(systemSymbolName: page.isKept ? "lock" : "sparkles", accessibilityDescription: page.isKept ? "No agent" : "Agents can see it")
+                item.identifier = NSUserInterfaceItemIdentifier("browserPagesMenu-\(index)")
+                menu.addItem(item)
+            }
+        }
+        if menu.items.count > 0 { menu.addItem(.separator()) }
+        let new = NSMenuItem(title: "New Page", action: #selector(newPageItem), keyEquivalent: "")
+        new.target = self
+        menu.addItem(new)
+        return menu
+    }
+
+    @objc private func selectPageItem(_ sender: NSMenuItem) { workspace?.select(sender.tag) }
+    @objc private func newPageItem() { newPage() }
+
+    // MARK: The status line and the drawer (browser UX, stage 4)
+
+    /// The status line: shown as `browser.statusLine` says — only the parts
+    /// with news while the drawer is shut, every tab while it is open.
+    package func updateStatusLine() {
+        guard isViewLoaded, let statusBar else { return }
+        // A page no agent reaches has no Agent tab: an open one goes to Console.
+        if isConsoleOpen, showsAgent, !pageAgentsReach { return showConsoleArea(.console) }
+        statusFacts.agentsReach = pageAgentsReach
+        let mode = Settings.shared.browserStatusLine
+        let shows = BrowserStatusLine.shows(mode, facts: statusFacts, drawerOpen: isConsoleOpen)
+        statusBar.isHidden = !shows
+        statusHeight.constant = shows ? 24 : 0
+        let all = isConsoleOpen || mode == .always
+        let parts = Set(BrowserStatusLine.parts(statusFacts).map(\.tab))
+        consoleButton.isHidden = !(all || parts.contains(.console))
+        networkButton.isHidden = !(all || parts.contains(.network))
+        storageButton.isHidden = !isConsoleOpen
+        agentButton.isHidden = !pageAgentsReach || !(all || parts.contains(.agent))
+        drawerButton.image = NSImage(systemSymbolName: isConsoleOpen ? "chevron.down" : "chevron.up", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+        drawerButton.toolTip = isConsoleOpen ? "Hide the drawer" : "Show the drawer"
+        statusBar.setAccessibilityLabel(BrowserStatusLine.text(statusFacts))
+    }
+
+    /// The status line's words now — the scenario's.
+    package var statusLineText: String { statusBar?.isHidden == false ? BrowserStatusLine.text(statusFacts) : "" }
+
+    /// Whether the status line shows now — the scenario's.
+    package var isStatusLineShown: Bool { statusBar?.isHidden == false }
+
+    /// The status line's own button: the drawer on `browser.drawerTab`, or shut.
+    @objc package func toggleDrawer() {
+        guard !isConsoleOpen else { return showConsoleArea(nil) }
+        var tab = Settings.shared.browserDrawerTab
+        if tab == .agent, !pageAgentsReach { tab = .console }
+        showConsoleArea(Self.consoleTab(tab))
+    }
+
+    // MARK: The agent driving (browser UX, stage 3)
+
+    /// The band above or below the page, as `browser.drivingBandPosition` says.
+    private func placeDrivingBand() {
+        let below = Settings.shared.browserDrivingBandPosition == .bottom
+        NSLayoutConstraint.deactivate(below ? bandAbove : bandBelow)
+        NSLayoutConstraint.activate(below ? bandBelow : bandAbove)
+    }
+
+    /// Whether the band shows now — the scenario's.
+    package var isDrivingBandShown: Bool { !drivingBand.isHidden }
+
+    /// The band's words now — the scenario's.
+    package var drivingWords: String { drivingBand.isHidden ? "" : drivingLabel.stringValue }
+
+    /// The band shown while the page's agent drives it or the person holds
+    /// it, and the page's edge tinted (`browser.drivingBandTint`).
+    package func updateDrivingBand() {
+        guard isViewLoaded else { return }
+        let state = session?.driving
+        let takenOver = session?.isTakenOver ?? false
+        let shows = pageAgentsReach && BrowserDriving.shows(state, takenOver: takenOver)
+        drivingBand.isHidden = !shows
+        drivingHeight.constant = shows ? 30 : 0
+        // A permission refused because the agent drives the page is the band's news (daily driver).
+        let words =
+            session?.permissionRefusal ?? state.map { BrowserDriving.words($0, takenOver: takenOver) } ?? (takenOver ? "You have taken over this page." : "")
+        drivingLabel.stringValue = words
+        drivingBand.setAccessibilityLabel(words)
+        takeOverButton.title = takenOver ? "Give Back" : "Take Over"
+        takeOverButton.toolTip = takenOver ? "Let the agent's calls run again" : "Hold the agent's next calls until you give the page back"
+        stopAgentButton.isEnabled = state?.running == true
+        page.wantsLayer = true
+        let tint = shows && Settings.shared.browserDrivingBandTint
+        page.layer?.borderWidth = tint ? 2 : 0
+        page.layer?.borderColor = theme.info.cgColor
+    }
+
+    @objc package func takeOverPressed() {
+        guard let session else { return }
+        if session.isTakenOver { session.giveBack() } else { session.takeOver() }
+    }
+
+    @objc package func stopAgentPressed() { session?.stopAgent() }
+
+    /// ⌘. in the browser: the agent's calls stopped while the band shows,
+    /// else the page's load, as Safari's.
+    package func stopPressed() {
+        guard let session else { return NSSound.beep() }
+        if session.driving?.running == true { session.stopAgent() } else { session.stop() }
+    }
+
+    /// ✦▾: what an agent is handed about the page showing.
+    @objc package func showAgentMenu(_ sender: NSButton) {
+        agentMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// ⋯: Develop for the page showing.
+    @objc package func showDevelopMenu(_ sender: NSButton) {
+        developToolbarMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// An item of the toolbar's menus: this controller's action, greyed
+    /// (no action) where it can't act now.
+    private func menuItem(_ title: String, _ action: Selector, enabled: Bool = true, id: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: enabled ? action : nil, keyEquivalent: "")
+        item.target = self
+        item.identifier = NSUserInterfaceItemIdentifier(id)
+        return item
+    }
+
+    /// ✦▾'s items: Ask an Agent About This Page…, Pick an Element, Ask Why
+    /// (greyed while the page has no error nor failed request), Capture
+    /// All Sizes. On a page no agent reaches they say so by refusing, as
+    /// the buttons did.
+    package func agentMenu() -> NSMenu {
+        let menu = NSMenu(title: "Agent")
+        let hasPage = session?.url != nil
+        menu.addItem(menuItem("Ask an Agent About This Page…", #selector(askAgent), enabled: hasPage, id: "browserAgentMenu.ask"))
+        let pick = menuItem("Pick an Element for an Agent", #selector(toggleElementPick), enabled: hasPage, id: "browserAgentMenu.pick")
+        pick.state = session?.isPickingElement == true ? .on : .off
+        menu.addItem(pick)
+        let problems = session.map { BrowserAgentBrief.hasProblems(console: $0.console, log: $0.network.log) } ?? false
+        let why = menuItem("Ask Why", #selector(askWhyPressed), enabled: problems && onAskWhy != nil, id: "browserAgentMenu.askWhy")
+        why.toolTip = problems ? "The page's errors and failed requests to the tab's agent, secrets masked" : "The page has no error nor failed request."
+        menu.addItem(why)
+        menu.addItem(.separator())
+        menu.addItem(menuItem("Capture All Sizes for an Agent", #selector(captureSizesPressed), enabled: hasPage && onCaptureSizes != nil, id: "browserAgentMenu.sizes"))
+        return menu
+    }
+
+    /// ⋯ ▸ Profile for New Pages: new pages open in it; pages open keep theirs.
+    @objc private func chooseSize(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let size = BrowserOpening.Size(rawValue: raw) else { return }
+        onChooseSize?(size)
+    }
+
+    @objc private func chooseProfile(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        BrowserProfileState.shared.choose(id)
+    }
+
+    @objc private func captureSizesPressed() {
+        guard let session, let capture = onCaptureSizes else { return NSSound.beep() }
+        capture(session)
+    }
+
+    /// ⋯'s items: View ▸ Develop's (the window validates them), then the
+    /// page's screenshot, its site data, Open in Your Browser, Move, the
+    /// drawer's tabs, and the extensions whose buttons aren't shown.
+    package func developToolbarMenu() -> NSMenu {
+        let menu = developMenu?() ?? NSMenu(title: "Develop")
+        let hasPage = session?.url != nil
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(menuItem("Take a Screenshot", #selector(takeScreenshot as () -> Void), enabled: hasPage, id: "browserDevelopMenu.screenshot"))
+        let site = NSMenuItem(title: "Site Data", action: nil, keyEquivalent: "")
+        site.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.siteData")
+        site.submenu = siteDataMenu()
+        menu.addItem(site)
+        let canOpen = session?.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false
+        menu.addItem(menuItem("Open in Your Browser", #selector(openExternally), enabled: canOpen, id: "browserDevelopMenu.external"))
+        if let verb = session.flatMap({ moveVerb?($0) }) {
+            menu.addItem(menuItem(verb, #selector(movePagePressed), id: "browserDevelopMenu.move"))
+        }
+        // With two or more profiles: which one new pages open in.
+        let profiles = Settings.shared.browserProfiles
+        if BrowserProfiles.showsProfiles(profiles) {
+            let chosen = BrowserProfileState.shared.currentNewPageProfile
+            let list = NSMenu(title: "Profile")
+            for profile in profiles {
+                let item = NSMenuItem(title: profile.name, action: #selector(chooseProfile(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = profile.id
+                item.state = profile.id == chosen ? .on : .off
+                item.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.profile.\(profile.name)")
+                list.addItem(item)
+            }
+            let item = NSMenuItem(title: "Profile for New Pages", action: nil, keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.profile")
+            item.submenu = list
+            menu.addItem(item)
+        }
+        // Where pages open, ticked — and this browser moved there with it.
+        menu.addItem(.separator())
+        let heading = NSMenuItem(title: "Browser Opens", action: nil, keyEquivalent: "")
+        heading.isEnabled = false
+        menu.addItem(heading)
+        let opens = BrowserOpening.Size(Settings.shared.browserOpensIn)
+        for size in BrowserOpening.Size.allCases {
+            let item = menuItem(size.choiceTitle, #selector(chooseSize(_:)), id: "browserDevelopMenu.opens.\(size.rawValue)")
+            item.representedObject = size.rawValue
+            item.state = size == opens ? .on : .off
+            item.indentationLevel = 1
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let drawer = NSMenu(title: "Show in the Drawer")
+        drawer.autoenablesItems = false
+        for tab in BrowserStatusLine.tabs(agentsReach: pageAgentsReach) {
+            let item = NSMenuItem(title: tab.title, action: #selector(showDrawerTab(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = tab.rawValue
+            item.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.drawer.\(tab.rawValue)")
+            drawer.addItem(item)
+        }
+        let drawerItem = NSMenuItem(title: "Show in the Drawer", action: nil, keyEquivalent: "")
+        drawerItem.submenu = drawer
+        menu.addItem(drawerItem)
+        if !extensionBar.allowed, !extensionBar.shown.isEmpty {
+            let extensions = NSMenu(title: "Extensions")
+            for action in extensionBar.shown {
+                let item = NSMenuItem(title: action.label, action: action.enabled ? #selector(pressExtension(_:)) : nil, keyEquivalent: "")
+                item.target = self
+                item.representedObject = action.id
+                item.image = action.icon
+                extensions.addItem(item)
+            }
+            let item = NSMenuItem(title: "Extensions", action: nil, keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.extensions")
+            item.submenu = extensions
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func pressExtension(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        // Its button is hidden: the popup points at ⋯, which is on screen.
+        extensionBar.press(id, anchor: developMenuButton)
+    }
+
+    /// ⋯ ▸ Show in the Drawer ▸ a tab: the drawer open on it.
+    @objc private func showDrawerTab(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let tab = BrowserStatusLine.Tab(rawValue: raw) else { return }
+        showConsoleArea(Self.consoleTab(tab))
+    }
+
+    /// A status line's tab as the console area names it.
+    package static func consoleTab(_ tab: BrowserStatusLine.Tab) -> ConsoleTab {
+        switch tab {
+        case .console: .console
+        case .network: .network
+        case .storage: .storage
+        case .agent: .agent
+        }
     }
 
     // MARK: Actions
@@ -1358,7 +2310,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func open(_ url: URL) {
         guard let workspace = workspace ?? makeWorkspace?() else { return }
         if workspace !== self.workspace { show(workspace, ports: ports) }
-        if let page = workspace.active { page.load(url) } else { workspace.newPage(url) }
+        if let page = workspace.active { page.load(url) } else { workspace.newPage(url, origin: opensFullSize ? .full : .tab) }
     }
 
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -1374,8 +2326,47 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             return false
         }
         guard control === address else { return false }
+        if let omnibox, omnibox.isShown {
+            switch selector {
+            case #selector(NSResponder.moveDown(_:)):
+                omnibox.move(1)
+                return true
+            case #selector(NSResponder.moveUp(_:)):
+                omnibox.move(-1)
+                return true
+            case #selector(NSResponder.insertNewline(_:)):
+                if let row = omnibox.pickedRow {
+                    openSuggestion(row)
+                    return true
+                }
+            case #selector(NSResponder.deleteBackward(_:)) where NSApp.currentEvent?.modifierFlags.contains(.shift) == true:
+                // ⇧⌫ on a history row: that entry forgotten.
+                if let row = omnibox.pickedRow, case .history(let id) = row.kind {
+                    BrowserHistoryService.shared.delete(id)
+                    omnibox.remove(at: omnibox.selected)
+                    return true
+                }
+            case #selector(NSResponder.cancelOperation(_:)):
+                omnibox.hide()
+                return true
+            default:
+                break
+            }
+        }
+        // ⌫ takes the completion away and offers none until more is typed.
+        if selector == #selector(NSResponder.deleteBackward(_:)) || selector == #selector(NSResponder.deleteForward(_:)) { deleting = true }
+        // Tab or → on the inline completion: accepted, the caret after it.
+        if selector == #selector(NSResponder.insertTab(_:)), textView.selectedRange().length > 0,
+            NSMaxRange(textView.selectedRange()) == (textView.string as NSString).length
+        {
+            textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+            typedAddress = textView.string
+            suggest(for: typedAddress)
+            return true
+        }
         if selector == #selector(NSResponder.insertNewline(_:)) {
-            if let url = BrowserLinks.url(fromTyped: address.stringValue) {
+            omnibox?.hide()
+            if let url = typedURL(address.stringValue) {
                 open(url)
                 view.window?.makeFirstResponder(session?.webView)
             }
@@ -1389,11 +2380,14 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         return false
     }
 
-    /// Where the port listens (`ListeningPort.url`): 127.0.0.1 for a v4-only
-    /// server, which localhost may miss trying ::1 first.
-    @objc private func openPort(_ sender: NSButton) {
-        guard let url = ports.first(where: { $0.port == sender.tag && $0.url != nil })?.url else { return }
-        open(url)
+    /// What was typed into the address: a bare port (`:51`) the tab's server
+    /// on it, else a URL, else a search with `browser.searchEngine`.
+    package func typedURL(_ typed: String) -> URL? {
+        let servers = ports.compactMap(BrowserServers.server(of:))
+        if let port = BrowserStartView.server(forTyped: typed, ports: servers.map(\.port)), let server = servers.first(where: { $0.port == port }) {
+            return server.url
+        }
+        return BrowserLinks.url(fromTyped: typed, engine: Settings.shared.browserSearchEngine)
     }
 
     @objc private func goBack() { session?.goBack() }
@@ -1692,7 +2686,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         consolePanel.isHidden = showsNetwork || showsStorage || showsAgent
         agentActionsPanel.isHidden = !(isConsoleOpen && showsAgent)
         siteDataPanel.isHidden = !showsStorage
-        consoleClear.isHidden = showsStorage
+        // Clear acts on the tab shown: nothing to act on while none is.
+        consoleClear.isHidden = !isConsoleOpen || showsStorage
         updateStorageButton()
         // Read only while it is the tab shown; nothing kept once it isn't.
         if showsStorage { readSiteData() } else { forgetSiteData() }
@@ -1702,6 +2697,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         updateConsole(session?.console ?? [])
         updateNetwork(session?.network.log ?? BrowserNetworkLog(), available: session?.network.isAvailable ?? true)
         updateAgentActions(session?.agentActions ?? BrowserAgentActions())
+        updateStatusLine()
     }
 
     /// The Agent button's title — the page's actions counted, refusals and
@@ -1710,15 +2706,25 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let title = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
-        add(isConsoleOpen && showsAgent ? "▾ Agent" : "▸ Agent", theme.text.withAlphaComponent(0.6))
         let refused = actions.rows.count { if case .refused = $0.outcome { true } else { false } }
         let failed = actions.rows.count { if case .failed = $0.outcome { true } else { false } }
         let count = actions.rows.count + actions.dropped
-        if refused > 0 { add("   ⊘ \(refused)", theme.warning) }
-        if failed > 0 { add("   ✕ \(failed)", theme.error) }
-        if refused == 0, failed == 0 { add("   \(count)", theme.text.withAlphaComponent(0.45)) }
+        if isConsoleOpen {
+            add(showsAgent ? "▾ Agent" : "Agent", theme.text.withAlphaComponent(0.6))
+            if refused > 0 { add("   ⊘ \(refused)", theme.warning) }
+            if failed > 0 { add("   ✕ \(failed)", theme.error) }
+            if refused == 0, failed == 0 { add(count == 1 ? "   1 action" : "   \(count) actions", theme.text.withAlphaComponent(0.45)) }
+        } else {
+            // Shut: the run's summary, "✦ 6 actions · 1 refused".
+            add(BrowserDriving.summary(actions: count, refused: refused, failed: failed), failed > 0 ? theme.error : theme.text.withAlphaComponent(0.6))
+        }
+        statusFacts.actions = count
+        statusFacts.refused = refused
+        statusFacts.actionsFailed = failed
         agentButton.attributedTitle = title
         agentButton.setAccessibilityLabel("Agent: \(count) actions, \(refused) refused, \(failed) failed")
+        // No agent reaches the page: no Agent tab, no "Agent 0" (`updateStatusLine`).
+        updateStatusLine()
         if isConsoleOpen && showsAgent { agentActionsPanel.show(actions) }
     }
 
@@ -1731,19 +2737,18 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let title = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         func add(_ text: String, _ color: NSColor) { title.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
-        add(isConsoleOpen && showsNetwork ? "▾ Network" : "▸ Network", theme.text.withAlphaComponent(0.6))
+        if isConsoleOpen { add(showsNetwork ? "▾ Network   " : "Network   ", theme.text.withAlphaComponent(0.6)) }
         let failed = log.failedCount
-        if !available {
-            add("   unavailable", theme.text.withAlphaComponent(0.45))
-        } else if failed > 0 {
-            add("   ✕ \(failed)", theme.error)
-        } else {
-            add("   \(log.requests.count)", theme.text.withAlphaComponent(0.45))
-        }
+        // In words: "127 requests, 3 failed", never a bare number.
+        add(BrowserStatusLine.requests(total: log.requests.count, failed: failed, available: available), failed > 0 ? theme.error : theme.text.withAlphaComponent(0.45))
+        statusFacts.requests = log.requests.count
+        statusFacts.failed = failed
+        statusFacts.networkAvailable = available
         networkButton.attributedTitle = title
         networkButton.setAccessibilityLabel(available ? "Network: \(log.requests.count) requests, \(failed) failed" : "Network: unavailable")
         networkButton.toolTip = available ? "The page's requests — failed ones counted" : BrowserNetworkRecorder.unavailableText
         updateAskWhy(console: nil, log: log)
+        updateStatusLine()
         if isConsoleOpen && showsNetwork {
             networkPanel.byScript = session?.network.source == .script
             networkPanel.update(log, available: available)
@@ -1763,7 +2768,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     private func updateStorageButton() {
         storageButton.attributedTitle = NSAttributedString(
-            string: showsStorage ? "▾ Storage" : "▸ Storage",
+            string: showsStorage ? "▾ Storage" : "Storage",
             attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: theme.text.withAlphaComponent(0.6)])
         storageButton.setAccessibilityLabel("Storage: the page's cookies and stored values")
     }
@@ -1821,6 +2826,21 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func siteDataMenu() -> NSMenu {
         let menu = NSMenu()
         let host = session?.url.flatMap { $0.scheme == "http" || $0.scheme == "https" ? $0.host : nil }
+        // Shields for this site: on, off by the person, or never here (a local server, an agents' host).
+        if Settings.shared.browserShields, let url = session?.url, let shieldSite = BrowserShields.site(of: url) {
+            let settings = Settings.shared
+            let off = AgentHosts.allows(shieldSite, in: settings.browserShieldsOff)
+            let possible = BrowserShields.applies(to: url, enabled: true, siteOff: [], agentHosts: settings.browserAgentHosts)
+            let shields = NSMenuItem(title: "Shields for \(shieldSite)", action: #selector(toggleShields(_:)), keyEquivalent: "")
+            shields.target = self
+            shields.state = possible && !off ? .on : .off
+            shields.isEnabled = possible
+            shields.representedObject = shieldSite
+            shields.identifier = NSUserInterfaceItemIdentifier("browserShields")
+            if !possible { shields.toolTip = "Never on this Mac's servers, a tab's servers or the agents' hosts." }
+            menu.addItem(shields)
+            menu.addItem(.separator())
+        }
         let site = NSMenuItem(
             title: host.map { "Clear This Site's Data (\($0))" } ?? "Clear This Site's Data", action: #selector(clearSiteData), keyEquivalent: "")
         site.target = self
@@ -1836,6 +2856,15 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     @objc private func showSiteDataMenu(_ sender: NSButton) {
         siteDataMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// Shields off for the site, or on again; the page loads again.
+    @objc private func toggleShields(_ sender: NSMenuItem) {
+        guard let site = sender.representedObject as? String else { return }
+        let settings = Settings.shared
+        let off = !AgentHosts.allows(site, in: settings.browserShieldsOff)
+        settings.set("browser.shieldsOff", .list(BrowserShields.toggling(site, in: settings.browserShieldsOff, off: off)))
+        session?.reload()
     }
 
     @objc package func clearSiteData() {
@@ -1908,11 +2937,27 @@ package final class BrowserTabStrip: NSView {
     package var onMenu: ((Int) -> NSMenu?)?
     /// A tab double-clicked: Rename Tab….
     package var onRename: ((Int) -> Void)?
+    /// A tab's ✦ / 🔒 pressed: its lock switched (browser UX).
+    package var onToggleAccess: ((Int) -> Void)?
     private let stack = NSStackView()
     private let plus = NSButton()
     private let theme: EditorTheme
     private let chrome: ChromeTheme
     package private(set) var titles: [String] = []
+    /// Compact (browser UX): the address's well, the page showing's tab;
+    /// nil, every page its own tab.
+    package private(set) var compactField: NSView?
+    /// Compact with the other pages in `N ▾`.
+    package var compactFolded = false {
+        didSet { if compactFolded != oldValue { needsLayout = true } }
+    }
+    /// Compact: each page's style as last laid out — the scenario's.
+    package private(set) var compactStyles: [BrowserTabRow.TabStyle] = []
+    private var compactWidths: [Int: NSLayoutConstraint] = [:]
+    private var fieldWidth: NSLayoutConstraint?
+    private var stackLeading: NSLayoutConstraint!
+    private weak var shown: BrowserWorkspace?
+    private var relayoutQueued = false
 
     package init(theme: EditorTheme, chrome: ChromeTheme) {
         self.theme = theme
@@ -1924,14 +2969,21 @@ package final class BrowserTabStrip: NSView {
         stack.spacing = 2
         // Equal widths are the unpinned tabs' own constraints (`update`).
         stack.distribution = .fill
-        EditorHeaderView.style(plus, "plus", tip: "New Tab — ⌘T", color: theme.text, target: self, action: #selector(newTab), size: 11)
+        // Clipped rather than widening the strip: compact's widths come from
+        // the strip's own width, so tabs wider than their plan — the address
+        // well holds the site button, ✦ / 🔒, ↻ — would widen the strip,
+        // then the plan, then the window, without end (AppKit's "more Update
+        // Constraints in Window passes than there are views").
+        stack.setClippingResistancePriority(.defaultLow, for: .horizontal)
+        EditorHeaderView.style(plus, "plus", tip: KeyHints.help("New Tab", command: "browser.newPage"), color: theme.text, target: self, action: #selector(newTab), size: 11)
         plus.identifier = NSUserInterfaceItemIdentifier("browserNewTab")
         for view in [stack, plus] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        stackLeading = stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            stackLeading,
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 3),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
             plus.leadingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 4),
@@ -1949,17 +3001,77 @@ package final class BrowserTabStrip: NSView {
     package override func draw(_ dirtyRect: NSRect) {
         chrome.stripNS.setFill()
         dirtyRect.intersection(bounds).fill()
+        // In the toolbar's row, compact: no rule under it.
+        guard compactField == nil else { return }
         theme.text.withAlphaComponent(0.08).setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
     }
 
+    /// Compact: `field` taken in as the page showing's tab (nil: given back,
+    /// out of the row). Never moved while it is in the row — the address
+    /// may be being typed into.
+    package func host(_ field: NSView?) {
+        guard field !== compactField else { return }
+        if let old = compactField {
+            fieldWidth?.isActive = false
+            fieldWidth = nil
+            stack.removeArrangedSubview(old)
+            old.removeFromSuperview()
+            old.setAccessibilityElement(false)
+            old.identifier = nil
+        }
+        compactField = field
+        stackLeading.constant = field == nil ? 6 : 0
+        needsDisplay = true
+    }
+
+    /// Compact's widths for the strip as wide as it is now (`BrowserTabRow.compact`).
+    private func compactPlan(pages: [BrowserSession], active: Int) -> BrowserTabRow.CompactPlan {
+        BrowserTabRow.compact(
+            width: Double(bounds.width) - 8, pages: max(pages.count, 1), active: max(active, 0), pinned: pages.map(\.isPinned),
+            fold: compactFolded ? .always : .never)
+    }
+
+    package override func layout() {
+        super.layout()
+        guard compactField != nil else { return }
+        let pages = shown?.pages ?? []
+        let plan = compactPlan(pages: pages, active: shown?.activeIndex ?? 0)
+        // Another style (titled ↔ its mark) is other views: made again, after this pass.
+        if !pages.isEmpty, plan.styles != compactStyles, !relayoutQueued {
+            relayoutQueued = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.relayoutQueued = false
+                if self.compactField != nil { self.update(self.shown) }
+            }
+        }
+        setCompactWidths(plan, active: shown?.activeIndex ?? 0)
+    }
+
+    private func setCompactWidths(_ plan: BrowserTabRow.CompactPlan, active: Int) {
+        let index = max(active, 0)
+        if let fieldWidth, plan.widths.indices.contains(index), abs(fieldWidth.constant - plan.widths[index]) > 0.5 {
+            fieldWidth.constant = max(0, plan.widths[index])
+        }
+        for (page, width) in compactWidths where plan.widths.indices.contains(page) && abs(width.constant - plan.widths[page]) > 0.5 {
+            width.constant = plan.widths[page]
+        }
+    }
+
     package func update(_ workspace: BrowserWorkspace?) {
+        shown = workspace
         let pages = workspace?.pages ?? []
         let active = workspace?.activeIndex ?? -1
         titles = pages.map { Self.title(of: $0) }
         pinned = pages.map(\.isPinned)
         kept = pages.map(\.isKept)
         suspended = pages.map(\.isSuspended)
+        // With two or more profiles, each tab its profile's colour.
+        let profiles = Settings.shared.browserProfiles
+        let showsProfiles = BrowserProfiles.showsProfiles(profiles)
+        profileMarks = showsProfiles ? pages.map { BrowserProfiles.profile($0.profile, in: profiles).id } : []
+        if let field = compactField { return updateCompact(pages, active: active, field: field, profiles: showsProfiles ? profiles : nil) }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         // The unpinned tabs share the width equally; a pinned one is its mark alone.
         var firstWide: NSView?
@@ -1967,9 +3079,11 @@ package final class BrowserTabStrip: NSView {
             let tip = Self.tip(of: page, title: titles[index])
             let tab = BrowserTabView(
                 title: titles[index], tip: tip, loading: page.isLoading, isActive: index == active, pinned: page.isPinned, suspended: page.isSuspended,
-                kept: page.isKept, theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
-                menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) })
+                kept: page.isKept, driven: page.driving != nil, theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
+                menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) },
+                toggleAccess: { [weak self] in self?.onToggleAccess?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
+            if showsProfiles { tab.markProfile(BrowserProfiles.profile(page.profile, in: profiles)) }
             stack.addArrangedSubview(tab)
             tab.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
             if page.isPinned {
@@ -1981,12 +3095,60 @@ package final class BrowserTabStrip: NSView {
         }
     }
 
+    /// Compact: the field the page showing's tab, the others as the plan
+    /// says — titled, their marks alone, or in `N ▾`. The field stays where
+    /// it is; the others are made again around it.
+    private func updateCompact(_ pages: [BrowserSession], active: Int, field: NSView, profiles: [BrowserProfile]?) {
+        for view in stack.arrangedSubviews where view !== field { view.removeFromSuperview() }
+        compactWidths = [:]
+        if field.superview !== stack { stack.addArrangedSubview(field) }
+        if fieldWidth == nil {
+            fieldWidth = field.widthAnchor.constraint(equalToConstant: 200)
+            fieldWidth?.priority = BrowserTabView.compactPriority
+            fieldWidth?.isActive = true
+        }
+        let plan = compactPlan(pages: pages, active: active)
+        compactStyles = pages.isEmpty ? [] : plan.styles
+        // The page showing's tab, to VoiceOver: its title, the address inside it.
+        field.setAccessibilityElement(true)
+        field.setAccessibilityRole(.group)
+        field.setAccessibilityLabel("Page showing")
+        field.setAccessibilityValue(pages.indices.contains(active) ? titles[active] : "New Tab")
+        field.identifier = NSUserInterfaceItemIdentifier("browserTab-\(max(active, 0))")
+        var before = 0
+        for (index, page) in pages.enumerated() where index != active && plan.styles.indices.contains(index) && plan.styles[index] != .folded {
+            let tab = BrowserTabView(
+                title: titles[index], tip: Self.tip(of: page, title: titles[index]), loading: page.isLoading, isActive: false,
+                pinned: page.isPinned, suspended: page.isSuspended, kept: page.isKept, driven: page.driving != nil, theme: theme,
+                select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) }, menu: { [weak self] in self?.onMenu?(index) },
+                rename: { [weak self] in self?.onRename?(index) }, toggleAccess: { [weak self] in self?.onToggleAccess?(index) },
+                markOnly: plan.styles[index] == .icon, host: page.isPrivate ? "" : page.url?.host ?? "")
+            tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
+            if let profiles { tab.markProfile(BrowserProfiles.profile(page.profile, in: profiles)) }
+            if index < active {
+                stack.insertArrangedSubview(tab, at: before)
+                before += 1
+            } else {
+                stack.addArrangedSubview(tab)
+            }
+            tab.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
+            // Below a titled tab's own minimum for the moment its narrower self is being made.
+            let width = tab.widthAnchor.constraint(equalToConstant: plan.widths[index])
+            width.priority = BrowserTabView.compactPriority
+            width.isActive = true
+            compactWidths[index] = width
+        }
+        setCompactWidths(plan, active: active)
+    }
+
     /// Each tab pinned or not, in order — the scenario's.
     package private(set) var pinned: [Bool] = []
     /// Each tab kept across tabs or not, in order — the scenario's (BROW-N8).
     package private(set) var kept: [Bool] = []
     /// Each tab suspended or not, in order — the scenario's.
     package private(set) var suspended: [Bool] = []
+    /// Each tab's profile while its colour is drawn — the scenario's; empty with one profile.
+    package private(set) var profileMarks: [String] = []
     /// A pinned tab's width: its mark alone.
     package static let pinnedWidth: CGFloat = 34
 
@@ -2043,6 +3205,7 @@ private final class BrowserTabView: NSView {
     private let close: () -> Void
     private let tabMenu: () -> NSMenu?
     private let rename: () -> Void
+    private let toggleAccess: () -> Void
     private let isActive: Bool
     private let isPinned: Bool
     private let isSuspended: Bool
@@ -2071,9 +3234,11 @@ private final class BrowserTabView: NSView {
     }
 
     init(
-        title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, suspended: Bool, kept: Bool = false, theme: EditorTheme,
-        select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void
+        title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, suspended: Bool, kept: Bool = false, driven: Bool = false, theme: EditorTheme,
+        select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void,
+        toggleAccess: @escaping () -> Void = {}, markOnly: Bool = false, host: String? = nil
     ) {
+        self.toggleAccess = toggleAccess
         self.select = select
         self.close = close
         self.tabMenu = menu
@@ -2085,10 +3250,12 @@ private final class BrowserTabView: NSView {
         super.init(frame: .zero)
         toolTip = tip
         setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(title + (kept ? ", kept across tabs" : "") + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : ""))
+        setAccessibilityLabel(
+            title + (kept ? ", locked" : "") + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : "") + (driven ? ", an agent is using it" : ""))
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-        if pinned {
-            layOutPinned(title: title)
+        if pinned || markOnly {
+            // Compact and narrow: its mark alone, as a pinned page's — the ✦ / 🔒 still said.
+            layOutPinned(title: title, host: host, lock: markOnly && !pinned ? (kept, driven) : nil)
             return
         }
         let label = NSTextField(labelWithString: title)
@@ -2101,8 +3268,9 @@ private final class BrowserTabView: NSView {
         let lead: NSView
         if suspended {
             lead = moonView()
-        } else if kept, !loading {
-            lead = keptView()
+        } else if !loading {
+            // The page's ✦ / 🔒: who can see it, switched by a click.
+            lead = accessChip(locked: kept, driven: driven)
         } else {
             let spinner = NSProgressIndicator()
             spinner.style = .spinning
@@ -2111,30 +3279,84 @@ private final class BrowserTabView: NSView {
             if loading { spinner.startAnimation(nil) }
             lead = spinner
         }
-        let leads = suspended || loading || kept
-        EditorHeaderView.style(closeButton, "xmark", tip: "Close Tab — ⌘W", color: theme.text, target: self, action: #selector(closeTab), size: 8)
+        let leads = true
+        EditorHeaderView.style(closeButton, "xmark", tip: KeyHints.help("Close Tab", command: "browser.closePage"), color: theme.text, target: self, action: #selector(closeTab), size: 8)
         closeButton.isHidden = !isActive
-        for view in [lead, label, closeButton] as [NSView] {
+        // Compact: the site's icon before its title, once it is known.
+        let icon = NSImageView()
+        icon.imageScaling = .scaleProportionallyDown
+        if let host, !host.isEmpty {
+            BrowserFavicons.image(host: host.lowercased()) { [weak icon] image in if let image { icon?.image = image } }
+        }
+        for view in [lead, icon, label, closeButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        let iconWidth: CGFloat = host?.isEmpty == false ? 12 : 0
+        // Compact (a host given), the row's plan decides: never a width that pushes the window wider.
+        let minimumWidth = widthAnchor.constraint(greaterThanOrEqualToConstant: 90)
+        if host != nil { minimumWidth.priority = Self.compactPriority }
         NSLayoutConstraint.activate([
             lead.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             lead.centerYAnchor.constraint(equalTo: centerYAnchor),
             lead.widthAnchor.constraint(equalToConstant: leads ? 12 : 0),
-            label.leadingAnchor.constraint(equalTo: lead.trailingAnchor, constant: leads ? 5 : 0),
+            icon.leadingAnchor.constraint(equalTo: lead.trailingAnchor, constant: iconWidth > 0 ? 5 : 0),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: iconWidth), icon.heightAnchor.constraint(equalToConstant: 12),
+            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: leads ? 5 : 0),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             closeButton.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 4),
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             closeButton.widthAnchor.constraint(equalToConstant: 16),
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 90),
+            minimumWidth,
         ])
+    }
+
+    /// Compact's widths: below what holds the window's size, so the row
+    /// gives way when the browser narrows — never the window to the row.
+    static let compactPriority = NSLayoutConstraint.Priority(480)
+
+    /// Its profile's colour, a thin mark along its foot.
+    func markProfile(_ profile: BrowserProfile) {
+        let mark = NSView()
+        mark.wantsLayer = true
+        let (red, green, blue) = profile.color.rgb
+        mark.layer?.backgroundColor = NSColor(srgbRed: red, green: green, blue: blue, alpha: 0.9).cgColor
+        mark.layer?.cornerRadius = 1
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        mark.setAccessibilityElement(false)
+        addSubview(mark)
+        NSLayoutConstraint.activate([
+            mark.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            mark.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            mark.bottomAnchor.constraint(equalTo: bottomAnchor),
+            mark.heightAnchor.constraint(equalToConstant: 2),
+        ])
+        setAccessibilityLabel((accessibilityLabel() ?? "") + ", \(profile.name) profile")
+        toolTip = "\(profile.name) profile — " + (toolTip ?? "")
     }
 
     /// How strongly its words show: the page showing, the rest, a
     /// suspended one dimmed.
     private var textAlpha: CGFloat { isSuspended ? 0.35 : isActive ? 0.95 : 0.6 }
+
+    /// The access chip: 🔒 locked, ✦ open to the tab's agents (lit while one drives it).
+    private func accessChip(locked: Bool, driven: Bool) -> NSButton {
+        let chip = NSButton()
+        chip.isBordered = false
+        chip.image = NSImage(
+            systemSymbolName: locked ? "lock.fill" : "sparkles", accessibilityDescription: locked ? "Locked: no agent can see it" : "This tab's agents can see it")?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
+        chip.contentTintColor = driven ? theme.info : theme.text.withAlphaComponent(locked ? 0.7 : 0.4)
+        chip.toolTip = BrowserAccess.chipTip(locked: locked)
+        chip.target = self
+        chip.action = #selector(accessPressed)
+        chip.identifier = NSUserInterfaceItemIdentifier("browserTabAccess")
+        return chip
+    }
+
+    @objc private func accessPressed() { toggleAccess() }
 
     /// A suspended page's moon.
     private func moonView() -> NSImageView {
@@ -2144,19 +3366,20 @@ private final class BrowserTabView: NSView {
         return moon
     }
 
-    /// A kept page's mark: shown whichever tab is selected (BROW-N8).
-    private func keptView() -> NSImageView {
-        let mark = NSImageView(image: NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "Kept across tabs") ?? NSImage())
-        mark.symbolConfiguration = .init(pointSize: 9, weight: .regular)
-        mark.contentTintColor = theme.text.withAlphaComponent(0.6)
-        return mark
-    }
-
     /// A pinned tab: its mark alone, centred — no title, no ✕ (the
     /// title is its tooltip); a suspended one's mark dimmed, its moon in a corner.
-    private func layOutPinned(title: String) {
+    private func layOutPinned(title: String, host: String? = nil, lock: (kept: Bool, driven: Bool)? = nil) {
         let mark: NSView
-        if let letter = BrowserTabStrip.monogram(title) {
+        if let host, !host.isEmpty {
+            // The site's icon, the monogram's globe until it comes.
+            let image = NSImageView(image: NSImage(systemSymbolName: "globe", accessibilityDescription: nil) ?? NSImage())
+            image.contentTintColor = theme.text.withAlphaComponent(textAlpha)
+            image.imageScaling = .scaleProportionallyDown
+            image.widthAnchor.constraint(equalToConstant: 14).isActive = true
+            image.heightAnchor.constraint(equalToConstant: 14).isActive = true
+            BrowserFavicons.image(host: host.lowercased()) { [weak image] icon in if let icon { image?.image = icon } }
+            mark = image
+        } else if let letter = BrowserTabStrip.monogram(title) {
             let label = NSTextField(labelWithString: letter)
             label.font = .systemFont(ofSize: 11.5, weight: .semibold)
             label.textColor = theme.text.withAlphaComponent(textAlpha)
@@ -2172,6 +3395,19 @@ private final class BrowserTabView: NSView {
             mark.centerXAnchor.constraint(equalTo: centerXAnchor),
             mark.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        if let lock, !isSuspended, lock.kept || lock.driven {
+            // Locked, or an agent using it: its mark in the corner, small.
+            let badge = NSImageView(
+                image: NSImage(systemSymbolName: lock.kept ? "lock.fill" : "sparkles", accessibilityDescription: nil) ?? NSImage())
+            badge.symbolConfiguration = .init(pointSize: 7, weight: .medium)
+            badge.contentTintColor = lock.driven ? theme.info : theme.text.withAlphaComponent(0.7)
+            badge.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(badge)
+            NSLayoutConstraint.activate([
+                badge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+                badge.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            ])
+        }
         guard isSuspended else { return }
         let moon = moonView()
         moon.symbolConfiguration = .init(pointSize: 7, weight: .regular)

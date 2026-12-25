@@ -126,11 +126,11 @@ extension E2ERunner {
             "\(workspace.active?.url?.absoluteString ?? "-")")
         if let index = workspace.pages.indices.last, workspace.pages.count > before { workspace.close(index) }
 
-        // The window's Browser Page: its pages are tabs of the same host —
-        // the content script runs there, its button is in that page's
+        // Full size (browser UX): the same browser — a page opened there is a
+        // tab of the same host, the content script runs, its button is in the
         // toolbar — and its Private Page runs nothing unless allowed.
         app.showBrowserPage(pageURL)
-        if let windowWorkspace = app.browserPageHost.workspace, let windowPage = windowWorkspace.active {
+        if let windowWorkspace = app.browserPageHost.controller?.workspace, let windowPage = windowWorkspace.active {
             let windowLoaded = await eventually(10) { windowPage.url == pageURL && !windowPage.isLoading }
             check(
                 "a Browser Page page is made with the extension controller",
@@ -152,9 +152,11 @@ extension E2ERunner {
             check(
                 "the Browser Page's Private Page gets no controller unless allowed",
                 privateWindowPage?.isPrivate == true && privateWindowPage?.webView.configuration.webExtensionController == nil)
-            windowWorkspace.closeAll()
+            for page in [windowPage, privateWindowPage].compactMap({ $0 }) {
+                if let index = windowWorkspace.pages.firstIndex(where: { $0 === page }) { windowWorkspace.close(index) }
+            }
         } else {
-            check("the Browser Page opens the extension's page", false, "\(app.browserPageHost.workspace?.active?.url as Any)")
+            check("full size opens the extension's page", false, "\(app.browserPageHost.controller?.workspace?.active?.url as Any)")
         }
         if app.store.showingOverlay == .browser { app.closeOverlay(.browser) }
         _ = await eventually(3) { self.app.store.showingOverlay != .browser }

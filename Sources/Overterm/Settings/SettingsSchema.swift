@@ -486,8 +486,8 @@ package enum SettingsSchema {
         SettingSpec(
             key: "general.railTogglesPanel", section: .general, group: "Sidebar", title: "Pressing the shown panel's icon hides the panel",
             help:
-                "The rail stays; pressing the icon again, or another one, shows a panel. The panel's own key does the same while the keyboard is in it. View ▸ Toggle Sidebar still hides it all, the rail too.",
-            kind: .toggle, defaultValue: .bool(true)),
+                "The rail stays; pressing the icon again, or another one, shows a panel. The panel's own key does the same while the keyboard is in it. %@ still hides the whole sidebar.",
+            kind: .toggle, defaultValue: .bool(true), helpCommand: ("Toggle Sidebar", "sidebar.toggle")),
         SettingSpec(
             key: "general.sidebarRail", section: .general, group: "Sidebar", title: "Rail icons",
             help: "Compact: smaller icons and a narrower rail, which leaves the panel more room.",
@@ -980,13 +980,73 @@ package enum SettingsSchema {
                 .init(value: "all", label: "Here, always"), .init(value: "none", label: "In your browser, always"),
             ]), defaultValue: .string("local"), requires: "browser.enabled"),
         SettingSpec(
-            key: "browser.opensIn", section: .browser, group: "Browser", title: "Addresses from the Browser panel open",
+            key: "browser.opensIn", section: .browser, group: "Browser", title: "The browser opens",
             help:
-                "A server, a pinned address or one typed in the rail's Browser panel. Each row's menu has the other place, and Open in Safari.",
+                "Where a page opens when nothing says where: the Browser panel's field, + and rows, the command palette's addresses and servers, the new page's buttons, the title bar's globe. %@ always shows it full size, Browser Beside the Terminal always beside, ⤢ switches; a row's menu, or ⌥-click, opens the other size.",
             kind: .choice([
-                .init(value: "column", label: "Beside the terminal, in the tab's browser"),
-                .init(value: "page", label: "On the Browser Page"),
-            ]), defaultValue: .string("column"), requires: "browser.enabled"),
+                .init(value: "page", label: "Full size (a tab of its own)"),
+                .init(value: "column", label: "Beside the terminal"),
+            ]), defaultValue: .string("page"), requires: "browser.enabled", helpCommand: ("Browser Full Size", "browser.page")),
+        SettingSpec(
+            key: "browser.searchEngine", section: .browser, group: "Browser", title: "Search with",
+            help: "What the address field searches when what you type isn't an address. A bare port — :5173 — opens this checkout's server on it.",
+            kind: .choice(BrowserSearchEngine.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("duckduckgo"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.linksOpenIn", section: .browser, group: "Browser", title: "A link from the terminal opens the browser",
+            help: "Where the browser opens, or always one size — the same browser and pages either way; ⤢ switches.",
+            kind: .choice([
+                .init(value: "same", label: "Where the browser opens"), .init(value: "beside", label: "Beside the terminal"),
+                .init(value: "full", label: "Full size"),
+            ]),
+            defaultValue: .string("same"), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.history", section: .browser, group: "History", title: "Keep a history of the pages visited",
+            help:
+                "What the address field and the History view (%@) find: each page's title, address, visits and profile, in Overterm's own folder, readable by you alone. Never a Private Page, nor a page an agent drove.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", helpCommand: ("Browser History", "browser.history")),
+        SettingSpec(
+            key: "browser.historyDays", section: .browser, group: "History", title: "Keep history for",
+            kind: .integer(1...3650, step: 1, unit: "days"), defaultValue: .int(90), requires: "browser.history"),
+        SettingSpec(
+            key: "browser.shields", section: .browser, group: "Browser", title: "Shields: block ads and trackers",
+            help:
+                "EasyList and EasyPrivacy, bundled and compiled once. Never on this Mac's or your network's servers, a tab's servers or the agents' hosts. WebKit's content blockers aren't uBlock Origin: network rules and generic hiding only, so some ads (YouTube's) get through. A site's menu turns them off for it.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.shieldsOff", section: .browser, group: "Browser", title: "Sites without Shields",
+            help: "A host (example.com), or *.example.com for every name under it.", kind: .list(placeholder: "example.com"),
+            defaultValue: .list([]), requires: "browser.shields"),
+        SettingSpec(
+            key: "browser.passwords", section: .browser, group: "Passwords", title: "Offer to save and fill passwords",
+            help:
+                "A login form's password is offered to save under the address; the key in the address field fills a saved one, the first fill asking for Touch ID or your password. Each goes to your keychain — never a file, the session or the clipboard history. Until Overterm is signed with a real identity they live in your login keychain like Safari's older items: backed up with it, and another program may ask macOS for one (you're asked to allow it). Never on a page an agent is using, never saved from a Private Page, and no agent's tool reads, lists or fills them.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "browser.passwordsAutofill", section: .browser, group: "Passwords", title: "Fill by itself when a site has one login",
+            help:
+                "A page whose own host has exactly one saved login is filled as it loads — only while passwords are unlocked (a load never asks for Touch ID), never a Private Page nor one an agent is using. The page can read a filled value before you do anything on it.",
+            kind: .toggle, defaultValue: .bool(false), requires: "browser.passwords", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "browser.passwordsLockAfter", section: .browser, group: "Passwords", title: "Lock passwords after",
+            help: "Saved passwords lock again when the screen locks, the Mac sleeps, or after this long without using them or the Mac.",
+            kind: .integer(1...240, step: 1, unit: "minutes"), defaultValue: .int(15), requires: "browser.passwords", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "browser.userAgent", section: .browser, group: "Browser", title: "Pages see the browser as",
+            help:
+                "Safari's, for this Mac's Safari — some sites, Google's sign-in among them, refuse what looks like a web view inside an app. A page's Develop ▸ User Agent and Device Mode still choose for it. New pages take a change.",
+            kind: .choice([
+                .init(value: "safari", label: "Safari"), .init(value: "overterm", label: "WebKit's own (a bare web view)"),
+                .init(value: "custom", label: "The text below"),
+            ]), defaultValue: .string("safari"), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.userAgentCustom", section: .browser, group: "Browser", title: "Custom user agent",
+            help: "One header line, used when the setting above says the text below.",
+            kind: .text(placeholder: "Mozilla/5.0 …", monospaced: true), defaultValue: .string(""), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.restorePages", section: .browser, group: "Browser", title: "Open the pages again at launch",
+            help: "Each tab's pages, and the locked ones, come back where they were — loaded only when they show. Off: every browser starts empty. A Private Page never comes back.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
         SettingSpec(
             key: "browser.reloadOnSave", section: .browser, group: "Browser", title: "Reload the page when a file is saved",
             help: "For a server without hot reload: a save in the editor, or an agent's edit in the checkout.", kind: .toggle,
@@ -1005,14 +1065,114 @@ package enum SettingsSchema {
                 .init(value: "checkout", label: "One store per checkout"),
             ]), defaultValue: .string("shared"), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.profiles", section: .browser, group: "Profiles", title: "Profiles",
+            help:
+                "Each its own cookies, sign-ins, storage and history, as Chrome's. Default keeps the browser's data as it was (Cookies and site data applies to it alone). With two or more, the Browser panel picks which one new pages open in, and each page's tab shows its colour. Extensions are shared by every profile for now; a Private Page keeps nothing, whatever the profile.",
+            kind: .entries(
+                SettingEntries(
+                    noun: "profile",
+                    fields: [
+                        SettingField(name: "name", kind: .text(placeholder: "Work", monospaced: false)),
+                        SettingField(name: "color", kind: .choice(BrowserProfile.Color.allCases.map { .init(value: $0.rawValue, label: $0.label) })),
+                    ])), defaultValue: .entries([:]), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.agentProfile", section: .browser, group: "Profiles", title: "A page an agent opens uses",
+            help: "The tab's current profile — its showing page's, else the one new pages open in — or one profile, to keep agents out of your own sign-ins.",
+            kind: .text(placeholder: "tab", monospaced: false), defaultValue: .string("tab"), requires: "browser.enabled",
+            heldWhenEditedOutside: true),
+        SettingSpec(
             key: "browser.downloadsAsk", section: .browser, group: "Browser", title: "Ask where each download goes",
             help: "Off: downloads go to your Downloads folder. Either way a download is marked as from the internet and never opened by itself.",
             kind: .toggle, defaultValue: .bool(false), requires: "browser.enabled"),
         SettingSpec(
-            key: "browser.suspendAfter", section: .browser, group: "Browser", title: "Suspend the Browser Page's background pages after",
+            key: "browser.suspendAfter", section: .browser, group: "Browser", title: "Suspend background pages after",
             help:
-                "A page of the Browser Page not shown for this long lets its page go to free memory, keeping its address and title; it loads again when it shows. Never a Private Page, nor one with something typed in it. 0: never.",
+                "A page the browser hasn't shown for this long lets its page go to free memory, keeping its address and title; it loads again when it shows. Never a Private Page, nor one with something typed in it. 0: never.",
             kind: .integer(0...1440, step: 5, unit: "minutes"), defaultValue: .int(0), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarOrder", section: .browser, group: "Toolbar", title: "Buttons beside the address",
+            help:
+                "Drag to reorder; tick to show as a button. Every one is in the ✦ menu (what an agent is handed) or the ⋯ menu (Develop) at the toolbar's end either way, so the address keeps its room.",
+            kind: .order(BrowserToolbar.Action.allCases.map { .init(value: $0.rawValue, label: $0.title, toggle: $0.toggleKey) }),
+            defaultValue: .list(BrowserToolbar.Action.allCases.map(\.rawValue)), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarAskAgent", section: .browser, group: "Toolbar", title: "Ask an Agent About This Page as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarPickElement", section: .browser, group: "Toolbar", title: "Pick an Element for an Agent as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarScreenshot", section: .browser, group: "Toolbar", title: "Take a Screenshot as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarInspector", section: .browser, group: "Toolbar", title: "Web Inspector as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarDeviceMode", section: .browser, group: "Toolbar", title: "Device Mode as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarSiteData", section: .browser, group: "Toolbar", title: "Site Data as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarOpenExternally", section: .browser, group: "Toolbar", title: "Open in Your Browser as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarExtensions", section: .browser, group: "Toolbar", title: "Extensions' buttons as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.tabLayout", section: .browser, group: "Layout", title: "Where full size lists its pages",
+            help:
+                "In the sidebar, the rail's Browser panel lists the pages as vertical tabs while the browser shows full size, and the row shows only the address — folded into one menu when the panel isn't open. Beside the terminal the row always has them.",
+            kind: .choice(BrowserTabLayout.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("row"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.tabRow", section: .browser, group: "Layout", title: "The pages' tabs",
+            help:
+                "Compact, as Safari's compact tabs: the pages fill the toolbar's row and the one showing is the address — its site's domain until you click it or focus the address. Or the address with the pages beside it, or the pages in a row of their own under the toolbar.",
+            kind: .choice(BrowserTabRow.Row.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("compact"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.tabFold", section: .browser, group: "Layout", title: "Fold the pages into one menu",
+            help: "Folded, the pages are one button that counts them and lists them, the tab's and the window's apart — so a narrow browser keeps the address readable.",
+            kind: .choice(BrowserTabRow.Fold.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("auto"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.statusLine", section: .browser, group: "Layout", title: "The status line under the page",
+            help: "Errors and warnings, the requests in words and what agents did, each opening the drawer on its tab. Never: the drawer opens from the ⋯ menu.",
+            kind: .choice(BrowserStatusLine.Mode.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("auto"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.drawerTab", section: .browser, group: "Layout", title: "The drawer opens on",
+            help: "The tab the drawer under the page shows when it is opened without picking one: the status line's own button, a new page's first open.",
+            kind: .choice(BrowserStatusLine.Tab.allCases.map { .init(value: $0.rawValue, label: $0.title) }), defaultValue: .string("console"),
+            requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.startSections", section: .browser, group: "New Page", title: "What a new page offers",
+            help: "Drag to reorder; tick to show. A page with no address lists these under the address field, each a button that opens it.",
+            kind: .order(BrowserStartView.SectionID.allCases.map { .init(value: $0.rawValue, label: $0.title, toggle: $0.toggleKey) }),
+            defaultValue: .list(BrowserStartView.SectionID.allCases.map(\.rawValue)), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.startServers", section: .browser, group: "New Page", title: "This checkout's servers on a new page",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.startSaved", section: .browser, group: "New Page", title: "Saved addresses on a new page",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.startRecent", section: .browser, group: "New Page", title: "Recently closed pages on a new page",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.serversShowAgents", section: .browser, group: "Servers", title: "List the agents' own listeners in Servers",
+            help:
+                "Off: a port an agent's process holds — Claude Code's, an MCP server's — is left out of the Browser panel's Servers and the new page's list, so they show the servers you run.",
+            kind: .toggle, defaultValue: .bool(false), requires: "browser.enabled"),
         SettingSpec(
             key: "browser.errorAttention", section: .browser, group: "Attention", title: "Mark a tab when its page has an uncaught error",
             help:
@@ -1024,6 +1184,12 @@ package enum SettingsSchema {
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, scroll, hover, press keys, answer its dialogs, take a screenshot, read the console. Each tool that acts is asked first unless you allowed it for the session or always (Settings ▸ Agents). Cookie values never; stored values and an evaluate that reads cookies or storage are asked first.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", heldWhenEditedOutside: true),
         SettingSpec(
+            key: "browser.newPageAccess", section: .browser, group: "Agents", title: "What a new page starts as",
+            help:
+                "Each page's tab says whether its tab's agents can see it (✦) or no agent can (🔒); a click switches it. This is what a new page starts as. A page an agent opens itself is always its tab's. Asked: the agent's first call on the page asks you, naming the tab and the agent; Lock keeps every agent off it.",
+            kind: .choice(BrowserAccess.NewPage.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("tab"),
+            requires: "browser.agentControl", heldWhenEditedOutside: true),
+        SettingSpec(
             key: "browser.agentScreenshotMasking", section: .browser, group: "Agents", title: "Hide secrets in agents' screenshots",
             help:
                 "An agent's browser_screenshot has password and secret fields, token-shaped text (JWTs, GitHub, AWS, Slack, sk- keys, private keys) and the tab's secret env values boxed out, and its reply says how many regions. Masking may miss some. Off: the page as it shows. A tab pinned to production asks before every agent screenshot either way.",
@@ -1033,6 +1199,15 @@ package enum SettingsSchema {
             help:
                 "A brief ring over the element an agent's browser clicks, types into, chooses in or presses a key in — drawn by Overterm over the page, never part of it, gone in a second. The console area's Agent tab lists what agents did on each page either way.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.agentControl"),
+        SettingSpec(
+            key: "browser.drivingBandTint", section: .browser, group: "Agents", title: "Tint the page's edge while an agent uses it",
+            help: "Beside the band that names the agent — with Take Over and Stop — the page's edge in the accent colour, so a page an agent drives can't be mistaken for one you do.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.agentControl"),
+        SettingSpec(
+            key: "browser.drivingBandPosition", section: .browser, group: "Agents", title: "The band while an agent uses a page",
+            help: "Where the band that names the agent, what it did last, and Take Over and Stop shows: it is there while the agent's call runs and a moment after.",
+            kind: .choice(BrowserDriving.Position.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("top"),
+            requires: "browser.agentControl"),
         SettingSpec(
             key: "browser.agentHosts", section: .browser, group: "Agents", title: "Hosts an agent's browser uses without asking",
             help:

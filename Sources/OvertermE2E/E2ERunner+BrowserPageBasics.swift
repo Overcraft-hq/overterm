@@ -332,8 +332,9 @@ extension E2ERunner {
         }
         session.load(URL(string: "\(server.baseURL)/basics.html")!)
         guard await eventually(5, { session.title == "Basics" && !session.isLoading }) else { return check("the basics page again", false) }
-        BrowserMediaGrants.shared.forgetAll()
-        defer { BrowserMediaGrants.shared.forgetAll() }
+        // Answers are kept per site and profile now (daily driver): this run's file, forgotten around the checks.
+        BrowserSitePermissionStore.shared.forget(site: server.baseURL, profile: session.profile)
+        defer { BrowserSitePermissionStore.shared.forget(site: server.baseURL, profile: session.profile) }
         func ask(_ constraints: String) {
             let call =
                 "navigator.mediaDevices.getUserMedia(\(constraints)).then(s => { s.getTracks().forEach(t => t.stop()); document.title = 'M:ok' }, e => { document.title = 'M:' + e.name })"
@@ -350,7 +351,10 @@ extension E2ERunner {
         // The camera: refused, then not asked again this run. Asked by the
         // page, not an agent's step (`agentActing` refuses those).
         let actingBefore = session.agentActing()
-        check("no agent's step holds the page before it asks for the camera", await eventually(10) { !session.agentActing() }, "acting before the wait \(actingBefore)")
+        // Nor its band, lingering after an agent's last call: a page an agent drives is refused any permission.
+        check(
+            "no agent's step holds the page before it asks for the camera", await eventually(10) { !session.agentActing() && session.driving == nil },
+            "acting before the wait \(actingBefore), driving \(String(describing: session.driving))")
         // WebKit hears of the window's state on its own time: visible first.
         // Occlusion detection off changes nothing until WebKit looks at the
         // view's state again: a page already counted hidden stays so, so the
@@ -375,7 +379,7 @@ extension E2ERunner {
             }
             return check(
                 "a page's camera request asks, naming the origin", false,
-                "\(session.title) \(session.dialogs.first?.dialog as Any); page \(state); in a window \(view.window != nil), hidden \(view.isHiddenOrHasHiddenAncestor), visible \(view.visibleRect.size), mock \(preferences.value(forKey: "mockCaptureDevicesEnabled") as Any)"
+                "\(session.title) \(session.dialogs.first?.dialog as Any); refused \(session.permissionRefusal ?? "no"), driving \(String(describing: session.driving)), camera \(session.decision(.camera, site: server.baseURL)); page \(state); in a window \(view.window != nil), hidden \(view.isHiddenOrHasHiddenAncestor), visible \(view.visibleRect.size), mock \(preferences.value(forKey: "mockCaptureDevicesEnabled") as Any)"
             )
         }
         check("a page's camera request asks, naming the origin", true)
@@ -383,7 +387,7 @@ extension E2ERunner {
         check("…Don't Allow refuses it", await eventually(5) { session.title == "M:NotAllowedError" }, session.title)
         ask("{video: true}")
         check(
-            "…and asking again isn't asked twice this run",
+            "…kept for the site, asking again isn't asked twice",
             await eventually(5) { session.title == "M:NotAllowedError" } && session.dialogs.isEmpty, session.title)
 
         // The microphone: allowed, the page gets its (mock) stream; kept.
@@ -395,7 +399,7 @@ extension E2ERunner {
         session.answer(microphone.id, .ok)
         check("…Allow gives the page its stream", await eventually(5) { session.title == "M:ok" }, session.title)
         ask("{audio: true}")
-        check("…and allowed, it isn't asked again this run", await eventually(5) { session.title == "M:ok" } && session.dialogs.isEmpty, session.title)
+        check("…and allowed, it is kept and not asked again", await eventually(5) { session.title == "M:ok" } && session.dialogs.isEmpty, session.title)
     }
 
     /// The scenario's self-signed certificate for 127.0.0.1 (made with
