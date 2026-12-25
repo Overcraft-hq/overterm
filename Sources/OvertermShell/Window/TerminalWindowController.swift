@@ -488,9 +488,6 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package let inbox = InboxModel()
     package private(set) var inboxItem: NSSplitViewItem?
     private var inboxPoll: Timer?
-    /// Shown in the menu bar only while something waits in any window:
-    /// one for the app.
-    private static var menuBarItem: NSStatusItem?
 
     /// What each pane has run (`CommandLedger`), kept for as long as the
     /// pane is. Keyed by the view because a pane outlives nothing else.
@@ -4561,30 +4558,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package static func attentionCountsChanged() {
         let count = attentionCount
         AttentionNotifier.updateBadge(count: count)
-        updateMenuBarItem(count: count)
+        // Settings ▸ General ▸ Menu Bar decides whether it shows (`MenuBarItem`).
+        MenuBarItem.shared.setNeedsUpdate()
     }
 
-    /// In the menu bar while anything waits, and gone when nothing does —
-    /// an icon that is always there saying nothing is noise.
-    private static func updateMenuBarItem(count: Int) {
-        guard !AppEnvironment.isIsolated else { return }
-        guard count > 0 else {
-            menuBarItem.map { NSStatusBar.system.removeStatusItem($0) }
-            menuBarItem = nil
-            return
-        }
-        let item = menuBarItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        menuBarItem = item
-        item.button?.image = NSImage(
-            systemSymbolName: "tray.full", accessibilityDescription: "Overterm Inbox")
-        item.button?.title = " \(count)"
-        item.button?.target = MenuBarInbox.shared
-        item.button?.action = #selector(MenuBarInbox.show(_:))
-        item.button?.toolTip = WindowList.front?.inbox.summary
-    }
-
-    /// The menu bar item pressed: the window in front's Inbox, which lists
-    /// every window's tabs.
+    /// The menu bar item's Open Inbox: the window in front's Inbox, which
+    /// lists every window's tabs.
     package func showFromMenuBar() {
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
@@ -6146,6 +6125,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         updateRightPaneVisibility()
     }
 
+    /// The usage pane shown — never closed, as a second press of the gauge
+    /// closes it: the menu bar item's Open Usage.
+    package func showUsagePane() {
+        guard diffItem?.isCollapsed != false || rightPane.mode != .usage else { return }
+        showUsage(nil)
+    }
+
     // MARK: Pull requests
 
     /// The PR pane follows the checkout's branch and loads only while shown;
@@ -6461,14 +6447,6 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
         }
     }
-}
-
-/// The menu bar item's target: the app's, whichever windows are open.
-@MainActor
-private final class MenuBarInbox: NSObject {
-    static let shared = MenuBarInbox()
-
-    @objc func show(_ sender: Any?) { WindowList.front?.showFromMenuBar() }
 }
 
 extension TerminalWindowController: NSMenuItemValidation {
