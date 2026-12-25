@@ -115,6 +115,8 @@ package struct SpotlightView: View {
                         }
                     }
                     .foregroundStyle(selected ? theme.text : theme.text2)
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 10)
                     .frame(height: ChromeMetrics.row(24))
                     .background(Capsule().fill(selected ? theme.selected : .clear))
@@ -123,33 +125,54 @@ package struct SpotlightView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("spotlight.scope.\(scope.rawValue)")
             }
-            Spacer()
+            Spacer(minLength: 8)
+            // The right-hand keys never wrap: when the overlay is narrow they
+            // shorten, then the file keys' hint goes, rather than breaking
+            // over three lines.
+            ViewThatFits(in: .horizontal) {
+                trailing(titled: true, fileKeys: true)
+                trailing(titled: false, fileKeys: true)
+                trailing(titled: false, fileKeys: false)
+            }
+            .layoutPriority(-1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    /// Open Results in a Tab, the file keys and ⇥, on one line.
+    @ViewBuilder
+    private func trailing(titled: Bool, fileKeys: Bool) -> some View {
+        HStack(spacing: 10) {
             if model.canOpenResults, let onOpenResults {
                 Button(action: onOpenResults) {
                     HStack(spacing: 4) {
                         Image(systemName: "rectangle.righthalf.inset.filled")
-                        Text(SpotlightModel.openResultsTitle)
+                        if titled { Text(SpotlightModel.openResultsTitle) }
                         Text(verbatim: "⇧⌘↩").foregroundStyle(theme.text3)
                     }
                     .font(.system(size: ChromeMetrics.text(11)))
                     .foregroundStyle(theme.text2)
+                    .lineLimit(1)
+                    .fixedSize()
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
-                .help("Keep the file results open in the right-hand pane, across worktrees too")
+                .help("\(SpotlightModel.openResultsTitle): keep the file results open in the right-hand pane, across worktrees too" as String)
+                .accessibilityLabel(SpotlightModel.openResultsTitle)
                 .accessibilityIdentifier("spotlight.openResults")
             }
-            if let selected = model.selected, SpotlightModel.fileTarget(of: selected) != nil {
+            if fileKeys, let selected = model.selected, SpotlightModel.fileTarget(of: selected) != nil {
                 Text(verbatim: SpotlightModel.fileKeysHint)
                     .font(.system(size: ChromeMetrics.text(11)))
                     .foregroundStyle(theme.text3)
+                    .lineLimit(1)
+                    .fixedSize()
                     .accessibilityIdentifier("spotlight.fileKeys")
             }
             Text(verbatim: "⇥").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).help("Tab: the next one")
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
     }
 
     /// A "more" row opens its tab; the rest are the window's to open.
