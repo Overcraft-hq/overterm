@@ -40,6 +40,7 @@ version is tagged `v<version>`.
 - Dependencies: DOMPurify 3.5.2 (the notes' HTML sanitiser), markdown-it 15.2, its footnotes 4.1, highlight.js 11.13, SwiftNIO 2.106.1, NIO SSL 2.39.1, MySQLNIO 1.10 and swift-log 1.18
 - Search (⌘F): Open Results in a Tab and the file keys stay on one line beside the scopes — shortened, then the hint dropped, when the overlay is narrow
 - Notes: a clicked row no longer keeps a blue ring once you've moved on — the ring is the keyboard's, shown only after ↑↓, and a click below the rows lets go
+- Database: one saved connection this version can't read — a kind a newer Overterm added — no longer hides every other, and the next save no longer loses them: it stays in the file as it is, and the panel says so
 - Production is only what you mark: no name, host, account or workspace makes a cluster, Docker engine, Terraform root, database or API environment production any more, for you or for agents, and what was guessed before is forgotten. Mark one in Context Settings… (Kubernetes), Root Settings… (Terraform), the connection's form (Production), the environment menu (API) or `docker.engines`; `terraform.productionPattern` marks roots by a pattern of your own
 - Database: every kind of connection can be marked production in its form — S3 and GCS, Prometheus, Loki and Tempo too; a marked bucket store asks for its name before an upload, and a row's label follows the mark at once
 - Usage: in a narrow pane, "Where it went" goes above the Worktree / Session / Model picker instead of breaking into a letter-wide column

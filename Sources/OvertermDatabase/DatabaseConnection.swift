@@ -613,11 +613,43 @@ package final class DatabaseStore: ObservableObject {
         load()
     }
 
+    /// Entries this version can't read — a kind a newer one added, a hand
+    /// edit — as the file has them: listed nowhere, written back untouched.
+    /// One of them read as no connections at all, and the next save wrote
+    /// the list over.
+    private var unread: [Any] = []
+    @Published package private(set) var unreadCount = 0
+
     package func load() {
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
         guard let data = try? Data(contentsOf: file),
-            let saved = try? JSONDecoder().decode(Saved.self, from: data)
-        else { return }
-        connections = saved.connections
+            let saved = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+            let entries = saved["connections"] as? [Any]
+        else {
+            // Nothing of it can be read: kept beside, never written over.
+            UnreadableFile.setAside(file)
+            return
+        }
+        var read: [DatabaseConnection] = []
+        unread = []
+        for entry in entries {
+            if let object = entry as? [String: Any], let one = try? JSONSerialization.data(withJSONObject: object),
+                let connection = try? JSONDecoder().decode(DatabaseConnection.self, from: one)
+            {
+                read.append(connection)
+            } else {
+                unread.append(entry)
+            }
+        }
+        connections = read
+        unreadCount = unread.count
+    }
+
+    /// What the panel says about the entries it can't list; nil with none.
+    package nonisolated static func unreadNote(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return (count == 1 ? "1 connection isn't shown" : "\(count) connections aren't shown") + ": this version of Overterm can't read "
+            + (count == 1 ? "it" : "them") + ". Kept in the file as " + (count == 1 ? "it is." : "they are.")
     }
 
     /// Adds or replaces it; `secret` (nil: leave it as it is) goes to the keychain.
@@ -655,7 +687,7 @@ package final class DatabaseStore: ObservableObject {
         try write()
     }
 
-    private struct Saved: Codable {
+    private struct Saved: Encodable {
         var version = 1
         var connections: [DatabaseConnection]
     }
@@ -664,6 +696,11 @@ package final class DatabaseStore: ObservableObject {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(Saved(connections: connections)).write(to: file, options: .atomic)
+        var data = try encoder.encode(Saved(connections: connections))
+        if !unread.isEmpty, var saved = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            saved["connections"] = (saved["connections"] as? [Any] ?? []) + unread
+            data = try JSONSerialization.data(withJSONObject: saved, options: [.prettyPrinted, .sortedKeys])
+        }
+        try data.write(to: file, options: .atomic)
     }
 }
