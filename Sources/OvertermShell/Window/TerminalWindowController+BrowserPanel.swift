@@ -106,7 +106,7 @@ extension TerminalWindowController {
     }
 
     private static func panelPage(_ page: BrowserSession) -> BrowserPanel.Page {
-        BrowserPanel.Page(title: page.shownTitle, url: page.url, isPrivate: page.isPrivate, problems: page.unseenProblems)
+        BrowserPanel.Page(title: page.shownTitle, url: page.url, isPrivate: page.isPrivate, problems: page.unseenProblems, isLocked: page.isKept)
     }
 
     /// A tab's pages: its workspace's, or those waiting from the session; nil when none.
@@ -218,10 +218,10 @@ extension TerminalWindowController {
         switch Settings.shared.browserOpensIn {
         case .page:
             showBrowserPage(isPrivate: isPrivate)
-            if !isPrivate { windowBrowserWorkspace().newPage() }
+            if !isPrivate { browserPageHost.controller?.newPage() }
             browserPageHost.controller?.focusAddress()
         case .column:
-            if store.showingOverlay != nil { hideOverlay() }
+            if store.showingOverlay != nil, store.showingOverlay != .browser { hideOverlay() }
             if isPrivate { return newPrivateBrowserPage(nil) }
             guard let tab = store.selected, let workspace = browserWorkspace(for: tab) else { return }
             workspace.newPage()

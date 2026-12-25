@@ -25,10 +25,8 @@ extension TerminalWindowController {
         browserButton.isEnabled = Settings.shared.browserEnabled
         browserButton.isSimulatorEnabled = Settings.shared.simulatorEnabled
         browser.onClose = { [weak self] in self?.closeBrowser() }
-        browser.onToggleZoom = { [weak self] in
-            guard let self else { return }
-            self.setZoomed(self.zoomedColumn == .browser ? nil : .browser)
-        }
+        // ⤢ (browser UX): beside the terminal ↔ full size, the same pages.
+        browser.onToggleZoom = { [weak self] in self?.toggleBrowserSize() }
         browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
@@ -100,6 +98,15 @@ extension TerminalWindowController {
         // The address book: visits, and pages closed here (never a private page's).
         workspace.onVisited = { url, title in BrowserAddressStore.shared.visited(url, title: title) }
         workspace.onPageClosed = { url, title in BrowserAddressStore.shared.closed(url, title: title, place: .tab) }
+        // What a new page starts as, ✦ or 🔒 (`browser.newPageAccess`).
+        workspace.onNewPage = { [weak workspace] page, origin in
+            guard let workspace else { return }
+            switch BrowserAccess.start(Settings.shared.browserNewPageAccess, origin: origin) {
+            case .open: break
+            case .locked: workspace.setKept(page, true)
+            case .askFirst: page.needsAgentAsk = true
+            }
+        }
         wireBrowserLinks(workspace, of: tab)
         workspace.fileFolder = { [weak tab] () -> URL? in
             guard let tab else { return nil }
@@ -152,7 +159,7 @@ extension TerminalWindowController {
     /// into it before it shows.
     package func showSelectedBrowser() {
         guard let browser, let tab = store.selected else { return }
-        let open = browserItem?.isCollapsed == false
+        let open = browserItem?.isCollapsed == false || browserColumn?.isLent == true
         let create = open && (pendingBrowserPages[tab.id] != nil || hasKeptBrowserPages)
         let workspace = browserWorkspace(for: tab, create: create)
         if open, let workspace { gatherKeptPages(into: workspace) }
@@ -181,6 +188,8 @@ extension TerminalWindowController {
 
     @objc package func toggleBrowser(_ sender: Any?) {
         guard let browserItem, Settings.shared.browserEnabled else { return }
+        // Full size: ⇧⌘B puts it beside the terminal again.
+        if store.showingOverlay == .browser { return toggleBrowserSize() }
         // Open on the simulator, the globe takes the column back rather
         // than shutting it.
         if browserItem.isCollapsed || browserColumn?.mode != .web {

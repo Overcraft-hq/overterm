@@ -97,12 +97,15 @@ package enum BrowserPanel {
         package var isPrivate: Bool
         /// Uncaught errors and failed requests since its tab was last looked at.
         package var problems: Int
+        /// Locked (browser UX): no agent can see it (🔒).
+        package var isLocked: Bool
 
-        package init(title: String, url: URL?, isPrivate: Bool = false, problems: Int = 0) {
+        package init(title: String, url: URL?, isPrivate: Bool = false, problems: Int = 0, isLocked: Bool = false) {
             self.title = title
             self.url = url
             self.isPrivate = isPrivate
             self.problems = problems
+            self.isLocked = isLocked
         }
     }
 
@@ -196,7 +199,8 @@ package enum BrowserPanel {
         func pageRow(_ page: Page, id: String, target: Target, showing: Bool) -> Row {
             Row(
                 id: id, title: page.title.isEmpty ? (page.url.map(display) ?? "New Page") : page.title,
-                subtitle: page.url.map(display) ?? "", symbol: page.isPrivate ? privateSymbol : "globe", target: target, url: page.url,
+                subtitle: page.url.map(display) ?? "", symbol: page.isPrivate ? privateSymbol : page.isLocked ? lockedSymbol : "globe", target: target,
+                url: page.url,
                 isPrivate: page.isPrivate, isShowing: showing, isPinned: !page.isPrivate && pinned(page.url), problems: page.problems)
         }
         var sections: [Section] = []
@@ -270,6 +274,8 @@ package enum BrowserPanel {
 
     /// A Private Page's mark: a mask, never a hand (which reads as "stop").
     package static let privateSymbol = "theatermasks"
+    /// A locked page's mark: no agent can see it.
+    package static let lockedSymbol = "lock.fill"
     /// A saved address's mark.
     package static let savedSymbol = "bookmark"
 

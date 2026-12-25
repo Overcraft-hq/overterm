@@ -934,13 +934,22 @@ package enum SettingsSchema {
                 "A server, a pinned address or one typed in the rail's Browser panel. Each row's menu has the other place, and Open in Safari.",
             kind: .choice([
                 .init(value: "column", label: "Beside the terminal, in the tab's browser"),
-                .init(value: "page", label: "On the Browser Page"),
+                .init(value: "page", label: "Full size, over the terminal"),
             ]), defaultValue: .string("column"), requires: "browser.enabled"),
         SettingSpec(
             key: "browser.searchEngine", section: .browser, group: "Browser", title: "Search with",
             help: "What the address field searches when what you type isn't an address. A bare port — :5173 — opens this checkout's server on it.",
             kind: .choice(BrowserSearchEngine.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("duckduckgo"),
             requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.linksOpenIn", section: .browser, group: "Browser", title: "A link from the terminal opens the browser",
+            help: "Beside the terminal, or full size over it — the same browser and pages either way; ⤢ switches.",
+            kind: .choice([.init(value: "beside", label: "Beside the terminal"), .init(value: "full", label: "Full size, over the terminal")]),
+            defaultValue: .string("beside"), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.restorePages", section: .browser, group: "Browser", title: "Open the pages again at launch",
+            help: "Each tab's pages, and the locked ones, come back where they were — loaded only when they show. Off: every browser starts empty. A Private Page never comes back.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),
         SettingSpec(
             key: "browser.reloadOnSave", section: .browser, group: "Browser", title: "Reload the page when a file is saved",
             help: "For a server without hot reload: a save in the editor, or an agent's edit in the checkout.", kind: .toggle,
@@ -963,9 +972,9 @@ package enum SettingsSchema {
             help: "Off: downloads go to your Downloads folder. Either way a download is marked as from the internet and never opened by itself.",
             kind: .toggle, defaultValue: .bool(false), requires: "browser.enabled"),
         SettingSpec(
-            key: "browser.suspendAfter", section: .browser, group: "Browser", title: "Suspend the Browser Page's background pages after",
+            key: "browser.suspendAfter", section: .browser, group: "Browser", title: "Suspend background pages after",
             help:
-                "A page of the Browser Page not shown for this long lets its page go to free memory, keeping its address and title; it loads again when it shows. Never a Private Page, nor one with something typed in it. 0: never.",
+                "A page the browser hasn't shown for this long lets its page go to free memory, keeping its address and title; it loads again when it shows. Never a Private Page, nor one with something typed in it. 0: never.",
             kind: .integer(0...1440, step: 5, unit: "minutes"), defaultValue: .int(0), requires: "browser.enabled"),
         SettingSpec(
             key: "browser.toolbarOrder", section: .browser, group: "Toolbar", title: "Buttons beside the address",
@@ -1054,6 +1063,12 @@ package enum SettingsSchema {
             help:
                 "An agent started from Overterm that takes MCP servers — not pi; Gemini CLI unless a Gemini system defaults file is in place — gets an MCP server for its tab's browser: open a page, read it, click, type, scroll, hover, press keys, answer its dialogs, take a screenshot, read the console. Each tool that acts is asked first unless you allowed it for the session or always (Settings ▸ Agents). Cookie values never; stored values and an evaluate that reads cookies or storage are asked first.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", heldWhenEditedOutside: true),
+        SettingSpec(
+            key: "browser.newPageAccess", section: .browser, group: "Agents", title: "What a new page starts as",
+            help:
+                "Each page's tab says whether its tab's agents can see it (✦) or no agent can (🔒); a click switches it. This is what a new page starts as. A page an agent opens itself is always its tab's. Asked: the agent's first call on the page asks you, naming the tab and the agent; Lock keeps every agent off it.",
+            kind: .choice(BrowserAccess.NewPage.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("tab"),
+            requires: "browser.agentControl", heldWhenEditedOutside: true),
         SettingSpec(
             key: "browser.agentScreenshotMasking", section: .browser, group: "Agents", title: "Hide secrets in agents' screenshots",
             help:

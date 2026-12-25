@@ -646,6 +646,12 @@ package final class Settings: ObservableObject {
     }
     /// What the address field searches with.
     package var browserSearchEngine: BrowserSearchEngine { BrowserSearchEngine(rawValue: string("browser.searchEngine")) ?? .duckDuckGo }
+    /// Browser UX stage 5: a terminal's link opens the browser full size.
+    package var browserLinksOpenFull: Bool { browserEnabled && string("browser.linksOpenIn") == "full" }
+    /// Pages restored at launch.
+    package var browserRestorePages: Bool { bool("browser.restorePages") }
+    /// What a new page starts as: ✦ or 🔒.
+    package var browserNewPageAccess: BrowserAccess.NewPage { BrowserAccess.NewPage(rawValue: string("browser.newPageAccess")) ?? .tab }
     /// Browser UX: the agents' own listeners listed in Servers too.
     package var browserServersShowAgents: Bool { bool("browser.serversShowAgents") }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }

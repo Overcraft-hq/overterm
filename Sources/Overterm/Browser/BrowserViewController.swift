@@ -50,6 +50,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// its count show only then. Nil: every page but a kept one.
     package var agentsReach: ((BrowserSession) -> Bool)?
 
+    /// Shown full size (browser UX): a page made here starts as
+    /// `browser.newPageAccess` says of one opened full size.
+    package var opensFullSize = false
+
     /// Whether agents can reach the page showing.
     package var pageAgentsReach: Bool {
         guard let session else { return false }
@@ -228,6 +232,13 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         strip.onClose = { [weak self] in self?.closePage($0) }
         strip.onNew = { [weak self] in self?.newPage() }
         strip.onMenu = { [weak self] in self?.tabMenu(for: $0) }
+        // The page's ✦ / 🔒 (browser UX): its lock switched.
+        strip.onToggleAccess = { [weak self] index in
+            guard let self, let workspace = self.workspace, workspace.pages.indices.contains(index), self.keepState?(workspace.pages[index]) != nil else {
+                return NSSound.beep()
+            }
+            self.onToggleKeep?(workspace.pages[index])
+        }
         strip.onRename = { [weak self] index in
             guard let self, let workspace = self.workspace, workspace.pages.indices.contains(index) else { return }
             self.rename(workspace.pages[index])
@@ -840,7 +851,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func newPage(_ url: URL? = nil) {
         guard let workspace = workspace ?? makeWorkspace?() else { return }
         if workspace !== self.workspace { show(workspace, ports: ports) }
-        workspace.newPage(url)
+        workspace.newPage(url, origin: opensFullSize ? .full : .tab)
         if url == nil { focusAddress() }
     }
 
@@ -951,7 +962,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         item("Open in Your Browser", #selector(openTabExternally(_:)), enabled: page.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false, id: "browserTabExternal")
         let keep = keepState?(page)
         let targets = moveTargets?(page)
-        if let move = moveVerb?(page) {
+        // A tab's page is locked by its own item below; Move is a retired
+        // Browser Page's page's alone.
+        if keep == nil, let move = moveVerb?(page) {
             menu.addItem(.separator())
             item(move, #selector(moveTab(_:)), id: "browserTabMove")
         } else if keep != nil || targets != nil {
@@ -1091,7 +1104,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func updateMoveButton() {
         guard isViewLoaded else { return }
         let verb = session.flatMap { moveVerb?($0) }
-        moveButton.isHidden = verb == nil
+        // A tab's page: its ✦ / 🔒 is on its tab — here only while the
+        // tabs are folded into `N ▾`. A retired Browser Page's: Move.
+        let locked = session.flatMap { keepState?($0) }
+        moveButton.isHidden = verb == nil || (locked != nil && tabLayout != .folded)
+        let symbol = locked.map { $0 ? "lock.fill" : "sparkles" } ?? "rectangle.2.swap"
+        moveButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
         moveButton.toolTip = verb
         moveButton.setAccessibilityLabel(verb ?? "Move Page")
     }
@@ -1614,6 +1632,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         strip.isHidden = layout == .folded
         pagesButton.isHidden = layout != .folded
         updatePagesButton()
+        updateMoveButton()
     }
 
     /// `N ▾`'s count.
@@ -1873,7 +1892,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func open(_ url: URL) {
         guard let workspace = workspace ?? makeWorkspace?() else { return }
         if workspace !== self.workspace { show(workspace, ports: ports) }
-        if let page = workspace.active { page.load(url) } else { workspace.newPage(url) }
+        if let page = workspace.active { page.load(url) } else { workspace.newPage(url, origin: opensFullSize ? .full : .tab) }
     }
 
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -2437,6 +2456,8 @@ package final class BrowserTabStrip: NSView {
     package var onMenu: ((Int) -> NSMenu?)?
     /// A tab double-clicked: Rename Tab….
     package var onRename: ((Int) -> Void)?
+    /// A tab's ✦ / 🔒 pressed: its lock switched (browser UX).
+    package var onToggleAccess: ((Int) -> Void)?
     private let stack = NSStackView()
     private let plus = NSButton()
     private let theme: EditorTheme
@@ -2497,7 +2518,8 @@ package final class BrowserTabStrip: NSView {
             let tab = BrowserTabView(
                 title: titles[index], tip: tip, loading: page.isLoading, isActive: index == active, pinned: page.isPinned, suspended: page.isSuspended,
                 kept: page.isKept, driven: page.driving != nil, theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
-                menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) })
+                menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) },
+                toggleAccess: { [weak self] in self?.onToggleAccess?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
             stack.addArrangedSubview(tab)
             tab.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
@@ -2572,6 +2594,7 @@ private final class BrowserTabView: NSView {
     private let close: () -> Void
     private let tabMenu: () -> NSMenu?
     private let rename: () -> Void
+    private let toggleAccess: () -> Void
     private let isActive: Bool
     private let isPinned: Bool
     private let isSuspended: Bool
@@ -2601,8 +2624,10 @@ private final class BrowserTabView: NSView {
 
     init(
         title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, suspended: Bool, kept: Bool = false, driven: Bool = false, theme: EditorTheme,
-        select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void
+        select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void,
+        toggleAccess: @escaping () -> Void = {}
     ) {
+        self.toggleAccess = toggleAccess
         self.select = select
         self.close = close
         self.tabMenu = menu
@@ -2615,7 +2640,7 @@ private final class BrowserTabView: NSView {
         toolTip = tip
         setAccessibilityRole(.radioButton)
         setAccessibilityLabel(
-            title + (kept ? ", kept across tabs" : "") + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : "") + (driven ? ", an agent is using it" : ""))
+            title + (kept ? ", locked" : "") + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : "") + (driven ? ", an agent is using it" : ""))
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
         if pinned {
             layOutPinned(title: title)
@@ -2631,14 +2656,9 @@ private final class BrowserTabView: NSView {
         let lead: NSView
         if suspended {
             lead = moonView()
-        } else if driven, !loading {
-            // An agent drives it now (browser UX): ✦ on its tab.
-            let mark = NSImageView(image: NSImage(systemSymbolName: "sparkles", accessibilityDescription: "An agent is using it") ?? NSImage())
-            mark.symbolConfiguration = .init(pointSize: 9, weight: .medium)
-            mark.contentTintColor = theme.info
-            lead = mark
-        } else if kept, !loading {
-            lead = keptView()
+        } else if !loading {
+            // The page's ✦ / 🔒: who can see it, switched by a click.
+            lead = accessChip(locked: kept, driven: driven)
         } else {
             let spinner = NSProgressIndicator()
             spinner.style = .spinning
@@ -2647,7 +2667,7 @@ private final class BrowserTabView: NSView {
             if loading { spinner.startAnimation(nil) }
             lead = spinner
         }
-        let leads = suspended || loading || kept || driven
+        let leads = true
         EditorHeaderView.style(closeButton, "xmark", tip: "Close Tab — ⌘W", color: theme.text, target: self, action: #selector(closeTab), size: 8)
         closeButton.isHidden = !isActive
         for view in [lead, label, closeButton] as [NSView] {
@@ -2672,20 +2692,29 @@ private final class BrowserTabView: NSView {
     /// suspended one dimmed.
     private var textAlpha: CGFloat { isSuspended ? 0.35 : isActive ? 0.95 : 0.6 }
 
+    /// The access chip: 🔒 locked, ✦ open to the tab's agents (lit while one drives it).
+    private func accessChip(locked: Bool, driven: Bool) -> NSButton {
+        let chip = NSButton()
+        chip.isBordered = false
+        chip.image = NSImage(
+            systemSymbolName: locked ? "lock.fill" : "sparkles", accessibilityDescription: locked ? "Locked: no agent can see it" : "This tab's agents can see it")?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
+        chip.contentTintColor = driven ? theme.info : theme.text.withAlphaComponent(locked ? 0.7 : 0.4)
+        chip.toolTip = BrowserAccess.chipTip(locked: locked)
+        chip.target = self
+        chip.action = #selector(accessPressed)
+        chip.identifier = NSUserInterfaceItemIdentifier("browserTabAccess")
+        return chip
+    }
+
+    @objc private func accessPressed() { toggleAccess() }
+
     /// A suspended page's moon.
     private func moonView() -> NSImageView {
         let moon = NSImageView(image: NSImage(systemSymbolName: "moon.zzz", accessibilityDescription: "Suspended") ?? NSImage())
         moon.symbolConfiguration = .init(pointSize: 10, weight: .regular)
         moon.contentTintColor = theme.text.withAlphaComponent(0.5)
         return moon
-    }
-
-    /// A kept page's mark: shown whichever tab is selected (BROW-N8).
-    private func keptView() -> NSImageView {
-        let mark = NSImageView(image: NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "Kept across tabs") ?? NSImage())
-        mark.symbolConfiguration = .init(pointSize: 9, weight: .regular)
-        mark.contentTintColor = theme.text.withAlphaComponent(0.6)
-        return mark
     }
 
     /// A pinned tab: its mark alone, centred — no title, no ✕ (the

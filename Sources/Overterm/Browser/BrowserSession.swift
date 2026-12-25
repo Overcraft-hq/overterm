@@ -59,6 +59,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// The person took the page over: the agent's next calls are held
     /// until Give Back (`BrowserDriving.takenOverRefusal`).
     @Published package internal(set) var isTakenOver = false
+    /// `browser.newPageAccess` is "ask": an agent's first call on it asks
+    /// the person first (`BrowserAccess`); set by the window, cleared once answered.
+    package var needsAgentAsk = false
     /// Agent calls running on it now.
     package internal(set) var drivingCalls = 0
     /// The band's linger after the last call.

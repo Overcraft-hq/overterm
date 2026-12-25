@@ -14,14 +14,14 @@ final class BrowserMoveTests: XCTestCase {
 
     func testTheVerbsSayWhatTheMoveMeansForTheTabsAgents() {
         XCTAssertEqual(
-            BrowserMove.title(.toBrowserPage, tabHasAgent: true), "Move to the Browser Page — agents in this tab will no longer see it")
-        XCTAssertEqual(BrowserMove.title(.toBrowserPage, tabHasAgent: false), "Move to the Browser Page")
-        XCTAssertEqual(BrowserMove.title(.toTab, tabHasAgent: true), "Move to This Tab — agents in this tab will be able to see it")
+            BrowserMove.title(.toBrowserPage, tabHasAgent: true), "Lock — agents in this tab will no longer see it")
+        XCTAssertEqual(BrowserMove.title(.toBrowserPage, tabHasAgent: false), "Lock — no agent can see it")
+        XCTAssertEqual(BrowserMove.title(.toTab, tabHasAgent: true), "Unlock — agents in this tab will be able to see it")
         XCTAssertEqual(
             BrowserMove.title(.toTab, tabHasAgent: false), BrowserMove.title(.toTab, tabHasAgent: true),
             "an agent may start in the tab later: always said")
         XCTAssertEqual(BrowserError.moved.localizedDescription, BrowserMove.movedOut)
-        XCTAssertTrue(BrowserMove.movedOut.contains("moved this page out of this tab") && BrowserMove.movedOut.contains("browser_tabs"))
+        XCTAssertTrue(BrowserMove.movedOut.contains("locked this page") && BrowserMove.movedOut.contains("browser_tabs"))
     }
 
     func testAPageMovesAsItselfAndShowsInItsNewPlace() {

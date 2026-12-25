@@ -15,13 +15,11 @@ import Foundation
 /// agents see it from then on.
 package enum BrowserKeptPage {
     /// The tab menu's item, ticked while the page is kept.
-    package static let keepTitle = "Keep While Switching Tabs"
+    package static let keepTitle = "Locked — No Agent Sees It"
 
     /// The item's tooltip: what keeping does, or what turning it off does.
     package static func keepTip(kept: Bool) -> String {
-        kept
-            ? "Kept: it shows first in every tab's browser. Turned off, it stays in this tab, and this tab's agents can see it."
-            : "Show this page first in every tab's browser, whichever tab is selected. No agent can see a kept page."
+        BrowserAccess.chipTip(locked: kept)
     }
 
     /// The submenu that sends a page to another terminal tab's browser.
@@ -34,19 +32,19 @@ package enum BrowserKeptPage {
     package static let noOtherTab = "No other tab in this window."
 
     /// What a strip's kept tab's tooltip begins with.
-    package static let stripTip = "Kept while switching tabs — no agent can see it. "
+    package static let stripTip = "Locked — no agent can see it, and it stays when you switch tabs. "
 
     /// What an agent's call reads while the page showing is a kept one.
     package static let agentRefusal =
-        "That page is kept across tabs and isn't available to agents. The person is looking at it now; browser_tabs lists this tab's own pages, browser_tab_select shows one of them and browser_tab_new opens one."
+        "That page is locked and isn't available to agents. The person is looking at it now; browser_tabs lists this tab's own pages, browser_tab_select shows one of them and browser_tab_new opens one."
 
     /// What `browser_tabs` adds while the kept page shows: its own pages are
     /// listed, the kept one never.
-    package static let tabsNote = "The page showing is kept across tabs and isn't available to agents: these are this tab's own pages."
+    package static let tabsNote = "The page showing is locked and isn't available to agents: these are this tab's own pages."
 
     /// Said over the page when the person asks an agent about a kept page
     /// (✦, Ask Why, an element, a pick, Capture All Sizes).
-    package static let notForAgents = "This page is kept across tabs and isn't available to agents — turn off Keep While Switching Tabs first."
+    package static let notForAgents = "This page is locked and isn't available to agents — unlock it first."
 
     /// What an agent's call in flight on a page the person sent to another
     /// tab ends with.

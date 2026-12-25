@@ -533,15 +533,19 @@ package enum KeyCommands {
         // a Private Page, ⇧⌥⌘N — neither bound by KeyCommands nor by Ghostty
         // v1.4.0's macOS defaults (⌥⌘ only W, I and the arrows; ⇧⌥⌘ only W
         // and J). Safari's ⇧⌘N is New Task's here.
-        .init("browser.page", "Browser Page", group: "Panels", key: "alt+cmd+l"),
+        // Browser UX: the same browser full size; ⌥⌘L again — or ⤢ — beside the terminal.
+        .init("browser.page", "Browser Full Size", group: "Panels", key: "alt+cmd+l"),
         .init("browser.panel", "Browser Panel", group: "Panels"),
         // Browser Stage 5 (analysis 4.4, 4.7): a page moved between the
         // column and the Browser Page. No key by default; in ⌘K.
-        .init("browser.movePage", "Move to the Browser Page / to This Tab", group: "Panels"),
+        // The page's lock (browser UX): its id kept from Move's.
+        .init("browser.movePage", "Lock or Unlock the Page for Agents", group: "Panels"),
         .init("browser.privatePage", "New Private Page", group: "Panels", key: "shift+alt+cmd+n"),
         // BROW-U3: the address field from anywhere, the column opened if it
-        // isn't. No key by default (D-21): bindable.
-        .init("browser.focusAddress", "Focus the Browser's Address", group: "Panels"),
+        // isn't. Browser UX: ⌃⌘L by default — ⌥⌘O, the one proposed, is New
+        // opencode Tab's; ⌃⌘L is none of KeyCommands' nor Ghostty v1.4.0's
+        // macOS defaults, and sits by ⌘L, the address inside the browser.
+        .init("browser.focusAddress", "Focus the Browser's Address", group: "Panels", key: "ctrl+cmd+l"),
         // Web Inspector (docs/design/browser/analysis.md, 4.7): Safari's
         // keys, only while a browser has the keyboard — ⌥⌘I stays Ghostty's
         // inspector in the terminal, ⌥⌘C New Claude Tab and ⇧⌘C Copy Output

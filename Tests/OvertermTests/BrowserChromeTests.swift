@@ -185,4 +185,51 @@ final class BrowserChromeTests: XCTestCase {
         XCTAssertEqual(BrowserLinks.url(fromTyped: "how to swift")?.host, "duckduckgo.com", "DuckDuckGo unless set")
         XCTAssertEqual(BrowserLinks.url(fromTyped: "localhost:3000", engine: .bing)?.host, "localhost", "an address is never searched")
     }
+
+    // MARK: One browser, a lock on each page
+
+    func testWhatANewPageStartsAsIsTheSettings() {
+        XCTAssertEqual(BrowserAccess.start(.tab, origin: .tab), .open, "today's rule: a tab's page is its agents'")
+        XCTAssertEqual(BrowserAccess.start(.tab, origin: .full), .locked, "…one opened full size, as the Browser Page's were, locked")
+        XCTAssertEqual(BrowserAccess.start(.locked, origin: .tab), .locked)
+        XCTAssertEqual(BrowserAccess.start(.open, origin: .full), .open)
+        XCTAssertEqual(BrowserAccess.start(.ask, origin: .tab), .askFirst)
+        for setting in BrowserAccess.NewPage.allCases {
+            XCTAssertEqual(BrowserAccess.start(setting, origin: .agent), .open, "an agent's own page is always its tab's: \(setting)")
+        }
+        XCTAssertEqual(BrowserAccess.toggleTitle(locked: false, tabHasAgent: true), "Lock — agents in this tab will no longer see it")
+        XCTAssertEqual(BrowserAccess.toggleTitle(locked: true, tabHasAgent: false), "Unlock — agents in this tab will be able to see it")
+    }
+
+    @MainActor
+    func testTheAccessSettingIsHeldAndDefaultsToTodaysRule() {
+        let spec = SettingsSchema.byKey["browser.newPageAccess"]
+        XCTAssertEqual(spec?.defaultValue, .string("tab"))
+        XCTAssertEqual(spec?.heldWhenEditedOutside, true, "a security setting: held when settings.json is edited outside")
+        XCTAssertEqual(Settings.shared.browserNewPageAccess, .tab)
+        XCTAssertTrue(Settings.shared.browserRestorePages)
+        XCTAssertFalse(Settings.shared.browserLinksOpenFull)
+    }
+
+    func testASessionsBrowserPageComesBackLockedBesideTheKeptPages() {
+        let kept = BrowserPageSession(pages: ["https://kept.example/"], active: 0, open: false, marks: [BrowserPageMark(title: "Kept")])
+        let page = BrowserPageSession(pages: ["https://docs.example/", "https://notes.example/"], active: 1, open: true)
+        let merged = BrowserAccess.migrate(browserPage: page, kept: kept)
+        XCTAssertTrue(merged.fullSize, "it was in the strip: the full size is")
+        XCTAssertEqual(merged.locked?.pages, ["https://kept.example/", "https://docs.example/", "https://notes.example/"], "nothing lost, the kept ones first")
+        XCTAssertEqual(merged.locked?.active, 2, "the Browser Page's page that showed shows")
+        XCTAssertEqual(merged.locked?.open, true)
+        XCTAssertEqual(merged.locked?.marks?.first?.title, "Kept", "a page's name kept")
+
+        let closed = BrowserAccess.migrate(browserPage: BrowserPageSession(pages: ["https://docs.example/"], active: 0, open: false), kept: kept)
+        XCTAssertFalse(closed.fullSize)
+        XCTAssertEqual(closed.locked?.active, 0, "it wasn't open: the kept page that showed")
+        XCTAssertEqual(BrowserAccess.migrate(browserPage: nil, kept: kept).locked, kept, "no Browser Page: the kept pages as they were")
+        let onlyPage = BrowserAccess.migrate(browserPage: page, kept: nil)
+        XCTAssertEqual(onlyPage.locked?.pages.count, 2)
+        XCTAssertEqual(onlyPage.locked?.active, 1)
+        let empty = BrowserAccess.migrate(browserPage: BrowserPageSession(pages: [], active: 0, open: true), kept: nil)
+        XCTAssertNil(empty.locked)
+        XCTAssertTrue(empty.fullSize)
+    }
 }

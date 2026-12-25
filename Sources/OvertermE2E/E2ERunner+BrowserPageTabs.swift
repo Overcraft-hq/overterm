@@ -8,8 +8,9 @@ import WebKit
 extension E2ERunner {
     func browserPageTabsChecks(base: String) async {
         app.showBrowserPage()
-        guard let controller = app.browserPageHost.controller else { return check("the Browser Page has its browser", false) }
-        let workspace = app.windowBrowserWorkspace()
+        guard let controller = app.browserPageHost.controller, let tab = app.store.selected, let workspace = app.browserWorkspace(for: tab) else {
+            return check("the browser full size has its pages", false)
+        }
         let page = workspace.newPage(URL(string: base + "/cookie/get?tabs=renamed")!)
         _ = await eventually(5) { !page.isLoading && page.url != nil }
         await browserPageRenameChecks(controller: controller, workspace: workspace, page: page)

@@ -282,6 +282,19 @@ package enum BrowserMCP {
         if let driven, driven.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) {
             return reply(errorResult(BrowserDriving.takenOverRefusal))
         }
+        // `browser.newPageAccess` "ask": the first call on the page asks;
+        // Lock keeps every agent off it from then on.
+        if let driven, driven.needsAgentAsk {
+            let question = WriteConfirmation(
+                title: BrowserAccess.askTitle(), scope: browser.currentURL.map(AgentHosts.shown), detail: BrowserAccess.askDetail(asker: asker),
+                button: "Allow", cancel: "Lock", asker: asker)
+            let allowed = ((try? await accessAsk(question)) ?? nil) != nil
+            driven.needsAgentAsk = false
+            if !allowed {
+                (browser as? BrowserWorkspace)?.setKept(driven, true)
+                return reply(errorResult(BrowserAccess.lockedAtAsk))
+            }
+        }
         driven?.agentCallBegan(asker: asker)
         let draft = BrowserAgentActions.Draft(ring: settings.browserShowAgentActions)
         nonisolated(unsafe) let given = arguments
@@ -560,6 +573,8 @@ package enum BrowserMCP {
     /// the pane's sheet or the Inbox's card naming its tab and agent; a
     /// test's stand-in.
     package static var screenshotAsk: @MainActor (WriteConfirmation) async throws -> String? = { try await MCPApprovals.shared.ask($0) }
+    /// How a page that asks first (`browser.newPageAccess`) asks; a scenario's stand-in.
+    package static var accessAsk: @MainActor (WriteConfirmation) async throws -> String? = { try await MCPApprovals.shared.ask($0) }
 
     /// The tools of what Settings gives agents: the browser's, the API client's, the notes', the databases', Docker's, Kubernetes', Terraform's, Activity's.
     package static var offered: [[String: Any]] { offered(in: .shared) }

@@ -1,24 +1,25 @@
 import AppKit
 
-/// The Browser Page (browser Stage 3; docs/design/browser/analysis.md, 4.1,
-/// 4.2, 4.6): a page over the body like Docker's, holding the window's own
-/// browser (`BrowserPageHost`) — not a tab's, so no agent reaches it: no
-/// pane's bridge path resolves to it (`agentBrowser(forPane:)` looks only
-/// in `browserWorkspaces`). The right slot and the columns are untouched.
+/// The browser's full size (browser UX, stage 5; was the Browser Page,
+/// browser Stage 3): a page over the body like Docker's, holding the
+/// column's own browser — its `BrowserViewController` lent to it
+/// (`BrowserColumnController.lend`), so the same pages and web views show
+/// and nothing moves. ⇧⌘B shows it beside the terminal, ⌥⌘L full size, ⤢
+/// switches. Which agents see a page is the page's own lock (✦ / 🔒,
+/// `BrowserAccess`), never where it shows: no pane's bridge path resolves to
+/// anything but its tab's workspace (`agentBrowser(forPane:)`).
 extension TerminalWindowController {
     package func browserWorkspacePage() -> WorkspacePage {
         var page = WorkspacePage(.browser)
-        page.makeView = { [weak self] in self?.makeBrowserPageView() }
+        page.makeView = { [weak self] in self?.makeBrowserFullView() }
         // The emitted value: `showingOverlay` isn't set yet.
         page.visibilityChanged = { [weak self] visible in self?.browserPageVisibilityChanged(visible) }
-        // Its ✕ asks nothing — no terminal is closing — and its pages stay
-        // behind it, parked, until closed one by one or with the window.
+        // Its ✕ asks nothing — no terminal is closing — and the pages stay
+        // where they are, in their tabs; the retired page's go with the window.
         page.windowClosing = { [weak self] in self?.browserPageHost.closeAll() }
         page.paletteItems = { [weak self] in self?.browserPagePaletteItems() ?? [] }
-        // Its tab in the strip, right-clicked: its pages' verbs, then Close
-        // Browser Page — which hides it, its pages kept, so it asks nothing.
         page.chipMenuItems = { [weak self] in self?.browserPageChipItems() ?? [] }
-        page.closeName = "Browser Page"
+        page.closeName = "Browser"
         // ⌘L while it shows: its address, never the terminal under it.
         page.askAboutSelection = { [weak self] in
             guard let controller = self?.browserPageHost.controller else { return false }
@@ -28,32 +29,13 @@ extension TerminalWindowController {
         return page
     }
 
-    /// The page's view: a second `BrowserViewController`, on the window's
-    /// workspace — made with it — and never on a tab's.
-    private func makeBrowserPageView() -> NSView? {
-        guard Settings.shared.browserEnabled, let theme else { return nil }
-        let controller = BrowserViewController(chrome: theme, background: GhosttyRuntime.shared.backgroundColor)
-        _ = controller.view
-        // The whole body: no column to widen, the inspector has room.
-        controller.setZoomed(true)
-        controller.zoomButton.isHidden = true
-        // No × of its own: the strip's chip and its key close it.
-        controller.showsClose = false
-        controller.onClose = { [weak self] in self?.closeOverlay(.browser) }
-        // No agent reaches the window's pages: no Agent tab, no count.
-        controller.agentsReach = { _ in false }
-        controller.developMenu = { MainMenu.browserDevelopMenu() }
-        controller.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
-        controller.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
-        controller.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
-        // Move to This Tab (Stage 5): the tab menu's and the toolbar's.
-        controller.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
-        controller.onMovePage = { [weak self] page in self?.moveBrowserPage(page) }
-        controller.onOpenExternally = { NSWorkspace.shared.open($0) }
-        controller.makeWorkspace = { [weak self] in self?.windowBrowserWorkspace() }
-        controller.view.setAccessibilityIdentifier("browserPage")
-        browserPageHost.setController(controller)
-        return controller.view
+    /// The full size's view: an empty container the column's browser is put in.
+    private func makeBrowserFullView() -> NSView? {
+        guard Settings.shared.browserEnabled else { return nil }
+        let container = NSView()
+        container.setAccessibilityIdentifier("browserPage")
+        browserPageHost.container = container
+        return container
     }
 
     /// The window's workspace, made now if it isn't (with the session's pages).
@@ -74,17 +56,30 @@ extension TerminalWindowController {
         }
     }
 
-    /// Shown: the workspace made (its session's pages loaded now), its page
-    /// put in the view and given the keyboard. Hidden: parked off screen.
+    /// Shown: the column's browser lent to it — the column shut first,
+    /// remembered — on the selected tab's pages, the retired page's pages
+    /// locked into them; the keyboard to the page or the address. Hidden:
+    /// the browser given back, and the column opened again if it was.
     private func browserPageVisibilityChanged(_ visible: Bool) {
-        guard visible else { return browserPageHost.setShowing(false) }
-        let workspace = windowBrowserWorkspace()
-        let tab = store.selected
-        browserPageHost.setShowing(true, ports: tab.map { $0.ports + $0.containerPorts + $0.forwardPorts } ?? [])
+        guard visible else { return leaveBrowserFullSize() }
+        guard let column = browserColumn, let browser, let container = browserPageHost.container else { return }
+        if !column.isLent {
+            // Shut first (its page's inspector put away), then lent.
+            browserPageHost.columnBefore = shutBrowserColumn()
+            column.lend(to: container)
+            browserPageHost.setController(browser)
+            browser.setZoomed(true)
+            browser.showsClose = false
+            browser.opensFullSize = true
+        }
+        browserPageHost.setShowing(true)
+        adoptRetiredBrowserPages()
+        showSelectedBrowser()
+        browser.inspectorPlaceDidChange()
         // After `showOverlay` gave the page's view the keyboard.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.store.showingOverlay == .browser, let controller = self.browserPageHost.controller else { return }
-            if let web = workspace.active?.webView, workspace.active?.url != nil {
+            if let web = controller.session?.webView, controller.session?.url != nil {
                 self.window?.makeFirstResponder(web)
             } else {
                 controller.focusAddress()
@@ -92,29 +87,71 @@ extension TerminalWindowController {
         }
     }
 
-    /// View ▸ Browser Page (`browser.page`): the page, or back to the
-    /// terminal from it.
+    /// The full size going: the browser back in the column, which opens
+    /// again if the full size took it from there.
+    private func leaveBrowserFullSize() {
+        browserPageHost.setShowing(false)
+        guard let column = browserColumn, column.isLent, let browser else { return }
+        browser.inspectorPlaceWillChange()
+        column.takeBack()
+        browserPageHost.setController(nil)
+        browser.showsClose = true
+        browser.opensFullSize = false
+        browser.setZoomed(zoomedColumn == .browser)
+        let before = browserPageHost.columnBefore
+        browserPageHost.columnBefore = nil
+        if let before { reopenBrowserColumn(before) } else { showSelectedBrowser() }
+    }
+
+    /// Whether the browser shows full size now.
+    package var isBrowserFullSize: Bool { browserColumn?.isLent == true && store.showingOverlay == .browser }
+
+    /// The pages a session of before left on the Browser Page, made now:
+    /// locked into the selected tab's browser — the window's, as they were.
+    private func adoptRetiredBrowserPages() {
+        guard let old = browserPageHost.workspace, !old.pages.isEmpty, let tab = store.selected, let target = browserWorkspace(for: tab) else { return }
+        for page in old.pages {
+            guard old.take(page) else { continue }
+            target.adopt(page)
+            target.setKept(page, true)
+        }
+    }
+
+    /// View ▸ Browser Full Size (`browser.page`, ⌥⌘L): the browser full size,
+    /// or beside the terminal again from it.
     @objc package func toggleBrowserPage(_ sender: Any?) {
         guard Settings.shared.browserEnabled else { return NSSound.beep() }
         togglePage(.browser)
     }
 
-    /// The page shown (never toggled away), on `url` in a new page if given.
-    package func showBrowserPage(_ url: URL? = nil, isPrivate: Bool = false) {
+    /// ⤢: beside ↔ full size, the same pages.
+    package func toggleBrowserSize() {
         guard Settings.shared.browserEnabled else { return NSSound.beep() }
-        if store.showingOverlay != .browser { showOverlay(.browser) }
-        guard store.showingOverlay == .browser else { return }
-        let workspace = windowBrowserWorkspace()
-        if isPrivate {
-            browserPageHost.controller?.newPrivatePage(url)
-        } else if let url {
-            workspace.newPage(url)
+        if store.showingOverlay == .browser {
+            let wasShut = browserPageHost.columnBefore == nil
+            if wasShut { browserPageHost.columnBefore = .web }
+            closeOverlay(.browser)
+        } else {
+            showOverlay(.browser)
         }
     }
 
-    /// File ▸ New Private Page (`browser.privatePage`): on the Browser Page
-    /// while it shows, else in the selected tab's column (opened on the
-    /// browser if it is shut) — a store of its own, in memory, kept nowhere.
+    /// The full size shown (never toggled away), on `url` in a new page if
+    /// given — a page opened there starts as `browser.newPageAccess` says.
+    package func showBrowserPage(_ url: URL? = nil, isPrivate: Bool = false) {
+        guard Settings.shared.browserEnabled else { return NSSound.beep() }
+        if store.showingOverlay != .browser { showOverlay(.browser) }
+        guard store.showingOverlay == .browser, let tab = store.selected, let workspace = browserWorkspace(for: tab) else { return }
+        if isPrivate {
+            browserPageHost.controller?.newPrivatePage(url)
+        } else if let url {
+            workspace.newPage(url, origin: .full)
+        }
+    }
+
+    /// File ▸ New Private Page (`browser.privatePage`): in the browser as it
+    /// shows — full size or beside the terminal (opened on the browser if
+    /// it is shut) — a store of its own, in memory, kept nowhere.
     @objc package func newPrivateBrowserPage(_ sender: Any?) {
         guard Settings.shared.browserEnabled else { return NSSound.beep() }
         if store.showingOverlay == .browser { return showBrowserPage(isPrivate: true) }
@@ -122,13 +159,11 @@ extension TerminalWindowController {
         browser?.newPrivatePage()
     }
 
-    /// The browser that has the person's attention: the Browser Page's
-    /// while it shows, else the column's. Develop and Web Inspector act on it.
-    package var activeBrowser: BrowserViewController? {
-        store.showingOverlay == .browser ? browserPageHost.controller : browser
-    }
+    /// The browser that has the person's attention: the column's controller,
+    /// full size or beside the terminal. Develop and Web Inspector act on it.
+    package var activeBrowser: BrowserViewController? { browser }
 
-    /// Whether the Browser Page is over the body with a page in it.
+    /// Whether the browser shows full size with a page in it.
     package var isBrowserPageOverlayShowing: Bool {
         Settings.shared.browserEnabled && store.showingOverlay == .browser && browserPageHost.controller?.session != nil
     }
@@ -139,18 +174,21 @@ extension TerminalWindowController {
         return browserWorkspaces.values.first { $0.pages.contains { $0 === page } }
     }
 
-    /// What the session file keeps of the Browser Page.
+    /// What the session file keeps of the full size: whether it is in the
+    /// strip; the retired page's own pages if any are still unmade there.
     package var browserPageSession: BrowserPageSession? {
         guard Settings.shared.browserEnabled else { return nil }
         return browserPageHost.session(open: store.openOverlays.contains(.browser))
     }
 
-    /// The session's Browser Page: its pages wait until it shows; it is in
-    /// the strip again if it was.
-    package func restoreBrowserPage(_ saved: BrowserPageSession) {
+    /// The session's Browser Page, from a version of before: its pages
+    /// locked into the browser beside the kept ones (`BrowserAccess.migrate`),
+    /// nothing lost; the full size in the strip again if it was.
+    package func restoreBrowserPage(_ saved: BrowserPageSession, kept: BrowserPageSession? = nil) {
         guard Settings.shared.browserEnabled else { return }
-        browserPageHost.restore(saved)
-        if saved.open { store.addOverlay(.browser) }
+        let migrated = BrowserAccess.migrate(browserPage: saved, kept: kept)
+        if let locked = migrated.locked { restoreKeptBrowserPages(locked) }
+        if migrated.fullSize { store.addOverlay(.browser) }
     }
 
     /// The Browser Page's tab, right-clicked: New Page, New Private Page,
@@ -158,7 +196,7 @@ extension TerminalWindowController {
     /// shown first where it opens one.
     package func browserPageChipItems() -> [NSMenuItem] {
         guard Settings.shared.browserEnabled else { return [] }
-        let workspace = browserPageHost.workspace
+        let workspace = browserPageHost.controller?.workspace
         func item(_ title: String, enabled: Bool = true, id: String, _ action: @escaping () -> Void) -> NSMenuItem {
             let item = ClosureMenuItem(title, enabled: enabled, handler: action)
             item.identifier = NSUserInterfaceItemIdentifier(id)
@@ -180,7 +218,7 @@ extension TerminalWindowController {
         let background = workspace.map { workspace in workspace.pages.indices.filter { workspace.suspensionRefusal($0) == nil }.map { workspace.pages[$0] } } ?? []
         let suspend = item("Suspend Background Pages", enabled: !background.isEmpty && browserPageHost.controller != nil, id: "browserChipSuspend") {
             [weak self] in
-            guard let self, let workspace = self.browserPageHost.workspace else { return }
+            guard let self, let workspace = self.browserPageHost.controller?.workspace else { return }
             let now = workspace.pages.indices.filter { workspace.suspensionRefusal($0) == nil }.map { workspace.pages[$0] }
             self.browserPageHost.controller?.suspend(now)
         }
@@ -188,20 +226,20 @@ extension TerminalWindowController {
         return [newPage, newPrivate, reopen, .separator(), suspend]
     }
 
-    /// ⌘K's rows: the page, a Private Page, an address on the page.
+    /// ⌘K's rows: the full size, a Private Page, an address full size.
     package func browserPagePaletteItems() -> [PaletteItem] {
         guard Settings.shared.browserEnabled else { return [] }
         return [
             PaletteItem(
-                id: "a.browserPage", group: .action, title: "Browser Page", subtitle: "The window's own browser, over the body — no agent sees it",
+                id: "a.browserPage", group: .action, title: "Browser Full Size", subtitle: "The same browser and pages, over the terminal",
                 symbol: "globe", command: "browser.page"
             ) { [weak self] _, _ in self?.toggleBrowserPage(nil) },
             PaletteItem(
                 id: "a.browserPrivatePage", group: .action, title: "New Private Page", subtitle: "Cookies and storage in memory, gone when it closes",
-                symbol: "hand.raised", command: "browser.privatePage"
+                symbol: BrowserPanel.privateSymbol, command: "browser.privatePage"
             ) { [weak self] _, _ in self?.newPrivateBrowserPage(nil) },
             PaletteItem(
-                id: "a.openInBrowserPage", group: .action, title: "Open in the Browser Page…", subtitle: "An address, on the window's Browser Page",
+                id: "a.openInBrowserPage", group: .action, title: "Open Full Size…", subtitle: "An address, in the browser full size",
                 symbol: "globe", placeholders: ["address"]
             ) { [weak self] _, values in
                 guard let self else { return }

@@ -38,26 +38,27 @@ extension E2ERunner {
             "This Tab lists the tab's page", await eventually(3) { panel.rows(.thisTab).contains { $0.url?.query == "panel=hidden" } },
             "\(panel.rows(.thisTab).map(\.spoken))")
 
-        // The Browser Page's pages, and a press opening the page on one.
+        // Browser UX: a page opened full size is the tab's, locked (🔒) —
+        // listed with This Tab's, its press opening the browser on it.
         let docs = URL(string: base + "/cookie/get?panel=docs")!
         app.showBrowserPage(docs)
-        guard let pageWorkspace = app.browserPageHost.workspace else { return check("the Browser Page has pages", false) }
+        guard let selected = app.store.selected, let pageWorkspace = app.browserWorkspace(for: selected) else { return check("full size has pages", false) }
         _ = await eventually(5) { pageWorkspace.active?.url == docs && pageWorkspace.active?.isLoading == false }
         let notes = URL(string: base + "/cookie/get?panel=notes")!
         pageWorkspace.newPage(notes)
         _ = await eventually(5) { pageWorkspace.active?.url == notes && pageWorkspace.active?.isLoading == false }
         app.hideOverlay()
         check(
-            "Browser Page lists the window's pages",
-            await eventually(3) { panel.rows(.browserPage).compactMap(\.url).filter { $0 == docs || $0 == notes }.count == 2 },
-            "\(panel.rows(.browserPage).map(\.spoken))")
-        if let row = panel.rows(.browserPage).first(where: { $0.url == docs }), case .windowPage(let index) = row.target {
+            "This Tab lists the pages opened full size, the locked one marked",
+            await eventually(3) {
+                panel.rows(.thisTab).contains { $0.url == docs && $0.symbol == BrowserPanel.lockedSymbol } && panel.rows(.thisTab).contains { $0.url == notes }
+            },
+            "\(panel.rows(.thisTab).map(\.spoken))")
+        if let row = panel.rows(.thisTab).first(where: { $0.url == docs }), case .tabPage(_, let index) = row.target {
             app.openBrowserPanelRow(row)
-            check(
-                "a press on one opens the Browser Page on it",
-                await eventually(3) { self.app.store.showingOverlay == .browser && pageWorkspace.activeIndex == index })
+            check("a press on one shows the browser on it", await eventually(3) { pageWorkspace.activeIndex == index })
         } else {
-            check("a Browser Page row for the page", false)
+            check("a This Tab row for the locked page", false)
         }
 
         // This tab's row: the terminal back, the column on the page.
@@ -113,7 +114,7 @@ extension E2ERunner {
                 let pageCount = pageWorkspace.pages.count
                 app.openBrowserPanelRow(pinned)
                 check(
-                    "a pinned address opens on the Browser Page when browser.opensIn says so",
+                    "a saved address opens full size when browser.opensIn says so",
                     await eventually(5) { self.app.store.showingOverlay == .browser && pageWorkspace.pages.count == pageCount + 1 && pageWorkspace.active?.url == row.url })
                 Settings.shared.set("browser.opensIn", nil)
                 app.hideOverlay()
@@ -149,7 +150,7 @@ extension E2ERunner {
         check("the address field suggests visited addresses", book.suggestions(for: "127.0.0.1").contains { $0.url.contains("panel=") }, "\(book.recent.map(\.url))")
 
         // Kept in this run's support folder, read back as the next launch would.
-        pageWorkspace.close(pageWorkspace.pages.firstIndex { $0.url == notes } ?? 0)
+        for url in [notes, docs] { if let index = pageWorkspace.pages.firstIndex(where: { $0.url == url }) { pageWorkspace.close(index) } }
         BrowserAddressStore.shared.saveNow()
         let file = AppEnvironment.browserAddressesFile
         let real = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Overterm")

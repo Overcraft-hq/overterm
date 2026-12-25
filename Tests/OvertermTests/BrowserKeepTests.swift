@@ -231,7 +231,7 @@ final class BrowserKeepTests: XCTestCase {
             XCTAssertFalse(BrowserKeptPage.allowsWhileShowing(name, arguments: [:]), name)
         }
         XCTAssertEqual(BrowserError.kept.localizedDescription, BrowserKeptPage.agentRefusal)
-        XCTAssertTrue(BrowserKeptPage.agentRefusal.contains("kept across tabs and isn't available to agents"))
+        XCTAssertTrue(BrowserKeptPage.agentRefusal.contains("locked and isn't available to agents"))
     }
 
     func testTheOrderPutsKeptThenPinnedThenTheRest() {

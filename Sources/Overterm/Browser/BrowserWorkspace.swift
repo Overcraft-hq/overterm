@@ -61,17 +61,25 @@ package final class BrowserWorkspace: ObservableObject {
 
     /// A new page — after the one showing — loading `url` if given.
     @discardableResult
-    package func newPage(_ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true, isPrivate: Bool = false) -> BrowserSession {
+    package func newPage(
+        _ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true, isPrivate: Bool = false, origin: BrowserAccess.Origin = .tab
+    ) -> BrowserSession {
         let page = BrowserSession(configuration: configuration, dataStore: configuration == nil && !isPrivate ? dataStore() : nil, isPrivate: isPrivate)
         // An agent's call holds the page it acts on and those that page
         // opens (`holdAgentGuard`) — never the person's other pages.
         if guardHolds > 0, configuration != nil { guardedPages.insert(ObjectIdentifier(page)) }
         insert(page, select: select)
+        // What it starts as — ✦ or 🔒 — the window's to say (`browser.newPageAccess`).
+        onNewPage?(page, guardHolds > 0 ? .agent : origin)
         if select { wakeActive() }
         if let url { page.load(url) }
         changed.send()
         return page
     }
+
+    /// A page made here, and where it came from: the window locks it, or
+    /// marks it to ask, as `browser.newPageAccess` says (browser UX).
+    package var onNewPage: ((BrowserSession, BrowserAccess.Origin) -> Void)?
 
     /// `page` made one of this workspace's: what it tells goes to this
     /// workspace, it goes after the one showing — after the kept and pinned
@@ -569,7 +577,7 @@ extension BrowserWorkspace: AgentBrowser {
     package func url(ofTab index: Int) -> URL? { agentPage(index)?.url }
 
     package func openTab(_ url: URL?, timeout: TimeInterval) async throws {
-        let page = newPage()
+        let page = newPage(origin: .agent)
         // Made inside an agent's call: held as the page it acts on, a redirect from its first load too.
         if guardHolds > 0 { guardedPages.insert(ObjectIdentifier(page)) }
         if let url { try await page.navigate(url, timeout: timeout) }

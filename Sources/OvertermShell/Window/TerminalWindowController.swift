@@ -1456,6 +1456,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             DispatchQueue.main.async { [weak self, weak tab] in
                 guard let self, let tab else { return }
                 self.openInBrowser(url, for: tab)
+                // `browser.linksOpenIn`: full size rather than beside the terminal.
+                if Settings.shared.browserLinksOpenFull, self.store.selected === tab, self.store.showingOverlay != .browser {
+                    self.showOverlay(.browser)
+                }
             }
             return true
         }
@@ -2384,8 +2388,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if let first = lost.first { kubernetesPage.terminalProblem = first.help }
         if let i = state.selectedIndex, store.tabs.indices.contains(i) { store.select(index: i) }
         if let saved = state.editor { restoreEditor(saved) }
-        if let saved = state.browserPage { restoreBrowserPage(saved) }
-        if let saved = state.keptBrowserPages { restoreKeptBrowserPages(saved) }
+        // Browser UX: the retired Browser Page's pages locked beside the kept
+        // ones (`BrowserAccess.migrate`); `browser.restorePages` off, none.
+        if Settings.shared.browserRestorePages {
+            if let saved = state.browserPage {
+                restoreBrowserPage(saved, kept: state.keptBrowserPages)
+            } else if let saved = state.keptBrowserPages {
+                restoreKeptBrowserPages(saved)
+            }
+        }
         // A tab inside a stashed or collapsed island must not stay selected.
         if let selected = store.selected, let group = store.group(of: selected), group.isStashed || group.isCollapsed,
             let out = store.tabs.first(where: { store.group(of: $0)?.isStashed != true && store.group(of: $0)?.isCollapsed != true })
@@ -2525,7 +2536,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Every page; a file from before the browser had tabs, its one.
         // Each with its marks (a name given, pinned, suspended).
         let pages = saved.browserPages ?? saved.browserURL.map { [$0] } ?? []
-        if let kept = BrowserSavedPages(pages: pages, active: saved.browserPage, marks: saved.browserMarks) { pendingBrowserPages[tab.id] = kept }
+        if Settings.shared.browserRestorePages, let kept = BrowserSavedPages(pages: pages, active: saved.browserPage, marks: saved.browserMarks) {
+            pendingBrowserPages[tab.id] = kept
+        }
         return tab
     }
 
@@ -6515,7 +6528,7 @@ extension TerminalWindowController: NSMenuItemValidation {
         if menuItem.action == #selector(moveShownBrowserPage(_:)) {
             // The verb's own words, what it means for the tab's agents.
             guard let page = shownMovablePage, let move = browserMove(for: page) else {
-                menuItem.title = "Move Page to the Browser Page"
+                menuItem.title = "Lock Page"
                 return false
             }
             menuItem.title = move.title
