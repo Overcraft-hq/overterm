@@ -87,4 +87,43 @@ final class BrowserChromeTests: XCTestCase {
         XCTAssertNotNil(SettingsSchema.byKey["browser.toolbarOrder"])
         XCTAssertEqual(Settings.shared.browserToolbarVisible, [.extensions])
     }
+
+    // MARK: The agent driving
+
+    func testTheBandNamesTheAgentAndWhatItDidLast() {
+        let state = BrowserDriving.State(asker: "claude in the tab “feat/x”", lastAction: "clicked “Save”", running: true)
+        XCTAssertEqual(BrowserDriving.words(state, takenOver: false), "Claude in the tab “feat/x” is using this page — clicked “Save”.")
+        XCTAssertEqual(BrowserDriving.words(.init(asker: "an agent", running: true), takenOver: false), "An agent is using this page.")
+        XCTAssertTrue(BrowserDriving.words(state, takenOver: true).hasPrefix("You have taken over this page"))
+        XCTAssertFalse(BrowserDriving.shows(nil, takenOver: false))
+        XCTAssertTrue(BrowserDriving.shows(nil, takenOver: true), "held: the band stays, with Give Back")
+        XCTAssertTrue(BrowserDriving.allowsWhileTakenOver("browser_tabs"))
+        XCTAssertFalse(BrowserDriving.allowsWhileTakenOver("browser_click"))
+        XCTAssertEqual(BrowserDriving.summary(actions: 6, refused: 1, failed: 0), "✦ 6 actions · 1 refused")
+    }
+
+    @MainActor
+    func testACallDrivesThePageAndTakeOverHoldsIt() throws {
+        let workspace = BrowserWorkspace()
+        let page = workspace.newPage(URL(string: "about:blank#drive")!)
+        defer { workspace.closeAll() }
+        XCTAssertNil(page.driving)
+        page.agentCallBegan(asker: "an agent")
+        XCTAssertEqual(page.driving?.running, true)
+        page.agentCallBegan(asker: "an agent")
+        page.agentCallEnded(action: "typed into “Name”")
+        XCTAssertEqual(page.driving?.running, true, "one call still runs")
+        page.agentCallEnded(action: "clicked “Save”")
+        XCTAssertEqual(page.driving?.running, false, "the band lingers after the last")
+        XCTAssertEqual(page.driving?.lastAction, "clicked “Save”")
+        page.takeOver()
+        XCTAssertTrue(page.isTakenOver)
+        page.giveBack()
+        XCTAssertFalse(page.isTakenOver)
+        XCTAssertNil(page.driving, "given back with nothing running: no band")
+        page.agentCallBegan(asker: "an agent")
+        page.stopAgent()
+        XCTAssertNil(page.driving)
+        XCTAssertEqual(BrowserError.stoppedByPerson.localizedDescription, BrowserDriving.stoppedByPerson)
+    }
 }

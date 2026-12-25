@@ -53,6 +53,16 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// agent's tool reaches it (`BrowserKeptPage`). Set by
     /// `BrowserWorkspace.setKept`, which keeps the kept ones first.
     @Published package internal(set) var isKept = false
+    /// Browser UX stage 3: the agent driving the page now, or a moment ago
+    /// (`BrowserDriving`); nil while none is.
+    @Published package internal(set) var driving: BrowserDriving.State?
+    /// The person took the page over: the agent's next calls are held
+    /// until Give Back (`BrowserDriving.takenOverRefusal`).
+    @Published package internal(set) var isTakenOver = false
+    /// Agent calls running on it now.
+    package internal(set) var drivingCalls = 0
+    /// The band's linger after the last call.
+    var drivingLinger: Task<Void, Never>?
     /// Suspended (Suspend Tab): made in a page's place with nothing loaded
     /// — that page's web view, its process and inspector let go — its
     /// address and title kept; it loads again when it shows (`wake`).
@@ -809,6 +819,10 @@ package enum BrowserError: LocalizedError {
     case kept
     /// The person moved the page into another terminal tab (BROW-N8).
     case movedToTab
+    /// The person pressed Stop in the driving band (browser UX).
+    case stoppedByPerson
+    /// The person took the page over (browser UX).
+    case takenOver
 
     package var errorDescription: String? {
         switch self {
@@ -821,6 +835,8 @@ package enum BrowserError: LocalizedError {
         case .moved: BrowserMove.movedOut
         case .kept: BrowserKeptPage.agentRefusal
         case .movedToTab: BrowserKeptPage.movedToOtherTab
+        case .stoppedByPerson: BrowserDriving.stoppedByPerson
+        case .takenOver: BrowserDriving.takenOverInFlight
         }
     }
 }

@@ -110,7 +110,10 @@ package final class BrowserWorkspace: ObservableObject {
             .merge(with: page.$isPinned.map { _ in () }, page.$isSuspended.map { _ in () }, page.$isKept.map { _ in () })
             .dropFirst(4)
             .sink { [weak self] in self?.changed.send() }
-        pageObservers[ObjectIdentifier(page)] = [visits, marks]
+        // An agent starting or stopping on it: its tab's ✦ (browser UX).
+        let driving = page.$driving.map { $0 != nil }.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in self?.changed.send() }
+        pageObservers[ObjectIdentifier(page)] = [visits, marks, driving]
     }
 
     /// The page's hooks, each to this workspace — set again when a page

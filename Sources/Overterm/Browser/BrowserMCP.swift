@@ -276,6 +276,13 @@ package enum BrowserMCP {
         // one it opened. Who asked is read before the call: the pane may close.
         let log = browser.agentActionLog
         let asker = await MCPAsker.actor(ofPane: pane)
+        // Browser UX stage 3: the page the call drives, its band shown
+        // while it runs; held while the person has taken the page over.
+        let driven = (browser as? BrowserWorkspace)?.agentActive
+        if let driven, driven.isTakenOver, !BrowserDriving.allowsWhileTakenOver(name) {
+            return reply(errorResult(BrowserDriving.takenOverRefusal))
+        }
+        driven?.agentCallBegan(asker: asker)
         let draft = BrowserAgentActions.Draft(ring: settings.browserShowAgentActions)
         nonisolated(unsafe) let given = arguments
         let answer: [String: Any]
@@ -304,9 +311,9 @@ package enum BrowserMCP {
             answer = reply(errorResult(error.localizedDescription))
         }
         let outcome = BrowserAgentActions.outcome(of: answer, refusal: refused, asked: MCPCallLog.current.flatMap { MCPCallLog.shared.outcome(pane: $0.pane, id: $0.id) })
-        (log ?? browser.agentActionLog)?.recordAgentAction(
-            tool: name, action: BrowserAgentActions.describe(tool: name, arguments: arguments, target: draft.target), asker: asker, outcome: outcome,
-            permission: permission)
+        let action = BrowserAgentActions.describe(tool: name, arguments: arguments, target: draft.target)
+        (log ?? browser.agentActionLog)?.recordAgentAction(tool: name, action: action, asker: asker, outcome: outcome, permission: permission)
+        driven?.agentCallEnded(action: action)
         return answer
     }
 

@@ -554,6 +554,10 @@ package enum KeyCommands {
         // KeyCommands' nor Ghostty v1.4.0's macOS defaults.
         .init("browser.pageSource", "Show Page Source", group: "Panels", key: "alt+cmd+u", browser: true),
         .init("browser.timeline", "Start Timeline Recording", group: "Panels", key: "shift+alt+cmd+t", browser: true),
+        // Browser UX: ⌘. in the browser stops an agent driving the page (the
+        // band's Stop), else the page's load, as Safari's ⌘. does. None of
+        // KeyCommands' nor Ghostty v1.4.0's macOS defaults; no menu item.
+        .init("browser.stop", "Stop the Agent or the Page's Load", group: "Panels", key: "cmd+.", menu: false, browser: true),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
         // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
         .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),

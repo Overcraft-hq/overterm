@@ -631,6 +631,10 @@ package final class Settings: ObservableObject {
     package var browserToolbarVisible: [BrowserToolbar.Action] {
         BrowserToolbar.visible(order: value("browser.toolbarOrder")?.list ?? []) { bool($0.toggleKey) }
     }
+    /// Browser UX stage 3: the page's edge tinted while an agent drives it.
+    package var browserDrivingBandTint: Bool { bool("browser.drivingBandTint") }
+    /// Where the driving band sits.
+    package var browserDrivingBandPosition: BrowserDriving.Position { BrowserDriving.Position(rawValue: string("browser.drivingBandPosition")) ?? .top }
     /// Browser UX: the agents' own listeners listed in Servers too.
     package var browserServersShowAgents: Bool { bool("browser.serversShowAgents") }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }

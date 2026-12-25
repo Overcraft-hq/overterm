@@ -96,6 +96,15 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package private(set) var address = NSTextField()
     private let progress = NSView()
     private var progressWidth: NSLayoutConstraint!
+    /// Browser UX stage 3: the band over (or under) the page while an agent
+    /// drives it, with Take Over / Give Back and Stop.
+    package private(set) lazy var drivingBand = BrowserBackground(color: chrome.stripNS.blended(withFraction: 0.18, of: theme.info) ?? chrome.stripNS)
+    private let drivingLabel = NSTextField(labelWithString: "")
+    package private(set) var takeOverButton = NSButton(title: "Take Over", target: nil, action: nil)
+    package private(set) var stopAgentButton = NSButton(title: "Stop", target: nil, action: nil)
+    private var drivingHeight: NSLayoutConstraint!
+    private var bandAbove: [NSLayoutConstraint] = []
+    private var bandBelow: [NSLayoutConstraint] = []
     /// The address field's end: at the row's buttons.
     private var fieldTrailing: NSLayoutConstraint!
     /// The one row of chrome's height (browser UX: 34 pt, was 38).
@@ -432,9 +441,33 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             capture(session)
         }
         deviceBar.isHidden = true
+        drivingLabel.font = .systemFont(ofSize: 11.5)
+        drivingLabel.textColor = theme.text.withAlphaComponent(0.9)
+        drivingLabel.lineBreakMode = .byTruncatingTail
+        drivingLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        drivingLabel.setAccessibilityIdentifier("browserDrivingWords")
+        for (button, action, id) in [
+            (takeOverButton, #selector(takeOverPressed), "browserTakeOver"), (stopAgentButton, #selector(stopAgentPressed), "browserStopAgent"),
+        ] {
+            button.target = self
+            button.action = action
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+            button.font = .systemFont(ofSize: 11)
+            button.identifier = NSUserInterfaceItemIdentifier(id)
+            button.setContentHuggingPriority(.required, for: .horizontal)
+        }
+        takeOverButton.toolTip = "Hold the agent's next calls until you give the page back"
+        stopAgentButton.toolTip = KeyHints.help("Stop the agent's calls on this page", command: "browser.stop")
+        drivingBand.identifier = NSUserInterfaceItemIdentifier("browserDrivingBand")
+        drivingBand.isHidden = true
+        for view in [drivingLabel, takeOverButton, stopAgentButton] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            drivingBand.addSubview(view)
+        }
         pageContainer.backdrop = chrome.stripNS.blended(withFraction: 0.35, of: .black) ?? chrome.stripNS
         pageContainer.onLayout = { [weak self] scale in self?.deviceBar.showScale(scale) }
-        for view in [toolbar, self.strip, findBar, deviceBar, page, empty, consolePanel, networkPanel, siteDataPanel, agentActionsPanel, strip, consoleHandle, noteBox] as [NSView] {
+        for view in [toolbar, self.strip, findBar, deviceBar, drivingBand, page, empty, consolePanel, networkPanel, siteDataPanel, agentActionsPanel, strip, consoleHandle, noteBox] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -449,6 +482,15 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         consoleHeight = consolePanel.heightAnchor.constraint(equalToConstant: 0)
         findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
         deviceHeight = deviceBar.heightAnchor.constraint(equalToConstant: 0)
+        drivingHeight = drivingBand.heightAnchor.constraint(equalToConstant: 0)
+        bandAbove = [
+            drivingBand.topAnchor.constraint(equalTo: deviceBar.bottomAnchor), page.topAnchor.constraint(equalTo: drivingBand.bottomAnchor),
+            page.bottomAnchor.constraint(equalTo: consolePanel.topAnchor),
+        ]
+        bandBelow = [
+            page.topAnchor.constraint(equalTo: deviceBar.bottomAnchor), drivingBand.topAnchor.constraint(equalTo: page.bottomAnchor),
+            drivingBand.bottomAnchor.constraint(equalTo: consolePanel.topAnchor),
+        ]
         findBar.isHidden = true
         fieldTrailing = field.trailingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -6)
         NSLayoutConstraint.activate([
@@ -502,10 +544,18 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             deviceBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             deviceBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             deviceHeight,
-            page.topAnchor.constraint(equalTo: deviceBar.bottomAnchor),
             page.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            page.bottomAnchor.constraint(equalTo: consolePanel.topAnchor),
+            drivingBand.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            drivingBand.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            drivingHeight,
+            drivingLabel.leadingAnchor.constraint(equalTo: drivingBand.leadingAnchor, constant: 10),
+            drivingLabel.centerYAnchor.constraint(equalTo: drivingBand.centerYAnchor),
+            takeOverButton.leadingAnchor.constraint(greaterThanOrEqualTo: drivingLabel.trailingAnchor, constant: 8),
+            takeOverButton.centerYAnchor.constraint(equalTo: drivingBand.centerYAnchor),
+            stopAgentButton.leadingAnchor.constraint(equalTo: takeOverButton.trailingAnchor, constant: 6),
+            stopAgentButton.trailingAnchor.constraint(equalTo: drivingBand.trailingAnchor, constant: -10),
+            stopAgentButton.centerYAnchor.constraint(equalTo: drivingBand.centerYAnchor),
             empty.centerXAnchor.constraint(equalTo: page.centerXAnchor),
             empty.centerYAnchor.constraint(equalTo: page.centerYAnchor),
             empty.widthAnchor.constraint(lessThanOrEqualTo: page.widthAnchor, constant: -40),
@@ -566,6 +616,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             view.heightAnchor.constraint(equalToConstant: 24).isActive = true
         }
         applyToolbar()
+        placeDrivingBand()
         settingsWatch = Settings.shared.changes
             .receive(on: DispatchQueue.main)
             .sink { [weak self] keys in
@@ -671,6 +722,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             session.$agentActions.receive(on: DispatchQueue.main)
                 .sink { [weak self] actions in self?.updateAgentActions(actions) }
                 .store(in: &observers)
+            session.$driving.combineLatest(session.$isTakenOver).dropFirst().receive(on: DispatchQueue.main)
+                .sink { [weak self] _, _ in self?.updateDrivingBand() }
+                .store(in: &observers)
         } else {
             updateToolbar(url: nil, loading: false, back: false, forward: false)
             consoleSession = nil
@@ -689,6 +743,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         }
         extensionBar.show(session, in: workspace)
         updateMoveButton()
+        updateDrivingBand()
         let showsEmpty = session?.url == nil
         empty.isHidden = !showsEmpty
         if showsEmpty { fillEmpty(ports: ports) }
@@ -816,6 +871,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         case "browser.pageSource": showPageSource()
         case "browser.timeline": toggleTimelineRecording()
         case "browser.privatePage": newPrivatePage()
+        case "browser.stop": stopPressed()
         default: return false
         }
         return true
@@ -1436,6 +1492,58 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// A Settings ▸ Browser change: the toolbar laid out again.
     private func browserSettingsChanged() {
         applyToolbar()
+        placeDrivingBand()
+        updateDrivingBand()
+    }
+
+    // MARK: The agent driving (browser UX, stage 3)
+
+    /// The band above or below the page, as `browser.drivingBandPosition` says.
+    private func placeDrivingBand() {
+        let below = Settings.shared.browserDrivingBandPosition == .bottom
+        NSLayoutConstraint.deactivate(below ? bandAbove : bandBelow)
+        NSLayoutConstraint.activate(below ? bandBelow : bandAbove)
+    }
+
+    /// Whether the band shows now — the scenario's.
+    package var isDrivingBandShown: Bool { !drivingBand.isHidden }
+
+    /// The band's words now — the scenario's.
+    package var drivingWords: String { drivingBand.isHidden ? "" : drivingLabel.stringValue }
+
+    /// The band shown while the page's agent drives it or the person holds
+    /// it, and the page's edge tinted (`browser.drivingBandTint`).
+    package func updateDrivingBand() {
+        guard isViewLoaded else { return }
+        let state = session?.driving
+        let takenOver = session?.isTakenOver ?? false
+        let shows = pageAgentsReach && BrowserDriving.shows(state, takenOver: takenOver)
+        drivingBand.isHidden = !shows
+        drivingHeight.constant = shows ? 30 : 0
+        let words = state.map { BrowserDriving.words($0, takenOver: takenOver) } ?? (takenOver ? "You have taken over this page." : "")
+        drivingLabel.stringValue = words
+        drivingBand.setAccessibilityLabel(words)
+        takeOverButton.title = takenOver ? "Give Back" : "Take Over"
+        takeOverButton.toolTip = takenOver ? "Let the agent's calls run again" : "Hold the agent's next calls until you give the page back"
+        stopAgentButton.isEnabled = state?.running == true
+        page.wantsLayer = true
+        let tint = shows && Settings.shared.browserDrivingBandTint
+        page.layer?.borderWidth = tint ? 2 : 0
+        page.layer?.borderColor = theme.info.cgColor
+    }
+
+    @objc package func takeOverPressed() {
+        guard let session else { return }
+        if session.isTakenOver { session.giveBack() } else { session.takeOver() }
+    }
+
+    @objc package func stopAgentPressed() { session?.stopAgent() }
+
+    /// ⌘. in the browser: the agent's calls stopped while the band shows,
+    /// else the page's load, as Safari's.
+    package func stopPressed() {
+        guard let session else { return NSSound.beep() }
+        if session.driving?.running == true { session.stopAgent() } else { session.stop() }
     }
 
     /// ✦▾: what an agent is handed about the page showing.
@@ -2163,7 +2271,7 @@ package final class BrowserTabStrip: NSView {
             let tip = Self.tip(of: page, title: titles[index])
             let tab = BrowserTabView(
                 title: titles[index], tip: tip, loading: page.isLoading, isActive: index == active, pinned: page.isPinned, suspended: page.isSuspended,
-                kept: page.isKept, theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
+                kept: page.isKept, driven: page.driving != nil, theme: theme, select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) },
                 menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
             stack.addArrangedSubview(tab)
@@ -2267,7 +2375,7 @@ private final class BrowserTabView: NSView {
     }
 
     init(
-        title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, suspended: Bool, kept: Bool = false, theme: EditorTheme,
+        title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, suspended: Bool, kept: Bool = false, driven: Bool = false, theme: EditorTheme,
         select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void
     ) {
         self.select = select
@@ -2281,7 +2389,8 @@ private final class BrowserTabView: NSView {
         super.init(frame: .zero)
         toolTip = tip
         setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(title + (kept ? ", kept across tabs" : "") + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : ""))
+        setAccessibilityLabel(
+            title + (kept ? ", kept across tabs" : "") + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : "") + (driven ? ", an agent is using it" : ""))
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
         if pinned {
             layOutPinned(title: title)
@@ -2297,6 +2406,12 @@ private final class BrowserTabView: NSView {
         let lead: NSView
         if suspended {
             lead = moonView()
+        } else if driven, !loading {
+            // An agent drives it now (browser UX): ✦ on its tab.
+            let mark = NSImageView(image: NSImage(systemSymbolName: "sparkles", accessibilityDescription: "An agent is using it") ?? NSImage())
+            mark.symbolConfiguration = .init(pointSize: 9, weight: .medium)
+            mark.contentTintColor = theme.info
+            lead = mark
         } else if kept, !loading {
             lead = keptView()
         } else {
@@ -2307,7 +2422,7 @@ private final class BrowserTabView: NSView {
             if loading { spinner.startAnimation(nil) }
             lead = spinner
         }
-        let leads = suspended || loading || kept
+        let leads = suspended || loading || kept || driven
         EditorHeaderView.style(closeButton, "xmark", tip: "Close Tab — ⌘W", color: theme.text, target: self, action: #selector(closeTab), size: 8)
         closeButton.isHidden = !isActive
         for view in [lead, label, closeButton] as [NSView] {

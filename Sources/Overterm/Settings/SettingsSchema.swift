@@ -1026,6 +1026,15 @@ package enum SettingsSchema {
                 "A brief ring over the element an agent's browser clicks, types into, chooses in or presses a key in — drawn by Overterm over the page, never part of it, gone in a second. The console area's Agent tab lists what agents did on each page either way.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.agentControl"),
         SettingSpec(
+            key: "browser.drivingBandTint", section: .browser, group: "Agents", title: "Tint the page's edge while an agent uses it",
+            help: "Beside the band that names the agent — with Take Over and Stop — the page's edge in the accent colour, so a page an agent drives can't be mistaken for one you do.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.agentControl"),
+        SettingSpec(
+            key: "browser.drivingBandPosition", section: .browser, group: "Agents", title: "The band while an agent uses a page",
+            help: "Where the band that names the agent, what it did last, and Take Over and Stop shows: it is there while the agent's call runs and a moment after.",
+            kind: .choice(BrowserDriving.Position.allCases.map { .init(value: $0.rawValue, label: $0.label) }), defaultValue: .string("top"),
+            requires: "browser.agentControl"),
+        SettingSpec(
             key: "browser.agentHosts", section: .browser, group: "Agents", title: "Hosts an agent's browser uses without asking",
             help:
                 "An agent's browser opens, reads and acts on these without a question: a name or address, *.name for any name under it, * for every host. Any other host — where it navigates, or where its click, form or script sends the page — is asked once until Overterm quits, naming the tab and the agent; the browser shares your cookies, so there it is signed in as you. Your own use of the browser is never asked.",
