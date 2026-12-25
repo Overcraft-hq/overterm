@@ -346,6 +346,13 @@ package struct NotesPanelView: View {
                     if rows.isEmpty, !model.query.isEmpty { noMatch(model.query) }
                 }
                 .padding(.vertical, 4)
+                // A click below the rows lets go of the row the keyboard
+                // stood on.
+                .background(
+                    Color.clear.contentShape(Rectangle()).onTapGesture {
+                        model.keyRingShown = false
+                        model.keyRow = nil
+                    })
             }
             // The row the keyboard stands on is brought into view.
             .onChange(of: model.keyRow) { _, picked in
@@ -425,6 +432,8 @@ private struct NoteRowView: View {
     private var isCurrent: Bool { model.current?.standardizedFileURL == item.url.standardizedFileURL }
     /// The keyboard stands here (NOTE-U3).
     private var keyed: Bool { model.keyRow == item.id }
+    /// The ring only for the keyboard's own moves, never a click's row.
+    private var ringed: Bool { keyed && model.keyRingShown }
 
     private var symbol: String {
         if item.isEvicted { return "icloud.and.arrow.down" }
@@ -475,7 +484,7 @@ private struct NoteRowView: View {
                 .padding(.horizontal, 4)
         )
         .overlay {
-            if keyed {
+            if ringed {
                 RoundedRectangle(cornerRadius: 6).stroke(theme.accentText.opacity(0.8), lineWidth: 1.5).padding(.horizontal, 4)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
@@ -511,6 +520,7 @@ private struct NoteRowView: View {
     /// this row first, as a Files row's — a note then takes it on to the
     /// editor.
     private func press() {
+        model.keyRingShown = false
         model.keyRow = item.id
         actions.keyboard()
         if item.isFolder { model.toggleFolder(item) } else { actions.open(item.url) }

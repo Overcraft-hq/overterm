@@ -18,11 +18,11 @@ trap 'rm -rf "$WORK"' EXIT
 # DOMPurify of its own: its labels are SVG text, built escaped. Its HTML-label,
 # math, icon and click plugins aren't in this file, and none is loaded.
 PACKAGES=(
-  "markdown-it|markdown-it/-/markdown-it-15.0.3|98a7453983ab0e268c17dbd5260bf7190ba46b4cca912327fc1c1a2578e4b56d"
-  "markdown-it-footnote|markdown-it-footnote/-/markdown-it-footnote-4.0.0|319e1c784b74a73b473e76a1bb725d3770c5a2e409dfd8c30c504f3a2712e272"
-  "dompurify|dompurify/-/dompurify-3.5.0|faa5f2bfe2814384b83d6edb4ed66812fbfdb2a654b4d59edd4b12304058ec20"
+  "markdown-it|markdown-it/-/markdown-it-15.2.0|c767a19509fa52cbca8f0f9928fe7b4a9d02541301d10faee6d682a821697f0d"
+  "markdown-it-footnote|markdown-it-footnote/-/markdown-it-footnote-4.1.0|522381c29319c8c9af88f364a33f54e677e6ba5f5a4605e03e30488dad2a2296"
+  "dompurify|dompurify/-/dompurify-3.5.2|a246b080ef20370b5700c0c6aa49290c31b16ac71fe4a5d4eac84db691d363a0"
   "katex|katex/-/katex-0.19.1|24da5a599eb2fcede2e270b99a6ff48bca816beecc95feeb84e8cccbd1bb34fd"
-  "highlight.js|@highlightjs/cdn-assets/-/cdn-assets-11.12.0|b8a006d30f45afe783072569f3d69c5b60c0e7b9ca28cd474e12f2584e2a3bd9"
+  "highlight.js|@highlightjs/cdn-assets/-/cdn-assets-11.13.0|8e4c711599f5dc4fb4000ab3c3d4fe5ae6d5057405c7e8f99eea7850fa8c3f8c"
   "mermaid|mermaid/-/mermaid-13.0.0|b53f1c4cf2da9c6c17fc1f09c47e5468a53df95b946bf971de53fcd675e0400f"
 )
 
