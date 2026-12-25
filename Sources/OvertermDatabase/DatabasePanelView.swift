@@ -655,6 +655,7 @@ private struct StorageFile: View {
         case .json, .text: "doc.text"
         case .image: "photo"
         case .pdf: "doc.richtext"
+        case .model: "cube"
         case .other: "doc"
         }
     }
