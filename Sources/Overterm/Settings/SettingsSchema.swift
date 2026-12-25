@@ -640,6 +640,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "appearance.tabQuestion", section: .appearance, group: "Tabs", title: "Show what a waiting tab asks",
             help: "Its question in place of its title, until answered. Never in Presentation Mode.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
             key: "appearance.stripPullRequest", section: .appearance, group: "Toolbar", title: "Pull request",
             help: "The checkout's open pull request and its checks. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
