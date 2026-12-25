@@ -606,6 +606,21 @@ package enum SettingsSchema {
             key: "appearance.tabIcons", section: .appearance, group: "Tabs", title: "Tab icons",
             help: "Off, a tab shows its badge only when it has news — waiting, finished, failed.", kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
+            key: "appearance.stripPullRequest", section: .appearance, group: "Toolbar", title: "Pull request",
+            help: "The checkout's open pull request and its checks. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "appearance.stripBranchNote", section: .appearance, group: "Toolbar", title: "Branch note",
+            help: "The note of the branch in the vault, when there is one. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "appearance.stripBrowser", section: .appearance, group: "Toolbar", title: "Browser",
+            help: "The globe that opens the browser column. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "appearance.stripSimulator", section: .appearance, group: "Toolbar", title: "Simulator",
+            help: "The phone that opens the simulator. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "appearance.stripChanges", section: .appearance, group: "Toolbar", title: "Changes",
+            help: "The ± count of the checkout's changes, which opens the Changes pane. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
             key: "appearance.backgroundOpacity", section: .appearance, group: "Window", title: "Opacity",
             help: "Below 1, the desktop shows through the whole window — the terminal, the cards and the strip alike.",
             kind: .number(0.3...1, step: 0.05), defaultValue: .double(1), ghostty: "background-opacity"),

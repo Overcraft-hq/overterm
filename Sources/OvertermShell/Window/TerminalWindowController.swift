@@ -3577,6 +3577,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             NSMenu.popUpContextMenu(menu(for: overlay), with: event, for: strip)
             return true
         }
+        if let place = store.stripEnd(at: point) {
+            NSMenu.popUpContextMenu(menu(for: place), with: event, for: strip)
+            return true
+        }
         guard let tab = store.tab(at: point) else { return false }
         NSMenu.popUpContextMenu(menu(for: tab), with: event, for: strip)
         return true
