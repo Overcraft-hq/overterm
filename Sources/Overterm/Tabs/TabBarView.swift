@@ -35,6 +35,9 @@ package struct TabBarActions {
     /// The suspended chip: one tab, or every one, carried on.
     package var resume: (Tab) -> Void = { _ in }
     package var resumeAll: () -> Void = {}
+    /// The closed chip's list: a tab still running brought back, or ended.
+    package var reopenClosing: (Tab.ID) -> Void = { _ in }
+    package var endClosing: (Tab.ID) -> Void = { _ in }
     /// A press, drag or release on a tab (`StripPressView`).
     package var press: (StripPressSubject, NSEvent, StripPressPhase) -> Void = { _, _, _ in }
     /// The "What's new" chip: Settings ▸ About at the changelog; its ×, put away.
@@ -53,7 +56,9 @@ package struct TabBarActions {
         toggleDiff: @escaping () -> Void, showPullRequest: @escaping () -> Void, showUsage: @escaping () -> Void, showUpdate: @escaping () -> Void, showOverlay: @escaping (WorkspaceOverlay) -> Void,
         closeOverlay: @escaping (WorkspaceOverlay) -> Void, showReview: @escaping (ReviewModel) -> Void = { _ in }, closeReview: @escaping (ReviewModel) -> Void = { _ in },
         renameEnded: @escaping () -> Void, setPinned: @escaping (Tab, Bool) -> Void, toggleBrowser: @escaping () -> Void = {}, toggleSimulator: @escaping () -> Void = {},
-        resume: @escaping (Tab) -> Void = { _ in }, resumeAll: @escaping () -> Void = {}, press: @escaping (StripPressSubject, NSEvent, StripPressPhase) -> Void = { _, _, _ in }
+        resume: @escaping (Tab) -> Void = { _ in }, resumeAll: @escaping () -> Void = {},
+        reopenClosing: @escaping (Tab.ID) -> Void = { _ in }, endClosing: @escaping (Tab.ID) -> Void = { _ in },
+        press: @escaping (StripPressSubject, NSEvent, StripPressPhase) -> Void = { _, _, _ in }
     ) {
         self.select = select
         self.close = close
@@ -74,6 +79,8 @@ package struct TabBarActions {
         self.toggleSimulator = toggleSimulator
         self.resume = resume
         self.resumeAll = resumeAll
+        self.reopenClosing = reopenClosing
+        self.endClosing = endClosing
         self.press = press
     }
 }
@@ -257,6 +264,7 @@ package struct TabBarView: View {
             .help(KeyHints.help("New Tab", command: "tabs.new", keys: keys) + " — arrow for an agent: " + Agent.allCases.map(\.name).joined(separator: ", "))
             .accessibilityLabel("New Tab")
             .padding(.leading, 6)
+            ClosingTabsChip(store: store, theme: theme, reopen: actions.reopenClosing, end: actions.endClosing)
             QuitWaitChip(theme: theme)
             if updates.installed != nil {
                 // In the update chip's place: the update is here already.

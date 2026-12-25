@@ -8,7 +8,7 @@ extension TerminalWindowController {
     package func wireTerraformTest() {
         TerraformMCP.startTest = { card, checkout, pane, file in
             for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {
-                guard controller.store.tabs.contains(where: { $0.terminals.contains { $0.processTag == pane } }) else { continue }
+                guard controller.store.liveTabs.contains(where: { $0.terminals.contains { $0.processTag == pane } }) else { continue }
                 return await controller.startTerraformTest(card, checkout: checkout, file: file, agent: await MCPAsker.current() ?? "an agent")
             }
             return .failure(TerraformReadFailure(message: "The pane that asked isn't in any window."))

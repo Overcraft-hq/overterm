@@ -87,7 +87,7 @@ extension TerminalWindowController {
         target.window?.makeKeyAndOrderFront(nil)
         target.focusSelectedTerminal()
         target.saveSession()
-        afterTabsLeft()
+        afterTabsLeft(to: target)
     }
 
     /// Takes `tab` out of this window without closing a pane.
@@ -123,7 +123,7 @@ extension TerminalWindowController {
     /// counts, and — when nothing is left — the window closed without
     /// asking (nothing in it to ask about), unless the editor holds unsaved
     /// changes: a fresh tab then, as after the last tab's close.
-    private func afterTabsLeft() {
+    private func afterTabsLeft(to target: TerminalWindowController) {
         keyMirror.refresh()
         updateGroupBars()
         updateAttentionBadge()
@@ -132,6 +132,8 @@ extension TerminalWindowController {
         if unsavedEditorFile != nil {
             newTab(from: nil)
         } else {
+            // Tabs closed a moment ago aren't ended by a move: they go along.
+            handClosing(to: target)
             window?.close()
         }
     }

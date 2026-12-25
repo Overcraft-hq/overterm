@@ -443,7 +443,7 @@ extension TerminalWindowController {
     /// if the tab has none, and the column shown when that tab is the one
     /// on screen — you watch what the agent does.
     package func agentBrowser(forPane tag: String) -> AgentBrowser? {
-        guard let tab = store.tabs.first(where: { $0.terminals.contains { $0.processTag == tag } }),
+        guard let tab = store.liveTabs.first(where: { $0.terminals.contains { $0.processTag == tag } }),
             let workspace = browserWorkspace(for: tab)
         else { return nil }
         if tab.id == store.selectedID {

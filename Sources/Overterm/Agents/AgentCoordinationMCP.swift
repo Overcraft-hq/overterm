@@ -103,6 +103,7 @@ package enum AgentCoordinationMCP {
             case .allowed(let choice) where question.choices.contains(choice): return BrowserMCP.textResult(AgentQuestion.answered(choice))
             case .allowed, .declined: return BrowserMCP.textResult(AgentQuestion.dismissed)
             case .timedOut: return BrowserMCP.errorResult(AgentQuestion.timedOut(MCPApprovals.timeoutWords))
+            case .closed: return BrowserMCP.errorResult(MCPApprovals.closedMessage)
             }
         }
     }

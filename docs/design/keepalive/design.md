@@ -137,7 +137,7 @@ Don't free the surface. `removeTab` splits in two:
 
 Types: `ClosedTabs.swift` gains `ClosingTab` (the live `Tab`, its `ClosedTab` for later, the deadline, the sheet's
 survivor answers) and the pure `GraceClock` (monotonic time). `TerminalWindowController+ClosedTabs.swift` pops a closing
-tab before a closed one. The setting is `tabs.closeGrace` (seconds, default 30, 0 off, at most 300).
+tab before a closed one. The setting is `general.closeGrace` (seconds, default 30, 0 off, at most 300).
 
 ### What must keep holding
 

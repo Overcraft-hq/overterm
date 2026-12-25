@@ -28,7 +28,7 @@ extension TerminalWindowController {
         changesHunkMarks.onPress = { [weak self] path, lines in self?.showPlanRows(causedBy: path, lines: lines) }
         TerraformMCP.startPlan = { card, checkout, pane, mode in
             for controller in NSApp.windows.compactMap({ $0.windowController as? TerminalWindowController }) {
-                guard controller.store.tabs.contains(where: { $0.terminals.contains { $0.processTag == pane } }) else { continue }
+                guard controller.store.liveTabs.contains(where: { $0.terminals.contains { $0.processTag == pane } }) else { continue }
                 return await controller.agentPlan(card, checkout: checkout, mode: mode)
             }
             return .failure(TerraformReadFailure(message: "The pane that asked isn't in any window."))

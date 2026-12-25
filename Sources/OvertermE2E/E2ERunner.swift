@@ -101,6 +101,7 @@ package final class E2ERunner {
         "peek": { await $0.peekScenario() },
         "peekFilter": { await $0.peekFilterScenario() },
         "quitWhenDone": { await $0.quitWhenDoneScenario() },
+        "closeGrace": { await $0.closeGraceScenario() },
         "scrollback": { await $0.scrollbackScenario() },
         "openFromFinder": { await $0.openFromFinderScenario() },
         "sessions": { await $0.sessionsScenario() },

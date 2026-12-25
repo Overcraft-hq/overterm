@@ -29,7 +29,7 @@ extension TerminalWindowController {
     /// The window's contained panes that publish ports, by container.
     package func publishingContainerPanes() -> [String: AgentContainerPane] {
         var boxes: [String: AgentContainerPane] = [:]
-        for tab in store.tabs {
+        for tab in store.liveTabs {
             for pane in tab.terminals {
                 if case .contained(let box) = pane.sandbox, !box.ports.isEmpty { boxes[box.name] = box }
             }

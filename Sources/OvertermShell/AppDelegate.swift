@@ -178,20 +178,24 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // Every window's tabs but a window whose own close just asked.
         let tabs = open.flatMap(\.store.tabs)
         // The Docker pages' live container shells end too, and ask.
-        let live = Self.liveShells(open)
-        if armed, live <= wait.answered.shells {
+        let shellCount = Self.liveShells(open)
+        if armed, shellCount <= wait.answered.shells {
             return settleQuit(survivorBoxes, open: open)
         }
-        let shells = DockerTerminals.closeSentence(live)
-        guard !tabs.isEmpty, TerminalWindowController.needsCloseConfirmation(tabs, quitting: true) || shells != nil else { return quitting() }
+        let shells = DockerTerminals.closeSentence(shellCount)
+        // Closed a moment ago and still running: they end now, and are named.
+        let closing = open.flatMap(\.store.closing)
+        let live = tabs + closing.map(\.tab)
+        guard !tabs.isEmpty, TerminalWindowController.needsCloseConfirmation(live, quitting: true) || shells != nil else { return quitting() }
         // What goes on running is named: it may be why this asks (D-16);
         // a checkbox each, by tab (ACT-G1).
-        let groups = TerminalWindowController.survivorsByTab(tabs)
+        let groups = TerminalWindowController.survivorsByTab(live)
         let boxes = TerminalWindowController.survivorBoxes(groups)
+        TerminalWindowController.tick(boxes?.1 ?? [], as: closing)
         // Never at a log-out, a restart or a shut-down: waiting would cancel it.
         let facts = Self.isLogOut || armed ? QuitWhenDone.Facts() : TerminalWindowController.quitFacts()
         let alert = Self.quitAlert(
-            tabs: tabs, windows: open.filter { !$0.store.tabs.isEmpty }.count, facts: facts, shells: shells,
+            tabs: tabs, windows: open.filter { !$0.store.tabs.isEmpty }.count, facts: facts, shells: shells, closing: closing.map(\.tab.title),
             survivors: TerminalWindowController.survivorsSaid(groups), purpose: purpose)
         alert.accessoryView = boxes?.0
         let answer = Self.ask(alert)
@@ -210,7 +214,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
     /// The quit question. While a turn runs, waiting for it is the default,
     /// and the button beside it says Now.
     package static func quitAlert(
-        tabs: [Tab], windows: Int, facts: QuitWhenDone.Facts, shells: String?, survivors: String, purpose: QuitWhenDone.Purpose = .quit
+        tabs: [Tab], windows: Int, facts: QuitWhenDone.Facts, shells: String?, closing: [String] = [], survivors: String, purpose: QuitWhenDone.Purpose = .quit
     ) -> NSAlert {
         let verb = purpose == .quit ? "Quit" : "Relaunch"
         let alert = NSAlert()
@@ -222,7 +226,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         alert.informativeText =
             [
                 question, TerminalWindowController.closeWarning(for: tabs, quitting: true) + " Tabs come back on the next launch; agents resume their conversation.",
-                shells, survivors.isEmpty ? nil : survivors,
+                closing.isEmpty ? nil : CloseGrace.ending(closing), shells, survivors.isEmpty ? nil : survivors,
             ].compactMap { $0 }.joined(separator: "\n\n")
         if question != nil {
             alert.addButton(withTitle: "\(verb) When Agents Finish")
@@ -303,7 +307,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // A terraform write typed in a pane dies with it (4.8): asked
         // whatever the close setting says; Interrupt cancels the quit.
         let controllers = WindowList.controllers
-        let writes = controllers.flatMap { $0.terraformWrites(tabs: $0.store.tabs, path: .quit) }
+        let writes = controllers.flatMap { $0.terraformWrites(tabs: $0.store.liveTabs, path: .quit) }
             .filter { answered?.writes.contains($0.pid) != true }
         if let question = TerraformCloseGuard.question(writes, path: .quit) {
             switch Self.ask(TerminalWindowController.terraformCloseAlert(question)) {
@@ -392,7 +396,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         survivorBoxes = boxes
         var unsaved: [String: Int] = [:]
         for (index, controller) in open.enumerated() { unsaved.merge(controller.unsavedMarks(everyWindow: index == 0)) { _, new in new } }
-        let writes = WindowList.controllers.flatMap { $0.terraformWrites(tabs: $0.store.tabs, path: .quit) }
+        let writes = WindowList.controllers.flatMap { $0.terraformWrites(tabs: $0.store.liveTabs, path: .quit) }
         QuitWait.shared.arm(
             purpose,
             answered: QuitWhenDone.Answered(
@@ -484,7 +488,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // find the others' still there.
         let windows = WindowList.controllers
         windows.forEach { $0.saveFinalSession() }
-        windows.forEach { $0.store.tabs.forEach { $0.terminals.forEach { $0.close() } } }
+        windows.forEach { $0.store.liveTabs.forEach { $0.terminals.forEach { $0.close() } } }
         // Copies made to be read (a resolved compose config) don't outlive the app.
         NSApp.windows.compactMap { $0.windowController as? TerminalWindowController }.forEach { $0.removeDockerReadCopies() }
         // shutdown/exit to each language server, so none outlives the app.
