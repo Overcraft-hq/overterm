@@ -107,10 +107,22 @@ final class BrowserExtensionHost: NSObject, WKWebExtensionControllerDelegate {
             return
         }
         contexts[record.id] = context
-        if webExtension.hasBackgroundContent {
-            do { try await context.loadBackgroundContent() } catch { problems[record.id] = error.localizedDescription }
-        }
+        if webExtension.hasBackgroundContent { loadBackground(of: context, id: record.id) }
         owner.actionsChanged.send()
+    }
+
+    /// Its background page started, awaited by nobody: WebKit may never
+    /// answer, and a load that waited for it held everything after it —
+    /// the other extensions' too.
+    private func loadBackground(of context: WKWebExtensionContext, id: String) {
+        Task { [weak self] in
+            var problem: String?
+            do { try await context.loadBackgroundContent() } catch { problem = error.localizedDescription }
+            guard let self, self.contexts[id] === context else { return }
+            if let problem { self.problems[id] = problem }
+            self.owner.refreshEntries()
+            self.owner.actionsChanged.send()
+        }
     }
 
     func unload(_ id: String) {

@@ -381,7 +381,11 @@ package final class BrowserExtensions: ObservableObject {
     }
 
     private func startHost() async -> BrowserExtensionHost? {
-        guard let made = host else { return nil }
+        guard isOn else { return nil }
+        if let made = hostIfMade { return made }
+        // Loaded here alone: `host` starts a load of its own beside it.
+        let made = BrowserExtensionHost(owner: self)
+        hostIfMade = made
         await made.loadAll()
         return made
     }
