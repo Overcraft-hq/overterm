@@ -393,8 +393,6 @@ package struct TabItemView: View {
     private var isSelected: Bool { tab.id == store.selectedID && !store.pageShowing }
     private var isRenaming: Bool { tab.id == store.renamingID }
 
-    private var symbol: String { tab.agent?.symbol ?? "terminal" }
-
     /// Its name as VoiceOver says it: `Announcer`'s, masked and short.
     private var spokenName: String { Announcer.tabName(custom: tab.customTitle, shellTitle: tab.shellTitle) }
 
@@ -438,11 +436,16 @@ package struct TabItemView: View {
     private var pinnedContent: some View {
         Group {
             if tab.activity.isWorking {
-                WorkingGlyph(symbol: symbol, size: 12)
+                WorkingGlyph(symbol: tab.tiles[0].symbol, size: 12)
             } else {
-                Image(systemName: symbol)
-                    .font(.system(size: ChromeMetrics.text(12), weight: .medium))
-                    .foregroundStyle(tab.color?.color ?? (isSelected ? theme.text : theme.dimText))
+                let tiles = tab.tiles
+                HStack(spacing: 2) {
+                    ForEach(tiles, id: \.name) { tile in
+                        TabGlyphView(
+                            tile: tile, color: tab.color?.color ?? tile.tint?.color(dark: theme.isDark) ?? (isSelected ? theme.text : theme.dimText),
+                            size: ChromeMetrics.text(tiles.count > 1 ? 10 : 12), weight: .medium)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -467,29 +470,22 @@ package struct TabItemView: View {
         }
     }
 
-    /// What the tab is, in a tile, with what it wants from you stuck to its
+    /// What the tab runs, in a tile (two for a split with
+    /// different programs), with what it wants from you stuck to its
     /// corner. The tile gives the glyph a ground of its own, so a badge can
     /// overlap it without landing on the title.
     private var icon: some View {
-        let kind = tab.kind
+        let tiles = tab.tiles
         // Pinned to production: the page's red, whatever the tab's colour.
         let production = tab.kubeBadge?.alert == true
-        return Image(systemName: tab.agent?.symbol ?? kind.symbol)
-            .font(.system(size: ChromeMetrics.text(11), weight: kind == .shell || production ? .bold : .regular))
-            .foregroundStyle(production ? ProductionColor.color : tab.color?.color ?? (isSelected ? theme.text : theme.text2))
-            .frame(width: 20, height: 20)
-            .background(RoundedRectangle(cornerRadius: 5).fill(theme.iconBg))
-            .overlay(alignment: .bottomTrailing) {
-                Group {
-                    if tab.isSuspended {
-                        SuspendedBadge(ring: isSelected ? theme.tabSel : theme.win, color: theme.text2)
-                    } else {
-                        StatusBadge(activity: tab.activity, ring: isSelected ? theme.tabSel : theme.win, quiet: tab.quiet != nil)
-                    }
-                }
-                .offset(x: 4, y: 4)
+        return TabTilesView(tiles: tiles, theme: theme, color: production ? ProductionColor.color : tab.color?.color, selected: isSelected, bold: production) {
+            if tab.isSuspended {
+                SuspendedBadge(ring: isSelected ? theme.tabSel : theme.win, color: theme.text2)
+            } else {
+                StatusBadge(activity: tab.activity, ring: isSelected ? theme.tabSel : theme.win, quiet: tab.quiet != nil)
             }
-            .help(tab.isSuspended ? "Suspended — right-click to resume" : quietText ?? tab.agent?.name ?? tab.kubeBadge?.help ?? kind.name)
+        }
+            .help(tab.isSuspended ? "Suspended — right-click to resume" : quietText ?? tab.kubeBadge?.help ?? tiles.map(\.name).joined(separator: ", "))
     }
 
     /// Icons off (Settings ▸ Appearance ▸ Tab icons): the badge alone, and

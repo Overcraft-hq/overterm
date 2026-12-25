@@ -36,6 +36,7 @@ extension E2ERunner {
         await muteChecks(first, beside: second)
         await historyChecks(first, second)
         await soundChecks(first, beside: second)
+        await tileChecks(first, beside: second)
     }
 
     /// OSC 9;4's number, from the pty to the bar.
@@ -162,6 +163,32 @@ extension E2ERunner {
         if tab.activity.handle(.bell, visible: false) { app.notifyUnlessHeld(tab) }
         check("with sounds off, none", AttentionNotifier.lastSound == .silent)
         tab.activity.seen()
+    }
+
+    /// The icon is the program's, two of them for a split with different
+    /// ones, and the shell's again at the prompt.
+    private func tileChecks(_ tab: Tab, beside other: Tab) async {
+        guard tab.terminals.count == 2, let left = tab.terminals.first, let right = tab.terminals.last else { return check("two panes", false) }
+        app.store.select(tab)
+        await pause(0.3)
+        func names() -> [String] { tab.tiles.map(\.name) }
+        check("at the prompt, a shell's", names() == ["Shell"], "\(names())")
+        left.insertText("tail -f /dev/null")
+        left.pressReturn()
+        check("a pager's glyph while it runs", await eventually(6) { names() == ["Pager"] }, "\(names())")
+        right.insertText("vim -u NONE -N")
+        right.pressReturn()
+        check("two tiles for two programs", await eventually(6) { Set(names()) == ["Pager", "Vim"] }, "\(names())")
+        await pause(0.4)
+        tabPicture("tiles")
+        await tabPictureLight("tiles")
+        app.store.select(other)
+        await pause(0.3)
+        left.pressControlC()
+        check("one again when one ends", await eventually(6) { names() == ["Vim"] }, "\(names())")
+        right.insertText(":q!")
+        right.pressReturn()
+        check("and the shell's again", await eventually(6) { names() == ["Shell"] }, "\(names())")
     }
 
     /// The waiting tab says what it asks, until answered.

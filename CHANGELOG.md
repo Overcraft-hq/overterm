@@ -38,6 +38,7 @@ version is tagged `v<version>`.
 - Tabs: Mute Tab — no notification, sound or Dock count from it, its marks and the chip's count stay, kept across launches — and Mark as Unread, which puts the mark back until the next visit; both in the tab's menu, the File menu and ⌘K
 - Tabs: Back (⌃⌘[) returns to the tab and pane you were in before a jump, Forward (⌃⌘]) goes on again — across windows, closed tabs skipped
 - Notifications: a sound of its own for a tab that waits, one that finished and one that failed — macOS's alert sounds, or none (Settings ▸ Notifications); the switch for all sounds stays over them
+- Tabs: the icon is the program's — an editor, Node, Python, Go, a database, tests and more, each with its own tint —, two tiles for a split running different ones; the same in the strip, the Tabs panel and Tab Peek
 
 ## 2.0.1 — 2026-12-24
 

@@ -1405,10 +1405,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func wire(_ pane: TerminalView, in tab: Tab) {
+        // A pane come from another tab brings what it runs.
+        tab.noteCommand(paneBlocks[ObjectIdentifier(pane)]?.ledger.running?.command, in: pane, since: nil)
         pane.onTitleChange = { [weak self, weak tab, weak pane] title in
             // Every pane's ledger, not only the focused one's: a build left
             // running in a split still wants its blocks recorded.
             self?.blocks(of: pane).titleChanged(title, cwd: pane?.workingDirectory, kubeconfig: pane?.environment["KUBECONFIG"])
+            if let self, let tab, let pane { tab.noteCommand(self.blocks(of: pane).ledger.running?.command, in: pane) }
             guard let tab, tab.terminal === pane else { return }
             tab.shellTitle = title
         }
@@ -1465,6 +1468,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         pane.onEvent = { [weak self, weak tab, weak pane] event in
             guard let self, let tab else { return }
             self.blocks(of: pane).handle(event)
+            if case .commandFinished = event, let pane { tab.noteCommand(self.blocks(of: pane).ledger.running?.command, in: pane) }
             // An archive command's end (#61): its exit code decides the removal.
             if case .commandFinished(let exit, _) = event, let pane { self.taskScripts.commandFinished(in: pane, exit: exit) }
             self.noteAttentionSignal(event, from: pane)

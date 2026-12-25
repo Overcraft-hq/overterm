@@ -21,13 +21,15 @@ package final class TabPeekModel: ObservableObject {
         package let agent: Agent?
         package let panes: Int
         package let isMuted: Bool
+        /// Its icon, as the strip draws it.
+        package let tiles: [TabTile]
         /// The checkout it works in (its folder's name — a worktree's is its branch's).
         package let checkout: String?
         /// A waiting agent's question with its choices, as the Inbox reads it.
         package var prompt: AgentPrompt?
 
         package init(
-            title: String, question: String? = nil, color: TabColor?, activity: TabActivity, agent: Agent?, panes: Int, isMuted: Bool = false, checkout: String? = nil, prompt: AgentPrompt? = nil
+            title: String, question: String? = nil, color: TabColor?, activity: TabActivity, agent: Agent?, panes: Int, isMuted: Bool = false, tiles: [TabTile] = [TabTile(.shell)], checkout: String? = nil, prompt: AgentPrompt? = nil
         ) {
             self.title = title
             self.question = question
@@ -36,6 +38,7 @@ package final class TabPeekModel: ObservableObject {
             self.agent = agent
             self.panes = panes
             self.isMuted = isMuted
+            self.tiles = tiles
             self.checkout = checkout
             self.prompt = prompt
         }
@@ -205,7 +208,12 @@ private struct TabPeekCard: View {
 
     private var header: some View {
         HStack(spacing: 5) {
-            status.frame(width: 13)
+            if ChromeMetrics.tabIcons, let entry {
+                TabTilesView(tiles: entry.tiles, theme: theme, size: 16) { StatusBadge(activity: entry.activity, ring: theme.strip) }
+                    .padding(.trailing, entry.tiles.count > 1 ? 0 : 2)
+            } else {
+                status.frame(width: 13)
+            }
             if let color = entry?.color { Circle().fill(color.color).frame(width: 6, height: 6) }
             Text(verbatim: entry?.question ?? entry?.title ?? "")
                 .font(.system(size: ChromeMetrics.text(11), weight: .medium))

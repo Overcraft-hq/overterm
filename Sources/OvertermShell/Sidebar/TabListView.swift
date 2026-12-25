@@ -116,7 +116,13 @@ private struct TabListRowView: View {
         let question = tab.shownQuestion
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Circle().fill(TabStatusStyle.color(for: tab.activity, idle: theme.text3.opacity(0.5))).frame(width: 7, height: 7)
+                if ChromeMetrics.tabIcons {
+                    TabTilesView(tiles: tab.tiles, theme: theme, color: tab.kubeBadge?.alert == true ? ProductionColor.color : nil, selected: selected, size: 18) {
+                        StatusBadge(activity: tab.activity, ring: selected ? theme.selected : theme.win, quiet: tab.quiet != nil)
+                    }
+                } else {
+                    Circle().fill(TabStatusStyle.color(for: tab.activity, idle: theme.text3.opacity(0.5))).frame(width: 7, height: 7)
+                }
                 Text(verbatim: question ?? row.title)
                     .font(.system(size: ChromeMetrics.text(12), weight: selected ? .semibold : .regular))
                     .foregroundStyle(question == nil ? theme.text : theme.orangeText)
@@ -144,7 +150,7 @@ private struct TabListRowView: View {
                 }
                 .font(.system(size: ChromeMetrics.text(10)))
                 .foregroundStyle(theme.dimText)
-                .padding(.leading, 13)
+                .padding(.leading, indent)
             }
             if question != nil {
                 // The question took the title's place: which tab it is goes under it.
@@ -153,13 +159,13 @@ private struct TabListRowView: View {
                     .foregroundStyle(theme.text3)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .padding(.leading, 13)
+                    .padding(.leading, indent)
             } else if let notice = row.notice, !SplitHostView.presenting {
                 Text(verbatim: notice)
                     .font(.system(size: ChromeMetrics.text(10)))
                     .foregroundStyle(row.mark == .waiting ? TabStatusStyle.waiting : theme.text3)
                     .lineLimit(2)
-                    .padding(.leading, 13)
+                    .padding(.leading, indent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,6 +185,9 @@ private struct TabListRowView: View {
         .accessibilityIdentifier("tabs.row.\(row.title)")
         .task(id: placeKey) { place = await Self.place(of: tab) }
     }
+
+    /// Under the title: past the icon, or the dot.
+    private var indent: CGFloat { ChromeMetrics.tabIcons ? 24 : 13 }
 
     private func stateColor(_ row: TabList.Row) -> Color {
         switch row.mark {
