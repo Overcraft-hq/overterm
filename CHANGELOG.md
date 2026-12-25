@@ -36,6 +36,7 @@ version is tagged `v<version>`.
 - Menu bar: the item opens a menu — what needs you, this Mac's CPU, memory and disk, the agents' work and quota with its age, the clipboard history's state — and Settings ▸ General ▸ Menu Bar shows it always or never, and CPU, memory, disk, the quota gauge or agents working beside its icon (all off by default)
 - Window: the right card (the changes, the pull request, a Docker container, any of its panes) resizes again by dragging its edge — the press went to a shut column's divider, which moved nothing
 - Window: the right pane has a × at the end of its tabs — it gives the slot back to what it took it from, and a Docker container's or project's detail closes with its tab
+- Docker: a container's detail tabs keep their whole words in a narrow card and scroll sideways, where they were cut to "Ove… Lo… Fil…"
 
 ## 2.0.1 — 2026-12-24
 
