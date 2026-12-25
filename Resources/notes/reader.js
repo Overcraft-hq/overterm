@@ -13,6 +13,9 @@
   // drops any value with `-->` in it — every flowchart arrow.
   let mermaidSources = [];
   let mermaidReady = false;
+  // mermaid.min.js runs every `.mermaid` element at the page's load unless
+  // told not to; the reader draws its own, through render().
+  if (window.mermaid) mermaid.startOnLoad = false;
   // Embedded drawings, by index — their targets, out of the attributes too.
   let drawingKeys = [];
   // Embedded PDFs, by index: their paths and pages.
@@ -402,7 +405,9 @@
 
   function setUpMermaid() {
     if (mermaidReady || !window.mermaid) return;
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: payload.dark ? "dark" : "default", fontFamily: "-apple-system, sans-serif" });
+    // Mermaid 13's "default" and "dark" are new themes; v12's, which notes
+    // were drawn with, are "classic" and "classic-dark" now.
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: payload.dark ? "classic-dark" : "classic", fontFamily: "-apple-system, sans-serif" });
     mermaidReady = true;
   }
 
@@ -421,19 +426,20 @@
           const { svg } = await mermaid.render("mermaid-" + ++mermaidSerial, source);
           mermaidCache.set(key, { svg });
         } catch (error) {
+          // Mermaid 13 throws a MermaidError and draws nothing into the page.
           mermaidCache.set(key, { error: String(error?.message ?? error) });
-          document.getElementById("dmermaid-" + mermaidSerial)?.remove();
         }
       }
       if (!node.isConnected) continue;
       const drawn = mermaidCache.get(key);
-      // Mermaid's own sanitizer is its bundled DOMPurify, which may lag ours:
-      // its SVG goes through ours too before it reaches the page.
+      // Mermaid 13 builds its SVG escaped, with no sanitizer of its own; it
+      // goes through the page's DOMPurify anyway before it reaches the page.
       if (drawn.svg) node.innerHTML = window.DOMPurify ? DOMPurify.sanitize(drawn.svg, svgPurifyOptions) : "";
       else node.innerHTML = `<div class="mermaid-error">${escapeHtml(drawn.error)}</div>`;
       node.removeAttribute("data-diagram");
     }
-    post({ rendered: true, mermaid: root.querySelectorAll(".mermaid svg").length });
+    // Mermaid 13's own <svg> has the class `mermaid` too: only the roots count.
+    post({ rendered: true, mermaid: root.querySelectorAll("div.mermaid > svg").length });
   }
 
   function properties() {
@@ -452,13 +458,12 @@
     ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|overterm-note):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
   };
 
-  // A diagram's SVG: its own <style> and the HTML labels in foreignObject
-  // kept, scripts, handlers and frames out as for a note.
+  // A diagram's SVG: its own <style> kept, scripts, handlers and frames out
+  // as for a note. Mermaid 13 draws its labels as SVG text (HTML labels are a
+  // plugin, not loaded), so no foreignObject and no HTML inside the SVG.
   const svgPurifyOptions = {
-    USE_PROFILES: { svg: true, svgFilters: true, html: true },
-    ADD_TAGS: ["foreignObject", "style"],
-    // HTML inside SVG only through foreignObject, where mermaid puts its labels.
-    HTML_INTEGRATION_POINTS: { foreignobject: true },
+    USE_PROFILES: { svg: true, svgFilters: true },
+    ADD_TAGS: ["style"],
     FORBID_TAGS: ["form", "iframe", "object", "embed", "script"],
     ALLOWED_URI_REGEXP: purifyOptions.ALLOWED_URI_REGEXP,
   };

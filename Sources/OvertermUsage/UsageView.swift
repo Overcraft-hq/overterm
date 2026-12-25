@@ -227,6 +227,21 @@ package struct UsageView: View {
         }
     }
 
+    private var breakdownTitle: some View {
+        Text("Where it went").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private func cutPicker(_ offered: [UsageCut]) -> some View {
+        Picker("", selection: $model.cut) {
+            ForEach(offered) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+
     /// Where the spend went (AGT-N3): a day's bars, or the worktrees,
     /// sessions and models it went to — from the logs already read.
     @ViewBuilder private var breakdown: some View {
@@ -234,15 +249,18 @@ package struct UsageView: View {
         let cut = offered.contains(model.cut) ? model.cut : .worktree
         let all = model.breakdown
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text("Where it went").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text)
-                Spacer(minLength: 0)
-                Picker("", selection: $model.cut) {
-                    ForEach(offered) { Text($0.title).tag($0) }
+            // The title beside the picker while both fit on one line, else
+            // above it — never squeezed into a letter-wide column.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    breakdownTitle
+                    Spacer(minLength: 0)
+                    cutPicker(offered)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                VStack(alignment: .leading, spacing: 6) {
+                    breakdownTitle
+                    cutPicker(offered)
+                }
             }
             if cut == .day {
                 days(all.byDay(from: model.scope.start()))
