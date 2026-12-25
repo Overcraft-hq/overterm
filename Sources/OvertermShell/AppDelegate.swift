@@ -121,6 +121,9 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // Settings ▸ Clipboard turns it on (an isolated run's key and
         // clipboard are its own).
         TerminalWindowController.wireClipboardHistory()
+        // The menu bar item, as Settings ▸ General ▸ Menu Bar has it: with
+        // "Always" it is there from launch (never in an isolated run).
+        MenuBarItem.shared.setNeedsUpdate()
         controller.dumpLayoutIfRequested()
         if let scenario = AppEnvironment.e2eScenario {
             if let start = Self.e2eStart {

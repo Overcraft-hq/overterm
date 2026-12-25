@@ -17,6 +17,10 @@ package enum ActivityLevel: Hashable, Sendable {
     /// Every process: the user's read in full (usage, every socket, argv),
     /// the others' named (the page, the switcher, an agent's read).
     case full
+    /// The system's meters alone (`SystemMeters`): no process beyond the
+    /// table every tick reads — the menu bar item's numbers, a few
+    /// counters a tick. Any full tick reads them too.
+    case meters
 }
 
 /// Every level the readers want, merged into what one tick reads (7.1):
@@ -29,6 +33,8 @@ package struct ActivityDemand: Hashable, Sendable {
     package var tabs: Set<UUID>? = []
     /// Processes read in depth.
     package var focus: Set<ActivityProcessID> = []
+    /// The system's meters, at any level (`ActivityLevel.meters`).
+    package var meters = false
 
     package init() {}
 
@@ -44,6 +50,7 @@ package struct ActivityDemand: Hashable, Sendable {
             if let mine = tabs, let wanted { tabs = mine.union(wanted) } else { tabs = nil }
         case .focus(let identities): focus.formUnion(identities)
         case .full: full = true
+        case .meters: meters = true
         }
     }
 
@@ -53,10 +60,14 @@ package struct ActivityDemand: Hashable, Sendable {
         merged.full = full || other.full
         if let mine = tabs, let theirs = other.tabs { merged.tabs = mine.union(theirs) } else { merged.tabs = nil }
         merged.focus.formUnion(other.focus)
+        merged.meters = meters || other.meters
         return merged
     }
 
-    package var isEmpty: Bool { !full && tabs?.isEmpty == true && focus.isEmpty }
+    package var isEmpty: Bool { !full && !meters && tabs?.isEmpty == true && focus.isEmpty }
+
+    /// Whether a tick for this reads the meters: a full one always.
+    package var readsMeters: Bool { full || meters }
 
     /// Whether any pane is read: then the user's processes outside every
     /// pane's tree have their markers read, and Overterm's helpers are read
@@ -72,6 +83,7 @@ package struct ActivityDemand: Hashable, Sendable {
     package func covers(_ other: ActivityDemand) -> Bool {
         if full { return true }
         if other.full { return false }
+        if other.meters, !meters { return false }
         switch (tabs, other.tabs) {
         case (nil, _): break
         case (.some, nil): return false

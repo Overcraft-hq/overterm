@@ -39,6 +39,7 @@ version is tagged `v<version>`.
 - Browser: while an agent uses a page a band says who and what it did last, with Take Over (its next calls held until Give Back) and Stop (⌘. in the browser); the page's edge is tinted and its tab shows ✦ — the band's place and the tint are settings
 - Browser: the pages sit in the toolbar's row beside the address, folded into one `N ▾` menu when the browser is narrow; a new page offers this checkout's servers, saved addresses and recently closed pages; the dev bar is a status line shown only with news, each part opening its drawer tab; `:5173` typed in the address or ⌘K opens that server, and the search engine is a setting
 - Browser: one browser in two sizes — ⇧⌘B beside the terminal, ⌥⌘L full size (was the Browser Page), ⤢ switches, the same pages and web views; each page's tab says whether this tab's agents can see it (✦) or no agent can (🔒), a click switches it, and what a new page starts as is a setting (held when edited outside); a session's Browser Page pages come back locked; ⌃⌘L focuses the address from anywhere
+- Menu bar: the item opens a menu — what needs you, this Mac's CPU, memory and disk, the agents' work and quota with its age, the clipboard history's state — and Settings ▸ General ▸ Menu Bar shows it always or never, and CPU, memory, disk, the quota gauge or agents working beside its icon (all off by default)
 
 ## 2.0.1 — 2026-12-24
 

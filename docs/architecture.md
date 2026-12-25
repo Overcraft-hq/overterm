@@ -1489,8 +1489,35 @@ become spaces, control characters go (no escape ends the bracketed paste
 early), 2,000 characters at most (`InboxModel.reply`). The card says what
 will be typed and where before Send.
 
-Also the Dock badge (as before) and, while anything waits, a menu bar
-item — which goes again when nothing does.
+Also the Dock badge (as before) and the menu bar item — by default only
+while anything waits, gone again when nothing does.
+
+## The menu bar item
+
+`MenuBarItem` (`Sources/OvertermShell/MenuBar/`) is the app's one
+`NSStatusItem`, never made in an isolated run. Settings ▸ General ▸ Menu
+Bar decides when it shows (`general.menuBarItem`: only while something
+needs you — the default, as it always was —, always, never) and what its
+button says beside the tray (`general.menuBarCPU`, `…Memory`, `…Disk`,
+`…Usage`, `…Working`, all off by default): one template image of SF
+Symbols and monospaced digits, its accessibility label saying what each
+number is. A click opens a menu built as it opens (`menuNeedsUpdate`):
+what needs you (each tab, Open Inbox), this Mac (CPU, memory, the home
+volume and any low one; the tabs' listening ports, Docker's running
+containers while it is connected, the Kubernetes forwards; Open Activity,
+Open Disk), the agents (working and waiting, each provider's tightest
+quota with its age — a rolled-over one says so, never a percentage —,
+today's estimate; Open Usage), the clipboard history (on: Open Clipboard
+History; off: Turn On… opens Settings ▸ Clipboard — the held setting is
+never changed from the menu), New Window and Settings…. Its words are
+`MenuBarStatus` and `MenuBarMenu`, pure (`MenuBarStatusTests`).
+
+It reads nothing of its own. The census's meters are a level of their own
+(`ActivityLevel.meters`: the system's counters, no process beyond the
+table), wanted every 5 s only while the button shows CPU or memory, and
+every 2 s while the menu is open; the disk guard counts it as a reader (one
+statfs a minute) only while the button shows disk; the quota and the tabs
+are the models' as they stand. With the defaults nothing new runs.
 
 ## Command blocks and the scroll map
 
