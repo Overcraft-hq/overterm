@@ -146,7 +146,7 @@ package enum MainMenu {
         // Ticked while the pane shows (TerminalWindowController.validateMenuItem).
         command(viewMenu, "Changes", #selector(TerminalWindowController.toggleDiff(_:)), "changes.toggle")
         // Ticked while the column shows; off with Settings ▸ Browser.
-        command(viewMenu, "Browser", #selector(TerminalWindowController.toggleBrowser(_:)), "browser.toggle")
+        command(viewMenu, "Browser Beside the Terminal", #selector(TerminalWindowController.toggleBrowser(_:)), "browser.toggle")
         // The window's own browser, a page over the body (browser Stage 3);
         // its key again goes back to the terminal.
         command(viewMenu, "Browser Full Size", #selector(TerminalWindowController.toggleBrowserPage(_:)), "browser.page")

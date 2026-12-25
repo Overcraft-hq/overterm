@@ -212,7 +212,7 @@ final class BrowserChromeTests: XCTestCase {
         XCTAssertEqual(spec?.heldWhenEditedOutside, true, "a security setting: held when settings.json is edited outside")
         XCTAssertEqual(Settings.shared.browserNewPageAccess, .tab)
         XCTAssertTrue(Settings.shared.browserRestorePages)
-        XCTAssertFalse(Settings.shared.browserLinksOpenFull)
+        XCTAssertEqual(Settings.shared.browserLinksOpenIn, .same)
     }
 
     func testASessionsBrowserPageComesBackLockedBesideTheKeptPages() {

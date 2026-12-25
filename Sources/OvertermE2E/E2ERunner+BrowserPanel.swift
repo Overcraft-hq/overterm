@@ -5,9 +5,9 @@ import AppKit
 /// however the pages change; shown, each section has its rows — the Browser
 /// Page's, this tab's, the checkout's other tabs', the tab's servers (a
 /// container's published port among them) and the simulator, pinned and
-/// recently closed — and a press opens each one's own place: a server
-/// beside the terminal by default, on the Browser Page with
-/// `browser.opensIn`. Pinned and closed addresses are kept in this run's
+/// recently closed — and a press opens each one's own place: full size by
+/// default (`browser.opensIn`), beside the terminal when set so or from a
+/// row's Open Beside, and full size whenever the full size is in the strip. Pinned and closed addresses are kept in this run's
 /// support folder and read back as the next launch would; a Private Page
 /// is in neither. Pages are an echo server's on 127.0.0.1.
 extension E2ERunner {
@@ -65,15 +65,23 @@ extension E2ERunner {
         workspace.newPage(URL(string: base + "/cookie/get?panel=second")!)
         _ = await eventually(5) { workspace.active?.url?.query == "panel=second" && workspace.active?.isLoading == false }
         if let row = await rowWhen(.thisTab, { $0.url?.query == "panel=hidden" }), case .tabPage(_, let index) = row.target {
+            check("a page row opens in either size", row.opensInEitherSize)
             app.openBrowserPanelRow(row)
             check(
-                "a press on this tab's page opens the column on it, over the Browser Page",
+                "by default a press opens it full size, in the strip's Browser tab, the column never popped open",
+                await eventually(3) { self.app.isBrowserFullSize && workspace.activeIndex == index && self.app.browserItem?.isCollapsed != false })
+            app.openBrowserPanelRow(row, size: .beside)
+            check(
+                "its menu's Open Beside opens the column on it, over the full size",
                 await eventually(3) {
                     self.app.store.showingOverlay == nil && self.app.browserItem?.isCollapsed == false && workspace.activeIndex == index
                 })
         } else {
             check("a This Tab row for the page", false, "\(panel.rows(.thisTab).map(\.spoken))")
         }
+        // From here, beside the terminal, as someone who set it so.
+        Settings.shared.set("browser.opensIn", .string("column"))
+        defer { Settings.shared.set("browser.opensIn", nil) }
 
         // Another tab of this checkout: its pages, by tab; a press goes there.
         app.newTab(nil)
@@ -107,17 +115,21 @@ extension E2ERunner {
             app.browserPanelActions.openInSafari(row.url!)
             check(
                 "…Open in Safari hands Safari the address alone", await eventually(3) { BrowserOpenIn.recorded.count == recorded + 1 && BrowserOpenIn.recorded.last?.url == row.url })
-            // Pinned, it opens where the setting says.
+            // Saved: beside, as set — but full size while the full size is in the strip.
             app.browserPanelActions.pin(row.url!, "Web")
             if let pinned = await rowWhen(.pinned, { $0.url == row.url }) {
-                Settings.shared.set("browser.opensIn", .string("page"))
+                app.showBrowserPage()
+                app.hideOverlay()
                 let pageCount = pageWorkspace.pages.count
                 app.openBrowserPanelRow(pinned)
                 check(
-                    "a saved address opens full size when browser.opensIn says so",
-                    await eventually(5) { self.app.store.showingOverlay == .browser && pageWorkspace.pages.count == pageCount + 1 && pageWorkspace.active?.url == row.url })
-                Settings.shared.set("browser.opensIn", nil)
-                app.hideOverlay()
+                    "with the full size in the strip, a saved address opens there and selects it, whatever the setting",
+                    await eventually(5) {
+                        self.app.store.showingOverlay == .browser && pageWorkspace.pages.count == pageCount + 1 && pageWorkspace.active?.url == row.url
+                            && self.app.browserItem?.isCollapsed != false
+                    })
+                app.closeOverlay(.browser)
+                _ = await eventually(3) { !self.app.isBrowserFullOpen }
             } else {
                 check("Save Address puts it in Saved", false, "\(panel.rows(.pinned).map(\.spoken))")
             }
@@ -139,7 +151,7 @@ extension E2ERunner {
             let pagesBefore = workspace.pages.count
             app.openBrowserPanelRow(row)
             check(
-                "a press reopens it where it was closed, beside the terminal",
+                "a press reopens it beside the terminal, as set",
                 await eventually(5) { workspace.pages.count == pagesBefore + 1 && workspace.active?.url?.query == "panel=second" })
             check("…and it leaves the list", await eventually(3) { !panel.rows(.recentlyClosed).contains { $0.url?.query == "panel=second" } })
         } else {
@@ -171,6 +183,14 @@ extension E2ERunner {
         app.browserPanelActions.newPrivatePage()
         check("New Private Page opens one beside the terminal", await eventually(3) { workspace.active?.isPrivate == true })
         if let index = workspace.pages.firstIndex(where: \.isPrivate) { workspace.close(index) }
+
+        // The header's ⋯: the browser in either size.
+        app.browserPanelActions.showBrowser(.full)
+        check("⋯ ▸ Open Browser Full Size shows it full size", await eventually(3) { self.app.isBrowserFullSize })
+        app.browserPanelActions.showBrowser(.beside)
+        check(
+            "⋯ ▸ Open Browser Beside puts the same browser beside the terminal",
+            await eventually(3) { self.app.store.showingOverlay == nil && self.app.browserItem?.isCollapsed == false && !self.app.isBrowserFullOpen })
 
         // Hidden again: nothing built.
         app.sidebarPanel.panel = .files

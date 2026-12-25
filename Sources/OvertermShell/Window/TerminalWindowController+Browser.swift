@@ -35,6 +35,7 @@ extension TerminalWindowController {
         browser.onClose = { [weak self] in self?.closeBrowser() }
         // ⤢ (browser UX): beside the terminal ↔ full size, the same pages.
         browser.onToggleZoom = { [weak self] in self?.toggleBrowserSize() }
+        browser.onStartItemOpened = { [weak self] size, other in self?.browserStartItemOpened(size: size, other: other) }
         browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
@@ -197,6 +198,17 @@ extension TerminalWindowController {
             }
     }
 
+    /// The title bar's globe: the browser where `browser.opensIn` says it
+    /// opens — full size, or beside the terminal as ⇧⌘B shows it.
+    package func toggleBrowserFromGlobe() {
+        switch Settings.shared.browserOpenSize(for: .globe, fullOpen: isBrowserFullOpen) {
+        case .full: toggleBrowserPage(nil)
+        case .beside: toggleBrowser(nil)
+        }
+    }
+
+    /// ⇧⌘B: the browser beside the terminal — always, whatever
+    /// `browser.opensIn` says —, or shut.
     @objc package func toggleBrowser(_ sender: Any?) {
         guard let browserItem, Settings.shared.browserEnabled else { return }
         // Full size: ⇧⌘B puts it beside the terminal again.
@@ -252,12 +264,12 @@ extension TerminalWindowController {
         guard Settings.shared.browserEnabled else { return [] }
         var items = [
             PaletteItem(
-                id: "a.openInBrowser", group: .action, title: "Open in Browser…", subtitle: "An address, in this tab's browser", symbol: "globe",
+                id: "a.openInBrowser", group: .action, title: "Open in Browser…", subtitle: "An address, where the browser opens", symbol: "globe",
                 placeholders: ["address"]
             ) { [weak self] _, values in
                 guard let self else { return }
                 guard let typed = values["address"], let url = self.browserURL(fromTyped: typed) else { return self.focusBrowserAddress(nil) }
-                self.openInBrowser(url, for: self.store.selected)
+                self.openBrowserAddress(url, from: .palette)
             }
         ]
         // The saved addresses (browser UX): each a row.
@@ -267,7 +279,7 @@ extension TerminalWindowController {
                 PaletteItem(
                     id: "b.saved.\(entry.url)", group: .action, title: "Open \(entry.title.isEmpty ? BrowserPanel.display(url) : entry.title) in Browser",
                     subtitle: BrowserPanel.display(url), symbol: BrowserPanel.savedSymbol
-                ) { [weak self] _, _ in self?.openBrowserAddress(url) })
+                ) { [weak self] _, _ in self?.openBrowserAddress(url, from: .palette) })
         }
         guard let tab = store.selected else { return items }
         var seen: Set<String> = []
@@ -281,7 +293,7 @@ extension TerminalWindowController {
                     id: "b.port.\(url.absoluteString)", group: .action,
                     title: "Open \(BrowserServers.server(of: port).map { "\($0.named.name) " } ?? "")\(port.endpoint) in Browser", subtitle: port.process,
                     symbol: "network"
-                ) { [weak self, weak tab] _, _ in self?.openInBrowser(url, for: tab) })
+                ) { [weak self] _, _ in self?.openBrowserAddress(url, from: .palette) })
         }
         return items
     }
@@ -292,7 +304,7 @@ extension TerminalWindowController {
         guard Settings.shared.browserEnabled, BrowserStartView.looksLikeAddress(query), let url = browserURL(fromTyped: query) else { return nil }
         return PaletteItem(
             id: "a.openTyped", group: .action, title: "Open \(BrowserPanel.display(url)) in Browser", subtitle: url.absoluteString, symbol: "globe"
-        ) { [weak self] _, _ in self?.openBrowserAddress(url) }
+        ) { [weak self] _, _ in self?.openBrowserAddress(url, from: .palette) }
     }
 
     /// The title bar's phone, beside the globe: the same column, showing
@@ -425,7 +437,7 @@ extension TerminalWindowController {
         let inside = BrowserLinks.opensInside(url, policy: Settings.shared.browserLinks)
         if let linkRecorder { return linkRecorder(url, inside) }
         if inside {
-            openInBrowser(url, for: tab)
+            openLinkInBrowser(url, for: tab)
         } else {
             NSWorkspace.shared.open(url)
         }

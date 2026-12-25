@@ -35,7 +35,11 @@ extension E2ERunner {
             "…which opens what is typed in this tab's browser",
             await eventually(5) { self.app.browserWorkspaces[tab.id]?.pages.contains { $0.url?.lastPathComponent == second.lastPathComponent } == true },
             "\(app.browserWorkspaces[tab.id]?.pages.map { $0.url?.absoluteString ?? "-" } ?? [])")
+        // Full size by default (`browser.opensIn`): put away for what follows.
+        if app.isBrowserFullOpen { app.closeOverlay(.browser) }
     }
+
+    private static func subviews(of view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(subviews(of:)) }
 
     /// BROW-U4: a server started while the empty column shows is offered
     /// at once, not after a tab switch — and ⌘K has a row for it (U3).
@@ -65,6 +69,16 @@ extension E2ERunner {
         check(
             "…and ⌘K has a row to open it", app.browserPaletteItems().contains { $0.title.hasSuffix(":\(port) in Browser") },
             app.browserPaletteItems().map(\.title).joined(separator: ", "))
+        // Its button offers both sizes, and says what ⌥-click does.
+        let button = app.browser.flatMap { browser in
+            Self.subviews(of: browser.view).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "browserPort-\(port)" }
+        }
+        check(
+            "the new page's button has Open Full Size and Open Beside in its menu",
+            button?.menu?.items.map(\.title) == ["Open Full Size", "Open Beside"], "\(button?.menu?.items.map(\.title) ?? [])")
+        check(
+            "…and its tooltip names ⌥-click as the keys are drawn", button?.toolTip?.contains(KeyHints.click(option: true)) == true,
+            button?.toolTip ?? "no button")
     }
 
     /// BROW-U5: a link from outside the browser doesn't take the place of

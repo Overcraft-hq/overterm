@@ -179,9 +179,9 @@ final class BrowserPanelTests: XCTestCase {
         XCTAssertEqual(BrowserPanel.sections(inputs).first?.rows.count, 3)
     }
 
-    func testTheSettingDefaultsBesideTheTerminal() {
-        XCTAssertEqual(SettingsSchema.byKey["browser.opensIn"]?.defaultValue, .string("column"))
-        XCTAssertEqual(Settings.shared.browserOpensIn, .column)
+    func testTheSettingDefaultsToFullSize() {
+        XCTAssertEqual(SettingsSchema.byKey["browser.opensIn"]?.defaultValue, .string("page"))
+        XCTAssertEqual(Settings.shared.browserOpensIn, .page)
         XCTAssertNotNil(KeyCommands.all.first { $0.id == "browser.panel" && $0.defaultKey == nil }, "a command with no key of its own")
         XCTAssertEqual(SidebarPanel.browser.commandID, "browser.panel")
         XCTAssertEqual(SidebarPanel.browser.toggleKey, "browser.enabled")

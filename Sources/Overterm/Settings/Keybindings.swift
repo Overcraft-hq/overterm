@@ -55,8 +55,11 @@ package struct KeyCombo: Hashable, Sendable {
     }
 
     /// As menus show it: ⌃⌥⇧⌘ and the key.
-    package var display: String {
-        (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "") + Self.displayName(key)
+    package var display: String { modifiersDisplay + Self.displayName(key) }
+
+    /// Its modifiers alone, as menus show them: ⌃⌥⇧⌘.
+    package var modifiersDisplay: String {
+        (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "")
     }
 
     private static func displayName(_ key: String) -> String {
@@ -528,7 +531,7 @@ package enum KeyCommands {
         .init("browser.openInSafari", "Open in Safari", group: "Panels"),
         .init("browser.openInTechnologyPreview", "Open in Safari Technology Preview", group: "Panels"),
         .init("browser.openInSimulator", "Open in Simulator", group: "Panels"),
-        .init("browser.toggle", "Browser", group: "Panels", key: "shift+cmd+b"),
+        .init("browser.toggle", "Browser Beside the Terminal", group: "Panels", key: "shift+cmd+b"),
         // Browser Stage 3 (analysis 4.7): the window's Browser Page, ⌥⌘L, and
         // a Private Page, ⇧⌥⌘N — neither bound by KeyCommands nor by Ghostty
         // v1.4.0's macOS defaults (⌥⌘ only W, I and the arrows; ⇧⌥⌘ only W

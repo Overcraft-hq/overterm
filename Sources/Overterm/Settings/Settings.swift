@@ -625,7 +625,7 @@ package final class Settings: ObservableObject {
     /// suspended (`BrowserPageSuspension`); 0, never.
     package var browserSuspendAfter: Int { browserEnabled ? max(0, Int(number("browser.suspendAfter") ?? 0)) : 0 }
     /// Where the rail panel's servers, pinned and typed addresses open (browser Stage 4).
-    package var browserOpensIn: BrowserPanel.OpensIn { BrowserPanel.OpensIn(rawValue: string("browser.opensIn")) ?? .column }
+    package var browserOpensIn: BrowserPanel.OpensIn { BrowserPanel.OpensIn(rawValue: string("browser.opensIn")) ?? .page }
     /// Browser UX: the toolbar's buttons beside the address, in the person's
     /// order; the rest wait in the ✦ and ⋯ menus.
     package var browserToolbarVisible: [BrowserToolbar.Action] {
@@ -646,8 +646,12 @@ package final class Settings: ObservableObject {
     }
     /// What the address field searches with.
     package var browserSearchEngine: BrowserSearchEngine { BrowserSearchEngine(rawValue: string("browser.searchEngine")) ?? .duckDuckGo }
-    /// Browser UX stage 5: a terminal's link opens the browser full size.
-    package var browserLinksOpenFull: Bool { browserEnabled && string("browser.linksOpenIn") == "full" }
+    /// A terminal's link: where the browser opens, or one size always.
+    package var browserLinksOpenIn: BrowserOpening.LinksOpenIn { BrowserOpening.LinksOpenIn(setting: string("browser.linksOpenIn")) }
+    /// Where a page from `source` opens (`BrowserOpening`).
+    package func browserOpenSize(for source: BrowserOpening.Source, fullOpen: Bool, other: Bool = false) -> BrowserOpening.Size {
+        BrowserOpening.size(for: source, opensIn: browserOpensIn, linksOpenIn: browserLinksOpenIn, fullOpen: fullOpen, other: other)
+    }
     /// Pages restored at launch.
     package var browserRestorePages: Bool { bool("browser.restorePages") }
     /// What a new page starts as: ✦ or 🔒.

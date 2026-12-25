@@ -54,8 +54,12 @@ package final class BrowserPanelModel: ObservableObject {
 /// What the panel's rows and header ask the window to do.
 @MainActor
 package struct BrowserPanelActions {
-    package var open: (BrowserPanel.Row) -> Void = { _ in }
-    package var openInBrowserPage: (URL) -> Void = { _ in }
+    /// A row pressed: where `browser.opensIn` says; `true`, ⌥ held — the other size.
+    package var open: (BrowserPanel.Row, Bool) -> Void = { _, _ in }
+    /// A row's menu: Open Full Size, Open Beside.
+    package var openIn: (BrowserPanel.Row, BrowserOpening.Size) -> Void = { _, _ in }
+    /// The header's ⋯: Open Browser Full Size, Open Browser Beside.
+    package var showBrowser: (BrowserOpening.Size) -> Void = { _ in }
     package var openInSafari: (URL) -> Void = { _ in }
     package var pin: (URL, String) -> Void = { _, _ in }
     package var unpin: (URL) -> Void = { _ in }
@@ -66,12 +70,13 @@ package struct BrowserPanelActions {
     /// and the move.
     package var moveTitle: (BrowserPanel.Row) -> String? = { _ in nil }
     package var move: (BrowserPanel.Row) -> Void = { _ in }
-    package var newPage: () -> Void = {}
+    /// The header's +; `true`, ⌥ held — the other size.
+    package var newPage: (Bool) -> Void = { _ in }
     package var newPrivatePage: () -> Void = {}
     /// The header's ⋯ ▸ Browser Settings….
     package var openSettings: () -> Void = {}
-    /// The header's address field, ↩: as `browser.opensIn` says.
-    package var openTyped: (String) -> Void = { _ in }
+    /// The header's address field, ↩: as `browser.opensIn` says; `true`, ⌥ held — the other size.
+    package var openTyped: (String, Bool) -> Void = { _, _ in }
 
     package init() {}
 }

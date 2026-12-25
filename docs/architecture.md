@@ -4655,10 +4655,18 @@ for that one layout, and keeps the window's frame. Room is
   `containerPorts` and `forwardPorts`, once an address, and the simulator's
   row with the device the column already knows), Saved (the address book's
   pinned addresses, so "pinned" means a page tab's pin only) and Recently
-  Closed, folded. A page row opens its own place (`openBrowserPanelRow`); a server,
-  a saved or a typed address opens beside the terminal, or full size
-  with Settings ▸ Browser ▸ `browser.opensIn`; each has Open Full Size
-  and Open in Safari (`BrowserOpenIn`, recorded in an isolated
+  Closed, folded. Where a page opens when nothing says where is
+  `BrowserOpening` (pure): `browser.opensIn` — full size by default, or
+  beside the terminal — for the panel's field, + and rows, ⌘K's address
+  and server rows, the new page's buttons and the title bar's globe; a
+  terminal's link by `browser.linksOpenIn` ("same", or a size kept from
+  before); while the full size is in the strip a page from the panel, ⌘K
+  or the new page opens there and never pops the column too; ⌥-click the
+  other size. ⇧⌘B (beside), ⌥⌘L (full) and ⤢ stay explicit, and an
+  agent's page goes to its tab's browser as before. Every page row
+  (`opensInEitherSize`) and new-page button has Open Full Size and Open
+  Beside (`openBrowserPanelRow(_:size:)`), the panel's ⋯ Open Browser Full
+  Size and Open Browser Beside (`showBrowser`), and rows Open in Safari (`BrowserOpenIn`, recorded in an isolated
   run). `BrowserPanelModel` builds only while it is the panel on screen
   (`updateBrowserPanelVisibility`): every workspace's `changed` reaches it
   through `BrowserWorkspace.anyChanged`, the tabs and the selected tab's

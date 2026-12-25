@@ -961,13 +961,13 @@ package enum SettingsSchema {
                 .init(value: "all", label: "Here, always"), .init(value: "none", label: "In your browser, always"),
             ]), defaultValue: .string("local"), requires: "browser.enabled"),
         SettingSpec(
-            key: "browser.opensIn", section: .browser, group: "Browser", title: "Addresses from the Browser panel open",
+            key: "browser.opensIn", section: .browser, group: "Browser", title: "The browser opens",
             help:
-                "A server, a pinned address or one typed in the rail's Browser panel. Each row's menu has the other place, and Open in Safari.",
+                "Where a page opens when nothing says where: the Browser panel's field, + and rows, ⌘K's addresses and servers, the new page's buttons, the title bar's globe. ⇧⌘B always shows it beside the terminal, ⌥⌘L always full size, ⤢ switches; a row's menu, or ⌥-click, opens the other size.",
             kind: .choice([
-                .init(value: "column", label: "Beside the terminal, in the tab's browser"),
-                .init(value: "page", label: "Full size, over the terminal"),
-            ]), defaultValue: .string("column"), requires: "browser.enabled"),
+                .init(value: "page", label: "Full size (a tab of its own)"),
+                .init(value: "column", label: "Beside the terminal"),
+            ]), defaultValue: .string("page"), requires: "browser.enabled"),
         SettingSpec(
             key: "browser.searchEngine", section: .browser, group: "Browser", title: "Search with",
             help: "What the address field searches when what you type isn't an address. A bare port — :5173 — opens this checkout's server on it.",
@@ -975,9 +975,12 @@ package enum SettingsSchema {
             requires: "browser.enabled"),
         SettingSpec(
             key: "browser.linksOpenIn", section: .browser, group: "Browser", title: "A link from the terminal opens the browser",
-            help: "Beside the terminal, or full size over it — the same browser and pages either way; ⤢ switches.",
-            kind: .choice([.init(value: "beside", label: "Beside the terminal"), .init(value: "full", label: "Full size, over the terminal")]),
-            defaultValue: .string("beside"), requires: "browser.enabled"),
+            help: "Where the browser opens, or always one size — the same browser and pages either way; ⤢ switches.",
+            kind: .choice([
+                .init(value: "same", label: "Where the browser opens"), .init(value: "beside", label: "Beside the terminal"),
+                .init(value: "full", label: "Full size"),
+            ]),
+            defaultValue: .string("same"), requires: "browser.enabled"),
         SettingSpec(
             key: "browser.restorePages", section: .browser, group: "Browser", title: "Open the pages again at launch",
             help: "Each tab's pages, and the locked ones, come back where they were — loaded only when they show. Off: every browser starts empty. A Private Page never comes back.",

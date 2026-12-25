@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The rail's Browser panel (`SidebarPanel.browser`, browser Stage 4; the
@@ -21,8 +22,13 @@ struct BrowserPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelHeader(title: "Browser", group: group, theme: theme) {
-                PanelHeaderButton(symbol: "plus", help: "New Page", action: actions.newPage, theme: theme)
+                PanelHeaderButton(symbol: "plus", help: BrowserPanelHints.other("New Page"), action: { actions.newPage(BrowserPanelHints.optionHeld) }, theme: theme)
                 Menu {
+                    Button("Open Browser Full Size") { actions.showBrowser(.full) }
+                        .accessibilityIdentifier("browser.panel.showFull")
+                    Button("Open Browser Beside") { actions.showBrowser(.beside) }
+                        .accessibilityIdentifier("browser.panel.showBeside")
+                    Divider()
                     Button("New Private Page", action: actions.newPrivatePage)
                     Divider()
                     Button("Browser Settings…", action: actions.openSettings)
@@ -46,7 +52,7 @@ struct BrowserPanelView: View {
                     ForEach(suggestions) { entry in
                         Button {
                             typed = ""
-                            actions.openTyped(entry.url)
+                            actions.openTyped(entry.url, BrowserPanelHints.optionHeld)
                         } label: {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(verbatim: entry.title.isEmpty ? entry.url : entry.title).lineLimit(1).foregroundStyle(theme.text)
@@ -128,7 +134,7 @@ struct BrowserPanelView: View {
             .onSubmit {
                 let text = typed
                 typed = ""
-                actions.openTyped(text)
+                actions.openTyped(text, BrowserPanelHints.optionHeld)
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 4)
@@ -180,25 +186,24 @@ private struct BrowserPanelRowView: View {
         .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? theme.rowHover : .clear).padding(.horizontal, 4))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture { actions.open(row) }
+        .onTapGesture { actions.open(row, BrowserPanelHints.optionHeld) }
         .contextMenu { menu }
-        .help(row.url?.absoluteString ?? row.title)
+        .help(BrowserPanelHints.rowHelp(row))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: row.spoken))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default) { actions.open(row) }
+        .accessibilityAction(.default) { actions.open(row, false) }
         .accessibilityIdentifier("browser.panel.\(section.rawValue).\(row.id)")
     }
 
     @ViewBuilder private var menu: some View {
-        Button("Open") { actions.open(row) }
-        if let url = row.url {
-            switch row.target {
-            case .address, .closed:
-                Button("Open Full Size") { actions.openInBrowserPage(url) }
-            default:
-                EmptyView()
+        Button("Open") { actions.open(row, false) }
+        if row.opensInEitherSize {
+            ForEach(BrowserOpening.Size.allCases, id: \.self) { size in
+                Button(size.openTitle) { actions.openIn(row, size) }
             }
+        }
+        if let url = row.url {
             if BrowserOpenIn.canOpen(url) {
                 Button("Open in Safari") { actions.openInSafari(url) }
             }
@@ -221,5 +226,27 @@ private struct BrowserPanelRowView: View {
         default:
             EmptyView()
         }
+    }
+}
+
+/// What the panel's rows and buttons say of ⌥ (browser UX): the other size.
+@MainActor
+enum BrowserPanelHints {
+    /// ⌥ held as the press lands.
+    static var optionHeld: Bool { NSEvent.modifierFlags.contains(.option) }
+
+    /// "New Page — ⌥-click: the other size".
+    static func other(_ title: String) -> String { "\(title)\n\(KeyHints.click(option: true)): \(otherSize)" }
+
+    /// A row's tooltip: its address, and what ⌥-click does.
+    static func rowHelp(_ row: BrowserPanel.Row) -> String {
+        let place = row.url?.absoluteString ?? row.title
+        guard row.opensInEitherSize else { return place }
+        return "\(place)\n\(KeyHints.click(option: true)): \(otherSize)"
+    }
+
+    /// The size ⌥ opens now, in words.
+    private static var otherSize: String {
+        Settings.shared.browserOpenSize(for: .panel, fullOpen: false, other: true) == .full ? "open full size" : "open beside the terminal"
     }
 }

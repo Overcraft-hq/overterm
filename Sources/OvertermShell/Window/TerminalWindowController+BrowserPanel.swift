@@ -128,8 +128,9 @@ extension TerminalWindowController {
 
     package var browserPanelActions: BrowserPanelActions {
         var actions = BrowserPanelActions()
-        actions.open = { [weak self] in self?.openBrowserPanelRow($0) }
-        actions.openInBrowserPage = { [weak self] in self?.showBrowserPage($0) }
+        actions.open = { [weak self] row, other in self?.openBrowserPanelRow(row, other: other) }
+        actions.openIn = { [weak self] row, size in self?.openBrowserPanelRow(row, size: size) }
+        actions.showBrowser = { [weak self] size in self?.showBrowser(size) }
         actions.openInSafari = { [weak self] url in
             Task { @MainActor in
                 if let problem = await BrowserOpenIn.open(url, in: .safari) { self?.developAlert("Not opened in Safari", problem) }
@@ -143,13 +144,13 @@ extension TerminalWindowController {
             guard let self, let page = self.browserPanelPage(row) else { return }
             self.moveBrowserPage(page)
         }
-        actions.newPage = { [weak self] in self?.openBrowserPanelNewPage(isPrivate: false) }
-        actions.newPrivatePage = { [weak self] in self?.openBrowserPanelNewPage(isPrivate: true) }
+        actions.newPage = { [weak self] other in self?.openBrowserPanelNewPage(isPrivate: false, other: other) }
+        actions.newPrivatePage = { [weak self] in self?.openBrowserPanelNewPage(isPrivate: true, other: false) }
         actions.openSettings = { [weak self] in self?.openSettings(.browser) }
-        actions.openTyped = { [weak self] typed in
+        actions.openTyped = { [weak self] typed, other in
             guard let self else { return }
             guard let url = self.browserURL(fromTyped: typed) else { return NSSound.beep() }
-            self.openBrowserAddress(url)
+            self.openBrowserAddress(url, from: .panel, other: other)
         }
         return actions
     }
@@ -167,8 +168,14 @@ extension TerminalWindowController {
         return BrowserLinks.url(fromTyped: typed, engine: Settings.shared.browserSearchEngine)
     }
 
-    /// A row pressed: its own place.
-    package func openBrowserPanelRow(_ row: BrowserPanel.Row) {
+    /// A row pressed: in the size `browser.opensIn` says — the full size
+    /// while it is in the strip —, the other with ⌥ (`BrowserOpening`).
+    package func openBrowserPanelRow(_ row: BrowserPanel.Row, other: Bool = false) {
+        openBrowserPanelRow(row, size: Settings.shared.browserOpenSize(for: .panel, fullOpen: isBrowserFullOpen, other: other))
+    }
+
+    /// A row in `size`: its menu's Open Full Size and Open Beside.
+    package func openBrowserPanelRow(_ row: BrowserPanel.Row, size: BrowserOpening.Size) {
         switch row.target {
         case .windowPage(let index):
             showBrowserPage()
@@ -178,51 +185,88 @@ extension TerminalWindowController {
             if store.selectedID != id { store.select(tab) }
             guard let workspace = browserWorkspace(for: tab) else { return }
             if workspace.pages.indices.contains(index) { workspace.select(index) }
-            if store.showingOverlay != nil { hideOverlay() }
-            if browserItem?.isCollapsed != false || browserColumn?.mode != .web {
-                browserColumn?.show(.web)
-                toggleBrowser(nil)
-            } else {
-                showSelectedBrowser()
-            }
+            showBrowser(size)
         case .address(let url):
-            openBrowserAddress(url)
+            openBrowser(url, size: size)
         case .simulator:
             if store.showingOverlay != nil { hideOverlay() }
             showSimulator()
         case .closed(let entry):
             guard let url = URL(string: entry.url) else { return }
             BrowserAddressStore.shared.reopened(entry)
-            switch entry.place {
-            case .browserPage: showBrowserPage(url)
-            case .tab: openBrowserBeside(url)
+            openBrowser(url, size: size)
+        }
+    }
+
+    /// A new-page view's button opened its page: the browser in the size
+    /// asked for, or `browser.opensIn`'s — the one it shows in if that is
+    /// full size, never shrunk by the setting.
+    package func browserStartItemOpened(size: BrowserOpening.Size?, other: Bool) {
+        let here: BrowserOpening.Size = isBrowserFullSize ? .full : .beside
+        let wanted = size ?? Settings.shared.browserOpenSize(for: .newPageView, fullOpen: here == .full, other: other)
+        if wanted != here { showBrowser(wanted) }
+    }
+
+    /// Whether the full size is in the window's strip, shown or not.
+    package var isBrowserFullOpen: Bool { store.openOverlays.contains(.browser) }
+
+    /// The browser in `size`, on the page it shows — the panel's ⋯ and a
+    /// page row's: full size, or beside the terminal (from full size, the
+    /// same pages moved back beside).
+    package func showBrowser(_ size: BrowserOpening.Size) {
+        guard Settings.shared.browserEnabled else { return NSSound.beep() }
+        switch size {
+        case .full:
+            showBrowserPage()
+        case .beside:
+            if store.showingOverlay == .browser { return toggleBrowserSize() }
+            if store.showingOverlay != nil { hideOverlay() }
+            if browserItem?.isCollapsed != false || browserColumn?.mode != .web {
+                browserColumn?.show(.web)
+                showBrowserColumn()
+            } else {
+                showSelectedBrowser()
             }
         }
     }
 
-    /// A server, a pinned or a typed address: where `browser.opensIn` says.
-    package func openBrowserAddress(_ url: URL) {
-        switch Settings.shared.browserOpensIn {
-        case .column: openBrowserBeside(url)
-        case .page: showBrowserPage(url)
+    /// A page at `url` in `size`.
+    package func openBrowser(_ url: URL, size: BrowserOpening.Size) {
+        switch size {
+        case .full: showBrowserPage(url)
+        case .beside: openBrowserBeside(url)
         }
     }
 
+    /// A server, a saved or a typed address: where `browser.opensIn` says
+    /// for `source`, the other size with ⌥.
+    package func openBrowserAddress(_ url: URL, from source: BrowserOpening.Source = .panel, other: Bool = false) {
+        openBrowser(url, size: Settings.shared.browserOpenSize(for: source, fullOpen: isBrowserFullOpen, other: other))
+    }
+
+    /// A link from a terminal, Tab Info or a port pill, for `tab`: the
+    /// selected tab's in the size `browser.linksOpenIn` says; another tab's
+    /// in its own browser, as before.
+    package func openLinkInBrowser(_ url: URL, for tab: Tab?) {
+        guard let tab, tab === store.selected else { return openInBrowser(url, for: tab) }
+        openBrowser(url, size: Settings.shared.browserOpenSize(for: .terminalLink, fullOpen: isBrowserFullOpen))
+    }
+
     /// Beside the terminal, in the selected tab's browser — over a page showing, the terminal first.
-    private func openBrowserBeside(_ url: URL) {
+    package func openBrowserBeside(_ url: URL) {
         if store.showingOverlay != nil { hideOverlay() }
         openInBrowser(url, for: store.selected, newPage: true)
     }
 
-    /// The header's New Page and New Private Page: where `browser.opensIn` says.
-    private func openBrowserPanelNewPage(isPrivate: Bool) {
-        switch Settings.shared.browserOpensIn {
-        case .page:
+    /// The header's New Page and New Private Page: where `browser.opensIn` says, the other size with ⌥.
+    private func openBrowserPanelNewPage(isPrivate: Bool, other: Bool) {
+        switch Settings.shared.browserOpenSize(for: .panel, fullOpen: isBrowserFullOpen, other: other) {
+        case .full:
             showBrowserPage(isPrivate: isPrivate)
             if !isPrivate { browserPageHost.controller?.newPage() }
             browserPageHost.controller?.focusAddress()
-        case .column:
-            if store.showingOverlay != nil, store.showingOverlay != .browser { hideOverlay() }
+        case .beside:
+            if store.showingOverlay == .browser { toggleBrowserSize() } else if store.showingOverlay != nil { hideOverlay() }
             if isPrivate { return newPrivateBrowserPage(nil) }
             guard let tab = store.selected, let workspace = browserWorkspace(for: tab) else { return }
             workspace.newPage()

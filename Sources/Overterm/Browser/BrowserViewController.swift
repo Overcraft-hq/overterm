@@ -11,6 +11,10 @@ import WebKit
 package final class BrowserViewController: NSViewController, NSSearchFieldDelegate, NSTextViewDelegate {
     package var onClose: (() -> Void)?
     package var onToggleZoom: (() -> Void)?
+    /// A new-page view's button opened its address in this page: the size
+    /// asked for — its menu's Open Full Size or Open Beside —, or nil for
+    /// `browser.opensIn`'s; `true`, ⌥ held — the other size (`BrowserOpening`).
+    package var onStartItemOpened: ((BrowserOpening.Size?, Bool) -> Void)?
     /// The column wide (`ZoomedColumn.browser`), for an inspector that has
     /// no room in it (`BrowserInspectorPlace`).
     package var onWiden: (() -> Void)?
@@ -1198,8 +1202,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
                 open.bezelStyle = .rounded
                 open.lineBreakMode = .byTruncatingMiddle
                 open.identifier = NSUserInterfaceItemIdentifier(item.port.map { "browserPort-\($0)" } ?? "browserStart-\(section.id.rawValue)-\(index)")
-                open.toolTip = item.url.absoluteString
+                open.toolTip = startItemHelp(item)
                 open.tag = index
+                open.menu = startItemMenu(index)
                 empty.addArrangedSubview(open)
                 index += 1
             }
@@ -1215,9 +1220,42 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     @objc private func openStartItem(_ sender: NSButton) {
         guard startItems.indices.contains(sender.tag) else { return }
         let item = startItems[sender.tag]
+        openStartItem(item, size: nil, other: NSApp.currentEvent?.modifierFlags.contains(.option) == true)
+    }
+
+    /// A new-page view's button's menu: Open Full Size, Open Beside.
+    @objc private func openStartItemSized(_ sender: NSMenuItem) {
+        guard startItems.indices.contains(sender.tag), let raw = sender.representedObject as? String,
+            let size = BrowserOpening.Size(rawValue: raw)
+        else { return }
+        openStartItem(startItems[sender.tag], size: size, other: false)
+    }
+
+    private func openStartItem(_ item: BrowserStartView.Item, size: BrowserOpening.Size?, other: Bool) {
         // A page closed lately leaves Recently Closed, as the panel's row does.
         if let closed = item.closed { BrowserAddressStore.shared.reopened(closed) }
         open(item.url)
+        onStartItemOpened?(size, other)
+    }
+
+    private func startItemMenu(_ index: Int) -> NSMenu {
+        let menu = NSMenu()
+        for size in BrowserOpening.Size.allCases {
+            let entry = NSMenuItem(title: size.openTitle, action: #selector(openStartItemSized(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.tag = index
+            entry.representedObject = size.rawValue
+            entry.identifier = NSUserInterfaceItemIdentifier("browserStartOpen-\(size.rawValue)")
+            menu.addItem(entry)
+        }
+        return menu
+    }
+
+    /// Its address, and what ⌥-click does — the key as `KeyHints` says it.
+    private func startItemHelp(_ item: BrowserStartView.Item) -> String {
+        let here: BrowserOpening.Size = opensFullSize ? .full : .beside
+        let other = Settings.shared.browserOpenSize(for: .newPageView, fullOpen: here == .full, other: true)
+        return "\(item.url.absoluteString)\n\(KeyHints.click(option: true)): \(other == .full ? "open full size" : "open beside the terminal")"
     }
 
     private func updateToolbar(url: URL?, loading: Bool, back canBack: Bool, forward canForward: Bool) {

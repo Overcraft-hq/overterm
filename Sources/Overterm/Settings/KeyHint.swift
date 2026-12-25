@@ -16,6 +16,12 @@ package enum KeyHints {
         return "\(title) (\(key))"
     }
 
+    /// A click with modifiers held, as a tooltip says it: "⌥-click". The
+    /// symbols are `KeyCombo`'s, never written into the text.
+    package static func click(control: Bool = false, option: Bool = false, shift: Bool = false, command: Bool = false) -> String {
+        KeyCombo(control: control, option: option, shift: shift, command: command, key: "").modifiersDisplay + "-click"
+    }
+
     /// `text` with the command's key in it: `%@` stands for the key. Nil
     /// when the command is unbound, so the hint isn't drawn with a gap.
     package static func text(_ text: String, command id: String, keys: Keybindings = .shared) -> String? {

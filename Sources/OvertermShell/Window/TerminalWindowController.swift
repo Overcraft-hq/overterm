@@ -632,7 +632,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     closeReview: { [weak self] in self?.closeReview($0) },
                     renameEnded: { [weak self] in self?.focusSelectedTerminal() },
                     setPinned: { [weak self] tab, pinned in self?.store.setPinned(tab, pinned) },
-                    toggleBrowser: { [weak self] in self?.toggleBrowser(nil) },
+                    toggleBrowser: { [weak self] in self?.toggleBrowserFromGlobe() },
                     toggleSimulator: { [weak self] in self?.toggleSimulator(nil) },
                     resume: { [weak self] in self?.resumeTab($0) },
                     resumeAll: { [weak self] in self?.store.tabs.filter(\.isSuspended).forEach { self?.resumeTab($0) } },
@@ -1454,11 +1454,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             guard let url = URL(string: text), BrowserLinks.opensInside(url, policy: Settings.shared.browserLinks) else { return false }
             DispatchQueue.main.async { [weak self, weak tab] in
                 guard let self, let tab else { return }
-                self.openInBrowser(url, for: tab)
-                // `browser.linksOpenIn`: full size rather than beside the terminal.
-                if Settings.shared.browserLinksOpenFull, self.store.selected === tab, self.store.showingOverlay != .browser {
-                    self.showOverlay(.browser)
-                }
+                // `browser.linksOpenIn`: the size the browser opens in, or its own.
+                self.openLinkInBrowser(url, for: tab)
             }
             return true
         }

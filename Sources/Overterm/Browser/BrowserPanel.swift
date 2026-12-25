@@ -68,6 +68,15 @@ package enum BrowserPanel {
         /// Its page's problems since its tab was last looked at (BROW-N3): the count on the row.
         package var problems = 0
 
+        /// A page or an address, which either size can show: its menu's
+        /// Open Full Size and Open Beside, ⌥-click the other.
+        package var opensInEitherSize: Bool {
+            switch target {
+            case .tabPage, .address, .closed: true
+            case .windowPage, .simulator: false
+            }
+        }
+
         /// What VoiceOver and the scenarios read.
         package var spoken: String {
             [title, subtitle, isPrivate ? "private" : nil, isShowing ? "showing" : nil, BrowserPanel.problemsText(problems)].compactMap { $0 }
