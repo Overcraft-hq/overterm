@@ -146,7 +146,7 @@ extension TerminalWindowController {
         var actions = BrowserPanelActions()
         actions.open = { [weak self] row, other in self?.openBrowserPanelRow(row, other: other) }
         actions.openIn = { [weak self] row, size in self?.openBrowserPanelRow(row, size: size) }
-        actions.showBrowser = { [weak self] size in self?.showBrowser(size) }
+        actions.chooseSize = { [weak self] size in self?.chooseBrowserSize(size) }
         actions.openInSafari = { [weak self] url in
             Task { @MainActor in
                 if let problem = await BrowserOpenIn.open(url, in: .safari) { self?.developAlert("Not opened in Safari", problem) }
@@ -260,6 +260,20 @@ extension TerminalWindowController {
                 showSelectedBrowser()
             }
         }
+    }
+
+    /// ⋯ ▸ Browser Opens (the panel's, the browser's own): `browser.opensIn`
+    /// set to `size`, and the browser showing now moved to it — full size ↔
+    /// beside the terminal (`BrowserOpening.choose`). With none showing,
+    /// only where the next page opens changes.
+    package func chooseBrowserSize(_ size: BrowserOpening.Size) {
+        guard Settings.shared.browserEnabled else { return NSSound.beep() }
+        let besideShows = browserItem?.isCollapsed == false && browserColumn?.mode == .web
+        let showing: BrowserOpening.Size? = isBrowserFullSize ? .full : besideShows ? .beside : nil
+        let choice = BrowserOpening.choose(size, showing: showing, fullOpen: isBrowserFullOpen)
+        Settings.shared.set("browser.opensIn", .string(choice.opensIn.rawValue))
+        if choice.closeFull { closeOverlay(.browser) }
+        if let move = choice.move { showBrowser(move) }
     }
 
     /// A page at `url` in `size` — in `profile`'s store if named, else the one new pages open in.

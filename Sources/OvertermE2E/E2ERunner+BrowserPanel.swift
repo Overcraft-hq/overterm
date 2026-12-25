@@ -186,13 +186,43 @@ extension E2ERunner {
         check("New Private Page opens one beside the terminal", await eventually(3) { workspace.active?.isPrivate == true })
         if let index = workspace.pages.firstIndex(where: \.isPrivate) { workspace.close(index) }
 
-        // The header's ⋯: the browser in either size.
-        app.browserPanelActions.showBrowser(.full)
-        check("⋯ ▸ Open Browser Full Size shows it full size", await eventually(3) { self.app.isBrowserFullSize })
-        app.browserPanelActions.showBrowser(.beside)
+        // The header's ⋯ ▸ Browser Opens: a ticked pair, the setting — and the browser showing moved with it.
+        func opensIn() -> String? { Settings.shared.value("browser.opensIn")?.string }
+        app.browserPanelActions.chooseSize(.full)
+        check("⋯ ▸ Browser Opens ▸ Full Size sets where pages open", opensIn() == "page", "\(opensIn() ?? "nil")")
+        check("…and moves the browser beside the terminal to full size", await eventually(3) { self.app.isBrowserFullSize })
+        app.browserPanelActions.chooseSize(.beside)
+        check("⋯ ▸ Browser Opens ▸ Beside the Terminal sets it back", opensIn() == "column", "\(opensIn() ?? "nil")")
         check(
-            "⋯ ▸ Open Browser Beside puts the same browser beside the terminal",
-            await eventually(3) { self.app.store.showingOverlay == nil && self.app.browserItem?.isCollapsed == false && !self.app.isBrowserFullOpen })
+            "…and puts the same browser beside the terminal, the full size's chip gone, not selected",
+            await eventually(3) {
+                self.app.store.showingOverlay == nil && self.app.browserItem?.isCollapsed == false && self.app.browserColumn?.isLent == false
+                    && !self.app.isBrowserFullOpen && self.app.browser?.opensFullSize == false
+            })
+        // The owner's case: the full size in the strip but not on screen, nothing beside.
+        app.closeBrowser()
+        app.showBrowserPage()
+        _ = await eventually(3) { self.app.isBrowserFullSize }
+        app.hideOverlay()
+        _ = await eventually(3) { self.app.store.showingOverlay == nil }
+        check("(the full size in the strip, nothing shown)", app.isBrowserFullOpen && app.browserItem?.isCollapsed != false)
+        app.browserPanelActions.chooseSize(.beside)
+        check(
+            "with no browser showing, Beside the Terminal only says where the next page opens — the hidden chip no longer forcing full size",
+            opensIn() == "column" && !app.isBrowserFullOpen && app.browserItem?.isCollapsed != false
+                && Settings.shared.browserOpenSize(for: .panel, fullOpen: app.isBrowserFullOpen) == .beside)
+        app.browserPanelActions.chooseSize(.full)
+        await pause(0.3)
+        check(
+            "…and Full Size likewise, nothing opened",
+            opensIn() == "page" && app.store.showingOverlay == nil && app.browserItem?.isCollapsed != false)
+        if let menu = app.browser?.developToolbarMenu() {
+            let ticked = menu.items.filter { $0.identifier?.rawValue.hasPrefix("browserDevelopMenu.opens.") == true }
+            check(
+                "the browser's own ⋯ has the same pair, the setting ticked",
+                ticked.map(\.title) == ["Full Size", "Beside the Terminal"] && ticked.map(\.state) == [.on, .off], "\(ticked.map(\.title))")
+        }
+        Settings.shared.set("browser.opensIn", .string("column"))
 
         // Hidden again: nothing built.
         app.sidebarPanel.panel = .files

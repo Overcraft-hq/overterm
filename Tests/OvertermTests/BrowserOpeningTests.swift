@@ -63,4 +63,28 @@ final class BrowserOpeningTests: XCTestCase {
         }
         XCTAssertEqual(Settings.shared.browserOpenSize(for: .panel, fullOpen: false), .full)
     }
+
+    /// ⋯ ▸ Browser Opens: the setting follows the pick, and the browser
+    /// showing moves to it — every size showing × every size picked.
+    func testBrowserOpensMovesTheBrowserShowing() {
+        typealias Choice = BrowserOpening.Choice
+        // Full size showing.
+        XCTAssertEqual(BrowserOpening.choose(.full, showing: .full, fullOpen: true), Choice(opensIn: .page, move: nil, closeFull: false))
+        XCTAssertEqual(BrowserOpening.choose(.beside, showing: .full, fullOpen: true), Choice(opensIn: .column, move: .beside, closeFull: false))
+        // Beside showing.
+        XCTAssertEqual(BrowserOpening.choose(.full, showing: .beside, fullOpen: false), Choice(opensIn: .page, move: .full, closeFull: false))
+        XCTAssertEqual(BrowserOpening.choose(.beside, showing: .beside, fullOpen: false), Choice(opensIn: .column, move: nil, closeFull: false))
+        // None showing: only the setting.
+        XCTAssertEqual(BrowserOpening.choose(.full, showing: nil, fullOpen: false), Choice(opensIn: .page, move: nil, closeFull: false))
+        XCTAssertEqual(BrowserOpening.choose(.beside, showing: nil, fullOpen: false), Choice(opensIn: .column, move: nil, closeFull: false))
+        // The full size's chip in the strip, not on screen: Beside puts it away, or pages would still open full size.
+        XCTAssertEqual(BrowserOpening.choose(.beside, showing: nil, fullOpen: true), Choice(opensIn: .column, move: nil, closeFull: true))
+        XCTAssertEqual(BrowserOpening.choose(.beside, showing: .beside, fullOpen: true), Choice(opensIn: .column, move: nil, closeFull: true))
+        XCTAssertEqual(BrowserOpening.choose(.full, showing: nil, fullOpen: true), Choice(opensIn: .page, move: nil, closeFull: false))
+        // …and what the setting then says for a page from the panel.
+        let after = BrowserOpening.choose(.beside, showing: nil, fullOpen: true)
+        XCTAssertEqual(BrowserOpening.size(for: .panel, opensIn: after.opensIn, fullOpen: !after.closeFull), .beside)
+        for size in BrowserOpening.Size.allCases { XCTAssertEqual(BrowserOpening.Size(size.opensIn), size) }
+        XCTAssertEqual(BrowserOpening.Size.allCases.map(\.choiceTitle), ["Full Size", "Beside the Terminal"])
+    }
 }

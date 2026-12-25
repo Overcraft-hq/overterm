@@ -60,8 +60,8 @@ package struct BrowserPanelActions {
     package var open: (BrowserPanel.Row, Bool) -> Void = { _, _ in }
     /// A row's menu: Open Full Size, Open Beside.
     package var openIn: (BrowserPanel.Row, BrowserOpening.Size) -> Void = { _, _ in }
-    /// The header's ⋯: Open Browser Full Size, Open Browser Beside.
-    package var showBrowser: (BrowserOpening.Size) -> Void = { _ in }
+    /// The header's ⋯ ▸ Browser Opens: `browser.opensIn` set, the browser showing moved to it.
+    package var chooseSize: (BrowserOpening.Size) -> Void = { _ in }
     package var openInSafari: (URL) -> Void = { _ in }
     /// Save Address and Remove from Saved, in the row's profile.
     package var pin: (URL, String, String) -> Void = { _, _, _ in }

@@ -19,6 +19,33 @@ package enum BrowserOpening {
         package var openTitle: String { self == .full ? "Open Full Size" : "Open Beside" }
 
         package init(_ opensIn: BrowserPanel.OpensIn) { self = opensIn == .page ? .full : .beside }
+
+        /// `browser.opensIn`'s value for this size.
+        package var opensIn: BrowserPanel.OpensIn { self == .full ? .page : .column }
+
+        /// Its item in ⋯ ▸ Browser Opens.
+        package var choiceTitle: String { self == .full ? "Full Size" : "Beside the Terminal" }
+    }
+
+    /// ⋯ ▸ Browser Opens, picked: what changes.
+    package struct Choice: Equatable, Sendable {
+        /// `browser.opensIn`, set to the size picked.
+        package var opensIn: BrowserPanel.OpensIn
+        /// The browser on screen moved to that size; nil when none shows,
+        /// or it shows in that size already.
+        package var move: Size?
+        /// The full size's chip, in the strip but not on screen, put away:
+        /// while it is there pages open full size whatever the setting says.
+        package var closeFull: Bool
+    }
+
+    /// `picked` in ⋯ ▸ Browser Opens, with the browser `showing` in a size
+    /// now (nil: none on screen) and the full size in the strip or not:
+    /// the setting follows the pick, and so does the browser showing.
+    package static func choose(_ picked: Size, showing: Size?, fullOpen: Bool) -> Choice {
+        Choice(
+            opensIn: picked.opensIn, move: showing.flatMap { $0 == picked ? nil : picked },
+            closeFull: picked == .beside && fullOpen && showing != .full)
     }
 
     /// What opened the page.

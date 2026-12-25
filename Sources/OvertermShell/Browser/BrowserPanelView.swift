@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The rail's Browser panel (`SidebarPanel.browser`, browser Stage 4; the
-/// browser UX's servers first): New Page and a ⋯ menu (New Private Page,
-/// Browser Settings…) in its header, an address field suggesting saved and
+/// browser UX's servers first): New Page and a ⋯ menu (Browser Opens ▸ Full
+/// Size / Beside the Terminal, New Private Page, Browser Settings…) in its header, an address field suggesting saved and
 /// recently visited addresses, then the tab's servers and the simulator,
 /// this tab's pages, the window's, the checkout's other tabs', the saved
 /// addresses and — folded — the pages closed lately. An empty section is
@@ -35,10 +35,14 @@ struct BrowserPanelView: View {
                 .accessibilityIdentifier("browser.panel.history")
                 PanelHeaderButton(symbol: "plus", help: BrowserPanelHints.other("New Page"), action: { actions.newPage(BrowserPanelHints.optionHeld) }, theme: theme)
                 Menu {
-                    Button("Open Browser Full Size") { actions.showBrowser(.full) }
-                        .accessibilityIdentifier("browser.panel.showFull")
-                    Button("Open Browser Beside") { actions.showBrowser(.beside) }
-                        .accessibilityIdentifier("browser.panel.showBeside")
+                    // A pair, ticked: where pages open (`browser.opensIn`), and the browser showing with it.
+                    Section("Browser Opens") {
+                        let opens = BrowserOpening.Size(settings.browserOpensIn)
+                        ForEach(BrowserOpening.Size.allCases, id: \.self) { size in
+                            Toggle(size.choiceTitle, isOn: Binding(get: { opens == size }, set: { _ in actions.chooseSize(size) }))
+                                .accessibilityIdentifier(size == .full ? "browser.panel.showFull" : "browser.panel.showBeside")
+                        }
+                    }
                     Divider()
                     Button("New Private Page", action: actions.newPrivatePage)
                     Divider()

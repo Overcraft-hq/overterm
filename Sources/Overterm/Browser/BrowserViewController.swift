@@ -11,6 +11,8 @@ import WebKit
 package final class BrowserViewController: NSViewController, NSSearchFieldDelegate, NSTextViewDelegate {
     package var onClose: (() -> Void)?
     package var onToggleZoom: (() -> Void)?
+    /// ⋯ ▸ Browser Opens: `browser.opensIn` set, this browser moved to it (`BrowserOpening.choose`).
+    package var onChooseSize: ((BrowserOpening.Size) -> Void)?
     /// A new-page view's button opened its address in this page: the size
     /// asked for — its menu's Open Full Size or Open Beside —, or nil for
     /// `browser.opensIn`'s; `true`, ⌥ held — the other size (`BrowserOpening`).
@@ -56,7 +58,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     /// Shown full size (browser UX): a page made here starts as
     /// `browser.newPageAccess` says of one opened full size.
-    package var opensFullSize = false
+    package var opensFullSize = false {
+        didSet { zoomButton.toolTip = Self.zoomHelp(full: opensFullSize) }
+    }
 
     /// Whether agents can reach the page showing.
     package var pageAgentsReach: Bool {
@@ -276,7 +280,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         button(external, "safari", "Open in Your Browser", #selector(openExternally), id: "browserExternal")
         button(moveButton, "rectangle.2.swap", "Move Page", #selector(movePagePressed), id: "browserMovePage")
         moveButton.isHidden = true
-        button(zoomButton, "arrow.up.left.and.arrow.down.right", "Zoom Browser", #selector(toggleZoom), id: "browserZoom")
+        button(zoomButton, "arrow.up.left.and.arrow.down.right", Self.zoomHelp(full: false), #selector(toggleZoom), id: "browserZoom")
         let close = closeButton
         button(close, "xmark", "Close Browser", #selector(closeBrowser), id: "closeBrowser")
         button(agentMenuButton, "sparkles", "Ask an Agent — about this page, an element you pick, its errors", #selector(showAgentMenu(_:)), id: "browserAgentMenu")
@@ -1710,11 +1714,16 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         openConsoleHeight = consoleHeight.constant
     }
 
+    /// ⤢'s tooltip: it switches this browser only — where pages open is ⋯ ▸ Browser Opens.
+    package static func zoomHelp(full: Bool) -> String {
+        "\(full ? "Beside the Terminal" : "Full Size") — this browser only; where pages open is ⋯ ▸ Browser Opens"
+    }
+
     package func setZoomed(_ zoomed: Bool) {
         isZoomed = zoomed
         let symbol = zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
         zoomButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
-        zoomButton.toolTip = zoomed ? "Give the Terminal Back" : "Zoom Browser"
+        zoomButton.toolTip = Self.zoomHelp(full: opensFullSize)
     }
 
     package func focusAddress() {
@@ -1980,6 +1989,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     }
 
     /// ⋯ ▸ Profile for New Pages: new pages open in it; pages open keep theirs.
+    @objc private func chooseSize(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let size = BrowserOpening.Size(rawValue: raw) else { return }
+        onChooseSize?(size)
+    }
+
     @objc private func chooseProfile(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         BrowserProfileState.shared.choose(id)
@@ -2023,6 +2037,19 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             let item = NSMenuItem(title: "Profile for New Pages", action: nil, keyEquivalent: "")
             item.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.profile")
             item.submenu = list
+            menu.addItem(item)
+        }
+        // Where pages open, ticked — and this browser moved there with it.
+        menu.addItem(.separator())
+        let heading = NSMenuItem(title: "Browser Opens", action: nil, keyEquivalent: "")
+        heading.isEnabled = false
+        menu.addItem(heading)
+        let opens = BrowserOpening.Size(Settings.shared.browserOpensIn)
+        for size in BrowserOpening.Size.allCases {
+            let item = menuItem(size.choiceTitle, #selector(chooseSize(_:)), id: "browserDevelopMenu.opens.\(size.rawValue)")
+            item.representedObject = size.rawValue
+            item.state = size == opens ? .on : .off
+            item.indentationLevel = 1
             menu.addItem(item)
         }
         menu.addItem(.separator())
