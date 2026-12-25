@@ -18,7 +18,7 @@ extension E2ERunner {
         var prod = DatabaseConnection(name: "shop-prod", kind: .sqlite)
         prod.filePath = file.path
         try? model.store.save(prod)
-        check("a connection named …-prod is production by its name", prod.isProduction && !prod.production && !local.isProduction)
+        check("a connection named …-prod is production by its name", prod.isProduction && prod.productionClass == .automatic && !local.isProduction)
 
         Self.accessibilityTree(true)
         defer { Self.accessibilityTree(false) }
@@ -98,7 +98,60 @@ extension E2ERunner {
             "a local connection is asked as before",
             await eventually(10) { counted.count == 1 } && counted.last?.typedName == nil && counted.last?.production == false && asked.isEmpty,
             counted.last.map { "\($0.title) \($0.typedName ?? "-")" } ?? "none")
+
+        await databaseProductionClassChecks(prod, console: console)
         try? model.store.delete(prod)
+    }
+
+    /// The class set by hand, both ways and for every kind: a connection its
+    /// name makes production lowered (asked once, at Save) loses its label
+    /// and its typed name; a bucket store raised gets them.
+    private func databaseProductionClassChecks(_ prod: DatabaseConnection, console: SQLConsole) async {
+        let model = DatabaseModel.shared
+        var lowered = prod
+        lowered.productionClass = .notProduction
+        let question = DatabaseProduction.loweringQuestion(lowered, saved: prod)
+        check(
+            "lowering one its name makes production is asked, Return on Cancel",
+            question?.title == "Treat shop-prod as not production?" && question?.destroys == true, question?.title ?? "none")
+        check("…once: saved lowered, not again", DatabaseProduction.loweringQuestion(lowered, saved: lowered) == nil)
+        try? model.store.save(lowered)
+
+        var media = DatabaseConnection(name: "S3 - Prod", kind: .s3)
+        media.provider = .minio
+        media.host = "127.0.0.1"
+        check("a bucket store named “S3 - Prod” isn't production by its names", !media.isProduction)
+        media.productionClass = .production
+        try? model.store.save(media)
+        defer { try? model.store.delete(media) }
+
+        guard let sidebar = app.sidebarItem?.viewController.view else { return check("the sidebar", false) }
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+        func said() -> [String] { Self.accessibilityElementTexts(sidebar) }
+        func labelled(_ name: String) -> Bool? {
+            let words = said()
+            return words.firstIndex(of: name).map { words[$0...].prefix(3).contains("Production") }
+        }
+        check(
+            "the lowered one's row has no production label", await eventually(5) { labelled("shop-prod") == false },
+            said().prefix(40).joined(separator: " / "))
+        check(
+            "the raised bucket store's row has one", await eventually(5) { labelled("S3 - Prod") == true },
+            said().prefix(40).joined(separator: " / "))
+
+        // Lowered, a DROP is asked as any other's: no name to type.
+        var asked: [WriteConfirmation] = []
+        console.confirmNamed = { question in
+            asked.append(question)
+            return nil
+        }
+        console.confirm = { _, _ in false }
+        _ = await eventually(10) { !console.isRunning }
+        console.use(lowered)
+        console.run(["DROP TABLE audit"])
+        _ = await eventually(10) { !console.isRunning }
+        check("a DROP on the lowered one never asks for its name", asked.allSatisfy { $0.typedName == nil }, asked.map(\.title).joined(separator: " / "))
     }
 }
 #endif

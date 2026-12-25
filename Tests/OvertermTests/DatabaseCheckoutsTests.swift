@@ -47,7 +47,7 @@ final class DatabaseCheckoutsTests: XCTestCase {
                 local, checkout: "/work/shop-fix", moves: moved, repository: repository, bindings: [local.id: [DatabaseCheckouts.key("/work/other")]]),
             "another repository's database on the same port")
         var production = connection("shop")
-        production.production = true
+        production.productionClass = .production
         XCTAssertNil(DatabaseCheckouts.derived(production, checkout: "/work/shop-fix", moves: moved, repository: repository, bindings: boundToMain(production)))
         var defaultPort = connection("shop")
         defaultPort.port = nil

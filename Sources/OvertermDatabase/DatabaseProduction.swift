@@ -1,11 +1,31 @@
 import SwiftUI
 
-/// A connection's production class (issue #20, DB-G2; decision D-3's
-/// option b, Kubernetes' model): suggested by its names through the shared
-/// rule (`ProductionNames`), raised by hand (`DatabaseConnection.production`,
-/// kept in connections.json) and never lowered by it, labelled wherever the
-/// connection shows, and asked about with its name typed before a statement
-/// that destroys, a row save or a session's end. Nothing is locked: a
+/// A connection's production class as the person set it in its form
+/// (issue #20, DB-G2). Automatic is what its names suggest (`ProductionNames`);
+/// the other two win over them, both ways — the owner's decision, which
+/// replaced D-3's "only raised by hand". Kept in connections.json.
+package enum DatabaseProductionClass: String, Codable, CaseIterable, Identifiable, Sendable {
+    case automatic
+    case production
+    case notProduction
+
+    package var id: String { rawValue }
+
+    package var title: String {
+        switch self {
+        case .automatic: "Automatic"
+        case .production: "Production"
+        case .notProduction: "Not production"
+        }
+    }
+}
+
+/// A connection's production class: suggested by its names through the
+/// shared rule (`ProductionNames`), or set by hand either way
+/// (`DatabaseConnection.productionClass`), labelled wherever the connection
+/// shows — every kind, a bucket store's and Prometheus' too —, and asked
+/// about with its name typed before a statement that destroys, a row save,
+/// a file replaced or uploaded, or a session's end. Nothing is locked: a
 /// production connection is written to as any other, once the name is typed.
 extension DatabaseConnection {
     /// The names its class is read from, each with what it is.
@@ -30,14 +50,34 @@ extension DatabaseConnection {
     /// nil when none does.
     package var suggestedProduction: String? { ProductionNames.signal(productionNames) }
 
-    /// Production: its names say so, or it was set so by hand.
-    package var isProduction: Bool { production || suggestedProduction != nil }
+    /// Production: set so by hand, or left Automatic and its names say so.
+    /// Set Not production by hand, never — whatever its names say.
+    package var isProduction: Bool {
+        switch productionClass {
+        case .production: true
+        case .notProduction: false
+        case .automatic: suggestedProduction != nil
+        }
+    }
 
     /// Why it is production, for a label's tooltip; nil when it isn't.
     package var productionReason: String? {
-        if let suggested = suggestedProduction { return "Production: its \(suggested) says so." }
-        return production ? "Production: set so in its settings." : nil
+        switch productionClass {
+        case .production: "Production: set so in its settings."
+        case .notProduction: nil
+        case .automatic: suggestedProduction.map { "Production: its \($0) says so." }
+        }
     }
+
+    /// The form's Automatic, with what it comes to now: "Automatic —
+    /// production, because its name orders-prod says so".
+    package var automaticProductionTitle: String {
+        guard let suggested = suggestedProduction else { return "Automatic — not production: no name of its says so" }
+        return "Automatic — production, because its \(suggested) says so"
+    }
+
+    /// Set Not production by hand over names that say production.
+    package var isLoweredByHand: Bool { productionClass == .notProduction && suggestedProduction != nil }
 }
 
 /// The questions a production connection's writes are asked with. Pure.
@@ -60,6 +100,21 @@ package enum DatabaseProduction {
             guarded.detail += "\n\n“\(connection.name)” is production: type its name to go on."
         }
         return guarded
+    }
+
+    /// What saving `connection` asks first when it lowers one its names make
+    /// production to Not production — once: nil when it was saved lowered
+    /// already (`saved`, the connection as the form opened it), when it
+    /// isn't lowered, and for any raise. Return is Cancel's.
+    package static func loweringQuestion(_ connection: DatabaseConnection, saved: DatabaseConnection?) -> WriteConfirmation? {
+        guard connection.isLoweredByHand, saved?.isLoweredByHand != true, let suggested = connection.suggestedProduction else { return nil }
+        let name = connection.name.trimmingCharacters(in: .whitespaces)
+        return WriteConfirmation(
+            title: "Treat \(name) as not production?", scope: WriteConfirmation.productionMark + name, production: true,
+            detail: "Its \(suggested) says production. Destructive statements will no longer ask for its name, "
+                + "and it loses its Production label"
+                + (connection.agentAccess == nil ? ", and agents get what a connection that isn't production gets." : "; its Agents setting, set by hand, stays."),
+            button: "Treat as Not Production", destroys: true)
     }
 
     /// Whether what came back from `question` lets it go: an answer, and
