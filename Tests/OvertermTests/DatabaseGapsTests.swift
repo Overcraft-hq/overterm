@@ -336,6 +336,26 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertTrue(moved.production)
     }
 
+    /// An upload replaces a file under the same key: off production it asks
+    /// nothing, as before; on production — a bucket store set so by hand
+    /// too — the connection's name is typed.
+    func testAnUploadOnProductionIsTyped() throws {
+        var media = DatabaseConnection(name: "S3 - Prod", kind: .s3)
+        XCTAssertNil(StorageCopy.uploadQuestion(["a.csv"], to: "s3://b/in/", on: media), "not production: no question")
+        media.productionClass = .production
+        let one = try XCTUnwrap(StorageCopy.uploadQuestion(["a.csv"], to: "s3://b/in/", on: media))
+        XCTAssertEqual(one.title, "Upload “a.csv”?")
+        XCTAssertEqual(one.typedName, "S3 - Prod")
+        XCTAssertTrue(one.production && one.destroys)
+        XCTAssertEqual(one.scope, WriteConfirmation.productionMark + "s3://b/in/")
+        XCTAssertFalse(DatabaseProduction.accepts("", for: one))
+        XCTAssertTrue(DatabaseProduction.accepts("S3 - Prod", for: one))
+        let many = try XCTUnwrap(StorageCopy.uploadQuestion(["a", "b", "c", "d", "e", "f"], to: "s3://b/", on: media))
+        XCTAssertEqual(many.title, "Upload 6 items?")
+        XCTAssertTrue(many.detail.contains("…"), many.detail)
+        XCTAssertNil(StorageCopy.uploadQuestion([], to: "s3://b/", on: media))
+    }
+
     func testAnS3CopyWhose200HoldsAnErrorFails() {
         let failed = Data("<?xml version=\"1.0\"?><Error><Code>InternalError</Code><Message>Try again.</Message></Error>".utf8)
         XCTAssertEqual(S3Client.copyError(failed), DatabaseError.failed("InternalError: Try again."))

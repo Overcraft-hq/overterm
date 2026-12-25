@@ -593,8 +593,17 @@ private struct StorageFolder: View {
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
             guard !session.connection.readOnly else { return false }
             FileTreeDrag.urls(providers) { urls in
-                model.expanded.insert(treeKey)
-                Task { await session.upload(urls, to: bucket, prefix: prefix) }
+                let upload = {
+                    model.expanded.insert(treeKey)
+                    Task { await session.upload(urls, to: bucket, prefix: prefix) }
+                }
+                // On production, asked with its name typed first.
+                let path = session.client.path(bucket: bucket, key: prefix)
+                if let question = StorageCopy.uploadQuestion(urls.map(\.lastPathComponent), to: path, on: session.connection) {
+                    actions.confirm(question) { upload() }
+                } else {
+                    upload()
+                }
             }
             return true
         }
