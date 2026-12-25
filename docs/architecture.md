@@ -8793,8 +8793,8 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   and database from the variables its image's documentation asks for, the
   host port it publishes — in the Database panel's form, filled in. Nothing
   is saved until the form is, and then the password goes to the keychain as
-  any connection's does. A server already saved — the same kind, host, port
-  and tunnel (`DatabaseStore.saved(like:)`) — is opened and stood on in the
+  any connection's does. A server already saved — the same kind, host, port,
+  tunnel, user and database (`DatabaseStore.saved(like:)`) — is opened and stood on in the
   panel instead: a second `d` makes no copy.
   *Which kind*: the words of the image's last component, then its whole
   path's less a component named for a tool (`DockerClient.readings`) — so
