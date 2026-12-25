@@ -646,6 +646,9 @@ package final class Settings: ObservableObject {
     }
     /// What the address field searches with.
     package var browserSearchEngine: BrowserSearchEngine { BrowserSearchEngine(rawValue: string("browser.searchEngine")) ?? .duckDuckGo }
+    /// What pages say they are (`browser.userAgent`), Safari's by default.
+    package var browserUserAgent: BrowserUserAgents.Choice { BrowserUserAgents.Choice(rawValue: string("browser.userAgent")) ?? .safari }
+    package var browserUserAgentCustom: String { string("browser.userAgentCustom") }
     /// `browser.agentProfile`: "tab", or a profile's id.
     package var browserAgentProfile: String {
         let text = string("browser.agentProfile")

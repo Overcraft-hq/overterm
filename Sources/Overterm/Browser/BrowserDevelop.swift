@@ -115,6 +115,33 @@ package enum BrowserUserAgents {
         }
     }
 
+    /// `browser.userAgent`: what every page says it is when nothing — Develop
+    /// ▸ User Agent, Device Mode — says otherwise.
+    package enum Choice: String, CaseIterable, Sendable {
+        /// Safari's, for this Mac's Safari: sites that refuse an "embedded
+        /// web view" (Google's sign-in) see the browser they know.
+        case safari
+        /// WebKit's own, as a bare web view says it.
+        case overterm
+        /// The text in `browser.userAgentCustom`.
+        case custom
+    }
+
+    /// What a new page's configuration appends to WebKit's own agent —
+    /// `applicationNameForUserAgent`, as Safari builds its own: "Version/26.2
+    /// Safari/605.1.15" after "… AppleWebKit/605.1.15 (KHTML, like Gecko)".
+    package static func applicationName(_ choice: Choice, safariVersion: String) -> String? {
+        choice == .safari ? "Version/\(safariVersion) Safari/605.1.15" : nil
+    }
+
+    /// The whole agent a page is given when nothing else says one: the
+    /// custom text, if chosen and it reads as one header line; else nil
+    /// (WebKit's own, with `applicationName`).
+    package static func fallback(_ choice: Choice, custom text: String) -> String? {
+        guard choice == .custom, case .success(let value) = custom(text) else { return nil }
+        return value
+    }
+
     /// The installed Safari's version ("26.2"), read once from its bundle;
     /// the fallback where Safari can't be found.
     @MainActor package static var installedSafariVersion: String {

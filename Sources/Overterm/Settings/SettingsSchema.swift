@@ -982,6 +982,18 @@ package enum SettingsSchema {
             ]),
             defaultValue: .string("same"), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.userAgent", section: .browser, group: "Browser", title: "Pages see the browser as",
+            help:
+                "Safari's, for this Mac's Safari — some sites, Google's sign-in among them, refuse what looks like a web view inside an app. A page's Develop ▸ User Agent and Device Mode still choose for it. New pages take a change.",
+            kind: .choice([
+                .init(value: "safari", label: "Safari"), .init(value: "overterm", label: "WebKit's own (a bare web view)"),
+                .init(value: "custom", label: "The text below"),
+            ]), defaultValue: .string("safari"), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.userAgentCustom", section: .browser, group: "Browser", title: "Custom user agent",
+            help: "One header line, used when the setting above says the text below.",
+            kind: .text(placeholder: "Mozilla/5.0 …", monospaced: true), defaultValue: .string(""), requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.restorePages", section: .browser, group: "Browser", title: "Open the pages again at launch",
             help: "Each tab's pages, and the locked ones, come back where they were — loaded only when they show. Off: every browser starts empty. A Private Page never comes back.",
             kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled"),

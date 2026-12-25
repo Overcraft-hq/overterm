@@ -228,6 +228,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         if given == nil { configuration.websiteDataStore = isPrivate ? .nonPersistent() : dataStore ?? BrowserDataStores.shared }
         self.isPrivate = isPrivate
         configuration.preferences.isElementFullscreenEnabled = true
+        // What it says it is (`browser.userAgent`): Safari's by default.
+        configuration.applicationNameForUserAgent = BrowserUserAgents.applicationName(
+            Settings.shared.browserUserAgent, safariVersion: BrowserUserAgents.installedSafariVersion)
         // The hammer opens the Web Inspector through WebKit's own
         // `_inspector`, which does nothing at all until developer extras
         // are on: `isInspectable` below only buys the right-click Inspect
