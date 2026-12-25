@@ -46,26 +46,80 @@ package struct DockerPull: Equatable, Sendable {
 extension DockerPageModel {
     // MARK: Database
 
+    static let databaseOff = "The Database client is off: Settings ▸ Database turns it on."
+
     /// Its connection, guessed from its image, env and published port,
-    /// in the Database panel's form — nothing saved until the form is.
-    package func openInDatabase(_ container: ContainerSummary) {
-        let unknown = "\(container.name) isn't a database Overterm knows (PostgreSQL, MySQL, MariaDB, ClickHouse)."
-        guard DockerDatabaseGuess.kind(of: container, reference: imageReference(of: container)) != nil || DockerClient.listsImageByID(container) else {
-            error = unknown
-            return
+    /// in the Database panel's form — nothing saved until the form is — or
+    /// the one saved for that server already. Why there is none is always
+    /// said, with the next step (`DockerDatabaseGuess.Refusal`): on the page
+    /// while it is on screen, else in an alert over the window the verb was
+    /// pressed in (the panel's menu, the right-hand pane). `act`: who starts
+    /// it then (the panel has its own).
+    package func openInDatabase(_ container: ContainerSummary, act: ((DockerEngine.ContainerAction) -> Void)? = nil) {
+        guard Settings.shared.databaseEnabled else { return sayNoDatabase(container, Self.databaseOff) }
+        let reference = imageReference(of: container)
+        guard DockerDatabaseGuess.kind(of: container, reference: reference) != nil || needsInspectForDatabase(container) else {
+            return refuseDatabase(container, .notADatabase(clientKind(of: container)), act: act)
+        }
+        guard let engine = docker.engine else {
+            return sayNoDatabase(container, "Docker isn't answering, so \(container.name) can't be read: start it, then open it again.")
         }
         Task {
-            guard let detail = try? await docker.engine?.container(container.Id) else { return }
-            // An image listed by its ID is known by the name inspect keeps.
-            guard DockerDatabaseGuess.kind(of: container, reference: detail.Config.Image) != nil else {
-                error = unknown
-                return
+            let detail: ContainerDetail
+            do {
+                detail = try await engine.container(container.Id)
+            } catch {
+                return sayNoDatabase(container, "Couldn't read \(container.name): \(error.localizedDescription)")
             }
-            guard let guess = DockerDatabaseGuess.guess(container, env: detail.env, endpoint: docker.endpoint, reference: detail.Config.Image) else {
-                error = "\(container.name) publishes no port on this Mac: the Database panel can't reach it."
-                return
+            // As it is now: the list's row may be from before it stopped.
+            let now = docker.container(container.Id) ?? container
+            switch DockerDatabaseGuess.find(now, env: detail.env, endpoint: docker.endpoint, reference: detail.Config.Image, detail: detail) {
+            case .success(let guess): actions?.openDatabase(guess)
+            case .failure(let refusal): refuseDatabase(now, refusal, detail: detail, act: act)
             }
-            actions?.openDatabase(guess)
+        }
+    }
+
+    /// Whether only its inspect can say what it is: an image listed by its
+    /// ID, or one Compose built under a name that says no kind.
+    package func needsInspectForDatabase(_ container: ContainerSummary) -> Bool {
+        Settings.shared.databaseEnabled
+            && (DockerClient.listsImageByID(container) || DockerClient.isBuiltUnnamed(container, reference: imageReference(of: container)))
+    }
+
+    private func refuseDatabase(
+        _ container: ContainerSummary, _ refusal: DockerDatabaseGuess.Refusal, detail: ContainerDetail? = nil, act: ((DockerEngine.ContainerAction) -> Void)?
+    ) {
+        let client = container.state == .running ? DockerClient.kind(of: container, reference: detail?.Config.Image, detail: detail) : nil
+        // The panel's own act asks nothing by itself: the engine's guard first.
+        let act: (DockerEngine.ContainerAction) -> Void = { [weak self] action in
+            guard let act else { return self?.act(action, on: [container]) ?? () }
+            self?.guardedAct(action, on: [container]) { act($0) }
+        }
+        let steps = refusal.steps(for: container, client: client).map { step in
+            ResourceStateAction(step.title) { [weak self] in
+                guard let self else { return }
+                if case .copyPorts = step {} else { self.error = nil }
+                switch step {
+                case .start: act(.start)
+                case .unpause: act(.unpause)
+                case .client(let kind): self.guardedExec(container, "Open \(kind.program)") { self.openClient(container) }
+                case .copyPorts(let line): self.actions?.copy(line)
+                }
+            }
+        }
+        sayNoDatabase(container, refusal.said(of: container, client: client, place: docker.endpoint?.remoteHost ?? "this Mac"), steps)
+    }
+
+    private func sayNoDatabase(_ container: ContainerSummary, _ why: String, _ steps: [ResourceStateAction] = []) {
+        let title = "Open \(container.name) in Database"
+        if visible {
+            errorSteps = (why, steps)
+            error = why
+        } else if steps.isEmpty {
+            actions?.alert(title, why)
+        } else {
+            actions?.choose(title, why, steps.map(\.title)) { steps[$0].perform() }
         }
     }
 
@@ -82,7 +136,7 @@ extension DockerPageModel {
         Task {
             do {
                 let detail = try await engine.container(container.Id)
-                guard let kind = DockerClient.kind(of: container, reference: detail.Config.Image) else { return }
+                guard let kind = DockerClient.kind(of: container, reference: detail.Config.Image, detail: detail) else { return }
                 actions?.run(DockerClient.command(kind, in: container, env: DockerClient.names(in: detail.env), endpoint: endpoint), nil)
             } catch {
                 let what = known.map { "\($0.program) in \(container.name)" } ?? "\(container.name)'s client"
@@ -95,7 +149,7 @@ extension DockerPageModel {
     /// Its own client's kind, as far as what is read says
     /// (`DockerClient.kind`).
     package func clientKind(of container: ContainerSummary, detail: ContainerDetail? = nil) -> DockerClient.Kind? {
-        DockerClient.kind(of: container, reference: imageReference(of: container, detail: detail))
+        DockerClient.kind(of: container, reference: imageReference(of: container, detail: detail), detail: readDetail(of: container, detail))
     }
 
     /// The name a container's image was made from, when the list says only
@@ -103,8 +157,12 @@ extension DockerPageModel {
     /// `detail` (the panel's). Never read for this.
     package func imageReference(of container: ContainerSummary, detail: ContainerDetail? = nil) -> String? {
         guard DockerClient.listsImageByID(container) else { return nil }
-        for known in [detail, session?.detail] where known?.Id == container.Id { return known?.Config.Image }
-        return nil
+        return readDetail(of: container, detail)?.Config.Image
+    }
+
+    /// Its inspect, when `detail` or the page's own detail has read it.
+    func readDetail(of container: ContainerSummary, _ detail: ContainerDetail?) -> ContainerDetail? {
+        [detail, session?.detail].compactMap { $0 }.first { $0.Id == container.Id }
     }
 
     // MARK: Models
