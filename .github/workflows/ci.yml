@@ -441,7 +441,13 @@ jobs:
           test -f Overterm.app/Contents/Frameworks/libduckdb.dylib
           # No end-to-end scenario nor fake server in a shipped build: they
           # are `#if E2E`, a debug build's or the E2E trait's (Package.swift).
-          if nm Overterm.app/Contents/MacOS/Overterm | grep -qE 'E2ERunner|FakeDockerEngine|FakeKubeAPI'; then
+          # Read in the binary the bundle was made from: the bundle's own is
+          # stripped of the names this looks for (make-app.sh).
+          full="$(swift build -c release --show-bin-path)/Overterm"
+          test "$(dwarfdump --uuid "$full" | awk '{ print $2 }')" = "$(dwarfdump --uuid Overterm.app/Contents/MacOS/Overterm | awk '{ print $2 }')"
+          nm "$full" > names.txt
+          grep -q OvertermShell names.txt  # it has its names, or the next line checks nothing
+          if grep -qE 'E2ERunner|FakeDockerEngine|FakeKubeAPI' names.txt; then
             echo "::error::the release binary has the end-to-end scenarios in it"; exit 1
           fi
 

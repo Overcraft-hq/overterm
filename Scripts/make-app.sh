@@ -369,6 +369,20 @@ chmod u+w "$CONTENTS/Frameworks/libduckdb.dylib"
 # before 26 without them.
 "$ROOT/Scripts/bundle-swift-libs.sh" "$APP_DIR"
 
+# The names of functions nothing outside the binary asks for: 100 MB of a
+# release build that running never reads. Before signing, which strip would
+# break; a debug build keeps them. The binary left in .build has them, and
+# make-dmg.sh packs it beside the DMG, so a crash report can still be read
+# (docs/debugging.md, Crash reports).
+if [[ "$CONFIG" == release ]]; then
+  for bin in "$CONTENTS/MacOS/${APP_NAME}" "$CONTENTS"/Helpers/*; do
+    before="$(stat -f %z "$bin")"
+    # It warns that the linker's signature is no longer good: signed below.
+    strip -x "$bin" 2>/dev/null || { echo "error: strip failed on $bin" >&2; exit 1; }
+    echo "==> stripped ${bin#"$CONTENTS/"}: $((before / 1000000)) MB, now $(($(stat -f %z "$bin") / 1000000)) MB"
+  done
+fi
+
 # The command first, then the app over it: its seal covers Helpers.
 codesign --force --sign - "$CONTENTS/Helpers/overterm"
 # The 3D reader's one entitlement: JavaScriptCore compiles its WebAssembly

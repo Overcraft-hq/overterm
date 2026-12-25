@@ -8,6 +8,7 @@ version is tagged `v<version>`.
 
 ## 2.0.2 — 2026-12-24
 
+- App: about 100 MB smaller installed, and a smaller download — the release leaves out the names of its functions, which running never reads; they are kept beside each release for reading crash reports
 - Browser: saves and fills passwords — a bar under the address offers to save a submitted login, the key in the address field fills a site's saved one after Touch ID, each in the keychain per profile; Settings ▸ Browser ▸ Passwords lists, shows, edits and imports them from Chrome's, Brave's, Safari's or 1Password's CSV; never on a page an agent is using, and no agent's tool sees them
 - Panes: a quieter header — the program first, its folder dimmed after it, the split, zoom and close buttons only on the focused pane or under the pointer; `appearance.paneHeaders` can be "hover", over the terminal while the pointer is at the pane's top, a warning always kept
 - Panes: Rename Pane… — a double-click on its header, or its menu — keeps a name of yours on it across launches, and Split Best Fit splits along the longer side (both in ⌘K and Settings ▸ Shortcuts, no key by default)

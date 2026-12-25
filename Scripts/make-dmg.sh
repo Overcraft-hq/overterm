@@ -40,6 +40,16 @@ if [[ ! -s "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata" ]];
   exit 1
 fi
 
+# The app's binary is stripped (make-app.sh): the one it was made from, with
+# every function's name, is packed beside the DMG for reading crash reports
+# (docs/debugging.md). The same build, or none: another's names would lie.
+uuid() { dwarfdump --uuid "$1" | awk '{ print $2; exit }'; }
+FULL="$(cd "$ROOT" && swift build -c release --show-bin-path)/Overterm"
+if [[ ! -x "$FULL" || "$(uuid "$FULL")" != "$(uuid "$APP/Contents/MacOS/Overterm")" ]]; then
+  echo "error: $FULL is not the build Overterm.app was made from — run: make app dmg" >&2
+  exit 1
+fi
+
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP" "$STAGE/"
@@ -49,3 +59,6 @@ mkdir -p "$ROOT/dist"
 rm -f "$DMG"
 hdiutil create -quiet -volname "Overterm ${VERSION}" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG"
 echo "==> $DMG ($(du -h "$DMG" | cut -f1))"
+SYMBOLS="$ROOT/dist/Overterm-${VERSION}-symbols.gz"
+gzip -c "$FULL" >"$SYMBOLS"
+echo "==> $SYMBOLS ($(du -h "$SYMBOLS" | cut -f1))"
