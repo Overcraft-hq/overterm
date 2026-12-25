@@ -58,6 +58,46 @@ final class DatabaseStoreTests: XCTestCase {
         XCTAssertEqual(DatabaseStore(file: file, secrets: secrets).connections.map(\.name), ["Warehouse"])
     }
 
+    /// A kind a newer Overterm added emptied the list, and the next save
+    /// wrote the file over with that empty list.
+    func testAnEntryThisVersionCantReadHidesNothingAndIsKept() throws {
+        let store = DatabaseStore(file: file, secrets: MemoryDatabaseSecrets())
+        let first = DatabaseConnection(name: "Shop", kind: .postgres)
+        let last = DatabaseConnection(name: "Cache", kind: .redis)
+        try store.save(first)
+        try store.save(last)
+        var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var entries = try XCTUnwrap(saved["connections"] as? [[String: Any]])
+        let newer: [String: Any] = ["id": UUID().uuidString, "name": "Later", "kind": "a-later-kind", "port": 7000, "nested": ["on": true, "path": "a/b"]]
+        entries.insert(newer, at: 1)
+        saved["connections"] = entries
+        try JSONSerialization.data(withJSONObject: saved).write(to: file)
+
+        let reloaded = DatabaseStore(file: file, secrets: MemoryDatabaseSecrets())
+        XCTAssertEqual(reloaded.connections, [first, last])
+        XCTAssertEqual(reloaded.unreadCount, 1)
+        try reloaded.save(DatabaseConnection(name: "New", kind: .mysql))
+        try reloaded.delete(first)
+        let written = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let kept = try XCTUnwrap((written["connections"] as? [[String: Any]])?.first { $0["name"] as? String == "Later" })
+        XCTAssertEqual(kept as NSDictionary, newer as NSDictionary, "its keys and values as they were")
+        XCTAssertEqual(DatabaseStore(file: file, secrets: MemoryDatabaseSecrets()).connections.map(\.name), ["Cache", "New"])
+        XCTAssertNil(DatabaseStore.unreadNote(0))
+        XCTAssertEqual(DatabaseStore.unreadNote(1), "1 connection isn't shown: this version of Overterm can't read it. Kept in the file as it is.")
+    }
+
+    func testAFileThatIsNoListIsSetAsideNotWrittenOver() throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{ \"connections\": [ {".utf8).write(to: file)
+        let store = DatabaseStore(file: file, secrets: MemoryDatabaseSecrets())
+        XCTAssertTrue(store.connections.isEmpty)
+        try store.save(DatabaseConnection(name: "New", kind: .mysql))
+        let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path).sorted()
+        XCTAssertEqual(names.count, 2, "\(names)")
+        let aside = try XCTUnwrap(names.first { $0.hasPrefix("connections.unreadable-") })
+        XCTAssertEqual(try String(contentsOf: file.deletingLastPathComponent().appendingPathComponent(aside), encoding: .utf8), "{ \"connections\": [ {")
+    }
+
     func testANewConnectionHasItsKindsDefaultsAndSaysWhatItLacks() {
         XCTAssertEqual(DatabaseConnection(name: "a", kind: .redshift).port, 5439)
         XCTAssertEqual(DatabaseConnection(name: "a", kind: .clickhouse).port, 8123)
