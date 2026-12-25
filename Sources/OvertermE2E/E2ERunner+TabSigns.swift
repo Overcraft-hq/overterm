@@ -1,0 +1,86 @@
+#if E2E
+import AppKit
+
+/// What a tab says of itself — in the strip, the Tabs panel and Tab Peek:
+/// the question it waits on in place of its title.
+extension E2ERunner {
+    /// The window as a picture, where pictures are asked for: what a
+    /// person looks at after a run.
+    func tabPicture(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["OVERTERM_E2E_READ_DIR"], !folder.isEmpty else { return }
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        app.captureWindow(to: (folder as NSString).appendingPathComponent("tabs-\(name).png"))
+    }
+
+    /// The same in the light theme, then back.
+    func tabPictureLight(_ name: String) async {
+        Settings.shared.set("appearance.theme", .string("Catppuccin Latte"))
+        await eventually(3) { self.app.theme?.isDark == false }
+        await pause(0.6)
+        tabPicture(name + "-light")
+        Settings.shared.set("appearance.theme", nil)
+        await eventually(3) { self.app.theme?.isDark == true }
+        await pause(0.4)
+    }
+
+    func tabSignsScenario() async {
+        await settledPrompt()
+        guard let first = app.store.selected else { return check("a tab", false) }
+        app.newTab(nil)
+        await settledPrompt()
+        guard let second = app.store.selected, second !== first else { return check("a second tab", false) }
+        first.customTitle = "payments"
+        second.customTitle = "website"
+        await questionChecks(waiting: first)
+    }
+
+    /// The waiting tab says what it asks, until answered.
+    private func questionChecks(waiting tab: Tab) async {
+        let settings = Settings.shared
+        check("before it asks, its title", await shownPhrase("payments"))
+        tab.activity.handle(.notification(title: "Claude Code", body: "Allow the deploy?"), visible: false)
+        check("a waiting tab shows its question", await shownPhrase("Allow the deploy?"))
+        check("the title stays in the tooltip", TabItemView.tooltip(tab).contains("payments"), TabItemView.tooltip(tab))
+        tabPicture("question")
+        await tabPictureLight("question")
+
+        // Tab Peek and the Tabs panel say the same.
+        app.toggleTabPeek(nil)
+        check("Tab Peek's card says it too", app.peek.model.entries[tab.id]?.question == "Allow the deploy?")
+        await pause(0.6)
+        tabPicture("question-peek")
+        app.toggleTabPeek(nil)
+        await eventually(3) { !self.app.peek.isOpen }
+        settings.set("general.verticalTabs", .bool(true))
+        await eventually(3) { SidebarPanel.shown.contains(.tabs) }
+        app.showTabList(nil)
+        await pause(0.8)
+        tabPicture("question-panel")
+        settings.set("general.verticalTabs", nil)
+
+        // A rename in progress is left alone.
+        app.store.select(tab)
+        await pause(0.3)
+        tab.activity.terraformAsked("Allow the deploy?", visible: true)
+        app.menu(for: tab).items.first { $0.title == "Rename Tab…" }.map { _ = ($0.target as? NSObject)?.perform($0.action, with: $0) }
+        let editing = await eventually(3) { self.window.firstResponder is NSTextView && self.app.store.renamingID == tab.id }
+        check("a waiting tab can be renamed", editing)
+        tab.activity.terraformAsked("Allow the other deploy?", visible: true)
+        await pause(0.5)
+        check("a new question leaves the rename alone", app.store.renamingID == tab.id && window.firstResponder is NSTextView)
+        (window.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        check("renamed, it asks again", await eventually(3) { self.app.store.renamingID == nil } && tab.shownQuestion == "Allow the other deploy?")
+
+        app.togglePresentation(nil)
+        check("presenting, no question is shown", tab.shownQuestion == nil)
+        app.togglePresentation(nil)
+        check("and it is back after", tab.shownQuestion != nil)
+        settings.set("appearance.tabQuestion", .bool(false))
+        check("switched off, the title stays", await eventually(3) { tab.shownQuestion == nil })
+        settings.set("appearance.tabQuestion", nil)
+        check("on again, the question is back", await eventually(3) { tab.shownQuestion != nil })
+        tab.activity.terraformAnswered()
+        check("answered, the title is back", tab.shownQuestion == nil && tab.title == "payments", tab.title)
+    }
+}
+#endif

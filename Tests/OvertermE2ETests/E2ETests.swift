@@ -527,6 +527,8 @@ final class E2ETests: XCTestCase {
     func testSnippets() throws { try run("snippets", timeout: 240) }
     func testRunOnFile() throws { try run("runOnFile") }
     func testAttention() throws { try run("attention") }
+    /// What a tab says of itself: its question, progress, mute, program and card.
+    func testTabSigns() throws { try run("tabSigns", timeout: 240) }
     func testMarks() throws { try run("marks") }
     /// The README's pictures, Kubernetes' against the fake: its
     /// kubeconfig is this temporary file alone.

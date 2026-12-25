@@ -605,6 +605,9 @@ package enum SettingsSchema {
             key: "appearance.tabIcons", section: .appearance, group: "Tabs", title: "Tab icons",
             help: "Off, a tab shows its badge only when it has news — waiting, finished, failed.", kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
+            key: "appearance.tabQuestion", section: .appearance, group: "Tabs", title: "Show what a waiting tab asks",
+            help: "Its question in place of its title, until answered. Never in Presentation Mode.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
             key: "appearance.backgroundOpacity", section: .appearance, group: "Window", title: "Opacity",
             help: "Below 1, the desktop shows through the whole window — the terminal, the cards and the strip alike.",
             kind: .number(0.3...1, step: 0.05), defaultValue: .double(1), ghostty: "background-opacity"),

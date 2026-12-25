@@ -33,6 +33,7 @@ version is tagged `v<version>`.
 - Editor: a Word, Excel or PowerPoint file (.docx, .doc, .xlsx, .xls, .pptx, .ppt), a Pages, Numbers or Keynote one and OpenDocument's open as Quick Look draws them — every sheet, scrollable, selectable, read only — with Open in its app and Reveal in Finder beside it, where they said "Binary file."
 - Charts: a short chart (Activity's CPU and memory meters) shows fewer y labels instead of drawing them over each other
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
+- Tabs: a tab whose agent waits shows what it asks in place of its title, in orange, until answered — in the strip, the Tabs panel and Tab Peek; never in Presentation Mode (Settings ▸ Appearance ▸ Tabs turns it off)
 
 ## 2.0.1 — 2026-12-24
 

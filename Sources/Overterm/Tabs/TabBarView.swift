@@ -504,6 +504,14 @@ package struct TabItemView: View {
             if ChromeMetrics.tabIcons { icon } else { badgeOnly }
             if isRenaming {
                 TabRenameField(tab: tab, store: store, theme: theme, onEnd: actions.renameEnded)
+            } else if let question = tab.shownQuestion {
+                // What it asks, until answered; the name is in the tooltip.
+                Text(verbatim: question)
+                    .font(.system(size: ChromeMetrics.text(12), weight: isSelected ? .medium : .regular))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(theme.orangeText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Text(tab.title)
                     .font(.system(size: ChromeMetrics.text(12), weight: isSelected ? .medium : .regular))

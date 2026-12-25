@@ -71,6 +71,7 @@ package final class E2ERunner {
         "snippets": { await $0.snippetsScenario() },
         "runOnFile": { await $0.runOnFileScenario() },
         "attention": { await $0.attention() },
+        "tabSigns": { await $0.tabSignsScenario() },
         "marks": { await $0.marks() },
         "showcase": { await $0.showcase() },
         "palette": { await $0.paletteScenario() },
@@ -3343,7 +3344,7 @@ package final class E2ERunner {
 
     /// Sends a terminal escape sequence from a tab's own shell, as an agent
     /// running there would.
-    private func emit(_ sequence: String, from tab: Tab) {
+    func emit(_ sequence: String, from tab: Tab) {
         tab.terminal.insertText("printf '\\033]\(sequence)\\a'")
         tab.terminal.pressReturn()
     }

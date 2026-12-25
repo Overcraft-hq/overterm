@@ -112,14 +112,15 @@ private struct TabListRowView: View {
 
     var body: some View {
         let row = row
+        let question = tab.shownQuestion
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Circle().fill(TabStatusStyle.color(for: tab.activity, idle: theme.text3.opacity(0.5))).frame(width: 7, height: 7)
-                Text(verbatim: row.title)
+                Text(verbatim: question ?? row.title)
                     .font(.system(size: ChromeMetrics.text(12), weight: selected ? .semibold : .regular))
-                    .foregroundStyle(theme.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .foregroundStyle(question == nil ? theme.text : theme.orangeText)
+                    .lineLimit(question == nil ? 1 : 2)
+                    .truncationMode(question == nil ? .middle : .tail)
                 Spacer(minLength: 4)
                 Text(verbatim: row.state).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(stateColor(row)).lineLimit(1)
             }
@@ -143,7 +144,15 @@ private struct TabListRowView: View {
                 .foregroundStyle(theme.dimText)
                 .padding(.leading, 13)
             }
-            if let notice = row.notice {
+            if question != nil {
+                // The question took the title's place: which tab it is goes under it.
+                Text(verbatim: row.title)
+                    .font(.system(size: ChromeMetrics.text(10)))
+                    .foregroundStyle(theme.text3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .padding(.leading, 13)
+            } else if let notice = row.notice, !SplitHostView.presenting {
                 Text(verbatim: notice)
                     .font(.system(size: ChromeMetrics.text(10)))
                     .foregroundStyle(row.mark == .waiting ? TabStatusStyle.waiting : theme.text3)
