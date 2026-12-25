@@ -63,7 +63,7 @@ package enum StorageCopy {
     }
 
     /// What an upload asks before it runs: nothing off production, as
-    /// before; on production — names or a hand setting, any bucket store —
+    /// before; on production — any bucket store marked so —
     /// production's guard, the connection's name typed, since a file there
     /// under the same key is replaced. `names`, what was picked or dropped.
     @MainActor

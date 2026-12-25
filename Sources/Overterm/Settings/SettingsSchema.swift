@@ -1342,7 +1342,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "database.agentWritesOnProduction", section: .database, group: "Agents", title: "Agents can ask to change production databases",
             help:
-                "Off: an agent's write on a production connection — its name, host or database says prod, prd, production or live, or it is set so — is refused. On: asked every time, naming the tab, the agent and the connection, with the connection's name typed.",
+                "Off: an agent's write on a connection you marked production in its form is refused. On: asked every time, naming the tab, the agent and the connection, with the connection's name typed.",
             kind: .toggle, defaultValue: .bool(false), requires: "database.agentWrites", heldWhenEditedOutside: true),
     ]
 
