@@ -152,8 +152,8 @@ extension ClickHouseDriver: DatabaseMonitoring, DatabaseTableEditing, DatabaseUs
         do {
             let users = try await read(ClickHouseOps.usersSQL)
             let roles = try await read("SELECT name, storage FROM system.roles ORDER BY name")
-            let memberships = (try? await read("SELECT user_name, role_name, granted_role_name FROM system.role_grants")) ?? QueryResult()
-            return .value(ClickHouseOps.users(users, roles: roles, memberships: memberships))
+            let memberships = try? await read("SELECT user_name, role_name, granted_role_name FROM system.role_grants")
+            return .value(ClickHouseOps.users(users, roles: roles, memberships: memberships ?? QueryResult()).rolesUnread(memberships == nil))
         } catch  where ClickHouseOps.isPrivilege(error) {
             return .unavailable(
                 MonitorGap(
