@@ -328,7 +328,7 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertNotNil(
             StorageCopy.question("a/x.txt", to: "b/x.txt", move: false, exists: nil, path: "s3://b/b/x.txt", on: media), "unreadable is asked as taken")
         var production = media
-        production.production = true
+        production.productionClass = .production
         let moved = try XCTUnwrap(
             StorageCopy.question("a/x.txt", to: "b/x.txt", move: true, exists: false, path: "s3://b/b/x.txt", on: production), "production always asks")
         XCTAssertEqual(moved.button, "Move")

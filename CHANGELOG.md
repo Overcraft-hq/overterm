@@ -25,6 +25,7 @@ version is tagged `v<version>`.
 - Terminal: a failed command's red frame is no longer drawn over a program still running — an agent retitling itself opens no new command, and a cleared scrollback leaves no frame on the text printed after it
 - Search (⌘F): Open Results in a Tab and the file keys stay on one line beside the scopes — shortened, then the hint dropped, when the overlay is narrow
 - Notes: a clicked row no longer keeps a blue ring once you've moved on — the ring is the keyboard's, shown only after ↑↓, and a click below the rows lets go
+- Database: a connection's production class is yours to set in its form, for every kind — S3 and GCS, Prometheus, Loki and Tempo too: Automatic (from its names, saying why), Production or Not production; lowering one its names make production asks once, and a raised bucket store asks for its name before an upload
 
 ## 2.0.1 — 2026-12-24
 

@@ -7416,10 +7416,19 @@ A connection can be production (issue #20, DB-G2; decision D-3's option
 b, Kubernetes' model). Its name, host, database, project, file, SSH host or
 AWS profile suggests it through the shared rule (`ProductionNames`, in
 OvertermCore: `prod`, `prd`, `production` or `live` as a word, a digit run
-allowed after it — Terraform's default pattern too); the form's Production
-switch raises a connection the names don't, and is greyed on where they
-do — a hand change only raises. The flag (`DatabaseConnection.production`)
-is kept in connections.json beside the rest, never a secret. A production
+allowed after it — Terraform's default pattern too). The form's Production
+picker, on every kind (a bucket store and Prometheus, Loki, Tempo too), is
+Automatic — what the names suggest, said with why
+(`automaticProductionTitle`) — Production or Not production, and the
+choice wins both ways (the owner's decision, over D-3's "only raised by
+hand"). Lowering one the names make production is asked once, at Save
+(`DatabaseProduction.loweringQuestion`); raising never is. The class
+(`DatabaseConnection.productionClass`) is kept in connections.json beside
+the rest, never a secret; no field reads as Automatic, an older version's
+`"production": true` as Production — and is written still for one, so a
+connection set Production stays raised there. Agents on a lowered
+connection get what one that isn't production starts with, unless its
+Agents setting was set by hand. A production
 connection is labelled on its panel row (`TreeRow`'s `production`), in its
 console's toolbar and on each result tab (`DatabaseProductionLabel`). Its
 writes are not locked; they are asked with its name typed
