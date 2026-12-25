@@ -28,6 +28,8 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     }
 
     package let webView: WKWebView
+    /// Closed for good: its view is never parked again.
+    package private(set) var isClosed = false
     /// The page's requests (Stage 6): memory only, dropped with the page.
     package let network = BrowserNetworkRecorder()
     @Published package private(set) var url: URL?
@@ -339,6 +341,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     }
 
     package func close() {
+        isClosed = true
         watcher = nil
         networkWatch = nil
         (webView as? BrowserWebView)?.onAskAboutElement = nil
