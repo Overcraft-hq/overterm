@@ -36,6 +36,9 @@ version is tagged `v<version>`.
 - Charts: a short chart (Activity's CPU and memory meters) shows fewer y labels instead of drawing them over each other
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
 - Menu bar: the item opens a menu — what needs you, this Mac's CPU, memory and disk, the agents' work and quota with its age, the clipboard history's state — and Settings ▸ General ▸ Menu Bar shows it always or never, and CPU, memory, disk, the quota gauge or agents working beside its icon (all off by default)
+- Window: the right card (the changes, the pull request, a Docker container, any of its panes) resizes again by dragging its edge — the press went to a shut column's divider, which moved nothing
+- Window: the right pane has a × at the end of its tabs — it gives the slot back to what it took it from, and a Docker container's or project's detail closes with its tab
+- Docker: a container's detail tabs keep their whole words in a narrow card and scroll sideways, where they were cut to "Ove… Lo… Fil…"
 - Sidebar: pressing the shown panel's icon in the rail hides the panel and leaves the rail, as VS Code's activity bar does — pressed again, or another icon, the panel is back at its width; the panel's own key does the same while the keyboard is in it (Settings ▸ General ▸ Sidebar, on by default)
 - Kubernetes: an unbound checkout's rail says where the page points — kubeconfig's current context, production said — and whose warnings it shows, and offers that context and the files' one namespace as a one-press binding beside Choose Another…, saying why when there's no plain answer
 
