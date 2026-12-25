@@ -35,6 +35,7 @@ version is tagged `v<version>`.
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
 - Menu bar: the item opens a menu — what needs you, this Mac's CPU, memory and disk, the agents' work and quota with its age, the clipboard history's state — and Settings ▸ General ▸ Menu Bar shows it always or never, and CPU, memory, disk, the quota gauge or agents working beside its icon (all off by default)
 - Sidebar: pressing the shown panel's icon in the rail hides the panel and leaves the rail, as VS Code's activity bar does — pressed again, or another icon, the panel is back at its width; the panel's own key does the same while the keyboard is in it (Settings ▸ General ▸ Sidebar, on by default)
+- Kubernetes: an unbound checkout's rail says where the page points — kubeconfig's current context, production said — and whose warnings it shows, and offers that context and the files' one namespace as a one-press binding beside Choose Another…, saying why when there's no plain answer
 
 ## 2.0.1 — 2026-12-24
 

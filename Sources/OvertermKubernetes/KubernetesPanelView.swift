@@ -75,7 +75,10 @@ package struct KubernetesPanelView: View {
 
     @ViewBuilder private var unbound: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("This checkout isn't bound to a cluster.").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
+            // Where the page points, said: the Warnings below are that context's.
+            Text(verbatim: panel.pagePoint?.said ?? "This checkout isn't bound to a cluster.").font(.system(size: ChromeMetrics.text(12)))
+                .foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("kubernetes.panel.pagePoint")
             if panel.guessing {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
@@ -92,10 +95,15 @@ package struct KubernetesPanelView: View {
             } else if panel.guess != nil {
                 Text("No chart, kustomization or manifest found in it.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             }
+            suggestion
             Button {
                 panel.beginEdit()
             } label: {
-                Label("Bind to a Context and Namespace…", systemImage: "link").font(.system(size: ChromeMetrics.text(11)))
+                Label(
+                    panel.suggestion?.label == nil ? "Bind to a Context and Namespace…" : "Choose Another…",
+                    systemImage: panel.suggestion?.label == nil ? "link" : "ellipsis.circle"
+                )
+                .font(.system(size: ChromeMetrics.text(11)))
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.accentText)
@@ -111,7 +119,31 @@ package struct KubernetesPanelView: View {
             section("Forwards")
             ForEach(running) { forward in forwardRow(forward) }
         }
-        KubePulseSection(pulse: panel.pulse, theme: theme, openPage: openPage)
+        KubePulseSection(pulse: panel.pulse, theme: theme, openPage: openPage, whose: panel.pagePoint?.whose)
+    }
+
+    /// The obvious binding in one press, or why there's none.
+    @ViewBuilder private var suggestion: some View {
+        switch panel.suggestion {
+        case .bind(_, _, let production)?:
+            Button {
+                panel.bindSuggested()
+            } label: {
+                Label((panel.suggestion?.label ?? "") + (production ? " (production)" : ""), systemImage: "link")
+                    .font(.system(size: ChromeMetrics.text(11), weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(production ? KubernetesPageView.production : theme.accentText)
+            .help(
+                "Binds this checkout to what the page shows — read-side only, nothing is written to the cluster; kept in Overterm's own folder, never in the repository"
+            )
+            .accessibilityIdentifier("kubernetes.panel.bindSuggested")
+        case .unsuggested(let why)?:
+            Text(verbatim: why).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("kubernetes.panel.noSuggestion")
+        case nil:
+            EmptyView()
+        }
     }
 
     private func fact(_ label: String, _ value: String) -> some View {
@@ -498,12 +530,14 @@ package struct KubePulseSection: View {
     @ObservedObject package var pulse: KubePanelPulse
     @ObservedObject package var theme: ChromeTheme
     package let openPage: () -> Void
+    /// Whose warnings, unbound: `current context` — the header says it.
+    package var whose: String? = nil
 
     package var body: some View {
         if pulse.scope != nil {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
-                    Text("WARNINGS").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
+                    Text(verbatim: whose.map { "WARNINGS · " + $0.uppercased() } ?? "WARNINGS").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
                     if !pulse.warnings.isEmpty {
                         Text(verbatim: "\(pulse.warnings.count)").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                             .foregroundStyle(theme.orangeText)
