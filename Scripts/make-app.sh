@@ -120,6 +120,13 @@ if [[ ! -x "$CLI_PATH" ]]; then
 fi
 mkdir -p "$CONTENTS/Helpers"
 cp "$CLI_PATH" "$CONTENTS/Helpers/overterm"
+# The 3D preview's reader (Sources/OvertermModelReader), a process of its own.
+MODEL_READER="$(dirname "$BIN_PATH")/OvertermModelReader"
+if [[ ! -x "$MODEL_READER" ]]; then
+  echo "error: the 3D reader was not built at $MODEL_READER" >&2
+  exit 1
+fi
+cp "$MODEL_READER" "$CONTENTS/Helpers/overterm-model"
 
 GHOSTTY_RES="$ROOT/Frameworks/GhosttyResources"
 if [[ ! -d "$GHOSTTY_RES" ]]; then
@@ -146,6 +153,9 @@ cp -R "$ROOT/Resources/notes" "$CONTENTS/Resources/notes"
 # Settings ▸ About ▸ Acknowledgements: what Overterm ships of others', and
 # their licences (Scripts/fetch-licenses.sh).
 cp -R "$ROOT/Resources/licenses" "$CONTENTS/Resources/licenses"
+# What reads STEP, IGES and BREP for the 3D preview (Scripts/fetch-occt.sh):
+# files of their own, so another build of them can take their place.
+cp -R "$ROOT/Resources/cad" "$CONTENTS/Resources/cad"
 # Kubernetes' new-resource templates (KubeTemplates), files as themes are.
 cp -R "$ROOT/Resources/kubernetes" "$CONTENTS/Resources/kubernetes"
 # The agent container's image (AgentContainers.buildContext): a Dockerfile
@@ -302,6 +312,15 @@ chmod u+w "$CONTENTS/Frameworks/libduckdb.dylib"
 
 # The command first, then the app over it: its seal covers Helpers.
 codesign --force --sign - "$CONTENTS/Helpers/overterm"
-codesign --force --deep --sign - "$APP_DIR"
+# The 3D reader's one entitlement: JavaScriptCore compiles its WebAssembly
+# only for a program that says so — interpreted, a STEP file takes thirty
+# times as long. --deep signs it again, so it is told to keep that.
+codesign --force --entitlements "$ROOT/Scripts/overterm-model.entitlements" --sign - "$CONTENTS/Helpers/overterm-model"
+codesign --force --deep --preserve-metadata=entitlements --sign - "$APP_DIR"
 codesign --verify --strict "$CONTENTS/Helpers/overterm"
+codesign --verify --strict "$CONTENTS/Helpers/overterm-model"
+codesign -d --entitlements - "$CONTENTS/Helpers/overterm-model" 2>/dev/null | grep -q allow-jit || {
+  echo "error: the 3D reader lost its entitlement" >&2
+  exit 1
+}
 echo "==> done: $APP_DIR"
