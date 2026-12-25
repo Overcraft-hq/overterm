@@ -402,7 +402,7 @@ package final class TabPeekController {
                 (
                     $0.id,
                     TabPeekModel.Entry(
-                        title: $0.title, question: $0.shownQuestion, color: $0.color, activity: $0.activity, agent: $0.agent, panes: $0.terminals.count,
+                        title: $0.title, question: $0.shownQuestion, color: $0.color, activity: $0.activity, agent: $0.agent, panes: $0.terminals.count, isMuted: $0.isMuted,
                         checkout: $0.checkoutSource?.root.lastPathComponent, prompt: owner.askedChoices($0))
                 )
             })

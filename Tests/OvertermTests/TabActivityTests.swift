@@ -153,4 +153,44 @@ final class TabActivityTests: XCTestCase {
         XCTAssertEqual(WorkingBar.filled(100, of: 100), 100)
         XCTAssertEqual(WorkingBar.filled(130, of: 100), 100)
     }
+
+    func testMarkAsUnreadPutsBackWhatYouLookedAt() {
+        var activity = TabActivity()
+        activity.handle(.notification(title: "Claude Code", body: "needs your permission"), visible: false)
+        let since = activity.waitingSince
+        activity.seen()
+        activity.seen()
+        XCTAssertEqual(activity.mark, .none, "a second look forgets nothing")
+        activity.markedUnread()
+        XCTAssertEqual(activity.mark, .waiting)
+        XCTAssertEqual(activity.note, "Claude Code — needs your permission")
+        XCTAssertEqual(activity.waitingSince, since, "it has waited since it asked")
+        activity.seen()
+        XCTAssertEqual(activity.mark, .none, "the next visit takes it")
+    }
+
+    func testMarkAsUnreadAfterTheTabMovedOnIsAPlainMark() {
+        var activity = TabActivity()
+        activity.markedUnread()
+        XCTAssertEqual(activity.mark, .done)
+        XCTAssertEqual(activity.note, "Marked as unread")
+        var moved = TabActivity()
+        moved.handle(.notification(title: "", body: "Run it?"), visible: false)
+        moved.seen()
+        moved.handle(.progress(active: true, failed: false), visible: true)
+        moved.markedUnread()
+        XCTAssertEqual(moved.mark, .done, "the question was answered: it isn't asked again")
+        var answered = TabActivity()
+        answered.hookAsked("Claude asks to run make", visible: false)
+        answered.hookAnswered()
+        answered.markedUnread()
+        XCTAssertEqual(answered.mark, .done, "nor one its hooks said was answered")
+    }
+
+    func testMarkAsUnreadLeavesAMarkAlone() {
+        var activity = TabActivity()
+        activity.handle(.commandFinished(exitCode: 2, seconds: 60), visible: false)
+        activity.markedUnread()
+        XCTAssertEqual(activity.mark, .failed)
+    }
 }

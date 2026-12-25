@@ -60,6 +60,10 @@ package final class Tab: ObservableObject, Identifiable {
     /// Set through TabStore.setPinned, which keeps pinned tabs first.
     @Published package var isPinned = false
 
+    /// Mute Tab: no notification, sound or Dock count from it. Its marks
+    /// stay, and the attention chip still counts them.
+    @Published package var isMuted = false
+
     @Published package var activity = TabActivity()
 
     /// The one line its agent last set through the bridge (`set_status`,

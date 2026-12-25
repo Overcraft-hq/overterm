@@ -102,6 +102,7 @@ private struct TabListRowView: View {
         facts.ports = (tab.ports + tab.containerPorts + tab.forwardPorts).map(\.port)
         facts.isSelected = selected
         facts.isPinned = tab.isPinned
+        facts.isMuted = tab.isMuted
         return TabList.row(facts, worktrees: worktrees.worktrees, pullRequests: worktrees.pullRequests)
     }
 
@@ -121,6 +122,7 @@ private struct TabListRowView: View {
                     .foregroundStyle(question == nil ? theme.text : theme.orangeText)
                     .lineLimit(question == nil ? 1 : 2)
                     .truncationMode(question == nil ? .middle : .tail)
+                if row.isMuted { MutedGlyph(color: theme.text3) }
                 Spacer(minLength: 4)
                 Text(verbatim: row.state).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(stateColor(row)).lineLimit(1)
             }

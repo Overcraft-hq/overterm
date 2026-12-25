@@ -33,6 +33,7 @@ extension E2ERunner {
         second.customTitle = "website"
         await questionChecks(waiting: first)
         await progressChecks(first, beside: second)
+        await muteChecks(first, beside: second)
     }
 
     /// OSC 9;4's number, from the pty to the bar.
@@ -50,6 +51,49 @@ extension E2ERunner {
         emit("9;4;0;0", from: tab)
         check("gone when it ends", await eventually { !tab.activity.isWorking && tab.activity.percent == nil })
         tab.activity.seen()
+    }
+
+    /// Mute Tab: marked and counted by the chip, told nowhere. Mark as
+    /// Unread: the mark back, silently, until the next visit.
+    private func muteChecks(_ tab: Tab, beside other: Tab) async {
+        func press(_ title: String) {
+            app.menu(for: tab).items.first { $0.title == title }.map { _ = ($0.target as? NSObject)?.perform($0.action, with: $0) }
+        }
+        app.store.select(other)
+        press("Mute Tab")
+        check("the tab's menu mutes it", tab.isMuted)
+        let told = AttentionNotifier.suppressed
+        let said = Announcer.shared.recorded.count
+        let dock = TerminalWindowController.attentionCount
+        tab.activity.handle(.bell, visible: false)
+        app.notifyUnlessHeld(tab)
+        check("muted: no notification, no announcement", AttentionNotifier.suppressed == told && Announcer.shared.recorded.count == said)
+        check("nor a Dock count", TerminalWindowController.attentionCount == dock, "\(TerminalWindowController.attentionCount)")
+        check("its mark stays", tab.activity.mark == .waiting)
+        check("VoiceOver says it is muted", await eventually(3) { self.stripElement(for: tab)?.accessibilityLabel()?.contains("muted") == true })
+        check("the session keeps it", await eventually(5) { SessionState.load()?.tabs.contains { $0.isMuted == true } == true })
+        tabPicture("muted")
+        press("Unmute Tab")
+        check("and unmutes it", !tab.isMuted)
+        check("counted again", TerminalWindowController.attentionCount == dock + 1, "\(TerminalWindowController.attentionCount)")
+        tab.activity.seen()
+        press("Mark as Unread")
+        check("Mark as Unread brings the mark back", tab.activity.mark == .waiting && AttentionNotifier.suppressed == told)
+        tab.activity.seen()
+
+        // The menu bar's command, on the selected tab: marked while it is
+        // the one you are in, cleared when you come back to it.
+        app.store.select(tab)
+        await pause(0.3)
+        app.markTabUnread(nil)
+        await pause(0.5)
+        check("the tab you are in can be marked for later", tab.activity.mark != .none)
+        check("the File menu carries both", ["tabs.mute", "tabs.markUnread"].allSatisfy { id in
+            NSApp.mainMenu?.items.contains { $0.submenu?.items.contains { $0.identifier?.rawValue == id } == true } == true
+        })
+        tab.activity.seen()
+        app.store.select(other)
+        await pause(0.3)
     }
 
     /// The waiting tab says what it asks, until answered.

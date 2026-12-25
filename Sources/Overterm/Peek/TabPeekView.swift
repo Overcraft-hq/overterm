@@ -20,13 +20,14 @@ package final class TabPeekModel: ObservableObject {
         package let activity: TabActivity
         package let agent: Agent?
         package let panes: Int
+        package let isMuted: Bool
         /// The checkout it works in (its folder's name — a worktree's is its branch's).
         package let checkout: String?
         /// A waiting agent's question with its choices, as the Inbox reads it.
         package var prompt: AgentPrompt?
 
         package init(
-            title: String, question: String? = nil, color: TabColor?, activity: TabActivity, agent: Agent?, panes: Int, checkout: String? = nil, prompt: AgentPrompt? = nil
+            title: String, question: String? = nil, color: TabColor?, activity: TabActivity, agent: Agent?, panes: Int, isMuted: Bool = false, checkout: String? = nil, prompt: AgentPrompt? = nil
         ) {
             self.title = title
             self.question = question
@@ -34,6 +35,7 @@ package final class TabPeekModel: ObservableObject {
             self.activity = activity
             self.agent = agent
             self.panes = panes
+            self.isMuted = isMuted
             self.checkout = checkout
             self.prompt = prompt
         }
@@ -211,6 +213,7 @@ private struct TabPeekCard: View {
                 .lineLimit(1)
                 .truncationMode(entry?.question == nil ? .middle : .tail)
                 .help(entry?.title ?? "")
+            if entry?.isMuted == true { MutedGlyph(color: theme.dimText) }
             Spacer(minLength: 2)
             if let panes = entry?.panes, panes > 1 {
                 Image(systemName: "rectangle.split.2x1").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(theme.dimText)

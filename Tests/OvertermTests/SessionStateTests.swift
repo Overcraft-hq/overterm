@@ -113,16 +113,19 @@ final class SessionStateTests: XCTestCase {
         var tab = SessionState.TabState(isPinned: false)
         tab.fontSize = 17
         tab.zoomedPane = 1
+        tab.isMuted = true
         let saved = SessionState(tabs: [tab], scrollbackSavedAt: Date(timeIntervalSince1970: 1_700_000_000))
         try saved.save(to: url)
         let loaded = try XCTUnwrap(SessionState.load(from: url))
         XCTAssertEqual(loaded, saved)
         XCTAssertEqual(loaded.tabs.first?.fontSize, 17)
         XCTAssertEqual(loaded.tabs.first?.zoomedPane, 1)
+        XCTAssertEqual(loaded.tabs.first?.isMuted, true)
         // An older file: none of them, and a clean quit.
         try Data(#"{"tabs":[{"isPinned":false}]}"#.utf8).write(to: url)
         let old = try XCTUnwrap(SessionState.load(from: url))
         XCTAssertNil(old.scrollbackSavedAt)
+        XCTAssertNil(old.tabs.first?.isMuted)
         XCTAssertNil(old.tabs.first?.fontSize)
         XCTAssertNil(old.tabs.first?.zoomedPane)
     }

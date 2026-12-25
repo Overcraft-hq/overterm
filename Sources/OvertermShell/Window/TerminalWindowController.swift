@@ -1488,7 +1488,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
             // A failure for want of space (disk 6.9): after the command's own mark.
             if case .commandFinished(let exit, _) = event, let pane { self.diskCommandFinished(exit: exit, in: pane, of: tab) }
-            if event == .bell, self.isVisible(tab), settings.bellSounds { NSSound.beep() }
+            if event == .bell, !tab.isMuted, self.isVisible(tab), settings.bellSounds { NSSound.beep() }
             self.updateAttentionBadge()
         }
         pane.onClose = { [weak self, weak tab, weak pane] _ in
@@ -2238,7 +2238,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     fontSize: Self.savedFontSize(tab),
                     zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil,
                     paneQueues: savedPaneQueues(tab),
-                    browserMarks: browserPages(of: tab)?.savedMarks)
+                    browserMarks: browserPages(of: tab)?.savedMarks,
+                    isMuted: tab.isMuted ? true : nil)
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -2526,6 +2527,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             FileManager.default.fileExists(atPath: $0) ? URL(fileURLWithPath: $0) : nil
         }
         if saved.isPinned { store.setPinned(tab, true) }
+        tab.isMuted = saved.isMuted ?? false
         // Every page; a file from before the browser had tabs, its one.
         // Each with its marks (a name given, pinned, suspended).
         let pages = saved.browserPages ?? saved.browserURL.map { [$0] } ?? []
@@ -3799,6 +3801,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             ClosureMenuItem(tab.isPinned ? "Unpin Tab" : "Pin Tab") { [weak self] in
                 self?.store.setPinned(tab, !tab.isPinned)
             })
+        menu.addItem(ClosureMenuItem(tab.isMuted ? "Unmute Tab" : "Mute Tab") { [weak self] in self?.setMuted(!tab.isMuted, on: tab) })
+        menu.addItem(ClosureMenuItem("Mark as Unread", enabled: !tab.activity.needsAttention) { [weak self] in self?.markUnread(tab) })
 
         let colors = NSMenu()
         for color in TabColor.allCases {
@@ -4556,9 +4560,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// The tabs that need you, in every window (TERM-G3): the Dock badge
-    /// and the menu bar item are the app's, not a window's.
+    /// and the menu bar item are the app's, not a window's. A muted tab
+    /// counts in neither.
     package static var attentionCount: Int {
-        WindowList.tabs().count { $0.activity.needsAttention }
+        WindowList.tabs().count { $0.activity.needsAttention && !$0.isMuted }
     }
 
     /// The Dock badge and the menu bar item, from every window's tabs.
@@ -6232,6 +6237,32 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         guard let tab = store.selected else { return }
         store.setPinned(tab, !tab.isPinned)
     }
+    /// Mute / Unmute Tab: the selected tab, by its menu item, ⌘K's row or a
+    /// key bound to `tabs.mute`.
+    @objc package func toggleMuteTab(_ sender: Any?) {
+        guard let tab = store.selected else { return NSSound.beep() }
+        setMuted(!tab.isMuted, on: tab)
+    }
+
+    /// Muted, what it was last told goes too, and the Dock counts again.
+    package func setMuted(_ muted: Bool, on tab: Tab) {
+        guard tab.isMuted != muted else { return }
+        tab.isMuted = muted
+        if muted { AttentionNotifier.withdraw(tab: tab) }
+        updateAttentionBadge()
+    }
+
+    @objc package func markTabUnread(_ sender: Any?) {
+        guard let tab = store.selected, !tab.activity.needsAttention else { return NSSound.beep() }
+        markUnread(tab)
+    }
+
+    /// Its mark back, silently: no notification, no notice in the window.
+    package func markUnread(_ tab: Tab) {
+        tab.activity.markedUnread()
+        updateAttentionBadge()
+    }
+
     @objc package func selectNextTab(_ sender: Any?) { store.selectAdjacent(1) }
     @objc package func selectPreviousTab(_ sender: Any?) { store.selectAdjacent(-1) }
 
@@ -6497,6 +6528,11 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = store.selected?.isSuspended == true ? .on : .off
             return store.selected != nil
         }
+        if menuItem.action == #selector(toggleMuteTab(_:)) {
+            menuItem.state = store.selected?.isMuted == true ? .on : .off
+            return store.selected != nil
+        }
+        if menuItem.action == #selector(markTabUnread(_:)) { return store.selected?.activity.needsAttention == false }
         if menuItem.action == #selector(togglePaneInputLock(_:)) {
             menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off
             return store.selected != nil

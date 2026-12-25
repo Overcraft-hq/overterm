@@ -405,7 +405,7 @@ package struct TabItemView: View {
         return .tab(
             id: tab.id, name: spokenName, group: store.group(of: tab)?.name, agent: tab.agent?.name, kind: tab.kind,
             working: tab.activity.isWorking, mark: tab.activity.mark, suspended: tab.isSuspended, pinned: tab.isPinned,
-            kubeContext: badge?.text, production: badge?.alert == true, selected: isSelected)
+            muted: tab.isMuted, kubeContext: badge?.text, production: badge?.alert == true, selected: isSelected)
     }
 
     private var elementActions: [StripAction] {
@@ -461,6 +461,9 @@ package struct TabItemView: View {
                 }
             }
             .padding(2)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if tab.isMuted { MutedGlyph(color: theme.text3, size: 7).padding(2) }
         }
     }
 
@@ -520,6 +523,7 @@ package struct TabItemView: View {
                     .foregroundStyle(tab.isSuspended ? theme.text3 : isSelected ? theme.text : theme.text2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if tab.isMuted { MutedGlyph(color: theme.text3).layoutPriority(1) }
             // The context a plain kubectl here reaches (Terminal in this
             // context), on every tab: it is the guard, so it never hides —
             // the title gives way first (capped, an ARN truncated in the middle).

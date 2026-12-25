@@ -80,8 +80,9 @@ package enum AttentionNotifier {
     package static func notify(
         tab: Tab, note: String? = nil, mark: TabActivity.Mark? = nil, answers: NotificationAnswers? = nil, body: String? = nil
     ) {
-        // Settings ▸ Notifications: on at all, and for this kind of mark.
-        guard !NSApp.isActive, Settings.shared.notifies(mark ?? tab.activity.mark) else { return }
+        // Settings ▸ Notifications: on at all, and for this kind of mark —
+        // and never a muted tab's.
+        guard !tab.isMuted, !NSApp.isActive, Settings.shared.notifies(mark ?? tab.activity.mark) else { return }
         // The question its buttons answer, kept for the press — checked
         // against the screen then (`TerminalWindowController.answer`).
         if note == nil { asked[tab.id] = answers?.prompt }

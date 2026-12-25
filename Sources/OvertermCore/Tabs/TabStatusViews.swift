@@ -94,6 +94,25 @@ package struct QuietMark: View {
     }
 }
 
+/// A muted tab (Mute Tab): its marks stay, nothing is told.
+package struct MutedGlyph: View {
+    package let color: Color
+    package var size: CGFloat = 9
+
+    package init(color: Color, size: CGFloat = 9) {
+        self.color = color
+        self.size = size
+    }
+
+    package var body: some View {
+        Image(systemName: "bell.slash.fill")
+            .font(.system(size: size))
+            .foregroundStyle(color)
+            .help("Muted: no notification, sound or Dock count")
+            .accessibilityLabel("Muted")
+    }
+}
+
 /// Done or failed while you were away: still, small, coloured.
 package struct ResultMark: View {
     package let failed: Bool

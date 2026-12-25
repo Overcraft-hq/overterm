@@ -314,6 +314,9 @@ package enum KeyCommands {
         // TERM-U4: Suspend Tab and Resume Tab as one command, in the menu
         // and ⌘K, bindable; no key by default.
         .init("tabs.suspend", "Suspend / Resume Tab", group: "Tabs"),
+        // In the menu, the tab's menu and ⌘K, bindable; no key by default.
+        .init("tabs.mute", "Mute / Unmute Tab", group: "Tabs"),
+        .init("tabs.markUnread", "Mark Tab as Unread", group: "Tabs"),
         .init("tabs.moveToNewWindow", "Move Tab to New Window", group: "Tabs"),
         .init("worktrees.cleanUp", "Clean Up Merged Worktrees…", group: "Tabs"),
         .init("tabs.close", "Close (the pane, or the tab)", group: "Tabs", key: "cmd+w", ghostty: "close_surface"),

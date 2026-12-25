@@ -33,6 +33,7 @@ package enum TabList {
         package var ports: [Int] = []
         package var isSelected = false
         package var isPinned = false
+        package var isMuted = false
 
         package init(id: UUID = UUID(), title: String, activity: TabActivity = TabActivity()) {
             self.id = id
@@ -58,11 +59,12 @@ package enum TabList {
         /// What it last asked or said: the mark's note, else its agent's line.
         package let notice: String?
         package let isSelected: Bool
+        package let isMuted: Bool
 
         /// Everything the row says, in the order it is drawn: what a
         /// screen reader reads, and what the scenario checks.
         package var spoken: String {
-            [title, state, branch.map { "on \($0)" }, pullRequest.map { "pull request \($0)" }, ports.map { "listening on \($0)" }, notice]
+            [title, isMuted ? "muted" : nil, state, branch.map { "on \($0)" }, pullRequest.map { "pull request \($0)" }, ports.map { "listening on \($0)" }, notice]
                 .compactMap { $0 }.joined(separator: ", ")
         }
     }
@@ -120,7 +122,7 @@ package enum TabList {
         return Row(
             id: facts.id, title: facts.title, state: state(facts), mark: facts.activity.mark, isWorking: facts.activity.isWorking,
             branch: branch, pullRequest: pull.map(pullRequestLine), pullRequestState: pull?.state, ports: portsLine(facts.ports),
-            notice: notice(facts), isSelected: facts.isSelected)
+            notice: notice(facts), isSelected: facts.isSelected, isMuted: facts.isMuted)
     }
 
     /// "Claude · Working": the agent's name before the state, when it has one.

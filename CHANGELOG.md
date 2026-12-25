@@ -35,6 +35,7 @@ version is tagged `v<version>`.
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
 - Tabs: a tab whose agent waits shows what it asks in place of its title, in orange, until answered — in the strip, the Tabs panel and Tab Peek; never in Presentation Mode (Settings ▸ Appearance ▸ Tabs turns it off)
 - Tabs: a program that says how far along it is (OSC 9;4) fills its tab's bar that far, where the bar only swept
+- Tabs: Mute Tab — no notification, sound or Dock count from it, its marks and the chip's count stay, kept across launches — and Mark as Unread, which puts the mark back until the next visit; both in the tab's menu, the File menu and ⌘K
 
 ## 2.0.1 — 2026-12-24
 
