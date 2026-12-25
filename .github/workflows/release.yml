@@ -1,7 +1,8 @@
 # Release: run it by hand (Actions → Release → Run workflow) on the commit
 # to ship. The version is VERSION's; the notes are its CHANGELOG.md entry
 # (Scripts/release-notes.sh). It builds Overterm.app, packs it in a DMG, and
-# publishes release v<version> with the DMG attached — on the tag made when
+# publishes release v<version> with the DMG attached, and the unstripped
+# binary that crash reports are read with (docs/debugging.md) — on the tag made when
 # releasing (CLAUDE.md, Commits), once pushed, or a new one on this commit.
 #
 # Fast, because it repeats nothing CI did. The unit tests ran in CI on this
@@ -205,4 +206,4 @@ jobs:
           Scripts/release-notes.sh "$VERSION" "$dmg" > notes.md
           flags=(--target "$GITHUB_SHA")
           if [[ "${{ inputs.prerelease }}" == "true" ]]; then flags+=(--prerelease); fi
-          gh release create "v$VERSION" "$dmg" --title "Overterm $VERSION" --notes-file notes.md "${flags[@]}"
+          gh release create "v$VERSION" "$dmg" "dist/Overterm-$VERSION-symbols.gz" --title "Overterm $VERSION" --notes-file notes.md "${flags[@]}"

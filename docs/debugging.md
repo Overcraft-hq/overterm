@@ -65,6 +65,24 @@ layout question comes up, rather than asking the user for screenshots first.
   `~/.local/state/ghostty/crash/*.ghosttycrash` (~800 KB each, local only).
   Clear them after a crash-debugging session.
 
+### Crash reports from a release
+
+A release's binary is stripped (`Scripts/make-app.sh`, `strip -x`): a report
+from it names macOS's functions but gives Overterm's own as
+addresses. Each release has the binary it was stripped from beside the DMG,
+`Overterm-<version>-symbols.gz` (`Scripts/make-dmg.sh`). With it, `atos` gives
+the names back; the load address is the one the report lists for Overterm
+under Binary Images, and the UUID there must be the file's:
+
+```sh
+gunzip -k Overterm-2.0.2-symbols.gz
+dwarfdump --uuid Overterm-2.0.2-symbols
+atos -o Overterm-2.0.2-symbols -arch arm64 -l 0x104c50000 0x10f280eb0
+```
+
+For a `make app` or `make install` of one's own, `.build/release/Overterm` is
+that binary until the next build. A debug build is never stripped.
+
 ## Logs
 
 ```sh
