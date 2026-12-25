@@ -443,7 +443,22 @@ package final class SettingsPageModel: ObservableObject {
     /// The window's: a line typed into a new tab and left there, no Return (SET-U12).
     package var typeInNewTab: (String) -> Void = { _ in }
 
-    package var sections: [SettingsSection] { SettingsSection.allCases.filter { $0.matches(search) } }
+    package var sections: [SettingsSection] { searchResults.sections }
+
+    /// The search's answer for `search`, worked out once a query and read
+    /// by every part of the page — the list, the counts, the rows — on
+    /// every redraw (SET-U5).
+    package var searchResults: SettingsSearchResults {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        if let cached = searchCache, cached.query == query { return cached }
+        let index = searchIndex ?? SettingsSearchIndex.make()
+        searchIndex = index
+        let made = index.results(for: query)
+        searchCache = made
+        return made
+    }
+    private var searchIndex: SettingsSearchIndex?
+    private var searchCache: SettingsSearchResults?
 
     /// A search with text: every matching row, under its section, in one
     /// list (SET-U5).
@@ -570,7 +585,7 @@ package struct SettingsPageView: View {
     }
 
     private func matchCount(_ section: SettingsSection) -> some View {
-        Text(verbatim: "\(section.matchCount(model.search))").monospacedDigit().font(.caption)
+        Text(verbatim: "\(model.searchResults.count(section))").monospacedDigit().font(.caption)
     }
 
     private var content: some View {
@@ -686,11 +701,11 @@ package struct SettingsPageView: View {
     @ViewBuilder private func matches(in section: SettingsSection) -> some View {
         switch section {
         case .shortcuts:
-            ShortcutsSettings(model: model, keybindings: keybindings, theme: theme, filter: $model.search)
+            ShortcutsSettings(model: model, keybindings: keybindings, theme: theme)
         case .about:
             SpecRows(section: section, model: model, settings: settings, theme: theme)
             // Only its words matched: its page, the one row counted.
-            if section.aboutPageOnly(model.search) {
+            if model.searchResults.aboutPageOnly {
                 Text(verbatim: "Overterm's version, its updates and what each release changed are on About.")
                     .foregroundStyle(theme.dimText)
                     .accessibilityIdentifier("settings.results.about.page")
@@ -724,7 +739,7 @@ package struct SettingsPageView: View {
     @ViewBuilder private var sectionBody: some View {
         switch model.section {
         case .shortcuts:
-            ShortcutsSettings(model: model, keybindings: keybindings, theme: theme, filter: $model.search)
+            ShortcutsSettings(model: model, keybindings: keybindings, theme: theme)
         case .about:
             SpecRows(section: .about, model: model, settings: settings, theme: theme)
             UpdateNotes(updates: .shared, model: model, theme: theme)
@@ -873,13 +888,11 @@ private struct SpecRows: View {
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
-        let query = model.search.trimmingCharacters(in: .whitespaces).lowercased()
-        let specs = SettingsSchema.specs(in: section).filter { $0.matches(query) || section.title.lowercased().contains(query) }
-        let groups = specs.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
-        ForEach(groups, id: \.self) { group in
+        // The search's rows, worked out once a query: every one with none.
+        ForEach(model.searchResults.groups(in: section)) { group in
             VStack(alignment: .leading, spacing: 0) {
-                Text(group).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
-                ForEach(specs.filter { $0.group == group }) { spec in
+                Text(group.title).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
+                ForEach(group.specs) { spec in
                     SettingRow(spec: spec, model: model, settings: settings, theme: theme)
                         .id(spec.key)
                         // The row ⌘K opened the page on, marked until another is.
@@ -1807,13 +1820,12 @@ private struct ShortcutsSettings: View {
     @ObservedObject var model: SettingsPageModel
     @ObservedObject var keybindings: Keybindings
     @ObservedObject var theme: ChromeTheme
-    @Binding var filter: String
     @State private var recording: String?
 
     var body: some View {
-        // One list for the rows and the search's count, the query trimmed.
-        let rows = SettingsSection.shortcutRows(filter)
-        let searching = !filter.trimmingCharacters(in: .whitespaces).isEmpty
+        // One list for the rows and the search's count, worked out once a query.
+        let rows = model.searchResults
+        let searching = rows.searching
         // Searching, a header shows only over rows of its own.
         if !searching || !rows.commands.isEmpty {
             HStack {
@@ -1823,11 +1835,11 @@ private struct ShortcutsSettings: View {
                 Button("Reset All") { keybindings.resetAll() }.disabled(keybindings.entries.isEmpty)
             }
         }
-        ForEach(KeyCommands.groups, id: \.self) { group in
-            let commands = rows.commands.filter { $0.group == group }
+        ForEach(rows.commandGroups) { group in
+            let commands = group.commands
             if !commands.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(group).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
+                    Text(group.title).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText).padding(.bottom, 6)
                     ForEach(commands) { command in
                         ShortcutRow(command: command, model: model, keybindings: keybindings, theme: theme, recording: $recording)
                         Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
@@ -1851,7 +1863,7 @@ private struct ShortcutsSettings: View {
         }
         // The pages' own keys (SET-G4): listed, not changed here — each
         // page answers them while its list has the keyboard.
-        let pages = SettingsSection.pageKeyRows(filter)
+        let pages = rows.pageKeys
         if !pages.isEmpty {
             Text(verbatim: "The pages' own keys, answered while a page's list has the keyboard. They can't be changed here; ? on a page lists them too.")
                 .font(.caption).foregroundStyle(theme.dimText)
