@@ -24,6 +24,7 @@ version is tagged `v<version>`.
 - Settings: the rail's panel list (General ▸ Sidebar) no longer takes the page's scrolling under the pointer or cuts off its last row; a row's right-click menu and ⌥⌘↑/↓ move it too
 - Terminal: a failed command's red frame is no longer drawn over a program still running — an agent retitling itself opens no new command, and a cleared scrollback leaves no frame on the text printed after it
 - Search (⌘F): Open Results in a Tab and the file keys stay on one line beside the scopes — shortened, then the hint dropped, when the overlay is narrow
+- Notes: a clicked row no longer keeps a blue ring once you've moved on — the ring is the keyboard's, shown only after ↑↓, and a click below the rows lets go
 
 ## 2.0.1 — 2026-12-24
 

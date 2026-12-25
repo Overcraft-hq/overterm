@@ -73,10 +73,12 @@ extension NotesModel {
     }
 
     package func moveKey(by step: Int) {
+        keyRingShown = true
         keyRow = NotesKeyList.move(from: keyRow, by: step, in: panelRows)
     }
 
     package func expandKey() {
+        keyRingShown = true
         switch NotesKeyList.expand(keyRow, in: panelRows) {
         case .open(let id): expanded.insert(id)
         case .step(let id): keyRow = id
@@ -85,6 +87,7 @@ extension NotesModel {
     }
 
     package func collapseKey() {
+        keyRingShown = true
         switch NotesKeyList.collapse(keyRow, in: panelRows, filtering: !query.isEmpty) {
         case .close(let id): expanded.remove(id)
         case .step(let id): keyRow = id

@@ -35,6 +35,10 @@ package final class NotesModel: ObservableObject {
     /// The tree's row the keyboard stands on (a `NoteItem`'s id), while
     /// the sidebar or the filter has the keyboard (NOTE-U3).
     @Published package var keyRow: String?
+    /// Whether the ring is drawn round `keyRow`: only once the keyboard
+    /// moved it. A click puts the keyboard on its row too, but a ring left
+    /// there after the pointer went elsewhere read as a stuck selection.
+    @Published package var keyRingShown = false
     /// The view behind that row: where `m` opens its menu.
     package let keyAnchor = RowMenuAnchor.Holder()
     /// The note the editor shows, highlighted in the tree.
