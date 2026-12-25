@@ -47,10 +47,19 @@ package enum DatabaseMCP {
             let session = model.session(try connection(storage: false))
             await session.open()
             if case .failed(let message) = session.state { throw BrowserMCP.ToolError.result(message: message) }
-            guard let schema = string("schema") ?? session.schema else { return BrowserMCP.textResult("Schemas: " + session.schemas.joined(separator: ", ")) }
+            /// A part that couldn't be read is said, never told as an empty one.
+            func unread(_ part: CatalogPart, _ what: String) throws {
+                if let gap = session.gaps[part] { throw BrowserMCP.ToolError.result(message: "\(what) couldn't be read: \(gap.said)") }
+            }
+            guard let schema = string("schema") ?? session.schema else {
+                try unread(.schemas, "The schemas")
+                return BrowserMCP.textResult("Schemas: " + session.schemas.joined(separator: ", "))
+            }
             await session.loadTables(schema)
+            try unread(.tables(schema), "What is in \(schema)")
             if let table = string("table") {
                 await session.loadColumns(schema)
+                try unread(.columns(schema), "The columns of \(schema)")
                 let columns = session.columns(of: table, in: schema)
                 guard !columns.isEmpty else { throw BrowserMCP.ToolError.result(message: "No table “\(table)” in \(schema).") }
                 // Its keys, defaults and indexes where the kind says them (DB-G4).
@@ -64,7 +73,8 @@ package enum DatabaseMCP {
                 return BrowserMCP.textResult("\(schema).\(table):\n" + columns.map { "- \($0.name) \($0.type)" }.joined(separator: "\n"))
             }
             await session.loadColumns(schema)
-            return BrowserMCP.textResult(describeSchema(schema, session: session))
+            let gap = session.gaps[.columns(schema)].map { "\n\nIts columns couldn't be read: \($0.said)" }
+            return BrowserMCP.textResult(describeSchema(schema, session: session) + (gap ?? ""))
         case "db_query":
             let target = try connection(storage: false)
             guard let sql = string("sql") else { throw BrowserMCP.ToolError(message: "db_query needs “sql”.") }

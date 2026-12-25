@@ -457,12 +457,19 @@ package actor MongoDriver: DatabaseDriver {
     package func columns(in schema: String) async throws -> [CatalogColumn] {
         let collections = try await tables(in: schema).prefix(Self.sampledCollections)
         var columns: [CatalogColumn] = []
+        // One collection this user may not read leaves the others; none read is a failure.
+        var refused: Error?
         for collection in collections {
             let sample = MongoCommand(
                 collection: collection.name, method: "find", body: ["find": .string(collection.name)], action: .cursor, limit: Self.sampleSize)
-            guard let documents = try? await documents(sample, database: schema, limit: Self.sampleSize) else { continue }
-            columns += Self.fields(of: documents).map { CatalogColumn(table: collection.name, name: $0.name, type: $0.type) }
+            do {
+                let documents = try await documents(sample, database: schema, limit: Self.sampleSize)
+                columns += Self.fields(of: documents).map { CatalogColumn(table: collection.name, name: $0.name, type: $0.type) }
+            } catch {
+                refused = error
+            }
         }
+        if columns.isEmpty, let refused { throw refused }
         return columns
     }
 

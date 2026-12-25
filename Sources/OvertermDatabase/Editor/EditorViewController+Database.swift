@@ -277,14 +277,13 @@ extension EditorViewController {
         let context = SQLText.completionContext(before: before)
         let catalog = SQLCompletion.Catalog(
             schemas: session.schemas, defaultSchema: session.schema, tables: session.tables, columns: session.columns)
-        let missing = SQLCompletion.missing(context, statement: statement, catalog: catalog)
+        // A schema whose read failed isn't asked for at every key: its
+        // Retry in the panel, or a reconnect, reads it.
+        let missing = SQLCompletion.missing(context, statement: statement, catalog: catalog).filter { !session.failed($0) }
         if !missing.isEmpty {
             Task { [weak self, weak buffer] in
-                for schema in missing {
-                    await session.loadTables(schema)
-                    await session.loadColumns(schema)
-                }
-                guard let self, let buffer, buffer === self.active, self.textView.selectedRange().location == caret else { return }
+                for schema in missing { await session.loadSchema(schema) }
+                guard missing.contains(where: session.settled), let self, let buffer, buffer === self.active, self.textView.selectedRange().location == caret else { return }
                 self.updateSQLCompletion()
             }
         }
@@ -325,7 +324,7 @@ extension EditorViewController {
         let lineStart = text.lineRange(for: NSRange(location: caret, length: 0)).location
         let before = text.substring(with: NSRange(location: lineStart, length: caret - lineStart))
         let schema = session.schema ?? session.connection.database
-        if session.tables[schema] == nil {
+        if session.tables[schema] == nil, !session.failed(schema) {
             // The collections not read yet: read them, then offer again.
             Task { [weak self, weak buffer] in
                 await session.loadTables(schema)

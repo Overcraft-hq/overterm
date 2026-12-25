@@ -320,16 +320,14 @@ private struct ConnectionTree: View {
             switch session.state {
             case .connecting:
                 note("Connecting…", depth: 1)
-            case .failed(let message):
-                note(message, depth: 1, error: true)
-                if session.lost {
-                    // The connection went while open (DB-U7): open it again here.
-                    Button("Reconnect") { Task { await session.reconnect() } }
-                        .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
-                        .padding(.leading, 28 + 14).padding(.vertical, 2)
-                        .accessibilityIdentifier("reconnect-\(connection.name)")
-                }
+            case .failed:
+                // One that went while open (DB-U7) is reconnected here too.
+                unread(.connection, depth: 1)
             case .open:
+                unread(.schemas, depth: 1)
+                if session.schemas.isEmpty, session.gaps[.schemas] == nil {
+                    note(session.schemasStale ? "Reading…" : "No \(connection.kind.schemaNoun)s", depth: 1)
+                }
                 if connection.kind.isObservability {
                     ObservabilityTree(
                         connection: connection, session: session, catalog: session.observabilityCatalog(), model: model, theme: theme,
@@ -360,10 +358,7 @@ private struct ConnectionTree: View {
             detail: session.schema == schema ? "default" : nil, dot: nil, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor
         ) {
             model.press(key)
-            toggle(key) {
-                await session.loadTables(schema)
-                await session.loadColumns(schema)
-            }
+            toggle(key) { await session.loadSchema(schema) }
         }
         .id(key)
         .contextMenu { RowMenuEntries(DatabaseRowMenus.schema(schema, connection: connection, session: session, actions: actions)) }
@@ -372,6 +367,8 @@ private struct ConnectionTree: View {
                 let shown = model.shownTables(tables, session: session)
                 if shown.isEmpty { note(tables.isEmpty ? "No tables" : "Nothing matches", depth: 2) }
                 ForEach(shown, id: \.self) { table in tableTree(table) }
+            } else if session.gaps[.tables(schema)] != nil {
+                unread(.tables(schema), depth: 2)
             } else {
                 note("Reading…", depth: 2)
             }
@@ -393,6 +390,9 @@ private struct ConnectionTree: View {
             let columns = session.columns(of: table.name, in: table.schema)
             // Keys, defaults and indexes, read as the table opens (DB-G4).
             let structure = session.structures[DatabaseSession.structureKey(table.name, in: table.schema)]
+            if session.columns[table.schema] == nil {
+                if session.gaps[.columns(table.schema)] != nil { unread(.columns(table), depth: 3) } else { note("Reading…", depth: 3) }
+            }
             ForEach(columns, id: \.self) { column in
                 let columnKey = DatabaseModel.columnKey(key, column)
                 let facts = structure?.columns[column.name]
@@ -420,10 +420,11 @@ private struct ConnectionTree: View {
                     }
                 }
             }
-            if let failure = structure?.failure { note("Keys and indexes: \(failure)", depth: 3, error: true) }
+            unread(.structure(table), depth: 3)
             Color.clear.frame(height: 0)
                 .task(id: key) {
-                    guard TableStructure.kinds.contains(connection.kind) else { return }
+                    // One that failed waits for Retry, not for the row to scroll by.
+                    guard TableStructure.kinds.contains(connection.kind), structure == nil else { return }
                     await session.loadStructure(table.name, in: table.schema, isView: table.isView)
                 }
         }
@@ -450,8 +451,12 @@ private struct ConnectionTree: View {
         Task { await (load ?? { await session.open() })() }
     }
 
-    private func note(_ text: String, depth: Int, error: Bool = false) -> some View {
-        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(error ? DiffColors.removed : theme.text3)
+    @ViewBuilder private func unread(_ part: DatabaseUnread.Part, depth: Int) -> some View {
+        if let row = model.unreadRow(part, of: connection) { DatabaseUnreadView(row: row, depth: depth, model: model, theme: theme) }
+    }
+
+    private func note(_ text: String, depth: Int) -> some View {
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             .lineLimit(4).textSelection(.enabled)
             .padding(.leading, 28 + CGFloat(depth) * 14).padding(.trailing, 8).padding(.vertical, 3)
     }
@@ -548,7 +553,8 @@ private struct StorageTree: View {
         if model.isOpen(key) {
             switch session.state {
             case .connecting: note("Connecting…", depth: 1)
-            case .failed(let message): note(message, depth: 1, error: true)
+            case .failed:
+                if let row = model.unreadRow(.connection, of: connection) { DatabaseUnreadView(row: row, depth: 1, model: model, theme: theme) }
             case .open:
                 if let error = session.lastError {
                     HStack {
@@ -556,7 +562,11 @@ private struct StorageTree: View {
                         Button("OK") { session.lastError = nil }.buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
                     }
                 }
-                if session.buckets.isEmpty { note("No buckets", depth: 1) }
+                if let row = model.unreadRow(.buckets, of: connection) {
+                    DatabaseUnreadView(row: row, depth: 1, model: model, theme: theme)
+                } else if session.buckets.isEmpty {
+                    note("No buckets", depth: 1)
+                }
                 ForEach(session.buckets, id: \.self) { bucket in
                     StorageFolder(
                         bucket: bucket.name, prefix: "", depth: 1, session: session, model: model, theme: theme, actions: actions,
@@ -626,6 +636,7 @@ private struct StorageFolder: View {
         }
         .help(session.client.path(bucket: bucket, key: prefix) + (session.connection.readOnly ? "" : " — drop files here to upload"))
         if model.isOpen(treeKey) {
+            let unread = model.unreadRow(.folder(bucket: bucket, prefix: prefix, treeKey: treeKey), of: session.connection)
             if let listing = session.listing(bucket, prefix) {
                 if listing.folders.isEmpty, listing.objects.isEmpty { StorageNote(text: "Empty", depth: depth + 1, theme: theme) }
                 ForEach(model.shownFolders(listing, bucket: bucket, key: treeKey), id: \.self) { folder in
@@ -638,14 +649,17 @@ private struct StorageFolder: View {
                         bucket: bucket, object: object, depth: depth + 1, session: session, model: model, theme: theme, actions: actions, parent: prefix,
                         treeKey: DatabaseModel.objectKey(treeKey, object))
                 }
-                if listing.next != nil {
+                if listing.next != nil, unread == nil {
                     Button("Load more…") { Task { await session.load(bucket, prefix, more: true) } }
                         .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.accentText)
                         .padding(.leading, 36 + CGFloat(depth) * 14).padding(.vertical, 3)
                 }
-            } else {
+            } else if unread == nil {
+                // Refreshed while it is open: read again.
                 StorageNote(text: "Reading…", depth: depth + 1, theme: theme)
+                    .onAppear { Task { await session.load(bucket, prefix) } }
             }
+            if let unread { DatabaseUnreadView(row: unread, depth: depth + 1, model: model, theme: theme) }
         }
     }
 
