@@ -1,110 +1,63 @@
+import AppKit
+import SwiftUI
 import XCTest
 
 @testable import Overterm
 @testable import OvertermCore
 @testable import OvertermDatabase
 
-/// DB-G2 (issue #20): a connection's production class, its questions, and
-/// the agents' gate.
+/// DB-G2 (issue #20): a connection marked production, its questions, and
+/// the agents' gate. Only the mark makes one: a name never does.
 @MainActor
 final class DatabaseProductionTests: XCTestCase {
-    private func connection(_ name: String, host: String = "localhost", database: String = "") -> DatabaseConnection {
+    private func connection(_ name: String, host: String = "localhost", database: String = "", production: Bool = false) -> DatabaseConnection {
         var connection = DatabaseConnection(name: name, kind: .postgres)
+        connection.isProduction = production
         connection.host = host
         connection.database = database
         return connection
     }
 
-    // MARK: The class
+    // MARK: The mark
 
-    func testSuggestedByItsNamesThroughTheSharedRule() {
-        XCTAssertEqual(connection("orders-prod").suggestedProduction, "name orders-prod")
-        XCTAssertEqual(connection("orders", host: "db1.prd.internal").suggestedProduction, "host db1.prd.internal")
-        XCTAssertEqual(connection("orders", database: "shop_production").suggestedProduction, "database shop_production")
-        XCTAssertNil(connection("orders-local").suggestedProduction)
-        XCTAssertNil(connection("product-api", host: "delivery.internal").suggestedProduction)
-        var tunnelled = connection("orders")
-        tunnelled.sshEnabled = true
-        tunnelled.sshHost = "bastion-prod"
-        XCTAssertEqual(tunnelled.suggestedProduction, "SSH host bastion-prod")
-        var file = DatabaseConnection(name: "Shop", kind: .sqlite)
-        file.filePath = "/tmp/live.sqlite"
-        XCTAssertTrue(file.isProduction)
-    }
-
-    func testAutomaticFollowsItsNamesAndSaysWhy() {
-        let prod = connection("orders-prod")
-        XCTAssertEqual(prod.productionClass, .automatic)
-        XCTAssertTrue(prod.isProduction)
-        XCTAssertEqual(prod.productionReason, "Production: its name orders-prod says so.")
-        XCTAssertEqual(prod.automaticProductionTitle, "Automatic — production, because its name orders-prod says so")
-        let local = connection("orders-local")
-        XCTAssertFalse(local.isProduction)
-        XCTAssertNil(local.productionReason)
-        XCTAssertTrue(local.automaticProductionTitle.hasPrefix("Automatic — not production"))
-    }
-
-    /// The person's choice wins both ways (the owner's decision over D-3).
-    func testTheChoiceWinsBothWays() {
-        var local = connection("orders-local")
-        local.productionClass = .production
-        XCTAssertTrue(local.isProduction, "raised by hand")
-        XCTAssertEqual(local.productionReason, "Production: set so in its settings.")
-        var prod = connection("PostgreSQL Prod", host: "db.prod.internal")
-        prod.productionClass = .notProduction
-        XCTAssertFalse(prod.isProduction, "lowered by hand, whatever its host says")
-        XCTAssertNil(prod.productionReason)
-        XCTAssertTrue(prod.isLoweredByHand)
-        XCTAssertNil(DatabaseConnectionGroups.title(of: prod), "out of the Production group")
-        XCTAssertNil(DatabaseProduction.guarded(SQLConsole.destructiveQuestion("DROP TABLE orders", why: "", on: prod), on: prod).typedName)
-        prod.productionClass = .automatic
-        XCTAssertTrue(prod.isProduction, "back to what its names say")
-        XCTAssertEqual(DatabaseConnectionGroups.title(of: prod), DatabaseConnectionGroups.production)
-    }
-
-    /// Storage and observability carry the class as every kind does.
-    func testABucketStoreOrPrometheusCanBeProduction() {
-        for kind in [DatabaseKind.s3, .gcs, .prometheus, .loki, .tempo] {
-            var named = DatabaseConnection(name: "\(kind.title) - Prod", kind: kind)
-            XCTAssertFalse(named.isProduction, "\(kind): a space isn't a word break for the rule")
-            named.productionClass = .production
-            XCTAssertTrue(named.isProduction, "\(kind)")
-            XCTAssertEqual(DatabaseConnectionGroups.title(of: named), DatabaseConnectionGroups.production, "\(kind)")
-            XCTAssertEqual(named.effectiveAgentAccess, .ask, "\(kind): production's agents' default")
+    /// No name, host, database, project, bucket, profile or bastion makes a
+    /// connection production, of any kind: no label, no group, no name to
+    /// type, and agents get what any other connection gives them.
+    func testANameMakesNothingProduction() {
+        for kind in DatabaseKind.allCases {
+            var named = DatabaseConnection(name: "orders-prod", kind: kind)
+            named.host = "db1.prod.internal"
+            named.database = "production"
+            named.project = "acme-prod"
+            named.filePath = "/tmp/live.sqlite"
+            named.awsProfile = "acme-prod-admin"
+            named.sshEnabled = true
+            named.sshHost = "bastion-prod"
+            XCTAssertFalse(named.isProduction, "\(kind)")
+            XCTAssertNil(DatabaseConnectionGroups.title(of: named), "\(kind)")
+            XCTAssertEqual(named.effectiveAgentAccess, .read, "\(kind)")
+            XCTAssertNil(DatabaseMCP.productionRefusal(named, allowed: false), "\(kind)")
         }
-        var media = DatabaseConnection(name: "S3 - Prod", kind: .s3)
-        media.productionClass = .production
+        let named = connection("orders-prod", host: "db.prod.internal")
+        XCTAssertFalse(DatabaseMCP.describe([named], storage: false).contains("production"))
+        XCTAssertNil(DatabaseProduction.guarded(SQLConsole.destructiveQuestion("DROP TABLE orders", why: "", on: named), on: named).typedName)
+        XCTAssertNil(DatabaseMCP.question("DELETE FROM orders WHERE id = 1", on: named, asker: nil).typedName, "an agent's write is asked as any other's")
+    }
+
+    /// Every kind can be marked, storage and observability too.
+    func testAMarkMakesAnyKindProduction() {
+        for kind in DatabaseKind.allCases {
+            var marked = DatabaseConnection(name: "media", kind: kind)
+            marked.isProduction = true
+            XCTAssertEqual(DatabaseConnectionGroups.title(of: marked), DatabaseConnectionGroups.production, "\(kind)")
+            XCTAssertEqual(marked.effectiveAgentAccess, .ask, "\(kind): production's agents' default")
+            marked.agentAccess = .schema
+            XCTAssertEqual(marked.effectiveAgentAccess, .schema, "what the person set stays")
+        }
+        var media = DatabaseConnection(name: "media", kind: .s3)
+        media.isProduction = true
         let copy = StorageCopy.question("a/x.txt", to: "b/x.txt", move: false, exists: false, path: "s3://b/b/x.txt", on: media)
-        XCTAssertEqual(copy?.typedName, "S3 - Prod")
-    }
-
-    /// Agents get no more from a lowering than a connection that isn't
-    /// production starts with; what the person set stays.
-    func testALoweringGivesAgentsTheNonProductionDefault() {
-        var prod = connection("orders-prod")
-        XCTAssertEqual(prod.effectiveAgentAccess, .ask)
-        prod.productionClass = .notProduction
-        XCTAssertEqual(prod.effectiveAgentAccess, DatabaseAgentAccess.standard(production: false))
-        prod.agentAccess = .schema
-        XCTAssertEqual(prod.effectiveAgentAccess, .schema)
-        XCTAssertNil(DatabaseMCP.productionRefusal(prod, allowed: false), "writes as Settings ▸ Database says for any other")
-    }
-
-    func testLoweringIsAskedOnceAndRaisingNever() throws {
-        var prod = connection("PostgreSQL Prod", host: "db.prod.internal")
-        let saved = prod
-        prod.productionClass = .notProduction
-        let question = try XCTUnwrap(DatabaseProduction.loweringQuestion(prod, saved: saved))
-        XCTAssertEqual(question.title, "Treat PostgreSQL Prod as not production?")
-        XCTAssertTrue(question.detail.contains("Destructive statements will no longer ask for its name"), question.detail)
-        XCTAssertTrue(question.destroys, "Return is Cancel's")
-        XCTAssertNotNil(DatabaseProduction.loweringQuestion(prod, saved: nil), "a new one lowered asks too")
-        XCTAssertNil(DatabaseProduction.loweringQuestion(prod, saved: prod), "saved lowered already: not again")
-        var local = connection("orders-local")
-        local.productionClass = .notProduction
-        XCTAssertNil(DatabaseProduction.loweringQuestion(local, saved: connection("orders-local")), "nothing said production")
-        local.productionClass = .production
-        XCTAssertNil(DatabaseProduction.loweringQuestion(local, saved: connection("orders-local")), "a raise never asks")
+        XCTAssertEqual(copy?.typedName, "media")
     }
 
     func testKeptInConnectionsJSONWithoutASecret() throws {
@@ -112,19 +65,12 @@ final class DatabaseProductionTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("connections.json")
         let store = DatabaseStore(file: file, secrets: MemoryDatabaseSecrets())
-        var raised = connection("orders")
-        raised.productionClass = .production
-        var lowered = connection("orders-prod")
-        lowered.productionClass = .notProduction
-        try store.save(raised, password: "hunter2")
-        try store.save(lowered)
+        try store.save(connection("orders", production: true), password: "hunter2")
+        try store.save(connection("orders-prod"))
         let text = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertTrue(text.contains("\"productionClass\" : \"production\""), text)
-        XCTAssertTrue(text.contains("\"productionClass\" : \"notProduction\""), text)
-        XCTAssertTrue(text.contains("\"production\" : true"), "an older version still reads it raised: \(text)")
+        XCTAssertTrue(text.contains("\"production\" : true"), "an older version still reads it marked: \(text)")
         XCTAssertFalse(text.contains("hunter2"))
         let read = DatabaseStore(file: file, secrets: MemoryDatabaseSecrets()).connections
-        XCTAssertEqual(read.map(\.productionClass), [.production, .notProduction])
         XCTAssertEqual(read.map(\.isProduction), [true, false])
     }
 
@@ -133,11 +79,79 @@ final class DatabaseProductionTests: XCTestCase {
             let json = #"{"id":"\#(UUID().uuidString)","name":"x","kind":"postgres"\#(fields)}"#
             return try JSONDecoder().decode(DatabaseConnection.self, from: Data(json.utf8))
         }
-        XCTAssertEqual(try read("").productionClass, .automatic, "no field: Automatic")
-        XCTAssertEqual(try read(#","production":false"#).productionClass, .automatic)
-        XCTAssertEqual(try read(#","production":true"#).productionClass, .production, "raised by an older version: Production")
-        XCTAssertEqual(try read(#","productionClass":"notProduction","production":false"#).productionClass, .notProduction)
-        XCTAssertEqual(try read(#","productionClass":"someday""#).productionClass, .automatic, "a later class: Automatic")
+        XCTAssertFalse(try read("").isProduction)
+        XCTAssertFalse(try read(#","production":false"#).isProduction)
+        XCTAssertTrue(try read(#","production":true"#).isProduction, "marked by a version before the class")
+        XCTAssertTrue(try read(#","productionClass":"production","production":true"#).isProduction, "set Production by 2.0.1")
+        XCTAssertFalse(try read(#","productionClass":"notProduction","production":false"#).isProduction)
+        XCTAssertFalse(try read(#","productionClass":"automatic","production":false"#).isProduction, "Automatic is simply not production")
+    }
+
+    // MARK: Its row
+
+    /// The panel's list is one: a connection marked or unmarked while shown
+    /// moves to another group and is the same row, its label redrawn at once.
+    func testMarkingMovesTheSameRow() {
+        let shop = connection("shop")
+        var orders = connection("orders")
+        func rows() -> [DatabaseConnectionGroups.Row] { DatabaseConnectionGroups.rows(DatabaseConnectionGroups.sections([orders, shop]), collapsed: [], shows: { _ in true }) }
+        XCTAssertEqual(rows(), [.connection(orders), .connection(shop)])
+        orders.isProduction = true
+        XCTAssertEqual(rows(), [.connection(shop), .header("Production", count: 1, production: true), .connection(orders)])
+        XCTAssertEqual(Set(rows().map(\.id)).count, 3)
+        orders.isProduction = false
+        orders.group = "Production"
+        XCTAssertEqual(rows().last { $0 != .connection(orders) }, .header("Production", count: 1, production: false), "a group the person named so isn't red")
+    }
+
+    func testARowsLabelFollowsItsMarkWhileShown() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = DatabaseStore(file: folder.appendingPathComponent("connections.json"), secrets: MemoryDatabaseSecrets())
+        // One marked throughout keeps the group there, as the row leaves it.
+        var orders = connection("orders")
+        try store.save(orders)
+        try store.save(connection("shop", production: true))
+        let model = DatabaseModel(store: store)
+        let host = NSHostingView(
+            rootView: DatabasePanelView(
+                model: model, store: store, theme: ChromeTheme(background: .black, foreground: .white),
+                actions: DatabaseActions(edit: { _, _ in }, delete: { _ in }, console: { _ in }, run: { _, _ in })))
+        host.frame = CGRect(x: 0, y: 0, width: 300, height: 400)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        /// The labels' red, as many pixels of it as are drawn.
+        func red() -> Int {
+            host.layoutSubtreeIfNeeded()
+            guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return -1 }
+            host.cacheDisplay(in: host.bounds, to: image)
+            var count = 0
+            for x in 0..<image.pixelsWide {
+                for y in 0..<image.pixelsHigh {
+                    guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    if color.redComponent > 0.7, color.greenComponent < 0.35, color.blueComponent < 0.35 { count += 1 }
+                }
+            }
+            return count
+        }
+        func settled(_ holds: (Int) -> Bool) async throws -> Int {
+            for _ in 0..<100 {
+                if holds(red()) { return red() }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return red()
+        }
+        let one = try await settled { $0 > 100 }
+        XCTAssertGreaterThan(one, 100, "the marked one's label and its group's header")
+        orders.isProduction = true
+        try store.save(orders)
+        let both = try await settled { $0 > one + 100 }
+        XCTAssertGreaterThan(both, one + 100, "marked while shown: labelled at once")
+        orders.isProduction = false
+        try store.save(orders)
+        let after = try await settled { $0 == one }
+        XCTAssertEqual(after, one, "unmarked while shown: its label gone at once")
     }
 
     // MARK: The questions
@@ -158,7 +172,7 @@ final class DatabaseProductionTests: XCTestCase {
     }
 
     func testOnProductionTheNameIsTyped() {
-        let prod = connection("orders-prod", host: "db.internal")
+        let prod = connection("orders-prod", host: "db.internal", production: true)
         let question = DatabaseProduction.guarded(SQLConsole.destructiveQuestion("DROP TABLE orders", why: "DROP removes the table.", on: prod), on: prod)
         XCTAssertEqual(question.typedName, "orders-prod")
         XCTAssertTrue(question.production && question.critical && question.destroys)
@@ -176,6 +190,7 @@ final class DatabaseProductionTests: XCTestCase {
     func testANameAlreadyAskedStays() {
         var kafka = DatabaseConnection(name: "events-prod", kind: .kafka)
         kafka.host = "broker:9092"
+        kafka.isProduction = true
         let question = DatabaseProduction.guarded(SQLConsole.namedQuestion("DELETE TOPIC orders", name: "orders", why: nil, on: kafka), on: kafka)
         XCTAssertEqual(question.typedName, "orders", "the topic's name, as before")
         XCTAssertTrue(question.production)
@@ -183,7 +198,7 @@ final class DatabaseProductionTests: XCTestCase {
 
     func testASessionsEndIsTypedOnProduction() {
         let stop = SessionStop(terminate: true, menu: "Terminate Session…", title: "End session 42?", command: "pg_terminate_backend(42)", effect: "It ends.", button: "End")
-        let prod = DatabaseServerModel.stopQuestion(stop, on: connection("orders-prod"))
+        let prod = DatabaseServerModel.stopQuestion(stop, on: connection("orders-prod", production: true))
         XCTAssertEqual(prod.typedName, "orders-prod")
         XCTAssertEqual(prod.scope, "PRODUCTION · orders-prod")
         let local = DatabaseServerModel.stopQuestion(stop, on: connection("orders-local"))
@@ -195,7 +210,7 @@ final class DatabaseProductionTests: XCTestCase {
     /// asked as production's other writes are.
     func testAUsersPageStatementIsTypedOnProduction() {
         let revoke = [UserStatement("REVOKE SELECT ON orders FROM app")]
-        let prod = UsersConfirm.question("Revoke from app?", revoke, button: "Revoke", sql: true, on: connection("orders-prod"))
+        let prod = UsersConfirm.question("Revoke from app?", revoke, button: "Revoke", sql: true, on: connection("orders-prod", production: true))
         XCTAssertEqual(prod.typedName, "orders-prod")
         XCTAssertTrue(prod.production)
         XCTAssertEqual(prod.scope, "PRODUCTION · orders-prod")
@@ -211,9 +226,9 @@ final class DatabaseProductionTests: XCTestCase {
     // MARK: Agents
 
     func testAnAgentsWriteOnProductionIsOffByDefault() {
-        let prod = connection("orders-prod")
+        let prod = connection("orders-prod", production: true)
         let refusal = DatabaseMCP.productionRefusal(prod, allowed: false)
-        XCTAssertTrue(refusal?.contains("“orders-prod” is production") == true, refusal ?? "")
+        XCTAssertTrue(refusal?.contains("“orders-prod” is marked production") == true, refusal ?? "")
         XCTAssertTrue(refusal?.contains("Settings ▸ Database") == true)
         XCTAssertNil(DatabaseMCP.productionRefusal(prod, allowed: true))
         XCTAssertNil(DatabaseMCP.productionRefusal(connection("orders-local"), allowed: false))
@@ -223,7 +238,7 @@ final class DatabaseProductionTests: XCTestCase {
 
     func testAnAllowedAgentWriteNamesTabAgentAndConnection() {
         let asker = MCPAsker.line(tab: "shop", agent: "Claude Code")
-        let question = DatabaseMCP.question("DELETE FROM orders WHERE id = 1", on: connection("orders-prod"), asker: asker)
+        let question = DatabaseMCP.question("DELETE FROM orders WHERE id = 1", on: connection("orders-prod", production: true), asker: asker)
         XCTAssertEqual(question.asker, "Asked through MCP by Claude Code in the tab “shop”")
         XCTAssertTrue(question.title.contains("“orders-prod”"))
         XCTAssertEqual(question.typedName, "orders-prod")
@@ -234,7 +249,7 @@ final class DatabaseProductionTests: XCTestCase {
     }
 
     func testTheAgentsListSaysProduction() {
-        XCTAssertTrue(DatabaseMCP.describe([connection("orders-prod")], storage: false).contains("(production)"))
+        XCTAssertTrue(DatabaseMCP.describe([connection("orders-prod", production: true)], storage: false).contains("(production)"))
         XCTAssertFalse(DatabaseMCP.describe([connection("orders-local")], storage: false).contains("production"))
     }
 }

@@ -17,13 +17,13 @@ final class DockerReadOnlyEngineTests: XCTestCase {
     private var image = ""
     private let said = "read-only in Settings ▸ Docker ▸ Engines"
 
-    private func connect(context: String, writable: Bool) async throws -> DockerModel {
+    private func connect(context: String, writable: Bool, production: Bool = false) async throws -> DockerModel {
         let socket = "/tmp/ot-dockerro-\(UUID().uuidString.prefix(8)).sock"
         fake = FakeDockerEngine(socket: socket)
         try fake.start()
         let endpoint = DockerEndpoint(address: .unix(socket), context: context, source: "context \(context)")
         let model = DockerModel(endpoint: { endpoint }, retries: [.milliseconds(50)])
-        model.engineSettings = { [context: DockerEngineSettings(writable: writable)] }
+        model.engineSettings = { [context: DockerEngineSettings(engineClass: production ? .production : nil, writable: writable)] }
         web = fake.add(name: "shop-web-1", image: "nginx:1.27", project: "shop", workingDir: "/w/shop", service: "web")
         fake.setFile(web, "/etc/motd", Data("hello\n".utf8))
         image = fake.addImage("nginx:1.27", size: 1_000, containers: 1)
@@ -240,7 +240,7 @@ final class DockerReadOnlyEngineTests: XCTestCase {
     /// Production: Run, a pull, a tag and a build ask a plain question
     /// naming the engine; volume and network removes take its name typed.
     func testProductionAsksForRunPullTagAndBuild() async throws {
-        let model = try await connect(context: "acme-prod", writable: true)
+        let model = try await connect(context: "acme-prod", writable: true, production: true)
         defer { model.stop() }
         let (page, recorder) = page(model)
         let summary = try XCTUnwrap(model.images.first)

@@ -310,7 +310,7 @@ final class KubePodSharesTests: XCTestCase {
         let model = KubernetesModel(proxies: KubeProxies())
         let context = KubeContext(
             name: "fake-dev", cluster: "fake-dev", server: "http://127.0.0.1:1", namespace: "shop", user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: "fake-dev", cluster: "fake-dev", set: nil), settings: KubeContextSettings())
+            contextClass: KubeTestMarks.kind("fake-dev"), settings: KubeContextSettings())
         let list = KubeContextList(contexts: [context], current: "fake-dev")
         model.load = { _ in list }
         model.readConfiguration = { KubernetesModel.Configuration() }
@@ -373,7 +373,7 @@ final class KubePodSharesTests: XCTestCase {
         let model = KubernetesModel(proxies: KubeProxies())
         let context = KubeContext(
             name: "fake-dev", cluster: "fake-dev", server: "http://127.0.0.1:1", namespace: "shop", user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: "fake-dev", cluster: "fake-dev", set: nil),
+            contextClass: KubeTestMarks.kind("fake-dev"),
             settings: KubeContextSettings(prometheus: "monitoring/prometheus-server:80"))
         let list = KubeContextList(contexts: [context], current: "fake-dev")
         model.load = { _ in list }

@@ -87,8 +87,9 @@ extension E2ERunner {
         check(
             "the chip says the branch and commit, as the diff has them", await eventually(10) { panel.branchLabel?.hasPrefix("main @ ") == true },
             panel.branchLabel ?? "none")
-        let prod = panel.roots.first { $0.path == "envs/prod" }
-        check("envs/prod is production", prod?.rootClass == .production && prod?.verdict.reason == "path envs/prod", prod?.verdict.reason ?? "")
+        // Its name says nothing: production is what a person marks.
+        let unmarked = panel.roots.first { $0.path == "envs/prod" }
+        check("envs/prod isn't production by its name", unmarked?.rootClass == .local, unmarked?.verdict.reason ?? "")
         check("envs/dev is local", panel.roots.first { $0.path == "envs/dev" }?.rootClass == .local)
         check(
             "envs/shared is remote, its backend said",
@@ -96,11 +97,8 @@ extension E2ERunner {
             panel.roots.first { $0.path == "envs/shared" }?.backendSummary ?? "")
         Self.accessibilityTree(true)
         defer { Self.accessibilityTree(false) }
-        if let sidebar = app.sidebarItem?.viewController.view {
-            check("drawn in the rail, red on production", await eventually(5) { Self.accessibilityPress("terraform.panel.class.envs/prod", in: sidebar, press: false) })
-        }
         // The version pill: `version -json`, the one terraform 1b runs, once per binary.
-        check("the version is asked", await eventually(20) { prod?.path != nil && panel.roots.first { $0.path == "envs/prod" }?.version != nil })
+        check("the version is asked", await eventually(20) { panel.roots.first { $0.path == "envs/prod" }?.version != nil })
         let versions = recorder.calls().filter { $0.arguments == TerraformCommands.version }
         check("by `version -json`, once for the binary", versions.count == 1, "\(recorder.calls().map(\.arguments))")
         check(
@@ -109,6 +107,17 @@ extension E2ERunner {
             "with no credential and no call home",
             versions.first.map { TerraformGuards.credentials(in: Dictionary(uniqueKeysWithValues: $0.names.map { ($0, "") })).isEmpty } == true
                 && versions.first?.values["CHECKPOINT_DISABLE"] == "1", "\(versions.first?.names ?? [])")
+        // Marked once the version is in: the mark reads the roots again.
+        Settings.shared.set("terraform.roots", Self.prodRootMarked)
+        defer { Settings.shared.set("terraform.roots", nil) }
+        check(
+            "marked by hand, its card is production's at once",
+            await eventually(10) { panel.roots.first { $0.path == "envs/prod" }?.rootClass == .production },
+            panel.roots.first { $0.path == "envs/prod" }?.verdict.reason ?? "")
+        let prod = panel.roots.first { $0.path == "envs/prod" }
+        if let sidebar = app.sidebarItem?.viewController.view {
+            check("drawn in the rail, red on production", await eventually(5) { Self.accessibilityPress("terraform.panel.class.envs/prod", in: sidebar, press: false) })
+        }
         let status = ((try? await Git.run(["status", "--porcelain"], in: checkout)) ?? "?").trimmingCharacters(in: .whitespacesAndNewlines)
         check("nothing written in the checkout but the scenario's own file", status == "?? envs/staging/", status)
 

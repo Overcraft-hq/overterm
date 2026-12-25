@@ -272,7 +272,7 @@ final class KubeGitOpsAskWhyPageTests: XCTestCase {
         let name = "kind-fake"
         let context = KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: "shop", user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: nil), settings: KubeContextSettings())
+            contextClass: KubeTestMarks.kind(name), settings: KubeContextSettings())
         model.load = { _ in KubeContextList(contexts: [context], current: name) }
         model.readConfiguration = { KubernetesModel.Configuration() }
         model.watchesSettings = false

@@ -98,7 +98,7 @@ package struct SQLConsoleView: View {
             .accessibilityIdentifier("consoleConnection")
             // Which console runs on production, said where Run is (DB-G2).
             if let connection = console.connection, connection.isProduction {
-                DatabaseProductionLabel(connection).accessibilityIdentifier("consoleProduction")
+                DatabaseProductionLabel().accessibilityIdentifier("consoleProduction")
             }
             // A transaction the console left open, and its two ends (DB-G8).
             if console.session?.transactionOpen == true {
@@ -274,7 +274,7 @@ package struct SQLConsoleView: View {
                         } else if run.error != nil {
                             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(DiffColors.removed)
                         }
-                        if let connection = console.connection, connection.isProduction { DatabaseProductionLabel(connection, compact: true) }
+                        if let connection = console.connection, connection.isProduction { DatabaseProductionLabel(compact: true) }
                         Text(verbatim: Self.title(run, index: index, kind: console.connection?.kind ?? .postgres)).font(.system(size: ChromeMetrics.text(11))).lineLimit(1)
                         Button {
                             console.requestClose(run)

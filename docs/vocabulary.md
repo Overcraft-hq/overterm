@@ -103,17 +103,19 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
    "available". *Tested:* the line's words in `DiskStageOneTests`, not
    yet as this rule across pages.
 8. **Production**: a write there is asked and the target's name typed;
-   nothing is locked. The class is suggested from names and only raised
-   by hand; a setting edited outside the page is held until confirmed
+   nothing is locked. A thing is production only when a person marked it
+   so: no name, host or account does (the owner's decision, 2.0.2); a setting edited outside the page is held until confirmed
    (`SettingsHeldBanner`). The typed name's sheet keeps its button
    greyed until the name matches (`DestructiveKeys`, #323). *Today:* all
    five targets have the class — Kubernetes contexts, Terraform roots,
    database connections (#323), Docker engines (#321) and API
-   environments (`APIEnvironmentClass`) — each suggested by one rule,
-   `ProductionNames` (Kubernetes' the same words without the digit run);
+   environments (`APIEnvironmentClass`) — each marked where it is kept:
+   `kubernetes.contexts`, `terraform.roots` (or the person's own
+   `terraform.productionPattern` and `productionAccounts`), the
+   connection's form, `docker.engines`, the environment menu;
    P10 (#20), decision D-3 (#45). *Tested:*
-   `testProductionIsSuggestedByOneRuleEverywhere` (the five agree on
-   names), `ProductionNamesTests`, `DestructiveSheetTests` (a typed name
+   `testProductionIsOnlyEverMarked` (none of the five is production by
+   its name), `DestructiveSheetTests` (a typed name
    arms Return and the button), and each area's own —
    `KubeWritesTests`, `TerraformRootsTests`, `DatabaseProductionTests`,
    `DockerEngineClassTests`, `APIProductionTests`.

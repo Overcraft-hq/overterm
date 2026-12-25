@@ -215,21 +215,25 @@ final class VocabularyTests: XCTestCase {
 
     // MARK: Production
 
-    /// Rule 8: every target that can be production is suggested so by one
-    /// rule — Terraform roots, database connections, Docker engines and
-    /// API environments by `ProductionNames`, Kubernetes contexts by the
-    /// same words without the digit run.
+    /// Rule 8: nothing is production by its name, whatever it is — a
+    /// Terraform root, a database connection, a Docker engine, an API
+    /// environment, a Kubernetes context — and each is by a mark.
     @MainActor
-    func testProductionIsSuggestedByOneRuleEverywhere() {
-        let names = ["orders-prod", "live", "eu-prd", "api.production", "kubernetes-admin@prod", "product-api", "delivery", "staging", "local"]
-        for name in names {
-            let shared = ProductionNames.matches(name)
-            XCTAssertEqual(KubeClassifier.isProduction(name: name), shared, "Kubernetes: \(name)")
-            XCTAssertEqual(TerraformClassifier.defaultPattern, ProductionNames.pattern)
-            XCTAssertEqual(DockerEngineClassifier.isProduction(name: name), shared, "Docker: \(name)")
-            XCTAssertEqual(APIEnvironmentClass.suggestsProduction(name), shared, "API: \(name)")
-            XCTAssertEqual(DatabaseConnection(name: name, kind: .postgres).isProduction, shared, "Database: \(name)")
+    func testProductionIsOnlyEverMarked() {
+        for name in ["prod", "orders-prod", "live", "eu-prd", "api.production", "kubernetes-admin@prod"] {
+            XCTAssertNotEqual(KubeClassifier.classify(context: name, set: nil), .production, "Kubernetes: \(name)")
+            XCTAssertEqual(KubeClassifier.classify(context: name, set: .production), .production)
+            let engine = DockerEndpoint(address: .ssh(DockerSSHTarget(user: nil, host: name)), context: name, source: "context \(name)")
+            XCTAssertNotEqual(DockerEngineClassifier.classify(engine, set: nil), .production, "Docker: \(name)")
+            XCTAssertEqual(DockerEngineClassifier.classify(engine, set: .production), .production)
+            var connection = DatabaseConnection(name: name, kind: .postgres)
+            connection.host = "\(name).example.com"
+            XCTAssertFalse(connection.isProduction, "Database: \(name)")
+            let signals = TerraformSignals(workspace: name, path: "envs/\(name)")
+            XCTAssertNil(
+                TerraformClassifier.productionSignal(signals, pattern: TerraformClassifier.pattern(""), accounts: []), "Terraform: \(name)")
         }
+        XCTAssertFalse(TerraformClassSettings().marksProduction)
     }
 
     // MARK: Words

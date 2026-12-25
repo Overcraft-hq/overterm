@@ -80,7 +80,7 @@ extension TerminalWindowController {
     private func tellQuiet(_ quiet: AgentQuiet, on tab: Tab, now: Date) {
         guard agentQuietTold[tab.id] != quiet.since else { return }
         agentQuietTold[tab.id] = quiet.since
-        guard Settings.shared.bool("notifications.quiet") else { return }
+        guard !tab.isMuted, Settings.shared.bool("notifications.quiet") else { return }
         let note = quiet.text(agent: tab.agent?.name, now: now)
         let name = store.group(of: tab)?.name ?? "Ungrouped"
         guard focus.shouldNotify(tab: tab, groupName: name, note: note, mark: .waiting) else { return }

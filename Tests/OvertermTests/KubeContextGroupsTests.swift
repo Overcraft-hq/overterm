@@ -18,11 +18,11 @@ final class KubeContextGroupsTests: XCTestCase {
     private func context(_ name: String, hidden: Bool? = nil, set: KubeContextClass? = nil) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: "https://\(name)", namespace: nil, user: "u", auth: nil, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: set), settings: KubeContextSettings(contextClass: set, hidden: hidden))
+            contextClass: KubeTestMarks.kind(name, set: set), settings: KubeContextSettings(contextClass: set, hidden: hidden))
     }
 
     private var contexts: [KubeContext] {
-        [context("kind-a"), context("acme-dev"), context("acme-prod"), context("minikube"), context("eu-live"), context("acme-stage")]
+        [context("kind-a"), context("acme-dev"), context("acme-prod"), context("minikube"), context("eu-live", set: .production), context("acme-stage")]
     }
 
     private func names(_ listing: KubeContextGroups.Listing) -> [String: [String]] {

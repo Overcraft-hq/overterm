@@ -208,6 +208,8 @@ extension E2ERunner {
         } catch {
             return check("the Terraform checkout is written", false, "\(error)")
         }
+        Settings.shared.set("terraform.roots", Self.prodRootMarked)
+        defer { Settings.shared.set("terraform.roots", nil) }
         let panel = app.terraformPanel
         // A plain bash with a prompt of the checkout's alone: the picture
         // shows no prompt, name or host of whoever takes it.

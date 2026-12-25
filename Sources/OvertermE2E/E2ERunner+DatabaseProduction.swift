@@ -2,10 +2,10 @@
 import AppKit
 import SQLite3
 
-/// DB-G2 (issue #20): a connection whose name says production is labelled
-/// on its panel row and in its console, without anything set; a DROP there
-/// is asked with its name typed and isn't sent without it; a local one is
-/// asked as before, with no name.
+/// DB-G2 (issue #20): a connection marked production in its form is
+/// labelled on its panel row and in its console; a DROP there is asked with
+/// its name typed and isn't sent without it; any other — one named “prod”
+/// too — is asked as before, with no name.
 extension E2ERunner {
     func databaseProductionChecks(_ local: DatabaseConnection, console: SQLConsole, editor: EditorViewController) async {
         let file = scratch.appendingPathComponent("shop-prod.sqlite")
@@ -18,21 +18,18 @@ extension E2ERunner {
         var prod = DatabaseConnection(name: "shop-prod", kind: .sqlite)
         prod.filePath = file.path
         try? model.store.save(prod)
-        check("a connection named …-prod is production by its name", prod.isProduction && prod.productionClass == .automatic && !local.isProduction)
+        check("a connection named …-prod isn't production by its name", !prod.isProduction && !local.isProduction)
 
         Self.accessibilityTree(true)
         defer { Self.accessibilityTree(false) }
         if let sidebar = app.sidebarItem?.viewController.view {
             func said() -> [String] { Self.accessibilityElementTexts(sidebar) }
-            func labelled() -> Bool {
-                let words = said()
-                guard let name = words.firstIndex(of: "shop-prod") else { return false }
-                return words[name...].prefix(3).contains("Production")
-            }
-            check("its panel row is labelled production", await eventually(5) { labelled() }, said().prefix(40).joined(separator: " / "))
-            let words = said()
-            let localLabelled = words.firstIndex(of: "Shop").map { words[$0...].prefix(3).contains("Production") } ?? true
-            check("and the local one's isn't", !localLabelled, words.prefix(40).joined(separator: " / "))
+            func labelled(_ name: String) -> Bool? { Self.productionLabelled(name, in: said()) }
+            check("its panel row has no label", await eventually(5) { labelled("shop-prod") == false }, said().prefix(40).joined(separator: " / "))
+            prod.isProduction = true
+            try? model.store.save(prod)
+            check("marked, its row is labelled at once", await eventually(5) { labelled("shop-prod") == true }, said().prefix(40).joined(separator: " / "))
+            check("and the local one's isn't", labelled("Shop") == false, said().prefix(40).joined(separator: " / "))
         } else {
             check("the sidebar", false)
         }
@@ -103,44 +100,40 @@ extension E2ERunner {
         try? model.store.delete(prod)
     }
 
-    /// The class set by hand, both ways and for every kind: a connection its
-    /// name makes production lowered (asked once, at Save) loses its label
-    /// and its typed name; a bucket store raised gets them.
+    /// Whether `name`'s row in `words` — the sidebar's, as it speaks them —
+    /// has the production label; nil with no such row.
+    private static func productionLabelled(_ name: String, in words: [String]) -> Bool? {
+        words.firstIndex(of: name).map { words[$0...].prefix(3).contains("Production") }
+    }
+
+    /// Marked and unmarked while its row shows, and for every kind: one
+    /// unmarked loses its label and its typed name; a bucket store marked
+    /// gets the label.
     private func databaseProductionClassChecks(_ prod: DatabaseConnection, console: SQLConsole) async {
         let model = DatabaseModel.shared
-        var lowered = prod
-        lowered.productionClass = .notProduction
-        let question = DatabaseProduction.loweringQuestion(lowered, saved: prod)
-        check(
-            "lowering one its name makes production is asked, Return on Cancel",
-            question?.title == "Treat shop-prod as not production?" && question?.destroys == true, question?.title ?? "none")
-        check("…once: saved lowered, not again", DatabaseProduction.loweringQuestion(lowered, saved: lowered) == nil)
-        try? model.store.save(lowered)
-
         var media = DatabaseConnection(name: "S3 - Prod", kind: .s3)
         media.provider = .minio
         media.host = "127.0.0.1"
-        check("a bucket store named “S3 - Prod” isn't production by its names", !media.isProduction)
-        media.productionClass = .production
+        media.isProduction = true
         try? model.store.save(media)
         defer { try? model.store.delete(media) }
-
         guard let sidebar = app.sidebarItem?.viewController.view else { return check("the sidebar", false) }
         Self.accessibilityTree(true)
         defer { Self.accessibilityTree(false) }
         func said() -> [String] { Self.accessibilityElementTexts(sidebar) }
-        func labelled(_ name: String) -> Bool? {
-            let words = said()
-            return words.firstIndex(of: name).map { words[$0...].prefix(3).contains("Production") }
-        }
         check(
-            "the lowered one's row has no production label", await eventually(5) { labelled("shop-prod") == false },
-            said().prefix(40).joined(separator: " / "))
-        check(
-            "the raised bucket store's row has one", await eventually(5) { labelled("S3 - Prod") == true },
-            said().prefix(40).joined(separator: " / "))
+            "a marked bucket store's row is labelled", await eventually(5) { Self.productionLabelled("S3 - Prod", in: said()) == true },
+            said().prefix(60).joined(separator: " / "))
 
-        // Lowered, a DROP is asked as any other's: no name to type.
+        // The group stays, with the bucket store: the row alone leaves it.
+        var unmarked = prod
+        unmarked.isProduction = false
+        try? model.store.save(unmarked)
+        check(
+            "one unmarked while shown loses its row's label at once", await eventually(5) { Self.productionLabelled("shop-prod", in: said()) == false },
+            said().prefix(60).joined(separator: " / "))
+
+        // Unmarked, a DROP is asked as any other's: no name to type.
         var asked: [WriteConfirmation] = []
         console.confirmNamed = { question in
             asked.append(question)
@@ -148,10 +141,10 @@ extension E2ERunner {
         }
         console.confirm = { _, _ in false }
         _ = await eventually(10) { !console.isRunning }
-        console.use(lowered)
+        console.use(unmarked)
         console.run(["DROP TABLE audit"])
         _ = await eventually(10) { !console.isRunning }
-        check("a DROP on the lowered one never asks for its name", asked.allSatisfy { $0.typedName == nil }, asked.map(\.title).joined(separator: " / "))
+        check("a DROP on the unmarked one never asks for its name", asked.allSatisfy { $0.typedName == nil }, asked.map(\.title).joined(separator: " / "))
     }
 }
 #endif

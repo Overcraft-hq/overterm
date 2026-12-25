@@ -77,7 +77,7 @@ package struct KubeContextSettingsSheetView: View {
             row("Shown as") { field("its own name", \.displayName, id: "displayName") }
             row("Class") {
                 Picker("", selection: binding(\.contextClass, nil)) {
-                    Text(verbatim: "By its name (\(draft.classByName.title.lowercased()))").tag(KubeContextClass?.none)
+                    Text(verbatim: "Not set (\(draft.unsetClass.title.lowercased()))").tag(KubeContextClass?.none)
                     ForEach(KubeContextClass.allCases, id: \.self) { Text($0.title).tag(KubeContextClass?.some($0)) }
                 }
                 .labelsHidden().frame(width: 260)

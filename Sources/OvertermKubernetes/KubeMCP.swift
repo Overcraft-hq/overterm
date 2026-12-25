@@ -887,7 +887,7 @@ package enum KubeMCP {
         return [
             tool(
                 "k8s_contexts",
-                "The kubeconfig's contexts: each one's class (production, remote, local), whether Overterm may write there and whether agents may (k8s_restart, k8s_scale, k8s_delete_pod work only there), its namespace, and which one the tools use unless told another. No server address or credential.",
+                "The kubeconfig's contexts: each one's class (production only where the user marked it so; else remote or local), whether Overterm may write there and whether agents may (k8s_restart, k8s_scale, k8s_delete_pod work only there), its namespace, and which one the tools use unless told another. No server address or credential.",
                 [:]),
             tool(
                 "k8s_get",

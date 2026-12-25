@@ -1,8 +1,8 @@
 import Foundation
 
 /// The panel's connections in groups (DB-G13): a group named in the
-/// connection's form, else Production for a production one (D-3) — the
-/// first grouping there is —, else none. Ungrouped first, then each group
+/// connection's form, else Production for one marked so — the first
+/// grouping there is —, else none. Ungrouped first, then each group
 /// where its first connection stands; within one, the store's order,
 /// which Move Up and Move Down change. Pure.
 package enum DatabaseConnectionGroups {
@@ -49,6 +49,33 @@ package enum DatabaseConnectionGroups {
         sections.compactMap { section in
             let kept = section.connections.filter(shows)
             return kept.isEmpty ? nil : Section(title: section.title, connections: kept)
+        }
+    }
+
+    /// One line of the panel's list: a group's header, or a connection.
+    package enum Row: Identifiable, Equatable {
+        /// `production`: the Production group's, over connections marked so —
+        /// a group the person only named that isn't.
+        case header(String, count: Int, production: Bool)
+        case connection(DatabaseConnection)
+
+        package var id: String {
+            switch self {
+            case .header(let title, _, _): "group-" + title
+            case .connection(let connection): connection.id.uuidString
+            }
+        }
+    }
+
+    /// The panel's list, top to bottom: each group's header, then its
+    /// connections unless it is folded.
+    package static func rows(_ sections: [Section], collapsed: Set<String>, shows: (DatabaseConnection) -> Bool) -> [Row] {
+        filtered(sections, by: shows).flatMap { section -> [Row] in
+            let connections = section.connections.map(Row.connection)
+            guard let title = section.title else { return connections }
+            let header = Row.header(
+                title, count: connections.count, production: title == production && section.connections.contains(where: \.isProduction))
+            return [header] + (collapsed.contains(title) ? [] : connections)
         }
     }
 

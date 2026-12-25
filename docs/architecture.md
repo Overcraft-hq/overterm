@@ -123,6 +123,13 @@ keeps its lines as they were.
 - **A mark is the pane's that raised it** (TERM-U8): a pane's bell, notification, progress or long command that raises the tab's mark records that pane (`Tab.marked(by:)`), with the mark and its note — a mark raised another way since (a cluster's, a CI run's, cleared and raised again) isn't the pane's (`markedTerminal`). That pane's header says the tab's state (`statusTerminal`, else the focused pane's), and going to the tab — the Inbox, the attention chip, ⌥⌘↓, a notification — focuses it (`reveal(tabID:)`), else the pane that last asked.
 - **A tab out of sight that starts waiting says so in the window** (AGT-U9): macOS shows Overterm's notifications only while it is in the background, so in front the strip's mark was all there was. `notifyUnlessHeld` — past a group's focus, as the system's notification is — hands the mark to `noticeInApp` (`TerminalWindowController+InAppNotice`), which puts up `InAppNotice` in that window's top right corner when `InAppNotice.shows` (pure) says so: the mark `.waiting`, Overterm in front (`appIsActive`, a scenario's by hand), the tab not the one on screen and `notifications.inApp` on. It names the tab and its agent and says the question on its screen (`askedChoices`), else its note; Open reveals the tab and gives its terminal the keyboard, and it goes after 12 s, at ×, or once its tab is selected. It never takes the keyboard (`InAppNoticeHostingView`) and offers no answer — an answer is typed only from a card that reads the screen again. `notifications.sound` switches the system notification's sound. The `groups` scenario checks it (`E2ERunner+InAppNotice`).
 - **A waiting agent is answered from its notification** (AGT-U9's second half, D-12 (b); no server, this Mac only). `notifyUnlessHeld` asks `notificationAnswers(for:)` (`TerminalWindowController+NotificationAnswers`) for the tab's own mark: the Inbox's card for it, read now — its choices (`AgentPrompt`), else a reply where `InboxModel.repliable` takes one —, made into `NotificationAnswers` (pure: only with an agent seen in the pane that asks, never at a Terraform ask or an MCP write's, at most four choices, the one that says no destructive, then Open; `notifications.answers`). `AttentionNotifier` registers a `UNNotificationCategory` a set of buttons (choices answer in the background, Open comes forward, a `UNTextInputNotificationAction` for the reply), keeps the question the buttons were made for (`asked`), and the body says the question with the lines above it, scrubbed by `askSelection`. The app delegate's `didReceive` — nonisolated, the response read there as plain values (`NotificationAnswers.response`) — hands it to `handleNotification`: a choice goes through `answer(_:in:asked:)` (Terraform and the screen read again, the same question and choice), a reply through `replyFromInbox` (control characters dropped); when either refuses, the tab opens instead. The `inbox` scenario checks it through those methods (`E2ERunner+NotificationAnswers`); nothing is posted in a test.
+- **A waiting tab says what it asks** (`TabQuestion`, pure; `Tab.shownQuestion`): while its mark is `.waiting` and carries a note, the strip's tab, the Tabs panel's row and Tab Peek's card draw the note in `ChromeTheme.orangeText` where the title was — one line, the agent's own name taken off the front, a bell with no words leaving the title. The title is in the tooltip (the panel draws it under the question), a rename in progress keeps its field, and VoiceOver's words stay without the note (`StripElement`). Off with `appearance.tabQuestion` (`ChromeMetrics.tabQuestion`), and hidden while presenting. The `tabSigns` scenario checks it.
+- **Progress as a number** (`TerminalEvent.progress`'s `percent`, `TabActivity.percent`): OSC 9;4's 0–100 fills `WorkingBar` that far and is said in the Tabs panel's state; without one (or indeterminate) the bar sweeps as before. It goes when the work does, and a report that changes nothing republishes nothing.
+- **Mute Tab and Mark as Unread** (`Tab.isMuted`, `TabActivity.markedUnread`; `tabs.mute`, `tabs.markUnread`, no default keys): a muted tab's marks are raised and the chip counts them, but `notifyUnlessHeld` and `AttentionNotifier.notify` stop at it — no system notification, no notice in the window, no VoiceOver line, nothing held for a focus's summary —, its bell is silent and `attentionCount` (the Dock, the menu bar item) leaves it out. A crossed bell says so in the strip, the Tabs panel and Tab Peek; `SessionState.TabState.isMuted` keeps it. Mark as Unread puts back the mark last looked at, with its words and its clock, unless the tab has moved on since (work begun, a command ended, the question answered) — then a plain one; nobody is told, and the next visit takes it.
+- **Back and Forward** (`TabHistory`, pure; `TerminalWindowController+TabHistory`; `tabs.back` ⌃⌘[, `tabs.forward` ⌃⌘]): the tab and pane you are in is noted as a tab shows, a pane takes the keyboard or a window comes to the front — only the front window's, never while a session is rebuilt —, one history for the app, 50 places. A step stands on the nearest place still open: a closed tab is skipped, a closed pane is its tab. It goes through `TabStore.reveal`, so an island folded or shelved opens and the selection is published once; arriving is a visit that changes nothing. From a page, Back is the tab it covers. The editor's own Go Back (⌃-) is apart.
+- **A sound per kind of event** (`NotificationSound`, `Settings.sound(for:)`): `notifications.soundWaiting`, `soundFinished` and `soundFailed` each pick macOS's standard notification sound, one of `/System/Library/Sounds` by name, or none. `notifications.sound`, the one switch there was, stays over the three: off in an older settings.json, everything is still silent. The usage and low-disk notices keep the standard sound.
+- **A tab reads by its program** (`TabProgram`, `TabTile`; `Tab.tiles`, `TabTilesView`): the tile takes the glyph and tint of the program each pane runs, from a built-in table — system symbols and two letters for a language, nobody's logo — over `ShellCommandLine.commands`; `npm test` and its like are Tests. The command is the ledger's (`Tab.noteCommand`, from the shell's title and `COMMAND_FINISHED`), never a process read, and must run 0.4 s, so `ls` doesn't flicker. An agent comes first (the census's, `paneResumes`), then where the pane is — a container, a pod, another machine, a pinned context, a Terraform root —, then the program, then a server or a shell. A split shows two tiles for two different programs, the focused pane's in front; an idle shell beside a program isn't one. The tab's own colour, and production's red, stay over every tint.
+- **A card on hover** (`TabHoverCard`, `TabHoverPanel`; `TerminalWindowController+TabHover`): resting on a tab for 0.6 s shows each pane's program or agent, folder, branch, state and for how long, then the question (never while presenting), the ports, the pull request and what the strip's glyphs mean. All of it is held already — the tab, its ledgers, `WorktreeModel` —, so hovering reads nothing. `StripPressNSView`'s tracking area says the pointer came and went; the card is a non-activating panel that can't become key and lets the pointer through, so it is never what a press or a drag lands on, and any press, scroll or key (a local monitor, only while a card is up or coming), another app coming forward or the tab's view going closes it. A screen reader gets the plain text as the tab's help.
 - Colours come from `ChromeTheme`, one object per window built from libghostty's background and foreground and held by every SwiftUI root. Three grounds a step apart — `win` (between the cards), `card` (a panel), `term` (the terminal) — then text in three weights, fills, and the status colours. A theme picked in Settings ▸ Themes reloads the config, and `TerminalWindowController.applyTerminalColors` recomputes the object: the views observe it, and the layers nobody binds (the window's background, the cards' fills, the pane dividers) are repainted by hand.
 - **Sizes, corners, gaps and shared parts** are `Sources/Overterm/Design/`: `ChromeText`, `ChromeRadius` and `ChromeSpace` (the scale), `FilterField`, `ChromeButtonFace`, `quietGround`. The rules are docs/design-system.md; `DesignScaleTests` lets no module gain a value off the scale.
 - **The sidebar's panels are a rail down its left edge** (`SidebarRail`, 44 pt): Files, Overgit, Sessions and Snippets, the open one marked by a bar on the edge the way VS Code's activity bar marks it, and Settings and Hide Sidebar at its foot. They were a row of icons across the top, which cost the panel a band of its height and read as part of whichever panel was open; the foot is somewhere for what belongs to no panel. The rail is chrome of a fixed width at every sidebar width, so the **column's minimum is the rail plus a panel that can still be read** (`SidebarRail.minimumSidebarWidth` = 44 + 176), not the old panel minimum with the rail taken out of it — that truncated every file name at the narrowest width. The `layout` scenario checks it.
@@ -3422,9 +3429,10 @@ toggle, on by default and held when edited outside the page;
 agent's kubectl reaches one — `KubePaneWarning.reachesProduction`: the
 tab's pin (New Task's, a restored or saved-layout pane's), else with
 Kubernetes on the plain kubectl's files' current context
-(`KubeAmbientContexts`), classed as the page classes it; files not read yet
-count as production (the safe side, as Terraform's guard) and are read for
-the next launch, and New Task waits for them (`readOnce`). `agentCommand`
+(`KubeAmbientContexts`), classed as the page classes it. With no context
+marked production it is never applied; with one, files not read yet count
+as production (the safe side, as Terraform's guard) and are read for the
+next launch, and New Task waits for them (`readOnce`). `agentCommand`
 adds `AgentPolicy.denials` to the same `AgentDenials` — the Gemini file is
 then `gemini-terraform-kill-policy-deny.toml` — and returns the
 `AgentPolicy.Launch` the pane keeps (`TerminalView.policyGuard`). Codex and
@@ -5020,8 +5028,7 @@ for that one layout, and keeps the window's frame. Room is
   goes to the system; when the load fails with a certificate error the page
   shows what was refused, Show Certificate (`SFCertificatePanel`) and, only
   for a local address (loopback, `*.localhost`, `*.test`, `*.local`, a
-  private network's) whose name doesn't read as production
-  (`ProductionNames`), Proceed — asked again on a sheet, then that host,
+  private network's), Proceed — asked again on a sheet, then that host,
   port and certificate fingerprint are let through until quit
   (`BrowserTrustExceptions`, memory only; never a global bypass). The
   page's buttons post with a nonce, only from that page, and do nothing
@@ -5780,9 +5787,8 @@ opens in Bruno and runs under `bru run` — nothing of Overterm's own on disk.
   runs while either tool set is given (`BrowserBridge.update`). The
   response's ✦ hands a request and what came back to an agent.
 - **Production** (API-G1, #20; decision D-3 (b), Kubernetes' model):
-  an environment is production by its name — `APIEnvironmentClass`,
-  over the shared rule (`ProductionNames`), a space a word break — or marked so by hand in the environment menu,
-  which only raises. The mark lives in Overterm's folder
+  an environment is production only when it is marked so by hand in the
+  environment menu (`APIEnvironmentClass`); its name says nothing. The mark lives in Overterm's folder
   (`APIEnvironmentMarks`, `AppEnvironment.apiEnvironmentsFile`), by the
   collection's and the environment's names so it holds in every worktree;
   the collection's files are never written for it. The address bar says
@@ -7678,23 +7684,17 @@ one on quit. Tested against an Alpine sshd beside PostgreSQL
 
 ### Production connections
 
-A connection can be production (issue #20, DB-G2; decision D-3's option
-b, Kubernetes' model). Its name, host, database, project, file, SSH host or
-AWS profile suggests it through the shared rule (`ProductionNames`, in
-OvertermCore: `prod`, `prd`, `production` or `live` as a word, a digit run
-allowed after it — Terraform's default pattern too). The form's Production
-picker, on every kind (a bucket store and Prometheus, Loki, Tempo too), is
-Automatic — what the names suggest, said with why
-(`automaticProductionTitle`) — Production or Not production, and the
-choice wins both ways (the owner's decision, over D-3's "only raised by
-hand"). Lowering one the names make production is asked once, at Save
-(`DatabaseProduction.loweringQuestion`); raising never is. The class
-(`DatabaseConnection.productionClass`) is kept in connections.json beside
-the rest, never a secret; no field reads as Automatic, an older version's
-`"production": true` as Production — and is written still for one, so a
-connection set Production stays raised there. Agents on a lowered
-connection get what one that isn't production starts with, unless its
-Agents setting was set by hand. A production
+A connection is production only when the person marks it so (issue #20,
+DB-G2): the Production switch in its form, on every kind (a bucket store
+and Prometheus, Loki, Tempo too). Its name, host, database or profile says
+nothing. The mark (`DatabaseConnection.isProduction`) is kept in
+connections.json as `"production": true` beside the rest, never a secret;
+a file written with the class an earlier version had
+(`productionClass`) is read by what it said by hand — Production stays
+marked, Automatic and Not production are not. Marked, it moves to the
+panel's Production group and its row says so at once: the panel's rows are
+one flat list (`DatabaseConnectionGroups.rows`), so a row that changes
+group is drawn again and not moved with its old label. A production
 connection is labelled on its panel row (`TreeRow`'s `production`), in its
 console's toolbar and on each result tab (`DatabaseProductionLabel`). Its
 writes are not locked; they are asked with its name typed
@@ -7825,14 +7825,13 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   own SSH tunnel to the host. The engine menu adds a shell on the host and
   its `daemon.json` and log there, in a terminal tab.
 - **Production engines** (DOCK-G1, decision D-3 (b): Kubernetes' model;
-  `DockerEngineClass`). An engine's class is suggested by
-  `DockerEngineClassifier`: production when a word of its context's name
-  or its host matches `ProductionNames`, the rule every target shares (`prod`,
-  `prd`, `production`, `live`, a digit run allowed), local when it is on
-  this Mac (its own socket, a loopback address), else remote. Its entry in
+  `DockerEngineClass`). `DockerEngineClassifier` says where an
+  engine is: local when it is on this Mac (its own socket, a loopback
+  address), else remote. It is production only when its entry says so, never
+  by its context's name or its host. Its entry in
   `docker.engines` — by the context's name, else the host, else the
   `DOCKER_HOST` spelling; a security setting, held when edited outside —
-  sets `class` (it only raises the suggestion), `writable` and
+  sets `class` (it only raises: a remote engine is never made local), `writable` and
   `agentWrites`. `DockerEngineGuard` is the engine as writes see it, and
   `gate` the one rule: nothing more on an engine that isn't production;
   on production, remove (every resource's), compose down, Clean Up's
@@ -9133,10 +9132,8 @@ cluster's server, the user's auth, the file), kubectl's current context,
 the files read and what couldn't be — by path, never a value.
 
 **Classes** (`KubeClassifier`, decision 31), first match wins: a class set
-by hand in `kubernetes.contexts`; production by name — the context's or
-the cluster's, `prod`, `prd`, `production` or `live` as a word split on
-`-_/.:@`, case aside (decision 25), so `…:cluster/acme-prod`,
-kubeadm's `kubernetes-admin@prod` and `kind-prod-copy` are production; local by name (`docker-desktop`,
+by hand in `kubernetes.contexts` — the only way a context is production:
+no name says so (the owner's decision, 2.0.2); local by name (`docker-desktop`,
 `orbstack`, `minikube`, `rancher-desktop`, `colima`, `kind-…`, `k3d-…`);
 else remote. A loopback server never makes a context local: a tunnel to a
 remote cluster is on 127.0.0.1 too. `isWritable`: every class — production,
@@ -9167,7 +9164,7 @@ those before the closing bracket stay. A context's settings are also in
 one place on the Kubernetes page: Context Settings… on the context card
 and the sidebar context row's menu (not the `c` picker) opens a sheet (`KubeContextSettingsDraft`,
 pure, + `KubeContextSettingsSheetView`, `KubernetesPageModel+ContextSettings`)
-with its class (unset: by name, said), writes (its class's default, said),
+with its class (unset: local or remote, said), writes (its class's default, said),
 `metrics` and `prometheus`, `nodeShell` and `nodeShellImage`,
 `defaultNamespace`, whether `kubernetes.agentWrites` names it and — on
 production — `applyOnProduction` (agents' `k8s_apply` there). Save reads both settings again as the
@@ -9178,8 +9175,8 @@ entry kept; an entry left empty taken out), checks the values (an image as a
 reference, the Service as `namespace/service:port`, the namespace's
 name) and then the fields it writes by `SettingsSchema` (`problem`,
 `fitted`), and writes through `Settings.set` — refused, the sheet says why
-and nothing is written. A production context — by its name or its
-entry's class — saved as remote or local is asked first, in red in the
+and nothing is written. A context marked production saved as remote or
+local, or its mark taken off, is asked first, in red in the
 sheet (`lessStrict`, `lessStrictSaid`: its changes no longer asked as
 production's, the band gone, agents if ticked), its name typed
 (`typedName`). `writable` is a field like any other on every class:
@@ -12435,9 +12432,8 @@ fake-prod asked first, compared by hashes.
   folder must not watch the home tree), or when a folder that wasn't there
   is at the next such title; never runs kubectl, never writes. A
   `--kubeconfig` is placed against the folder the command ran in (`./prod.yaml`,
-  `$HOME/…`; `KubePaneWarning.kubeconfigKey`); a pinned pane's `--context`
-  is looked up in its own `KUBECONFIG` (the pin's file, then Overterm's,
-  extras too). Guarded, a file a command names is read only when it is
+  `$HOME/…`; `KubePaneWarning.kubeconfigKey`); a `--context` is classed
+  by its name's entry in `kubernetes.contexts`, no file read. Guarded, a file a command names is read only when it is
   `OVERTERM_KUBECONFIG`'s or a pin's (`KubeAmbientContexts.admitted`). The header's `KubeRunWarningLabel` shows
   `⎈ fake-prod` in the page's red for production, not again where the
   pin's own label says it.
@@ -14552,7 +14548,8 @@ the file exists (no kubeconfig), then starts `FakeKubeAPI` on a socket
 and 127.0.0.1 and writes there two contexts on it, `fake-dev` (remote,
 set read-only by the run's `kubernetes.contexts` — writable is every
 class's default — although its server is loopback) and `fake-prod`
-(production by name, writable, each change asked). `kubernetes.kubectlPath` names a stand-in script
+(marked production by the same entries, writable, each change asked; the
+scenario takes the mark off once and sees the name alone say nothing). `kubernetes.kubectlPath` names a stand-in script
 of the run's own (`writeStandInKubectl`): it answers `auth can-i` itself
 — no for `pods/attach` — recording its KUBECONFIG and arguments, and
 `exec`s the real kubectl for the rest. With kubectl installed the real
@@ -14821,7 +14818,7 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   what it deploys"; a local root whose state is
   missing here but there says "no state in this worktree: the state is in
   `main`'s checkout" (3.7). Nothing is written but `TerraformRootStore`'s
-  production identities, in Overterm's folder. A file event redoes the
+  marked states, in Overterm's folder. A file event redoes the
   read only when it can change what the panel says
   (`TerraformPanelModel.isRelevant`: a Terraform file anywhere, a version
   file, a listed folder or a file of one, `.terraform/`'s `environment`,
@@ -14840,27 +14837,32 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     `pg` has none (its location is a secret). `summary` is the chip's
     `s3 · acme-tfstate/prod/network.tfstate · eu-west-1`;
     `changedSinceInit` says when the HCL and the record disagree.
-  - **The class** (`TerraformClassifier`, pure, 5.1): production when any
-    signal matches `terraform.productionPattern` (empty: Kubernetes'
-    pattern with a digit run, `prod1`, `prd01`, `production2`) — the
-    workspace, the root's path (a Terragrunt tree's top `live` is
-    structure), the backend's keys, the auto-loaded var files, the
-    var files and backend-config files the run names on its command line
+  - **The class** (`TerraformClassifier`, pure): production only by the
+    person's own words (the owner's decision, 2.0.2) — a root's class in
+    `terraform.roots` (Root Settings… on its card), a pattern of theirs in
+    `terraform.productionPattern` (empty by default, and empty matches
+    nothing; one that doesn't compile matches nothing and is a settings
+    problem), an account in `terraform.productionAccounts`, or a Kubernetes
+    backend's or provider's literal `config_context` that is marked
+    production in `kubernetes.contexts`. The pattern is matched against the
+    workspace, the root's path (a Terragrunt tree's top folder is
+    structure), the backend's keys, the auto-loaded var files, the var
+    files and backend-config files the run names on its command line
     (`TerraformCommandLine.varFiles`/`backendConfigFiles`; a
     `-backend-config=key=value` is never kept), the process's or shell's
     `AWS_PROFILE` (the name, never `~/.aws`), a provider's literal profile,
-    role, project or subscription, a backend's namespace or hostname, a
-    Kubernetes backend's or provider's literal `config_context` as
-    Kubernetes classes it (`isProductionContext`: `kubernetes.contexts`'
-    class, else `KubeClassifier`'s names) — or an account in
-    `terraform.productionAccounts`; or when its identity was production
-    once (`TerraformRootStore`, sticky across worktrees and folder names).
-    What is kept is every production verdict's identity — each workspace
-    of a card, the pane header's, Tab Info's — when the root or its state
-    says so (`TerraformRootCard.identityToRemember`): production by
-    `AWS_PROFILE` alone follows whoever exported it, so it is shown (the
-    panel's note) and never kept. Kept identities are never evicted. Then a class set by hand (`terraform.roots`,
-    `TerraformRootSettings`), which only raises; then local by the strict
+    role, project or subscription, a backend's namespace or hostname. Each
+    verdict names its mark (`TerraformMark`: root, pattern, account,
+    Kubernetes context). The state of a marked root is remembered with that
+    mark (`TerraformRootStore.markedIdentities`,
+    `TerraformRootCard.identityToRemember`), so the same state is
+    production from another worktree or folder name; it holds only while
+    the mark stands (`TerraformMark.stands(in:)`) — taken off, the state is
+    forgotten. Production by `AWS_PROFILE` alone follows whoever exported
+    it, so it is shown (the panel's note) and never kept. What an earlier
+    version remembered (`productionIdentities`) was guessed from names, so
+    it is not read and goes at the next save. A root set remote by hand is
+    remote; then local by the strict
     rule (a local backend inside the checkout, no provisioner,
     `local_command`, `external` or `http`, no other state read, only
     null/random/local/time/tls/builtin providers, pinned by a lock file);
@@ -14993,7 +14995,9 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     (its worktree's roots read first, `decide`), an agent tab's, a
     resumed or restored one's (`agentCommand`) — gets, with
     `terraform.agentWriteGuard` on (default; held when edited outside the
-    page) and its checkout not known to have no production root, Claude
+    page), something marked production (`TerraformClassSettings.marksProduction`;
+    with nothing marked, no checkout is guarded and nothing is read for it)
+    and its checkout not known to have no production root, Claude
     Code's `--disallowedTools '<rules>'` last on its line (the flag takes
     every word after it), for `terraform`, `tofu`, `terragrunt` × `apply`,
     `destroy`, `import`, `taint`, `untaint`, `force-unlock`, `state`,
@@ -15002,10 +15006,11 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     `Bash(*terraform * apply*)` (after flags: `-chdir=…`, `run --all`),
     `Bash(* terraform apply*)` (after an assignment: `TF_WORKSPACE=prod
     terraform apply`) — and `-auto-approve`, `-migrate-state`,
-    `-force-copy` anywhere. **It fails closed**: production is kept until
-    the checkout's Terraform files change (`forget`); "none" only from an
+    `-force-copy` anywhere. **Once something is marked it fails closed**: production is
+    kept until the checkout's Terraform files change (`forget`) or the marks
+    do; "none" only from an
     uncapped listing (`record(complete:)`), and only while the classes'
-    settings and the remembered production identities are the ones it
+    settings and the remembered marked states are the ones it
     was read under — a root raised by hand, a pattern changed or an
     identity the header remembered make it unknown again; unknown — never
     read, capped, not listable (a folder outside a repository) — is
@@ -16051,7 +16056,7 @@ windows' tabs' (`checkoutSource`), the window's own first — never a walk of
 the disk — at most `TerraformRootsPage.maxCheckouts`, the rest said. Each is
 read as the panel reads one (`TerraformRootScan.list`, then
 `TerraformPanelModel.assemble` off the main thread; `TerraformCheckouts`,
-`TerraformAgentGuards` and the sticky production identities told what it
+`TerraformAgentGuards` and the remembered marked states told what it
 found), only while the page is on screen in a visible window
 (`TerraformRootsPageModel.visible`): hidden, a tab opened or moved marks it
 and nothing is read until it shows. The list is a `ResourceTable`, one row a

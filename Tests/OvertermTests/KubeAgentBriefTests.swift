@@ -792,7 +792,7 @@ final class KubeAskWhyPageTests: XCTestCase {
         let model = KubernetesModel(proxies: KubeProxies())
         let context = KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: "shop", user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: nil), settings: KubeContextSettings())
+            contextClass: KubeTestMarks.kind(name), settings: KubeContextSettings())
         let list = KubeContextList(contexts: [context], current: name)
         model.load = { _ in list }
         model.readConfiguration = { KubernetesModel.Configuration() }

@@ -43,7 +43,7 @@ extension KubernetesPageModel {
 
     /// A release opened (a click, ↩): its latest revision, or one of its history.
     package func openHelm(_ release: KubeHelmRelease, revision: KubeHelmRecord? = nil) {
-        let production = model.contexts.context(named: helm.context ?? "")?.isProduction ?? true
+        let production = model.isProduction(helm.context ?? "")
         if revision == nil { helm.tab = .overview }
         helm.open(release, revision: revision, isProduction: production)
     }

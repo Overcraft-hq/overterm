@@ -589,7 +589,7 @@ package struct DockerEngineClassMark: View {
 package enum DockerEngineMark {
     /// What the class mark's tooltip says. Pure.
     package static func classHelp(_ engine: DockerEngineGuard) -> String {
-        var said = engine.isProduction ? "\(engine.name) is production: removes, down, Clean Up and shells ask for its name typed; stop and restart ask first" : ""
+        var said = engine.isProduction ? "\(engine.name) is production (its class in docker.engines): removes, down, Clean Up and shells ask for its name typed; stop and restart ask first" : ""
         if !engine.writable { said += (said.isEmpty ? "" : ". ") + "\(engine.name) is read-only for Overterm (docker.engines)" }
         return said
     }

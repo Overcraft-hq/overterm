@@ -433,6 +433,12 @@ package final class KubernetesModel: ObservableObject {
     /// The pinned contexts' cards: the app's, whichever windows show them.
     package let pinnedHealth = KubePinnedHealthSession()
 
+    /// Whether `context` is marked production; one no longer in the
+    /// kubeconfig, by its settings alone.
+    package func isProduction(_ context: String) -> Bool {
+        contexts.context(named: context)?.isProduction ?? (configuration.contexts[context]?.contextClass == .production)
+    }
+
     /// What the proxies are started with: which kubectl, the extra kubeconfigs.
     package var proxyConfiguration: KubeProxies.Configuration { configuration.proxies }
 

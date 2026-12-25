@@ -293,6 +293,10 @@ final class WebSocketTests: XCTestCase {
 
     func testConnectingToProductionIsAskedFirst() async throws {
         try open(environment: "Prod")
+        // Its name alone asks nothing (`APIProductionTests`); the person's mark does.
+        workspace.marks = APIEnvironmentMarks(url: dir.appendingPathComponent("support/api-environments.json"))
+        let collection = try XCTUnwrap(workspace.collection(containing: request))
+        workspace.setProduction(true, environment: "Prod", in: collection)
         var asked: [WriteConfirmation] = []
         var actions = APIActions(
             open: { _ in }, prompt: { _, _, _ in }, report: { _ in }, run: { _, _ in }, editSecrets: { _, _ in }, rename: { item, _ in item.url },

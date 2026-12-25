@@ -94,6 +94,24 @@ package struct QuietMark: View {
     }
 }
 
+/// A muted tab (Mute Tab): its marks stay, nothing is told.
+package struct MutedGlyph: View {
+    package let color: Color
+    package var size: CGFloat = 9
+
+    package init(color: Color, size: CGFloat = 9) {
+        self.color = color
+        self.size = size
+    }
+
+    package var body: some View {
+        Image(systemName: "bell.slash.fill")
+            .font(.system(size: size))
+            .foregroundStyle(color)
+            .accessibilityLabel("Muted")
+    }
+}
+
 /// Done or failed while you were away: still, small, coloured.
 package struct ResultMark: View {
     package let failed: Bool
@@ -192,15 +210,34 @@ package struct SuspendedBadge: View {
 }
 
 /// A thin bar sliding along the bottom of a working tab, like a page
-/// loading in Chrome — visible even on a 38 pt pinned tab.
+/// loading in Chrome — visible even on a 38 pt pinned tab. Filled as far
+/// as the work is when the program says (OSC 9;4's number), else sweeping.
 package struct WorkingBar: View {
+    package let percent: Int?
     @ObservedObject private var motion = Motion.shared
 
-    package init() {
+    package init(percent: Int? = nil) {
+        self.percent = percent
     }
 
     package var body: some View {
-        LoopingStatus(kind: .sweeping, animated: !motion.reduced).frame(height: 2)
+        if let percent {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(TabStatusStyle.working.opacity(0.25))
+                    Capsule().fill(TabStatusStyle.working).frame(width: Self.filled(percent, of: proxy.size.width))
+                }
+            }
+            .frame(height: 2)
+        } else {
+            LoopingStatus(kind: .sweeping, animated: !motion.reduced).frame(height: 2)
+        }
+    }
+
+    /// How much of `width` is filled at `percent`: never less than a dot,
+    /// so 0% still reads as begun.
+    package static func filled(_ percent: Int, of width: CGFloat) -> CGFloat {
+        max(min(2, width), width * CGFloat(min(max(percent, 0), 100)) / 100)
     }
 }
 

@@ -60,14 +60,14 @@ package struct TerraformRootSettingsSheetView: View {
             }
             row("Class") {
                 Picker("", selection: binding(\.rootClass, nil)) {
-                    Text("By its names").tag(TerraformClass?.none)
+                    Text("Not set").tag(TerraformClass?.none)
                     Text("Remote").tag(TerraformClass?.some(.remote))
                     Text("Production").tag(TerraformClass?.some(.production))
                 }
                 .labelsHidden().frame(width: 260)
                 .accessibilityIdentifier("terraform.rootSettings.class")
             }
-            note("A class set here only raises what the names say, never lowers it.")
+            note("Production marks this root: red, and an apply asks for its name. Not set, it is local or remote by where its state is.")
             row("Applies") {
                 Picker("", selection: binding(\.writable, nil)) {
                     Text("Default (writable)").tag(Bool?.none)

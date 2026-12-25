@@ -13,7 +13,8 @@ final class DatabaseGapsTests: XCTestCase {
     func testAgentAccessDefaultsByClass() {
         let local = DatabaseConnection(name: "orders-local", kind: .postgres)
         XCTAssertEqual(local.effectiveAgentAccess, .read)
-        let production = DatabaseConnection(name: "orders-prod", kind: .postgres)
+        var production = DatabaseConnection(name: "orders-prod", kind: .postgres)
+        production.isProduction = true
         XCTAssertEqual(production.effectiveAgentAccess, .ask, "production asks unless set")
         var set = production
         set.agentAccess = .schema
@@ -213,6 +214,7 @@ final class DatabaseGapsTests: XCTestCase {
     func testConnectionsAreGroupedProductionFirstOfAll() {
         var a = DatabaseConnection(name: "a", kind: .postgres)
         var b = DatabaseConnection(name: "orders-prod", kind: .postgres)
+        b.isProduction = true
         var c = DatabaseConnection(name: "c", kind: .mysql)
         c.group = "Analytics"
         var d = DatabaseConnection(name: "d", kind: .sqlite)
@@ -328,7 +330,7 @@ final class DatabaseGapsTests: XCTestCase {
         XCTAssertNotNil(
             StorageCopy.question("a/x.txt", to: "b/x.txt", move: false, exists: nil, path: "s3://b/b/x.txt", on: media), "unreadable is asked as taken")
         var production = media
-        production.productionClass = .production
+        production.isProduction = true
         let moved = try XCTUnwrap(
             StorageCopy.question("a/x.txt", to: "b/x.txt", move: true, exists: false, path: "s3://b/b/x.txt", on: production), "production always asks")
         XCTAssertEqual(moved.button, "Move")
@@ -342,7 +344,7 @@ final class DatabaseGapsTests: XCTestCase {
     func testAnUploadOnProductionIsTyped() throws {
         var media = DatabaseConnection(name: "S3 - Prod", kind: .s3)
         XCTAssertNil(StorageCopy.uploadQuestion(["a.csv"], to: "s3://b/in/", on: media), "not production: no question")
-        media.productionClass = .production
+        media.isProduction = true
         let one = try XCTUnwrap(StorageCopy.uploadQuestion(["a.csv"], to: "s3://b/in/", on: media))
         XCTAssertEqual(one.title, "Upload “a.csv”?")
         XCTAssertEqual(one.typedName, "S3 - Prod")

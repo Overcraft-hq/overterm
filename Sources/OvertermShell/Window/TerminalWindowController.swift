@@ -645,7 +645,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     press: { [weak self] subject, event, phase in self?.stripPress(subject, event, phase) }
                 ).with(
                     showWhatsNew: { [weak self] in self?.showWhatsNew() },
-                    dismissWhatsNew: { UpdateChecker.shared.dismissWhatsNew() }),
+                    dismissWhatsNew: { UpdateChecker.shared.dismissWhatsNew() }
+                ).with(hover: { [weak self] tab, view, inside in self?.tabHovered(tab, over: view, inside: inside) }),
                 groupActions: TabGroupActions(
                     select: { [weak self] group in self?.selectGroup(group) },
                     toggleCollapsed: { [weak self] group in self?.toggleGroupCollapsed(group) },
@@ -1416,10 +1417,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func wire(_ pane: TerminalView, in tab: Tab) {
+        // A pane come from another tab brings what it runs.
+        tab.noteCommand(paneBlocks[pane]?.ledger.running?.command, in: pane, since: nil)
         pane.onTitleChange = { [weak self, weak tab, weak pane] title in
             // Every pane's ledger, not only the focused one's: a build left
             // running in a split still wants its blocks recorded.
-            self?.blocks(of: pane).titleChanged(title, cwd: pane?.workingDirectory, kubeconfig: pane?.environment["KUBECONFIG"])
+            self?.blocks(of: pane).titleChanged(title, cwd: pane?.workingDirectory)
+            if let self, let tab, let pane { tab.noteCommand(self.blocks(of: pane).ledger.running?.command, in: pane) }
             guard let tab, tab.terminal === pane else { return }
             tab.shellTitle = title
         }
@@ -1431,7 +1435,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             guard let self, let tab, let pane, tab.splits.contains(pane) else { return }
             tab.focus(pane)
             self.refreshHost(tab)
-            if self.store.selectedID == tab.id { self.bindSearchBar(to: pane) }
+            if self.store.selectedID == tab.id {
+                self.bindSearchBar(to: pane)
+                self.noteTabVisit()
+            }
             // An island's mirror follows each tab's focused pane.
             self.keyMirror.refresh()
         }
@@ -1474,6 +1481,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         pane.onEvent = { [weak self, weak tab, weak pane] event in
             guard let self, let tab else { return }
             self.blocks(of: pane).handle(event)
+            if case .commandFinished = event, let pane { tab.noteCommand(self.blocks(of: pane).ledger.running?.command, in: pane) }
             // An archive command's end (#61): its exit code decides the removal.
             if case .commandFinished(let exit, _) = event, let pane { self.taskScripts.commandFinished(in: pane, exit: exit) }
             self.noteAttentionSignal(event, from: pane)
@@ -1485,9 +1493,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
             let wasWorking = tab.activity.isWorking
             defer { self.checkpointIfTurnEnded(event, in: tab, pane: pane, wasWorking: wasWorking) }
-            if tab.activity.handle(
+            // Assigned only when it changed: a build reporting the same
+            // percentage many times a second redraws no tab.
+            var activity = tab.activity
+            let raised = activity.handle(
                 event, visible: self.isVisible(tab), longCommand: settings.longCommandSeconds, bellMarks: settings.bellMarks)
-            {
+            if activity != tab.activity { tab.activity = activity }
+            if raised {
                 // The pane that raised it: its header says it, going to the tab goes to it.
                 if let pane { tab.marked(by: pane) }
                 // While focusing on one island, another group's notice waits
@@ -1496,7 +1508,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
             // A failure for want of space (disk 6.9): after the command's own mark.
             if case .commandFinished(let exit, _) = event, let pane { self.diskCommandFinished(exit: exit, in: pane, of: tab) }
-            if event == .bell, self.isVisible(tab), settings.bellSounds { NSSound.beep() }
+            if event == .bell, !tab.isMuted, self.isVisible(tab), settings.bellSounds { NSSound.beep() }
             self.updateAttentionBadge()
         }
         pane.onClose = { [weak self, weak tab, weak pane] _ in
@@ -1811,8 +1823,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// Whether an agent started now reaches a production cluster with a
     /// plain kubectl: its pin's context, else — with Kubernetes on — the
-    /// files' current context; the files not read yet, yes —
-    /// the safe side, as Terraform's guard — and read for the next launch.
+    /// files' current context. A context is production only when marked so;
+    /// with one marked and the files not read yet, yes — the safe side, as
+    /// Terraform's guard — and read for the next launch.
     package func agentReachesProductionCluster(pin: KubeTerminalPin?, lost: Bool) -> Bool {
         let settings = Settings.shared
         // A pin says where it goes on its own; the files are read only with Kubernetes on.
@@ -2284,6 +2297,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     package func windowDidBecomeKey(_ notification: Notification) {
+        noteTabVisit()
         markSelectedSeen()
         // The Kubernetes list is the app's: the window looked at asks with its filter.
         if kubernetesPage.visible { kubernetesPage.applySelector() }
@@ -2325,7 +2339,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     fontSize: Self.savedFontSize(tab),
                     zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil,
                     paneQueues: savedPaneQueues(tab),
-                    browserMarks: browserPages(of: tab)?.savedMarks, paneNames: Self.savedPaneNames(tab))
+                    browserMarks: browserPages(of: tab)?.savedMarks, paneNames: Self.savedPaneNames(tab),
+                    isMuted: tab.isMuted ? true : nil)
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -2621,6 +2636,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             FileManager.default.fileExists(atPath: $0) ? URL(fileURLWithPath: $0) : nil
         }
         if saved.isPinned { store.setPinned(tab, true) }
+        tab.isMuted = saved.isMuted ?? false
         // Every page; a file from before the browser had tabs, its one.
         // Each with its marks (a name given, pinned, suspended).
         let pages = saved.browserPages ?? saved.browserURL.map { [$0] } ?? []
@@ -3912,6 +3928,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             ClosureMenuItem(tab.isPinned ? "Unpin Tab" : "Pin Tab") { [weak self] in
                 self?.store.setPinned(tab, !tab.isPinned)
             })
+        menu.addItem(ClosureMenuItem(tab.isMuted ? "Unmute Tab" : "Mute Tab") { [weak self] in self?.setMuted(!tab.isMuted, on: tab) })
+        menu.addItem(ClosureMenuItem("Mark as Unread", enabled: !tab.activity.needsAttention) { [weak self] in self?.markUnread(tab) })
 
         let colors = NSMenu()
         for color in TabColor.allCases {
@@ -4669,9 +4687,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// The tabs that need you, in every window (TERM-G3): the Dock badge
-    /// and the menu bar item are the app's, not a window's.
+    /// and the menu bar item are the app's, not a window's. A muted tab
+    /// counts in neither.
     package static var attentionCount: Int {
-        WindowList.tabs().count { $0.activity.needsAttention }
+        WindowList.tabs().count { $0.activity.needsAttention && !$0.isMuted }
     }
 
     /// The Dock badge and the menu bar item, from every window's tabs.
@@ -6108,6 +6127,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // the terminal behind it and stop answering the arrows.
         if store.renamingID == nil && !peek.isOpen { window?.makeFirstResponder(selected.terminal) }
         window?.title = selected.title
+        noteTabVisit()
         markSelectedSeen()
         // Tree, worktrees and diff show the tab's checkout: attached, else
         // where its agent works, else the shell's directory.
@@ -6350,6 +6370,32 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         guard let tab = store.selected else { return }
         store.setPinned(tab, !tab.isPinned)
     }
+    /// Mute / Unmute Tab: the selected tab, by its menu item, ⌘K's row or a
+    /// key bound to `tabs.mute`.
+    @objc package func toggleMuteTab(_ sender: Any?) {
+        guard let tab = store.selected else { return NSSound.beep() }
+        setMuted(!tab.isMuted, on: tab)
+    }
+
+    /// Muted, what it was last told goes too, and the Dock counts again.
+    package func setMuted(_ muted: Bool, on tab: Tab) {
+        guard tab.isMuted != muted else { return }
+        tab.isMuted = muted
+        if muted { AttentionNotifier.withdraw(tab: tab) }
+        updateAttentionBadge()
+    }
+
+    @objc package func markTabUnread(_ sender: Any?) {
+        guard let tab = store.selected, !tab.activity.needsAttention else { return NSSound.beep() }
+        markUnread(tab)
+    }
+
+    /// Its mark back, silently: no notification, no notice in the window.
+    package func markUnread(_ tab: Tab) {
+        tab.activity.markedUnread()
+        updateAttentionBadge()
+    }
+
     @objc package func selectNextTab(_ sender: Any?) { store.selectAdjacent(1) }
     @objc package func selectPreviousTab(_ sender: Any?) { store.selectAdjacent(-1) }
 
@@ -6612,6 +6658,13 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = store.selected?.isSuspended == true ? .on : .off
             return store.selected != nil
         }
+        if menuItem.action == #selector(toggleMuteTab(_:)) {
+            menuItem.state = store.selected?.isMuted == true ? .on : .off
+            return store.selected != nil
+        }
+        if menuItem.action == #selector(goBackInTabs(_:)) { return store.pageShowing || canStepInTabs(-1) }
+        if menuItem.action == #selector(goForwardInTabs(_:)) { return canStepInTabs(1) }
+        if menuItem.action == #selector(markTabUnread(_:)) { return store.selected?.activity.needsAttention == false }
         if menuItem.action == #selector(togglePaneInputLock(_:)) {
             menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off
             return store.selected != nil

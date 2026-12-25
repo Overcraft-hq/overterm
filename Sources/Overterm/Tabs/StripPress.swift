@@ -31,6 +31,29 @@ package final class StripPressNSView: NSView {
     package override func mouseDragged(with event: NSEvent) { onEvent?(event, .drag) }
     package override func mouseUp(with event: NSEvent) { onEvent?(event, .up) }
 
+    /// The pointer over the tab, for its card (`TabHoverPanel`): true as it
+    /// comes, false as it goes or the view leaves its window.
+    package var onHover: ((NSView, Bool) -> Void)? {
+        didSet { if (onHover == nil) != (oldValue == nil) { updateTrackingAreas() } }
+    }
+    private var hoverArea: NSTrackingArea?
+
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        hoverArea = nil
+        guard onHover != nil else { return }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+    package override func mouseEntered(with event: NSEvent) { onHover?(self, true) }
+    package override func mouseExited(with event: NSEvent) { onHover?(self, false) }
+    package override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { onHover?(self, false) }
+    }
+
     // MARK: Accessibility (A11Y-G2)
     //
     // The element a screen reader finds for the tab or chip: this view,
@@ -93,16 +116,20 @@ package struct StripPressView: NSViewRepresentable {
     package var element: StripElement? = nil
     package var onAccessibilityPress: (() -> Void)? = nil
     package var actions: [StripAction] = []
+    /// Given, the tab's card shows in place of `help`'s tooltip, which a
+    /// screen reader still reads.
+    package var onHover: ((NSView, Bool) -> Void)? = nil
     package let onEvent: (NSEvent, StripPressPhase) -> Void
 
     package init(
         help: String?, element: StripElement? = nil, onAccessibilityPress: (() -> Void)? = nil, actions: [StripAction] = [],
-        onEvent: @escaping (NSEvent, StripPressPhase) -> Void
+        onHover: ((NSView, Bool) -> Void)? = nil, onEvent: @escaping (NSEvent, StripPressPhase) -> Void
     ) {
         self.help = help
         self.element = element
         self.onAccessibilityPress = onAccessibilityPress
         self.actions = actions
+        self.onHover = onHover
         self.onEvent = onEvent
     }
 
@@ -116,7 +143,9 @@ package struct StripPressView: NSViewRepresentable {
 
     private func update(_ view: StripPressNSView) {
         view.onEvent = onEvent
-        view.toolTip = help
+        view.toolTip = onHover == nil ? help : nil
+        view.setAccessibilityHelp(help)
+        view.onHover = onHover
         view.element = element
         view.onAccessibilityPress = onAccessibilityPress
         view.actions = actions

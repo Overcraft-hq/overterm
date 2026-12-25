@@ -8,9 +8,9 @@ import SwiftUI
 /// of the user's clusters: this Mac's current context is production. The
 /// run reads only OVERTERM_KUBECONFIG's file (testKubernetes names one in a
 /// temporary folder; the scenario writes it once the fake listens), whose
-/// two contexts both reach the fake on 127.0.0.1 — `fake-dev` (remote by
-/// name, so read-only although its server is loopback) and `fake-prod`
-/// (production by name). The real `kubectl proxy` runs in front of it when
+/// two contexts both reach the fake on 127.0.0.1 — `fake-dev` (remote,
+/// read-only by its entry although its server is loopback) and `fake-prod`
+/// (production by its entry, `kubeContexts`; without one it is remote). The real `kubectl proxy` runs in front of it when
 /// kubectl is installed, with that file as its KUBECONFIG, `--context` and
 /// a HOME of the run's own; else a stand-in connection goes to the fake's
 /// socket directly, and what only the real proxy shows is skipped. Besides
@@ -181,7 +181,21 @@ extension E2ERunner {
         let prod = model.contexts.context(named: "fake-prod")
         check("both on 127.0.0.1", dev?.server == "http://127.0.0.1:\(port)" && prod?.server == dev?.server)
         check("fake-dev is remote, read-only by its entry, although its server is 127.0.0.1", dev?.contextClass == .remote && dev?.isWritable == false)
-        check("fake-prod is production by name, and writable: no entry says otherwise", prod?.contextClass == .production && prod?.isWritable == true)
+        check("fake-prod is production as its entry marks it, and writable: no entry says otherwise", prod?.contextClass == .production && prod?.isWritable == true)
+        // The mark taken off: its name alone says nothing.
+        Settings.shared.set("kubernetes.contexts", Self.kubeContexts(["fake-prod": ["class": .string("remote")]]))
+        check(
+            "unmarked, fake-prod isn't production, whatever it is called",
+            await eventually(5) { model.contexts.context(named: "fake-prod")?.contextClass == .remote }
+                && page.contextListing.groups.allSatisfy { $0.heading != .production })
+        Settings.shared.set("kubernetes.contexts", nil)
+        check("nor with no entry at all", await eventually(5) { model.contexts.context(named: "fake-prod")?.contextClass == .remote })
+        Settings.shared.set("kubernetes.contexts", Self.kubeContexts())
+        check(
+            "marked again, it moves to Production",
+            await eventually(5) {
+                model.contexts.context(named: "fake-prod")?.isProduction == true && page.contextListing.groups.contains { $0.heading == .production }
+            })
         check("the page opens on kubectl's current context, in its namespace", model.selectedName == "fake-dev" && model.scope == .namespace("shop"))
 
         // The Pods list: the server's rows and columns, the namespace's only.
@@ -433,7 +447,8 @@ extension E2ERunner {
         }
         Settings.shared.set("kubernetes.kubectlPath", .string(standIn.script.path))
         // Every class is writable unless its entry says no: the remote
-        // fakes are set read-only, as a person opts a context out.
+        // fakes are set read-only, as a person opts a context out, and
+        // fake-prod production, as a person marks one.
         Settings.shared.set("kubernetes.contexts", Self.kubeContexts())
         if let kubectl {
             note("kubectl proxy: \(kubectl), through the stand-in, KUBECONFIG \(kubeconfig.path) only")
@@ -2908,10 +2923,12 @@ extension E2ERunner {
 
     /// The scenarios' `kubernetes.contexts`: the remote fakes (fake-dev,
     /// fake-stage) set `writable: false` — writable is every class's
-    /// default, production's too — with `extra`'s fields over them.
+    /// default, production's too — and fake-prod marked production, with
+    /// `extra`'s fields over them.
     package static func kubeContexts(_ extra: [String: [String: SettingValue]] = [:]) -> SettingValue {
         var entries: [String: [String: SettingValue]] = [
             "fake-dev": ["writable": .bool(false)], "fake-stage": ["writable": .bool(false)],
+            "fake-prod": ["class": .string("production")],
         ]
         for (name, fields) in extra {
             var merged: [String: SettingValue] = entries[name] ?? [:]
@@ -2921,8 +2938,8 @@ extension E2ERunner {
         return .entries(entries)
     }
 
-    /// Two contexts on the fake: one remote by name, one production by
-    /// name — and, for the writes, `kind-fake`, local by name; for the
+    /// Two contexts on the fake: one remote, one production once
+    /// `kubeContexts` marks it — and, for the writes, `kind-fake`, local by name; for the
     /// health view and compare, `fake-stage` on a fake of its own.
     package static func fakeKubeconfig(port: Int, kind: Bool = false, stagePort: Int? = nil) -> String {
         var cluster = kind ? "\n- name: kind-fake\n  cluster: {server: \"http://127.0.0.1:\(port)\"}" : ""

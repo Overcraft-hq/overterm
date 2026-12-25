@@ -190,17 +190,9 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     package var bigQueryAuth = BigQueryAuth.serviceAccount
     /// Only reads: anything that would write is refused before it is sent.
     package var readOnly = false
-    /// Its production class as the person set it (`DatabaseProductionClass`):
-    /// Automatic follows its names (`suggestedProduction`), Production and
-    /// Not production win over them, both ways (`isProduction`). Not a
-    /// secret, so kept here.
-    package var productionClass = DatabaseProductionClass.automatic {
-        didSet { legacyProduction = productionClass == .production }
-    }
-    /// What versions before the class wrote — `"production": true`, raised
-    /// by hand — written still, so one of them opening the file keeps a
-    /// connection set Production. Read only when `productionClass` isn't.
-    package private(set) var legacyProduction = false
+    /// Production, as the person marked it in its form (DB-G2) — never
+    /// guessed from its name, host or database. Not a secret, so kept here.
+    package var isProduction = false
     /// What agents may do here (DB-G3); nil, its class's default —
     /// production asks, any other reads (`effectiveAgentAccess`).
     package var agentAccess: DatabaseAgentAccess?
@@ -289,7 +281,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         case id, name, kind, host, port, user, database, sslMode, filePath, project, location, bigQueryAuth, readOnly, provider,
             pathStyle, awsProfile, sshEnabled, sshHost, sshPort, sshUser, sshKeyFile, basePath, authSource, caFile, srv,
             schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService,
-            productionClass, legacyProduction = "production", agentAccess, agentSeesSecrets, group
+            isProduction = "production", agentAccess, agentSeesSecrets, group
     }
 
     package init(from decoder: Decoder) throws {
@@ -307,15 +299,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         location = try c.decodeIfPresent(String.self, forKey: .location) ?? ""
         bigQueryAuth = try c.decodeIfPresent(BigQueryAuth.self, forKey: .bigQueryAuth) ?? .serviceAccount
         readOnly = try c.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
-        // No class: Automatic — or Production where an older version
-        // raised it by hand. A class a later version adds reads as Automatic.
-        let raised = try? c.decodeIfPresent(Bool.self, forKey: .legacyProduction)
-        if let chosen = try? c.decodeIfPresent(DatabaseProductionClass.self, forKey: .productionClass) {
-            productionClass = chosen
-        } else {
-            productionClass = raised == true ? .production : .automatic
-        }
-        legacyProduction = productionClass == .production
+        isProduction = try Self.markedProduction(decoder)
         provider = try c.decodeIfPresent(StorageProvider.self, forKey: .provider) ?? .aws
         pathStyle = try c.decodeIfPresent(Bool.self, forKey: .pathStyle) ?? false
         awsProfile = try c.decodeIfPresent(String.self, forKey: .awsProfile) ?? ""
@@ -339,6 +323,19 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         agentAccess = try? c.decodeIfPresent(DatabaseAgentAccess.self, forKey: .agentAccess)
         agentSeesSecrets = try c.decodeIfPresent(Bool.self, forKey: .agentSeesSecrets) ?? false
         group = try c.decodeIfPresent(String.self, forKey: .group) ?? ""
+    }
+
+    /// Whether the file says it was marked production by hand. Versions up
+    /// to 2.0.1 wrote a class too — `production`, `notProduction`, or
+    /// `automatic`, which followed its names —, and it wins where it is
+    /// there: only `production` is one now.
+    private static func markedProduction(_ decoder: Decoder) throws -> Bool {
+        enum Keys: String, CodingKey { case productionClass, production }
+        let c = try decoder.container(keyedBy: Keys.self)
+        if let written = try? c.decodeIfPresent(String.self, forKey: .productionClass), ["production", "notProduction", "automatic"].contains(written) {
+            return written == "production"
+        }
+        return (try? c.decodeIfPresent(Bool.self, forKey: .production)) == true
     }
 
     /// Where it is, for its row and its tooltip.

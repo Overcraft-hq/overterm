@@ -5,8 +5,8 @@ import XCTest
 @testable import OvertermCore
 @testable import OvertermDocker
 
-/// DOCK-G1: an engine's class by its name and address, raised by hand
-/// only; what each write asks on it; and agents' writes off on a remote or
+/// DOCK-G1: an engine's class — where it is, production only by hand,
+/// never by its name —; what each write asks on it; and agents' writes off on a remote or
 /// production engine unless its entry allows them.
 @MainActor
 final class DockerEngineClassTests: XCTestCase {
@@ -14,32 +14,26 @@ final class DockerEngineClassTests: XCTestCase {
         DockerEndpoint(address: .ssh(DockerSSHTarget(user: user, host: host)), source: "DOCKER_HOST")
     }
 
-    func testTheNameAndTheAddressSuggest() {
-        let local = DockerEndpoint(address: .unix("/var/run/docker.sock"), source: "default")
-        XCTAssertEqual(DockerEngineClassifier.suggested(local), .local)
-        XCTAssertEqual(DockerEngineClassifier.suggested(DockerEndpoint(address: .tcp(host: "127.0.0.1", port: 2375), source: "DOCKER_HOST")), .local)
-        XCTAssertEqual(DockerEngineClassifier.suggested(DockerEndpoint(address: .unix("/x.sock"), context: "orbstack", source: "context orbstack")), .local)
-        XCTAssertEqual(DockerEngineClassifier.suggested(ssh("build-box.internal")), .remote)
-        XCTAssertEqual(DockerEngineClassifier.suggested(DockerEndpoint(address: .tcp(host: "10.0.0.4", port: 2376), source: "DOCKER_HOST")), .remote)
-        // Production by a word of the host or the context, wherever it is.
-        XCTAssertEqual(DockerEngineClassifier.suggested(ssh("docker.prod.example.com")), .production)
-        XCTAssertEqual(DockerEngineClassifier.suggested(ssh("prod2-docker")), .production)
-        XCTAssertEqual(DockerEngineClassifier.suggested(ssh("live")), .production)
-        XCTAssertEqual(
-            DockerEngineClassifier.suggested(DockerEndpoint(address: .unix("/tmp/tunnel.sock"), context: "acme-prod", source: "context acme-prod")),
-            .production, "a tunnel's socket on this Mac to a production engine")
-        // Not a word: product, produce, delivery.
-        XCTAssertEqual(DockerEngineClassifier.suggested(ssh("product-api.example.com")), .remote)
-        XCTAssertEqual(DockerEngineClassifier.suggested(ssh("delivery")), .remote)
+    /// Where it is decides local or remote; no word of its name or host
+    /// makes it production.
+    func testTheAddressDecidesAndANameDoesnt() {
+        func unset(_ endpoint: DockerEndpoint) -> DockerEngineClass { DockerEngineClassifier.classify(endpoint, set: nil) }
+        XCTAssertEqual(unset(DockerEndpoint(address: .unix("/var/run/docker.sock"), source: "default")), .local)
+        XCTAssertEqual(unset(DockerEndpoint(address: .tcp(host: "127.0.0.1", port: 2375), source: "DOCKER_HOST")), .local)
+        XCTAssertEqual(unset(DockerEndpoint(address: .unix("/tmp/tunnel.sock"), context: "acme-prod", source: "context acme-prod")), .local)
+        XCTAssertEqual(unset(DockerEndpoint(address: .tcp(host: "10.0.0.4", port: 2376), source: "DOCKER_HOST")), .remote)
+        for host in ["build-box.internal", "docker.prod.example.com", "prod2-docker", "live", "production"] { XCTAssertEqual(unset(ssh(host)), .remote, host) }
+        let named = DockerEngineGuard(endpoint: ssh("prod-box"), runtime: .engine, settings: ["prod-box": DockerEngineSettings(writable: true)])
+        for write in [DockerWrite.remove, .down, .prune, .exec, .stop, .change] { XCTAssertEqual(named.gate(write), DockerWriteGate.none, "\(write)") }
+        XCTAssertNil(named.label)
     }
 
     func testAHandChangeOnlyRaises() {
         let local = DockerEndpoint(address: .unix("/var/run/docker.sock"), source: "default")
         XCTAssertEqual(DockerEngineClassifier.classify(local, set: .production), .production)
         XCTAssertEqual(DockerEngineClassifier.classify(local, set: .remote), .remote)
-        XCTAssertEqual(DockerEngineClassifier.classify(ssh("prod-box"), set: .local), .production, "local on a production name changes nothing")
-        XCTAssertEqual(DockerEngineClassifier.classify(ssh("build-box"), set: .local), .remote)
-        XCTAssertEqual(DockerEngineClassifier.classify(ssh("build-box"), set: nil), .remote)
+        XCTAssertEqual(DockerEngineClassifier.classify(ssh("build-box"), set: .production), .production)
+        XCTAssertEqual(DockerEngineClassifier.classify(ssh("build-box"), set: .local), .remote, "local on a remote engine changes nothing")
     }
 
     func testTheEntryIsFoundByContextThenHost() {
@@ -64,7 +58,7 @@ final class DockerEngineClassTests: XCTestCase {
         let runtime = DockerRuntime.engine
         let local = DockerEngineGuard(endpoint: DockerEndpoint(address: .unix("/var/run/docker.sock"), source: "default"), runtime: runtime, settings: [:])
         let remote = DockerEngineGuard(endpoint: ssh("build-box"), runtime: runtime, settings: [:])
-        let production = DockerEngineGuard(endpoint: ssh("prod-box", user: "ops"), runtime: runtime, settings: [:])
+        let production = DockerEngineGuard(endpoint: ssh("prod-box", user: "ops"), runtime: runtime, settings: ["prod-box": DockerEngineSettings(engineClass: .production)])
         let writes: [DockerWrite] = [.remove, .down, .prune, .exec, .stop, .restart, .other]
         // Today's flow, nothing more, where it isn't production.
         for write in writes {
@@ -95,7 +89,8 @@ final class DockerEngineClassTests: XCTestCase {
         }
         XCTAssertEqual(readOnly.label, "Read-only")
         let named = DockerEngineGuard(
-            endpoint: DockerEndpoint(address: .unix("/x.sock"), context: "acme-live", source: "context acme-live"), runtime: runtime, settings: [:])
+            endpoint: DockerEndpoint(address: .unix("/x.sock"), context: "acme-live", source: "context acme-live"), runtime: runtime,
+            settings: ["acme-live": DockerEngineSettings(engineClass: .production)])
         XCTAssertEqual(named.name, "acme-live", "a context on this Mac goes by its name")
         XCTAssertEqual(named.gate(.remove), .typed("acme-live"))
     }
@@ -108,11 +103,11 @@ final class DockerEngineClassTests: XCTestCase {
 
         let remote = DockerEngineGuard(endpoint: ssh("build-box"), runtime: runtime, settings: [:])
         XCTAssertTrue(remote.agentRefusal(agentWrites: true)?.contains("remote engine build-box") == true, remote.agentRefusal(agentWrites: true) ?? "")
-        let production = DockerEngineGuard(endpoint: ssh("prod-box"), runtime: runtime, settings: [:])
+        let production = DockerEngineGuard(endpoint: ssh("prod-box"), runtime: runtime, settings: ["prod-box": DockerEngineSettings(engineClass: .production)])
         XCTAssertTrue(production.agentRefusal(agentWrites: true)?.contains("production engine prod-box") == true)
         XCTAssertTrue(production.agentRefusal(agentWrites: true)?.contains("agentWrites: true") == true)
 
-        let allowed = DockerEngineGuard(endpoint: ssh("prod-box"), runtime: runtime, settings: ["prod-box": DockerEngineSettings(agentWrites: true)])
+        let allowed = DockerEngineGuard(endpoint: ssh("prod-box"), runtime: runtime, settings: ["prod-box": DockerEngineSettings(engineClass: .production, agentWrites: true)])
         XCTAssertNil(allowed.agentRefusal(agentWrites: true), "allowed by its entry")
         XCTAssertNotNil(allowed.agentRefusal(agentWrites: false), "never past docker.agentWrites")
         let readOnly = DockerEngineGuard(
@@ -135,6 +130,7 @@ final class DockerEngineClassTests: XCTestCase {
         try fake.start()
         let endpoint = DockerEndpoint(address: .unix(socket), context: context, source: context.map { "context \($0)" } ?? "test")
         let model = DockerModel(endpoint: { endpoint }, retries: [.milliseconds(50)])
+        if context == "acme-prod" { model.engineSettings = { ["acme-prod": DockerEngineSettings(engineClass: .production)] } }
         web = fake.add(name: "shop-web-1", image: "nginx:1.27", project: "shop", workingDir: "/w/shop", service: "web")
         model.start()
         let deadline = Date().addingTimeInterval(5)
@@ -157,7 +153,8 @@ final class DockerEngineClassTests: XCTestCase {
         }
     }
 
-    /// An agent's write on a production engine with no entry: refused
+    /// An agent's write on a production engine whose entry doesn't allow
+    /// agents: refused
     /// before anything is asked or sent.
     func testAnAgentsWriteOnProductionIsRefusedUnasked() async throws {
         let model = try await connect(context: "acme-prod")

@@ -7,10 +7,16 @@ package struct TerraformClassSettings: Equatable, Sendable {
     package var accounts: Set<String> = []
     package var roots: [String: TerraformRootSettings] = [:]
     /// `kubernetes.contexts`' classes set by hand: a Kubernetes backend's or
-    /// provider's literal `config_context` is classified as Kubernetes does.
+    /// provider's literal `config_context` marked production makes its root so.
     package var kubeContexts: [String: KubeContextClass] = [:]
 
-    package var regex: NSRegularExpression { TerraformClassifier.pattern(pattern) }
+    package var regex: NSRegularExpression? { TerraformClassifier.pattern(pattern) }
+
+    /// Whether the person marked anything production that a root could be:
+    /// without one no root is, read or not.
+    package var marksProduction: Bool {
+        roots.values.contains { $0.rootClass == .production } || regex != nil || !accounts.isEmpty || kubeContexts.values.contains(.production)
+    }
 
     @MainActor package static var current: TerraformClassSettings {
         let settings = Settings.shared
@@ -49,11 +55,10 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
     package var touched = false
     /// The modules it calls, by path.
     package var modules: [String] = []
-    /// The identities of its production workspaces that something of the
-    /// root or its state says is production — never only the shell's
-    /// `AWS_PROFILE`, which says nothing about this state: kept by
-    /// `TerraformRootStore` (5.1, sticky by identity).
-    package var rememberedIdentities: [TerraformStateIdentity] = []
+    /// The identities of its production workspaces, each with the mark that
+    /// makes it so — never only the shell's `AWS_PROFILE`, which says
+    /// nothing about this state: kept by `TerraformRootStore` (5.1).
+    package var rememberedIdentities: [TerraformMarkedIdentity] = []
     /// The binary's version, once asked (`version -json`), and the pill's mismatch.
     package var version: String?
     package var versionMismatch: String?
@@ -63,7 +68,7 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
     package init(
         path: String, name: String, folder: URL, kind: TerraformFolderKind, facts: TerraformRootFacts, backendSummary: String, identity: TerraformStateIdentity? = nil,
         verdict: TerraformClassifier.Verdict, workspaceClasses: [String: TerraformClass] = [:], backendChanged: Bool = false, stateElsewhere: String? = nil, sharedWith: [String] = [],
-        lockDrift: [TerraformLockDrift.Drift] = [], touched: Bool = false, modules: [String] = [], rememberedIdentities: [TerraformStateIdentity] = [], version: String? = nil,
+        lockDrift: [TerraformLockDrift.Drift] = [], touched: Bool = false, modules: [String] = [], rememberedIdentities: [TerraformMarkedIdentity] = [], version: String? = nil,
         versionMismatch: String? = nil, terragruntTree: Bool = false
     ) {
         self.path = path
@@ -112,15 +117,15 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
         let signals = signals(path: path, facts: facts, workspace: workspace, varFiles: varFiles, awsProfile: awsProfile, terragruntTree: terragruntTree)
         let verdict = TerraformClassifier.classify(
             signals, backend: backend, lockProviders: facts.lockProviders, identity: identity, productionIdentities: productionIdentities,
-            set: settings.roots[path]?.rootClass ?? settings.roots[path.isEmpty ? "." : path]?.rootClass, pattern: settings.regex,
+            set: TerraformRootSettings.entry(for: path, in: settings.roots)?.rootClass, pattern: settings.regex,
             accounts: settings.accounts, kubeContexts: settings.kubeContexts)
         return (verdict, identity)
     }
 
-    /// The identity to remember as production for this verdict: production
-    /// by something tied to the root or its state — its workspace, path,
-    /// backend, var files, providers, a class set by hand, an identity
-    /// already kept — and not by `AWS_PROFILE` alone, the environment's
+    /// The identity to remember as production for this verdict, with its
+    /// mark: production by a mark on something tied to the root or its
+    /// state — its workspace, path, backend, var files, providers, its
+    /// class — and not by `AWS_PROFILE` alone, the environment's
     /// (the app's login shell's, or a process's), which follows whoever
     /// exported it rather than the state: one `export
     /// AWS_PROFILE=acme-prod-admin` would otherwise make every state
@@ -129,13 +134,13 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
         verdict: TerraformClassifier.Verdict, identity: TerraformStateIdentity?, awsProfile: String?, path: String, folder: URL,
         facts: TerraformRootFacts, workspace: String, varFiles: [String], terragruntTree: Bool, settings: TerraformClassSettings,
         productionIdentities: Set<TerraformStateIdentity>
-    ) -> TerraformStateIdentity? {
-        guard verdict.rootClass == .production, let identity, !productionIdentities.contains(identity) else { return nil }
-        guard awsProfile != nil else { return identity }
+    ) -> TerraformMarkedIdentity? {
+        guard let mark = verdict.mark, let identity else { return nil }
+        guard awsProfile != nil else { return TerraformMarkedIdentity(identity, mark) }
         let (without, _) = Self.verdict(
             path: path, folder: folder, facts: facts, workspace: workspace, varFiles: varFiles, awsProfile: nil, terragruntTree: terragruntTree,
             settings: settings, productionIdentities: productionIdentities)
-        return without.rootClass == .production ? identity : nil
+        return without.mark.map { TerraformMarkedIdentity(identity, $0) }
     }
 
     package static func make(
@@ -173,7 +178,7 @@ package struct TerraformInheritedEnvironment: Equatable, Sendable {
     package var workspace: String?
     package var dataDir: String?
     /// The profile's name only: what Overterm's runs and a terminal's
-    /// terraform use. A signal while set (5.1), never remembered.
+    /// terraform use. Matched against the person's pattern while set (5.1), never remembered.
     package var awsProfile: String?
 
     package init(_ environment: [String: String]) {
@@ -190,7 +195,7 @@ package struct TerraformInheritedEnvironment: Equatable, Sendable {
         if dataDir != nil { notes.append("Your shell sets TF_DATA_DIR: Overterm uses each root's own .terraform; a terminal's terraform uses yours.") }
         if let awsProfile {
             notes.append(
-                "Your shell sets AWS_PROFILE=\(awsProfile): Overterm's runs and a terminal's terraform use it, so a production profile makes every root here production while it is set — and only then."
+                "Your shell sets AWS_PROFILE=\(awsProfile): Overterm's runs and a terminal's terraform use it. One your production names match makes every root here production while it is set — and only then."
             )
         }
         return notes
