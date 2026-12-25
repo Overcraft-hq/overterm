@@ -546,7 +546,7 @@
  {
   "group": "Notes",
   "name": "markdown-it",
-  "version": "15.0.3",
+  "version": "15.2.0",
   "license": "MIT",
   "url": "https://github.com/markdown-it/markdown-it",
   "file": "notes/vendor/licenses/markdown-it.txt"
@@ -554,7 +554,7 @@
  {
   "group": "Notes",
   "name": "markdown-it-footnote",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "license": "MIT",
   "url": "https://github.com/markdown-it/markdown-it-footnote",
   "file": "notes/vendor/licenses/markdown-it-footnote.txt"
@@ -562,7 +562,7 @@
  {
   "group": "Notes",
   "name": "dompurify",
-  "version": "3.5.0",
+  "version": "3.5.2",
   "license": "MPL-2.0 OR Apache-2.0",
   "url": "https://github.com/cure53/DOMPurify",
   "file": "notes/vendor/licenses/dompurify.txt"
@@ -578,7 +578,7 @@
  {
   "group": "Notes",
   "name": "highlight.js",
-  "version": "11.12.0",
+  "version": "11.13.0",
   "license": "BSD-3-Clause",
   "url": "https://highlightjs.org",
   "file": "notes/vendor/licenses/highlight.js.txt"
