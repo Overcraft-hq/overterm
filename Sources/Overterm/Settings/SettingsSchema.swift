@@ -486,8 +486,8 @@ package enum SettingsSchema {
         SettingSpec(
             key: "general.railTogglesPanel", section: .general, group: "Sidebar", title: "Pressing the shown panel's icon hides the panel",
             help:
-                "The rail stays; pressing the icon again, or another one, shows a panel. The panel's own key does the same while the keyboard is in it. ⌘B still hides the whole sidebar.",
-            kind: .toggle, defaultValue: .bool(true)),
+                "The rail stays; pressing the icon again, or another one, shows a panel. The panel's own key does the same while the keyboard is in it. %@ still hides the whole sidebar.",
+            kind: .toggle, defaultValue: .bool(true), helpCommand: ("Toggle Sidebar", "sidebar.toggle")),
         SettingSpec(
             key: "general.sidebarRail", section: .general, group: "Sidebar", title: "Rail icons",
             help: "Compact: smaller icons and a narrower rail, which leaves the panel more room.",
@@ -963,11 +963,11 @@ package enum SettingsSchema {
         SettingSpec(
             key: "browser.opensIn", section: .browser, group: "Browser", title: "The browser opens",
             help:
-                "Where a page opens when nothing says where: the Browser panel's field, + and rows, ⌘K's addresses and servers, the new page's buttons, the title bar's globe. ⇧⌘B always shows it beside the terminal, ⌥⌘L always full size, ⤢ switches; a row's menu, or ⌥-click, opens the other size.",
+                "Where a page opens when nothing says where: the Browser panel's field, + and rows, the command palette's addresses and servers, the new page's buttons, the title bar's globe. %@ always shows it full size, Browser Beside the Terminal always beside, ⤢ switches; a row's menu, or ⌥-click, opens the other size.",
             kind: .choice([
                 .init(value: "page", label: "Full size (a tab of its own)"),
                 .init(value: "column", label: "Beside the terminal"),
-            ]), defaultValue: .string("page"), requires: "browser.enabled"),
+            ]), defaultValue: .string("page"), requires: "browser.enabled", helpCommand: ("Browser Full Size", "browser.page")),
         SettingSpec(
             key: "browser.searchEngine", section: .browser, group: "Browser", title: "Search with",
             help: "What the address field searches when what you type isn't an address. A bare port — :5173 — opens this checkout's server on it.",
