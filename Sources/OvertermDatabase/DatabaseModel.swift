@@ -557,6 +557,11 @@ package final class DatabaseModel: ObservableObject {
 
         package func includes(_ item: HistoryItem) -> Bool {
             switch self {
+    /// The panel's own files beside `connections.json`: what of each
+    /// couldn't be read is kept, and said (`fileNotes`).
+    @Published var bindingsFile = DatabaseKeptFile(DatabaseCheckouts.file, one: "connection's checkouts", many: "connections' checkouts")
+    @Published var savedFile = DatabaseKeptFile(DatabaseModel.supportFile("saved.json"), one: "saved query", many: "saved queries")
+    @Published var historyFile = DatabaseKeptFile(DatabaseModel.supportFile("history.json"), one: "query of the history", many: "queries of the history")
             case .all: true
             case .you: item.agent == nil
             case .agents: item.agent != nil
@@ -576,9 +581,9 @@ package final class DatabaseModel: ObservableObject {
 
     package init(store: DatabaseStore? = nil) {
         self.store = store ?? DatabaseStore.shared
-        bindings = DatabaseCheckouts.load()
-        history = Self.loadHistory()
-        saved = Self.loadSaved()
+        bindings = bindingsFile.map(of: [String].self)
+        saved = savedFile.list(of: SavedQuery.self)
+        loadHistory()
     }
 
     package func session(_ connection: DatabaseConnection) -> DatabaseSession {
@@ -661,22 +666,21 @@ package final class DatabaseModel: ObservableObject {
 
     // MARK: History
 
-    private static var historyFile: URL {
-        AppEnvironment.supportDirectory.appendingPathComponent("Database", isDirectory: true).appendingPathComponent("history.json")
+    private static func supportFile(_ name: String) -> URL {
+        AppEnvironment.supportDirectory.appendingPathComponent("Database", isDirectory: true).appendingPathComponent(name)
     }
 
     /// The history as kept — one an earlier version wrote, its passwords
     /// masked now and the file written again.
-    private static func loadHistory() -> [HistoryItem] {
-        guard let data = try? Data(contentsOf: historyFile) else { return [] }
-        let items = (try? JSONDecoder().decode([HistoryItem].self, from: data)) ?? []
+    private func loadHistory() {
+        let items = historyFile.list(of: HistoryItem.self)
         let masked = items.map { item in
             var item = item
             item.sql = OpsText.maskSecrets(item.sql)
             return item
         }
-        if masked.map(\.sql) != items.map(\.sql) { write(masked, to: historyFile) }
-        return masked
+        history = masked
+        if masked.map(\.sql) != items.map(\.sql) { historyFile.write(masked) }
     }
 
     /// What ran, kept — its password literals masked first, whoever ran
@@ -691,7 +695,7 @@ package final class DatabaseModel: ObservableObject {
                 connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error, agent: agent, refused: refused ? true : nil),
             at: 0)
         history = Self.capped(history)
-        Self.write(history, to: Self.historyFile)
+        historyFile.write(history)
     }
 
     /// Statements kept a connection (DB-U9): a busy one never pushes out
@@ -721,29 +725,9 @@ package final class DatabaseModel: ObservableObject {
         }
     }
 
-    /// The history as a file: 0600, written whole.
-    package static func write(_ items: [HistoryItem], to file: URL) {
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(items) else { return }
-        try? data.write(to: file, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-    }
-
     // MARK: Saved queries
 
-    private static var savedFile: URL {
-        AppEnvironment.supportDirectory.appendingPathComponent("Database", isDirectory: true).appendingPathComponent("saved.json")
-    }
-
-    private static func loadSaved() -> [SavedQuery] {
-        guard let data = try? Data(contentsOf: savedFile) else { return [] }
-        return (try? JSONDecoder().decode([SavedQuery].self, from: data)) ?? []
-    }
-
-    private func writeSaved() {
-        try? FileManager.default.createDirectory(at: Self.savedFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(saved).write(to: Self.savedFile, options: .atomic)
-    }
+    private func writeSaved() { savedFile.write(saved) }
 
     /// A connection's, by name.
     package func saved(for connection: UUID) -> [SavedQuery] {

@@ -133,7 +133,8 @@ final class SecurityPatchTests: XCTestCase {
     func testTheHistoryFileIsTheUsersAlone() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("ot-history-\(UUID().uuidString)/history.json")
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        DatabaseModel.write([DatabaseModel.HistoryItem(connection: UUID(), sql: "SELECT 1", date: Date())], to: file)
+        var kept = DatabaseKeptFile(file, one: "query", many: "queries")
+        kept.write([DatabaseModel.HistoryItem(connection: UUID(), sql: "SELECT 1", date: Date())])
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
     }

@@ -104,10 +104,9 @@ package struct DatabasePanelView: View {
     package var body: some View {
         VStack(spacing: 0) {
             header
-            if let note = DatabaseStore.unreadNote(store.unreadCount) {
-                Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
-                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 6)
-                    .accessibilityIdentifier("databaseUnreadNote")
+            if let note = DatabaseStore.unreadNote(store.unreadCount) { fileNote(note).accessibilityIdentifier("databaseUnreadNote") }
+            ForEach([store.fileNote].compactMap { $0 } + model.fileNotes, id: \.self) { note in
+                fileNote(note).accessibilityIdentifier("databaseFileNote")
             }
             if store.connections.isEmpty {
                 empty
@@ -156,6 +155,12 @@ package struct DatabasePanelView: View {
         // The window's checkout's connections first (DB-N5).
         .onAppear { if model.checkout != checkout { model.checkout = checkout } }
         .onChange(of: checkout) { _, now in model.checkout = now }
+    }
+
+    /// What a file of the panel's lost or couldn't say, above the list.
+    private func fileNote(_ note: String) -> some View {
+        Text(verbatim: note).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 6)
     }
 
     private var header: some View {
