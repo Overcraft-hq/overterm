@@ -1,10 +1,13 @@
 import AppKit
 import ImageIO
 import PDFKit
+import QuickLookThumbnailing
+import QuickLookUI
 import SwiftUI
 
 /// A file's preview in the editor (EDIT-N4): an image or a PDF, read only
-/// as one, or a data file's rows. Read off the main thread, bounded, read
+/// as one, an office or iWork document as Quick Look draws it, or a data
+/// file's rows. Read off the main thread, bounded, read
 /// again only when what it shows changed — the file on disk, or the text
 /// it was made from. It never writes; the text, when there is one, stays
 /// the buffer's.
@@ -17,6 +20,10 @@ package final class EditorFileModel: ObservableObject {
         case pdf(PDFDocument, bytes: Int64)
         /// `readInPart`: only the file's first bytes were read.
         case table(FileTable, readInPart: Bool)
+        /// Quick Look draws it; `modification` tells a rewrite from the last.
+        case document(URL, modification: Date?)
+        /// Quick Look has nothing for it: said as any binary file is.
+        case unpreviewable
         case failed(String)
     }
 
@@ -49,9 +56,18 @@ package final class EditorFileModel: ObservableObject {
         let kind = kind
         let text = text()
         // Rows read again keep showing until the new ones come: no flash.
-        if case .table = phase {} else { phase = .reading }
+        // A document keeps Quick Look's view, refreshed in place.
+        switch phase {
+        case .table, .document: break
+        default: phase = .reading
+        }
         Task.detached(priority: .userInitiated) {
-            let read = Self.read(url, kind: kind, text: text)
+            let read: Read
+            if kind == .document {
+                read = await Self.readDocument(url)
+            } else {
+                read = Self.read(url, kind: kind, text: text)
+            }
             await MainActor.run { [weak self] in
                 guard let self, self.generation == generation else { return }
                 self.phase = read.phase()
@@ -66,6 +82,8 @@ package final class EditorFileModel: ObservableObject {
         case .image(_, let pixels, _): "image \(Int(pixels.width))×\(Int(pixels.height))"
         case .pdf(let document, _): "pdf \(document.pageCount) pages"
         case .table(let table, _): "table \(table.rows.count) rows \(table.columns.count) columns"
+        case .document: "document"
+        case .unpreviewable: "unpreviewable"
         case .failed(let why): "failed: \(why)"
         }
     }
@@ -73,7 +91,8 @@ package final class EditorFileModel: ObservableObject {
     /// What the line under the preview says; nil while there is none.
     package var footer: String? {
         switch phase {
-        case .reading, .failed: nil
+        case .reading, .failed, .unpreviewable: nil
+        case .document: "Quick Look preview — read only"
         case .image(_, let pixels, let bytes): "\(Int(pixels.width)) × \(Int(pixels.height)) px — \(FileViewKind.byteSize(bytes))"
         case .pdf(let document, let bytes): "\(document.pageCount) \(document.pageCount == 1 ? "page" : "pages") — \(FileViewKind.byteSize(bytes))"
         case .table(let table, let readInPart): table.columns.isEmpty ? nil : FileViewKind.rowsSentence(table, readInPart: readInPart)
@@ -91,6 +110,8 @@ package final class EditorFileModel: ObservableObject {
         case svg(Data)
         case pdf(Data)
         case table(FileTable, readInPart: Bool)
+        case document(URL, modification: Date?)
+        case unpreviewable
         case failed(String)
 
         @MainActor func phase() -> Phase {
@@ -107,6 +128,8 @@ package final class EditorFileModel: ObservableObject {
                 guard let document = PDFDocument(data: data) else { return .failed("This PDF can't be read.") }
                 return .pdf(document, bytes: Int64(data.count))
             case .table(let table, let readInPart): return .table(table, readInPart: readInPart)
+            case .document(let url, let modification): return .document(url, modification: modification)
+            case .unpreviewable: return .unpreviewable
             case .failed(let why): return .failed(why)
             }
         }
@@ -129,6 +152,8 @@ package final class EditorFileModel: ObservableObject {
             let cut = size > Int64(data.count)
             let table = FileTable.parse(String(decoding: data, as: UTF8.self), separator: separator, cut: cut, limit: FileViewKind.rowLimit)
             return .table(table, readInPart: cut)
+        case .document:
+            return .document(url, modification: attributes[.modificationDate] as? Date)
         case .image, .pdf, .svg:
             guard size <= Int64(FileViewKind.fileBytes) else {
                 return .failed("Too large to preview here (\(FileViewKind.byteSize(size))).")
@@ -138,6 +163,38 @@ package final class EditorFileModel: ObservableObject {
                 return kind == .svg ? .svg(data) : .pdf(data)
             }
             return image(at: URL(fileURLWithPath: path), bytes: size)
+        }
+    }
+
+    /// A document Quick Look is to draw: there, not too large, and one it
+    /// has a preview for — its thumbnail asked first, since `QLPreviewView`
+    /// says nothing when it can only show the file's icon.
+    private nonisolated static func readDocument(_ url: URL) async -> Read {
+        let path = url.resolvingSymlinksInPath().path
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else { return .failed("The file can't be read.") }
+        let type = attributes[.type] as? FileAttributeType
+        guard type == .typeRegular || type == .typeDirectory else { return .failed("Not a regular file.") }
+        let size = (attributes[.size] as? Int64) ?? Int64((attributes[.size] as? Int) ?? 0)
+        if type == .typeRegular, size > Int64(FileViewKind.fileBytes) {
+            return .failed("Too large to preview here (\(FileViewKind.byteSize(size))).")
+        }
+        guard await quickLookDraws(url) else { return .unpreviewable }
+        return .document(url, modification: attributes[.modificationDate] as? Date)
+    }
+
+    /// Whether Quick Look has a real thumbnail for `url` — not its icon.
+    /// Built here, nonisolated: the generator answers on its own queue.
+    /// No answer in 5 s is taken as yes; the preview then says for itself.
+    private nonisolated static func quickLookDraws(_ url: URL) async -> Bool {
+        let request = QLThumbnailGenerator.Request(
+            fileAt: url, size: CGSize(width: 64, height: 64), scale: 1, representationTypes: .thumbnail)
+        let answer = OnceAnswer()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            answer.set(continuation)
+            QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
+                answer.resume(representation != nil)
+            }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 5) { answer.resume(true) }
         }
     }
 
@@ -165,12 +222,41 @@ package final class EditorFileModel: ObservableObject {
     }
 }
 
+/// A continuation resumed once, by whichever answers first.
+private final class OnceAnswer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Bool, Never>?
+
+    func set(_ continuation: CheckedContinuation<Bool, Never>) {
+        lock.lock()
+        self.continuation = continuation
+        lock.unlock()
+    }
+
+    func resume(_ value: Bool) {
+        lock.lock()
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(returning: value)
+    }
+}
+
+/// What a document's preview offers beside it: where else it opens.
+struct EditorFileActions {
+    var openTitle: String
+    var open: () -> Void
+    var reveal: () -> Void
+}
+
 /// The preview drawn: the image fitted to the pane (never enlarged), the
-/// PDF in PDFKit's view, the rows in the database client's grid.
+/// PDF in PDFKit's view, a document in Quick Look's, the rows in the
+/// database client's grid.
 struct EditorFileView: View {
     @ObservedObject var model: EditorFileModel
     @ObservedObject var theme: ChromeTheme
     let name: String
+    let actions: EditorFileActions
     let grid: (FileTable) -> AnyView?
 
     var body: some View {
@@ -195,6 +281,27 @@ struct EditorFileView: View {
             case .pdf(let document, _):
                 EditorPDFView(document: document)
                 if let text = model.footer { footer(text) }
+            case .document(let url, let modification):
+                EditorQuickLookView(url: url, modification: modification)
+                HStack(spacing: 8) {
+                    if let text = model.footer { footer(text) }
+                    Spacer(minLength: 0)
+                    Button(actions.openTitle, action: actions.open).accessibilityIdentifier("editor.document.open")
+                    Button("Reveal in Finder", action: actions.reveal).accessibilityIdentifier("editor.document.reveal")
+                }
+                .controlSize(.small)
+                .padding(.trailing, 12)
+            case .unpreviewable:
+                // Today's "Binary file." and its two ways out.
+                VStack(spacing: 14) {
+                    Text(verbatim: "Binary file.").font(.system(size: ChromeMetrics.text(13))).foregroundStyle(theme.text.opacity(0.6))
+                    HStack(spacing: 8) {
+                        Button(actions.openTitle, action: actions.open)
+                        Button("Reveal in Finder", action: actions.reveal)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("editorDocumentUnpreviewable")
             case .table(let table, _):
                 if table.columns.isEmpty {
                     note("No rows in this file.")
@@ -247,7 +354,53 @@ private struct EditorPDFView: NSViewRepresentable {
     }
 }
 
+/// Quick Look's view of a document: Word, Excel (each sheet), PowerPoint,
+/// iWork, scrollable and selectable — never edited. Closed when SwiftUI
+/// takes it down (another file, the tab closed: `closeFileView`).
+private struct EditorQuickLookView: NSViewRepresentable {
+    let url: URL
+    let modification: Date?
+
+    final class Coordinator {
+        var url: URL?
+        var modification: Date?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> QLPreviewView {
+        let view = QLPreviewView(frame: .zero, style: .normal)!
+        view.autostarts = true
+        view.shouldCloseWithWindow = true
+        view.setAccessibilityIdentifier("editorQuickLook")
+        return view
+    }
+
+    func updateNSView(_ view: QLPreviewView, context: Context) {
+        let shown = context.coordinator
+        guard shown.url != url || shown.modification != modification else { return }
+        let rewritten = shown.url == url
+        shown.url = url
+        shown.modification = modification
+        // A new item each time: the view keeps what it read of the old one.
+        view.previewItem = url as NSURL
+        if rewritten { view.refreshPreviewItem() }
+    }
+
+    static func dismantleNSView(_ view: QLPreviewView, coordinator: Coordinator) {
+        view.close()
+    }
+}
+
 extension EditorViewController {
+    /// The preview's view taken down — Quick Look's closed with it — when
+    /// `buffer`, the one it shows, closes.
+    func closeFileView(of buffer: EditorBuffer) {
+        guard let model = buffer.filePart, fileHostModel === model else { return }
+        fileHostModel = nil
+        fileHost.rootView = AnyView(EmptyView())
+    }
+
     /// `buffer`'s preview in the text's place when it has one and it shows
     /// (EDIT-N4): true when it took the editor's body. The eye only where
     /// the file is text too; an image's or a PDF's is all there is.
@@ -276,8 +429,13 @@ extension EditorViewController {
         if fresh {
             fileHostModel = model
             let name = buffer.name
+            let file = fileURL(of: buffer)
+            let actions = EditorFileActions(
+                openTitle: file.map { OpenWith.openTitle(opener.unshownApp(for: $0)) } ?? OpenWith.openTitle(nil),
+                open: { [weak self] in self?.openUnshownFile() },
+                reveal: { [weak self] in self?.revealUnshownFile() })
             fileHost.rootView = AnyView(
-                EditorFileView(model: model, theme: chrome, name: name) { [weak self] table in
+                EditorFileView(model: model, theme: chrome, name: name, actions: actions) { [weak self] table in
                     guard let self else { return nil }
                     return Self.hooks.fileTable.firstAnswer { $0(self, table, (name as NSString).deletingPathExtension) }
                 })

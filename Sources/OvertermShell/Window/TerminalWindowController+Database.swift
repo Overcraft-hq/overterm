@@ -282,8 +282,17 @@ extension TerminalWindowController {
             guard response == .OK else { return }
             let urls = panel.urls
             MainActor.assumeIsolated {
-                DatabaseModel.shared.expanded.insert("\(session.connection.id.uuidString)/\(bucket)")
-                Task { await session.upload(urls, to: bucket, prefix: prefix) }
+                let upload = {
+                    DatabaseModel.shared.expanded.insert("\(session.connection.id.uuidString)/\(bucket)")
+                    Task { await session.upload(urls, to: bucket, prefix: prefix) }
+                }
+                // On production, asked with its name typed first.
+                let path = session.client.path(bucket: bucket, key: prefix)
+                guard let question = StorageCopy.uploadQuestion(urls.map(\.lastPathComponent), to: path, on: session.connection) else {
+                    upload()
+                    return
+                }
+                question.present(on: window) { typed in if DatabaseProduction.accepts(typed, for: question) { upload() } }
             }
         }
     }

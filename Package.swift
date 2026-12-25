@@ -145,6 +145,9 @@ let package = Package(
                 .linkedFramework("QuartzCore"),
                 .linkedFramework("IOSurface"),
                 .linkedFramework("UniformTypeIdentifiers"),
+                // The editor's previews of office and iWork documents.
+                .linkedFramework("Quartz"),
+                .linkedFramework("QuickLookThumbnailing"),
                 // SQLite: the system's.
                 .linkedLibrary("sqlite3"),
             ]
