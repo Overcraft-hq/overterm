@@ -6,12 +6,15 @@ import UniformTypeIdentifiers
 /// Settings ▸ Browser ▸ Passwords (R3): a profile's saved logins — site
 /// and name; a password shown or copied only once unlocked (Touch ID or
 /// the account's password), copied with the concealed marks so no
-/// clipboard history keeps it —, Edit and Delete, the sites never saved,
+/// clipboard history keeps it and cleared after 90 s —, hidden again when
+/// the lock locks, Edit (unlocked first) and Delete, the sites never saved,
 /// and Import from a password export's CSV, read in memory.
 struct BrowserPasswordsSettings: View {
     @ObservedObject var logins: BrowserLogins
     @ObservedObject var settings: Settings
     @ObservedObject var theme: ChromeTheme
+    /// Locked again — the screen, sleep, idle: what was shown is hidden.
+    @ObservedObject var lock: BrowserLoginLock = .shared
     @State private var profile = BrowserProfile.defaultID
     @State private var revealed: [UUID: String] = [:]
     @State private var editing: BrowserLogin?
@@ -29,12 +32,15 @@ struct BrowserPasswordsSettings: View {
             HStack {
                 Text("Saved Passwords").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.dimText)
                 Spacer()
-                Button("Import from CSV…") { pickImport() }
-                    .disabled(!settings.browserPasswords)
-                    .accessibilityIdentifier("browserPasswordsImport")
+                Button("Import from CSV…") {
+                    // Writes many passwords at once: unlocked first.
+                    Task { @MainActor in if await lock.unlock(reason: "import passwords") { pickImport() } }
+                }
+                .disabled(!settings.browserPasswords)
+                .accessibilityIdentifier("browserPasswordsImport")
             }
             Text(
-                "Each password is in your keychain; this list keeps the site and name. Until Overterm is signed with a real identity, they live in your login keychain like Safari's older items — backed up with it, and another program may ask macOS for one, which you'd be asked to allow. Showing or copying one asks for Touch ID or your password first. No agent can read, list or fill them."
+                "Each password is in your keychain; this list keeps the site and name. Until Overterm is signed with a real identity, they live in your login keychain like Safari's older items — backed up with it, and another program may ask macOS for one, which you'd be asked to allow. Showing, copying, editing or importing asks for Touch ID or your password first. No agent can read, list or fill them."
             )
             .font(.caption).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
             if profiles.count > 1 {
@@ -68,7 +74,7 @@ struct BrowserPasswordsSettings: View {
                 BrowserPasswordRow(
                     login: login, password: revealed[login.id], theme: theme,
                     reveal: { reveal(login) }, hide: { revealed[login.id] = nil }, copy: { copy(login) },
-                    edit: { editing = login }, delete: { delete(login) })
+                    edit: { edit(login) }, delete: { delete(login) })
                 Rectangle().fill(theme.dimText.opacity(0.12)).frame(height: 1)
             }
             let never = logins.index.neverSave[profile] ?? []
@@ -93,6 +99,7 @@ struct BrowserPasswordsSettings: View {
         .onAppear { if !profiles.contains(where: { $0.id == profile }) { profile = BrowserProfile.defaultID } }
         .onDisappear { revealed = [:] }
         .onChange(of: profile) { _, _ in revealed = [:] }
+        .onChange(of: lock.state) { _, state in if state.unlockedAt == nil { revealed = [:] } }
         .sheet(item: $editing) { login in
             BrowserPasswordEditor(login: login, theme: theme) { username, password in
                 if !logins.update(login.id, username: username, password: password) {
@@ -120,6 +127,14 @@ struct BrowserPasswordsSettings: View {
             // Concealed and Overterm's own: no clipboard history keeps it,
             // and it is cleared in 90 seconds unless something else was copied.
             BrowserLoginClipboard.copy(password)
+        }
+    }
+
+    /// Edit… changes a password: unlocked first.
+    private func edit(_ login: BrowserLogin) {
+        Task { @MainActor in
+            guard await lock.unlock(reason: "edit the saved password for \(login.origin.shown)") else { return }
+            editing = login
         }
     }
 
