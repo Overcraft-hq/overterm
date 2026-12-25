@@ -137,23 +137,10 @@ package enum DatabaseCheckouts {
 
     // MARK: The file
 
-    /// `Database/bindings.json` in the support folder: connection id → checkouts.
+    /// `Database/bindings.json` in the support folder: connection id →
+    /// checkouts (`DatabaseKeptFile`, `DatabaseModel.bindingsFile`).
     package static var file: URL {
         AppEnvironment.supportDirectory.appendingPathComponent("Database", isDirectory: true).appendingPathComponent("bindings.json")
-    }
-
-    package static func load(from file: URL = file) -> [UUID: [String]] {
-        guard let data = try? Data(contentsOf: file), let map = try? JSONDecoder().decode([String: [String]].self, from: data) else { return [:] }
-        return Dictionary(uniqueKeysWithValues: map.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
-    }
-
-    package static func write(_ bindings: [UUID: [String]], to file: URL = file) {
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let map = Dictionary(uniqueKeysWithValues: bindings.filter { !$0.value.isEmpty }.map { ($0.key.uuidString, $0.value) })
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
-        guard let data = try? encoder.encode(map) else { return }
-        try? data.write(to: file, options: .atomic)
     }
 }
 
@@ -194,7 +181,7 @@ extension DatabaseModel {
         list.removeAll { $0 == key }
         if bound { list.append(key) }
         bindings[connection.id] = list.isEmpty ? nil : list
-        DatabaseCheckouts.write(bindings)
+        bindingsFile.write(bindings)
     }
 
     package func isBound(_ connection: DatabaseConnection, to checkout: String?) -> Bool {

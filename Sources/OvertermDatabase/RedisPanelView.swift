@@ -35,14 +35,14 @@ package struct RedisDatabaseTree: View {
         .accessibilityIdentifier("redis-db\(db)")
         if model.expanded.contains(treeKey) {
             filter
-            if let error = browser.error { RedisNote(text: error, depth: 2, error: true, theme: theme) }
             RedisFolderRows(folder: browser.tree.root, depth: 2, treeKey: treeKey, db: db, session: session, model: model, theme: theme, actions: actions)
+            if let row = model.unreadRow(.redisKeys(db), of: session.connection) { DatabaseUnreadView(row: row, depth: 2, model: model, theme: theme) }
             if browser.scanned, browser.keys.isEmpty, browser.error == nil {
                 RedisNote(text: browser.pattern.isEmpty && browser.type == nil ? "No keys" : "No keys match", depth: 2, theme: theme)
             }
             if browser.isScanning {
                 RedisNote(text: "Scanning…", depth: 2, theme: theme)
-            } else if browser.hasMore {
+            } else if browser.hasMore, browser.error == nil {
                 Button {
                     Task { await browser.more() }
                 } label: {
@@ -197,11 +197,10 @@ package struct RedisTypeBadge: View {
 private struct RedisNote: View {
     let text: String
     let depth: Int
-    var error = false
     @ObservedObject var theme: ChromeTheme
 
     var body: some View {
-        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(error ? DiffColors.removed : theme.text3)
+        Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             .lineLimit(4).textSelection(.enabled)
             .padding(.leading, 28 + CGFloat(depth) * 14).padding(.trailing, 8).padding(.vertical, 3)
     }

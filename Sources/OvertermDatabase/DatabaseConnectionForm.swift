@@ -785,7 +785,7 @@ package struct DatabaseConnectionForm: View {
                 if connection.kind.isStorage {
                     let client = StorageClients.make(connection, secret: password, serviceAccount: key)
                     try await client.connect()
-                    let buckets = (try? await client.buckets())?.count ?? 0
+                    let buckets = try await client.buckets().count
                     tested = .success("Connected in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(buckets) bucket\(buckets == 1 ? "" : "s")")
                 } else {
                     let (driver, tunnel) = try await DatabaseDrivers.open(
@@ -797,7 +797,9 @@ package struct DatabaseConnectionForm: View {
                         await driver.close()
                         throw error
                     }
-                    let schemas = (try? await driver.schemas())?.count ?? 0
+                    // Connected, and what it holds — or why that couldn't be read.
+                    let schemas: Result<Int, Error>
+                    do { schemas = .success(try await driver.schemas().count) } catch { schemas = .failure(error) }
                     var registry = ""
                     if let kafka = driver as? KafkaDriver, let client = kafka.registry {
                         do {
@@ -809,15 +811,14 @@ package struct DatabaseConnectionForm: View {
                     }
                     await driver.close()
                     let through = tunnel == nil ? "" : " through \(connection.sshHost)"
-                    let noun =
-                        connection.kind.isRedis || connection.kind.isMongo || connection.kind == .influxdb || connection.kind == .neo4j
-                        ? "database"
-                        : connection.kind == .dynamodb
-                            ? "region"
-                            : connection.kind == .rabbitmq
-                                ? "vhost" : connection.kind.isObservability || connection.kind.isSearch || connection.kind == .kafkaConnect || connection.kind == .ksqldb ? "folder" : "schema"
+                    let noun = connection.kind.schemaNoun
+                    let held =
+                        switch schemas {
+                        case .success(let count): "\(count) \(noun)\(count == 1 ? "" : "s")"
+                        case .failure(let error): "its \(noun)s couldn't be read: \(DatabaseSession.said(error))"
+                        }
                     tested = .success(
-                        "Connected\(through) in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(schemas) \(noun)\(schemas == 1 ? "" : "s")\(registry)")
+                        "Connected\(through) in \(Int(Date().timeIntervalSince(started) * 1000)) ms — \(held)\(registry)")
                 }
             } catch {
                 tested = .failure(

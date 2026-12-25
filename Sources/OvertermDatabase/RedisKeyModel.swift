@@ -566,14 +566,25 @@ package final class RedisServerModel: ObservableObject {
 
     package func resetSlowlog() async {
         guard let driver = session?.redis, session?.connection.readOnly == false else { return }
-        _ = try? await driver.command(["SLOWLOG", "RESET"])
-        await refresh()
+        do {
+            if case .error(let message) = try await driver.command(["SLOWLOG", "RESET"]) { throw DatabaseError.failed(message) }
+            await refresh()
+        } catch {
+            await refresh()
+            self.error = DatabaseSession.said(error)
+        }
     }
 
     package func kill(client id: String) async {
         guard let driver = session?.redis, session?.connection.readOnly == false else { return }
-        if case .error(let message) = (try? await driver.command(["CLIENT", "KILL", "ID", id])) ?? .simple("") { error = message }
-        await refresh()
+        do {
+            if case .error(let message) = try await driver.command(["CLIENT", "KILL", "ID", id]) { throw DatabaseError.failed(message) }
+            await refresh()
+        } catch {
+            // Said after the page is read again, which clears it.
+            await refresh()
+            self.error = DatabaseSession.said(error)
+        }
     }
 
     // MARK: Pub/Sub

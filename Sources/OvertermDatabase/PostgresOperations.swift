@@ -162,8 +162,8 @@ extension PostgresDriver: DatabaseMonitoring, DatabaseTableEditing, DatabaseUser
     package func users() async throws -> Monitored<[DatabaseUser]> {
         if isRedshift {
             let users = try await read(PostgresOps.redshiftUsersSQL)
-            let groups = (try? await read(PostgresOps.redshiftGroupsSQL)) ?? QueryResult()
-            return .value(PostgresOps.redshiftUsers(users, groups: groups))
+            let groups = try? await read(PostgresOps.redshiftGroupsSQL)
+            return .value(PostgresOps.redshiftUsers(users, groups: groups ?? QueryResult()).rolesUnread(groups == nil))
         }
         return .value(PostgresOps.users(try await read(PostgresOps.usersSQL)))
     }

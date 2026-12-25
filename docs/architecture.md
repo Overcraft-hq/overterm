@@ -6443,6 +6443,32 @@ destroying statement are there too).
   A kind whose statements aren't SQL drops everything on a write, as
   before. The history already says which statements an agent ran, and
   who (DB-U9, `HistoryItem.agent`, MCPAsker's words).
+- **What couldn't be read** (`DatabaseSession+Catalog`, `DatabaseUnread`):
+  a catalog read that throws is a `CatalogGap` beside the part it is of
+  (`CatalogPart`: the schemas, a schema's tables, its columns) — the
+  server's words through `DatabaseAgentBrief.masked` —, never an empty
+  list, so "No tables" is said only of a read that answered. A cancelled
+  read's gap has no words and is no error; one ended by the session's own
+  close leaves none; one that finds the connection gone marks it lost, as
+  a statement does. A part is read once for all who ask (`load`, a task of
+  its own, which no asker's cancelling stops). The tree's row
+  (`DatabaseModel.unreadRow`, drawn by `DatabaseUnreadView`, walked by the
+  keyboard: ↩ is Retry, `m` its menu) is the same for a connection that
+  didn't open, a table's columns and structure, a storage folder or the
+  bucket list (`StorageSession.gaps`: what was listed stays), Redis's scan
+  (its cursor kept) and the observability kinds' names and values. Retry,
+  the row opened again, Refresh and a new connection read again;
+  completion doesn't (`failed(_:)`), or it would at every key. `db_schema`,
+  Compare Schema With…, Import CSV…, a result's editing, Copy DDL and Copy
+  Statement say the gap rather than work from nothing. A driver whose
+  columns take a read a table (MongoDB, DynamoDB, Kafka's groups) keeps the
+  ones it could read and throws only when it read none.
+- **Its other files** (`DatabaseKeptFile`): `bindings.json`, `saved.json`
+  and `history.json` are read entry by entry, as `connections.json` is: an
+  entry this version can't read is written back as it was, a file that
+  doesn't parse is set aside (`UnreadableFile`), and one that could be
+  neither read nor moved is never written over; the panel says which
+  (`DatabaseModel.fileNotes`, `DatabaseStore.fileNote`).
 - **What agents may do, a connection at a time** (DB-G3,
   `DatabaseAgentAccess`): off (never listed nor named), schema only (the
   catalog and a bucket's listing), read, or ask every time (each query,

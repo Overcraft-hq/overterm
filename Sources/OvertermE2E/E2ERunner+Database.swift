@@ -142,6 +142,7 @@ extension E2ERunner {
         await databaseStopChecks(console)
         await databaseLostChecks(connection, console: console)
         await databaseTreeKeyChecks(connection)
+        await databaseUnreadChecks()
         await databaseSavedQueryChecks(connection, editor: editor)
         await databaseFilterChecks(connection)
         await databaseHistoryChecks(connection)

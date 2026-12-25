@@ -17,6 +17,8 @@ package struct DatabaseTreeRow {
         /// A bucket (prefix "") or a folder of one.
         case folder(bucket: String, prefix: String)
         case object(bucket: String, object: StorageObject, parent: String)
+        /// A part that couldn't be read, its row the reason and Retry.
+        case unread(DatabaseUnread)
     }
 
     package let key: String
@@ -37,8 +39,11 @@ extension DatabaseModel {
             guard shows(connection) else { continue }
             rows.append(DatabaseTreeRow(key: key, parent: nil, connection: connection, role: .connection, expandable: true))
             guard isOpen(key) else { continue }
+            func unread(_ part: DatabaseUnread.Part) { if let row = unreadRow(part, of: connection) { rows.append(row) } }
             if connection.kind.isStorage {
+                unread(.connection)
                 guard let storage = storageSessions[connection.id], storage.isOpen else { continue }
+                unread(.buckets)
                 for bucket in storage.buckets {
                     appendFolder(&rows, connection: connection, storage: storage, bucket: bucket.name, prefix: "", key: "\(key)/\(bucket.name)", parent: key)
                 }
@@ -56,19 +61,37 @@ extension DatabaseModel {
                     }
                 }
             }
-            guard let session = sessions[connection.id], session.isOpen, !connection.kind.isRedis, !connection.kind.isObservability else { continue }
+            unread(.connection)
+            guard let session = sessions[connection.id], session.isOpen else { continue }
+            unread(.schemas)
+            // Redis's keys and the observability kinds' names are the
+            // mouse's; what couldn't be read of them is walked.
+            if connection.kind.isRedis {
+                for schema in session.schemas where isOpen("\(key)/\(schema)") { unread(.redisKeys(RedisDriver.database(schema))) }
+                continue
+            }
+            if connection.kind.isObservability {
+                guard isOpen("\(key)/names") else { continue }
+                unread(.names)
+                for name in session.observabilityCatalog().names where isOpen("\(key)/names/\(name)") { unread(.values(name)) }
+                continue
+            }
             for schema in session.schemas {
                 let schemaKey = "\(key)/\(schema)"
                 rows.append(DatabaseTreeRow(key: schemaKey, parent: key, connection: connection, role: .schema(schema), expandable: true))
-                guard isOpen(schemaKey), let tables = session.tables[schema] else { continue }
+                guard isOpen(schemaKey) else { continue }
+                unread(.tables(schema))
+                guard let tables = session.tables[schema] else { continue }
                 for table in shownTables(tables, session: session) {
                     let tableKey = "\(key)/\(table.schema)/\(table.name)"
                     rows.append(DatabaseTreeRow(key: tableKey, parent: schemaKey, connection: connection, role: .table(table), expandable: true))
                     guard isOpen(tableKey) else { continue }
+                    unread(.columns(table))
                     for column in session.columns(of: table.name, in: table.schema) {
                         rows.append(
                             DatabaseTreeRow(key: Self.columnKey(tableKey, column), parent: tableKey, connection: connection, role: .column(column), expandable: false))
                     }
+                    unread(.structure(table))
                 }
             }
         }
@@ -79,7 +102,9 @@ extension DatabaseModel {
         _ rows: inout [DatabaseTreeRow], connection: DatabaseConnection, storage: StorageSession, bucket: String, prefix: String, key: String, parent: String
     ) {
         rows.append(DatabaseTreeRow(key: key, parent: parent, connection: connection, role: .folder(bucket: bucket, prefix: prefix), expandable: true))
-        guard isOpen(key), let listing = storage.listing(bucket, prefix) else { return }
+        guard isOpen(key) else { return }
+        defer { if let row = unreadRow(.folder(bucket: bucket, prefix: prefix, treeKey: key), of: connection) { rows.append(row) } }
+        guard let listing = storage.listing(bucket, prefix) else { return }
         for folder in shownFolders(listing, bucket: bucket, key: key) {
             appendFolder(&rows, connection: connection, storage: storage, bucket: bucket, prefix: folder, key: key + "/" + folder, parent: key)
         }
@@ -242,17 +267,14 @@ extension DatabaseModel {
             }
         case .schema(let schema):
             let session = self.session(connection)
-            Task {
-                await session.loadTables(schema)
-                await session.loadColumns(schema)
-            }
+            Task { await session.loadSchema(schema) }
         case .table(let table):
             let session = self.session(connection)
             Task { await session.loadColumns(table.schema) }
         case .folder(let bucket, let prefix):
             let storage = self.storage(connection)
             Task { await storage.load(bucket, prefix) }
-        case .saved, .savedQuery, .column, .object:
+        case .saved, .savedQuery, .column, .object, .unread:
             break
         }
     }

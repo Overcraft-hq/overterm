@@ -90,8 +90,10 @@ final class DatabaseCheckoutsTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("bindings-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
         let id = UUID()
-        DatabaseCheckouts.write([id: ["/work/shop"], UUID(): []], to: file)
-        XCTAssertEqual(DatabaseCheckouts.load(from: file), [id: ["/work/shop"]])
+        var kept = DatabaseKeptFile(file, one: "binding", many: "bindings")
+        kept.write([id: ["/work/shop"]])
+        XCTAssertEqual(kept.map(of: [String].self), [id: ["/work/shop"]])
+        XCTAssertNil(kept.note)
     }
 
     func testOnlyTheCheckoutsStacksMovesCount() {

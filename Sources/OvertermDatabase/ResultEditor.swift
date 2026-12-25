@@ -71,6 +71,9 @@ package final class ResultEditor: ObservableObject {
             }
             let schema = key.table.schema ?? session.schema ?? ""
             await session.loadColumns(schema)
+            if let gap = session.gaps[.columns(schema)] {
+                return state = .refused("\(key.table.name)'s columns weren't read: \(gap.said)")
+            }
             let columns = session.columns(of: key.table.name, in: schema).map(\.name)
             switch EditableResult.match(resultColumns: resultColumns, tableColumns: columns, key: key) {
             case .success(let result): state = .editable(result)

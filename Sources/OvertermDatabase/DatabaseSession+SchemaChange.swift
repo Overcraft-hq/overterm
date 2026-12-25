@@ -40,6 +40,7 @@ extension DatabaseSession {
             tables = [:]
             columns = [:]
             structures = [:]
+            gaps = gaps.filter { $0.key == .schemas }
             schemasStale = true
             return
         }
@@ -72,6 +73,8 @@ extension DatabaseSession {
         for place in dropSchemas {
             tables[place] = nil
             columns[place] = nil
+            gaps[.tables(place)] = nil
+            gaps[.columns(place)] = nil
         }
         for key in dropStructures { structures[key] = nil }
     }
@@ -96,16 +99,6 @@ extension DatabaseSession {
         return places
     }
 
-    /// The schema list, read now.
-    func readSchemas() async {
-        guard let driver else { return }
-        catalogReads += 1
-        if let read = try? await driver.schemas() {
-            schemas = read
-            schemasStale = false
-        }
-    }
-
     /// What the panel shows and is no longer read, read again: the schema
     /// list under an open connection, an open schema's tables and columns,
     /// an open table's structure. Nothing that isn't on screen — that is
@@ -115,8 +108,7 @@ extension DatabaseSession {
         if schemasStale, shownInPanel(nil, nil) { await readSchemas() }
         guard shownInPanel(nil, nil) else { return }
         for schema in schemas where shownInPanel(schema, nil) {
-            if tables[schema] == nil { await loadTables(schema) }
-            if columns[schema] == nil { await loadColumns(schema) }
+            await loadSchema(schema)
             guard TableStructure.kinds.contains(connection.kind) else { continue }
             for table in tables[schema] ?? [] where shownInPanel(schema, table.name) {
                 if structures[Self.structureKey(table.name, in: schema)] == nil {

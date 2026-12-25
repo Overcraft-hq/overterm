@@ -162,8 +162,15 @@ extension MySQLDriver: DatabaseMonitoring, DatabaseTableEditing, DatabaseUserMan
     package func users() async throws -> Monitored<[DatabaseUser]> {
         do {
             let users = try await read(isMariaDB ? MySQLOps.mariaUsersSQL : MySQLOps.mysqlUsersSQL)
-            let edges = (try? await read(isMariaDB ? MySQLOps.mariaRolesSQL : MySQLOps.mysqlRolesSQL)) ?? QueryResult()
-            return .value(MySQLOps.users(users, roles: edges))
+            var edges = QueryResult()
+            var unread = false
+            do {
+                edges = try await read(isMariaDB ? MySQLOps.mariaRolesSQL : MySQLOps.mysqlRolesSQL)
+            } catch {
+                // Before MySQL 8 there are no roles, nor their table.
+                unread = Self.isPrivilege(error)
+            }
+            return .value(MySQLOps.users(users, roles: edges).rolesUnread(unread))
         } catch  where Self.isPrivilege(error) {
             return .unavailable(
                 MonitorGap(

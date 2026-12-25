@@ -104,8 +104,8 @@ extension E2ERunner {
         await session.newFolder("empty", in: bucket, prefix: "")
         check("New Folder makes one", session.listing(bucket, "")?.folders.contains("empty/") == true, "\(String(describing: session.listing(bucket, "")))")
         let keys = await session.keys(for: "logs/", in: bucket)
-        check("a folder's delete takes every file in it", keys == ["logs/app.log"], "\(keys)")
-        await session.delete(keys, in: bucket, refreshing: "")
+        check("a folder's delete takes every file in it", keys == ["logs/app.log"], "\(keys ?? [])")
+        await session.delete(keys ?? [], in: bucket, refreshing: "")
         check("and it goes", session.listing(bucket, "")?.folders.contains("logs/") == false)
 
         // Read-only: nothing is uploaded or deleted.
@@ -119,7 +119,7 @@ extension E2ERunner {
         check("a read-only connection uploads nothing", readOnly.lastError == "This connection only reads." && readOnly.transfers.isEmpty)
 
         let all = await session.keys(for: "", in: bucket)
-        await session.delete(all, in: bucket, refreshing: "")
+        await session.delete(all ?? [], in: bucket, refreshing: "")
     }
 }
 #endif
