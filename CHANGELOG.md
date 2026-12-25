@@ -23,6 +23,7 @@ version is tagged `v<version>`.
 - Settings: the search keeps up with typing — the page follows after a short pause, and works out its matches once a query instead of on every redraw
 - Settings: the rail's panel list (General ▸ Sidebar) no longer takes the page's scrolling under the pointer or cuts off its last row; a row's right-click menu and ⌥⌘↑/↓ move it too
 - Terminal: a failed command's red frame is no longer drawn over a program still running — an agent retitling itself opens no new command, and a cleared scrollback leaves no frame on the text printed after it
+- Notes: diagrams in the reading view are drawn by mermaid 13, in the colours they had — labels as SVG text, and no copy of DOMPurify of its own left behind
 
 ## 2.0.1 — 2026-12-24
 
