@@ -61,8 +61,13 @@ package struct BrowserPanelActions {
     /// The header's ⋯: Open Browser Full Size, Open Browser Beside.
     package var showBrowser: (BrowserOpening.Size) -> Void = { _ in }
     package var openInSafari: (URL) -> Void = { _ in }
-    package var pin: (URL, String) -> Void = { _, _ in }
-    package var unpin: (URL) -> Void = { _ in }
+    /// Save Address and Remove from Saved, in the row's profile.
+    package var pin: (URL, String, String) -> Void = { _, _, _ in }
+    package var unpin: (URL, String) -> Void = { _, _ in }
+    /// A row's Open in <profile>: a new page of that profile.
+    package var openInProfile: (BrowserPanel.Row, String) -> Void = { _, _ in }
+    /// The header's profile menu: a profile's id, or nil for All Profiles.
+    package var chooseProfile: (String?) -> Void = { _ in }
     /// A page row's Close.
     package var close: (BrowserPanel.Row) -> Void = { _ in }
     /// A page row's Move (browser Stage 5): its words — what it means for

@@ -14,6 +14,8 @@ struct BrowserPanelView: View {
     @ObservedObject var theme: ChromeTheme
     let group: TabGroup?
     let actions: BrowserPanelActions
+    @ObservedObject var profileState = BrowserProfileState.shared
+    @ObservedObject var settings = Settings.shared
     @State private var typed = ""
     @FocusState private var addressFocused: Bool
     /// The folded sections the person opened (Recently Closed starts folded).
@@ -22,6 +24,10 @@ struct BrowserPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelHeader(title: "Browser", group: group, theme: theme) {
+                let profiles = settings.browserProfiles
+                if BrowserProfiles.showsProfiles(profiles) {
+                    BrowserProfileMenu(profiles: profiles, state: profileState, theme: theme, choose: actions.chooseProfile)
+                }
                 PanelHeaderButton(symbol: "plus", help: BrowserPanelHints.other("New Page"), action: { actions.newPage(BrowserPanelHints.optionHeld) }, theme: theme)
                 Menu {
                     Button("Open Browser Full Size") { actions.showBrowser(.full) }
@@ -46,7 +52,8 @@ struct BrowserPanelView: View {
                 .accessibilityIdentifier("browser.panel.more")
             }
             addressField
-            let suggestions = addressFocused ? addresses.book.suggestions(for: typed) : []
+            let suggestions =
+                addressFocused ? addresses.book.suggestions(for: typed, profile: profileState.currentFilter ?? profileState.currentNewPageProfile) : []
             if !suggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(suggestions) { entry in
@@ -115,7 +122,9 @@ struct BrowserPanelView: View {
                         }
                         if !folded {
                             ForEach(section.rows) { row in
-                                BrowserPanelRowView(row: row, section: section.id, theme: theme, actions: actions)
+                                BrowserPanelRowView(
+                                    row: row, section: section.id, theme: theme, actions: actions,
+                                    profiles: BrowserProfiles.showsProfiles(settings.browserProfiles) ? settings.browserProfiles : [])
                             }
                         }
                     }
@@ -148,6 +157,8 @@ private struct BrowserPanelRowView: View {
     let section: BrowserPanel.SectionID
     @ObservedObject var theme: ChromeTheme
     let actions: BrowserPanelActions
+    /// The profiles, when there are two or more: its menu's Open in <profile>.
+    var profiles: [BrowserProfile] = []
     @State private var hovering = false
 
     var body: some View {
@@ -204,15 +215,20 @@ private struct BrowserPanelRowView: View {
             }
         }
         if let url = row.url {
+            if row.opensInEitherSize, !row.isPrivate {
+                ForEach(profiles.filter { $0.id != row.profile }) { profile in
+                    Button("Open in \(profile.name)") { actions.openInProfile(row, profile.id) }
+                }
+            }
             if BrowserOpenIn.canOpen(url) {
                 Button("Open in Safari") { actions.openInSafari(url) }
             }
             if !row.isPrivate {
                 Divider()
                 if row.isPinned {
-                    Button("Remove from Saved") { actions.unpin(url) }
+                    Button("Remove from Saved") { actions.unpin(url, row.profile) }
                 } else {
-                    Button("Save Address") { actions.pin(url, row.title) }
+                    Button("Save Address") { actions.pin(url, row.title, row.profile) }
                 }
             }
         }
@@ -226,6 +242,44 @@ private struct BrowserPanelRowView: View {
         default:
             EmptyView()
         }
+    }
+}
+
+/// The header's profile menu, shown with two or more profiles: the
+/// profile's dot and name; picking one sets where new pages open and lists
+/// its own, All Profiles lists everyone's.
+private struct BrowserProfileMenu: View {
+    let profiles: [BrowserProfile]
+    @ObservedObject var state: BrowserProfileState
+    @ObservedObject var theme: ChromeTheme
+    let choose: (String?) -> Void
+
+    var body: some View {
+        let current = BrowserProfiles.profile(state.currentNewPageProfile, in: profiles)
+        Menu {
+            ForEach(profiles) { profile in
+                Toggle(
+                    isOn: Binding(get: { state.currentFilter == profile.id }, set: { _ in choose(profile.id) })
+                ) { Text(verbatim: profile.name) }
+            }
+            Divider()
+            Toggle("All Profiles", isOn: Binding(get: { state.currentFilter == nil }, set: { _ in choose(nil) }))
+        } label: {
+            HStack(spacing: 4) {
+                Circle().fill(Color(.sRGB, red: current.color.rgb.0, green: current.color.rgb.1, blue: current.color.rgb.2)).frame(width: 8, height: 8)
+                Text(verbatim: state.currentFilter == nil ? "All" : current.name)
+                    .font(.system(size: ChromeMetrics.text(11)))
+                    .lineLimit(1)
+            }
+            .frame(height: 22)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(theme.text2)
+        .help("Profile: where new pages open, and whose pages and addresses are listed")
+        .accessibilityIdentifier("browser.panel.profile")
     }
 }
 

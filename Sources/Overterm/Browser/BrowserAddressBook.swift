@@ -14,15 +14,21 @@ package struct BrowserAddressBook: Codable, Equatable, Sendable {
         package var url: String
         package var title: String
         package var date: Date
+        /// Its browser profile; absent for Default's (and in older files).
+        package var profile: String?
 
-        package init(url: String, title: String, date: Date) {
+        package init(url: String, title: String, date: Date, profile: String? = nil) {
             self.url = url
             self.title = title
             self.date = date
+            self.profile = BrowserAddressBook.stored(profile)
         }
 
-        package var id: String { url }
+        package var id: String { profile.map { "\($0) \(url)" } ?? url }
     }
+
+    /// A profile as an entry keeps it: nil for Default's.
+    package static func stored(_ profile: String?) -> String? { profile == BrowserProfile.defaultID ? nil : profile }
 
     /// Where a closed page was, which is where it opens again.
     package enum Place: String, Codable, Equatable, Sendable {
@@ -38,15 +44,18 @@ package struct BrowserAddressBook: Codable, Equatable, Sendable {
         package var title: String
         package var place: Place
         package var date: Date
+        /// Its browser profile: it reopens in it. Absent for Default's.
+        package var profile: String?
 
-        package init(url: String, title: String, place: Place, date: Date) {
+        package init(url: String, title: String, place: Place, date: Date, profile: String? = nil) {
             self.url = url
             self.title = title
             self.place = place
             self.date = date
+            self.profile = BrowserAddressBook.stored(profile)
         }
 
-        package var id: String { "\(place.rawValue) \(url)" }
+        package var id: String { "\(place.rawValue) \(profile ?? "") \(url)" }
     }
 
     /// Pinned, in the order pinned.
@@ -82,44 +91,65 @@ package struct BrowserAddressBook: Codable, Equatable, Sendable {
         return kept(url)
     }
 
-    package func isPinned(_ url: URL?) -> Bool {
+    /// Pinned in `profile` (nil: any profile's).
+    package func isPinned(_ url: URL?, profile: String? = nil) -> Bool {
         guard let address = Self.kept(url) else { return false }
-        return pinned.contains { $0.url == address }
+        return pinned.contains { $0.url == address && (profile == nil || $0.profile == Self.stored(profile)) }
     }
 
-    /// Pins `url`; already pinned, its title is brought up to date.
+    /// Pins `url` in `profile`; already pinned there, its title is brought up to date.
     @discardableResult
-    package mutating func pin(_ url: URL, title: String, at date: Date = Date()) -> Bool {
+    package mutating func pin(_ url: URL, title: String, profile: String? = nil, at date: Date = Date()) -> Bool {
         guard let address = Self.kept(url) else { return false }
-        if let index = pinned.firstIndex(where: { $0.url == address }) {
+        let profile = Self.stored(profile)
+        if let index = pinned.firstIndex(where: { $0.url == address && $0.profile == profile }) {
             if !title.isEmpty { pinned[index].title = title }
             return true
         }
         guard pinned.count < Self.pinnedLimit else { return false }
-        pinned.append(Entry(url: address, title: title, date: date))
+        pinned.append(Entry(url: address, title: title, date: date, profile: profile))
         return true
     }
 
-    package mutating func unpin(_ url: URL) {
+    /// Unpinned — in `profile`, or every profile's with nil.
+    package mutating func unpin(_ url: URL, profile: String? = nil) {
         guard let address = Self.kept(url) else { return }
-        pinned.removeAll { $0.url == address }
+        pinned.removeAll { $0.url == address && (profile == nil || $0.profile == Self.stored(profile)) }
     }
 
-    /// A page finished loading `url`: it goes to the front of the recent
-    /// addresses, once.
-    package mutating func visited(_ url: URL, title: String, at date: Date = Date()) {
+    /// A page in `profile` finished loading `url`: it goes to the front of
+    /// that profile's recent addresses, once.
+    package mutating func visited(_ url: URL, title: String, profile: String? = nil, at date: Date = Date()) {
         guard let address = Self.visitable(url) else { return }
-        let earlier = recent.firstIndex { $0.url == address }.map { recent.remove(at: $0) }
-        recent.insert(Entry(url: address, title: title.isEmpty ? (earlier?.title ?? "") : title, date: date), at: 0)
+        let profile = Self.stored(profile)
+        let earlier = recent.firstIndex { $0.url == address && $0.profile == profile }.map { recent.remove(at: $0) }
+        recent.insert(Entry(url: address, title: title.isEmpty ? (earlier?.title ?? "") : title, date: date, profile: profile), at: 0)
         if recent.count > Self.recentLimit { recent.removeLast(recent.count - Self.recentLimit) }
     }
 
-    /// A page closed: first among the closed, once per place.
-    package mutating func closed(_ url: URL, title: String, place: Place, at date: Date = Date()) {
+    /// A page closed: first among the closed, once per place and profile.
+    package mutating func closed(_ url: URL, title: String, place: Place, profile: String? = nil, at date: Date = Date()) {
         guard let address = Self.kept(url) else { return }
-        closed.removeAll { $0.url == address && $0.place == place }
-        closed.insert(Closed(url: address, title: title, place: place, date: date), at: 0)
+        let profile = Self.stored(profile)
+        closed.removeAll { $0.url == address && $0.place == place && $0.profile == profile }
+        closed.insert(Closed(url: address, title: title, place: place, date: date, profile: profile), at: 0)
         if closed.count > Self.closedLimit { closed.removeLast(closed.count - Self.closedLimit) }
+    }
+
+    /// Everything kept under `profile` gone — the profile deleted.
+    package mutating func forget(profile: String) {
+        pinned.removeAll { $0.profile == profile }
+        recent.removeAll { $0.profile == profile }
+        closed.removeAll { $0.profile == profile }
+    }
+
+    /// Only what `filter` shows (nil: every profile's).
+    package func filtered(_ filter: String?) -> BrowserAddressBook {
+        guard filter != nil else { return self }
+        return BrowserAddressBook(
+            pinned: pinned.filter { BrowserProfiles.matches($0.profile, filter: filter) },
+            recent: recent.filter { BrowserProfiles.matches($0.profile, filter: filter) },
+            closed: closed.filter { BrowserProfiles.matches($0.profile, filter: filter) })
     }
 
     /// Reopened: it leaves the list.
@@ -131,7 +161,8 @@ package struct BrowserAddressBook: Codable, Equatable, Sendable {
     /// then the recent ones, newest first — each whose address (without its
     /// scheme) or title holds what was typed, an address that starts with it
     /// before one that only holds it. Nothing for an empty field.
-    package func suggestions(for typed: String, limit: Int = 8) -> [Entry] {
+    package func suggestions(for typed: String, profile: String? = nil, limit: Int = 8) -> [Entry] {
+        if profile != nil { return filtered(profile).suggestions(for: typed, limit: limit) }
         let needle = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !needle.isEmpty, limit > 0 else { return [] }
         var seen: Set<String> = []
@@ -187,25 +218,30 @@ package final class BrowserAddressStore: ObservableObject {
         return try? decoder.decode(BrowserAddressBook.self, from: data)
     }
 
-    package func pin(_ url: URL, title: String) {
-        guard book.pin(url, title: title) else { return }
+    package func pin(_ url: URL, title: String, profile: String? = nil) {
+        guard book.pin(url, title: title, profile: profile) else { return }
         saveNow()
     }
 
-    package func unpin(_ url: URL) {
-        book.unpin(url)
+    package func unpin(_ url: URL, profile: String? = nil) {
+        book.unpin(url, profile: profile)
         saveNow()
     }
 
-    package func visited(_ url: URL, title: String) {
+    package func visited(_ url: URL, title: String, profile: String? = nil) {
         guard BrowserAddressBook.visitable(url) != nil else { return }
-        book.visited(url, title: title)
+        book.visited(url, title: title, profile: profile)
         saveSoon()
     }
 
-    package func closed(_ url: URL, title: String, place: BrowserAddressBook.Place) {
+    package func closed(_ url: URL, title: String, place: BrowserAddressBook.Place, profile: String? = nil) {
         guard BrowserAddressBook.kept(url) != nil else { return }
-        book.closed(url, title: title, place: place)
+        book.closed(url, title: title, place: place, profile: profile)
+        saveNow()
+    }
+
+    package func forget(profile: String) {
+        book.forget(profile: profile)
         saveNow()
     }
 

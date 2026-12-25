@@ -108,8 +108,10 @@ extension TerminalWindowController {
         }
         workspace.productionPinned = { [weak tab] in tab?.kubeBadge?.alert == true }
         // The address book: visits, and pages closed here (never a private page's).
-        workspace.onVisited = { url, title in BrowserAddressStore.shared.visited(url, title: title) }
-        workspace.onPageClosed = { url, title in BrowserAddressStore.shared.closed(url, title: title, place: .tab) }
+        workspace.onVisited = { url, title, profile in BrowserAddressStore.shared.visited(url, title: title, profile: profile) }
+        workspace.onPageClosed = { url, title, profile in
+            BrowserAddressStore.shared.closed(url, title: title, place: .tab, profile: profile)
+        }
         // What a new page starts as, ✦ or 🔒 (`browser.newPageAccess`).
         workspace.onNewPage = { [weak workspace] page, origin in
             guard let workspace else { return }
@@ -127,11 +129,23 @@ extension TerminalWindowController {
         workspace.dataStore = { [weak tab] in
             BrowserDataStores.store(forCheckout: tab.flatMap(Self.browserCheckout), isolation: Settings.shared.browserIsolation)
         }
+        Self.wireBrowserProfiles(workspace)
         browserWorkspaces[tab.id] = workspace
         if let saved = pendingBrowserPages.removeValue(forKey: tab.id) {
             workspace.restore(saved.urls, active: saved.active, marks: saved.marks)
         }
         return workspace
+    }
+
+    /// Which profile a workspace's new pages open in: the person's choice
+    /// (`BrowserProfileState`); an agent's as `browser.agentProfile` says.
+    package static func wireBrowserProfiles(_ workspace: BrowserWorkspace) {
+        workspace.newPageProfile = { BrowserProfileState.shared.currentNewPageProfile }
+        workspace.agentProfile = { showing in
+            let state = BrowserProfileState.shared
+            return BrowserProfiles.agentProfile(
+                setting: Settings.shared.browserAgentProfile, showingPage: showing, newPages: state.currentNewPageProfile, in: state.profiles)
+        }
     }
 
     /// The checkout whose store a tab's new pages use (BROW-G8): the one
@@ -150,17 +164,31 @@ extension TerminalWindowController {
     /// the shared one, or this checkout's — then every site's data in it.
     package func askClearAllBrowserData() {
         guard let window, let workspace = activeBrowser?.workspace else { return }
-        let question = BrowserDataStores.clearAllQuestion(checkout: BrowserDataStores.checkout(of: workspace.activeDataStore))
+        // The page's profile's store; with two or more, every profile's offered too.
+        let profiles = Settings.shared.browserProfiles
+        let showsProfiles = BrowserProfiles.showsProfiles(profiles)
+        let profile = BrowserDataStores.profile(of: workspace.activeDataStore).map { BrowserProfiles.profile($0, in: profiles).name }
+        let question = BrowserDataStores.clearAllQuestion(checkout: BrowserDataStores.checkout(of: workspace.activeDataStore), profile: profile)
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = question.title
         alert.informativeText = question.detail
         alert.addButton(withTitle: "Clear All Data").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
+        if showsProfiles { alert.addButton(withTitle: "Clear Every Profile's Data").hasDestructiveAction = true }
         alert.beginSheetModal(for: window) { response in
-            guard response == .alertFirstButtonReturn else { return }
             MainActor.assumeIsolated {
-                Task { await workspace.clearAllData() }
+                switch response {
+                case .alertFirstButtonReturn:
+                    Task { await workspace.clearAllData() }
+                case .alertThirdButtonReturn:
+                    Task {
+                        await BrowserDataStores.clearEveryProfile(profiles)
+                        for page in BrowserWorkspace.every.allObjects.flatMap(\.pages) where page.url != nil { page.reload() }
+                    }
+                default:
+                    break
+                }
             }
         }
     }
@@ -408,13 +436,14 @@ extension TerminalWindowController {
     /// link's site, else that site's page if one is open, else a new one
     /// (`BrowserLinks.placement`, BROW-U5) — and the column comes up when
     /// that tab is the one on screen.
-    package func openInBrowser(_ url: URL, for tab: Tab?, newPage: Bool = false) {
+    package func openInBrowser(_ url: URL, for tab: Tab?, newPage: Bool = false, profile: String? = nil) {
         guard Settings.shared.browserEnabled, let tab = tab ?? store.selected, let workspace = browserWorkspace(for: tab) else {
             NSWorkspace.shared.open(url)
             return
         }
+        // A profile named: a new page of its own in it.
         let placement: BrowserLinks.Placement =
-            newPage ? .new : BrowserLinks.placement(for: url, pages: workspace.pages.map(\.url), active: workspace.activeIndex)
+            newPage || profile != nil ? .new : BrowserLinks.placement(for: url, pages: workspace.pages.map(\.url), active: workspace.activeIndex)
         switch placement {
         case .load(let index):
             workspace.select(index)
@@ -422,7 +451,7 @@ extension TerminalWindowController {
         case .show(let index):
             workspace.select(index)
         case .new:
-            workspace.newPage(url)
+            workspace.newPage(url, profile: profile)
         }
         if tab.id == store.selectedID {
             // A page to look at: the column comes back from the simulator.

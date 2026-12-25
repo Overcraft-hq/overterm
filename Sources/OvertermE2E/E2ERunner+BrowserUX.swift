@@ -25,18 +25,19 @@ extension E2ERunner {
             app.browserItem?.isCollapsed == false && app.browserButton.isOpen, "collapsed \(app.browserItem?.isCollapsed as Any)")
         app.focusBrowserAddress(nil)
         check("asked again, it never shuts the column (⇧⌘B does)", app.browserItem?.isCollapsed == false)
-        check("it is a command, in the menu", KeyCommands.byID["browser.focusAddress"] != nil && KeyCommands.byID["browser.focusAddress"]?.defaultKey == nil)
+        check("it is a command, in the menu, with a key of its own", KeyCommands.byID["browser.focusAddress"]?.defaultKey != nil)
 
         let items = app.browserPaletteItems()
         guard let open = items.first(where: { $0.id == "a.openInBrowser" }) else { return check("⌘K offers Open in Browser…", false) }
         check("⌘K offers Open in Browser…, with a field for the address", open.placeholders == ["address"])
+        // Beside, as set: full size its page would start locked, in every tab's browser.
+        Settings.shared.set("browser.opensIn", .string("column"))
         open.perform(true, ["address": second.absoluteString])
         check(
             "…which opens what is typed in this tab's browser",
             await eventually(5) { self.app.browserWorkspaces[tab.id]?.pages.contains { $0.url?.lastPathComponent == second.lastPathComponent } == true },
             "\(app.browserWorkspaces[tab.id]?.pages.map { $0.url?.absoluteString ?? "-" } ?? [])")
-        // Full size by default (`browser.opensIn`): put away for what follows.
-        if app.isBrowserFullOpen { app.closeOverlay(.browser) }
+        Settings.shared.set("browser.opensIn", nil)
     }
 
     private static func subviews(of view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(subviews(of:)) }

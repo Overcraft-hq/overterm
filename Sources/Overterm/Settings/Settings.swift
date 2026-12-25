@@ -646,6 +646,13 @@ package final class Settings: ObservableObject {
     }
     /// What the address field searches with.
     package var browserSearchEngine: BrowserSearchEngine { BrowserSearchEngine(rawValue: string("browser.searchEngine")) ?? .duckDuckGo }
+    /// `browser.agentProfile`: "tab", or a profile's id.
+    package var browserAgentProfile: String {
+        let text = string("browser.agentProfile")
+        return text.isEmpty ? BrowserProfiles.agentFollowsTab : text
+    }
+    /// The browser's profiles, Default first.
+    package var browserProfiles: [BrowserProfile] { BrowserProfiles.list(value(BrowserProfiles.key)?.entries ?? [:]) }
     /// A terminal's link: where the browser opens, or one size always.
     package var browserLinksOpenIn: BrowserOpening.LinksOpenIn { BrowserOpening.LinksOpenIn(setting: string("browser.linksOpenIn")) }
     /// Where a page from `source` opens (`BrowserOpening`).

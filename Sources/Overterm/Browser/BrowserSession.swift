@@ -155,6 +155,9 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// never saved in the session nor offered to reopen — gone when it
     /// closes. A page it opens is private too (WebKit hands it the store).
     package let isPrivate: Bool
+    /// The browser profile it belongs to (`BrowserProfile`), fixed for its
+    /// life: its store is that profile's. Nothing — no agent's tool — moves it.
+    package let profile: String
 
     /// While an agent's call acts on this page (`BrowserWorkspace`'s
     /// guard): a download it starts is asked first, and the certificate
@@ -215,8 +218,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     /// opener's store comes with it). `dataStore`: cookies and storage for
     /// a page of its own — the shared store, or its checkout's
     /// (`BrowserDataStores`).
-    package init(configuration given: WKWebViewConfiguration? = nil, dataStore: WKWebsiteDataStore? = nil, isPrivate: Bool = false) {
+    package init(
+        configuration given: WKWebViewConfiguration? = nil, dataStore: WKWebsiteDataStore? = nil, isPrivate: Bool = false,
+        profile: String = BrowserProfile.defaultID
+    ) {
         let configuration = given ?? WKWebViewConfiguration()
+        self.profile = profile
         // A private page's store is its own and in memory, whatever was asked.
         if given == nil { configuration.websiteDataStore = isPrivate ? .nonPersistent() : dataStore ?? BrowserDataStores.shared }
         self.isPrivate = isPrivate

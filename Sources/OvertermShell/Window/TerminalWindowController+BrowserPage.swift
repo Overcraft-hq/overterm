@@ -46,8 +46,11 @@ extension TerminalWindowController {
             self.wireElementPicker(workspace)
             // The shared profile (decision 6): the page is no checkout's.
             workspace.dataStore = { BrowserDataStores.shared }
-            workspace.onVisited = { url, title in BrowserAddressStore.shared.visited(url, title: title) }
-            workspace.onPageClosed = { url, title in BrowserAddressStore.shared.closed(url, title: title, place: .browserPage) }
+            Self.wireBrowserProfiles(workspace)
+            workspace.onVisited = { url, title, profile in BrowserAddressStore.shared.visited(url, title: title, profile: profile) }
+            workspace.onPageClosed = { url, title, profile in
+                BrowserAddressStore.shared.closed(url, title: title, place: .browserPage, profile: profile)
+            }
             // Its ✦ hands a page to the selected tab's agent: masked by that tab's secrets.
             workspace.secretValues = { [weak self] () -> [String] in
                 guard let tab = self?.store.selected else { return [] }
@@ -136,14 +139,14 @@ extension TerminalWindowController {
 
     /// The full size shown (never toggled away), on `url` in a new page if
     /// given — a page opened there starts as `browser.newPageAccess` says.
-    package func showBrowserPage(_ url: URL? = nil, isPrivate: Bool = false) {
+    package func showBrowserPage(_ url: URL? = nil, isPrivate: Bool = false, profile: String? = nil) {
         guard Settings.shared.browserEnabled else { return NSSound.beep() }
         if store.showingOverlay != .browser { showOverlay(.browser) }
         guard store.showingOverlay == .browser, let tab = store.selected, let workspace = browserWorkspace(for: tab) else { return }
         if isPrivate {
             browserPageHost.controller?.newPrivatePage(url)
         } else if let url {
-            workspace.newPage(url, origin: .full)
+            workspace.newPage(url, origin: .full, profile: profile)
         }
     }
 

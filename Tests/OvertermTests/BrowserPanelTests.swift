@@ -92,7 +92,7 @@ final class BrowserPanelTests: XCTestCase {
     func testAWorkspaceTellsOfClosedPagesButNotPrivateOnesNorTheTabGoing() {
         let workspace = BrowserWorkspace()
         var closed: [String] = []
-        workspace.onPageClosed = { url, _ in closed.append(url.absoluteString) }
+        workspace.onPageClosed = { url, _, _ in closed.append(url.absoluteString) }
         workspace.newPage(url("about:blank#one"))
         let page = workspace.newPage(url("http://127.0.0.1:9/kept"))
         let secret = workspace.newPrivatePage(url("http://127.0.0.1:9/secret"))

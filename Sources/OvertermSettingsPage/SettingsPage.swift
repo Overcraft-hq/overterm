@@ -981,6 +981,8 @@ private struct SettingRow: View {
             under { SettingOrderList(spec: spec, options: options, settings: settings, theme: theme) }
         case .list(let placeholder):
             under { SettingListEditor(spec: spec, placeholder: placeholder, settings: settings, theme: theme) }
+        case .entries where spec.key == BrowserProfiles.key:
+            under { BrowserProfilesEditor(settings: settings, theme: theme) }
         case .entries(let entries):
             under { SettingEntriesSummary(spec: spec, entries: entries, model: model, settings: settings, theme: theme) }
         default:
@@ -1048,6 +1050,14 @@ private struct SettingRow: View {
     private var unsetLabel: String { "From your Ghostty config" }
 
     @ViewBuilder private var control: some View {
+        if spec.key == "browser.agentProfile" {
+            BrowserAgentProfilePicker(spec: spec, settings: settings)
+        } else {
+            plainControl
+        }
+    }
+
+    @ViewBuilder private var plainControl: some View {
         switch spec.kind {
         case .toggle:
             if spec.defaultValue == nil {

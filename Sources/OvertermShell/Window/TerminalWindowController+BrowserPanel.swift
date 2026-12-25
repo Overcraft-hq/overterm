@@ -26,6 +26,10 @@ extension TerminalWindowController {
             .dropFirst()
             .sink { [weak self] _ in self?.browserPanel.setNeedsRebuild() }
             .store(in: &cancellables)
+        // A profile chosen, added or deleted: listed again.
+        BrowserProfileState.shared.objectWillChange
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.browserPanel.setNeedsRebuild() } }
+            .store(in: &cancellables)
         store.$selectedID
             .sink { [weak self] _ in
                 // @Published fires before the value lands.
@@ -94,6 +98,8 @@ extension TerminalWindowController {
             inputs.checkout = selected.checkoutSource?.root.lastPathComponent
         }
         inputs.showAgentServers = Settings.shared.browserServersShowAgents
+        inputs.profileFilter = BrowserProfileState.shared.currentFilter
+        inputs.newPageProfile = BrowserProfileState.shared.currentNewPageProfile
         if Settings.shared.simulatorEnabled {
             let device = browserColumn?.simulator.selected
             inputs.simulator = .init(device: device?.name, booted: device?.isBooted ?? false)
@@ -107,7 +113,8 @@ extension TerminalWindowController {
     }
 
     private static func panelPage(_ page: BrowserSession) -> BrowserPanel.Page {
-        BrowserPanel.Page(title: page.shownTitle, url: page.url, isPrivate: page.isPrivate, problems: page.unseenProblems, isLocked: page.isKept)
+        BrowserPanel.Page(
+            title: page.shownTitle, url: page.url, isPrivate: page.isPrivate, problems: page.unseenProblems, isLocked: page.isKept, profile: page.profile)
     }
 
     /// A tab's pages: its workspace's, or those waiting from the session; nil when none.
@@ -136,8 +143,15 @@ extension TerminalWindowController {
                 if let problem = await BrowserOpenIn.open(url, in: .safari) { self?.developAlert("Not opened in Safari", problem) }
             }
         }
-        actions.pin = { url, title in BrowserAddressStore.shared.pin(url, title: title) }
-        actions.unpin = { BrowserAddressStore.shared.unpin($0) }
+        actions.pin = { url, title, profile in BrowserAddressStore.shared.pin(url, title: title, profile: profile) }
+        actions.unpin = { url, profile in BrowserAddressStore.shared.unpin(url, profile: profile) }
+        actions.openInProfile = { [weak self] row, profile in
+            guard let self, let url = row.url else { return }
+            self.openBrowser(url, size: Settings.shared.browserOpenSize(for: .panel, fullOpen: self.isBrowserFullOpen), profile: profile)
+        }
+        actions.chooseProfile = { id in
+            if let id { BrowserProfileState.shared.choose(id) } else { BrowserProfileState.shared.showAll() }
+        }
         actions.close = { [weak self] in self?.closeBrowserPanelPage($0) }
         actions.moveTitle = { [weak self] row in self?.browserPanelPage(row).flatMap { self?.browserMove(for: $0)?.title } }
         actions.move = { [weak self] row in
@@ -194,7 +208,7 @@ extension TerminalWindowController {
         case .closed(let entry):
             guard let url = URL(string: entry.url) else { return }
             BrowserAddressStore.shared.reopened(entry)
-            openBrowser(url, size: size)
+            openBrowser(url, size: size, profile: BrowserProfiles.resolve(entry.profile, in: Settings.shared.browserProfiles))
         }
     }
 
@@ -230,11 +244,11 @@ extension TerminalWindowController {
         }
     }
 
-    /// A page at `url` in `size`.
-    package func openBrowser(_ url: URL, size: BrowserOpening.Size) {
+    /// A page at `url` in `size` — in `profile`'s store if named, else the one new pages open in.
+    package func openBrowser(_ url: URL, size: BrowserOpening.Size, profile: String? = nil) {
         switch size {
-        case .full: showBrowserPage(url)
-        case .beside: openBrowserBeside(url)
+        case .full: showBrowserPage(url, profile: profile)
+        case .beside: openBrowserBeside(url, profile: profile)
         }
     }
 
@@ -253,9 +267,9 @@ extension TerminalWindowController {
     }
 
     /// Beside the terminal, in the selected tab's browser — over a page showing, the terminal first.
-    package func openBrowserBeside(_ url: URL) {
+    package func openBrowserBeside(_ url: URL, profile: String? = nil) {
         if store.showingOverlay != nil { hideOverlay() }
-        openInBrowser(url, for: store.selected, newPage: true)
+        openInBrowser(url, for: store.selected, newPage: true, profile: profile)
     }
 
     /// The header's New Page and New Private Page: where `browser.opensIn` says, the other size with ⌥.

@@ -1003,6 +1003,22 @@ package enum SettingsSchema {
                 .init(value: "checkout", label: "One store per checkout"),
             ]), defaultValue: .string("shared"), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.profiles", section: .browser, group: "Profiles", title: "Profiles",
+            help:
+                "Each its own cookies, sign-ins, storage and history, as Chrome's. Default keeps the browser's data as it was (Cookies and site data applies to it alone). With two or more, the Browser panel picks which one new pages open in, and each page's tab shows its colour. Extensions are shared by every profile for now; a Private Page keeps nothing, whatever the profile.",
+            kind: .entries(
+                SettingEntries(
+                    noun: "profile",
+                    fields: [
+                        SettingField(name: "name", kind: .text(placeholder: "Work", monospaced: false)),
+                        SettingField(name: "color", kind: .choice(BrowserProfile.Color.allCases.map { .init(value: $0.rawValue, label: $0.label) })),
+                    ])), defaultValue: .entries([:]), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.agentProfile", section: .browser, group: "Profiles", title: "A page an agent opens uses",
+            help: "The tab's current profile — its showing page's, else the one new pages open in — or one profile, to keep agents out of your own sign-ins.",
+            kind: .text(placeholder: "tab", monospaced: false), defaultValue: .string("tab"), requires: "browser.enabled",
+            heldWhenEditedOutside: true),
+        SettingSpec(
             key: "browser.downloadsAsk", section: .browser, group: "Browser", title: "Ask where each download goes",
             help: "Off: downloads go to your Downloads folder. Either way a download is marked as from the internet and never opened by itself.",
             kind: .toggle, defaultValue: .bool(false), requires: "browser.enabled"),

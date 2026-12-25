@@ -116,7 +116,7 @@ extension E2ERunner {
             check(
                 "…Open in Safari hands Safari the address alone", await eventually(3) { BrowserOpenIn.recorded.count == recorded + 1 && BrowserOpenIn.recorded.last?.url == row.url })
             // Saved: beside, as set — but full size while the full size is in the strip.
-            app.browserPanelActions.pin(row.url!, "Web")
+            app.browserPanelActions.pin(row.url!, "Web", BrowserProfile.defaultID)
             if let pinned = await rowWhen(.pinned, { $0.url == row.url }) {
                 app.showBrowserPage()
                 app.hideOverlay()
@@ -130,6 +130,8 @@ extension E2ERunner {
                     })
                 app.closeOverlay(.browser)
                 _ = await eventually(3) { !self.app.isBrowserFullOpen }
+                // Opened full size it started locked, in every tab's browser: closed for what follows.
+                if let index = pageWorkspace.pages.lastIndex(where: { $0.url == row.url }) { pageWorkspace.close(index) }
             } else {
                 check("Save Address puts it in Saved", false, "\(panel.rows(.pinned).map(\.spoken))")
             }

@@ -67,6 +67,8 @@ package enum BrowserPanel {
         package var isPinned = false
         /// Its page's problems since its tab was last looked at (BROW-N3): the count on the row.
         package var problems = 0
+        /// The profile its page or address is — and opens — in.
+        package var profile = BrowserProfile.defaultID
 
         /// A page or an address, which either size can show: its menu's
         /// Open Full Size and Open Beside, ⌥-click the other.
@@ -108,13 +110,18 @@ package enum BrowserPanel {
         package var problems: Int
         /// Locked (browser UX): no agent can see it (🔒).
         package var isLocked: Bool
+        /// Its browser profile.
+        package var profile: String
 
-        package init(title: String, url: URL?, isPrivate: Bool = false, problems: Int = 0, isLocked: Bool = false) {
+        package init(
+            title: String, url: URL?, isPrivate: Bool = false, problems: Int = 0, isLocked: Bool = false, profile: String = BrowserProfile.defaultID
+        ) {
             self.title = title
             self.url = url
             self.isPrivate = isPrivate
             self.problems = problems
             self.isLocked = isLocked
+            self.profile = profile
         }
     }
 
@@ -186,6 +193,10 @@ package enum BrowserPanel {
         package var checkout: String?
         /// `browser.serversShowAgents`: the agents' own listeners listed too.
         package var showAgentServers = false
+        /// The profile whose pages and addresses are listed; nil, every one's.
+        package var profileFilter: String?
+        /// The profile new pages open in: a server's row saves into it.
+        package var newPageProfile = BrowserProfile.defaultID
 
         package struct SimulatorFact: Equatable, Sendable {
             package var device: String?
@@ -203,14 +214,17 @@ package enum BrowserPanel {
     /// Every section with rows, in the panel's order: an empty one is left
     /// out, and a panel with none says `emptyLine`.
     package static func sections(_ inputs: Inputs) -> [Section] {
-        let book = inputs.book
+        let filter = inputs.profileFilter
+        let book = inputs.book.filtered(filter)
         func pinned(_ url: URL?) -> Bool { book.isPinned(url) }
+        func listed(_ page: Page) -> Bool { BrowserProfiles.matches(page.profile, filter: filter) }
         func pageRow(_ page: Page, id: String, target: Target, showing: Bool) -> Row {
             Row(
                 id: id, title: page.title.isEmpty ? (page.url.map(display) ?? "New Page") : page.title,
                 subtitle: page.url.map(display) ?? "", symbol: page.isPrivate ? privateSymbol : page.isLocked ? lockedSymbol : "globe", target: target,
                 url: page.url,
-                isPrivate: page.isPrivate, isShowing: showing, isPinned: !page.isPrivate && pinned(page.url), problems: page.problems)
+                isPrivate: page.isPrivate, isShowing: showing, isPinned: !page.isPrivate && pinned(page.url), problems: page.problems,
+                profile: page.profile)
         }
         var sections: [Section] = []
 
@@ -224,7 +238,7 @@ package enum BrowserPanel {
                     id: "server.\(server.url.absoluteString)", title: named.name,
                     subtitle: [named.place, named.via].filter { !$0.isEmpty }.joined(separator: "  ·  "),
                     symbol: server.kind == .container ? "shippingbox" : server.kind == .forward ? "helm" : "network",
-                    target: .address(server.url), url: server.url, isPinned: pinned(server.url)))
+                    target: .address(server.url), url: server.url, isPinned: pinned(server.url), profile: inputs.newPageProfile))
         }
         if let simulator = inputs.simulator {
             let state = simulator.device.map { "\($0)\(simulator.booted ? "" : " — not running")" } ?? "The iOS simulator, in the column"
@@ -236,20 +250,20 @@ package enum BrowserPanel {
         sections.append(
             Section(
                 id: .thisTab,
-                rows: (thisTab?.pages ?? []).enumerated().map { index, page in
+                rows: (thisTab?.pages ?? []).enumerated().filter { listed($0.element) }.map { index, page in
                     pageRow(page, id: "tab.\(index)", target: .tabPage(tab: thisTab!.id, index: index), showing: index == thisTab!.active)
                 }))
 
         sections.append(
             Section(
                 id: .browserPage,
-                rows: inputs.windowPages.enumerated().map { index, page in
+                rows: inputs.windowPages.enumerated().filter { listed($0.element) }.map { index, page in
                     pageRow(page, id: "page.\(index)", target: .windowPage(index: index), showing: index == inputs.windowActive)
                 }))
 
         var others: [Row] = []
         for tab in inputs.otherTabs where tab.id != thisTab?.id {
-            for (index, page) in tab.pages.enumerated() {
+            for (index, page) in tab.pages.enumerated() where listed(page) {
                 var row = pageRow(page, id: "other.\(tab.id.uuidString).\(index)", target: .tabPage(tab: tab.id, index: index), showing: false)
                 row.subtitle = [tab.title, row.subtitle].filter { !$0.isEmpty }.joined(separator: " — ")
                 others.append(row)
@@ -263,8 +277,8 @@ package enum BrowserPanel {
                 rows: book.pinned.compactMap { entry in
                     guard let url = URL(string: entry.url) else { return nil }
                     return Row(
-                        id: "pinned.\(entry.url)", title: entry.title.isEmpty ? display(url) : entry.title, subtitle: display(url),
-                        symbol: savedSymbol, target: .address(url), url: url, isPinned: true)
+                        id: "pinned.\(entry.id)", title: entry.title.isEmpty ? display(url) : entry.title, subtitle: display(url),
+                        symbol: savedSymbol, target: .address(url), url: url, isPinned: true, profile: entry.profile ?? BrowserProfile.defaultID)
                 }))
 
         sections.append(
@@ -275,7 +289,8 @@ package enum BrowserPanel {
                     let place = entry.place == .browserPage ? "full size" : "beside the terminal"
                     return Row(
                         id: "closed.\(entry.id)", title: entry.title.isEmpty ? display(url) : entry.title, subtitle: "\(display(url)) — \(place)",
-                        symbol: "clock.arrow.circlepath", target: .closed(entry), url: url, isPinned: pinned(url))
+                        symbol: "clock.arrow.circlepath", target: .closed(entry), url: url, isPinned: pinned(url),
+                        profile: entry.profile ?? BrowserProfile.defaultID)
                 }))
 
         return sections.filter { !$0.rows.isEmpty }

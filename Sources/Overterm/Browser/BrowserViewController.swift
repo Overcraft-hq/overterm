@@ -1859,6 +1859,12 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         return menu
     }
 
+    /// ⋯ ▸ Profile for New Pages: new pages open in it; pages open keep theirs.
+    @objc private func chooseProfile(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        BrowserProfileState.shared.choose(id)
+    }
+
     @objc private func captureSizesPressed() {
         guard let session, let capture = onCaptureSizes else { return NSSound.beep() }
         capture(session)
@@ -1880,6 +1886,24 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         menu.addItem(menuItem("Open in Your Browser", #selector(openExternally), enabled: canOpen, id: "browserDevelopMenu.external"))
         if let verb = session.flatMap({ moveVerb?($0) }) {
             menu.addItem(menuItem(verb, #selector(movePagePressed), id: "browserDevelopMenu.move"))
+        }
+        // With two or more profiles: which one new pages open in.
+        let profiles = Settings.shared.browserProfiles
+        if BrowserProfiles.showsProfiles(profiles) {
+            let chosen = BrowserProfileState.shared.currentNewPageProfile
+            let list = NSMenu(title: "Profile")
+            for profile in profiles {
+                let item = NSMenuItem(title: profile.name, action: #selector(chooseProfile(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = profile.id
+                item.state = profile.id == chosen ? .on : .off
+                item.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.profile.\(profile.name)")
+                list.addItem(item)
+            }
+            let item = NSMenuItem(title: "Profile for New Pages", action: nil, keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.profile")
+            item.submenu = list
+            menu.addItem(item)
         }
         menu.addItem(.separator())
         let drawer = NSMenu(title: "Show in the Drawer")
@@ -2557,6 +2581,10 @@ package final class BrowserTabStrip: NSView {
         pinned = pages.map(\.isPinned)
         kept = pages.map(\.isKept)
         suspended = pages.map(\.isSuspended)
+        // With two or more profiles, each tab its profile's colour.
+        let profiles = Settings.shared.browserProfiles
+        let showsProfiles = BrowserProfiles.showsProfiles(profiles)
+        profileMarks = showsProfiles ? pages.map { BrowserProfiles.profile($0.profile, in: profiles).id } : []
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         // The unpinned tabs share the width equally; a pinned one is its mark alone.
         var firstWide: NSView?
@@ -2568,6 +2596,7 @@ package final class BrowserTabStrip: NSView {
                 menu: { [weak self] in self?.onMenu?(index) }, rename: { [weak self] in self?.onRename?(index) },
                 toggleAccess: { [weak self] in self?.onToggleAccess?(index) })
             tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
+            if showsProfiles { tab.markProfile(BrowserProfiles.profile(page.profile, in: profiles)) }
             stack.addArrangedSubview(tab)
             tab.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
             if page.isPinned {
@@ -2585,6 +2614,8 @@ package final class BrowserTabStrip: NSView {
     package private(set) var kept: [Bool] = []
     /// Each tab suspended or not, in order — the scenario's.
     package private(set) var suspended: [Bool] = []
+    /// Each tab's profile while its colour is drawn — the scenario's; empty with one profile.
+    package private(set) var profileMarks: [String] = []
     /// A pinned tab's width: its mark alone.
     package static let pinnedWidth: CGFloat = 34
 
@@ -2733,6 +2764,26 @@ private final class BrowserTabView: NSView {
             closeButton.widthAnchor.constraint(equalToConstant: 16),
             widthAnchor.constraint(greaterThanOrEqualToConstant: 90),
         ])
+    }
+
+    /// Its profile's colour, a thin mark along its foot.
+    func markProfile(_ profile: BrowserProfile) {
+        let mark = NSView()
+        mark.wantsLayer = true
+        let (red, green, blue) = profile.color.rgb
+        mark.layer?.backgroundColor = NSColor(srgbRed: red, green: green, blue: blue, alpha: 0.9).cgColor
+        mark.layer?.cornerRadius = 1
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        mark.setAccessibilityElement(false)
+        addSubview(mark)
+        NSLayoutConstraint.activate([
+            mark.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            mark.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            mark.bottomAnchor.constraint(equalTo: bottomAnchor),
+            mark.heightAnchor.constraint(equalToConstant: 2),
+        ])
+        setAccessibilityLabel((accessibilityLabel() ?? "") + ", \(profile.name) profile")
+        toolTip = "\(profile.name) profile — " + (toolTip ?? "")
     }
 
     /// How strongly its words show: the page showing, the rest, a
