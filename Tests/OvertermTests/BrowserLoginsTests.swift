@@ -22,7 +22,7 @@ final class BrowserLoginsTests: XCTestCase {
         XCTAssertEqual(BrowserLoginOrigin(key: "https://example.com:8443"), origin("https://example.com:8443/"))
     }
 
-    func testRegistrableDomainsKnowCountrySecondLevelsAndHostingSuffixes() {
+    func testRegistrableDomainsByThePublicSuffixList() {
         XCTAssertEqual(BrowserLoginSite.registrableDomain("www.example.com"), "example.com")
         XCTAssertEqual(BrowserLoginSite.registrableDomain("a.b.example.com"), "example.com")
         XCTAssertEqual(BrowserLoginSite.registrableDomain("login.example.co.uk"), "example.co.uk")
@@ -33,6 +33,35 @@ final class BrowserLoginsTests: XCTestCase {
         for exactOnly in ["co.uk", "github.io", "localhost", "app.localhost", "printer.local", "127.0.0.1", "::1", "intranet", "web.test"] {
             XCTAssertNil(BrowserLoginSite.registrableDomain(exactOnly), exactOnly)
         }
+    }
+
+    /// The bundled Public Suffix List keeps a hosting service's tenants apart.
+    func testHostingTenantsAreNeverOneSite() {
+        XCTAssertFalse(BrowserPublicSuffixes.bundled.isEmpty, "Resources/public-suffix is bundled")
+        let pairs = [
+            ("alice-abc.a.run.app", "bob-def.a.run.app"), ("alice.s3.us-east-1.amazonaws.com", "bob.s3.us-east-1.amazonaws.com"),
+            ("ec2-1-2-3-4.compute-1.amazonaws.com", "ec2-5-6-7-8.compute-1.amazonaws.com"), ("alice.us-east-1.elasticbeanstalk.com", "bob.us-east-1.elasticbeanstalk.com"),
+            ("alice.1.azurestaticapps.net", "bob.1.azurestaticapps.net"), ("alice-8080.app.github.dev", "bob-8080.app.github.dev"),
+            ("alice.gitpod.io", "bob.gitpod.io"), ("alice.devtunnels.ms", "bob.devtunnels.ms"), ("alice.vercel.app", "bob.vercel.app"),
+        ]
+        for (a, b) in pairs {
+            XCTAssertNil(BrowserLoginSite.match(login: origin("https://\(a)"), page: origin("https://\(b)")), "\(a) / \(b)")
+        }
+        XCTAssertEqual(BrowserLoginSite.match(login: origin("https://example.co.uk"), page: origin("https://login.example.co.uk")), .sameSite)
+    }
+
+    func testThePublicSuffixRulesWildcardsAndExceptions() {
+        let list = BrowserPublicSuffixes(text: "// comment\ncom\nuk\nco.uk\n*.ck\n!www.ck\n*.compute.example.com\n")
+        XCTAssertEqual(list.registrableDomain("a.b.example.com"), "example.com")
+        XCTAssertEqual(list.registrableDomain("x.example.co.uk"), "example.co.uk")
+        XCTAssertNil(list.registrableDomain("co.uk"))
+        XCTAssertNil(list.registrableDomain("foo.ck"), "a wildcard: foo.ck is a suffix")
+        XCTAssertEqual(list.registrableDomain("a.foo.ck"), "a.foo.ck")
+        XCTAssertEqual(list.registrableDomain("www.ck"), "www.ck", "an exception")
+        XCTAssertNil(list.registrableDomain("host1.compute.example.com"))
+        XCTAssertEqual(list.registrableDomain("a.host1.compute.example.com"), "a.host1.compute.example.com")
+        XCTAssertEqual(list.registrableDomain("example.unlisted"), "example.unlisted", "the default rule: *")
+        XCTAssertNil(BrowserLoginSite.registrableDomain("www.example.com", suffixes: BrowserPublicSuffixes(text: "")), "no list: exact hosts only")
     }
 
     func testTheExactHostMatchesFirstThenItsSiteNeverAnotherSite() {

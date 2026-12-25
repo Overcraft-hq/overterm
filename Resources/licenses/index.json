@@ -694,5 +694,13 @@
   "license": "CC-BY-SA-3.0 OR GPL-3.0-or-later",
   "url": "https://easylist.to",
   "file": "content-rules/licenses/easylist.txt"
+ },
+ {
+  "group": "Browser",
+  "name": "Public Suffix List",
+  "version": "main fb7b2f6c",
+  "license": "MPL-2.0",
+  "url": "https://publicsuffix.org",
+  "file": "public-suffix/licenses/public-suffix-list.txt"
  }
 ]

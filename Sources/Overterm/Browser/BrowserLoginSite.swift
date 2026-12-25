@@ -74,31 +74,17 @@ package enum BrowserLoginSite {
     }
 
     /// A host's registrable domain — `example.co.uk` for `www.example.co.uk`
-    /// — or nil where only the exact host may match: an IP address, a bare
-    /// name, `localhost` and names under it, or a public suffix itself.
-    /// Without the whole Public Suffix List, it knows the suffixes people
-    /// meet (a country's `co.`, `com.`… and the hosting services that give
-    /// each customer a name of their own); a suffix it doesn't know only
-    /// makes the match stricter where the second level is a country's
-    /// generic one.
-    package static func registrableDomain(_ host: String) -> String? {
+    /// — by the Public Suffix List (`BrowserPublicSuffixes`), or nil where
+    /// only the exact host may match: an IP address, a bare name,
+    /// `localhost` and names under it, a public suffix itself (each tenant
+    /// of a hosting service is its own), or no list at all.
+    package static func registrableDomain(_ host: String, suffixes: BrowserPublicSuffixes = .bundled) -> String? {
         let host = host.lowercased()
-        if host.contains(":") || isIPv4(host) { return nil }
-        let labels = host.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        if host.contains(":") || isIPv4(host) || suffixes.isEmpty { return nil }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
         guard labels.count >= 2, !labels.contains(where: \.isEmpty) else { return nil }
-        if let last = labels.last, localSuffixes.contains(last) { return nil }
-        // The longest known suffix the host ends with.
-        for count in stride(from: min(4, labels.count - 1), through: 2, by: -1) {
-            let suffix = labels.suffix(count).joined(separator: ".")
-            if knownSuffixes.contains(suffix) { return labels.suffix(count + 1).joined(separator: ".") }
-        }
-        if knownSuffixes.contains(host) { return nil }
-        // A country's generic second level: `co.uk`, `com.tr`, `ne.jp`.
-        let tld = labels[labels.count - 1], second = labels[labels.count - 2]
-        if tld.count == 2, genericSecondLevels.contains(second) {
-            return labels.count >= 3 ? labels.suffix(3).joined(separator: ".") : nil
-        }
-        return labels.suffix(2).joined(separator: ".")
+        if let last = labels.last, localSuffixes.contains(String(last)) { return nil }
+        return suffixes.registrableDomain(host)
     }
 
     private static func isIPv4(_ host: String) -> Bool {
@@ -108,26 +94,6 @@ package enum BrowserLoginSite {
 
     /// Names that are each machine's own: never matched across hosts.
     private static let localSuffixes: Set<String> = ["localhost", "local", "test", "internal", "lan", "home", "invalid", "example"]
-
-    /// Second levels a country keeps for everyone (`co.uk`, `com.au`, `or.jp`).
-    private static let genericSecondLevels: Set<String> = [
-        "ac", "av", "bel", "biz", "co", "com", "dr", "edu", "firm", "gen", "go", "gob", "gov", "gv", "info", "int", "k12", "ltd", "me", "mil",
-        "name", "ne", "net", "nic", "nom", "or", "org", "plc", "pol", "sch", "tm", "web",
-    ]
-
-    /// Public suffixes of more than one label that aren't a country's
-    /// generic second level: hosting services whose customers each get a
-    /// name of their own, and a few registries' own.
-    private static let knownSuffixes: Set<String> = [
-        "github.io", "githubusercontent.com", "gitlab.io", "pages.dev", "workers.dev", "vercel.app", "now.sh", "netlify.app", "netlify.com",
-        "herokuapp.com", "herokussl.com", "fly.dev", "onrender.com", "web.app", "firebaseapp.com", "appspot.com", "blogspot.com",
-        "azurewebsites.net", "azurestaticapps.net", "cloudapp.net", "cloudfront.net", "amazonaws.com", "s3.amazonaws.com",
-        "elasticbeanstalk.com", "awsapprunner.com", "run.app", "cloudfunctions.net", "ngrok.io", "ngrok.app", "ngrok-free.app",
-        "trycloudflare.com", "loca.lt", "repl.co", "replit.dev", "glitch.me", "surge.sh", "readthedocs.io", "bitbucket.io",
-        "codeberg.page", "deno.dev", "railway.app", "up.railway.app", "supabase.co", "myshopify.com", "wordpress.com",
-        "wixsite.com", "squarespace.com", "webflow.io", "framer.app", "dyndns.org", "duckdns.org", "no-ip.org",
-        "uk.com", "us.com", "eu.com", "de.com", "jp.net", "co.com", "eu.org", "nyc.mn", "ddns.net",
-    ]
 }
 
 /// Whether a page may save or fill now (R3): never while an agent drives

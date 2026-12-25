@@ -146,6 +146,9 @@ cp -R "$ROOT/Resources/notes" "$CONTENTS/Resources/notes"
 # The browser's Shields: EasyList and EasyPrivacy as WebKit rule lists
 # (Scripts/fetch-content-rules.sh; BrowserShields compiles them once).
 cp -R "$ROOT/Resources/content-rules" "$CONTENTS/Resources/content-rules"
+# Saved passwords' registrable domains: the Public Suffix List
+# (Scripts/fetch-public-suffix.sh; BrowserPublicSuffixes reads it).
+cp -R "$ROOT/Resources/public-suffix" "$CONTENTS/Resources/public-suffix"
 # Settings ▸ About ▸ Acknowledgements: what Overterm ships of others', and
 # their licences (Scripts/fetch-licenses.sh).
 cp -R "$ROOT/Resources/licenses" "$CONTENTS/Resources/licenses"
