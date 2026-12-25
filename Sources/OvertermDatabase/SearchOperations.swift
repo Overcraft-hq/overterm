@@ -140,8 +140,8 @@ extension SearchDriver: DatabaseUserManagement {
             do {
                 let users = try await securityRead("/_plugins/_security/api/internalusers").get()
                 let roles = try await securityRead("/_plugins/_security/api/roles").get()
-                let mapping = (try? await securityRead("/_plugins/_security/api/rolesmapping").get()) ?? [:]
-                return .value(SearchOps.openSearchUsers(users, roles: roles, mapping: mapping))
+                let mapping = try? await securityRead("/_plugins/_security/api/rolesmapping").get()
+                return .value(SearchOps.openSearchUsers(users, roles: roles, mapping: mapping ?? [:]).rolesUnread(mapping == nil))
             } catch let gap as MonitorGap {
                 return .unavailable(gap)
             }

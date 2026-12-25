@@ -75,11 +75,16 @@ package final class RedisBrowser: ObservableObject {
             if case .integer(let n) = size { total = n }
             error = nil
         } catch {
-            guard ticket == self.ticket else { return }
-            self.error = error.localizedDescription
+            guard ticket == self.ticket, let gap = await session?.gap(for: error, from: driver), ticket == self.ticket else { return }
+            // Where it stood is kept: Retry goes on from there.
+            self.error = gap.said
             scanned = true
-            cursor = "0"
         }
+    }
+
+    /// A page that failed, asked for again: the first, or the next one.
+    package func retry() async {
+        if cursor == "0" { await scan() } else { await more() }
     }
 
     /// A key made or renamed here: in the list without a scan.

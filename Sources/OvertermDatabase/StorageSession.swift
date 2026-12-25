@@ -36,13 +36,20 @@ package final class StorageSession: ObservableObject {
     /// By `bucket/prefix`.
     @Published package private(set) var listings: [String: StorageListing] = [:]
     @Published package private(set) var loading: Set<String> = []
+    /// The folders whose page couldn't be read, as `listings`' keys: never
+    /// kept as an empty listing, which said "Empty".
+    @Published package private(set) var gaps: [String: CatalogGap] = [:]
+    /// Why the bucket list couldn't be read again: the old one still shows.
+    @Published package private(set) var bucketsGap: CatalogGap?
     @Published package private(set) var transfers: [Transfer] = []
     private var opening: Task<Void, Never>?
 
-    package init(_ connection: DatabaseConnection, secrets: DatabaseSecrets) {
+    package init(_ connection: DatabaseConnection, secrets: DatabaseSecrets, client standIn: (any StorageClient)? = nil) {
         self.connection = connection
-        client = StorageClients.make(
-            connection, secret: secrets.value(.password, for: connection.id), serviceAccount: secrets.value(.serviceAccount, for: connection.id))
+        client =
+            standIn
+            ?? StorageClients.make(
+                connection, secret: secrets.value(.password, for: connection.id), serviceAccount: secrets.value(.serviceAccount, for: connection.id))
     }
 
     package var isOpen: Bool { state == .open }
@@ -60,9 +67,10 @@ package final class StorageSession: ObservableObject {
             do {
                 try await client.connect()
                 buckets = try await client.buckets()
+                bucketsGap = nil
                 state = .open
             } catch {
-                state = .failed(error.localizedDescription)
+                state = .failed(DatabaseSession.said(error))
             }
         }
         opening = task
@@ -74,6 +82,8 @@ package final class StorageSession: ObservableObject {
         state = .closed
         buckets = []
         listings = [:]
+        gaps = [:]
+        bucketsGap = nil
     }
 
     package func listing(_ bucket: String, _ prefix: String) -> StorageListing? { listings[Self.key(bucket, prefix)] }
@@ -93,9 +103,10 @@ package final class StorageSession: ObservableObject {
             listing.objects += page.objects
             listing.next = page.next
             listings[key] = listing
+            gaps[key] = nil
         } catch {
-            listings[key] = StorageListing()
-            report(error)
+            // What was read stays; the page that failed is asked for again.
+            gaps[key] = Self.gap(error)
         }
     }
 
@@ -103,17 +114,33 @@ package final class StorageSession: ObservableObject {
     package func refresh(_ bucket: String? = nil, _ prefix: String = "") async {
         if let bucket {
             listings = listings.filter { !$0.key.hasPrefix(Self.key(bucket, prefix)) }
+            gaps = gaps.filter { !$0.key.hasPrefix(Self.key(bucket, prefix)) }
             await load(bucket, prefix)
         } else {
             listings = [:]
-            buckets = (try? await client.buckets()) ?? buckets
+            gaps = [:]
+            await readBuckets()
         }
+    }
+
+    /// The bucket list again; one that fails keeps the list as it was, said.
+    package func readBuckets() async {
+        do {
+            buckets = try await client.buckets()
+            bucketsGap = nil
+        } catch {
+            bucketsGap = Self.gap(error)
+        }
+    }
+
+    private static func gap(_ error: Error) -> CatalogGap {
+        CatalogGap(words: DatabaseSession.isCancelled(error) ? nil : DatabaseSession.said(error))
     }
 
     @Published package var lastError: String?
 
     private func report(_ error: Error) {
-        lastError = error.localizedDescription
+        lastError = DatabaseSession.said(error)
     }
 
     private func refuseIfReadOnly() -> Bool {
@@ -236,16 +263,22 @@ package final class StorageSession: ObservableObject {
         guard !refuseIfReadOnly() else { return }
         do {
             try await client.createBucket(name.lowercased())
-            buckets = (try? await client.buckets()) ?? buckets
+            await readBuckets()
         } catch {
             report(error)
         }
     }
 
-    /// The keys a delete would take: a file's own, a folder's every one.
-    package func keys(for key: String, in bucket: String) async -> [String] {
+    /// The keys a delete would take: a file's own, a folder's every one —
+    /// nil, and said, when they couldn't be read: nothing is asked then.
+    package func keys(for key: String, in bucket: String) async -> [String]? {
         guard key.hasSuffix("/") else { return [key] }
-        return (try? await client.keys(bucket: bucket, prefix: key)) ?? []
+        do {
+            return try await client.keys(bucket: bucket, prefix: key)
+        } catch {
+            report(error)
+            return nil
+        }
     }
 
     package func delete(_ keys: [String], in bucket: String, refreshing prefix: String) async {

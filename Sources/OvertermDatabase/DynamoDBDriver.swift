@@ -169,11 +169,18 @@ package actor DynamoDBDriver: DatabaseDriver {
         var tables = tableNames ?? []
         if tableNames == nil { tables = try await names() }
         var columns: [CatalogColumn] = []
+        // One table this key may not describe leaves the others; none read is a failure.
+        var refused: Error?
         for table in tables.prefix(200) {
-            guard let description = try? await describe(table) else { continue }
-            keys[table] = DynamoItems.keyNames(description)
-            columns += DynamoItems.columns(of: table, description: description)
+            do {
+                let description = try await describe(table)
+                keys[table] = DynamoItems.keyNames(description)
+                columns += DynamoItems.columns(of: table, description: description)
+            } catch {
+                refused = error
+            }
         }
+        if columns.isEmpty, let refused { throw refused }
         return columns
     }
 }

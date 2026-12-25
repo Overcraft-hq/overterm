@@ -20,6 +20,9 @@ package enum SchemaCompare {
             self.tables = tables
             self.unread = unread
         }
+
+        /// Why the side couldn't be read: then it is compared with nothing.
+        package var failure: String?
     }
 
     package struct Table: Equatable, Sendable {
@@ -134,9 +137,17 @@ package enum SchemaCompare {
     package static func read(_ session: DatabaseSession, schema: String? = nil) async -> Snapshot {
         if !session.isOpen { await session.open() }
         let connection = session.connection
-        guard let schema = schema ?? session.schema else { return Snapshot(label: connection.name) }
-        await session.loadTables(schema)
-        await session.loadColumns(schema)
+        func unread(_ words: String) -> Snapshot {
+            var snapshot = Snapshot(label: connection.name)
+            snapshot.failure = "“\(connection.name)” wasn't read: \(words)"
+            return snapshot
+        }
+        if case .failed(let words) = session.state { return unread(words) }
+        guard let schema = schema ?? session.schema else {
+            return session.gaps[.schemas].map { unread($0.said) } ?? Snapshot(label: connection.name)
+        }
+        await session.loadSchema(schema)
+        if let gap = session.gaps[.tables(schema)] ?? session.gaps[.columns(schema)] { return unread(gap.said) }
         var snapshot = Snapshot(label: "\(connection.name) · \(schema)")
         let tables = (session.tables[schema] ?? []).filter { !$0.isView }
         for (index, table) in tables.enumerated() {

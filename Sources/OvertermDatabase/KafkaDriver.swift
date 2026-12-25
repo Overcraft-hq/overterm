@@ -783,12 +783,19 @@ package actor KafkaDriver: DatabaseDriver {
             var columns: [CatalogColumn] = []
             let groups = try await groupList()
             let metadata = try await refresh()
+            // One group this user may not read leaves the others; none read is a failure.
+            var refused: Error?
             for group in groups.prefix(200) {
-                for row in (try? await lagRows(group.id, metadata: metadata)) ?? [] {
-                    let lag = row.end.map { "lag \(max(0, $0 - row.committed))" } ?? "at \(row.committed)"
-                    columns.append(CatalogColumn(table: group.id, name: "\(row.topic)/\(row.partition)", type: lag))
+                do {
+                    for row in try await lagRows(group.id, metadata: metadata) {
+                        let lag = row.end.map { "lag \(max(0, $0 - row.committed))" } ?? "at \(row.committed)"
+                        columns.append(CatalogColumn(table: group.id, name: "\(row.topic)/\(row.partition)", type: lag))
+                    }
+                } catch {
+                    refused = error
                 }
             }
+            if columns.isEmpty, let refused { throw refused }
             return columns
         }
         let metadata = try await refresh()

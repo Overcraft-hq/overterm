@@ -15,6 +15,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     private(set) var driver: (any DatabaseDriver)?
     private var tunnel: SSHTunnel?
     private let secrets: DatabaseSecrets
+    /// The tests' driver, opened in place of the kind's own.
+    private let standIn: (any DatabaseDriver)?
 
     @Published package private(set) var state = State.closed
     @Published package internal(set) var schemas: [String] = []
@@ -26,8 +28,12 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// The window Prometheus's, Loki's and Tempo's queries look at — every
     /// console of the connection's.
     @Published package var range = TimeRange.h1
-    /// The schemas whose columns are being read: a second asker waits.
-    private var columnLoads: [String: Task<Void, Never>] = [:]
+    /// What couldn't be read, by part — never kept as an empty list: the
+    /// tree says it beside the schema with Retry, and a part here is still
+    /// unread. Cleared by a read that answers and by a new connection.
+    @Published package internal(set) var gaps: [CatalogPart: CatalogGap] = [:]
+    /// The parts being read now: a second asker waits for the first's.
+    var loads: [CatalogPart: Task<Void, Never>] = [:]
     /// A Redis connection's key browsers, by database.
     private var browsers: [Int: RedisBrowser] = [:]
     private var catalog: ObservabilityCatalog?
@@ -53,9 +59,10 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     /// reads what the panel shows: a migration's 200 statements, read once.
     package static var rereadDelay: Duration = .milliseconds(300)
 
-    package init(_ connection: DatabaseConnection, secrets: DatabaseSecrets) {
+    package init(_ connection: DatabaseConnection, secrets: DatabaseSecrets, driver standIn: (any DatabaseDriver)? = nil) {
         self.connection = connection
         self.secrets = secrets
+        self.standIn = standIn
     }
 
     package var isOpen: Bool { state == .open }
@@ -153,32 +160,43 @@ package final class DatabaseSession: ObservableObject, Identifiable {
             Self.lent.insert(connection.id)
         }
         do {
-            let opened = try await DatabaseDrivers.open(
-                connection, password: password,
-                serviceAccount: derived ? nil : secrets.value(.serviceAccount, for: connection.secretsOwner),
-                sshSecret: derived ? nil : secrets.value(.ssh, for: connection.secretsOwner),
-                secrets: Self.otherSecrets(connection, secrets))
+            let opened: (driver: any DatabaseDriver, tunnel: SSHTunnel?)
+            if let standIn {
+                opened = (standIn, nil)
+            } else {
+                opened = try await DatabaseDrivers.open(
+                    connection, password: password,
+                    serviceAccount: derived ? nil : secrets.value(.serviceAccount, for: connection.secretsOwner),
+                    sshSecret: derived ? nil : secrets.value(.ssh, for: connection.secretsOwner),
+                    secrets: Self.otherSecrets(connection, secrets))
+            }
             driver = opened.driver
             tunnel = opened.tunnel
         } catch {
-            state = .failed(error.localizedDescription)
+            state = .failed(Self.said(error))
             return
         }
         do {
             try await driver.connect()
-            self.driver = driver
-            lost = false
-            state = .open
-            schemas = (try? await driver.schemas()) ?? []
-            schemasStale = false
-            schema = schema ?? Self.startingSchema(connection, schemas: schemas)
         } catch {
             await driver.close()
             tunnel?.close()
             tunnel = nil
             state = .failed(
-                Self.explain(error, passwordGiven: password != nil, readProblem: secrets.readProblem(.password, for: connection.secretsOwner)))
+                DatabaseAgentBrief.masked(
+                    Self.explain(error, passwordGiven: password != nil, readProblem: secrets.readProblem(.password, for: connection.secretsOwner))))
+            return
         }
+        self.driver = driver
+        lost = false
+        gaps = [:]
+        schemasStale = true
+        state = .open
+        await readSchemas()
+        // What a lost connection left unread, now that there is one again.
+        for browser in browsers.values where browser.error != nil { Task { await browser.retry() } }
+        if let catalog { Task { await catalog.retryFailed() } }
+        Task { await rereadShown() }
     }
 
     /// A connection's secrets beyond its password, key and tunnel's: those its kind reads.
@@ -201,8 +219,10 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     package func close() async {
         running?.cancel()
-        await driver?.close()
+        // Let go first: a read it ends isn't taken for a connection lost.
+        let gone = driver
         driver = nil
+        await gone?.close()
         transactionOpen = false
         autocommitTouched = false
         tunnel?.close()
@@ -215,6 +235,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         tables = [:]
         columns = [:]
         structures = [:]
+        gaps = [:]
+        loads = [:]
         catalogGeneration += 1
         rereading?.cancel()
         rereading = nil
@@ -228,45 +250,6 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         dropCatalog(.all)
         await readSchemas()
         await rereadShown()
-    }
-
-    package func loadTables(_ schema: String) async {
-        guard let driver, tables[schema] == nil else { return }
-        // A change that lands while this reads makes what it read old: read again.
-        for _ in 0..<3 {
-            let generation = catalogGeneration
-            catalogReads += 1
-            let read = (try? await driver.tables(in: schema)) ?? []
-            guard tables[schema] == nil else { return }
-            if generation == catalogGeneration {
-                tables[schema] = read
-                return
-            }
-        }
-    }
-
-    /// Every column of a schema, once: the tree's and completion's.
-    package func loadColumns(_ schema: String) async {
-        // Being read already (the tree's, completion's): waited for, or an
-        // agent's db_schema gave every collection without its fields.
-        if let going = columnLoads[schema] { return await going.value }
-        guard let driver, columns[schema] == nil else { return }
-        let load = Task { await readColumns(schema, with: driver) }
-        columnLoads[schema] = load
-        await load.value
-        if columnLoads[schema] == load { columnLoads[schema] = nil }
-    }
-
-    private func readColumns(_ schema: String, with driver: any DatabaseDriver) async {
-        for _ in 0..<3 {
-            let generation = catalogGeneration
-            catalogReads += 1
-            let read = (try? await driver.columns(in: schema)) ?? []
-            if generation == catalogGeneration {
-                columns[schema] = read
-                return
-            }
-        }
     }
 
     package func columns(of table: String, in schema: String) -> [CatalogColumn] {
@@ -285,7 +268,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
     @discardableResult
     package func loadStructure(_ table: String, in schema: String, isView: Bool = false) async -> TableStructure? {
         let key = Self.structureKey(table, in: schema)
-        if let known = structures[key] { return known }
+        // One that failed is read again when asked for.
+        if let known = structures[key], known.failure == nil { return known }
         guard let queries = TableStructure.queries(kind: connection.kind, schema: schema, table: table, isView: isView) else { return nil }
         if state != .open { await open() }
         guard let driver, !loadingStructures.contains(key) else { return structures[key] }
@@ -296,7 +280,8 @@ package final class DatabaseSession: ObservableObject, Identifiable {
         do {
             for query in queries { results.append(try await driver.execute(query, limit: 10_000)) }
         } catch {
-            let failed = TableStructure(failure: error.localizedDescription)
+            guard let words = await gap(for: error, from: driver)?.words else { return nil }
+            let failed = TableStructure(failure: words)
             if generation == catalogGeneration { structures[key] = failed }
             return failed
         }
@@ -452,16 +437,17 @@ package final class DatabaseSession: ObservableObject, Identifiable {
 
     /// A lost connection, as a result's tab says it. Pure.
     package static func lostWords(_ error: Error) -> String {
-        "\(lostPrefix): \(error.localizedDescription) Reconnect to open it again; a read run again reconnects."
+        "\(lostPrefix): \(said(error)) Reconnect to open it again; a read run again reconnects."
     }
 
     /// The driver and its tunnel closed, the state failed with why.
-    private func markLost(_ error: Error) async {
+    func markLost(_ error: Error) async {
         let gone = driver
         driver = nil
         // A connection gone takes its transaction with it.
         transactionOpen = false
         autocommitTouched = false
+        loads = [:]
         await gone?.close()
         tunnel?.close()
         tunnel = nil
@@ -513,6 +499,8 @@ package final class DatabaseModel: ObservableObject {
     @Published package var keyRow: String?
     /// The view behind the row the keyboard stands on: where `m` opens its menu.
     package let keyAnchor = RowMenuAnchor.Holder()
+    /// The rows of parts being read again (`retry`), by their keys.
+    @Published package internal(set) var retrying: Set<String> = []
     /// The front window's: the keyboard to the sidebar, so a click on a row
     /// is followed by its keys.
     package var takeKeyboard: () -> Void = {}
@@ -569,6 +557,11 @@ package final class DatabaseModel: ObservableObject {
     @Published package var checkout: String?
     /// Connections bound to checkouts (DB-N5), kept in the support folder.
     @Published package internal(set) var bindings: [UUID: [String]] = [:]
+    /// The panel's own files beside `connections.json`: what of each
+    /// couldn't be read is kept, and said (`fileNotes`).
+    @Published var bindingsFile = DatabaseKeptFile(DatabaseCheckouts.file, one: "connection's checkouts", many: "connections' checkouts")
+    @Published var savedFile = DatabaseKeptFile(DatabaseModel.supportFile("saved.json"), one: "saved query", many: "saved queries")
+    @Published var historyFile = DatabaseKeptFile(DatabaseModel.supportFile("history.json"), one: "query of the history", many: "queries of the history")
     /// `DatabaseCheckouts.key` of each checkout asked about (`checkoutKey`).
     var checkoutKeys: [String: String] = [:]
     /// The checkout each derived connection seen was derived for (`anyConnection`).
@@ -576,9 +569,9 @@ package final class DatabaseModel: ObservableObject {
 
     package init(store: DatabaseStore? = nil) {
         self.store = store ?? DatabaseStore.shared
-        bindings = DatabaseCheckouts.load()
-        history = Self.loadHistory()
-        saved = Self.loadSaved()
+        bindings = bindingsFile.map(of: [String].self)
+        saved = savedFile.list(of: SavedQuery.self)
+        loadHistory()
     }
 
     package func session(_ connection: DatabaseConnection) -> DatabaseSession {
@@ -661,22 +654,21 @@ package final class DatabaseModel: ObservableObject {
 
     // MARK: History
 
-    private static var historyFile: URL {
-        AppEnvironment.supportDirectory.appendingPathComponent("Database", isDirectory: true).appendingPathComponent("history.json")
+    private static func supportFile(_ name: String) -> URL {
+        AppEnvironment.supportDirectory.appendingPathComponent("Database", isDirectory: true).appendingPathComponent(name)
     }
 
     /// The history as kept — one an earlier version wrote, its passwords
     /// masked now and the file written again.
-    private static func loadHistory() -> [HistoryItem] {
-        guard let data = try? Data(contentsOf: historyFile) else { return [] }
-        let items = (try? JSONDecoder().decode([HistoryItem].self, from: data)) ?? []
+    private func loadHistory() {
+        let items = historyFile.list(of: HistoryItem.self)
         let masked = items.map { item in
             var item = item
             item.sql = OpsText.maskSecrets(item.sql)
             return item
         }
-        if masked.map(\.sql) != items.map(\.sql) { write(masked, to: historyFile) }
-        return masked
+        history = masked
+        if masked.map(\.sql) != items.map(\.sql) { historyFile.write(masked) }
     }
 
     /// What ran, kept — its password literals masked first, whoever ran
@@ -691,7 +683,7 @@ package final class DatabaseModel: ObservableObject {
                 connection: connection, sql: OpsText.maskSecrets(sql), date: Date(), rows: rows, error: error, agent: agent, refused: refused ? true : nil),
             at: 0)
         history = Self.capped(history)
-        Self.write(history, to: Self.historyFile)
+        historyFile.write(history)
     }
 
     /// Statements kept a connection (DB-U9): a busy one never pushes out
@@ -721,29 +713,9 @@ package final class DatabaseModel: ObservableObject {
         }
     }
 
-    /// The history as a file: 0600, written whole.
-    package static func write(_ items: [HistoryItem], to file: URL) {
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(items) else { return }
-        try? data.write(to: file, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-    }
-
     // MARK: Saved queries
 
-    private static var savedFile: URL {
-        AppEnvironment.supportDirectory.appendingPathComponent("Database", isDirectory: true).appendingPathComponent("saved.json")
-    }
-
-    private static func loadSaved() -> [SavedQuery] {
-        guard let data = try? Data(contentsOf: savedFile) else { return [] }
-        return (try? JSONDecoder().decode([SavedQuery].self, from: data)) ?? []
-    }
-
-    private func writeSaved() {
-        try? FileManager.default.createDirectory(at: Self.savedFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(saved).write(to: Self.savedFile, options: .atomic)
-    }
+    private func writeSaved() { savedFile.write(saved) }
 
     /// A connection's, by name.
     package func saved(for connection: UUID) -> [SavedQuery] {

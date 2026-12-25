@@ -558,6 +558,18 @@ package protocol DatabaseUserManagement: DatabaseDriver {
     func userStatements() async -> any UserStatementMaking
 }
 
+extension [DatabaseUser] {
+    /// Users whose roles couldn't be read: said on each, never shown as having none.
+    package func rolesUnread(_ unread: Bool) -> [DatabaseUser] {
+        guard unread else { return self }
+        return map { user in
+            var user = user
+            user.attributes.insert("roles not read", at: 0)
+            return user
+        }
+    }
+}
+
 extension DatabaseUserManagement {
     package static func managesUsers(_ kind: DatabaseKind) -> Bool { true }
     package func userStatements() async -> any UserStatementMaking { SQLUserStatements(dialect: await userDialect()) }

@@ -219,8 +219,8 @@ extension OracleDriver: DatabaseMonitoring, DatabaseTableEditing, DatabaseUserMa
         do {
             let users = try await read(OracleOps.usersSQL)
             let roles = try await read(OracleOps.rolesSQL)
-            let memberships = (try? await read(OracleOps.roleGrantsSQL, limit: 100_000)) ?? QueryResult()
-            return .value(OracleOps.users(users, roles: roles, memberships: memberships))
+            let memberships = try? await read(OracleOps.roleGrantsSQL, limit: 100_000)
+            return .value(OracleOps.users(users, roles: roles, memberships: memberships ?? QueryResult()).rolesUnread(memberships == nil))
         } catch {
             guard OracleOps.isPrivilege(error) else { throw error }
             return .unavailable(

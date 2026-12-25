@@ -193,9 +193,21 @@ package actor SearchDriver: DatabaseDriver {
     /// Indices, data streams, aliases — the folders that have any.
     package func schemas() async throws -> [String] {
         var out = [SearchCatalog.indices]
-        if let streams = try? await streams(), !streams.isEmpty { out.append(SearchCatalog.dataStreams) }
-        if let aliases = try? await aliases(), !aliases.isEmpty { out.append(SearchCatalog.aliases) }
+        if await lists("/_data_stream", { try await streams().isEmpty }) { out.append(SearchCatalog.dataStreams) }
+        if await lists("/_cat/aliases?format=json&h=alias,index", { try await aliases().isEmpty }) { out.append(SearchCatalog.aliases) }
         return out
+    }
+
+    /// Whether a folder is listed: it has something in it — or it couldn't
+    /// be read, and opening it says why. An API this server doesn't have
+    /// (an older one's data streams) is no folder.
+    private func lists(_ path: String, _ isEmpty: () async throws -> Bool) async -> Bool {
+        do {
+            return try await !isEmpty()
+        } catch {
+            guard let (_, status) = try? await send(SearchRequest(method: "GET", path: path, body: nil)) else { return true }
+            return ![400, 404, 405, 410, 501].contains(status)
+        }
     }
 
     /// A folder's names, each with its documents counted.
