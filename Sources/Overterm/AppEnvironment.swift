@@ -384,6 +384,8 @@ package enum AppEnvironment {
     /// ones visited lately and the pages closed lately (browser Stage 4) —
     /// never a Private Page's. In the support directory, an isolated run's own.
     package static var browserAddressesFile: URL { supportDirectory.appendingPathComponent("browser-addresses.json") }
+    /// The browser's history (`BrowserHistoryStore`): SQLite, 0600.
+    package static var browserHistoryFile: URL { supportDirectory.appendingPathComponent("BrowserHistory.sqlite") }
 
     /// `RecentFilesStore`'s file: each checkout's files last shown in the
     /// editor (EDIT-N3), paths relative to the checkout. In the support

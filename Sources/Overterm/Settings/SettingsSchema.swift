@@ -982,6 +982,14 @@ package enum SettingsSchema {
             ]),
             defaultValue: .string("same"), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.history", section: .browser, group: "History", title: "Keep a history of the pages visited",
+            help:
+                "What the address field and the History view (%@) find: each page's title, address, visits and profile, in Overterm's own folder, readable by you alone. Never a Private Page, nor a page an agent drove.",
+            kind: .toggle, defaultValue: .bool(true), requires: "browser.enabled", helpCommand: ("Browser History", "browser.history")),
+        SettingSpec(
+            key: "browser.historyDays", section: .browser, group: "History", title: "Keep history for",
+            kind: .integer(1...3650, step: 1, unit: "days"), defaultValue: .int(90), requires: "browser.history"),
+        SettingSpec(
             key: "browser.shields", section: .browser, group: "Browser", title: "Shields: block ads and trackers",
             help:
                 "EasyList and EasyPrivacy, bundled and compiled once. Never on this Mac's or your network's servers, a tab's servers or the agents' hosts. WebKit's content blockers aren't uBlock Origin: network rules and generic hiding only, so some ads (YouTube's) get through. A site's menu turns them off for it.",

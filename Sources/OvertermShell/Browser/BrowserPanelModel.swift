@@ -10,6 +10,8 @@ import Foundation
 @MainActor
 package final class BrowserPanelModel: ObservableObject {
     @Published package private(set) var sections: [BrowserPanel.Section] = []
+    /// History in the panel's place (⌘Y, its clock).
+    @Published package var showingHistory = false
     /// The sidebar open on this panel, the browser on: set by the window.
     package var panelVisible = false {
         didSet {
@@ -66,6 +68,11 @@ package struct BrowserPanelActions {
     package var unpin: (URL, String) -> Void = { _, _ in }
     /// A row's Open in <profile>: a new page of that profile.
     package var openInProfile: (BrowserPanel.Row, String) -> Void = { _, _ in }
+    /// A History row: its address, its profile, a size asked for (nil: as
+    /// `browser.opensIn` says), ⌥ held.
+    package var openHistory: (URL, String, BrowserOpening.Size?, Bool) -> Void = { _, _, _, _ in }
+    /// Delete All from <site>, in its profile.
+    package var deleteHistorySite: (String, String) -> Void = { _, _ in }
     /// The header's profile menu: a profile's id, or nil for All Profiles.
     package var chooseProfile: (String?) -> Void = { _ in }
     /// A page row's Close.

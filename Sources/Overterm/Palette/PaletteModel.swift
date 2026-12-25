@@ -27,6 +27,8 @@ package struct PaletteItem: Identifiable {
         /// The verbs of the row selected on the page that shows (Docker's,
         /// Kubernetes', Activity's): its right-click menu as rows.
         case selection = "Selected"
+        /// The browser's history: pages visited, by frecency (daily driver).
+        case webHistory = "Web History"
 
         /// The scopes the field offers, in the order the designs have them.
         package static let scopes: [Group] = [.history, .snippet, .action, .setting, .container, .kubernetes, .terraform, .activity]
@@ -167,6 +169,7 @@ package final class PaletteModel: ObservableObject {
                 let penalty: Int
                 switch item.group {
                 case .history: penalty = 500_000
+                case .webHistory: penalty = 450_000
                 case .theme: penalty = 400_000
                 case .setting: penalty = 300_000
                 case .selection: penalty = 1_000

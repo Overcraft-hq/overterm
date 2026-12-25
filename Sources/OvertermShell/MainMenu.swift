@@ -220,6 +220,7 @@ package enum MainMenu {
         // The sidebar on the rail's Browser panel (browser Stage 4); no key by
         // default, here so View stays short.
         command(columns, "Browser Panel", #selector(TerminalWindowController.showBrowserPanel(_:)), "browser.panel")
+        command(columns, "Browser History", #selector(TerminalWindowController.showBrowserHistory(_:)), "browser.history")
         command(columns, "Next Column", #selector(TerminalWindowController.focusNextColumn(_:)), "columns.next")
         command(columns, "Previous Column", #selector(TerminalWindowController.focusPreviousColumn(_:)), "columns.previous")
 

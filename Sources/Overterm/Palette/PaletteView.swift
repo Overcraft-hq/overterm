@@ -100,6 +100,7 @@ package struct PaletteView: View {
         case .setting: "Settings"
         case .theme: "Themes"
         case .selection: "Selected"
+        case .webHistory: "Web History"
         }
     }
 
@@ -174,6 +175,7 @@ package struct PaletteView: View {
         case .setting: "open it in Settings"
         case .theme: "use the theme"
         case .selection: item.unavailable == nil ? "do it to the selected row" : "nothing: it can't be done now"
+        case .webHistory: "open the page"
         }
     }
 

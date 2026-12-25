@@ -331,6 +331,32 @@ extension TerminalWindowController {
         return items
     }
 
+    /// ⌘K's Web History: the pages visited that the query finds, by
+    /// frecency, in the profile the panel lists — read off the main thread,
+    /// then the palette restocked if the query is still the one typed.
+    func readPaletteWebHistory(_ query: String) {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard Settings.shared.browserEnabled, text.count >= 2 else {
+            paletteWebHistory = []
+            return
+        }
+        BrowserHistoryService.shared.suggestions(for: text, profile: BrowserProfileState.shared.currentFilter, limit: 8) { [weak self] found in
+            guard let self, self.palette.query == query else { return }
+            self.paletteWebHistory = found.compactMap { entry in
+                guard let url = URL(string: entry.url) else { return nil }
+                return PaletteItem(
+                    id: "web.\(entry.id)", group: .webHistory, title: entry.title.isEmpty ? entry.bare : entry.title, subtitle: entry.bare,
+                    symbol: "clock"
+                ) { [weak self] _, _ in
+                    guard let self else { return }
+                    let size = Settings.shared.browserOpenSize(for: .palette, fullOpen: self.isBrowserFullOpen)
+                    self.openBrowser(url, size: size, profile: BrowserProfiles.resolve(entry.profile, in: Settings.shared.browserProfiles))
+                }
+            }
+            self.palette.restock(self.paletteItemsNow(matching: query))
+        }
+    }
+
     /// ⌘K's first row for a query that is an address or a bare port
     /// (browser UX): Open it, where `browser.opensIn` says.
     package func browserTypedPaletteItem(_ query: String) -> PaletteItem? {

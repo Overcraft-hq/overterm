@@ -646,6 +646,9 @@ package final class Settings: ObservableObject {
     }
     /// What the address field searches with.
     package var browserSearchEngine: BrowserSearchEngine { BrowserSearchEngine(rawValue: string("browser.searchEngine")) ?? .duckDuckGo }
+    /// History kept, and for how many days.
+    package var browserHistoryEnabled: Bool { browserEnabled && bool("browser.history") }
+    package var browserHistoryDays: Int { max(1, Int(number("browser.historyDays") ?? 90)) }
     /// Shields: the bundled filter lists, on by default.
     package var browserShields: Bool { browserEnabled && bool("browser.shields") }
     /// The sites Shields are off for, by host.

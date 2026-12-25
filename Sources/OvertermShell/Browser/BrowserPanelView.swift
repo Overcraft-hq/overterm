@@ -28,6 +28,11 @@ struct BrowserPanelView: View {
                 if BrowserProfiles.showsProfiles(profiles) {
                     BrowserProfileMenu(profiles: profiles, state: profileState, theme: theme, choose: actions.chooseProfile)
                 }
+                PanelHeaderButton(
+                    symbol: model.showingHistory ? "clock.fill" : "clock", help: KeyHints.help("History", command: "browser.history"),
+                    action: { model.showingHistory.toggle() }, theme: theme
+                )
+                .accessibilityIdentifier("browser.panel.history")
                 PanelHeaderButton(symbol: "plus", help: BrowserPanelHints.other("New Page"), action: { actions.newPage(BrowserPanelHints.optionHeld) }, theme: theme)
                 Menu {
                     Button("Open Browser Full Size") { actions.showBrowser(.full) }
@@ -51,6 +56,17 @@ struct BrowserPanelView: View {
                 .help("More")
                 .accessibilityIdentifier("browser.panel.more")
             }
+            if model.showingHistory {
+                BrowserHistoryView(history: .shared, profiles: profileState, theme: theme, actions: actions)
+            } else {
+                sectionsList
+            }
+        }
+        .accessibilityIdentifier("browser.panel")
+    }
+
+    @ViewBuilder private var sectionsList: some View {
+        VStack(alignment: .leading, spacing: 0) {
             addressField
             let suggestions =
                 addressFocused ? addresses.book.suggestions(for: typed, profile: profileState.currentFilter ?? profileState.currentNewPageProfile) : []
@@ -132,7 +148,6 @@ struct BrowserPanelView: View {
                 .padding(.bottom, 6)
             }
         }
-        .accessibilityIdentifier("browser.panel")
     }
 
     private var addressField: some View {

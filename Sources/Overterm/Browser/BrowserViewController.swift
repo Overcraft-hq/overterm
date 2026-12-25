@@ -1355,8 +1355,92 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             filter.text = consoleFilterField.stringValue
             return setConsoleFilter(filter)
         }
+        if notification.object as? NSTextField === address {
+            addressChanged()
+            return
+        }
         guard field === findField else { return }
         find(backwards: false)
+    }
+
+    package func controlTextDidEndEditing(_ notification: Notification) {
+        guard notification.object as? NSTextField === address else { return }
+        omnibox?.hide()
+        typedAddress = ""
+        deleting = false
+    }
+
+    // MARK: The address field's suggestions (daily driver)
+
+    private var omnibox: BrowserOmniboxPanel?
+    /// What the person typed, without the inline completion after it.
+    package private(set) var typedAddress = ""
+    /// The last change took text away: no completion until more is typed.
+    private var deleting = false
+    private var omniboxQuery = 0
+
+    /// The suggestions showing now — the scenario's.
+    package var omniboxRows: [BrowserOmnibox.Row] { omnibox?.isShown == true ? omnibox?.rows ?? [] : [] }
+
+    /// The profile the field's history is read from: the page's, else the one new pages open in.
+    private var addressProfile: String { session?.profile ?? BrowserProfileState.shared.currentNewPageProfile }
+
+    private func addressChanged() {
+        guard let editor = address.currentEditor() as? NSTextView else { return }
+        let now = editor.string
+        // A selection at the end is the completion still offered: what was typed is before it.
+        let typed =
+            editor.selectedRange().length > 0 && NSMaxRange(editor.selectedRange()) == (now as NSString).length
+            ? (now as NSString).substring(to: editor.selectedRange().location) : now
+        if typed.count > typedAddress.count { deleting = false } else if typed.count < typedAddress.count { deleting = true }
+        typedAddress = typed
+        suggest(for: typed)
+    }
+
+    private func suggest(for typed: String) {
+        let text = typed.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, Settings.shared.browserEnabled else {
+            omnibox?.hide()
+            return
+        }
+        omniboxQuery += 1
+        let query = omniboxQuery
+        let filter = BrowserProfileState.shared.currentFilter ?? addressProfile
+        BrowserHistoryService.shared.suggestions(for: text, profile: filter, limit: 12) { [weak self] history in
+            guard let self, query == self.omniboxQuery, self.address.currentEditor() != nil else { return }
+            self.showSuggestions(typed: typed, history: history)
+        }
+    }
+
+    private func showSuggestions(typed: String, history: [BrowserHistory.Entry]) {
+        let pages = (workspace?.pages ?? []).map { BrowserOmnibox.Page(title: $0.shownTitle, url: $0.url) }
+        let engine = Settings.shared.browserSearchEngine
+        let book = BrowserAddressStore.shared.book.filtered(BrowserProfileState.shared.currentFilter)
+        let rows = BrowserOmnibox.rows(
+            typed: typed, pages: pages, servers: ports.compactMap(BrowserServers.server(of:)), saved: book.pinned, history: history,
+            search: engine.url(for: typed.trimmingCharacters(in: .whitespaces)), engine: engine.label)
+        if omnibox == nil {
+            omnibox = BrowserOmniboxPanel(text: theme.text, background: chrome.stripNS, highlight: NSColor.controlAccentColor.withAlphaComponent(0.25))
+            omnibox?.onPick = { [weak self] row in self?.openSuggestion(row) }
+        }
+        omnibox?.show(rows, under: address)
+        // Inline: the best address that starts with what was typed, the rest selected.
+        guard !deleting, let editor = address.currentEditor() as? NSTextView, editor.string == typed || editor.string.hasPrefix(typed),
+            let completed = BrowserHistory.inlineCompletion(for: typed, among: history)
+        else { return }
+        editor.string = completed
+        editor.setSelectedRange(NSRange(location: (typed as NSString).length, length: (completed as NSString).length - (typed as NSString).length))
+    }
+
+    /// A suggestion opened: its page shown, or its address loaded here.
+    private func openSuggestion(_ row: BrowserOmnibox.Row) {
+        omnibox?.hide()
+        if case .page(let index) = row.kind, let workspace, workspace.pages.indices.contains(index) {
+            workspace.select(index)
+        } else {
+            open(row.url)
+        }
+        view.window?.makeFirstResponder(session?.webView)
     }
 
     /// ⌘+ ⌘− (a step of Safari's), ⌘0 (100%): the page showing and every
@@ -1629,6 +1713,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     package func focusAddress() {
         _ = view
+        // A fresh start for the suggestions: nothing typed yet.
+        typedAddress = ""
+        deleting = false
         view.window?.makeFirstResponder(address)
         address.currentEditor()?.selectAll(nil)
     }
@@ -2006,7 +2093,46 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             return false
         }
         guard control === address else { return false }
+        if let omnibox, omnibox.isShown {
+            switch selector {
+            case #selector(NSResponder.moveDown(_:)):
+                omnibox.move(1)
+                return true
+            case #selector(NSResponder.moveUp(_:)):
+                omnibox.move(-1)
+                return true
+            case #selector(NSResponder.insertNewline(_:)):
+                if let row = omnibox.pickedRow {
+                    openSuggestion(row)
+                    return true
+                }
+            case #selector(NSResponder.deleteBackward(_:)) where NSApp.currentEvent?.modifierFlags.contains(.shift) == true:
+                // ⇧⌫ on a history row: that entry forgotten.
+                if let row = omnibox.pickedRow, case .history(let id) = row.kind {
+                    BrowserHistoryService.shared.delete(id)
+                    omnibox.remove(at: omnibox.selected)
+                    return true
+                }
+            case #selector(NSResponder.cancelOperation(_:)):
+                omnibox.hide()
+                return true
+            default:
+                break
+            }
+        }
+        // ⌫ takes the completion away and offers none until more is typed.
+        if selector == #selector(NSResponder.deleteBackward(_:)) || selector == #selector(NSResponder.deleteForward(_:)) { deleting = true }
+        // Tab or → on the inline completion: accepted, the caret after it.
+        if selector == #selector(NSResponder.insertTab(_:)), textView.selectedRange().length > 0,
+            NSMaxRange(textView.selectedRange()) == (textView.string as NSString).length
+        {
+            textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+            typedAddress = textView.string
+            suggest(for: typedAddress)
+            return true
+        }
         if selector == #selector(NSResponder.insertNewline(_:)) {
+            omnibox?.hide()
             if let url = typedURL(address.stringValue) {
                 open(url)
                 view.window?.makeFirstResponder(session?.webView)

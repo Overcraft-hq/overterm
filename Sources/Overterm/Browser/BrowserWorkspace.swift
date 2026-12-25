@@ -140,6 +140,10 @@ package final class BrowserWorkspace: ObservableObject {
                 guard self.lastVisit[ObjectIdentifier(page)] != key else { return }
                 self.lastVisit[ObjectIdentifier(page)] = key
                 self.onVisited?(url, title, page.profile)
+                // History: never a page an agent drives (`BrowserHistory.records`).
+                BrowserHistoryService.shared.record(
+                    url, title: title, profile: page.profile, isPrivate: page.isPrivate, agentDriven: page.driving != nil || page.agentActing())
+                BrowserFavicons.pageLoaded(page)
             }
         // The name given: the strip redraws and the session is saved.
         let marks = page.$customTitle.map { _ in () }

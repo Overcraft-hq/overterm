@@ -66,6 +66,15 @@ extension TerminalWindowController {
         updateBrowserPanelVisibility(panel: .browser)
     }
 
+    /// View ▸ Browser History (`browser.history`, ⌘Y): the panel, on its History.
+    @objc package func showBrowserHistory(_ sender: Any?) {
+        guard Settings.shared.browserEnabled else { return NSSound.beep() }
+        openSidebarPanel()
+        sidebarPanel.panel = .browser
+        browserPanel.showingHistory = true
+        updateBrowserPanelVisibility(panel: .browser)
+    }
+
     /// Browser off: the panel gives way to Files.
     package func browserPanelSettingsChanged() {
         if !Settings.shared.browserEnabled, sidebarPanel.panel == .browser { sidebarPanel.panel = .files }
@@ -148,6 +157,15 @@ extension TerminalWindowController {
         actions.openInProfile = { [weak self] row, profile in
             guard let self, let url = row.url else { return }
             self.openBrowser(url, size: Settings.shared.browserOpenSize(for: .panel, fullOpen: self.isBrowserFullOpen), profile: profile)
+        }
+        actions.openHistory = { [weak self] url, profile, size, other in
+            guard let self else { return }
+            let size = size ?? Settings.shared.browserOpenSize(for: .panel, fullOpen: self.isBrowserFullOpen, other: other)
+            self.openBrowser(url, size: size, profile: BrowserProfiles.resolve(profile, in: Settings.shared.browserProfiles))
+        }
+        actions.deleteHistorySite = { host, profile in
+            let filter = BrowserProfileState.shared.currentFilter
+            BrowserHistoryService.shared.deleteSite(host, profile: filter == nil ? nil : profile)
         }
         actions.chooseProfile = { id in
             if let id { BrowserProfileState.shared.choose(id) } else { BrowserProfileState.shared.showAll() }

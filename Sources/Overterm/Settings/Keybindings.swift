@@ -539,6 +539,9 @@ package enum KeyCommands {
         // Browser UX: the same browser full size; ⌥⌘L again — or ⤢ — beside the terminal.
         .init("browser.page", "Browser Full Size", group: "Panels", key: "alt+cmd+l"),
         .init("browser.panel", "Browser Panel", group: "Panels"),
+        // Safari's and Chrome's ⌘Y: the Browser panel on its History. None of
+        // KeyCommands' nor Ghostty v1.4.0's macOS defaults.
+        .init("browser.history", "Browser History", group: "Panels", key: "cmd+y"),
         // Browser Stage 5 (analysis 4.4, 4.7): a page moved between the
         // column and the Browser Page. No key by default; in ⌘K.
         // The page's lock (browser UX): its id kept from Move's.

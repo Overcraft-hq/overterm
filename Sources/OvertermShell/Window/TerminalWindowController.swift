@@ -38,6 +38,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// opens (a verb's guard may read): ranked again as you type, never
     /// asked for again.
     private var paletteSelectionRows: [PaletteItem]?
+    /// ⌘K's Web History rows for the query typed, read off the main thread.
+    var paletteWebHistory: [PaletteItem] = []
     package private(set) var tabBarView: NSView?
     private var rightClickMonitor: Any?
     /// The pages' lists' single-letter keys (each page's `ResourceKey`
@@ -1207,6 +1209,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             .sink { [weak self] query in
                 guard let self, self.paletteView?.isHidden == false else { return }
                 self.palette.restock(self.paletteItems(matching: query))
+                self.readPaletteWebHistory(query)
             }
             .store(in: &cancellables)
         paletteView.translatesAutoresizingMaskIntoConstraints = false
@@ -4773,10 +4776,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// Actions first, then tabs, worktrees and snippets — the order shown
     /// before typing.
+    /// `paletteItems` for an extension's use.
+    func paletteItemsNow(matching query: String) -> [PaletteItem] { paletteItems(matching: query) }
+
     private func paletteItems(matching query: String = "") -> [PaletteItem] {
         if paletteSelectionRows == nil { paletteSelectionRows = selectedRowPaletteItems() }
         // The selected row's verbs first: over a page, they are what ⌘K is for.
         var items: [PaletteItem] = paletteSelectionRows ?? []
+        items += paletteWebHistory
         items += [
             PaletteItem(id: "a.newTab", group: .action, title: "New Tab", subtitle: nil, symbol: "plus", command: "tabs.new") { [weak self] _, _ in
                 self?.newTab(from: self?.store.selected?.terminal)
@@ -6581,6 +6588,7 @@ extension TerminalWindowController: NSMenuItemValidation {
             return Settings.shared.browserEnabled
         }
         if menuItem.action == #selector(focusBrowserAddress(_:)) { return Settings.shared.browserEnabled }
+        if menuItem.action == #selector(showBrowserHistory(_:)) { return Settings.shared.browserEnabled }
         if menuItem.action == #selector(toggleBrowserPage(_:)) {
             menuItem.state = store.showingOverlay == .browser ? .on : .off
             return Settings.shared.browserEnabled

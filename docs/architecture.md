@@ -4561,6 +4561,23 @@ for that one layout, and keeps the window's frame. Room is
   under 320 × 160 widens it too. Without `_setInspectorAttachmentView:`
   WebKit docks where it likes or opens its window; without `_inspector`
   the right-click's Inspect Element is the way in.
+- **History** (daily driver): `BrowserHistory` (pure: what is recorded —
+  the web's pages, never a Private Page's or one an agent drives —,
+  frecency from the last ten visits' age buckets times the count, typed
+  visits double, decayed at query time by the last visit; matching on
+  title and address words' starts or anywhere in the address; Safari's
+  inline completion, host first; days; Clear History's ranges), kept by
+  `BrowserHistoryStore` — SQLite at `AppEnvironment.browserHistoryFile`,
+  0600 from its first byte, a row a page per profile, its visits, an FTS5
+  index (prefix 2 and 3) over title and bare address, the bare address
+  indexed for prefixes, favicons by host — on `BrowserHistoryService`'s
+  one serial queue (never the main thread). `BrowserWorkspace` records each
+  visit; `BrowserFavicons` fetches a host's icon once, cookieless, 256 KB at
+  most. The address field's suggestions are `BrowserOmnibox` (pure order:
+  open pages, servers, Saved, history, search) in `BrowserOmniboxPanel`, a
+  panel that never takes the keyboard; ⌘Y (`browser.history`) shows
+  `BrowserHistoryView` in the Browser panel; ⌘K's `webHistory` group reads
+  the same suggestions.
 - **Shields** (daily driver): `Scripts/fetch-content-rules.sh` fetches
   EasyList and EasyPrivacy at a pinned gh-pages commit (SHA-checked) and
   converts them with `Scripts/content-rules/abp2webkit.py` — network rules
