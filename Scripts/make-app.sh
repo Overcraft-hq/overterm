@@ -342,8 +342,9 @@ if [[ "${LINKS:-}" == 1 ]]; then
     exit 1
   fi
   PLIST="$CONTENTS/Info.plist"
+  # Before the web's http and https, which every bundle lists.
   /usr/libexec/PlistBuddy \
-    -c "Add :CFBundleURLTypes array" \
+    -c "Add :CFBundleURLTypes:0 dict" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLName string ${BUNDLE_ID}.link" \
     -c "Add :CFBundleURLTypes:0:CFBundleTypeRole string Viewer" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \

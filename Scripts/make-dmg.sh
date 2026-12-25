@@ -26,7 +26,7 @@ if [[ -n "$traits" ]]; then
   exit 1
 fi
 # What ships answers overterm:// links; a plain make app doesn't claim them.
-if ! /usr/libexec/PlistBuddy -c 'Print CFBundleURLTypes:0:CFBundleURLSchemes:0' "$APP/Contents/Info.plist" >/dev/null 2>&1; then
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleURLTypes:0:CFBundleURLSchemes:0' "$APP/Contents/Info.plist" 2>/dev/null)" != overterm ]]; then
   echo "error: Overterm.app doesn't claim overterm:// links — run: make app dmg" >&2
   exit 1
 fi
