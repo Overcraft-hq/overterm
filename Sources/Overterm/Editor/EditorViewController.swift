@@ -1370,6 +1370,7 @@ package final class EditorViewController: NSViewController, NSTextViewDelegate {
         else { return }
         buffer.showsPreview.toggle()
         updatePreview()
+        updateInlineDiffBar()
         if !buffer.showsPreview { focus() }
     }
 

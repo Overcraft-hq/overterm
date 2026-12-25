@@ -8,6 +8,8 @@
 #   every note's HTML: its releases are often security fixes.
 # - Excalidraw's bundle (Scripts/excalidraw/package.json): Excalidraw and
 #   esbuild. React and lz-string follow what Excalidraw asks for.
+# - The 3D preview's CAD reader (Scripts/fetch-occt.sh): occt-import-js, and
+#   the OpenCASCADE in it.
 # - The Swift packages Package.swift names (the database drivers, SwiftNIO and
 #   NIO SSL, swift-log, swift-crypto), against Package.resolved's pins — the
 #   ones they bring in move with them. Dependabot can't: Package.swift names
@@ -36,6 +38,7 @@ for package in "@excalidraw/excalidraw" "esbuild"; do
   version="$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print({**d.get('dependencies',{}), **d.get('devDependencies',{})}[sys.argv[2]])" "$EXCALIDRAW" "$package")"
   pins+=("excalidraw|$package|$package|$version|Scripts/excalidraw/package.json")
 done
+pins+=("cad|occt-import-js|occt-import-js|$(sed -n 's/^OCCT_IMPORT_VERSION="\(.*\)"$/\1/p' "$ROOT/Scripts/fetch-occt.sh")|Scripts/fetch-occt.sh")
 while IFS='|' read -r identity location version; do
   pins+=("swift|$identity|$location|$version|Package.resolved")
 done < <(python3 -c "
@@ -97,6 +100,13 @@ for pin in "${pins[@]}"; do
       steps="1. \`$file\`: \`\"$source\": \"$latest\"\`$react
 2. \`npm install --package-lock-only --ignore-scripts\` in \`Scripts/excalidraw\`, then \`Scripts/fetch-excalidraw.sh\` — it rebuilds \`Resources/notes/excalidraw\` (checked in)
 3. \`make test && make e2e\` (the drawing scenario); draw by hand, and open a drawing made in Obsidian — the file format is the plugin's"
+      ;;
+    cad)
+      where="is on npm. Overterm bundles **$pinned** (\`$file\`)."
+      releases="https://github.com/kovacsv/occt-import-js/releases"
+      steps="1. \`$file\`: its version, its sha256, and the version and commit of the OpenCASCADE in it (the script's header says where to read them)
+2. \`Scripts/fetch-occt.sh\` — it rebuilds \`Resources/cad\` (checked in)
+3. \`make test && make e2e\` (the model3D scenario), and a large STEP assembly opened by hand"
       ;;
     swift)
       where="is tagged. Overterm resolves **$pinned** (\`$file\`)."

@@ -294,9 +294,68 @@ package struct KubeListRow: ResourceTableRow {
     package let summary: KubePodSummary?
     /// A Deployment's state off its cells, where the Table has no Status.
     package var hint: KubeDeploymentHint? = nil
+    /// Made once: the table compares every row's at each update.
+    package let id: String
 
-    package var id: String { row.id.description }
+    package init(row: KubeRow, summary: KubePodSummary?, hint: KubeDeploymentHint? = nil) {
+        self.row = row
+        self.summary = summary
+        self.hint = hint
+        id = row.id.description
+    }
+
     package var height: CGFloat { KubeListCells.rowHeight }
+}
+
+/// What the list worked out of each row — its summary, whether the filter
+/// lets it through — kept until that row changes: a page of 10,000 pods is
+/// drawn again at every batch of changes, a few rows of them new.
+@MainActor
+package final class KubeReadRows {
+    private struct Read {
+        var row: KubeListRow
+        var shows: Bool
+    }
+
+    private var reads: [Int: Read] = [:]
+    private var columns: [KubeColumn] = []
+    private var kind = ""
+    private var filter = ""
+    /// How many rows were read: the tests'.
+    package private(set) var made = 0
+
+    package init() {}
+
+    /// `byAge`: the filter's answer changes by itself, asked each time.
+    package func rows(
+        of rows: KubeRows, kind: KubeResourceKind, filter: String, byAge: Bool, read: (KubeRow) -> KubeListRow, matches: (KubeListRow) -> Bool
+    ) -> [KubeListRow] {
+        if rows.columns != columns || kind.fullName != self.kind || filter != self.filter {
+            columns = rows.columns
+            self.kind = kind.fullName
+            self.filter = filter
+            reads = [:]
+        }
+        var shown: [KubeListRow] = []
+        shown.reserveCapacity(rows.count)
+        for (stamp, row) in zip(rows.stamps, rows.sorted) {
+            if let known = reads[stamp] {
+                if byAge ? matches(known.row) : known.shows { shown.append(known.row) }
+                continue
+            }
+            let made = read(row)
+            let shows = matches(made)
+            self.made += 1
+            reads[stamp] = Read(row: made, shows: shows)
+            if shows { shown.append(made) }
+        }
+        // The rows changed or gone since, forgotten now and then.
+        if reads.count > rows.count + max(500, rows.count / 4) {
+            let there = Set(rows.stamps)
+            reads = reads.filter { there.contains($0.key) }
+        }
+        return shown
+    }
 }
 
 /// A window's Kubernetes page: which section, what the filter says, what is
@@ -1757,11 +1816,12 @@ package final class KubernetesPageModel: ObservableObject {
         let kind = model.kind
         let anchors = model.anchors
         let now = Date()
-        let rows = model.rows.sorted.map {
+        let rows = readRows.rows(of: model.rows, kind: kind, filter: self.filter, byAge: filter.terms.contains { $0.key == .age }) {
             KubeListRow(
                 row: $0, summary: pods ? KubePodSummary(row: $0, columns: columns) : nil, hint: hints ? KubeDeploymentHint(row: $0, columns: columns) : nil)
+        } matches: {
+            filter.terms.isEmpty || Self.matches($0, filter, columns: columns, kind: kind, age: anchors[$0.row.id]?.age(at: now))
         }
-        .filter { Self.matches($0, filter, columns: columns, kind: kind, age: anchors[$0.row.id]?.age(at: now)) }
         guard let sort else { return rows }
         return KubeSortOrder.sorted(rows, sort) { sortKey($0, sort.column, now: now) }
     }
@@ -1769,9 +1829,14 @@ package final class KubernetesPageModel: ObservableObject {
     /// Every pod that fails, with why — whatever the filter shows.
     package var failing: [KubePodSummary] {
         guard isPods else { return [] }
+        if let kept = failingRead, kept.version == model.rows.version { return kept.failing }
         let columns = model.rows.columns
-        return model.rows.sorted.compactMap { KubePodSummary(row: $0, columns: columns) }.filter(\.isFailing)
+        let failing = model.rows.sorted.compactMap { KubePodSummary(row: $0, columns: columns) }.filter(\.isFailing)
+        failingRead = (model.rows.version, failing)
+        return failing
     }
+    private var failingRead: (version: Int, failing: [KubePodSummary])?
+    private let readRows = KubeReadRows()
 
     /// How many rows of the kind shown are wrong — a pod failing, a
     /// workload short of its replicas, a Job failed, a node not Ready —
@@ -1781,8 +1846,13 @@ package final class KubernetesPageModel: ObservableObject {
         let columns = model.rows.columns
         let kind = model.kind
         guard Self.saysWrong(kind) else { return 0 }
-        return model.rows.sorted.reduce(0) { $0 + (Self.isWrong($1, columns: columns, kind: kind) ? 1 : 0) }
+        if let kept = wrongRead, kept.version == model.rows.version, kept.kind == kind.fullName { return kept.count }
+        let count = model.rows.sorted.reduce(0) { $0 + (Self.isWrong($1, columns: columns, kind: kind) ? 1 : 0) }
+        wrongRead = (model.rows.version, kind.fullName, count)
+        return count
     }
+
+    private var wrongRead: (version: Int, kind: String, count: Int)?
 
     /// The filter's word for them, the same for every kind.
     package static let failingFilter = "is:failing"

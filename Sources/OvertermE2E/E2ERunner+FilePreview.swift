@@ -112,13 +112,19 @@ extension E2ERunner {
         check(
             "one Quick Look can't read is said as a binary file", await eventually(10) { editor.active?.filePart?.summary == "unpreviewable" },
             editor.active?.filePart?.summary ?? "no preview")
+        // SwiftUI's own elements: no view carries the name.
+        Self.accessibilityTree(true)
         check(
             "with Open and Reveal under it",
-            Self.descendants(of: editor.fileHost).contains { $0.accessibilityIdentifier() == "editorDocumentUnpreviewable" })
+            await eventually(3) { Self.accessibilityElement("editorDocumentUnpreviewable", in: editor.fileHost) != nil })
+        Self.accessibilityTree(false)
 
         app.openInEditor(docx)
         check("back to the .docx, Quick Look's again", await eventually(4) { editor.active?.url == docx && quickLook() != nil })
-        if let index = editor.buffers.firstIndex(where: { $0.url == docx }) { editor.removeBuffer(at: index) }
+        // The .doc first: next in line, it would show in Quick Look too.
+        for url in [doc, docx] {
+            if let index = editor.buffers.firstIndex(where: { $0.url == url }) { editor.removeBuffer(at: index) }
+        }
         check("closed, Quick Look's view goes with it", await eventually(2) { quickLook() == nil })
         while !editor.buffers.isEmpty { editor.removeBuffer(at: editor.buffers.count - 1) }
     }

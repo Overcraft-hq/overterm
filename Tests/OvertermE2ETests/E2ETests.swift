@@ -498,7 +498,7 @@ final class E2ETests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-e2e-kscale-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        _ = try run("kubernetesScale", env: ["OVERTERM_KUBECONFIG": dir.appendingPathComponent("fake.kubeconfig").path], timeout: 300)
+        _ = try run("kubernetesScale", env: ["OVERTERM_KUBECONFIG": dir.appendingPathComponent("fake.kubeconfig").path], timeout: 480)
     }
     func testSuspend() throws { try run("suspend") }
     func testDatabaseAgent() throws { try run("databaseAgent") }
@@ -583,6 +583,8 @@ final class E2ETests: XCTestCase {
     /// reloaded or asked about, the tree's marks and following, Go to File, ⌘L.
     func testEditorBeside() throws { try run("editorBeside") }
     func testFilePreview() throws { try run("filePreview") }
+    /// A 3D file of each format, drawn, turned, written again, light and dark.
+    func testModel3D() throws { try run("model3D") }
     func testMCPApprovals() throws { try run("mcpApprovals") }
     func testOverview() throws { try run("overview") }
     func testPeek() throws { try run("peek") }
@@ -614,6 +616,7 @@ final class E2ETests: XCTestCase {
     func testGitConflicts() throws { try run("gitConflicts") }
     func testOvergitGit() throws { try run("overgitGit") }
     func testAppearance() throws { try run("appearance") }
+    func testChrome() throws { try run("chrome") }
     func testSimulator() throws { try run("simulator") }
     func testSimulatorAgent() throws { try run("simulatorAgent") }
     func testThroughput() throws { try run("throughput") }

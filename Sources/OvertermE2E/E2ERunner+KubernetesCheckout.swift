@@ -88,8 +88,9 @@ extension E2ERunner {
             "unbound, it says the page's context, the one the warnings read",
             await eventually(10) { panel.pagePoint?.context == "fake-dev" && panel.pagePoint?.production == false },
             "\(String(describing: panel.pagePoint))")
-        check("and draws it", await shownText(15) { $0.contains("Not bound — ") && $0.contains("fake-dev") } != nil)
-        check("the warnings say whose they are", await shownText(15) { $0.contains("WARNINGS · ") } != nil)
+        // In a narrow sidebar these wrap: each looked for by words one line holds.
+        check("and draws it", await shownText(15) { $0.contains("Not bound") } != nil)
+        check("the warnings say whose they are", await shownText(15) { $0.contains("CURRENT") } != nil)
         let listed = model.selectedName == "fake-dev" && model.namespacesRefused == nil && !model.namespaces.isEmpty
         if listed, !model.namespaces.contains("shop") {
             check(
@@ -100,7 +101,8 @@ extension E2ERunner {
             check(
                 "the suggestion is the page's context and the files' one namespace",
                 panel.suggestion == .bind(context: "fake-dev", namespace: "shop", production: false), "\(String(describing: panel.suggestion))")
-            check("drawn, beside Choose Another…", await shownText(15) { $0.contains("Bind to fake-dev · shop") && $0.contains("Choose Another") } != nil)
+            check("drawn", await shownText(15) { $0.contains("Bind to fake-dev") } != nil)
+            check("beside Choose Another…", await shownText(15) { $0.contains("Choose Another") } != nil)
             fake.forgetRequests()
             check("one press binds it", panel.bindSuggested() && panel.binding?.context == "fake-dev" && panel.binding?.namespace == "shop")
             check("with the guess's labels", panel.binding?.selector == "app.kubernetes.io/part-of=ot-shop", "\(String(describing: panel.binding))")

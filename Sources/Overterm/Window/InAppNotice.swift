@@ -10,13 +10,14 @@ import SwiftUI
 /// only from a card that reads the screen again (the Inbox, the overview).
 package struct InAppNotice: Equatable, Identifiable, Sendable {
     package let id: UUID
-    package let tab: UUID
+    /// Nil for one that is about no tab (a link not followed): no Open.
+    package let tab: UUID?
     /// "api — Claude".
     package let title: String
     /// What it asks: the question on its screen, else its notification.
     package let text: String
 
-    package init(id: UUID = UUID(), tab: UUID, title: String, text: String) {
+    package init(id: UUID = UUID(), tab: UUID?, title: String, text: String) {
         self.id = id
         self.tab = tab
         self.title = title
@@ -93,7 +94,7 @@ package struct InAppNoticeView: View {
     package var body: some View {
         if let notice = model.notice {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "bell.badge").font(.system(size: ChromeMetrics.text(13))).foregroundStyle(TabStatusStyle.signal)
+                Image(systemName: notice.tab == nil ? "link" : "bell.badge").font(.system(size: ChromeMetrics.text(13))).foregroundStyle(TabStatusStyle.signal)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: notice.title).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
@@ -104,12 +105,14 @@ package struct InAppNoticeView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("notice.text")
                 Spacer(minLength: 6)
-                Button("Open") {
-                    open(notice.tab)
-                    model.dismiss()
+                if let tab = notice.tab {
+                    Button("Open") {
+                        open(tab)
+                        model.dismiss()
+                    }
+                    .focusable(false)
+                    .accessibilityIdentifier("notice.open")
                 }
-                .focusable(false)
-                .accessibilityIdentifier("notice.open")
                 Button {
                     model.dismiss()
                 } label: {

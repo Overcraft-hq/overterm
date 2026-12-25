@@ -83,6 +83,51 @@ final class PaletteSettingsTests: XCTestCase {
         }
     }
 
+    /// A choice lists its values in the palette, the one in use marked and
+    /// highlighted; one picked is written, the rest of the file kept.
+    func testAChoiceListsItsValuesInPlace() throws {
+        let store = settings("{\n  // mine\n  \"appearance.density\": \"compact\"\n}\n")
+        let palette = PaletteModel()
+        palette.reset(with: PaletteSettings.items(settings: store) { _ in XCTFail("chosen, not opened") })
+        palette.query = "density"
+        let row = try XCTUnwrap(palette.results.first { $0.id == "setting.appearance.density" })
+        XCTAssertTrue(row.subtitle?.hasSuffix("— Compact") == true, "its label, as Settings says it: \(row.subtitle ?? "")")
+        XCTAssertEqual(row.verb, "choose its value")
+        palette.selectedIndex = palette.results.firstIndex { $0.id == row.id } ?? 0
+        palette.choose(row)
+        XCTAssertEqual(palette.results.map(\.title), ["Compact", "Regular", "Comfortable"])
+        XCTAssertEqual(palette.selected?.title, "Compact")
+        XCTAssertEqual(palette.selected?.subtitle, "in use")
+        palette.restock([])
+        XCTAssertEqual(palette.results.count, 3, "the rows behind it coming again change nothing here")
+        XCTAssertTrue(palette.stopChoosing())
+        XCTAssertEqual(palette.query, "density")
+        XCTAssertEqual(palette.selected?.id, row.id)
+        XCTAssertFalse(palette.stopChoosing())
+
+        palette.choose(row)
+        palette.query = "comf"
+        palette.selected?.perform(true, [:])
+        XCTAssertEqual(store.string("appearance.density"), "comfortable")
+        XCTAssertTrue(store.fileText.contains("// mine"), store.fileText)
+    }
+
+    /// No security choice is listed: held ones, agents', the ones that ask.
+    func testSecurityChoicesOnlyOpen() throws {
+        let store = settings()
+        var seen = 0
+        for spec in SettingsSchema.all {
+            guard case .choice = spec.kind, PaletteSettings.isGuarded(spec) else { continue }
+            seen += 1
+            XCTAssertNil(PaletteSettings.choosesInPlace(spec, settings: store), spec.key)
+            XCTAssertNil(PaletteSettings.items(settings: store) { _ in }.first { $0.id == "setting.\(spec.key)" }?.choices, spec.key)
+        }
+        XCTAssertGreaterThanOrEqual(seen, 5)
+        for key in ["agents.containerNetwork", "general.confirmClose", "terminal.clipboardRead", "browser.isolation"] {
+            XCTAssertTrue(PaletteSettings.isGuarded(try XCTUnwrap(SettingsSchema.byKey[key])), key)
+        }
+    }
+
     /// Themes: from what the catalogue holds, the one in use said, Return
     /// applies and ⌥Return opens; they come after a setting of the query.
     func testThemeRows() throws {

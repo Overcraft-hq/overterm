@@ -736,7 +736,7 @@ package struct SettingsPageView: View {
     }
 
     @ViewBuilder private var problems: some View {
-        let list = model.section == .shortcuts ? keybindings.problems : settings.problems
+        let list = model.section == .shortcuts ? keybindings.problems + keybindings.sequenceProblems : settings.problems
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(list, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.callout) }
@@ -1990,7 +1990,7 @@ private struct SettingsJSONView: View {
                 if let typingError {
                     Label(typingError, systemImage: "xmark.octagon").foregroundStyle(.red)
                 } else {
-                    ForEach(isKeybindings ? keybindings.problems : settings.problems, id: \.self) {
+                    ForEach(isKeybindings ? keybindings.problems + keybindings.sequenceProblems : settings.problems, id: \.self) {
                         Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
                 }
@@ -2180,6 +2180,11 @@ private struct ShortcutRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(command.title).foregroundStyle(theme.text)
                 Text(verbatim: command.id).font(.system(size: ChromeMetrics.text(10), design: .monospaced)).foregroundStyle(theme.dimText.opacity(0.7))
+                let steps = keybindings.sequences.filter { $0.command == command.id }
+                if !steps.isEmpty {
+                    Text(verbatim: "Also " + steps.map(\.sequence.display).joined(separator: ", ")).font(.caption).foregroundStyle(theme.dimText)
+                        .accessibilityIdentifier("settings.shortcut.sequence.\(command.id)")
+                }
                 // The clash said in the row, not only in a tooltip (SET-U8).
                 if !clashes.isEmpty {
                     Label(

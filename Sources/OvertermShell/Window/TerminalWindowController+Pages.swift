@@ -92,7 +92,7 @@ extension TerminalWindowController {
     package func installPageKeys() {
         pageKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.noteKubernetesWindowInput(event)
-            guard let self, self.handlePageKey(event) else { return event }
+            guard let self, !self.keySequenceTakes(event), self.handlePageKey(event) else { return event }
             return nil
         }
     }

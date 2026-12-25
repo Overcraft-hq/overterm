@@ -71,6 +71,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Overterm is in front (AGT-U9; TerminalWindowController+InAppNotice).
     package let inAppNotice = InAppNoticeModel()
     package var inAppNoticeView: InAppNoticeHostingView?
+    /// The first of two keys, held (TerminalWindowController+KeySequence).
+    package let keySequence = KeySequenceModel()
+    package var keySequenceView: KeySequenceHostingView?
+    var keySequenceKeys: Any?
     /// Whether Overterm is in front: a scenario's say (its window is never key).
     package var appIsActive: () -> Bool = { NSApp.isActive }
     /// The welcome sheet while it shows (`Welcome`; TerminalWindowController+Start).
@@ -1180,6 +1184,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // the held banner shows, which stands alone.
         installTipBanner(in: content, top: titleBottom, under: heldBanner, theme: theme)
         installInAppNotice(in: content, top: titleBottom, theme: theme)
+        installKeySequences(in: content, theme: theme)
         installWelcome()
 
         // The palette floats over everything, hidden until ⌘P.
@@ -1188,7 +1193,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 model: palette,
                 theme: theme,
                 onChoose: { [weak self] item, run in self?.choosePaletteItem(item, run: run) },
-                onDismiss: { [weak self] in self?.hidePalette() }
+                onDismiss: { [weak self] in
+                    // Esc from a setting's values goes back to the rows first.
+                    guard let self, !self.palette.stopChoosing() else { return }
+                    self.hidePalette()
+                }
             ))
         // The themes, read once a launch when ⌘K first opens: their rows
         // join the palette showing when they arrive.
@@ -1653,7 +1662,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
             showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
             newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } },
-            askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) })
+            askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) },
+            rename: { [weak self] pane in self?.showPaneRename(for: pane) },
+            needs: { [weak self, weak tab] pane, need in tab.flatMap { self?.host(of: $0) }?.setNeed(need, of: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.
@@ -2314,7 +2325,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     fontSize: Self.savedFontSize(tab),
                     zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil,
                     paneQueues: savedPaneQueues(tab),
-                    browserMarks: browserPages(of: tab)?.savedMarks)
+                    browserMarks: browserPages(of: tab)?.savedMarks, paneNames: Self.savedPaneNames(tab))
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -2601,6 +2612,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         // Scheduled prompts come back, paused unless their agent is resumed.
         for (index, pane) in (made.isEmpty ? [terminal] : made).enumerated() {
+            pane.givenName = saved.name(ofPane: index)
             restorePromptQueue(saved.queue(ofPane: index), in: pane, resumesAgent: resumesAgents && saved.resume(ofPane: index) != nil)
         }
         tab.customTitle = saved.customTitle
@@ -3669,6 +3681,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         }
         if let overlay = store.overlay(at: point) {
             NSMenu.popUpContextMenu(menu(for: overlay), with: event, for: strip)
+            return true
+        }
+        if let place = store.stripEnd(at: point) {
+            NSMenu.popUpContextMenu(menu(for: place), with: event, for: strip)
             return true
         }
         guard let tab = store.tab(at: point) else { return false }
@@ -5119,6 +5135,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             NSSound.beep()
             return false
         }
+        // A setting's values, listed in the palette's place.
+        if run, item.choices != nil {
+            palette.choose(item)
+            return true
+        }
         hidePalette()
         item.perform(run, palette.values)
         return true
@@ -6519,6 +6540,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         DiskSpaceGuard.shared.window(self, visible: false)
         if let rightClickMonitor { NSEvent.removeMonitor(rightClickMonitor) }
         if let pageKeys { NSEvent.removeMonitor(pageKeys) }
+        if let keySequenceKeys { NSEvent.removeMonitor(keySequenceKeys) }
         if let dragMonitor { NSEvent.removeMonitor(dragMonitor) }
         if let peekKeys { NSEvent.removeMonitor(peekKeys) }
         for observer in tipObservers { NotificationCenter.default.removeObserver(observer) }

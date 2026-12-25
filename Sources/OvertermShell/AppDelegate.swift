@@ -101,6 +101,11 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             other.showWindow(nil)
         }
         controller.showWindow(nil)
+        if !pendingOpen.isEmpty {
+            let urls = pendingOpen
+            pendingOpen = []
+            application(NSApp, open: urls)
+        }
         // The Start card (onboarding 7.2): only now, after the window and
         // whatever the session restored; never by itself in an isolated run
         // — the `onboarding` scenario hands it a launch.
@@ -395,15 +400,29 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         Task { await UpdateChecker.shared.check() }
     }
 
-    /// Finder's Open With, a drop on the Dock icon — or, as a browser, a
-    /// web link from another app: full size, locked, in the window in front
-    /// (`openOutsideLink`). An isolated run takes no web link.
-    package func application(_ application: NSApplication, open urls: [URL]) {
-        let (web, other) = BrowserDefault.split(urls)
-        if !other.isEmpty { windowController?.open(other) }
-        guard BrowserDefault.takesLinks(isolated: AppEnvironment.isIsolated) else { return }
-        for url in web { (WindowList.front ?? windowController)?.openOutsideLink(url) }
+    /// The Dock icon's menu: the tabs that need you, the most urgent first.
+    package func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        DockMenu.menu(tabs: WindowList.tabs(first: windowController)) { id in WindowList.owner(ofTab: id)?.reveal(tabID: id) }
     }
+
+    /// Finder's Open With, a drop on the Dock icon, an overterm: link — or,
+    /// as a browser, a web link from another app: full size, locked, in the
+    /// window in front (`openOutsideLink`). An isolated run takes no link.
+    package func application(_ application: NSApplication, open urls: [URL]) {
+        // Opened by a file or a link: they come before the window does.
+        guard let windowController else { return pendingOpen += urls }
+        let (web, other) = BrowserDefault.split(urls)
+        let files = other.filter(\.isFileURL)
+        if !files.isEmpty { windowController.open(files) }
+        // One link at a time, and never in an isolated run: the user's own
+        // links aren't a test's.
+        if !AppEnvironment.isIsolated, let link = other.first(where: OvertermLink.isOne) { windowController.open(link: link.absoluteString) }
+        guard BrowserDefault.takesLinks(isolated: AppEnvironment.isIsolated) else { return }
+        for url in web { (WindowList.front ?? windowController).openOutsideLink(url) }
+    }
+
+    /// What Overterm was opened with, before there was a window to open it in.
+    private var pendingOpen: [URL] = []
 
     /// Finder's "New Overterm Tab Here" (Info.plist NSServices): the
     /// selected files and folders, as for Open With.

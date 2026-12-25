@@ -57,6 +57,14 @@ final class AcknowledgementsTests: XCTestCase {
         XCTAssertEqual(all.first { $0.name == "DuckDB" }?.version, String(duckdb), "run Scripts/fetch-licenses.sh")
     }
 
+    func testTheCADReaderIsThePinnedOne() throws {
+        let script = try source("Scripts/fetch-occt.sh")
+        let kernel = try XCTUnwrap(script.firstMatch(of: /OCCT_VERSION="([^"]+)"/)?.1)
+        let reader = try XCTUnwrap(script.firstMatch(of: /OCCT_IMPORT_VERSION="([^"]+)"/)?.1)
+        XCTAssertEqual(all.first { $0.name == "Open CASCADE Technology" }?.version, String(kernel), "run Scripts/fetch-licenses.sh")
+        XCTAssertEqual(all.first { $0.name == "occt-import-js" }?.version, String(reader), "run Scripts/fetch-licenses.sh")
+    }
+
     func testGhosttyAndTreeSitterAreThePinnedOnes() throws {
         let ghostty = try XCTUnwrap(try source("Scripts/build-ghosttykit.sh").firstMatch(of: /GHOSTTY_REF="v([^"]+)"/)?.1)
         XCTAssertEqual(all.first { $0.name == "Ghostty" }?.version, String(ghostty), "run Scripts/fetch-licenses.sh")

@@ -1,4 +1,5 @@
 import AppKit
+import OvertermModelKit
 import PDFKit
 import SwiftUI
 
@@ -19,6 +20,10 @@ package final class StorageObjectModel: ObservableObject {
     @Published package private(set) var metadata: StorageMetadata?
     @Published package private(set) var preview = FilePreview.none
     @Published package private(set) var data = Data()
+    /// A 3D file's, read from a copy that is gone again by then.
+    @Published package private(set) var solid: ModelPreview?
+    /// Why a 3D file isn't drawn.
+    @Published package private(set) var solidProblem: String?
     package private(set) var session: StorageSession?
     private var ticket = 0
 
@@ -36,6 +41,8 @@ package final class StorageObjectModel: ObservableObject {
         metadata = nil
         preview = .none
         data = Data()
+        solid = nil
+        solidProblem = nil
         phase = .loading
         ticket += 1
         if visible { Task { await load() } }
@@ -50,21 +57,43 @@ package final class StorageObjectModel: ObservableObject {
             guard ticket == self.ticket else { return }
             self.metadata = metadata
             let kind = FilePreview.kind(of: object.name)
-            let limit = kind == .image || kind == .pdf ? FilePreview.fileLimit : FilePreview.textLimit
-            guard metadata.size > 0, kind == .image || kind == .pdf ? metadata.size <= limit : true else {
+            let limit = kind.isWhole ? FilePreview.fileLimit : FilePreview.textLimit
+            guard metadata.size > 0, kind.isWhole ? metadata.size <= limit : true else {
                 phase = .loaded
                 return
             }
             let range: ClosedRange<Int64>? = metadata.size > limit ? 0...(limit - 1) : nil
             let data = try await session.client.read(bucket: bucket, key: object.key, range: range)
             guard ticket == self.ticket else { return }
-            self.data = data
+            if case .model(let format) = kind {
+                let read = await Self.solid(data, name: object.name, format: format)
+                guard ticket == self.ticket else { return }
+                switch read {
+                case .success(let read): solid = ModelPreview(scene: read.scene, bytes: read.bytes)
+                case .failure(let error): solidProblem = error.sentence
+                }
+            } else {
+                self.data = data
+            }
             preview = FilePreview.make(name: object.name, data: data, truncated: range != nil)
             phase = .loaded
         } catch {
             guard ticket == self.ticket else { return }
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    /// A 3D file read as the editor's are: from a copy of its own, in a folder
+    /// of its own — nothing beside it to read —, removed again.
+    private nonisolated static func solid(_ data: Data, name: String, format: ModelFormat) async -> Result<(scene: ModelScene, bytes: Int64), ModelError> {
+        let folder = AppEnvironment.modelCopiesDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let file = folder.appendingPathComponent("model").appendingPathExtension((name as NSString).pathExtension)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try data.write(to: file)
+        } catch { return .failure(ModelError("There is no room for a copy to read it from.")) }
+        return await ModelPreview.read(file, format: format)
     }
 
     package func reload() {
@@ -74,6 +103,10 @@ package final class StorageObjectModel: ObservableObject {
 
     package func close() {
         object = nil
+        // A 3D file's scene and the file's bytes go with the pane.
+        ticket += 1
+        solid = nil
+        data = Data()
         phase = .idle
     }
 }
@@ -193,6 +226,12 @@ package struct StorageObjectView: View {
                 }
             case .pdf:
                 PDFPreview(data: model.data)
+            case .model:
+                if let solid = model.solid {
+                    ModelPreviewView(preview: solid, theme: theme, name: object.name)
+                } else {
+                    note(model.solidProblem ?? "This file can't be shown.")
+                }
             case .none:
                 note(
                     (model.metadata?.size ?? 0) > FilePreview.fileLimit

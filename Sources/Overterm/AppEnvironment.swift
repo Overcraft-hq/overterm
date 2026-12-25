@@ -95,6 +95,16 @@ package enum AppEnvironment {
             .appendingPathComponent("\(bundleIdentifier).screenshots-\(getpid())", isDirectory: true)
     }()
 
+    /// Where a stored 3D file is copied to be read from, a folder each, gone
+    /// again once it was: this run's own, as the screenshots'.
+    package static let modelCopiesDirectory: URL = {
+        if isIsolated || env["OVERTERM_SUPPORT_DIR"] != nil {
+            return supportDirectory.appendingPathComponent("Models", isDirectory: true)
+        }
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(bundleIdentifier).models-\(getpid())", isDirectory: true)
+    }()
+
     /// Where the browser's downloads go (browser plan, Stage 2): the
     /// person's Downloads folder; an isolated run's own folder instead.
     package static let downloadsDirectory: URL = {

@@ -9,12 +9,17 @@ package struct DiskTotal: Equatable, Sendable {
     /// Folders it couldn't list (macOS's privacy protection, mostly):
     /// at least this much too.
     package var unreadable = 0
+    /// What removing every path walked would free: `bytes` but a file
+    /// with names outside them (a hard link a project's `node_modules`
+    /// holds — pnpm's store) — its blocks stay while any name does.
+    package var frees: Int64
 
-    package init(bytes: Int64, files: Int, partial: Bool, unreadable: Int = 0) {
+    package init(bytes: Int64, files: Int, partial: Bool, unreadable: Int = 0, frees: Int64? = nil) {
         self.bytes = bytes
         self.files = files
         self.partial = partial
         self.unreadable = unreadable
+        self.frees = frees ?? bytes
     }
 }
 
@@ -55,13 +60,14 @@ package enum DiskWalk {
         DiskWalkThread.withoutMaterialising { walk(root: root, options: options, isCancelled: isCancelled, progress: progress) }
     }
 
-    /// The size of `paths` together, a hard link once across them; nil
-    /// when none of them is there.
+    /// The size of `paths` together, a hard link once across them, and
+    /// what removing them frees — a file only once all its names were
+    /// seen under them (`DiskTotal.frees`); nil when none of them is there.
     package static func total(_ paths: [String], deadline: Date, maxEntries: Int = 2_000_000, isCancelled: @escaping () -> Bool = { false }) -> DiskTotal? {
         DiskWalkThread.withoutMaterialising {
             var total = DiskTotal(bytes: 0, files: 0, partial: false)
             var found = false
-            var seen = Set<DiskSharedTable.InodeKey>()
+            var seen: [DiskSharedTable.InodeKey: LinkSeen] = [:]
             for path in paths {
                 var info = stat()
                 guard lstat(path, &info) == 0 else { continue }
@@ -83,17 +89,20 @@ package enum DiskWalk {
                     break
                 }
             }
+            // A file with a name the walk didn't meet stays on disk.
+            let held = seen.values.reduce(Int64(0)) { $0 + ($1.names < $1.count ? $1.bytes : 0) }
+            total.frees = max(0, total.bytes - held)
             return found ? total : nil
         }
     }
 
     private static func walk(root: String, options: Options, isCancelled: () -> Bool, progress: (Int, Int64) -> Void) -> DiskScanResult? {
-        var seen = Set<DiskSharedTable.InodeKey>()
+        var seen: [DiskSharedTable.InodeKey: LinkSeen] = [:]
         return walk(root: root, options: options, isCancelled: isCancelled, progress: progress, seen: &seen)
     }
 
     private static func walk(
-        root: String, options: Options, isCancelled: () -> Bool, progress: (Int, Int64) -> Void, seen: inout Set<DiskSharedTable.InodeKey>
+        root: String, options: Options, isCancelled: () -> Bool, progress: (Int, Int64) -> Void, seen: inout [DiskSharedTable.InodeKey: LinkSeen]
     ) -> DiskScanResult? {
         let start = (root as NSString).standardizingPath
         let rootFolder = DiskFolder(path: start)
@@ -223,7 +232,8 @@ package enum DiskWalk {
                 open.folder.newest = max(open.folder.newest, Double(status.st_mtimespec.tv_sec))
                 if status.st_nlink > 1, status.st_mode & S_IFMT == S_IFREG {
                     let key = DiskSharedTable.InodeKey(device: Int64(status.st_dev), inode: UInt64(status.st_ino))
-                    let first = seen.insert(key).inserted
+                    seen[key, default: LinkSeen(names: 0, count: Int(status.st_nlink), bytes: size)].names += 1
+                    let first = seen[key]?.names == 1
                     shared.link(key, bytes: size, count: Int(status.st_nlink), folder: open.folder.path)
                     if !first { size = 0 }
                 } else if !open.clones.isEmpty, open.clones.contains(fileName(entry)) {
@@ -268,6 +278,14 @@ package enum DiskWalk {
             root: rootFolder, unreadable: unreadable, partial: partial, date: Date(), passedOver: passedOver.sorted(), shared: shared, top: top, dataless: dataless)
         if !shared.isEmpty { DiskSizes.annotate(rootFolder, with: shared) }
         return result
+    }
+
+    /// A file of several names met by the walk: how many of its names,
+    /// how many it has, and its bytes.
+    struct LinkSeen {
+        var names: Int
+        var count: Int
+        var bytes: Int64
     }
 
     private static func fileName(_ entry: UnsafeMutablePointer<FTSENT>) -> String {
