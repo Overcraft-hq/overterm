@@ -4,9 +4,8 @@ import Security
 
 /// A server certificate this Mac doesn't trust (browser plan, Stage 2): a
 /// local development server's self-signed one, say. The page says so and
-/// offers Show Certificate; a local address — and only a local address
-/// whose name doesn't read as production — also offers Proceed, asked once
-/// more on a sheet, for that host, port and certificate, until Overterm
+/// offers Show Certificate; a local address — and only a local address —
+/// also offers Proceed, asked once more on a sheet, for that host, port and certificate, until Overterm
 /// quits. Never a global bypass, never on disk. Pure but for `fingerprint`.
 package enum BrowserTrust {
     /// Where a certificate was refused: host and port.
@@ -35,7 +34,6 @@ package enum BrowserTrust {
     package enum Offer: Equatable, Sendable {
         case proceed
         case notLocal
-        case production
     }
 
     /// The challenge's answer: the system's unless this run proceeded past
@@ -46,13 +44,9 @@ package enum BrowserTrust {
     }
 
     /// Proceed only for a local address — the loopback, `*.localhost`,
-    /// `*.test`, `*.local`, a private network's address — whose name
-    /// doesn't read as production (`ProductionNames`): anything else is
+    /// `*.test`, `*.local`, a private network's address: anything else is
     /// for Safari, where the person sees the whole story.
-    package static func offer(for target: Target) -> Offer {
-        guard isLocal(target.host) else { return .notLocal }
-        return ProductionNames.matches(target.host) ? .production : .proceed
-    }
+    package static func offer(for target: Target) -> Offer { isLocal(target.host) ? .proceed : .notLocal }
 
     package static func isLocal(_ rawHost: String) -> Bool {
         let host = rawHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]."))
@@ -104,8 +98,6 @@ package enum BrowserTrust {
             case .proceed: ""
             case .notLocal:
                 "<p class=note>Only a local address (localhost, 127.0.0.1, <code>*.localhost</code>, <code>*.test</code>, a private network's) can be proceeded to here. Open it in Safari to decide.</p>"
-            case .production:
-                "<p class=note>Its name reads as production, so Overterm doesn't offer to proceed. Open it in Safari to decide.</p>"
             }
         let proceed = offer == .proceed ? "<button id=proceed onclick=\"send('proceed')\">Proceed to \(host)…</button>" : ""
         return """
