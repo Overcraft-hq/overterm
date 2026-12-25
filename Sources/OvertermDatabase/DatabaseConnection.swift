@@ -335,8 +335,13 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         tokenURL = try c.decodeIfPresent(String.self, forKey: .tokenURL) ?? ""
         oauthScope = try c.decodeIfPresent(String.self, forKey: .oauthScope) ?? ""
         kerberosService = try c.decodeIfPresent(String.self, forKey: .kerberosService) ?? ""
-        // A value a later version adds reads as unset, never as a failure.
-        agentAccess = try? c.decodeIfPresent(DatabaseAgentAccess.self, forKey: .agentAccess)
+        // A value this version doesn't know was still a choice: closed to
+        // agents, never the default, which reads.
+        do {
+            agentAccess = try c.decodeIfPresent(DatabaseAgentAccess.self, forKey: .agentAccess)
+        } catch {
+            agentAccess = .off
+        }
         agentSeesSecrets = try c.decodeIfPresent(Bool.self, forKey: .agentSeesSecrets) ?? false
         group = try c.decodeIfPresent(String.self, forKey: .group) ?? ""
     }

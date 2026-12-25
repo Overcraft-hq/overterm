@@ -140,3 +140,10 @@ package actor NoSQLDriver: DatabaseDriver {
     package func tables(in schema: String) async throws -> [CatalogTable] { [] }
     package func columns(in schema: String) async throws -> [CatalogColumn] { [] }
 }
+
+extension DatabaseError {
+    /// A read-only connection whose server refused to make it so.
+    package static func notMadeReadOnly(_ words: String) -> DatabaseError {
+        .failed("Not connected: this connection is marked read-only, and the server refused to make it so — \(words)")
+    }
+}

@@ -69,12 +69,21 @@ package actor PostgresDriver: DatabaseCancelling {
             ).get()
             connection = opened
             if config.readOnly {
-                _ = try? await opened.simpleQuery("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY").get()
+                // Nothing else keeps this connection to reading: one the
+                // server wouldn't make so is not opened.
+                do {
+                    _ = try await opened.simpleQuery("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY").get()
+                } catch {
+                    await close()
+                    throw DatabaseError.notMadeReadOnly(Self.describe(error))
+                }
             }
             // Its backend, known before anything runs: Stop cancels it from another connection (DB-U3).
             let pid = Collected(limit: 1)
             _ = try? await opened.simpleQuery("SELECT pg_backend_pid()") { pid.add($0) }.get()
             backendPID = pid.result.rows.first?.first.flatMap { $0 }.flatMap { Int($0) }
+        } catch let error as DatabaseError {
+            throw error
         } catch {
             throw DatabaseError.failed(Self.describe(error))
         }
