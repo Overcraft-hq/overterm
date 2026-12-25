@@ -451,7 +451,8 @@ package struct DockerPageView: View {
 
     private func banner(_ error: String) -> some View {
         ResourceBanner(
-            error, actions: [ResourceStateAction("Dismiss") { page.error = nil }], identifier: "docker.error", copy: { actions.copy($0) }, theme: theme)
+            error, actions: (page.errorSteps.text == error ? page.errorSteps.steps : []) + [ResourceStateAction("Dismiss") { page.error = nil }], identifier: "docker.error",
+            copy: { actions.copy($0) }, theme: theme)
     }
 
     private var list: some View {

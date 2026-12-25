@@ -78,6 +78,11 @@ extension TerminalWindowController {
         guard let verb = dockerPanelVerbs(row).first(where: { $0.key == pressed }), verb.unavailable == nil else {
             switch row {
             case .container(let container):
+                // No verb without an inspect that may know it: read, and said over the window.
+                if pressed == DockerKey.database.key, dockerPage.needsInspectForDatabase(container) {
+                    dockerPage.openInDatabase(container) { [weak self] in self?.dockerPanel.act($0, on: [container]) }
+                    return true
+                }
                 let key = DockerPanelKey.verbKeys.first { $0.key == pressed }
                 dockerPanel.error = key.map { dockerPage.keyRefusal($0, among: [container]) } ?? DockerPageModel.noContainerSelected
             case .project(let project):

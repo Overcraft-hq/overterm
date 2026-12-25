@@ -14,6 +14,7 @@ extension DockerPageModel {
         act: ((DockerEngine.ContainerAction) -> Void)? = nil
     ) -> [ResourceVerb] {
         let targets = targets ?? [container]
+        let own = act
         // Asked first where the engine's class says (DOCK-G1): the page's
         // own act asks itself; another's (the panel's) is asked here.
         let act: (DockerEngine.ContainerAction) -> Void =
@@ -52,7 +53,8 @@ extension DockerPageModel {
         ]
         // A database's own client, signed in from its env (DockerClient).
         let reference = imageReference(of: container, detail: detail)
-        if let client = DockerClient.kind(of: container, reference: reference) {
+        let read = readDetail(of: container, detail)
+        if let client = DockerClient.kind(of: container, reference: reference, detail: read) {
             verbs.append(
                 ResourceVerb(
                     title: "Open \(client.program) in a Tab", label: client.program, symbol: "cylinder", place: .button, key: "q", unavailable: notRunning
@@ -106,8 +108,11 @@ extension DockerPageModel {
                     note: emulation.summary + " " + emulation.advice(for: container, built: built)
                 ) { [weak self] in self?.runNatively(container, detail: detail) })
         }
-        if DockerDatabaseGuess.kind(of: container, reference: reference) != nil {
-            verbs.append(ResourceVerb(title: "Open in Database…", symbol: "cylinder", key: "d", group: 1) { [weak self] in self?.openInDatabase(container) })
+        if DockerDatabaseGuess.kind(of: container, reference: reference, detail: read) != nil {
+            verbs.append(
+                ResourceVerb(
+                    title: "Open in Database…", symbol: "cylinder", key: "d", unavailable: Settings.shared.databaseEnabled ? nil : Self.databaseOff, group: 1
+                ) { [weak self] in self?.openInDatabase(container, act: own) })
         }
         verbs += [
             ResourceVerb(title: "Copy Name", symbol: "doc.on.doc", group: 2) { [weak self] in self?.actions?.copy(container.name) },

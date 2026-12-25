@@ -6813,7 +6813,7 @@ Tested against mariadb:11.4 (`DatabaseDriverTests.testMariaDB`).
   as one (nothing there, no such host, TLS), JSON values as text. A pasted
   address fills the form (`KindAddress`, `HTTPKindFields`). Docker:
   `neo4j` maps to its HTTP port, and InfluxDB and DynamoDB Local — which
-  have no client in `DockerClient` — through `DockerDatabaseGuess.panelOnlyWords`.
+  have no client in `DockerClient` — through `DockerDatabaseGuess.panelOnly`.
 - **DynamoDB** (`DynamoDBDriver`, `DynamoDBText`): the JSON API
   (`X-Amz-Target: DynamoDB_20120810.*`) signed by `S3Signer` as service
   `dynamodb`; an AWS profile, or the access key (User) and its secret (the
@@ -8814,14 +8814,39 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   another run that don't run and were made over ten minutes ago are
   removed — a never-started one would hold its volume for good, and
   another Overterm may still be reading through a newer one.
-- **Open in Database** (`d`, `DockerDatabaseGuess`, pure): a PostgreSQL,
-  MySQL, MariaDB, ClickHouse, Redis or MongoDB container as a connection — the kind from
-  its image, user, password and database from the variables its image's
-  documentation asks for, the host port it publishes — in the Database
-  panel's form, filled in. Nothing is saved until the form is, and then
-  the password goes to the keychain as any connection's does. A port not
-  published can't be reached from the Mac (the containers live in a VM),
-  and says so.
+- **Open in Database** (`d`, `DockerDatabaseGuess`, pure): a database's
+  container as a connection — the kind from its image, the user, password
+  and database from the variables its image's documentation asks for, the
+  host port it publishes — in the Database panel's form, filled in. Nothing
+  is saved until the form is, and then the password goes to the keychain as
+  any connection's does. A server already saved — the same kind, host, port,
+  tunnel, user and database (`DatabaseStore.saved(like:)`) — is opened and stood on in the
+  panel instead: a second `d` makes no copy.
+  *Which kind*: the words of the image's last component, then its whole
+  path's less a component named for a tool (`DockerClient.readings`) — so
+  `platform-tools/postgres` is PostgreSQL, `mongo-express` a UI. What has no
+  client to run inside is in `DockerDatabaseGuess.panelOnly` (Elasticsearch,
+  Kafka, Prometheus, Loki, Tempo, MinIO…). An image Compose built is named
+  `<project>-<service>` and may say nothing: it is a database when it
+  exposes the kind's port *and* its service is called one (`db`) or its env,
+  once inspected, holds that image's names — never by the port or the env
+  alone, since an API has its database's password.
+  *Why not* (`DockerDatabaseGuess.Refusal`, `DatabaseRefusal.swift`), a
+  reason each: not running, its port not published — with those that are,
+  and what they speak —, a network that publishes none, a remote host's
+  loopback, no kind the client speaks (the kinds listed from the tables);
+  and an engine or an inspect that fails is said too. The port inside is the
+  one its command or its env names (`DatabasePort`), else the image's. Each
+  names the next step, and offers what can be done from there: Start, its
+  own client, the `ports:` line for its compose service copied — the file is
+  the repository's and never written. It is said where the verb was pressed:
+  the page's banner while it is on screen, else a sheet over the window (the
+  rail's panel, the right slot). With `database.enabled` off the verb is
+  greyed with why.
+  *The env's names* are one table, `DatabaseImageEnv`: the guess reads it by
+  value, the client in the container by name, and Kubernetes' `d` from the
+  pod's spec. A `_FILE` — a secret's file — is never read: the form says
+  which field to type.
 - **A database's own client** (`q`, `DockerClient`, pure): a running
   PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB, ClickHouse,
   Cassandra or Scylla, Neo4j or SQL Server container opens its own

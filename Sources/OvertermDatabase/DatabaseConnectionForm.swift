@@ -12,6 +12,9 @@ package struct DatabaseConnectionForm: View {
     /// Filled in from elsewhere (a container's env): shown masked, kept
     /// only if the connection is saved — then in the keychain.
     package var suggestedPassword = ""
+    /// What the place it was filled in from couldn't say: a password kept
+    /// in a secret's file, left to type.
+    package var note: String?
 
     @State private var password = ""
     @State private var serviceAccount = ""
@@ -33,13 +36,14 @@ package struct DatabaseConnectionForm: View {
     /// The connection as the form opened it: a lowering already saved isn't asked again.
     private let original: DatabaseConnection
 
-    package init(connection: DatabaseConnection, isNew: Bool, store: DatabaseStore, done: @escaping (DatabaseConnection?) -> Void, suggestedPassword: String = "") {
+    package init(connection: DatabaseConnection, isNew: Bool, store: DatabaseStore, done: @escaping (DatabaseConnection?) -> Void, suggestedPassword: String = "", note: String? = nil) {
         self._connection = State(initialValue: connection)
         self.original = connection
         self.isNew = isNew
         self.store = store
         self.done = done
         self.suggestedPassword = suggestedPassword
+        self.note = note
     }
 
     private var hasSavedPassword: Bool { !isNew && store.secrets.value(.password, for: connection.id) != nil }
@@ -53,6 +57,15 @@ package struct DatabaseConnectionForm: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(isNew ? "New Connection" : "Edit Connection").font(.system(size: ChromeMetrics.text(15), weight: .semibold))
                 .onAppear { if password.isEmpty { password = suggestedPassword } }
+            if let note {
+                Label {
+                    Text(verbatim: note).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                } icon: {
+                    Image(systemName: "key")
+                }
+                .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(.secondary)
+                .accessibilityIdentifier("databaseFormNote")
+            }
             Form {
                 TextField("Name", text: $connection.name)
                 Picker("Database", selection: $connection.kind) {

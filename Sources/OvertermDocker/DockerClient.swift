@@ -47,7 +47,7 @@ package enum DockerClient {
         /// percona-distribution-postgresql PostgreSQL.
         package static let imageWords: [(Kind, Set<String>)] = [
             (.mongo, ["mongo", "mongodb"]),
-            (.postgres, ["postgres", "postgresql", "postgis", "timescaledb", "pgvector"]),
+            (.postgres, ["postgres", "postgresql", "postgis", "timescaledb", "pgvector", "citus", "paradedb"]),
             (.mariadb, ["mariadb"]),
             (.mysql, ["mysql", "percona"]),
             (.valkey, ["valkey"]),
@@ -90,13 +90,28 @@ package enum DockerClient {
         components.flatMap { $0.split(whereSeparator: { "-_.".contains($0) }).map(String.init) }
     }
 
+    /// What an image's name says, in the order to ask it: its last
+    /// component's own words, then all of them — a registry's path says it
+    /// too (`mssql/server`) — less a component named for a tool. Only the
+    /// last component makes the image itself one: `mongo-express` is a UI,
+    /// and `platform-tools/postgres` PostgreSQL. Empty for a tool.
+    package static func readings(_ components: [String]) -> [[String]] {
+        func isTool(_ component: String) -> Bool { !toolWords.isDisjoint(with: split([component])) }
+        guard let last = components.last, !last.isEmpty, !isTool(last) else { return [] }
+        return [split([last]), split(components.filter { !isTool($0) })]
+    }
+
     /// The kind an image is, by the words of its name; nil for one named
     /// for a tool beside a database (`postgres-exporter`, `mongo-express`).
-    package static func kind(of image: String) -> Kind? { kind(words: words(of: image)) }
+    package static func kind(of image: String) -> Kind? { kind(readings: readings(components(of: image))) }
 
-    private static func kind(words: [String]) -> Kind? {
+    private static func kind(readings: [[String]]) -> Kind? {
+        for words in readings { if let kind = kind(words: words) { return kind } }
+        return nil
+    }
+
+    package static func kind(words: [String]) -> Kind? {
         let words = Set(words)
-        guard !words.isEmpty, words.isDisjoint(with: toolWords) else { return nil }
         return Kind.imageWords.first { !$0.1.isDisjoint(with: words) }?.0
     }
 
@@ -109,13 +124,55 @@ package enum DockerClient {
     /// `admin-panel` keeps its built `postgres`'s psql. Docker lists an
     /// image by its ID once its tag has moved on to a newer one (a pull):
     /// then `reference` says, the name inspect keeps (`Config.Image`).
-    package static func kind(of container: ContainerSummary, reference: String? = nil) -> Kind? {
-        imageWords(of: container, reference: reference).flatMap(kind(words:))
+    /// One Compose built is known by more than its name (`builtKind`), its
+    /// env once `detail` has read it.
+    package static func kind(of container: ContainerSummary, reference: String? = nil, detail: ContainerDetail? = nil) -> Kind? {
+        guard let components = imageComponents(of: container, reference: reference) else { return nil }
+        return kind(readings: readings(components)) ?? builtKind(container, components, reference: reference, detail: detail)
+    }
+
+    /// Words a compose service is called by when it is a database, whichever.
+    static let databaseServiceWords: Set<String> = ["db", "database", "databases", "datastore", "pg", "sql", "cache", "kv"]
+
+    /// Whether Compose built its image, naming it after this service, and
+    /// the name says no kind: its env, once read, may still.
+    package static func isBuiltUnnamed(_ container: ContainerSummary, reference: String? = nil) -> Bool {
+        guard let components = imageComponents(of: container, reference: reference) else { return false }
+        return kind(readings: readings(components)) == nil && isBuilt(container, components, reference: reference)
+    }
+
+    private static func isBuilt(_ container: ContainerSummary, _ components: [String], reference: String?) -> Bool {
+        guard container.composeProject != nil, let service = container.composeService?.lowercased(), components.last == service else { return false }
+        // Compose's name for it led with the project's, dropped by now:
+        // `db` alone is an image's own name.
+        return self.components(of: listsImageByID(container) ? reference ?? "" : container.Image).last != service
+    }
+
+    /// A service's image built from a database's: the port that kind
+    /// serves on, exposed, and either the env its image is told by or sets
+    /// itself, or a service called a database (`db`). The port alone, or
+    /// the env alone — an API has its database's password — says nothing.
+    private static func builtKind(_ container: ContainerSummary, _ components: [String], reference: String?, detail: ContainerDetail?) -> Kind? {
+        guard isBuilt(container, components, reference: reference), !readings(components).isEmpty else { return nil }
+        var ports = Set((container.Ports ?? []).filter { $0.Type == "tcp" }.map(\.PrivatePort))
+        for port in (detail?.Config.ExposedPorts ?? [:]).keys where port.hasSuffix("/tcp") {
+            if let number = Int(port.dropLast(4)) { ports.insert(number) }
+        }
+        let serving = Kind.allCases.filter { kind in kind.database.map { ports.contains($0.port) } == true }
+        let given = detail.map { names(in: $0.env) } ?? []
+        if let kind = serving.first(where: { !DatabaseImageEnv.of($0).marks.isDisjoint(with: given) }) { return kind }
+        if let kind = serving.first(where: { kind in DatabaseImageEnv.of(kind).all.contains { given.contains($0) || given.contains($0 + "_FILE") } }) { return kind }
+        return databaseServiceWords.isDisjoint(with: split(components)) ? nil : serving.first
     }
 
     /// A container's image's words, by that rule — nil when the list
     /// names it by its ID and nothing else does.
     package static func imageWords(of container: ContainerSummary, reference: String? = nil) -> [String]? {
+        imageComponents(of: container, reference: reference).map(split)
+    }
+
+    /// Its image's name's components, a compose project's name dropped.
+    package static func imageComponents(of container: ContainerSummary, reference: String? = nil) -> [String]? {
         var image = container.Image
         if listsImageByID(container) {
             guard let reference else { return nil }
@@ -127,7 +184,7 @@ package enum DockerClient {
         {
             components[components.count - 1] = String(last.dropFirst(lead.count))
         }
-        return split(components)
+        return components
     }
 
     /// Whether the list names the image only by its ID: what Docker's
@@ -159,78 +216,75 @@ package enum DockerClient {
     /// Shell statements first, then the client's words: literals, or what
     /// `word` gives.
     package static func invocation(_ kind: Kind, env: Set<String>) -> (setup: [String], words: [String]) {
-        func word(_ names: String...) -> String? { DockerClient.word(names, in: env) }
+        let names = DatabaseImageEnv.of(kind)
+        func word(_ names: [String]) -> String? { DockerClient.word(names, in: env) }
         switch kind {
         case .postgres:
             // Over the socket, which the official image trusts. Its
             // database is named after POSTGRES_USER unless the env says;
             // Bitnami's is `postgres` whoever the user.
-            let user = word("POSTGRES_USER", "POSTGRESQL_USERNAME") ?? "postgres"
-            let database = word("POSTGRES_DB", "POSTGRESQL_DATABASE") ?? word("POSTGRES_USER") ?? "postgres"
-            let setup = word("POSTGRES_PASSWORD", "POSTGRESQL_PASSWORD").map { ["export PGPASSWORD=" + $0] } ?? []
+            let user = word(names.user) ?? "postgres"
+            let database = word(names.database) ?? word(["POSTGRES_USER"]) ?? "postgres"
+            let setup = word(names.password).map { ["export PGPASSWORD=" + $0] } ?? []
             return (setup, ["psql", "-U", user, "-d", database])
         case .mysql, .mariadb:
             let mariadb = kind == .mariadb
-            func mysqlWord(_ suffix: String) -> String? { mariadb ? word("MARIADB_" + suffix, "MYSQL_" + suffix) : word("MYSQL_" + suffix) }
             // 11.x images have no `mysql`, 10.3 and older no `mariadb`.
             var words = [mariadb ? "\"$(command -v mariadb || echo mysql)\"" : "mysql"]
             // The app's own user over root, as Open in Database — when the
             // image made it: it makes one only given its password too.
-            if let user = mysqlWord("USER"), let password = mysqlWord("PASSWORD") {
+            if let user = word(names.user), let password = word(names.password) {
                 words += ["-u", user, "-p" + password]
             } else {
                 words += ["-u", "root"]
                 let empty = env.contains("MYSQL_ALLOW_EMPTY_PASSWORD") || (mariadb && env.contains("MARIADB_ALLOW_EMPTY_ROOT_PASSWORD"))
-                if let password = mysqlWord("ROOT_PASSWORD") {
+                if let password = word(names.rootPassword) {
                     words.append("-p" + password)
                 } else if !empty {
                     // Asks for it.
                     words.append("-p")
                 }
             }
-            if let database = mysqlWord("DATABASE") { words.append(database) }
+            if let database = word(names.database) { words.append(database) }
             return ([], words)
         case .redis, .valkey:
-            let password = kind == .valkey ? word("VALKEY_PASSWORD", "REDIS_PASSWORD") : word("REDIS_PASSWORD")
-            let port = kind == .valkey ? word("VALKEY_PORT_NUMBER") : word("REDIS_PORT_NUMBER")
+            let password = word(names.password)
+            let port = word(names.port)
             // valkey-cli still reads REDISCLI_AUTH, its old name.
             return (password.map { ["export REDISCLI_AUTH=" + $0] } ?? [], [kind.program] + (port.map { ["-p", $0] } ?? []))
         case .mongo:
-            let user = word("MONGO_INITDB_ROOT_USERNAME", "MONGODB_ROOT_USER")
-            let password = word("MONGO_INITDB_ROOT_PASSWORD", "MONGODB_ROOT_PASSWORD")
+            let user = word(names.rootUser)
+            let password = word(names.rootPassword)
             // Images before 6 have only `mongo`.
             var words = ["\"$(command -v mongosh || echo mongo)\""]
             if let login = user ?? (password != nil ? "root" : nil) {
                 words += ["-u", login] + (password.map { ["-p", $0] } ?? []) + ["--authenticationDatabase", "admin"]
             }
-            if let database = word("MONGO_INITDB_DATABASE", "MONGODB_DATABASE") { words.append(database) }
+            if let database = word(names.database) { words.append(database) }
             return ([], words)
         case .clickhouse:
             // clickhouse-client reads CLICKHOUSE_USER and _PASSWORD itself:
             // exported only when they come from another name — Bitnami's
             // ADMIN ones, or a secret's file.
             var setup: [String] = []
-            let names = [
-                ("CLICKHOUSE_USER", ["CLICKHOUSE_USER", "CLICKHOUSE_ADMIN_USER"]), ("CLICKHOUSE_PASSWORD", ["CLICKHOUSE_PASSWORD", "CLICKHOUSE_ADMIN_PASSWORD"]),
-            ]
-            for (target, sources) in names {
+            for (target, sources) in [("CLICKHOUSE_USER", names.user), ("CLICKHOUSE_PASSWORD", names.password)] {
                 if let found = DockerClient.word(sources, in: env), found != "\"$\(target)\"" {
                     setup.append("export \(target)=\(found)")
                 }
             }
-            return (setup, ["clickhouse-client"] + (word("CLICKHOUSE_DB").map { ["--database", $0] } ?? []))
+            return (setup, ["clickhouse-client"] + (word(names.database).map { ["--database", $0] } ?? []))
         case .cassandra:
             // cqlsh takes no password from the env: it asks.
-            return ([], ["cqlsh"] + (word("CASSANDRA_USER").map { ["-u", $0] } ?? []))
+            return ([], ["cqlsh"] + (word(names.user).map { ["-u", $0] } ?? []))
         case .neo4j:
             // NEO4J_AUTH is `user/password`, or `none`.
-            guard let auth = word("NEO4J_AUTH") else { return ([], ["cypher-shell"]) }
+            guard let auth = word(names.auth) else { return ([], ["cypher-shell"]) }
             let split = #"[ "$NEO4J_AUTH" = none ] || export NEO4J_USERNAME="${NEO4J_AUTH%%/*}" NEO4J_PASSWORD="${NEO4J_AUTH#*/}""#
             return (auth == #""$NEO4J_AUTH""# ? [split] : ["NEO4J_AUTH=" + auth, split], ["cypher-shell"])
         case .mssql:
             // The tools moved to mssql-tools18 in 2022's CU14.
             var setup = ["c=/opt/mssql-tools18/bin/sqlcmd", #"[ -x "$c" ] || c=/opt/mssql-tools/bin/sqlcmd"#]
-            if let password = word("MSSQL_SA_PASSWORD", "SA_PASSWORD") { setup.append("export SQLCMDPASSWORD=" + password) }
+            if let password = word(names.password) { setup.append("export SQLCMDPASSWORD=" + password) }
             return (setup, [#""$c""#, "-S", "localhost", "-U", "sa", "-C"])
         }
     }
