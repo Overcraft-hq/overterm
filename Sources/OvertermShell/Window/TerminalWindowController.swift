@@ -1137,7 +1137,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // where the tab strip is.
         pages.add(
             .settings,
-            NSHostingView(rootView: SettingsPageView(model: settingsPage, settings: .shared, keybindings: .shared, theme: theme)),
+            SettingsPageView.hostingView(model: settingsPage, settings: .shared, keybindings: .shared, theme: theme),
             in: content, below: titleBottom)
         settingsPage.typeInNewTab = { [weak self] line in self?.typeFromSettings(line) }
 
