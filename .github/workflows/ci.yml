@@ -424,7 +424,7 @@ jobs:
       - name: Assemble and verify the app bundle
         id: bundle-build
         run: |
-          # LINKS=1: as it ships, with overterm://.
+          # LINKS=1: as it ships, with overterm:// and Shortcuts' actions.
           VERSION=9.9.9 BUILD=42 LINKS=1 make app
           test -x Overterm.app/Contents/MacOS/Overterm
           plist=Overterm.app/Contents/Info.plist
@@ -432,6 +432,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist" | grep -qx 42
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist" | grep -qx io.github.overcraft-hq.overterm
           /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$plist" | grep -qx overterm
+          test -s Overterm.app/Contents/Resources/Metadata.appintents/extract.actionsdata
           codesign --verify --strict Overterm.app
           # The Swift libraries it loads by @rpath are in it (make-app.sh
           # bundles them; this runner's macOS has them, older ones don't).

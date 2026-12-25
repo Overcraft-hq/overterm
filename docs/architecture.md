@@ -3835,6 +3835,14 @@ Only what ships claims the scheme: `make install` and `make app dmg` pass
 and the tests' never do, so none takes the links over from the installed app;
 an isolated run ignores any it is handed.
 
+**Shortcuts' actions** — New Task (its sheet, nothing started), Open
+Checkout (asked first, as a link's) and Go to the Tab That Needs You — are
+App Intents in the executable (`Sources/OvertermApp/Intents.swift`) over
+`ShortcutActions`. macOS lists them from `Metadata.appintents`, which Xcode
+makes for its own app targets and SwiftPM doesn't:
+`Scripts/app-intents-metadata.sh` runs Xcode's `appintentsmetadataprocessor`
+over what the compiler left beside the objects, in a `LINKS=1` bundle alone.
+
 The Dock icon's menu (`DockMenu`, `applicationDockMenu`) lists the tabs that
 need you, most urgent first (`TabActivity.comesFirst`), made as it opens.
 

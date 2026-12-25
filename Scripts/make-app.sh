@@ -283,7 +283,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# overterm:// links (OvertermLink), only in a bundle meant to be installed:
+# overterm:// links (OvertermLink) and Shortcuts' actions, only in a bundle meant to be installed:
 # LaunchServices gives a scheme to any bundle it has seen that claims it, so
 # a worktree's build, Overterm Dev or a scenario's app would take the links
 # from the installed one. make install and make dmg ask for it.
@@ -299,6 +299,8 @@ if [[ "${LINKS:-}" == 1 ]]; then
     -c "Add :CFBundleURLTypes:0:CFBundleTypeRole string Viewer" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
     -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string overterm" "$PLIST" >/dev/null
+  # Shortcuts' actions, for the same reason: macOS lists them by bundle.
+  "$ROOT/Scripts/app-intents-metadata.sh" "$BIN_PATH" "$CONTENTS/Resources"
 fi
 
 # DuckDB's library (Scripts/fetch-duckdb.sh), which the database client

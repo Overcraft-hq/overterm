@@ -35,6 +35,11 @@ if [[ "$built" != "$VERSION" ]]; then
   exit 1
 fi
 
+if [[ ! -s "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata" ]]; then
+  echo "error: Overterm.app has no Shortcuts actions (Metadata.appintents) — run: make app dmg" >&2
+  exit 1
+fi
+
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP" "$STAGE/"

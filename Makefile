@@ -68,7 +68,7 @@ e2e:
 ## TRAITS=E2E with the scenarios in a release build (make e2e's)
 CONFIG ?= release
 TRAITS ?=
-# overterm:// links: only the bundle that is installed
+# overterm:// links and Shortcuts' actions: only the bundle that is installed
 # or shipped has them.
 LINKS ?= $(if $(filter install dmg,$(MAKECMDGOALS)),1,)
 app:
