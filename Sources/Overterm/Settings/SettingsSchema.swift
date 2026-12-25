@@ -963,6 +963,44 @@ package enum SettingsSchema {
                 "A page of the Browser Page not shown for this long lets its page go to free memory, keeping its address and title; it loads again when it shows. Never a Private Page, nor one with something typed in it. 0: never.",
             kind: .integer(0...1440, step: 5, unit: "minutes"), defaultValue: .int(0), requires: "browser.enabled"),
         SettingSpec(
+            key: "browser.toolbarOrder", section: .browser, group: "Toolbar", title: "Buttons beside the address",
+            help:
+                "Drag to reorder; tick to show as a button. Every one is in the ✦ menu (what an agent is handed) or the ⋯ menu (Develop) at the toolbar's end either way, so the address keeps its room.",
+            kind: .order(BrowserToolbar.Action.allCases.map { .init(value: $0.rawValue, label: $0.title, toggle: $0.toggleKey) }),
+            defaultValue: .list(BrowserToolbar.Action.allCases.map(\.rawValue)), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarAskAgent", section: .browser, group: "Toolbar", title: "Ask an Agent About This Page as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarPickElement", section: .browser, group: "Toolbar", title: "Pick an Element for an Agent as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarScreenshot", section: .browser, group: "Toolbar", title: "Take a Screenshot as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarInspector", section: .browser, group: "Toolbar", title: "Web Inspector as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarDeviceMode", section: .browser, group: "Toolbar", title: "Device Mode as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarSiteData", section: .browser, group: "Toolbar", title: "Site Data as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarOpenExternally", section: .browser, group: "Toolbar", title: "Open in Your Browser as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(false), requires: "browser.enabled"),
+        SettingSpec(
+            key: "browser.toolbarExtensions", section: .browser, group: "Toolbar", title: "Extensions' buttons as a button",
+            help: "Always in its menu at the toolbar's end; on, a button beside the address too.", kind: .toggle,
+            defaultValue: .bool(true), requires: "browser.enabled"),
+        SettingSpec(
             key: "browser.serversShowAgents", section: .browser, group: "Servers", title: "List the agents' own listeners in Servers",
             help:
                 "Off: a port an agent's process holds — Claude Code's, an MCP server's — is left out of the Browser panel's Servers and the new page's list, so they show the servers you run.",

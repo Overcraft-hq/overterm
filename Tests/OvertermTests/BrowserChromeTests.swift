@@ -63,4 +63,28 @@ final class BrowserChromeTests: XCTestCase {
         XCTAssertEqual(BrowserStatusLine.tabs(agentsReach: false), [.console, .network, .storage])
         XCTAssertEqual(BrowserStatusLine.tabs(agentsReach: true).last, .agent)
     }
+
+    // MARK: The toolbar
+
+    func testTheButtonsShowInThePersonsOrderAndTheRestWaitInTheirMenu() {
+        let all = BrowserToolbar.Action.allCases.map(\.rawValue)
+        XCTAssertEqual(BrowserToolbar.visible(order: all) { $0.shownByDefault }, [.extensions], "by default the address keeps its room")
+        XCTAssertEqual(
+            BrowserToolbar.visible(order: ["inspector", "nonsense", "askAgent", "inspector"]) { $0 == .inspector || $0 == .askAgent }, [.inspector, .askAgent],
+            "the person's order, unknown names passed over, each once")
+        XCTAssertEqual(BrowserToolbar.visible(order: []) { $0 == .siteData }, [.siteData], "left out of the list: still offered, at the end")
+        XCTAssertEqual(BrowserToolbar.menuOnly(order: all) { $0 == .extensions }.count, BrowserToolbar.Action.allCases.count - 1)
+        XCTAssertEqual(BrowserToolbar.actions(in: .agent), [.askAgent, .pickElement])
+        XCTAssertTrue(BrowserToolbar.actions(in: .develop).contains(.inspector))
+        XCTAssertEqual(BrowserToolbar.Action.deviceMode.toggleKey, "browser.toolbarDeviceMode")
+    }
+
+    @MainActor
+    func testEveryToolbarSwitchIsASettingAndTheDefaultIsMenusOnly() {
+        for action in BrowserToolbar.Action.allCases {
+            XCTAssertEqual(SettingsSchema.byKey[action.toggleKey]?.defaultValue, .bool(action.shownByDefault), action.toggleKey)
+        }
+        XCTAssertNotNil(SettingsSchema.byKey["browser.toolbarOrder"])
+        XCTAssertEqual(Settings.shared.browserToolbarVisible, [.extensions])
+    }
 }

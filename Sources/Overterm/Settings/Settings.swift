@@ -626,6 +626,11 @@ package final class Settings: ObservableObject {
     package var browserSuspendAfter: Int { browserEnabled ? max(0, Int(number("browser.suspendAfter") ?? 0)) : 0 }
     /// Where the rail panel's servers, pinned and typed addresses open (browser Stage 4).
     package var browserOpensIn: BrowserPanel.OpensIn { BrowserPanel.OpensIn(rawValue: string("browser.opensIn")) ?? .column }
+    /// Browser UX: the toolbar's buttons beside the address, in the person's
+    /// order; the rest wait in the ✦ and ⋯ menus.
+    package var browserToolbarVisible: [BrowserToolbar.Action] {
+        BrowserToolbar.visible(order: value("browser.toolbarOrder")?.list ?? []) { bool($0.toggleKey) }
+    }
     /// Browser UX: the agents' own listeners listed in Servers too.
     package var browserServersShowAgents: Bool { bool("browser.serversShowAgents") }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }

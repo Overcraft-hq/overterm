@@ -339,7 +339,22 @@ package enum MainMenu {
     /// browser shows a page (`validateDevelopMenuItem`). User Agent's
     /// presets are Safari's list, not commands; Other… is.
     private static func developMenu(_ viewMenu: NSMenu) {
-        let develop = submenu(viewMenu, "Develop")
+        fillDevelop(submenu(viewMenu, "Develop"))
+    }
+
+    /// The browser toolbar's ⋯ (browser UX): View ▸ Develop's items, made
+    /// again for the toolbar's pop-up — the same commands, validated by the
+    /// window as the menu bar's are — without what ✦ holds.
+    package static func browserDevelopMenu() -> NSMenu {
+        let develop = NSMenu(title: "Develop")
+        fillDevelop(develop)
+        for id in ["browser.captureSizes", "browser.pickElement"] {
+            if let item = develop.items.first(where: { $0.identifier?.rawValue == id }) { develop.removeItem(item) }
+        }
+        return develop
+    }
+
+    private static func fillDevelop(_ develop: NSMenu) {
         // Safari's Web Inspector rows (analysis 4.7), first as in Safari's
         // Develop menu. Their keys act only while a browser has the
         // keyboard, so the items carry none: their tooltips say which.

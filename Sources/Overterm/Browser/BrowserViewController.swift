@@ -72,9 +72,34 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     private let forward = NSButton()
     private let reload = NSButton()
     package private(set) var cameraButton = NSButton()
+    /// The toolbar's buttons the person may show or leave in a menu
+    /// (`BrowserToolbar`, `browser.toolbarOrder`).
+    private let askButton = NSButton()
+    private let inspectButton = NSButton()
+    private let siteDataButton = NSButton()
+    private let externalButton = NSButton()
+    private let closeButton = NSButton()
+    /// ✦▾: what an agent is handed — the page, an element, its errors.
+    package private(set) var agentMenuButton = NSButton()
+    /// ⋯: Develop — View ▸ Develop's items, Site Data, Open in Your Browser.
+    package private(set) var developMenuButton = NSButton()
+    /// Whether the row ends with ×: the full size has none — its chip in the
+    /// window's strip, and its key, close it.
+    package var showsClose = true {
+        didSet { closeButton.isHidden = !showsClose }
+    }
+    /// The row's end: the buttons shown, in the person's order, then the menus.
+    private let trailing = NSStackView()
+    private var settingsWatch: AnyCancellable?
+    /// View ▸ Develop's items, made fresh for ⋯ (the window's; nil in a unit test).
+    package var developMenu: (() -> NSMenu?)?
     package private(set) var address = NSTextField()
     private let progress = NSView()
     private var progressWidth: NSLayoutConstraint!
+    /// The address field's end: at the row's buttons.
+    private var fieldTrailing: NSLayoutConstraint!
+    /// The one row of chrome's height (browser UX: 34 pt, was 38).
+    package static let toolbarHeight: CGFloat = 34
     private let page = NSView()
     /// A line said over the page's foot for a while: why a link went to
     /// the Web Inspector rather than the editor.
@@ -196,25 +221,29 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         button(
             cameraButton, "camera", "Take a Screenshot — secrets boxed out; ⌥-click for the page unmasked. Copied, and kept to drag out", #selector(takeScreenshot as () -> Void),
             id: "browserScreenshot")
-        let ask = NSButton()
+        let ask = askButton
         button(ask, "sparkles", "Ask an Agent About This Page", #selector(askAgent), id: "browserAskAgent")
         button(
             pickButton, "scope", KeyHints.help("Pick an Element — click one on the page to ask an agent about it; Esc cancels", command: "browser.pickElement"),
             #selector(toggleElementPick), id: "browserPickElement")
-        let inspect = NSButton()
+        let inspect = inspectButton
         button(inspect, "hammer", KeyHints.help("Web Inspector", command: "browser.inspector"), #selector(toggleInspector), id: "browserInspector")
         button(
             deviceButton, "iphone", KeyHints.help("Device Mode — the page at a phone's or tablet's size", command: "browser.deviceMode"),
             #selector(toggleDeviceMode), id: "browserDeviceMode")
-        let siteData = NSButton()
+        let siteData = siteDataButton
         button(siteData, "eraser", "Site Data", #selector(showSiteDataMenu(_:)), id: "browserSiteData")
-        let external = NSButton()
+        let external = externalButton
         button(external, "safari", "Open in Your Browser", #selector(openExternally), id: "browserExternal")
         button(moveButton, "rectangle.2.swap", "Move Page", #selector(movePagePressed), id: "browserMovePage")
         moveButton.isHidden = true
         button(zoomButton, "arrow.up.left.and.arrow.down.right", "Zoom Browser", #selector(toggleZoom), id: "browserZoom")
-        let close = NSButton()
+        let close = closeButton
         button(close, "xmark", "Close Browser", #selector(closeBrowser), id: "closeBrowser")
+        button(agentMenuButton, "sparkles", "Ask an Agent — about this page, an element you pick, its errors", #selector(showAgentMenu(_:)), id: "browserAgentMenu")
+        agentMenuButton.setAccessibilityLabel("Agent menu")
+        button(developMenuButton, "ellipsis.circle", "Develop — Web Inspector, Device Mode, site data and more", #selector(showDevelopMenu(_:)), id: "browserDevelopMenu")
+        developMenuButton.setAccessibilityLabel("Develop menu")
         zoomLevel.isBordered = false
         zoomLevel.target = self
         zoomLevel.action = #selector(resetZoom)
@@ -238,12 +267,17 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let field = BrowserBackground(color: EditorPicker.surface(theme), radius: 6)
         progress.wantsLayer = true
         progress.layer?.backgroundColor = theme.info.cgColor
-        for view in [address, progress, zoomLevel] as [NSView] {
+        // ↻ inside the field, as Safari has it.
+        for view in [address, progress, zoomLevel, reload] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             field.addSubview(view)
         }
 
-        let views: [NSView] = [back, forward, reload, field, extensionBar, cameraButton, ask, pickButton, inspect, deviceButton, siteData, external, moveButton, zoomButton, close]
+        trailing.orientation = .horizontal
+        trailing.alignment = .centerY
+        trailing.spacing = 2
+        trailing.setHuggingPriority(.required, for: .horizontal)
+        let views: [NSView] = [back, forward, field, trailing]
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             toolbar.addSubview(view)
@@ -416,39 +450,32 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         findHeight = findBar.heightAnchor.constraint(equalToConstant: 0)
         deviceHeight = deviceBar.heightAnchor.constraint(equalToConstant: 0)
         findBar.isHidden = true
+        fieldTrailing = field.trailingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -6)
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: root.topAnchor),
             toolbar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            toolbar.heightAnchor.constraint(equalToConstant: 38),
+            toolbar.heightAnchor.constraint(equalToConstant: Self.toolbarHeight),
             back.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 8),
             forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 2),
-            reload.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 2),
-            field.leadingAnchor.constraint(equalTo: reload.trailingAnchor, constant: 6),
-            field.trailingAnchor.constraint(equalTo: extensionBar.leadingAnchor, constant: -4),
-            extensionBar.trailingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: -2),
-            extensionBar.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
-            cameraButton.trailingAnchor.constraint(equalTo: ask.leadingAnchor, constant: -2),
+            field.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 6),
+            fieldTrailing,
+            trailing.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
+            trailing.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             field.heightAnchor.constraint(equalToConstant: 24),
             field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8),
             address.trailingAnchor.constraint(equalTo: zoomLevel.leadingAnchor, constant: -4),
-            zoomLevel.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -6),
+            zoomLevel.trailingAnchor.constraint(equalTo: reload.leadingAnchor, constant: -2),
             zoomLevel.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            reload.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -2),
+            reload.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            reload.widthAnchor.constraint(equalToConstant: 22),
             address.centerYAnchor.constraint(equalTo: field.centerYAnchor),
             progress.leadingAnchor.constraint(equalTo: field.leadingAnchor),
             progress.bottomAnchor.constraint(equalTo: field.bottomAnchor),
             progress.heightAnchor.constraint(equalToConstant: 2),
             progressWidth,
-            ask.trailingAnchor.constraint(equalTo: pickButton.leadingAnchor, constant: -2),
-            pickButton.trailingAnchor.constraint(equalTo: inspect.leadingAnchor, constant: -2),
-            inspect.trailingAnchor.constraint(equalTo: deviceButton.leadingAnchor, constant: -2),
-            deviceButton.trailingAnchor.constraint(equalTo: siteData.leadingAnchor, constant: -2),
-            siteData.trailingAnchor.constraint(equalTo: external.leadingAnchor, constant: -2),
-            external.trailingAnchor.constraint(equalTo: moveButton.leadingAnchor, constant: -2),
-            moveButton.trailingAnchor.constraint(equalTo: zoomButton.leadingAnchor, constant: -2),
-            zoomButton.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -2),
-            close.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
             self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -530,10 +557,21 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             noteLabel.bottomAnchor.constraint(equalTo: noteBox.bottomAnchor, constant: -6),
             noteLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
         ])
-        for view in [back, forward, reload, cameraButton, ask, pickButton, inspect, deviceButton, siteData, external, moveButton, zoomButton, close] {
+        for view in [back, forward] {
             view.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor).isActive = true
             view.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
+        for view in [cameraButton, ask, pickButton, inspect, deviceButton, siteData, external, moveButton, agentMenuButton, developMenuButton, zoomButton, close] {
+            view.widthAnchor.constraint(equalToConstant: 24).isActive = true
+            view.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        }
+        applyToolbar()
+        settingsWatch = Settings.shared.changes
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] keys in
+                guard keys.contains(where: { $0.hasPrefix("browser.") }) else { return }
+                self?.browserSettingsChanged()
+            }
         pageContainer.translatesAutoresizingMaskIntoConstraints = true
         pageContainer.autoresizingMask = [.width, .height]
         pageContainer.identifier = NSUserInterfaceItemIdentifier("browserPageContainer")
@@ -1346,7 +1384,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// remembered as the height it opens at.
     package func setConsoleHeight(_ height: CGFloat) {
         guard isConsoleOpen else { return }
-        let room = max(60, view.bounds.height - 38 - 30 - 24 - 80)
+        let room = max(60, view.bounds.height - Self.toolbarHeight - 30 - 24 - 80)
         consoleHeight.constant = min(max(60, height), room)
         openConsoleHeight = consoleHeight.constant
     }
@@ -1362,6 +1400,154 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         _ = view
         view.window?.makeFirstResponder(address)
         address.currentEditor()?.selectAll(nil)
+    }
+
+    // MARK: The toolbar's buttons and menus (browser UX, stage 2)
+
+    /// The buttons the person shows beside the address, in their order
+    /// (`browser.toolbarOrder`); the rest wait in ✦ and ⋯. Then the
+    /// menus, Move while the page can move, ⤢ and ×.
+    package func applyToolbar() {
+        let shown = Set(Settings.shared.browserToolbarVisible)
+        let order = BrowserToolbar.visible(order: Settings.shared.value("browser.toolbarOrder")?.list ?? []) { _ in true }
+        let views: [BrowserToolbar.Action: NSView] = [
+            .askAgent: askButton, .pickElement: pickButton, .screenshot: cameraButton, .inspector: inspectButton, .deviceMode: deviceButton,
+            .siteData: siteDataButton, .openExternally: externalButton, .extensions: extensionBar,
+        ]
+        for view in trailing.arrangedSubviews { trailing.removeArrangedSubview(view) }
+        for action in order {
+            guard let view = views[action] else { continue }
+            trailing.addArrangedSubview(view)
+            if action == .extensions { extensionBar.allowed = shown.contains(.extensions) } else { view.isHidden = !shown.contains(action) }
+        }
+        for view in [moveButton, agentMenuButton, developMenuButton, zoomButton, closeButton] as [NSView] { trailing.addArrangedSubview(view) }
+        updateMoveButton()
+    }
+
+    /// The buttons shown now, by action — the scenario's.
+    package var toolbarShown: [BrowserToolbar.Action] {
+        let views: [(BrowserToolbar.Action, NSView)] = [
+            (.askAgent, askButton), (.pickElement, pickButton), (.screenshot, cameraButton), (.inspector, inspectButton), (.deviceMode, deviceButton),
+            (.siteData, siteDataButton), (.openExternally, externalButton),
+        ]
+        return views.filter { !$0.1.isHidden && $0.1.superview != nil }.map(\.0)
+    }
+
+    /// A Settings ▸ Browser change: the toolbar laid out again.
+    private func browserSettingsChanged() {
+        applyToolbar()
+    }
+
+    /// ✦▾: what an agent is handed about the page showing.
+    @objc package func showAgentMenu(_ sender: NSButton) {
+        agentMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// ⋯: Develop for the page showing.
+    @objc package func showDevelopMenu(_ sender: NSButton) {
+        developToolbarMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// An item of the toolbar's menus: this controller's action, greyed
+    /// (no action) where it can't act now.
+    private func menuItem(_ title: String, _ action: Selector, enabled: Bool = true, id: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: enabled ? action : nil, keyEquivalent: "")
+        item.target = self
+        item.identifier = NSUserInterfaceItemIdentifier(id)
+        return item
+    }
+
+    /// ✦▾'s items: Ask an Agent About This Page…, Pick an Element, Ask Why
+    /// (greyed while the page has no error nor failed request), Capture
+    /// All Sizes. On a page no agent reaches they say so by refusing, as
+    /// the buttons did.
+    package func agentMenu() -> NSMenu {
+        let menu = NSMenu(title: "Agent")
+        let hasPage = session?.url != nil
+        menu.addItem(menuItem("Ask an Agent About This Page…", #selector(askAgent), enabled: hasPage, id: "browserAgentMenu.ask"))
+        let pick = menuItem("Pick an Element for an Agent", #selector(toggleElementPick), enabled: hasPage, id: "browserAgentMenu.pick")
+        pick.state = session?.isPickingElement == true ? .on : .off
+        menu.addItem(pick)
+        let problems = session.map { BrowserAgentBrief.hasProblems(console: $0.console, log: $0.network.log) } ?? false
+        let why = menuItem("Ask Why", #selector(askWhyPressed), enabled: problems && onAskWhy != nil, id: "browserAgentMenu.askWhy")
+        why.toolTip = problems ? "The page's errors and failed requests to the tab's agent, secrets masked" : "The page has no error nor failed request."
+        menu.addItem(why)
+        menu.addItem(.separator())
+        menu.addItem(menuItem("Capture All Sizes for an Agent", #selector(captureSizesPressed), enabled: hasPage && onCaptureSizes != nil, id: "browserAgentMenu.sizes"))
+        return menu
+    }
+
+    @objc private func captureSizesPressed() {
+        guard let session, let capture = onCaptureSizes else { return NSSound.beep() }
+        capture(session)
+    }
+
+    /// ⋯'s items: View ▸ Develop's (the window validates them), then the
+    /// page's screenshot, its site data, Open in Your Browser, Move, the
+    /// drawer's tabs, and the extensions whose buttons aren't shown.
+    package func developToolbarMenu() -> NSMenu {
+        let menu = developMenu?() ?? NSMenu(title: "Develop")
+        let hasPage = session?.url != nil
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(menuItem("Take a Screenshot", #selector(takeScreenshot as () -> Void), enabled: hasPage, id: "browserDevelopMenu.screenshot"))
+        let site = NSMenuItem(title: "Site Data", action: nil, keyEquivalent: "")
+        site.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.siteData")
+        site.submenu = siteDataMenu()
+        menu.addItem(site)
+        let canOpen = session?.url.map { $0.scheme == "http" || $0.scheme == "https" } ?? false
+        menu.addItem(menuItem("Open in Your Browser", #selector(openExternally), enabled: canOpen, id: "browserDevelopMenu.external"))
+        if let verb = session.flatMap({ moveVerb?($0) }) {
+            menu.addItem(menuItem(verb, #selector(movePagePressed), id: "browserDevelopMenu.move"))
+        }
+        menu.addItem(.separator())
+        let drawer = NSMenu(title: "Show in the Drawer")
+        drawer.autoenablesItems = false
+        for tab in BrowserStatusLine.tabs(agentsReach: pageAgentsReach) {
+            let item = NSMenuItem(title: tab.title, action: #selector(showDrawerTab(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = tab.rawValue
+            item.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.drawer.\(tab.rawValue)")
+            drawer.addItem(item)
+        }
+        let drawerItem = NSMenuItem(title: "Show in the Drawer", action: nil, keyEquivalent: "")
+        drawerItem.submenu = drawer
+        menu.addItem(drawerItem)
+        if !extensionBar.allowed, !extensionBar.shown.isEmpty {
+            let extensions = NSMenu(title: "Extensions")
+            for action in extensionBar.shown {
+                let item = NSMenuItem(title: action.label, action: action.enabled ? #selector(pressExtension(_:)) : nil, keyEquivalent: "")
+                item.target = self
+                item.representedObject = action.id
+                item.image = action.icon
+                extensions.addItem(item)
+            }
+            let item = NSMenuItem(title: "Extensions", action: nil, keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier("browserDevelopMenu.extensions")
+            item.submenu = extensions
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func pressExtension(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        extensionBar.press(id)
+    }
+
+    /// ⋯ ▸ Show in the Drawer ▸ a tab: the drawer open on it.
+    @objc private func showDrawerTab(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let tab = BrowserStatusLine.Tab(rawValue: raw) else { return }
+        showConsoleArea(Self.consoleTab(tab))
+    }
+
+    /// A status line's tab as the console area names it.
+    package static func consoleTab(_ tab: BrowserStatusLine.Tab) -> ConsoleTab {
+        switch tab {
+        case .console: .console
+        case .network: .network
+        case .storage: .storage
+        case .agent: .agent
+        }
     }
 
     // MARK: Actions

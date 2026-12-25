@@ -37,9 +37,12 @@ extension TerminalWindowController {
         // The whole body: no column to widen, the inspector has room.
         controller.setZoomed(true)
         controller.zoomButton.isHidden = true
+        // No × of its own: the strip's chip and its key close it.
+        controller.showsClose = false
         controller.onClose = { [weak self] in self?.closeOverlay(.browser) }
         // No agent reaches the window's pages: no Agent tab, no count.
         controller.agentsReach = { _ in false }
+        controller.developMenu = { MainMenu.browserDevelopMenu() }
         controller.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         controller.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
         controller.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }

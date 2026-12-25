@@ -33,6 +33,8 @@ extension TerminalWindowController {
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
+        // ⋯: View ▸ Develop's items, validated by the window as the menu bar's are.
+        browser.developMenu = { MainMenu.browserDevelopMenu() }
         // Move to the Browser Page (Stage 5): the tab menu's and the toolbar's.
         browser.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
         browser.onMovePage = { [weak self] page in self?.moveBrowserPage(page) }

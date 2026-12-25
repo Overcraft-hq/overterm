@@ -35,6 +35,7 @@ version is tagged `v<version>`.
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
 - Browser: the panel puts the tab's servers first, named by what runs them (`vite :5173`) without the agents' own listeners; empty sections are left out, Recently Closed folds, Pinned addresses are Saved, and a Private Page is marked with a mask
 - Browser: the dev bar says its requests in words ("127 requests, 3 failed"), the Storage tab is titled from the start, and Agent shows only on pages agents can reach
+- Browser: the toolbar is one row — ← → and the address with ↻ inside it, then ✦ (ask an agent about the page, an element, its errors) and ⋯ (Develop, site data, Open in Your Browser); which tools also show as buttons, and in what order, is Settings ▸ Browser ▸ Toolbar's; the full size has no × of its own
 
 ## 2.0.1 — 2026-12-24
 
