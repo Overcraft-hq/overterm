@@ -6413,11 +6413,37 @@ destroying statement are there too).
   for it, and a watch begun for the panel alone ends with it. No engine is
   an empty list, never an error. An image only an inspect could tell (listed
   by its ID, built under names that say nothing) isn't listed. One already
-  saved isn't either: known by its address, unless that connection is named
-  after another found here (two projects taking turns on a port); one that
-  can't be reached now only by its name and kind — so a stopped database
-  whose connection was renamed is listed.
+  saved isn't either: known by where it came from (below); one without that
+  by its address, unless that connection is named after another found here
+  (two projects taking turns on a port), and one that can't be reached now
+  only by its name and kind.
   ↩ is Docker's Open in Database, its refusals and next steps with it.
+- **Where one came from** (`DatabaseOrigin`): a connection made from a
+  container, Found Here or a pod keeps `origin` in `connections.json` — a
+  compose project, service and folder; a container's name; or a context,
+  namespace, owner (Deployment, StatefulSet, Service, or the pod itself) and
+  port. Names only. Optional: an older version passes over it, and one this
+  version can't read is written back as it was and connects as saved. Its
+  address is looked up at each connect (`DatabaseSession.address`; the saved
+  port is never rewritten): `DockerDatabaseOrigin` finds the container by its
+  service and folder, never by port — gone, stopped, unpublished or Docker
+  down is the row's words with their next steps (`DatabaseOriginStep`), and
+  nothing else on that port is connected to. ClickHouse, asked over HTTP with
+  no connection to lose, is looked up before each run. A pod's
+  (`KubeDatabaseOrigin`) uses a forward already up, else starts it again
+  through `KubeForwards` — `byPerson` only, production asked first, two who
+  ask sharing the one start (`KubeDatabaseForward`); an agent's call, a
+  launch or a timer is told instead. Another host, port, kind or tunnel in
+  the form drops the origin, and the form says so. The hooks are
+  `DatabaseOrigin.containerResolver` and `podResolver`, set by Docker's and
+  Kubernetes' `install()`.
+- **This Checkout** (`DatabaseCheckouts`): the connections bound to the
+  front window's checkout, those whose compose folder is in it, and — for a
+  worktree with its own stack of the same service at the same place — a copy
+  that opens that stack's database, not main's. A binding wins over the
+  folder. It is drawn again as containers, worktrees or moved ports change,
+  while the panel shows. An agent's list goes by bindings and moved ports
+  alone, as before.
 - **Not saved** (`DatabaseUnsaved`): Connect Without Saving makes a
   connection of this run only. It and its password are in memory
   (`runSecrets`): not in `connections.json`, the keychain, `history.json`,
@@ -10484,8 +10510,10 @@ never the proxy's socket, which refuses port-forward on every context.
   skipped, a regex path the root — else its load balancer's address; the
   first in the default browser, several asked. An isolated run records it
   (`kubernetesOpenedExternally`) instead of opening anything.
-- **`d`** on a database pod (`databaseRef`, Open in Database Client on a
-  pod whose detail read it): the image says which (`KubeDatabase.detect`, a
+- **`d`** on a database pod, its Deployment or StatefulSet, or a Service
+  before one (`databaseRef`, `KubeDatabasePlace`: a workload's template, a
+  Service's ready pod; the connection remembers the owner, `DatabaseOrigin`;
+  Open in Database Client on one whose detail read it): the image says which (`KubeDatabase.detect`, a
   `KubeDatabaseTarget`, by `DockerClient`'s table — postgres, mysql and mariadb, clickhouse, redis and valkey, mongo; an
   exporter beside it is a tool; Cassandra and the rest are said, with their
   client in a shell), the container's port (the image's, or the one it
