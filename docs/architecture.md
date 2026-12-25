@@ -4578,6 +4578,44 @@ for that one layout, and keeps the window's frame. Room is
   panel that never takes the keyboard; ⌘Y (`browser.history`) shows
   `BrowserHistoryView` in the Browser panel; ⌘K's `webHistory` group reads
   the same suggestions.
+- **Import** (daily driver): Settings ▸ Browser ▸ Import
+  (`BrowserImportSettings`) runs `BrowserImporter` only on the person's
+  press, after `BrowserImportSheet` named the folder and files. Where it
+  looks is `AppEnvironment.browserImportHome` — the home, or a folder of
+  the run's own in an isolated run or unit test. `BrowserImportReader`
+  copies a Chromium `History` or Safari's `History.db` (with its journal)
+  to a folder of its own, opens the copy (by its real path: the temporary
+  folder is under the `/var` link), reads visits and deletes the copy;
+  `BrowserImport` (pure) reads Chromium's `Local State` names and
+  `Bookmarks`, Safari's `Bookmarks.plist`, its export's `History.json` and
+  a bookmarks HTML, and folds visits into pages; `BrowserHistoryStore.
+  importPages` takes them in one transaction, idempotently; bookmarks go
+  to Saved (`BrowserAddressStore.pinAll`). Read on a GCD thread. Never
+  cookies or passwords; Safari's folder needs Full Disk Access, which the
+  sheet explains.
+- **Vertical tabs** (daily driver, `browser.tabLayout`, `BrowserTabLayout`):
+  full size with the sidebar layout, `BrowserPanel.sections` puts this
+  tab's pages first as `SectionID.tabs` (`BrowserVerticalTabsView`), in the
+  workspace's order — `BrowserWorkspace.move` keeps a drag within its run
+  (`BrowserPageOrder.moved`). The row's pages are `BrowserTabRow.Layout.hidden`
+  while the panel shows them (`BrowserViewController.tabsPanelOnScreen`),
+  folded into `N ▾` while it doesn't. The right click is the row's own
+  `tabMenu(for:)` (an AppKit catcher over the row that takes only right
+  and middle clicks); ↑↓ ↩ ⌫ are `browserPanelKey`, through `sidebarKey`.
+- **Site permissions** (daily driver): the address field's `siteButton`
+  opens `siteMenu()` (`BrowserViewController+SiteMenu`: `BrowserSiteSecurity`,
+  permissions, Shields, zoom, site data). `BrowserSitePermissions` (pure:
+  decisions per site and profile, `outcome` — refused whenever an agent
+  drives the page) kept by `BrowserSitePermissionStore`
+  (`AppEnvironment.browserSitePermissionsFile`, 0600);
+  `BrowserSession+SitePermissions` answers WebKit's camera/microphone and
+  (macOS 27) geolocation requests and the notifications shim's
+  (`BrowserWebNotifications`, a page-world script and a
+  `WKScriptMessageHandlerWithReply`; posted through
+  `UNUserNotificationCenter` with `AttentionNotifier.authorized(then:)`,
+  the decision checked at every post). Screen sharing has no WebKit hook:
+  Block wraps `getDisplayMedia`. Settings ▸ Browser ▸ Site Permissions is
+  `BrowserSitePermissionsSettings`.
 - **Shields** (daily driver): `Scripts/fetch-content-rules.sh` fetches
   EasyList and EasyPrivacy at a pinned gh-pages commit (SHA-checked) and
   converts them with `Scripts/content-rules/abp2webkit.py` — network rules
