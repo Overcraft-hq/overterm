@@ -31,6 +31,9 @@ extension TerminalWindowController {
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
+        // The full size's controller is the column's, whether it shows or
+        // not: its chip's menu and the idle suspension act on its pages.
+        browserPageHost.setController(browser)
         // ⋯: View ▸ Develop's items, validated by the window as the menu bar's are.
         browser.developMenu = { MainMenu.browserDevelopMenu() }
         palette.typedItem = { [weak self] query in self?.browserTypedPaletteItem(query) }
@@ -297,6 +300,11 @@ extension TerminalWindowController {
 
     package func showSimulator() {
         guard Settings.shared.simulatorEnabled else { return }
+        // Full size: the browser given back first, the column then the simulator's.
+        if store.showingOverlay == .browser || browserColumn?.isLent == true {
+            browserPageHost.columnBefore = nil
+            closeOverlay(.browser)
+        }
         browserColumn?.show(.simulator)
         showBrowserColumn()
     }

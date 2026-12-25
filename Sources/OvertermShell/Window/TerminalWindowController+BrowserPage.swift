@@ -67,7 +67,6 @@ extension TerminalWindowController {
             // Shut first (its page's inspector put away), then lent.
             browserPageHost.columnBefore = shutBrowserColumn()
             column.lend(to: container)
-            browserPageHost.setController(browser)
             browser.setZoomed(true)
             browser.showsClose = false
             browser.opensFullSize = true
@@ -94,7 +93,6 @@ extension TerminalWindowController {
         guard let column = browserColumn, column.isLent, let browser else { return }
         browser.inspectorPlaceWillChange()
         column.takeBack()
-        browserPageHost.setController(nil)
         browser.showsClose = true
         browser.opensFullSize = false
         browser.setZoomed(zoomedColumn == .browser)

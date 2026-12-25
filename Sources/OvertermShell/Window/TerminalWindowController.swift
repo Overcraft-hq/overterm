@@ -2536,7 +2536,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Every page; a file from before the browser had tabs, its one.
         // Each with its marks (a name given, pinned, suspended).
         let pages = saved.browserPages ?? saved.browserURL.map { [$0] } ?? []
-        if Settings.shared.browserRestorePages, let kept = BrowserSavedPages(pages: pages, active: saved.browserPage, marks: saved.browserMarks) {
+        // `browser.restorePages` is the launch's; Reopen Closed Tab brings them always.
+        if Settings.shared.browserRestorePages || !store.restoring, let kept = BrowserSavedPages(pages: pages, active: saved.browserPage, marks: saved.browserMarks) {
             pendingBrowserPages[tab.id] = kept
         }
         return tab
@@ -6464,6 +6465,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         apiWorkspace.stopAllMocks()
         agentAPIWorkspaces.values.forEach { $0.stopAllMocks() }
         for page in pages.all { page.windowClosing?() }
+        // Every tab's pages go with the window — the full size's are a tab's
+        // now — after the session above has read them.
+        browser?.show(nil, ports: [])
+        for workspace in browserWorkspaces.values { workspace.closeAll() }
         // The Dock badge and the menu bar item count the windows still open.
         Self.attentionCountsChanged()
         for tab in store.tabs {
