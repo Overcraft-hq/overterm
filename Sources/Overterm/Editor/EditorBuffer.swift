@@ -154,14 +154,19 @@ package final class EditorBuffer {
     package func load(_ url: URL, attributes: [NSAttributedString.Key: Any]) {
         document.load(url)
         // The document's: a `.key` is Keynote's or a PEM key by its bytes.
-        if document.viewKind != fileKind { filePart = nil }
+        let shown = fileKind
+        if document.viewKind.map({ $0.isSameKind(as: shown) }) != true { filePart = nil }
         fileKind = document.viewKind
-        // An image, a PDF, a document or a table opens as what it shows; an SVG as its text.
-        if fileKind?.opensAsPreview == true { showsPreview = true }
+        // An image, a PDF, a document, a table or a 3D file opens as what it
+        // shows; an SVG as its text. A 3D file read as text stays text when
+        // it is written again.
+        if fileKind?.opensAsPreview == true, !(isModel(fileKind) && isModel(shown)) { showsPreview = true }
         language = EditorLanguage.language(for: url)
         syntax = language.map { SyntaxDocument(language: $0) }
         setText(document.text, attributes: attributes)
     }
+
+    private func isModel(_ kind: FileViewKind?) -> Bool { if case .model = kind { true } else { false } }
 
     /// Save As… named it again: coloured as its new name's language, its
     /// text, edits and undo kept (EDIT-G8).
@@ -170,8 +175,10 @@ package final class EditorBuffer {
         language = EditorLanguage.language(for: url)
         syntax = language.map { SyntaxDocument(language: $0) }
         // A document previewed has no text to save under another name.
-        if fileKind != .document, FileViewKind.of(url.lastPathComponent) != fileKind {
-            fileKind = FileViewKind.of(url.lastPathComponent)
+        let named = FileViewKind.of(url.lastPathComponent)
+        let isSame = named.map { $0.isSameKind(as: fileKind) } ?? (fileKind == nil)
+        if fileKind != .document, !isSame {
+            fileKind = named
             filePart = nil
             if fileKind == nil { showsPreview = false }
         }

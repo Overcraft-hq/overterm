@@ -101,10 +101,19 @@ let package = Package(
         //
         // OvertermCore: what depends on nothing else of the app — parsers,
         // pure models, git, shell words, the transport.
+        // OvertermModelKit: a 3D file as triangles — the readers of STL, OBJ,
+        // PLY, 3MF and glTF, and how a model goes from the reader's process
+        // to the app. Foundation only; optimised in a debug build too, where
+        // a million triangles took a minute.
+        .target(
+            name: "OvertermModelKit",
+            path: "Sources/OvertermModelKit",
+            swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]
+        ),
         .target(
             name: "OvertermCore",
             dependencies: [
-                "GhosttyKit", "TreeSitterKit",
+                "OvertermModelKit", "GhosttyKit", "TreeSitterKit",
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOHTTP1", package: "swift-nio"),
@@ -221,6 +230,20 @@ let package = Package(
             // ("larger updated load commands do not fit") in a debug build,
             // and the nightly's app was never made.
             linkerSettings: [.unsafeFlags(["-Xlinker", "-headerpad_max_install_names"])]
+        ),
+        // The 3D preview's reader (Contents/Helpers/overterm-model): one file
+        // read in a sandboxed process of its own, OpenCASCADE's WebAssembly
+        // (JavaScriptCore) and USD (ModelIO) in it too.
+        .executableTarget(
+            name: "OvertermModelReader",
+            dependencies: ["OvertermModelKit"],
+            path: "Sources/OvertermModelReader",
+            linkerSettings: [
+                .linkedFramework("JavaScriptCore"),
+                .linkedFramework("ModelIO"),
+                .linkedFramework("ImageIO"),
+                .unsafeFlags(["-Xlinker", "-headerpad_max_install_names"]),
+            ]
         ),
         .testTarget(
             name: "OvertermTests",

@@ -4,7 +4,7 @@ import AppKit
 /// (NOTE-U6): a Markdown file rendered, a note's reading view, a drawing's
 /// canvas, a Bruno request's form, a data file's rows, an SVG drawn. Pure.
 package enum PreviewKind: Sendable, Equatable {
-    case markdown, note, drawing, canvas, base, request, table, image
+    case markdown, note, drawing, canvas, base, request, table, image, model
 
     /// The eye's tooltip: what a press shows.
     package func title(showing: Bool) -> String {
@@ -17,6 +17,7 @@ package enum PreviewKind: Sendable, Equatable {
         case .request: showing ? "The .bru file's text" : "Back to the request"
         case .table: showing ? "The File's Text" : "Show as a Table"
         case .image: showing ? "The File's Text" : "Show the Image"
+        case .model: showing ? "Open as Text" : "Show in 3D"
         }
     }
 }

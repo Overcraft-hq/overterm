@@ -1,4 +1,5 @@
 import Foundation
+import OvertermModelKit
 
 /// What a stored file is shown as, from its name and its first bytes:
 /// rows (CSV, TSV, JSON Lines), JSON pretty-printed, text, an image, a PDF
@@ -8,14 +9,25 @@ package enum FilePreview: Equatable {
     case text(String, truncated: Bool)
     case image
     case pdf
+    case model(ModelFormat)
     case none
 
     /// The first this many bytes are read for a text-like preview.
     package static let textLimit: Int64 = 2 << 20
-    /// Images and PDFs are read whole up to this.
+    /// Images, PDFs and 3D files are read whole up to this.
     package static let fileLimit: Int64 = 30 << 20
 
-    package enum Kind: Equatable { case table(Character?), json, text, image, pdf, other }
+    package enum Kind: Equatable {
+        case table(Character?), json, text, image, pdf, model(ModelFormat), other
+
+        /// Shown only from the whole file.
+        package var isWhole: Bool {
+            switch self {
+            case .image, .pdf, .model: true
+            default: false
+            }
+        }
+    }
 
     package static func kind(of name: String) -> Kind {
         switch (name as NSString).pathExtension.lowercased() {
@@ -25,6 +37,7 @@ package enum FilePreview: Equatable {
         case "json", "geojson": .json
         case "png", "jpg", "jpeg", "gif", "webp", "heic", "bmp", "tiff", "tif", "svg", "ico": .image
         case "pdf": .pdf
+        case let ext where ModelFormat.of(extension: ext) != nil: ModelFormat.of(extension: ext).map(Kind.model) ?? .other
         case "txt", "log", "md", "yaml", "yml", "xml", "html", "htm", "css", "js", "ts", "tsx", "jsx", "sql", "sh", "py", "rb", "go", "rs",
             "swift", "java", "kt", "c", "h", "cpp", "toml", "ini", "conf", "env", "properties", "csv.gz.txt", "gitignore", "dockerfile":
             .text
@@ -38,6 +51,7 @@ package enum FilePreview: Equatable {
         switch kind(of: name) {
         case .image: return .image
         case .pdf: return .pdf
+        case .model(let format): return .model(format)
         case .other:
             // Text after all, when it reads as UTF-8 with no NULs.
             guard let text = String(data: data, encoding: .utf8), !text.contains("\0") else { return .none }

@@ -11,6 +11,7 @@ module, each its own) and a change rebuilds what is above it only:
 
 | Module | What |
 |---|---|
+| `OvertermModelKit` | a 3D file as triangles: the readers of STL, OBJ, PLY, 3MF and glTF, the limits, and how a model goes from the reader's process to the app (Editor, 3D files); Foundation only, `-O` in a debug build too. `OvertermModelReader` over it is a program of its own, `Contents/Helpers/overterm-model` |
 | `OvertermCore` | what depends on nothing else of the app: the parsers and pure models (BruFile, Protobuf, TerraformPlan and its kin, EditCommands, Vim, LSPGlob, BSON, SQLText…), git's readers, the shell's words, the transport, `Secrets` |
 | `Overterm` | the shell under the features: tabs, terminals and Ghostty, splits, the editor, settings, the sidebar's panels, Activity's census, the API client, notes, the browser — and the few pieces of a feature it holds itself (`Sources/Overterm/Kubernetes/`: `KubeForwardPill`, `KubeLogScrub`…) |
 | `OvertermAPI` | the API client (Kubernetes reads a forward's API through it) |
@@ -4523,6 +4524,56 @@ like Zed needs a GPU renderer.
   when what it shows changed — an edit, or the file rewritten on disk
   (`reloadFromDisk` invalidates it, as the editor follows any open file);
   the session keeps such a tab as its path, like any file.
+- **3D files.** STL, 3MF, STEP, IGES, BREP, OBJ, PLY, glTF/GLB and
+  USD/USDZ open as the part (`FileViewKind.model`, `ModelPreviewView`), the
+  eye switching to the text where the format has one (an ASCII STL or PLY,
+  OBJ, STEP, IGES, BREP, `.gltf`, `.usda` — the name, then the first bytes:
+  `settled(by:)`); the others are only a preview.
+  - **Read in a process of its own.** `ModelFileReader` starts
+    `overterm-model` (`Sources/OvertermModelReader`) for each file with no
+    environment, reads the model from its stdout (`ModelWire`: JSON facts,
+    then the arrays; every length and index checked again in the app) and
+    kills it when the tab closes, the file is read anew, or after 180 s. It
+    puts itself in a sandbox once it has the file's bytes and before
+    anything reads them (`Sandbox`): no
+    network, nothing written, no file but the system's and, where the format
+    names others beside it, the file's own folder; 300 s of CPU and 4 GB at
+    most. A crash in a reader is a sentence in the preview.
+  - **The readers.** STL, OBJ (materials, pictures), PLY, 3MF and glTF are
+    ours (`OvertermModelKit`, pure): ModelIO refuses a small ASCII STL and
+    says nothing of units, and reads no 3MF or glTF. 3MF (`ThreeMFReader`,
+    over `ZipArchive` and `XMLScanner`): units, build items, components,
+    base materials and colour groups, models in several files, and what
+    Bambu Studio, OrcaSlicer and PrusaSlicer say beside it — parts' names,
+    filaments' colours, modifiers left out and said. USD is ModelIO's.
+    STEP, IGES and BREP are OpenCASCADE's, as WebAssembly in JavaScriptCore
+    (`CADEngine`; `Resources/cad`, pinned by `Scripts/fetch-occt.sh`, whose
+    header says why not a native build and what the LGPL asks). The helper
+    is signed with `allow-jit` alone (`Scripts/overterm-model.entitlements`):
+    without it a STEP file takes thirty times as long, so every signing
+    after `make-app.sh`'s keeps entitlements (`--preserve-metadata`).
+  - **Limits** (`ModelLimits`), each said when hit: 512 MB a file (64 MB for
+    CAD), 1 GB out of a 3MF counted as it unpacks, 64 levels of XML and no
+    document types, 10 million triangles, 20,000 bodies. What a file names
+    beside itself goes through `SiblingFiles`: relative, no `..`, no link
+    out of the folder.
+  - **Drawn by Metal** (`ModelCanvas`, `ModelRenderer`; SceneKit is
+    deprecated): the shaders are text compiled at the first model, points
+    are fetched by number so one buffer gives the faces, the wireframe and
+    the edges (two faces at more than 25°). `ModelCanvas` draws only when
+    something changed — never while still or hidden. `ModelCamera` (pure)
+    orbits with Z up; a Y-up format (OBJ, glTF, USD by its word) is stood
+    up by `ModelScene.stand`. Sizes are in the file's unit; STL, OBJ and
+    PLY have none, said and taken as mm.
+  - **Written again** by a script or an agent, the file is read again and
+    `ModelPreview.replace` keeps the camera and the hidden parts; one that
+    can't be read (half written) leaves the last picture with a line saying
+    so. It is always the file as saved: unsaved edits are said to be
+    missing.
+  - A bucket's 3D object shows the same view (`StorageObjectView`), from a
+    copy in `AppEnvironment.modelCopiesDirectory` removed once read.
+  - Tested by `ModelReaderTests` and `ModelPreviewTests` over files made by
+    `ModelFixtures` — none downloaded — and the `model3D` scenario.
 - **Git gutter**: the file at HEAD (`git show HEAD:./name`), diffed by line
   (`LineDiff`) off the main thread a moment after typing stops.
 - **Inline diff (EDIT-N2).** The header's ± (`editor.inlineDiff`, no

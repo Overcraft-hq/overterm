@@ -90,7 +90,8 @@ install: app
 ifneq ($(strip $(SIGN_IDENTITY)),)
 	@# Ad hoc, every build is a new app to macOS and loses its privacy grants
 	@# (the microphone); one identity keeps them. No timestamp: no network.
-	codesign --force --deep --timestamp=none --sign "$(SIGN_IDENTITY)" /Applications/$(APP)
+	@# The 3D reader keeps its entitlement (Scripts/make-app.sh).
+	codesign --force --deep --preserve-metadata=entitlements --timestamp=none --sign "$(SIGN_IDENTITY)" /Applications/$(APP)
 endif
 	@# So Finder's Open With and the "New Overterm Tab Here" service see it now.
 	/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/$(APP)
@@ -113,7 +114,7 @@ signed-spike: app
 	rm -rf dist/signed-spike
 	mkdir -p dist/signed-spike
 	cp -R $(APP) dist/signed-spike/
-	codesign --force --deep --options runtime --timestamp=none --sign "$(SIGN_IDENTITY)" dist/signed-spike/$(APP)
+	codesign --force --deep --options runtime --preserve-metadata=entitlements --timestamp=none --sign "$(SIGN_IDENTITY)" dist/signed-spike/$(APP)
 	codesign --verify --deep --strict dist/signed-spike/$(APP)
 	@echo "==> dist/signed-spike/$(APP): its splits and suspend scenarios check it (docs/testing.md, Activity)"
 endif

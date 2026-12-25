@@ -1,0 +1,10 @@
+occt-import-js.js and occt-import-js.wasm are occt-import-js 0.0.23, unmodified,
+as its author published it: Open CASCADE Technology 7.6.1 compiled to
+WebAssembly. Both are free software under the GNU LGPL 2.1 (Open CASCADE with
+an exception): see licenses/ and Settings > About > Acknowledgements.
+
+Source: https://github.com/kovacsv/occt-import-js/tree/0.0.23
+        https://github.com/Open-Cascade-SAS/OCCT/tree/d2abb6d844231cb8f29be6894440874a4700e4a5
+
+You may put your own build of them here. Then sign the app again:
+codesign --force --deep --preserve-metadata=entitlements --sign - Overterm.app
