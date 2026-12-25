@@ -56,6 +56,8 @@ package struct OvertermRun: Hashable, Sendable {
         case nettop
         /// Activity's check that a launchd job is a port's holder (`LaunchdJobs.runningPID`).
         case launchctl
+        /// Waits for this app to go, then opens it again (`Relauncher`).
+        case relaunch
         /// Any other `ManagedProcess`.
         case managed
     }

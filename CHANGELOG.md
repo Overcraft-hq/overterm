@@ -35,6 +35,8 @@ version is tagged `v<version>`.
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
 - Menu bar: the item opens a menu — what needs you, this Mac's CPU, memory and disk, the agents' work and quota with its age, the clipboard history's state — and Settings ▸ General ▸ Menu Bar shows it always or never, and CPU, memory, disk, the quota gauge or agents working beside its icon (all off by default)
 - Terminal: `exit` closes a pane that came back with its text, as it does any other, where it said "Press any key to close the terminal"
+- Quit: while an agent is in the middle of a turn, the question offers Quit When Agents Finish — a chip in the strip says whom it waits for, with Quit Now and Cancel, and quits once they are done; an agent that asks you something holds it
+- Updates: a newer Overterm installed while this one runs (`brew upgrade`) is noticed — "2.0.3 is installed · Relaunch" in the strip, now or when the agents finish
 
 ## 2.0.1 — 2026-12-24
 

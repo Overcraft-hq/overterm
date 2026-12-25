@@ -257,7 +257,12 @@ package struct TabBarView: View {
             .help(KeyHints.help("New Tab", command: "tabs.new", keys: keys) + " — arrow for an agent: " + Agent.allCases.map(\.name).joined(separator: ", "))
             .accessibilityLabel("New Tab")
             .padding(.leading, 6)
-            if let release = updates.available {
+            QuitWaitChip(theme: theme)
+            if updates.installed != nil {
+                // In the update chip's place: the update is here already.
+                InstalledUpdateChip(updates: updates, theme: theme)
+                    .padding(.trailing, 6)
+            } else if let release = updates.available {
                 Button(action: actions.showUpdate) {
                     // Image and text, not a Label: in the toolbar a Label is drawn icon-only.
                     HStack(spacing: 4) {

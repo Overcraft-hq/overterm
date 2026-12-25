@@ -42,7 +42,7 @@ extension TerminalWindowController {
                     if blocks.promptQueueHold != nil { blocks.promptQueueHold = nil }
                     continue
                 }
-                let hold = blocks.promptQueue.hold(promptQueueFacts(tab, pane), now: now)
+                let hold = QuitWait.shared.isArmed ? .quitting : blocks.promptQueue.hold(promptQueueFacts(tab, pane), now: now)
                 if blocks.promptQueueHold != hold { blocks.promptQueueHold = hold }
                 guard hold == nil, let item = blocks.promptQueue.take(now: now, asleep: MacSleepLog.shared.intervals) else { continue }
                 sendQueued(item, tab: tab, pane: pane, blocks: blocks, now: now)

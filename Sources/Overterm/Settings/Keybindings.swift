@@ -290,6 +290,8 @@ package enum KeyCommands {
         .init("app.secureKeyboardEntry", "Secure Keyboard Entry", group: "Overterm"),
         .init("app.hide", "Hide Overterm", group: "Overterm", key: "cmd+h"),
         .init("app.hideOthers", "Hide Others", group: "Overterm", key: "alt+cmd+h"),
+        // Waits for the agents' turns, then quits (QuitWait). No key by default.
+        .init("app.quitWhenAgentsFinish", "Quit When Agents Finish", group: "Overterm"),
         .init("app.quit", "Quit Overterm", group: "Overterm", key: "cmd+q", ghostty: "quit"),
         // Tabs
         .init("tabs.new", "New Tab", group: "Tabs", key: "cmd+t", ghostty: "new_tab"),

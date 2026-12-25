@@ -6365,12 +6365,26 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let groups = Self.survivorsByTab(store.tabs)
         alert.informativeText = [Self.closeWarning(for: store.tabs, quitting: last), shells ?? "", Self.survivorsSaid(groups)]
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        // The last window's close quits: it can wait for the agents too.
+        let waits = last ? QuitWhenDone.question(Self.quitFacts([self]), queued: Self.queuedPrompts()) : nil
+        if let waits {
+            alert.informativeText = waits + "\n\n" + alert.informativeText
+            alert.addButton(withTitle: "Quit When Agents Finish")
+        }
         alert.addButton(withTitle: "Close Window")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
         let boxes = Self.survivorBoxes(groups)
         alert.accessoryView = boxes?.0
-        alert.beginSheetModal(for: sender) { [weak self] response in
+        alert.beginSheetModal(for: sender) { [weak self] answer in
+            var response = answer
+            if waits != nil {
+                if answer == .alertFirstButtonReturn {
+                    (NSApp.delegate as? AppDelegate)?.quitWhenAgentsFinish(.quit, survivors: boxes?.1 ?? [])
+                    return
+                }
+                response = answer == .alertSecondButtonReturn ? .alertFirstButtonReturn : .alertSecondButtonReturn
+            }
             guard response == .alertFirstButtonReturn, let self else { return }
             self.closeWindow(sender, settling: boxes?.1 ?? [])
         }

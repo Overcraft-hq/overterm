@@ -7,6 +7,8 @@ package struct AgentScreenPane {
     package var readAt: Date = .distantPast
     /// It sent a notification or progress since its last command began.
     package var signalled = false
+    /// It sent a turn's progress: its turns' ends will be seen too.
+    package var progressed = false
     /// What its screen asked at the last read.
     package var question: String?
     /// Its screen's letters at the last read (`AgentQuiet.digest`), when
@@ -39,6 +41,7 @@ extension TerminalWindowController {
             agentScreenPanes[pane.processTag, default: AgentScreenPane()].signalled = true
             // Its screen isn't read any more: what it said there is stale.
             agentScreenPanes[pane.processTag]?.workingOnScreen = false
+            if case .progress = event { agentScreenPanes[pane.processTag]?.progressed = true }
         case .commandFinished:
             agentScreenPanes[pane.processTag] = nil
             forgetAgentHook(pane.processTag)

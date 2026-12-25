@@ -4164,6 +4164,26 @@ trusted for Accessibility and asks nothing, and records a paste into another
 app instead of posting it. `ClipboardHistoryTests`; the `clipboardHistory`
 scenario.
 
+## Quitting when agents finish
+
+While a turn runs, the quit question (and the last window's close) offers
+Quit When Agents Finish. `QuitWhenDone` (Core, pure) decides from what the
+strip already knows — turns running, agents asking, how long since the last
+change — whether to wait, hold (an agent asks something: quitting would lose
+the question), settle (5 s with nothing running) or quit. `QuitWait` holds
+the armed state and draws the chip and its list; the app delegate returns
+`.terminateCancel` and quits again when it is time, never `.terminateLater`,
+which would keep AppKit in a modal run loop for as long as the agents work.
+Prompt queues are held meanwhile. What was asked before arming (unsaved
+files, terraform writes, suspended processes) is looked at again at the end:
+only what is new since asks. Never offered at a log-out or a shut-down.
+
+`UpdateChecker.installed` is the version in the bundle's Info.plist on disk
+when it is newer than the one running, read as the app becomes active.
+Relaunch is a quit with the same questions, after which `Relauncher`'s
+`/bin/sh`, in a session of its own, waits for this pid to go and opens the
+bundle. An isolated run records it instead. Scenario `quitWhenDone`.
+
 ## Build metadata
 
 `Scripts/make-app.sh` writes what About Overterm shows into `Info.plist`:
