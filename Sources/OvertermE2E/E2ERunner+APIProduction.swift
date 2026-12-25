@@ -2,11 +2,10 @@
 import AppKit
 import Foundation
 
-/// API-G1 (#20): an environment named like production is labelled in the
-/// address bar with nothing set; a hand mark raises another, kept out of
-/// the collection's files; a person's POST there is asked with the name
-/// typed, nothing sent until it is; an agent's is refused, and it reads
-/// why. Puts the collection back as it found it.
+/// API-G1 (#20): an environment's name makes nothing production; marked by
+/// hand, kept out of the collection's files, it is labelled in the address
+/// bar; a person's POST there is asked with the name typed, nothing sent
+/// until it is; an agent's is refused, and it reads why. Puts the collection back as it found it.
 extension E2ERunner {
     package func apiProductionChecks(_ model: APIRequestModel, editor: EditorViewController, root: URL, server: E2EEchoServer) async {
         guard let workspace = model.workspace, let first = model.collection else { return check("the request knows its collection", false) }
@@ -20,17 +19,24 @@ extension E2ERunner {
         workspace.loadNow()
         guard await eventually(3, { model.collection?.environments.contains { $0.name == "Production" } == true }), let collection = model.collection
         else { return check("a new environment is read", false, "\(model.collection?.environments.map(\.name) ?? [])") }
-        check("an environment named like production is production, nothing set", workspace.isProduction("Production", in: collection))
-        check("…Local isn't", !workspace.isProduction("Local", in: collection))
-
-        // The label beside the chip.
         workspace.pickEnvironment("Production", for: collection)
-        let labelled = await eventually(3) {
-            Self.accessibilityElementTexts(editor.requestHost ?? NSView()).contains { $0.hasPrefix("PRODUCTION") }
+        let unlabelled = await eventually(3) {
+            let texts = Self.accessibilityElementTexts(editor.requestHost ?? NSView())
+            return texts.contains { $0.contains("Production") } && !texts.contains { $0.contains("PRODUCTION") }
         }
-        check("the address bar says production", labelled, Self.accessibilityElementTexts(editor.requestHost ?? NSView()).joined(separator: " | "))
+        check(
+            "an environment named like production isn't, nothing marked", unlabelled && !workspace.isProduction("Production", in: collection),
+            "\(Self.accessibilityElementTexts(editor.requestHost ?? NSView()).prefix(20))")
 
-        // A hand mark raises another one; the collection's files stay as they are.
+        // Marked: the label beside the chip.
+        workspace.setProduction(true, environment: "Production", in: collection)
+        defer { workspace.setProduction(false, environment: "Production", in: collection) }
+        let labelled = await eventually(3) {
+            Self.accessibilityElementTexts(editor.requestHost ?? NSView()).contains { $0.contains("PRODUCTION") }
+        }
+        check("marked, the address bar says production", labelled, Self.accessibilityElementTexts(editor.requestHost ?? NSView()).joined(separator: " | "))
+
+        // Another marked; the collection's files stay as they are.
         func files() -> [String: Data] {
             let paths = (try? FileManager.default.subpathsOfDirectory(atPath: root.path)) ?? []
             return Dictionary(
@@ -41,7 +47,7 @@ extension E2ERunner {
         let before = files()
         let staging = "A very long staging environment name"
         workspace.setProduction(true, environment: staging, in: collection)
-        check("a hand mark makes another production", workspace.isProduction(staging, in: collection))
+        check("a mark makes another production", workspace.isProduction(staging, in: collection))
         check("…kept out of the collection's files, byte for byte", files() == before)
         workspace.setProduction(false, environment: staging, in: collection)
         check("…and taken off again", !workspace.isProduction(staging, in: collection))

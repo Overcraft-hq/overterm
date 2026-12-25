@@ -84,12 +84,9 @@ package struct APIEnvironmentMenuItems: View {
         }
     }
 
-    /// Production raised by hand, kept in Overterm's folder; one its name
-    /// makes production stays so (a hand change only raises).
+    /// The picked environment marked production or not, kept in Overterm's folder.
     @ViewBuilder private func productionItem(_ name: String) -> some View {
-        if APIEnvironmentClass.suggestsProduction(name) {
-            Button("“\(name)” Is Production by Its Name" as String) {}.disabled(true)
-        } else if workspace.isMarkedProduction(name, in: collection) {
+        if workspace.isProduction(name, in: collection) {
             Button("Unmark “\(name)” as Production" as String) { workspace.setProduction(false, environment: name, in: collection) }
         } else {
             Button("Mark “\(name)” as Production" as String) { workspace.setProduction(true, environment: name, in: collection) }

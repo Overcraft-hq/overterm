@@ -19,7 +19,7 @@ package protocol AgentAPI: AnyObject {
     func allSecretValues() -> [String]
     /// Its collections, read if they haven't been.
     func loadIfNeeded() async
-    /// Production, by its name or marked by hand (API-G1).
+    /// Marked production by the person (API-G1).
     func isProduction(_ environment: String, in collection: BrunoCollection) -> Bool
     /// The title of the run going on in the Runner, nil when none is.
     var runningTitle: String? { get }

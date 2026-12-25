@@ -5,8 +5,8 @@ import XCTest
 @testable import OvertermCore
 @testable import OvertermE2E
 
-/// API-G1: an environment can be production — by its name, or marked by
-/// hand in Overterm's folder, never in the collection — and an agent's
+/// API-G1: an environment is production once marked by hand — in Overterm's
+/// folder, never in the collection, and never by its name — and an agent's
 /// requests are asked, production closed to them unless the user lets
 /// them ask.
 @MainActor
@@ -37,6 +37,7 @@ final class APIProductionTests: XCTestCase {
         workspace.setRoot(dir)
         workspace.loadNow()
         workspace.environmentName = "Local"
+        workspace.marks.setMarked(true, environment: "Prod EU", collection: "Shop")
         asked = []
         answer = ""
         APIMCP.askOverride = { [unowned self] confirmation in
@@ -59,19 +60,20 @@ final class APIProductionTests: XCTestCase {
 
     // MARK: The class
 
-    func testTheNameSuggestsProductionByTheSharedRule() {
-        for name in ["prod", "Production", "Prod EU", "live", "eu-prd", "api.prod2", "PRODUCTION"] {
-            XCTAssertTrue(APIEnvironmentClass.suggestsProduction(name), name)
-        }
-        for name in ["Local", "Staging", "product-api", "delivery", "Development", "preprod-ish"] {
-            XCTAssertFalse(APIEnvironmentClass.suggestsProduction(name), name)
-        }
-    }
-
-    func testAHandMarkOnlyRaises() {
-        XCTAssertTrue(APIEnvironmentClass.isProduction("Staging", marked: true))
-        XCTAssertTrue(APIEnvironmentClass.isProduction("prod", marked: false), "unmarked, its name still says so")
-        XCTAssertFalse(APIEnvironmentClass.isProduction("Staging", marked: false))
+    func testANameMakesNothingProduction() async throws {
+        let collection = try XCTUnwrap(workspace.collection)
+        for name in ["prod", "Production", "live", "eu-prd", "api.prod2"] { XCTAssertFalse(workspace.isProduction(name, in: collection), name) }
+        workspace.setProduction(false, environment: "Prod EU", in: collection)
+        XCTAssertFalse(workspace.isProduction("Prod EU", in: collection), "unmarked, whatever its name")
+        workspace.environmentName = "Prod EU"
+        let create = dir.appendingPathComponent("api/Create.bru")
+        XCTAssertNil(workspace.sendQuestion(BruFile(parsing: try String(contentsOf: create, encoding: .utf8)), at: create))
+        // An agent's: a read goes, a change is asked, as anywhere else.
+        _ = try await APIMCP.call("api_send", ["request": "List", "environment": "Prod EU"], api: workspace)
+        XCTAssertTrue(asked.isEmpty)
+        _ = try await APIMCP.call("api_send", ["request": "Create", "environment": "Prod EU"], api: workspace)
+        XCTAssertEqual(asked.map(\.typedName), [nil])
+        XCTAssertEqual(asked.map(\.production), [false])
     }
 
     func testTheMarkIsKeptInOvertermsFolderAndTheBruFilesAreUntouched() throws {
@@ -90,7 +92,7 @@ final class APIProductionTests: XCTestCase {
         XCTAssertTrue(again.isMarked("Staging", collection: "Shop"))
         workspace.setProduction(false, environment: "Staging", in: collection)
         XCTAssertFalse(workspace.isProduction("Staging", in: collection))
-        XCTAssertTrue(workspace.isProduction("Prod EU", in: collection), "by its name, whatever the mark")
+        XCTAssertTrue(workspace.isProduction("Prod EU", in: collection), "the other's mark stays")
     }
 
     // MARK: The agent's gate

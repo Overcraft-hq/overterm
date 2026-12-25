@@ -5,13 +5,8 @@ import AppKit
 /// something there — the environment's name typed. Anywhere else nothing
 /// changes: no question.
 extension APIWorkspace {
-    /// Production by its name, or marked so by hand (`APIEnvironmentMarks`).
+    /// Marked production by the person (`APIEnvironmentMarks`): its name says nothing of it.
     package func isProduction(_ environment: String, in collection: BrunoCollection) -> Bool {
-        APIEnvironmentClass.isProduction(environment, marked: marks.isMarked(environment, collection: collection.name))
-    }
-
-    /// Marked by hand; production by name is so whatever the mark says.
-    package func isMarkedProduction(_ environment: String, in collection: BrunoCollection) -> Bool {
         marks.isMarked(environment, collection: collection.name)
     }
 
