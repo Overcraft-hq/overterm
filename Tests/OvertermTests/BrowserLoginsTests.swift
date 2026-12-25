@@ -355,10 +355,30 @@ final class BrowserLoginsTests: XCTestCase {
         XCTAssertEqual(secrets.secret(id: login.id, profile: "default")?.origin, "https://example.com", "rewritten with its origin")
     }
 
-    func testImportAddsAndUpdates() {
+    /// An index that can't be written never reports success: the keychain write is taken back.
+    func testAnIndexWriteFailureIsSaidAndRolledBack() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("logins-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let blocker = folder.appendingPathComponent("not-a-folder")
+        try Data("x".utf8).write(to: blocker)
+        let secrets = BrowserMemoryLoginSecrets()
+        let store = BrowserLogins(secrets: secrets, file: blocker.appendingPathComponent("browser-logins.json"))
+        XCTAssertNil(store.save(origin: origin("https://example.com"), username: "ada", password: "pw-1234", profile: "default"))
+        XCTAssertTrue(store.logins(profile: "default").isEmpty)
+        XCTAssertTrue(secrets.saved.isEmpty, "the keychain item taken back")
+        XCTAssertFalse(store.neverSave(origin("https://example.com"), profile: "default"))
+        XCTAssertFalse(store.isNeverSaved(origin("https://example.com"), profile: "default"))
+        let said = await store.importRows([.init(origin: origin("https://b.example"), username: "u", password: "p-12345")], profile: "default")
+        XCTAssertTrue(said.indexFailed)
+        XCTAssertEqual(said.added, 0)
+        XCTAssertTrue(secrets.saved.isEmpty)
+    }
+
+    func testImportAddsAndUpdates() async {
         let store = BrowserLogins(secrets: BrowserMemoryLoginSecrets(), file: nil)
         store.save(origin: origin("https://example.com"), username: "ada", password: "old", profile: "default")
-        let said = store.importRows(
+        let said = await store.importRows(
             [.init(origin: origin("https://example.com"), username: "ada", password: "new"), .init(origin: origin("https://b.example"), username: "", password: "p")],
             profile: "default")
         XCTAssertEqual(said, .init(added: 1, updated: 1, failed: 0))
@@ -399,4 +419,6 @@ private final class CountingSecrets: BrowserLoginSecrets {
         memory.set(password, origin: origin, id: id, profile: profile, label: label)
     }
     func remove(id: UUID, profile: String) { memory.remove(id: id, profile: profile) }
+    func setAll(_ writes: [BrowserLoginWrite]) async -> Set<UUID> { await memory.setAll(writes) }
+    func removeAll(_ items: [(id: UUID, profile: String)]) async { await memory.removeAll(items) }
 }

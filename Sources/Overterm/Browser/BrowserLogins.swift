@@ -40,6 +40,19 @@ package protocol BrowserLoginSecrets: AnyObject {
     /// kept in the item itself (nil only for a test's item from before).
     func set(_ password: String, origin: String?, id: UUID, profile: String, label: String) -> Bool
     func remove(id: UUID, profile: String)
+    /// Many at once — an import's — off the main thread where it is the
+    /// keychain. Answers the ids kept.
+    func setAll(_ writes: [BrowserLoginWrite]) async -> Set<UUID>
+    func removeAll(_ items: [(id: UUID, profile: String)]) async
+}
+
+/// One keychain write of a batch.
+package struct BrowserLoginWrite: Sendable {
+    package let id: UUID
+    package let profile: String
+    package let origin: String
+    package let password: String
+    package let label: String
 }
 
 /// A keychain item's password and the origin it was saved for — the
@@ -132,67 +145,111 @@ package final class BrowserLogins: ObservableObject {
     package func isKnown(_ id: UUID, password: String) -> Bool { known[id] == password }
 
     /// Saved, or its password changed when the site and name are kept
-    /// already. Nil when the keychain wouldn't keep it.
+    /// already. Nil when it couldn't be kept — the keychain refused, or the
+    /// index couldn't be written, and then the new item is taken back.
     @discardableResult
     package func save(origin: BrowserLoginOrigin, username: String, password: String, profile: String) -> BrowserLogin? {
-        let login = find(origin: origin, username: username, profile: profile) ?? BrowserLogin(profile: profile, origin: origin, username: username)
+        let existing = find(origin: origin, username: username, profile: profile)
+        let login = existing ?? BrowserLogin(profile: profile, origin: origin, username: username)
         guard secrets.set(password, origin: origin.key, id: login.id, profile: profile, label: Self.label(login)) else { return nil }
         known[login.id] = password
-        if !index.logins.contains(where: { $0.id == login.id }) { index.logins.append(login) }
-        write()
+        // A password changed: the index has nothing new to say.
+        if existing != nil { return login }
+        index.logins.append(login)
+        guard write() else {
+            index.logins.removeAll { $0.id == login.id }
+            secrets.remove(id: login.id, profile: profile)
+            known[login.id] = nil
+            return nil
+        }
         return login
     }
 
     /// Settings' Edit: a new name, and a new password when one is given.
+    /// False, and nothing changed, when the index or the keychain refused.
     @discardableResult
     package func update(_ id: UUID, username: String, password: String?) -> Bool {
         guard let at = index.logins.firstIndex(where: { $0.id == id }) else { return false }
-        var login = index.logins[at]
+        let before = index.logins[at]
+        var login = before
         login.username = username
-        if let password, !secrets.set(password, origin: login.origin.key, id: id, profile: login.profile, label: Self.label(login)) { return false }
-        if let password { known[id] = password }
-        index.logins[at] = login
-        write()
+        if login != before {
+            index.logins[at] = login
+            guard write() else {
+                index.logins[at] = before
+                return false
+            }
+        }
+        if let password {
+            guard secrets.set(password, origin: login.origin.key, id: id, profile: login.profile, label: Self.label(login)) else {
+                if login != before {
+                    index.logins[at] = before
+                    _ = write()
+                }
+                return false
+            }
+            known[id] = password
+        }
         return true
     }
 
-    package func delete(_ id: UUID) {
-        guard let login = login(id) else { return }
+    /// False when the index couldn't be written: the keychain item is gone,
+    /// the list still names it until the next write.
+    @discardableResult
+    package func delete(_ id: UUID) -> Bool {
+        guard let login = login(id) else { return true }
         secrets.remove(id: id, profile: login.profile)
         known[id] = nil
         index.logins.removeAll { $0.id == id }
-        write()
+        return write()
     }
 
     /// A filled login: first among its site's next time.
     package func markUsed(_ id: UUID, at now: Date = Date()) {
         guard let at = index.logins.firstIndex(where: { $0.id == id }) else { return }
         index.logins[at].lastUsed = now
-        write()
+        _ = write()
     }
 
     /// A deleted profile's logins and never-save list, gone with it.
-    package func removeProfile(_ profile: String) {
-        for login in index.logins where login.profile == profile { secrets.remove(id: login.id, profile: profile) }
+    @discardableResult
+    package func removeProfile(_ profile: String) -> Bool {
+        for login in index.logins where login.profile == profile {
+            secrets.remove(id: login.id, profile: profile)
+            known[login.id] = nil
+        }
         index.logins.removeAll { $0.profile == profile }
         index.neverSave[profile] = nil
-        write()
+        return write()
     }
 
     // MARK: Never save
 
     package func isNeverSaved(_ origin: BrowserLoginOrigin, profile: String) -> Bool { index.neverSave[profile]?.contains(origin.key) == true }
 
-    package func neverSave(_ origin: BrowserLoginOrigin, profile: String) {
-        guard !isNeverSaved(origin, profile: profile) else { return }
+    /// False, and the site not kept, when the index couldn't be written.
+    @discardableResult
+    package func neverSave(_ origin: BrowserLoginOrigin, profile: String) -> Bool {
+        guard !isNeverSaved(origin, profile: profile) else { return true }
+        let before = index.neverSave
         index.neverSave[profile, default: []].append(origin.key)
-        write()
+        guard write() else {
+            index.neverSave = before
+            return false
+        }
+        return true
     }
 
-    package func allowSaving(_ key: String, profile: String) {
+    @discardableResult
+    package func allowSaving(_ key: String, profile: String) -> Bool {
+        let before = index.neverSave
         index.neverSave[profile]?.removeAll { $0 == key }
         if index.neverSave[profile]?.isEmpty == true { index.neverSave[profile] = nil }
-        write()
+        guard write() else {
+            index.neverSave = before
+            return false
+        }
+        return true
     }
 
     // MARK: Import
@@ -201,22 +258,60 @@ package final class BrowserLogins: ObservableObject {
         package var added = 0
         package var updated = 0
         package var failed = 0
+        /// The index couldn't be written: no new login was kept.
+        package var indexFailed = false
+
+        package init(added: Int = 0, updated: Int = 0, failed: Int = 0, indexFailed: Bool = false) {
+            self.added = added
+            self.updated = updated
+            self.failed = failed
+            self.indexFailed = indexFailed
+        }
     }
 
     /// An export's rows into `profile`: a site and name kept already gets
-    /// the file's password.
-    package func importRows(_ rows: [BrowserLoginCSV.Row], profile: String) -> Imported {
-        var said = Imported()
+    /// the file's password. The keychain's writes off the main thread, the
+    /// index written once; if it can't be, the new items are taken back.
+    package func importRows(_ rows: [BrowserLoginCSV.Row], profile: String) async -> Imported {
+        func key(_ origin: BrowserLoginOrigin, _ username: String) -> String { "\(origin.key)\n\(username)" }
+        var existing: [String: BrowserLogin] = [:]
+        for login in index.logins where login.profile == profile { existing[key(login.origin, login.username)] = login }
+        var plan: [String: (login: BrowserLogin, password: String, isNew: Bool)] = [:]
         for row in rows {
-            let existed = find(origin: row.origin, username: row.username, profile: profile) != nil
-            if save(origin: row.origin, username: row.username, password: row.password, profile: profile) == nil {
+            let found = existing[key(row.origin, row.username)]
+            let login = found ?? plan[key(row.origin, row.username)]?.login ?? BrowserLogin(profile: profile, origin: row.origin, username: row.username)
+            plan[key(row.origin, row.username)] = (login, row.password, found == nil)
+        }
+        let writes = plan.values.map {
+            BrowserLoginWrite(id: $0.login.id, profile: profile, origin: $0.login.origin.key, password: $0.password, label: Self.label($0.login))
+        }
+        let kept = await secrets.setAll(writes)
+        var said = Imported()
+        var added: [BrowserLogin] = []
+        for entry in plan.values {
+            guard kept.contains(entry.login.id) else {
                 said.failed += 1
-            } else if existed {
-                said.updated += 1
+                continue
+            }
+            known[entry.login.id] = entry.password
+            if entry.isNew {
+                added.append(entry.login)
             } else {
-                said.added += 1
+                said.updated += 1
             }
         }
+        guard !added.isEmpty else { return said }
+        index.logins += added
+        guard write() else {
+            let ids = Set(added.map(\.id))
+            index.logins.removeAll { ids.contains($0.id) }
+            for id in ids { known[id] = nil }
+            await secrets.removeAll(added.map { ($0.id, profile) })
+            said.failed += added.count
+            said.indexFailed = true
+            return said
+        }
+        said.added = added.count
         return said
     }
 
@@ -224,15 +319,21 @@ package final class BrowserLogins: ObservableObject {
 
     private static func label(_ login: BrowserLogin) -> String { "Overterm browser: \(login.origin.shown)" }
 
-    /// 0600, written whole; no password is ever in it.
-    private func write() {
-        guard let file, let data = try? JSONEncoder.loginIndex.encode(index) else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if !FileManager.default.fileExists(atPath: file.path) {
-            FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
+    /// 0600 from the start — a file of its own, renamed over the old —
+    /// written whole; no password is ever in it. False when it couldn't be.
+    private func write() -> Bool {
+        guard let file else { return true }
+        guard let data = try? JSONEncoder.loginIndex.encode(index) else { return false }
+        let folder = file.deletingLastPathComponent()
+        let temporary = folder.appendingPathComponent(".\(file.lastPathComponent).\(UUID().uuidString)")
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+            FileManager.default.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600])
+        else { return false }
+        guard rename(temporary.path, file.path) == 0 else {
+            try? FileManager.default.removeItem(at: temporary)
+            return false
         }
-        try? data.write(to: file, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        return true
     }
 }
 
@@ -276,9 +377,9 @@ package final class BrowserKeychainLoginSecrets: BrowserLoginSecrets {
 
     package func service(profile: String) -> String { "\(servicePrefix).\(profile)" }
 
-    private func query(_ id: UUID, _ profile: String, dataProtection: Bool) -> [String: Any] {
+    nonisolated private static func query(_ prefix: String, _ id: UUID, _ profile: String, dataProtection: Bool) -> [String: Any] {
         var query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service(profile: profile), kSecAttrAccount as String: id.uuidString,
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "\(prefix).\(profile)", kSecAttrAccount as String: id.uuidString,
         ]
         if dataProtection { query[kSecUseDataProtectionKeychain as String] = true }
         return query
@@ -286,7 +387,7 @@ package final class BrowserKeychainLoginSecrets: BrowserLoginSecrets {
 
     package func secret(id: UUID, profile: String) -> BrowserLoginSecret? {
         for dataProtection in [true, false] {
-            var query = query(id, profile, dataProtection: dataProtection)
+            var query = Self.query(servicePrefix, id, profile, dataProtection: dataProtection)
             query[kSecReturnData as String] = true
             query[kSecReturnAttributes as String] = true
             query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -301,14 +402,18 @@ package final class BrowserKeychainLoginSecrets: BrowserLoginSecrets {
     }
 
     package func set(_ password: String, origin: String?, id: UUID, profile: String, label: String) -> Bool {
+        Self.write(servicePrefix, password, origin: origin, id: id, profile: profile, label: label)
+    }
+
+    nonisolated private static func write(_ prefix: String, _ password: String, origin: String?, id: UUID, profile: String, label: String) -> Bool {
         // Kept already: changed in place, so a failed write never loses the old one.
         var changes: [String: Any] = [kSecValueData as String: Data(password.utf8), kSecAttrLabel as String: label]
         if let origin { changes[kSecAttrGeneric as String] = Data(origin.utf8) }
-        for dataProtection in [true, false] where SecItemUpdate(query(id, profile, dataProtection: dataProtection) as CFDictionary, changes as CFDictionary) == errSecSuccess {
+        for dataProtection in [true, false] where SecItemUpdate(query(prefix, id, profile, dataProtection: dataProtection) as CFDictionary, changes as CFDictionary) == errSecSuccess {
             return true
         }
         for dataProtection in [true, false] {
-            var item = query(id, profile, dataProtection: dataProtection)
+            var item = query(prefix, id, profile, dataProtection: dataProtection)
             item[kSecValueData as String] = Data(password.utf8)
             item[kSecAttrLabel as String] = label
             item[kSecAttrSynchronizable as String] = false
@@ -328,8 +433,30 @@ package final class BrowserKeychainLoginSecrets: BrowserLoginSecrets {
         return false
     }
 
-    package func remove(id: UUID, profile: String) {
-        for dataProtection in [true, false] { SecItemDelete(query(id, profile, dataProtection: dataProtection) as CFDictionary) }
+    package func remove(id: UUID, profile: String) { Self.delete(servicePrefix, id: id, profile: profile) }
+
+    nonisolated private static func delete(_ prefix: String, id: UUID, profile: String) {
+        for dataProtection in [true, false] { SecItemDelete(query(prefix, id, profile, dataProtection: dataProtection) as CFDictionary) }
+    }
+
+    package func setAll(_ writes: [BrowserLoginWrite]) async -> Set<UUID> {
+        let prefix = servicePrefix
+        return await Task.detached(priority: .userInitiated) {
+            var kept = Set<UUID>()
+            for item in writes
+            where Self.write(prefix, item.password, origin: item.origin, id: item.id, profile: item.profile, label: item.label) {
+                kept.insert(item.id)
+            }
+            return kept
+        }.value
+    }
+
+    package func removeAll(_ items: [(id: UUID, profile: String)]) async {
+        let prefix = servicePrefix
+        let list = items.map { ($0.id, $0.profile) }
+        await Task.detached(priority: .userInitiated) {
+            for (id, profile) in list { Self.delete(prefix, id: id, profile: profile) }
+        }.value
     }
 }
 
@@ -347,4 +474,8 @@ package final class BrowserMemoryLoginSecrets: BrowserLoginSecrets {
         return true
     }
     package func remove(id: UUID, profile: String) { saved[key(id, profile)] = nil }
+    package func setAll(_ writes: [BrowserLoginWrite]) async -> Set<UUID> {
+        Set(writes.filter { set($0.password, origin: $0.origin, id: $0.id, profile: $0.profile, label: $0.label) }.map(\.id))
+    }
+    package func removeAll(_ items: [(id: UUID, profile: String)]) async { for item in items { remove(id: item.id, profile: item.profile) } }
 }

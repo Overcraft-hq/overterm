@@ -79,7 +79,7 @@ struct BrowserPasswordsSettings: View {
                         Text(verbatim: BrowserLoginOrigin(key: key)?.shown ?? key).foregroundStyle(theme.text)
                         Spacer()
                         Button {
-                            logins.allowSaving(key, profile: profile)
+                            if !logins.allowSaving(key, profile: profile) { problem = "Overterm's list of saved sites couldn't be written." }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                         }
@@ -95,7 +95,9 @@ struct BrowserPasswordsSettings: View {
         .onChange(of: profile) { _, _ in revealed = [:] }
         .sheet(item: $editing) { login in
             BrowserPasswordEditor(login: login, theme: theme) { username, password in
-                if !logins.update(login.id, username: username, password: password) { problem = "The keychain wouldn't keep the change." }
+                if !logins.update(login.id, username: username, password: password) {
+                    problem = "The change couldn't be kept — the keychain or Overterm's list of saved sites refused it. Nothing changed."
+                }
                 revealed[login.id] = nil
                 editing = nil
             } cancel: {
@@ -129,7 +131,9 @@ struct BrowserPasswordsSettings: View {
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         revealed[login.id] = nil
-        logins.delete(login.id)
+        if !logins.delete(login.id) {
+            problem = "The password is gone from the keychain, but Overterm's list of saved sites couldn't be written: it may show again."
+        }
     }
 
     /// A password export, read once in memory — never copied — its count
@@ -170,13 +174,21 @@ struct BrowserPasswordsSettings: View {
                 if result.rows.isEmpty { problem = "\(url.lastPathComponent) holds no web logins." }
                 return
             }
-            let said = logins.importRows(result.rows, profile: profile)
-            var words = "Imported \(said.added) new, \(said.updated) updated."
-            if said.failed > 0 { words += " \(said.failed) couldn't be kept in the keychain." }
-            words +=
-                " Now delete \(url.lastPathComponent) and empty the Trash: it holds every one of those passwords as plain text, readable by anything you run. Overterm kept no copy."
-            note = words
-            importedFile = url
+            let rows = result.rows
+            let target = profile
+            Task { @MainActor in
+                let said = await logins.importRows(rows, profile: target)
+                var words = "Imported \(said.added) new, \(said.updated) updated."
+                if said.indexFailed {
+                    words = "Overterm's list of saved sites couldn't be written, so no new login was kept (\(said.updated) updated)."
+                } else if said.failed > 0 {
+                    words += " \(said.failed) couldn't be kept in the keychain."
+                }
+                words +=
+                    " Now delete \(url.lastPathComponent) and empty the Trash: it holds every one of those passwords as plain text, readable by anything you run. Overterm kept no copy."
+                note = words
+                importedFile = url
+            }
         }
     }
 }
