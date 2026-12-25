@@ -1366,6 +1366,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func controlTextDidEndEditing(_ notification: Notification) {
         guard notification.object as? NSTextField === address else { return }
         omnibox?.hide()
+        // The window's field editor is shared: the system's selection back for the next field.
+        (notification.userInfo?["NSFieldEditor"] as? NSTextView)?.selectedTextAttributes = [
+            .backgroundColor: NSColor.selectedTextBackgroundColor, .foregroundColor: NSColor.selectedTextColor,
+        ]
         typedAddress = ""
         deleting = false
     }
@@ -1420,7 +1424,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             typed: typed, pages: pages, servers: ports.compactMap(BrowserServers.server(of:)), saved: book.pinned, history: history,
             search: engine.url(for: typed.trimmingCharacters(in: .whitespaces)), engine: engine.label)
         if omnibox == nil {
-            omnibox = BrowserOmniboxPanel(text: theme.text, background: chrome.stripNS, highlight: NSColor.controlAccentColor.withAlphaComponent(0.25))
+            omnibox = BrowserOmniboxPanel(chrome: chrome)
             omnibox?.onPick = { [weak self] row in self?.openSuggestion(row) }
         }
         omnibox?.show(rows, under: address)
@@ -1429,6 +1433,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             let completed = BrowserHistory.inlineCompletion(for: typed, among: history)
         else { return }
         editor.string = completed
+        // The completion's selection in the panel's picked colour, readable in either theme.
+        if let colors = omnibox?.colors { editor.selectedTextAttributes = [.backgroundColor: colors.highlight, .foregroundColor: colors.text] }
         editor.setSelectedRange(NSRange(location: (typed as NSString).length, length: (completed as NSString).length - (typed as NSString).length))
     }
 

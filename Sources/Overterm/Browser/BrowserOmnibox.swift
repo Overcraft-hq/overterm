@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// The address field's suggestions (browser, daily driver), pure: in a
 /// fixed order — the browser's own open pages ("Switch to Page"), this
@@ -82,8 +83,57 @@ package enum BrowserOmnibox {
 
 /// The suggestions under the address field: a borderless panel that never
 /// takes the keyboard — the field keeps it; ↑↓ pick, ↩ opens, a click opens.
+///
+/// Drawn in the chrome's own colours, opaque, its appearance the theme's: a
+/// child window takes none of its parent's appearance, so a system material
+/// here came out in the system's light or dark while the text was the
+/// theme's — pale text on a light grey box. It follows a theme picked in
+/// Settings ▸ Themes as the rest of the chrome does.
 @MainActor
 package final class BrowserOmniboxPanel {
+    /// What the panel draws with, from the chrome (pure but for reading it).
+    package struct Colors: Equatable {
+        package var isDark: Bool
+        /// Opaque: the window's ground, what the palette floats on too.
+        package var background: NSColor
+        /// The 1 px edge.
+        package var border: NSColor
+        package var text: NSColor
+        /// The grey line — 4.5:1 at least (7:1 at high contrast) on the
+        /// background and on the picked row.
+        package var detail: NSColor
+        /// The picked row, opaque: the accent over the background.
+        package var highlight: NSColor
+
+        @MainActor package init(_ chrome: ChromeTheme) {
+            let dark = chrome.isDark
+            let ground = Self.rgb(chrome.stripNS)
+            let picked = Self.rgb(chrome.accentNS).over(ground, alpha: dark ? 0.34 : 0.22)
+            let grounds = [ground, picked]
+            let floor = ChromeContrast.floors(high: chrome.highContrast).secondary
+            let fg = Self.rgb(chrome.textNS)
+            let title = ChromeContrast.floored(fg, alpha: 1, on: grounds, floor: floor, dark: dark)
+            let dim = ChromeContrast.floored(fg, alpha: 0.62, on: grounds, floor: floor, dark: dark)
+            isDark = dark
+            background = Self.ns(ground, 1)
+            border = (dark ? NSColor.white : .black).withAlphaComponent(chrome.highContrast ? 0.4 : (dark ? 0.16 : 0.14))
+            text = Self.ns(title.color, title.alpha)
+            detail = Self.ns(dim.color, dim.alpha)
+            highlight = Self.ns(picked, 1)
+        }
+
+        package var appearance: NSAppearance? { NSAppearance(named: isDark ? .darkAqua : .aqua) }
+
+        package static func rgb(_ color: NSColor) -> ChromeContrast.RGB {
+            let c = color.usingColorSpace(.sRGB) ?? color
+            return ChromeContrast.RGB(Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent))
+        }
+
+        private static func ns(_ color: ChromeContrast.RGB, _ alpha: Double) -> NSColor {
+            NSColor(srgbRed: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue), alpha: CGFloat(alpha))
+        }
+    }
+
     private final class Panel: NSPanel {
         override var canBecomeKey: Bool { false }
         override var canBecomeMain: Bool { false }
@@ -103,28 +153,28 @@ package final class BrowserOmniboxPanel {
     }
 
     private let panel: Panel
+    private let box = NSView()
     private let stack = NSStackView()
     package private(set) var rows: [BrowserOmnibox.Row] = []
     package private(set) var selected = -1
     package var onPick: ((BrowserOmnibox.Row) -> Void)?
-    private let text: NSColor
-    private let dim: NSColor
-    private let highlight: NSColor
+    private let chrome: ChromeTheme
+    /// The colours drawn now — the scenario's and the field's selection.
+    package private(set) var colors: Colors
+    private var themeObserver: AnyCancellable?
 
-    package init(text: NSColor, background: NSColor, highlight: NSColor) {
-        self.text = text
-        self.dim = text.withAlphaComponent(0.5)
-        self.highlight = highlight
+    package init(chrome: ChromeTheme) {
+        self.chrome = chrome
+        colors = Colors(chrome)
         panel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isFloatingPanel = true
         panel.hasShadow = true
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        let box = NSVisualEffectView()
-        box.material = .menu
-        box.state = .active
         box.wantsLayer = true
         box.layer?.cornerRadius = 8
+        box.layer?.cornerCurve = .continuous
+        box.layer?.borderWidth = 1
         box.layer?.masksToBounds = true
         stack.orientation = .vertical
         stack.spacing = 0
@@ -137,7 +187,19 @@ package final class BrowserOmniboxPanel {
         ])
         panel.contentView = box
         panel.setAccessibilityIdentifier("browserOmnibox")
-        _ = background
+        restyle()
+        // `objectWillChange` comes before the colours change: read them a turn later.
+        themeObserver = chrome.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.restyle() }
+    }
+
+    /// The colours read again from the chrome, and drawn.
+    private func restyle() {
+        colors = Colors(chrome)
+        panel.appearance = colors.appearance
+        box.appearance = colors.appearance
+        box.layer?.backgroundColor = colors.background.cgColor
+        box.layer?.borderColor = colors.border.cgColor
+        if isShown { redraw() }
     }
 
     /// Up under the field (what was shown, not hidden since — a window
@@ -192,21 +254,21 @@ package final class BrowserOmniboxPanel {
                 self.onPick?(self.rows[picked])
             }
             view.wantsLayer = true
-            view.layer?.backgroundColor = index == selected ? highlight.cgColor : NSColor.clear.cgColor
+            view.layer?.backgroundColor = index == selected ? colors.highlight.cgColor : NSColor.clear.cgColor
             view.layer?.cornerRadius = 5
             let icon = NSImageView()
             icon.image = NSImage(systemSymbolName: Self.symbol(row.kind), accessibilityDescription: nil)
-            icon.contentTintColor = dim
+            icon.contentTintColor = colors.detail
             if !row.host.isEmpty, row.kind != .search {
                 BrowserFavicons.image(host: row.host) { [weak icon] image in if let image { icon?.image = image } }
             }
             let title = NSTextField(labelWithString: row.title)
             title.font = .systemFont(ofSize: 12.5)
-            title.textColor = text
+            title.textColor = colors.text
             title.lineBreakMode = .byTruncatingTail
             let detail = NSTextField(labelWithString: row.detail)
             detail.font = .systemFont(ofSize: 11)
-            detail.textColor = dim
+            detail.textColor = colors.detail
             detail.lineBreakMode = .byTruncatingMiddle
             for subview in [icon, title, detail] as [NSView] {
                 subview.translatesAutoresizingMaskIntoConstraints = false

@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import Overterm
@@ -140,5 +141,41 @@ final class BrowserHistoryTests: XCTestCase {
         XCTAssertEqual(Settings.shared.browserHistoryDays, 90)
         XCTAssertEqual(KeyCommands.byID["browser.history"]?.defaultKey, "cmd+y")
         XCTAssertTrue(AppEnvironment.browserHistoryFile.path.hasPrefix(AppEnvironment.supportDirectory.path), "an isolated run's own")
+    }
+
+    /// The suggestions panel in the chrome's colours, whatever the system's
+    /// appearance: opaque, the theme's light or dark, the grey line 4.5:1
+    /// on the background and on the picked row (7:1 at high contrast).
+    @MainActor
+    func testTheSuggestionsReadInEveryTheme() {
+        func rgb(_ hex: Int) -> NSColor {
+            NSColor(srgbRed: CGFloat(hex >> 16 & 0xff) / 255, green: CGFloat(hex >> 8 & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+        }
+        let themes: [(String, Int, Int, Bool)] = [
+            ("Catppuccin Mocha", 0x1e1e2e, 0xcdd6f4, true), ("Catppuccin Latte", 0xeff1f5, 0x4c4f69, false),
+            ("dim grey on black", 0x000000, 0x5a5a5a, true), ("Solarized Light", 0xfdf6e3, 0x657b83, false), ("blue, light to the chrome as the window is", 0x0000aa, 0xaaaaaa, false),
+        ]
+        for (name, background, foreground, dark) in themes {
+            for high in [false, true] {
+                let chrome = ChromeTheme(background: rgb(background), foreground: rgb(foreground), highContrast: high)
+                let colors = BrowserOmniboxPanel.Colors(chrome)
+                XCTAssertEqual(colors.isDark, dark, name)
+                XCTAssertEqual(colors.isDark, chrome.isDark, "\(name): the window's appearance")
+                XCTAssertEqual(colors.appearance?.name, dark ? .darkAqua : .aqua, name)
+                XCTAssertEqual(colors.background.alphaComponent, 1, name)
+                let ground = BrowserOmniboxPanel.Colors.rgb(colors.background)
+                let picked = BrowserOmniboxPanel.Colors.rgb(colors.highlight)
+                XCTAssertNotEqual(ground, picked, "\(name): the picked row shows")
+                let floor = high ? 7.0 : 4.5
+                for (what, color) in [("title", colors.text), ("detail", colors.detail)] {
+                    let alpha = Double(color.alphaComponent)
+                    let c = BrowserOmniboxPanel.Colors.rgb(color)
+                    for (on, g) in [("background", ground), ("picked row", picked)] {
+                        let ratio = ChromeContrast.ratio(c.over(g, alpha: alpha), g)
+                        XCTAssertGreaterThanOrEqual(ratio, min(floor, ChromeContrast.reachable(on: [ground, picked])) - 0.01, "\(name) \(what) on the \(on), high \(high)")
+                    }
+                }
+            }
+        }
     }
 }
