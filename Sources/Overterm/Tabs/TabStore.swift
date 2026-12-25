@@ -192,6 +192,15 @@ package final class TabStore: ObservableObject {
         openOverlays.first { overlayFrames[$0]?.contains(point) == true }
     }
 
+    /// Where the strip's end and its buttons are drawn (`StripButton`).
+    package var stripEndFrames: [StripEnd: CGRect] = [:]
+
+    /// The button at the strip's end under `point`, or the end itself.
+    package func stripEnd(at point: CGPoint) -> StripEnd? {
+        for button in StripButton.allCases where stripEndFrames[.button(button)]?.contains(point) == true { return .button(button) }
+        return stripEndFrames[.whole]?.contains(point) == true ? .whole : nil
+    }
+
     /// A session is being rebuilt: islands without their tabs yet are kept.
     package var restoring = false
 

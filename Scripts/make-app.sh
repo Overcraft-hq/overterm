@@ -293,6 +293,26 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 </plist>
 PLIST
 
+# overterm:// links (OvertermLink) and Shortcuts' actions, only in a bundle meant to be installed:
+# LaunchServices gives a scheme to any bundle it has seen that claims it, so
+# a worktree's build, Overterm Dev or a scenario's app would take the links
+# from the installed one. make install and make dmg ask for it.
+if [[ "${LINKS:-}" == 1 ]]; then
+  if [[ "$CONFIG" != release || -n "$TRAITS" ]]; then
+    echo "error: LINKS=1 is for a release build without traits" >&2
+    exit 1
+  fi
+  PLIST="$CONTENTS/Info.plist"
+  /usr/libexec/PlistBuddy \
+    -c "Add :CFBundleURLTypes array" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLName string ${BUNDLE_ID}.link" \
+    -c "Add :CFBundleURLTypes:0:CFBundleTypeRole string Viewer" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string overterm" "$PLIST" >/dev/null
+  # Shortcuts' actions, for the same reason: macOS lists them by bundle.
+  "$ROOT/Scripts/app-intents-metadata.sh" "$BIN_PATH" "$CONTENTS/Resources"
+fi
+
 # DuckDB's library (Scripts/fetch-duckdb.sh), which the database client
 # loads by @rpath: in Contents/Frameworks — bundle-swift-libs.sh gives the
 # binary that rpath and checks it. The xcframework's copy, the one linked.

@@ -57,6 +57,7 @@ package enum MainMenu {
         command(fileMenu, "Pin / Unpin Tab", #selector(TerminalWindowController.togglePinTab(_:)), "tabs.pin")
         // Ticked while the selected tab is suspended (TERM-U4).
         command(fileMenu, "Suspend / Resume Tab", #selector(TerminalWindowController.toggleSuspendTab(_:)), "tabs.suspend")
+        command(fileMenu, "Copy Link to Tab", #selector(TerminalWindowController.copyTabLink(_:)), "tabs.copyLink")
         fileMenu.addItem(.separator())
         command(fileMenu, "Save", #selector(EditorViewController.saveDocument(_:)), "file.save")
         // The window's: from any focus, the editor's files (EDIT-G8).
@@ -196,6 +197,7 @@ package enum MainMenu {
         let panes = submenu(viewMenu, "Panes")
         command(panes, "Split Right", #selector(TerminalWindowController.splitRight(_:)), "splits.right")
         command(panes, "Split Down", #selector(TerminalWindowController.splitDown(_:)), "splits.down")
+        command(panes, "Split Best Fit", #selector(TerminalWindowController.splitPaneBestFit(_:)), "splits.bestFit")
         command(panes, "Next Pane", #selector(TerminalWindowController.selectNextPane(_:)), "splits.next")
         command(panes, "Previous Pane", #selector(TerminalWindowController.selectPreviousPane(_:)), "splits.previous")
         command(panes, "Zoom Pane", #selector(TerminalWindowController.togglePaneZoom(_:)), "splits.zoom")
@@ -205,6 +207,7 @@ package enum MainMenu {
         command(panes, "Rotate Split", #selector(TerminalWindowController.rotatePanes(_:)), "splits.rotate")
         command(panes, "Move Pane to New Tab", #selector(TerminalWindowController.movePaneToNewTab(_:)), "splits.moveToNewTab")
         panes.addItem(.separator())
+        command(panes, "Rename Pane…", #selector(TerminalWindowController.renamePane(_:)), "splits.rename")
         command(panes, "Lock Pane Input", #selector(TerminalWindowController.togglePaneInputLock(_:)), "splits.lockInput")
         command(panes, "Mirror Keys", #selector(TerminalWindowController.toggleKeyMirror(_:)), "splits.mirrorKeys")
         command(panes, "Open This Pane's Server", #selector(TerminalWindowController.openPaneServer(_:)), "splits.openPort")

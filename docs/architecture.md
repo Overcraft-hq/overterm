@@ -118,6 +118,8 @@ keeps its lines as they were.
 - **The strip's empty space is the drag area, whatever is over it** (`TabStripHostingView.hitTest`). It is the title bar: it has to move the window, and zoom it when double-clicked. The tabs scroll, and the scroll view's clip view answered for the space beside them — `mouseDownCanMoveWindow` moves the window, but AppKit zooms no window for a background drag, so double-clicking the title bar quietly stopped zooming. Such an answer is handed to `WindowDragView`, which does both. The `layout` scenario checks the view that answers, in three places along the strip, and that that view zooms: "something draggable is under there" passed through the whole regression.
 - The **tab strip is 52 pt** (`TabStripHostingView.height`). The unified toolbar's title bar measures 66, but AppKit centres the traffic lights in the top 52 — so the strip is that row and the tabs line up with the lights; the 14 pt below is title bar the cards take.
 - Every terminal pane carries a **38 pt header** (`PaneHeaderView`): what is running there, its island, its status, its ports, and split / split / zoom / close. The terminal gives up the room, not the pane's share of the tab. The host frames it; the window supplies it (`SplitHostView.makeHeader`), because what goes in it needs the tab and the window's actions.
+- **A pane's header is quiet until it is wanted**: split, zoom and close are drawn only on the focused pane or under the pointer — their room and their accessibility elements are always there, so nothing shifts and VoiceOver reaches them. The title says the program, then its folder dimmed (`PaneTitle`, pure). With `appearance.paneHeaders` "hover" the header floats over the terminal while the pointer is at the pane's top; a chip that must be read (a Kubernetes or Terraform warning, a guard's) says so through `PaneHeaderNeedKey` and keeps it there with room of its own (`SplitHostView.setNeed`).
+- **The buttons at the strip's end can be hidden** (`StripButton`: pull request, branch note, browser, simulator, changes, usage), each a setting: a right-click there goes through the window's monitor (`showStripMenu`, `TabStore.stripEnd(at:)` by the frames the strip reports) and offers Hide, the hidden ones back and Customize Toolbar…. What needs somebody — an agent waiting, an update, suspended tabs — has no Hide.
 - **A mark is the pane's that raised it** (TERM-U8): a pane's bell, notification, progress or long command that raises the tab's mark records that pane (`Tab.marked(by:)`), with the mark and its note — a mark raised another way since (a cluster's, a CI run's, cleared and raised again) isn't the pane's (`markedTerminal`). That pane's header says the tab's state (`statusTerminal`, else the focused pane's), and going to the tab — the Inbox, the attention chip, ⌥⌘↓, a notification — focuses it (`reveal(tabID:)`), else the pane that last asked.
 - **A tab out of sight that starts waiting says so in the window** (AGT-U9): macOS shows Overterm's notifications only while it is in the background, so in front the strip's mark was all there was. `notifyUnlessHeld` — past a group's focus, as the system's notification is — hands the mark to `noticeInApp` (`TerminalWindowController+InAppNotice`), which puts up `InAppNotice` in that window's top right corner when `InAppNotice.shows` (pure) says so: the mark `.waiting`, Overterm in front (`appIsActive`, a scenario's by hand), the tab not the one on screen and `notifications.inApp` on. It names the tab and its agent and says the question on its screen (`askedChoices`), else its note; Open reveals the tab and gives its terminal the keyboard, and it goes after 12 s, at ×, or once its tab is selected. It never takes the keyboard (`InAppNoticeHostingView`) and offers no answer — an answer is typed only from a card that reads the screen again. `notifications.sound` switches the system notification's sound. The `groups` scenario checks it (`E2ERunner+InAppNotice`).
 - **A waiting agent is answered from its notification** (AGT-U9's second half, D-12 (b); no server, this Mac only). `notifyUnlessHeld` asks `notificationAnswers(for:)` (`TerminalWindowController+NotificationAnswers`) for the tab's own mark: the Inbox's card for it, read now — its choices (`AgentPrompt`), else a reply where `InboxModel.repliable` takes one —, made into `NotificationAnswers` (pure: only with an agent seen in the pane that asks, never at a Terraform ask or an MCP write's, at most four choices, the one that says no destructive, then Open; `notifications.answers`). `AttentionNotifier` registers a `UNNotificationCategory` a set of buttons (choices answer in the background, Open comes forward, a `UNTextInputNotificationAction` for the reply), keeps the question the buttons were made for (`asked`), and the body says the question with the lines above it, scrubbed by `askSelection`. The app delegate's `didReceive` — nonisolated, the response read there as plain values (`NotificationAnswers.response`) — hands it to `handleNotification`: a choice goes through `answer(_:in:asked:)` (Terraform and the screen read again, the same question and choice), a reply through `replyFromInbox` (control characters dropped); when either refuses, the tab opens instead. The `inbox` scenario checks it through those methods (`E2ERunner+NotificationAnswers`); nothing is posted in a test.
@@ -399,6 +401,12 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
   Pane to New Tab takes it out of the tree into a tab of its own placed by
   `NewTabGroup`, as any new tab — the view reparented, as `movePane` does, so
   its shell and text go with it (`TerminalWindowController+PaneLayout`).
+- Rename Pane… (`splits.rename`, or a double-click on the header) puts a name
+  of yours on a pane (`TerminalView.givenName`), kept by pane in the session
+  (`SessionState.TabState.paneNames`) and by a reopened tab, not in a saved
+  layout; empty, the program's title is back. Split Best Fit
+  (`splits.bestFit`) splits along the longer side
+  (`SplitTree.Direction.bestFit`). Neither has a default key.
 - The session saves a split tab's layout (`PaneLayout`: each pane's
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.
@@ -914,6 +922,17 @@ new key bound to the action. Keys are written by position on a US layout
 (`KeyCombo(event:)` reads key codes): AppKit shows ⌘, as ⌘Ö on a Turkish
 Q, and it is still `cmd+,`.
 
+A key of two steps — `"cmd+j t"`, `KeySequence` — binds a menu command
+beside its single key, never instead of it. A single key always keeps what
+it does: a sequence whose first key is another command's or a menu's own
+(⌘K, ⌘Q) is off and said on the page (`Keybindings.sequenceProblems`), as
+is one with no ⌘, ⌃ or ⌥ first or Esc second. The window's key monitor
+(`TerminalWindowController+KeySequence`) holds the first and shows what may
+follow (`KeySequenceHint`); the second does its menu item, greyed or not as
+the menu says; Esc, a click, another window or five seconds give it up. The
+page keys' monitor asks `keySequenceTakes` first: AppKit calls monitors in
+no order. There are no defaults.
+
 Every menu item with an action is a command (CON-G6), most with no
 default key — Pin / Unpin Tab, Pull Request, Clean Up Merged
 Worktrees…, the rail's Docker and Kubernetes panels, About — so any of
@@ -1166,6 +1185,14 @@ History rows are ranked below everything else in the palette itself: a
 history row is a guess at what you meant, and an action named for what you
 typed is not (a long command containing n, c and l somewhere outranked
 "New Claude Tab" for "ncl").
+
+**A setting changes in place** (`PaletteSettings`): Return turns a plain
+on/off one, and one of a few values lists them in the palette's place
+(`PaletteItem.choices`, `PaletteModel.choose`), the one in use marked; Esc
+goes back to the rows. Every other kind opens its row in Settings, and so
+does every security one — held (`heldWhenEditedOutside`), an agent's, or
+listed in `guarded`: none is ever changed from ⌘K. A write is
+`Settings.set`, the file edited in place.
 
 **Over a page that lists resources, the selected row's verbs come first**
 (SET-N1). A `WorkspacePage` says what is selected with `selectedVerbs` —
@@ -3815,6 +3842,37 @@ makes it on by default). `AppDelegate.application(_:open:)` and
 call `TerminalWindowController.open(_:)`. `make install` runs `lsregister -f`
 and `pbs -update` so Finder sees a change at once. `public.data` alone did not
 get files listed; the explicit text types did.
+
+## Links (overterm://)
+
+`overterm://tab?id=…&name=…`, `overterm://open?path=/…`,
+`overterm://settings/<key or section>` and
+`overterm://review?repo=owner/name&number=12`. `OvertermLink` (Core, pure)
+reads one or says what is wrong: every parameter is the form's own, once,
+and checked — an absolute path with no `..` and no network mount, no control
+or direction-changing character anywhere, GitHub's own shape for a
+repository. A link selects or opens and nothing else: it runs, types and
+changes nothing. A tab or a setting is shown at once; a folder and a review
+are asked first, by name (`TerminalWindowController+Links`), and a review
+only of a repository one of the open tabs works in. Anything else is ignored
+and said in the window's notice. File ▸ Copy Link to Tab copies a tab's.
+
+Only what ships claims the scheme: `make install` and `make app dmg` pass
+`LINKS=1` to `make-app.sh`, which writes `CFBundleURLTypes`, and
+`make-dmg.sh` refuses a bundle without it. A plain `make app`, a Dev build
+and the tests' never do, so none takes the links over from the installed app;
+an isolated run ignores any it is handed.
+
+**Shortcuts' actions** — New Task (its sheet, nothing started), Open
+Checkout (asked first, as a link's) and Go to the Tab That Needs You — are
+App Intents in the executable (`Sources/OvertermApp/Intents.swift`) over
+`ShortcutActions`. macOS lists them from `Metadata.appintents`, which Xcode
+makes for its own app targets and SwiftPM doesn't:
+`Scripts/app-intents-metadata.sh` runs Xcode's `appintentsmetadataprocessor`
+over what the compiler left beside the objects, in a `LINKS=1` bundle alone.
+
+The Dock icon's menu (`DockMenu`, `applicationDockMenu`) lists the tabs that
+need you, most urgent first (`TabActivity.comesFirst`), made as it opens.
 
 ## Onboarding
 
@@ -14549,7 +14607,7 @@ answers now wait for the next flush and are ranked once together
 (`KubeGitOpsSession.reranking`; `KubeGitOpsSessionTests`).
 
 **`kubernetesScale`** (`E2ERunner+KubernetesScale`, testKubernetesScale,
-its own OVERTERM_KUBECONFIG): a large cluster's shape — 5,000 pods across
+its own OVERTERM_KUBECONFIG): a large cluster's shape — 10,000 pods across
 50 namespaces, each namespace's ten Deployments with their ReplicaSets and
 a Service each, `acme-00` one Deployment of 200 pods — listed in every
 namespace: the first list to rows by one streaming list (under 5 s; ~0.5
@@ -14562,6 +14620,14 @@ the 200-pod Deployment's dependency tree (under 2 s; ~0.3 s; its pods one
 bounded read by its selector, 150 counted not drawn), late again (0.71 s,
 0.36), and the footprint after (under 900 MB; ~310, the fake's objects in
 the same process). Reads only.
+  The list is also left open while 150 pods a second change, alone, with a
+  pod selected, filtered, and with ten pods' merged logs running: the main
+  thread's share and its longest hold are noted. What keeps it cheap:
+  `KubeRows` keeps its rows in order and stamps each change, the page
+  reads a row (`KubeReadRows`: its summary, the filter's answer) once
+  until it changes, what fails is counted once a batch, and a batch waits
+  longer the more rows there are, half a second at most
+  (`KubernetesModel.pace`).
 
 ## Terraform
 

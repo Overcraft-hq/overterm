@@ -7,7 +7,7 @@ import SwiftUI
 package enum KeyHints {
     /// The key bound to `id` now, as menus show it; nil when unbound or unknown.
     package static func key(_ id: String, keys: Keybindings = .shared) -> String? {
-        KeyCommands.byID[id].flatMap { keys.key(for: $0)?.display }
+        KeyCommands.byID[id].flatMap { keys.display(for: $0) }
     }
 
     /// "Overgit (⌥⌘G)", or the title alone while nothing is bound.

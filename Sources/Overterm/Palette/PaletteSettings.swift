@@ -2,7 +2,8 @@ import Foundation
 
 /// ⌘K's Setting and Theme rows (SET-N1): every setting with where it is and
 /// its value now, every theme of Settings ▸ Themes. A plain on/off setting
-/// is turned on or off in place — Return; ⌥Return opens its row — but
+/// is turned on or off in place — Return; ⌥Return opens its row —, one with
+/// a few values lists them in the palette, the one in use marked — but
 /// never a security one: held when edited outside (`heldWhenEditedOutside`)
 /// or one that asks, guards or lets something reach further (`guarded`).
 /// Those, and every other kind, only open their row in Settings.
@@ -15,7 +16,8 @@ package enum PaletteSettings {
     package nonisolated static let guarded: Set<String> = [
         "terminal.pasteProtection", "terminal.secureKeyboardEntry", "browser.downloadsAsk", "browser.extensions", "notes.remoteImages",
         "notes.keepChanges", "api.verifyTLS", "database.confirmDestructive", "database.countBeforeWrite", "docker.checkPorts", "activity.everyone",
-        "agents.gitAccess", "agents.sandboxLoopback", "agents.checkpoints", "general.usageBudgetStop", "terraform.enabled",
+        "agents.gitAccess", "agents.sandboxLoopback", "general.confirmClose", "terminal.clipboardRead", "browser.isolation", "docker.domainsScheme", "agents.checkpoints", "general.usageBudgetStop",
+        "terraform.enabled",
     ]
 
     /// Whether `spec` is a security setting: held, listed, or an agent's.
@@ -35,6 +37,42 @@ package enum PaletteSettings {
         return settings.value(spec.key)?.bool != nil
     }
 
+    /// The values ⌘K may list for it: a choice, by the same rules — one that
+    /// isn't a security setting, in effect, its value now one of them.
+    package static func choosesInPlace(_ spec: SettingSpec, settings: Settings = .shared) -> [SettingOption]? {
+        guard case .choice(let options) = spec.kind, !isGuarded(spec) else { return nil }
+        if let requires = spec.requires, !settings.isInEffect(requires) { return nil }
+        guard let now = settings.value(spec.key)?.string, options.contains(where: { $0.value == now }) else { return nil }
+        return options
+    }
+
+    /// Its values as rows: Return writes one through the store.
+    package static func choiceItems(_ spec: SettingSpec, settings: Settings = .shared) -> [PaletteItem] {
+        guard let options = choosesInPlace(spec, settings: settings) else { return [] }
+        let now = settings.string(spec.key)
+        return options.map { option in
+            var item = PaletteItem(
+                id: choiceID(spec, option.value), group: .setting, title: option.label, subtitle: option.value == now ? "in use" : nil,
+                symbol: option.value == now ? "checkmark.circle.fill" : "circle"
+            ) { _, _ in
+                // Asked again: the file may have changed while the values showed.
+                guard choosesInPlace(spec, settings: settings) != nil, settings.string(spec.key) != option.value else { return }
+                settings.set(spec.key, .string(option.value))
+            }
+            item.verb = option.value == now ? "keep it" : "use it"
+            return item
+        }
+    }
+
+    package static func choiceID(_ spec: SettingSpec, _ value: String) -> String { "setting.\(spec.key)=\(value)" }
+
+    /// What a row says a setting is now: a choice by its label, as Settings does.
+    package static func now(_ spec: SettingSpec, settings: Settings) -> String {
+        let value = settings.value(spec.key)
+        if case .choice(let options) = spec.kind, let label = options.first(where: { $0.value == value?.string })?.label { return label }
+        return PaletteCommands.describe(value)
+    }
+
     /// Turns it to the other value, through the store — settings.json edited
     /// in place. False, and nothing written, for one `togglesInPlace` refuses.
     @discardableResult
@@ -48,10 +86,11 @@ package enum PaletteSettings {
     package static func items(settings: Settings = .shared, open: @escaping @MainActor (SettingSpec) -> Void) -> [PaletteItem] {
         SettingsSchema.all.map { spec in
             let toggles = togglesInPlace(spec, settings: settings)
+            let chooses = choosesInPlace(spec, settings: settings) != nil
             var item = PaletteItem(
                 id: "setting.\(spec.key)", group: .setting, title: spec.title,
-                subtitle: "\(spec.section.title) ▸ \(spec.group) — \(PaletteCommands.describe(settings.value(spec.key)))",
-                symbol: toggles ? "switch.2" : "gearshape"
+                subtitle: "\(spec.section.title) ▸ \(spec.group) — \(now(spec, settings: settings))",
+                symbol: toggles ? "switch.2" : chooses ? "checklist" : "gearshape"
             ) { run, _ in
                 if run, toggles, toggle(spec.key, settings: settings) { return }
                 open(spec)
@@ -60,6 +99,11 @@ package enum PaletteSettings {
             if toggles {
                 item.verb = settings.bool(spec.key) ? "turn it off" : "turn it on"
                 item.alternate = "open it in Settings"
+            } else if chooses {
+                item.verb = "choose its value"
+                item.alternate = "open it in Settings"
+                item.choices = { choiceItems(spec, settings: settings) }
+                item.chosen = { choiceID(spec, settings.string(spec.key)) }
             }
             return item
         }

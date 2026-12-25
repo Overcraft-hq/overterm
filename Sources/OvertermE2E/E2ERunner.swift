@@ -123,6 +123,7 @@ package final class E2ERunner {
         "overgit": { await $0.overgitScenario() },
         "overgitGit": { await $0.overgitGitScenario() },
         "appearance": { await $0.appearanceScenario() },
+        "chrome": { await $0.chromeScenario() },
         "overgitWork": { await $0.overgitWorkScenario() },
         "gitFailures": { await $0.gitFailuresScenario() },
         "gitCommands": { await $0.gitCommandsScenario() },
@@ -5401,6 +5402,7 @@ package final class E2ERunner {
         app.removePane(right, from: tab)
         check("a late close of a gone pane leaves the tab", app.store.tabs.contains { $0.id == tab.id } && tab.terminals == [first])
         await paneLayoutChecks()
+        await paneNameChecks()
     }
 
     /// A stand-in gh (fixtures in, posts logged) drives the real calls:
