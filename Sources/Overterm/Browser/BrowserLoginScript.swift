@@ -83,10 +83,11 @@ package enum BrowserLoginScript {
 
     /// One login into one frame: its password field (the current
     /// password's where a form has two) and the name before it, each set
-    /// as typing would and told so by input and change events. Answers
-    /// whether it filled.
+    /// as typing would and told so by input and change events — only in a
+    /// document of `expectedOrigin` (`location.origin`). Answers whether it filled.
     static let fillScript = """
         \(fields)
+        if (location.origin !== expectedOrigin) return false;
         const list = passwords();
         if (!list.length) return false;
         const pw = list.find(p => auto(p) === 'current-password') || list.find(p => auto(p) !== 'new-password') || list[0];

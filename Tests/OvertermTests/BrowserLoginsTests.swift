@@ -105,6 +105,14 @@ final class BrowserLoginsTests: XCTestCase {
         XCTAssertFalse(BrowserLoginSite.mayFill(login: login, frame: origin("https://evil.net"), main: origin("https://evil.net")), "another site's page")
     }
 
+    /// The fill script compares its key with `location.origin`: the same spelling.
+    func testAnOriginsKeyIsSpelledAsLocationOriginIs() {
+        XCTAssertEqual(origin("http://[::1]:3000/x").key, "http://[::1]:3000")
+        XCTAssertEqual(origin("https://Example.com:443/").key, "https://example.com")
+        XCTAssertEqual(origin("http://127.0.0.1:8080").key, "http://127.0.0.1:8080")
+        XCTAssertTrue(BrowserLoginScript.fillScript.contains("location.origin !== expectedOrigin"), "a document of another origin is never filled")
+    }
+
     // MARK: Who may save and fill
 
     func testAgentsAndPrivatePagesAreExcluded() {

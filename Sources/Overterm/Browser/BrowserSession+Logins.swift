@@ -30,6 +30,12 @@ package struct BrowserLoginOffer: Identifiable, Equatable, CustomStringConvertib
 /// committed document but the offer, which outlives the login's own
 /// navigation.
 package struct BrowserPageLogins {
+    /// The origin of the document the main frame committed — never
+    /// `webView.url`, which is a pending navigation's address mid-load.
+    package internal(set) var committedOrigin: BrowserLoginOrigin?
+    /// A main-frame navigation has started and not committed: the document
+    /// showing may be the one leaving, so nothing is offered or filled.
+    var provisional = false
     /// The main frame has a password field now.
     package internal(set) var mainHasForm = false
     /// Frames of the main frame's own origin that have one, the latest last.
@@ -76,8 +82,18 @@ extension BrowserSession {
 
     /// What the key in the address field offers here.
     package var offeredLogins: [(login: BrowserLogin, match: BrowserLoginSite.Match)] {
-        BrowserLogins.shared.offered(for: webView.url, profile: profile)
+        guard !loginNavigationPending else { return [] }
+        return BrowserLogins.shared.offered(for: logins.committedOrigin, profile: profile)
     }
+
+    /// A main-frame navigation is under way and hasn't committed.
+    package var loginNavigationPending: Bool { logins.provisional && webView.isLoading }
+
+    /// The main frame began loading another document.
+    func loginsProvisionalStarted() { logins.provisional = true }
+
+    /// That load failed or stopped before committing: the document showing stays.
+    func loginsProvisionalEnded() { if logins.provisional { logins.provisional = false } }
 
     /// How long a save bar waits for an answer across the pages that follow.
     static let loginOfferLife: TimeInterval = 180
@@ -86,6 +102,7 @@ extension BrowserSession {
     func loginsCommitted() {
         var next = BrowserPageLogins()
         next.document = logins.document + 1
+        next.committedOrigin = BrowserLoginOrigin(url: webView.url)
         if let offer = logins.offer, Date().timeIntervalSince(offer.offeredAt) < Self.loginOfferLife { next.offer = offer }
         logins = next
     }
@@ -100,8 +117,10 @@ extension BrowserSession {
     /// frame's and its own origin's frames only — a third party's frame is
     /// never offered a save nor filled.
     func loginMessage(_ body: [String: Any], frame: WKFrameInfo, world: WKContentWorld) {
-        guard world == BrowserLoginScript.world, Settings.shared.browserPasswords, !isSuspended,
-            let main = BrowserLoginOrigin(url: webView.url), let origin = Self.loginOrigin(of: frame), frame.isMainFrame || origin == main
+        // The frame's own security origin, against the committed document's:
+        // the main frame's must be it, another frame's of the same origin.
+        guard world == BrowserLoginScript.world, Settings.shared.browserPasswords, !isSuspended, !loginNavigationPending,
+            let main = logins.committedOrigin, let origin = Self.loginOrigin(of: frame), origin == main
         else { return }
         switch body["kind"] as? String {
         case "form":
@@ -167,7 +186,8 @@ extension BrowserSession {
         }
         // While it asked: another document, an agent's call, the page closed.
         guard document == logins.document, BrowserLoginPolicy.mayFill(loginPolicyPage, picked: picked) else { return .refused(fillRefusal) }
-        guard let main = BrowserLoginOrigin(url: webView.url) else { return .noField }
+        guard !loginNavigationPending else { return .refused("The page is loading another page: try again once it has.") }
+        guard let main = logins.committedOrigin else { return .noField }
         let frame = logins.mainHasForm ? nil : logins.frames.last
         guard logins.mainHasForm || frame != nil else { return .noField }
         let origin = frame.flatMap(Self.loginOrigin(of:)) ?? main
@@ -175,8 +195,11 @@ extension BrowserSession {
             return .refused("This login is for \(login.origin.shown), not this page.")
         }
         guard let password = BrowserLogins.shared.password(for: login) else { return .missing }
+        // The script fills only a document of the expected origin: a frame
+        // that has moved on since, or a page that changed under the call, gets nothing.
         let answer = try? await webView.callAsyncJavaScript(
-            BrowserLoginScript.fillScript, arguments: ["username": login.username, "password": password], in: frame, contentWorld: BrowserLoginScript.world)
+            BrowserLoginScript.fillScript, arguments: ["username": login.username, "password": password, "expectedOrigin": origin.key], in: frame,
+            contentWorld: BrowserLoginScript.world)
         guard answer as? Bool == true else { return .noField }
         if document == logins.document { logins.filled = true }
         BrowserLogins.shared.markUsed(id)

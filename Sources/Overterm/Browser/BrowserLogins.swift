@@ -70,7 +70,12 @@ package final class BrowserLogins: ObservableObject {
     /// What a page at `url` is offered from `profile`: its own host's first,
     /// then its site's, each the most lately used first.
     package func offered(for url: URL?, profile: String) -> [(login: BrowserLogin, match: BrowserLoginSite.Match)] {
-        guard let page = BrowserLoginOrigin(url: url) else { return [] }
+        offered(for: BrowserLoginOrigin(url: url), profile: profile)
+    }
+
+    /// What a page whose committed document is of `page`'s origin is offered.
+    package func offered(for page: BrowserLoginOrigin?, profile: String) -> [(login: BrowserLogin, match: BrowserLoginSite.Match)] {
+        guard let page else { return [] }
         return index.logins.compactMap { login in
             guard login.profile == profile, let match = BrowserLoginSite.match(login: login.origin, page: page) else { return nil }
             return (login, match)

@@ -428,6 +428,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         // A new page: its console is the one that matters — kept under a
         // line naming the new page when Preserve Log is on.
         errorCount = 0
+        loginsProvisionalStarted()
         // The page Overterm shows in a failed load's place is that load
         // still: what it said and counted stays.
         if ownPageLoading {
@@ -462,16 +463,21 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         }
     }
 
-    package func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finishLoads() }
+    package func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loginsProvisionalEnded()
+        finishLoads()
+    }
 
     package func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         log("error", "Load failed: \(error.localizedDescription)")
+        loginsProvisionalEnded()
         loadFailed(error as NSError, own: false)
         finishLoads()
     }
 
     package func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let nsError = error as NSError
+        loginsProvisionalEnded()
         // A link that only started a download, or a cancelled load, isn't a failure to show.
         // WebKit's 102 is a load its policy stopped (an agent's off-host
         // navigation, a download): nothing to show either.
