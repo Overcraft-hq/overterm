@@ -1519,6 +1519,7 @@ package final class E2ERunner {
             "closing the pane gives the browser back what it took",
             await eventually(2) { self.app.browserItem?.isCollapsed == false && self.app.diffItem?.isCollapsed == true })
         await browserFocusAddressChecks(tab: tab, second: scratch.appendingPathComponent("second.html"))
+        await browserCompactRowChecks(tab: tab, page: scratch.appendingPathComponent("second.html"))
         await browserPortsChecks()
         await browserLinkPlacementChecks()
         await browserExtensionChecks(agentTools: listedTools.compactMap { $0["name"] as? String })

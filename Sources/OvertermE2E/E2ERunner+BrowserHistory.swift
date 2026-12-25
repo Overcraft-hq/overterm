@@ -36,6 +36,8 @@ extension E2ERunner {
         for doomed in [page, secret] { if let index = workspace.pages.firstIndex(where: { $0 === doomed }) { workspace.close(index) } }
         app.showBrowserPage()
         guard let browser = app.browserPageHost.controller ?? app.browser else { return check("a browser to type in", false) }
+        // The full size gives its page the keyboard a turn after it shows: typed after that.
+        await pause(0.3)
         browser.focusAddress()
         _ = await eventually(2) { browser.address.currentEditor() != nil }
         if let editor = browser.address.currentEditor() as? NSTextView {

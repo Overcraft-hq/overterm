@@ -134,6 +134,24 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package private(set) var statusFacts = BrowserStatusLine.Facts()
     /// The address field's end: at the row's buttons.
     private var fieldTrailing: NSLayoutConstraint!
+    /// The address's well — the address, ↻, the zoom level, the progress —
+    /// in the toolbar, or compact the page showing's tab in the strip.
+    private lazy var addressBox = BrowserBackground(color: EditorPicker.surface(theme), radius: 6)
+    private lazy var toolbarRow = BrowserBackground(color: chrome.stripNS)
+    /// Compact (browser UX): the address at rest — its site's mark and
+    /// domain, centred; a click (or ⌘L) makes it the address to edit.
+    package private(set) lazy var addressRest = BrowserAddressRest(theme: theme)
+    /// Compact: the page showing's ✦ / 🔒 at the address's start.
+    package private(set) var activeAccess = NSButton()
+    /// Compact: the page showing's profile colour along the address's foot.
+    private let activeProfileMark = NSView()
+    private var fieldInRow: [NSLayoutConstraint] = []
+    private var tabCompact: [NSLayoutConstraint] = []
+    private var tabAddressOnly: [NSLayoutConstraint] = []
+    private var addressAfterEdge: NSLayoutConstraint!
+    private var addressAfterAccess: NSLayoutConstraint!
+    /// The tabs in the sidebar: the address this wide at most.
+    package static let addressOnlyWidth: CGFloat = 640
     /// The one row of chrome's height (browser UX: 34 pt, was 38).
     package static let toolbarHeight: CGFloat = 34
     private let page = NSView()
@@ -251,7 +269,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             guard let self, let workspace = self.workspace, workspace.pages.indices.contains(index) else { return }
             self.rename(workspace.pages[index])
         }
-        let toolbar = BrowserBackground(color: chrome.stripNS)
+        let toolbar = toolbarRow
         let text = theme.text
 
         func button(_ button: NSButton, _ symbol: String, _ tip: String, _ action: Selector, id: String) {
@@ -314,13 +332,25 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         address.focusRingType = .none
         address.lineBreakMode = .byTruncatingTail
         address.cell?.isScrollable = true
+        // A long address scrolls inside the field, never widening it (compact's tab least of all).
+        address.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         address.delegate = self
         address.identifier = NSUserInterfaceItemIdentifier("browserAddress")
-        let field = BrowserBackground(color: EditorPicker.surface(theme), radius: 6)
+        let field = addressBox
         progress.wantsLayer = true
         progress.layer?.backgroundColor = theme.info.cgColor
+        addressRest.onClick = { [weak self] in self?.focusAddress() }
+        activeAccess.isBordered = false
+        activeAccess.target = self
+        activeAccess.action = #selector(activeAccessPressed)
+        activeAccess.identifier = NSUserInterfaceItemIdentifier("browserActiveAccess")
+        activeAccess.isHidden = true
+        activeProfileMark.wantsLayer = true
+        activeProfileMark.layer?.cornerRadius = 1
+        activeProfileMark.isHidden = true
+        activeProfileMark.setAccessibilityElement(false)
         // ↻ inside the field, as Safari has it.
-        for view in [address, progress, zoomLevel, reload] as [NSView] {
+        for view in [address, addressRest, activeAccess, activeProfileMark, progress, zoomLevel, reload] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             field.addSubview(view)
         }
@@ -544,6 +574,29 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         ]
         findBar.isHidden = true
         fieldTrailing = field.trailingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -6)
+        fieldInRow = [field.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 6), field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor)]
+        addressAfterEdge = address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8)
+        addressAfterAccess = address.leadingAnchor.constraint(equalTo: activeAccess.trailingAnchor, constant: 4)
+        addressAfterEdge.isActive = true
+        // Compact: the pages fill the row between ‹ › and the buttons, the address one of them.
+        tabCompact = [
+            self.strip.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            self.strip.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 4),
+            self.strip.trailingAnchor.constraint(equalTo: trailing.leadingAnchor, constant: -4), findBar.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+        ]
+        // The tabs in the sidebar: the address alone, centred, 640 pt at most.
+        let centred = field.centerXAnchor.constraint(equalTo: toolbar.centerXAnchor)
+        centred.priority = .defaultHigh
+        let wide = field.widthAnchor.constraint(equalToConstant: Self.addressOnlyWidth)
+        wide.priority = .defaultLow
+        tabAddressOnly = [
+            field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor), centred, wide,
+            field.widthAnchor.constraint(lessThanOrEqualToConstant: Self.addressOnlyWidth),
+            field.leadingAnchor.constraint(greaterThanOrEqualTo: forward.trailingAnchor, constant: 6),
+            field.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -6),
+            self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor), self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), findBar.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+        ]
         tabSeparate = [
             self.strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor), self.strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             self.strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), findBar.topAnchor.constraint(equalTo: self.strip.bottomAnchor),
@@ -567,12 +620,20 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             toolbar.heightAnchor.constraint(equalToConstant: Self.toolbarHeight),
             back.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 8),
             forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 2),
-            field.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 6),
             trailing.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
             trailing.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             field.heightAnchor.constraint(equalToConstant: 24),
-            field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
-            address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8),
+            activeAccess.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 6),
+            activeAccess.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            activeAccess.widthAnchor.constraint(equalToConstant: 14),
+            addressRest.leadingAnchor.constraint(equalTo: address.leadingAnchor),
+            addressRest.trailingAnchor.constraint(equalTo: address.trailingAnchor),
+            addressRest.topAnchor.constraint(equalTo: field.topAnchor),
+            addressRest.bottomAnchor.constraint(equalTo: field.bottomAnchor),
+            activeProfileMark.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 6),
+            activeProfileMark.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -6),
+            activeProfileMark.bottomAnchor.constraint(equalTo: field.bottomAnchor),
+            activeProfileMark.heightAnchor.constraint(equalToConstant: 2),
             address.trailingAnchor.constraint(equalTo: zoomLevel.leadingAnchor, constant: -4),
             zoomLevel.trailingAnchor.constraint(equalTo: reload.leadingAnchor, constant: -2),
             zoomLevel.centerYAnchor.constraint(equalTo: field.centerYAnchor),
@@ -804,6 +865,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         extensionBar.show(session, in: workspace)
         updateMoveButton()
         updateDrivingBand()
+        updateAddressRest()
         // A page more or fewer may no longer fit beside the address.
         if wantedTabLayout != tabLayout { applyTabRow() } else { updatePagesButton() }
         updateStatusLine()
@@ -1291,6 +1353,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     private func updateToolbar(url: URL?, loading: Bool, back canBack: Bool, forward canForward: Bool) {
         if address.currentEditor() == nil { address.stringValue = url?.absoluteString ?? "" }
+        updateAddressRest()
         back.isEnabled = canBack
         forward.isEnabled = canForward
         reload.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)?
@@ -1370,6 +1433,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package func controlTextDidEndEditing(_ notification: Notification) {
         guard notification.object as? NSTextField === address else { return }
         omnibox?.hide()
+        // Compact: the domain again, once the field has let go of the editor.
+        DispatchQueue.main.async { [weak self] in self?.updateAddressRest() }
         // The window's field editor is shared: the system's selection back for the next field.
         (notification.userInfo?["NSFieldEditor"] as? NSTextView)?.selectedTextAttributes = [
             .backgroundColor: NSColor.selectedTextBackgroundColor, .foregroundColor: NSColor.selectedTextColor,
@@ -1731,6 +1796,10 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         // A fresh start for the suggestions: nothing typed yet.
         typedAddress = ""
         deleting = false
+        // Compact: the domain at rest becomes the whole address to edit.
+        addressRest.isHidden = true
+        address.isHidden = false
+        if address.currentEditor() == nil { address.stringValue = session?.url?.absoluteString ?? "" }
         view.window?.makeFirstResponder(address)
         address.currentEditor()?.selectAll(nil)
     }
@@ -1786,26 +1855,87 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
 
     /// The layout the settings and the browser's width ask for now.
     private var wantedTabLayout: BrowserTabRow.Layout {
-        BrowserTabRow.layout(
-            Settings.shared.browserTabRow, fold: Settings.shared.browserTabFold, width: Double(viewIfLoaded?.bounds.width ?? 0),
-            pages: workspace?.pages.count ?? 0)
+        let width = Double(viewIfLoaded?.bounds.width ?? 0)
+        let pages = workspace?.pages ?? []
+        return BrowserTabRow.layout(
+            Settings.shared.browserTabRow, fold: Settings.shared.browserTabFold, width: width, pages: pages.count, active: workspace?.activeIndex ?? 0,
+            pinned: pages.map(\.isPinned), rowWidth: compactRowWidth, sidebar: BrowserTabRow.tabsInSidebar(Settings.shared.value("browser.tabLayout")?.string))
     }
 
-    /// The pages under the toolbar, beside the address, or folded into `N ▾`.
+    /// What compact's tabs have: the row less ‹ ›, the buttons (but `N ▾`) and the margins.
+    private var compactRowWidth: Double {
+        let buttons = trailing.fittingSize.width - (pagesButton.isHidden ? 0 : pagesButton.fittingSize.width + trailing.spacing)
+        return Double((viewIfLoaded?.bounds.width ?? 0) - 62 - buttons - 8 - 4 - 8)
+    }
+
+    /// The pages compact — filling the row, the one showing the address —,
+    /// under the toolbar, beside the address, folded into `N ▾`, or in the sidebar.
     package func applyTabRow() {
         guard let fieldTrailing else { return }
         let layout = wantedTabLayout
         tabLayout = layout
-        NSLayoutConstraint.deactivate(tabSeparate + tabInline + tabFolded + [fieldTrailing])
-        switch layout {
-        case .separate: NSLayoutConstraint.activate(tabSeparate + [fieldTrailing])
-        case .inline: NSLayoutConstraint.activate(tabInline)
-        case .folded: NSLayoutConstraint.activate(tabFolded + [fieldTrailing])
+        let field = addressBox
+        NSLayoutConstraint.deactivate(tabSeparate + tabInline + tabFolded + tabCompact + tabAddressOnly + fieldInRow + [fieldTrailing])
+        let compact = layout == .compact || layout == .compactFolded
+        if compact {
+            strip.host(field)
+        } else {
+            strip.host(nil)
+            if field.superview !== toolbarRow { toolbarRow.addSubview(field) }
         }
-        strip.isHidden = layout == .folded
-        pagesButton.isHidden = layout != .folded
+        switch layout {
+        case .separate: NSLayoutConstraint.activate(tabSeparate + fieldInRow + [fieldTrailing])
+        case .inline: NSLayoutConstraint.activate(tabInline + fieldInRow)
+        case .folded: NSLayoutConstraint.activate(tabFolded + fieldInRow + [fieldTrailing])
+        case .compact, .compactFolded: NSLayoutConstraint.activate(tabCompact)
+        case .addressOnly: NSLayoutConstraint.activate(tabAddressOnly)
+        }
+        strip.compactFolded = layout == .compactFolded
+        strip.isHidden = layout == .folded || layout == .addressOnly
+        pagesButton.isHidden = layout != .folded && layout != .compactFolded
+        strip.update(workspace)
+        updateAddressRest()
         updatePagesButton()
         updateMoveButton()
+    }
+
+    /// Compact: the address at rest — its site's mark and domain — unless
+    /// it is being edited or there is no page; the page showing's ✦ / 🔒
+    /// and profile colour at its start and foot.
+    package func updateAddressRest() {
+        let compact = tabLayout.restsAsDomain
+        let editing = address.currentEditor() != nil
+        let url = session?.url
+        let resting = compact && !editing && url != nil
+        addressRest.show(url: url, title: session.map { BrowserTabStrip.title(of: $0) } ?? "", narrow: addressBox.bounds.width < BrowserTabRow.activeMinimum)
+        addressRest.isHidden = !resting
+        address.isHidden = resting
+        let access = compact && session != nil
+        activeAccess.isHidden = !access
+        addressAfterEdge.isActive = !access
+        addressAfterAccess.isActive = access
+        if let session, access {
+            let locked = session.isKept
+            activeAccess.image = NSImage(
+                systemSymbolName: locked ? "lock.fill" : "sparkles", accessibilityDescription: locked ? "Locked: no agent can see it" : "This tab's agents can see it")?
+                .withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
+            activeAccess.contentTintColor = session.driving != nil ? theme.info : theme.text.withAlphaComponent(locked ? 0.7 : 0.4)
+            activeAccess.toolTip = BrowserAccess.chipTip(locked: locked)
+        }
+        let profiles = Settings.shared.browserProfiles
+        if compact, let session, BrowserProfiles.showsProfiles(profiles) {
+            let (red, green, blue) = BrowserProfiles.profile(session.profile, in: profiles).color.rgb
+            activeProfileMark.layer?.backgroundColor = NSColor(srgbRed: red, green: green, blue: blue, alpha: 0.9).cgColor
+            activeProfileMark.isHidden = false
+        } else {
+            activeProfileMark.isHidden = true
+        }
+    }
+
+    /// The page showing's ✦ / 🔒 in the compact address: its lock switched, as its tab's would.
+    @objc private func activeAccessPressed() {
+        guard let index = workspace?.activeIndex else { return NSSound.beep() }
+        strip.onToggleAccess?(index)
     }
 
     /// `N ▾`'s count.
@@ -2744,6 +2874,20 @@ package final class BrowserTabStrip: NSView {
     private let theme: EditorTheme
     private let chrome: ChromeTheme
     package private(set) var titles: [String] = []
+    /// Compact (browser UX): the address's well, the page showing's tab;
+    /// nil, every page its own tab.
+    package private(set) var compactField: NSView?
+    /// Compact with the other pages in `N ▾`.
+    package var compactFolded = false {
+        didSet { if compactFolded != oldValue { needsLayout = true } }
+    }
+    /// Compact: each page's style as last laid out — the scenario's.
+    package private(set) var compactStyles: [BrowserTabRow.TabStyle] = []
+    private var compactWidths: [Int: NSLayoutConstraint] = [:]
+    private var fieldWidth: NSLayoutConstraint?
+    private var stackLeading: NSLayoutConstraint!
+    private weak var shown: BrowserWorkspace?
+    private var relayoutQueued = false
 
     package init(theme: EditorTheme, chrome: ChromeTheme) {
         self.theme = theme
@@ -2761,8 +2905,9 @@ package final class BrowserTabStrip: NSView {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        stackLeading = stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            stackLeading,
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 3),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
             plus.leadingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 4),
@@ -2780,11 +2925,66 @@ package final class BrowserTabStrip: NSView {
     package override func draw(_ dirtyRect: NSRect) {
         chrome.stripNS.setFill()
         dirtyRect.intersection(bounds).fill()
+        // In the toolbar's row, compact: no rule under it.
+        guard compactField == nil else { return }
         theme.text.withAlphaComponent(0.08).setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
     }
 
+    /// Compact: `field` taken in as the page showing's tab (nil: given back,
+    /// out of the row). Never moved while it is in the row — the address
+    /// may be being typed into.
+    package func host(_ field: NSView?) {
+        guard field !== compactField else { return }
+        if let old = compactField {
+            fieldWidth?.isActive = false
+            fieldWidth = nil
+            stack.removeArrangedSubview(old)
+            old.removeFromSuperview()
+            old.setAccessibilityElement(false)
+            old.identifier = nil
+        }
+        compactField = field
+        stackLeading.constant = field == nil ? 6 : 0
+        needsDisplay = true
+    }
+
+    /// Compact's widths for the strip as wide as it is now (`BrowserTabRow.compact`).
+    private func compactPlan(pages: [BrowserSession], active: Int) -> BrowserTabRow.CompactPlan {
+        BrowserTabRow.compact(
+            width: Double(bounds.width) - 8, pages: max(pages.count, 1), active: max(active, 0), pinned: pages.map(\.isPinned),
+            fold: compactFolded ? .always : .never)
+    }
+
+    package override func layout() {
+        super.layout()
+        guard compactField != nil else { return }
+        let pages = shown?.pages ?? []
+        let plan = compactPlan(pages: pages, active: shown?.activeIndex ?? 0)
+        // Another style (titled ↔ its mark) is other views: made again, after this pass.
+        if !pages.isEmpty, plan.styles != compactStyles, !relayoutQueued {
+            relayoutQueued = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.relayoutQueued = false
+                if self.compactField != nil { self.update(self.shown) }
+            }
+        }
+        setCompactWidths(plan, active: shown?.activeIndex ?? 0)
+    }
+
+    private func setCompactWidths(_ plan: BrowserTabRow.CompactPlan, active: Int) {
+        let index = max(active, 0)
+        if let fieldWidth, plan.widths.indices.contains(index), abs(fieldWidth.constant - plan.widths[index]) > 0.5 {
+            fieldWidth.constant = max(0, plan.widths[index])
+        }
+        for (page, width) in compactWidths where plan.widths.indices.contains(page) && abs(width.constant - plan.widths[page]) > 0.5 {
+            width.constant = plan.widths[page]
+        }
+    }
+
     package func update(_ workspace: BrowserWorkspace?) {
+        shown = workspace
         let pages = workspace?.pages ?? []
         let active = workspace?.activeIndex ?? -1
         titles = pages.map { Self.title(of: $0) }
@@ -2795,6 +2995,7 @@ package final class BrowserTabStrip: NSView {
         let profiles = Settings.shared.browserProfiles
         let showsProfiles = BrowserProfiles.showsProfiles(profiles)
         profileMarks = showsProfiles ? pages.map { BrowserProfiles.profile($0.profile, in: profiles).id } : []
+        if let field = compactField { return updateCompact(pages, active: active, field: field, profiles: showsProfiles ? profiles : nil) }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         // The unpinned tabs share the width equally; a pinned one is its mark alone.
         var firstWide: NSView?
@@ -2816,6 +3017,52 @@ package final class BrowserTabStrip: NSView {
                 if let firstWide { tab.widthAnchor.constraint(equalTo: firstWide.widthAnchor).isActive = true } else { firstWide = tab }
             }
         }
+    }
+
+    /// Compact: the field the page showing's tab, the others as the plan
+    /// says — titled, their marks alone, or in `N ▾`. The field stays where
+    /// it is; the others are made again around it.
+    private func updateCompact(_ pages: [BrowserSession], active: Int, field: NSView, profiles: [BrowserProfile]?) {
+        for view in stack.arrangedSubviews where view !== field { view.removeFromSuperview() }
+        compactWidths = [:]
+        if field.superview !== stack { stack.addArrangedSubview(field) }
+        if fieldWidth == nil {
+            fieldWidth = field.widthAnchor.constraint(equalToConstant: 200)
+            fieldWidth?.priority = BrowserTabView.compactPriority
+            fieldWidth?.isActive = true
+        }
+        let plan = compactPlan(pages: pages, active: active)
+        compactStyles = pages.isEmpty ? [] : plan.styles
+        // The page showing's tab, to VoiceOver: its title, the address inside it.
+        field.setAccessibilityElement(true)
+        field.setAccessibilityRole(.group)
+        field.setAccessibilityLabel("Page showing")
+        field.setAccessibilityValue(pages.indices.contains(active) ? titles[active] : "New Tab")
+        field.identifier = NSUserInterfaceItemIdentifier("browserTab-\(max(active, 0))")
+        var before = 0
+        for (index, page) in pages.enumerated() where index != active && plan.styles.indices.contains(index) && plan.styles[index] != .folded {
+            let tab = BrowserTabView(
+                title: titles[index], tip: Self.tip(of: page, title: titles[index]), loading: page.isLoading, isActive: false,
+                pinned: page.isPinned, suspended: page.isSuspended, kept: page.isKept, driven: page.driving != nil, theme: theme,
+                select: { [weak self] in self?.onSelect?(index) }, close: { [weak self] in self?.onClose?(index) }, menu: { [weak self] in self?.onMenu?(index) },
+                rename: { [weak self] in self?.onRename?(index) }, toggleAccess: { [weak self] in self?.onToggleAccess?(index) },
+                markOnly: plan.styles[index] == .icon, host: page.isPrivate ? "" : page.url?.host ?? "")
+            tab.identifier = NSUserInterfaceItemIdentifier("browserTab-\(index)")
+            if let profiles { tab.markProfile(BrowserProfiles.profile(page.profile, in: profiles)) }
+            if index < active {
+                stack.insertArrangedSubview(tab, at: before)
+                before += 1
+            } else {
+                stack.addArrangedSubview(tab)
+            }
+            tab.heightAnchor.constraint(equalTo: stack.heightAnchor).isActive = true
+            // Below a titled tab's own minimum for the moment its narrower self is being made.
+            let width = tab.widthAnchor.constraint(equalToConstant: plan.widths[index])
+            width.priority = BrowserTabView.compactPriority
+            width.isActive = true
+            compactWidths[index] = width
+        }
+        setCompactWidths(plan, active: active)
     }
 
     /// Each tab pinned or not, in order — the scenario's.
@@ -2913,7 +3160,7 @@ private final class BrowserTabView: NSView {
     init(
         title: String, tip: String, loading: Bool, isActive: Bool, pinned: Bool, suspended: Bool, kept: Bool = false, driven: Bool = false, theme: EditorTheme,
         select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping () -> NSMenu?, rename: @escaping () -> Void,
-        toggleAccess: @escaping () -> Void = {}
+        toggleAccess: @escaping () -> Void = {}, markOnly: Bool = false, host: String? = nil
     ) {
         self.toggleAccess = toggleAccess
         self.select = select
@@ -2930,8 +3177,9 @@ private final class BrowserTabView: NSView {
         setAccessibilityLabel(
             title + (kept ? ", locked" : "") + (pinned ? ", pinned" : "") + (suspended ? ", suspended" : "") + (driven ? ", an agent is using it" : ""))
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-        if pinned {
-            layOutPinned(title: title)
+        if pinned || markOnly {
+            // Compact and narrow: its mark alone, as a pinned page's — the ✦ / 🔒 still said.
+            layOutPinned(title: title, host: host, lock: markOnly && !pinned ? (kept, driven) : nil)
             return
         }
         let label = NSTextField(labelWithString: title)
@@ -2958,23 +3206,40 @@ private final class BrowserTabView: NSView {
         let leads = true
         EditorHeaderView.style(closeButton, "xmark", tip: KeyHints.help("Close Tab", command: "browser.closePage"), color: theme.text, target: self, action: #selector(closeTab), size: 8)
         closeButton.isHidden = !isActive
-        for view in [lead, label, closeButton] as [NSView] {
+        // Compact: the site's icon before its title, once it is known.
+        let icon = NSImageView()
+        icon.imageScaling = .scaleProportionallyDown
+        if let host, !host.isEmpty {
+            BrowserFavicons.image(host: host.lowercased()) { [weak icon] image in if let image { icon?.image = image } }
+        }
+        for view in [lead, icon, label, closeButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        let iconWidth: CGFloat = host?.isEmpty == false ? 12 : 0
+        // Compact (a host given), the row's plan decides: never a width that pushes the window wider.
+        let minimumWidth = widthAnchor.constraint(greaterThanOrEqualToConstant: 90)
+        if host != nil { minimumWidth.priority = Self.compactPriority }
         NSLayoutConstraint.activate([
             lead.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             lead.centerYAnchor.constraint(equalTo: centerYAnchor),
             lead.widthAnchor.constraint(equalToConstant: leads ? 12 : 0),
-            label.leadingAnchor.constraint(equalTo: lead.trailingAnchor, constant: leads ? 5 : 0),
+            icon.leadingAnchor.constraint(equalTo: lead.trailingAnchor, constant: iconWidth > 0 ? 5 : 0),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: iconWidth), icon.heightAnchor.constraint(equalToConstant: 12),
+            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: leads ? 5 : 0),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             closeButton.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 4),
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             closeButton.widthAnchor.constraint(equalToConstant: 16),
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 90),
+            minimumWidth,
         ])
     }
+
+    /// Compact's widths: below what holds the window's size, so the row
+    /// gives way when the browser narrows — never the window to the row.
+    static let compactPriority = NSLayoutConstraint.Priority(480)
 
     /// Its profile's colour, a thin mark along its foot.
     func markProfile(_ profile: BrowserProfile) {
@@ -3027,9 +3292,18 @@ private final class BrowserTabView: NSView {
 
     /// A pinned tab: its mark alone, centred — no title, no ✕ (the
     /// title is its tooltip); a suspended one's mark dimmed, its moon in a corner.
-    private func layOutPinned(title: String) {
+    private func layOutPinned(title: String, host: String? = nil, lock: (kept: Bool, driven: Bool)? = nil) {
         let mark: NSView
-        if let letter = BrowserTabStrip.monogram(title) {
+        if let host, !host.isEmpty {
+            // The site's icon, the monogram's globe until it comes.
+            let image = NSImageView(image: NSImage(systemSymbolName: "globe", accessibilityDescription: nil) ?? NSImage())
+            image.contentTintColor = theme.text.withAlphaComponent(textAlpha)
+            image.imageScaling = .scaleProportionallyDown
+            image.widthAnchor.constraint(equalToConstant: 14).isActive = true
+            image.heightAnchor.constraint(equalToConstant: 14).isActive = true
+            BrowserFavicons.image(host: host.lowercased()) { [weak image] icon in if let icon { image?.image = icon } }
+            mark = image
+        } else if let letter = BrowserTabStrip.monogram(title) {
             let label = NSTextField(labelWithString: letter)
             label.font = .systemFont(ofSize: 11.5, weight: .semibold)
             label.textColor = theme.text.withAlphaComponent(textAlpha)
@@ -3045,6 +3319,19 @@ private final class BrowserTabView: NSView {
             mark.centerXAnchor.constraint(equalTo: centerXAnchor),
             mark.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        if let lock, !isSuspended, lock.kept || lock.driven {
+            // Locked, or an agent using it: its mark in the corner, small.
+            let badge = NSImageView(
+                image: NSImage(systemSymbolName: lock.kept ? "lock.fill" : "sparkles", accessibilityDescription: nil) ?? NSImage())
+            badge.symbolConfiguration = .init(pointSize: 7, weight: .medium)
+            badge.contentTintColor = lock.driven ? theme.info : theme.text.withAlphaComponent(0.7)
+            badge.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(badge)
+            NSLayoutConstraint.activate([
+                badge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+                badge.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            ])
+        }
         guard isSuspended else { return }
         let moon = moonView()
         moon.symbolConfiguration = .init(pointSize: 7, weight: .regular)

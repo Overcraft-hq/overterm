@@ -131,16 +131,121 @@ final class BrowserChromeTests: XCTestCase {
     // MARK: Tabs in the row, the new page, the address
 
     func testThePagesFoldWhenNarrowAndSitInTheRowOtherwise() {
-        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 420), .folded)
-        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 900), .inline)
-        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 600, pages: 2), .folded, "two pages don't fit beside the address at 600 pt")
-        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 1400, pages: 4), .inline)
-        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .never, width: 1200), .inline)
-        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .never, width: 300), .separate, "never folded: a row of their own where they don't fit")
-        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .always, width: 2000), .folded)
+        // The address with the pages beside it (`split`, compact's old meaning).
+        XCTAssertEqual(BrowserTabRow.layout(.split, fold: .auto, width: 420), .folded)
+        XCTAssertEqual(BrowserTabRow.layout(.split, fold: .auto, width: 900), .inline)
+        XCTAssertEqual(BrowserTabRow.layout(.split, fold: .auto, width: 600, pages: 2), .folded, "two pages don't fit beside the address at 600 pt")
+        XCTAssertEqual(BrowserTabRow.layout(.split, fold: .auto, width: 1400, pages: 4), .inline)
+        XCTAssertEqual(BrowserTabRow.layout(.split, fold: .never, width: 1200), .inline)
+        XCTAssertEqual(BrowserTabRow.layout(.split, fold: .never, width: 300), .separate, "never folded: a row of their own where they don't fit")
+        XCTAssertEqual(BrowserTabRow.layout(.split, fold: .always, width: 2000), .folded)
         XCTAssertEqual(BrowserTabRow.layout(.separate, fold: .auto, width: 300), .separate, "a row of their own never folds by width")
         XCTAssertEqual(BrowserTabRow.layout(.separate, fold: .always, width: 900), .folded)
         XCTAssertEqual(BrowserTabRow.foldTitle(pages: 3), "3 ▾")
+        // Compact (the default): the pages fill the row; folded only when the address would lose its room.
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 900, pages: 3, rowWidth: 700), .compact)
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 300, pages: 10, rowWidth: 200), .compactFolded)
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .always, width: 2000, pages: 3, rowWidth: 1800), .compactFolded)
+        XCTAssertEqual(BrowserTabRow.layout(.compact, fold: .auto, width: 300, pages: 1, rowWidth: 150), .compact, "one page never folds")
+        // The tabs in the sidebar: the address alone, whatever the row says.
+        for row in BrowserTabRow.Row.allCases {
+            XCTAssertEqual(BrowserTabRow.layout(row, fold: .auto, width: 900, sidebar: true), .addressOnly)
+        }
+        XCTAssertTrue(BrowserTabRow.tabsInSidebar("sidebar"))
+        XCTAssertFalse(BrowserTabRow.tabsInSidebar("row"))
+        XCTAssertFalse(BrowserTabRow.tabsInSidebar(nil))
+        XCTAssertTrue(BrowserTabRow.Layout.compact.restsAsDomain && BrowserTabRow.Layout.compactFolded.restsAsDomain)
+        XCTAssertFalse(BrowserTabRow.Layout.inline.restsAsDomain || BrowserTabRow.Layout.addressOnly.restsAsDomain)
+        // The stored values stay readable: `compact` and `separate` as they were written.
+        XCTAssertEqual(BrowserTabRow.Row(rawValue: "compact"), .compact)
+        XCTAssertEqual(BrowserTabRow.Row(rawValue: "separate"), .separate)
+    }
+
+    /// Compact's widths: one page spans the row; more share it, the page
+    /// showing a little more; then their marks alone; then `N ▾`.
+    func testCompactTabsFillTheRow() {
+        let plus = BrowserTabRow.plusWidth
+        let gap = BrowserTabRow.tabGap
+        func total(_ plan: BrowserTabRow.CompactPlan) -> Double { plan.widths.reduce(0, +) + gap * Double(plan.widths.filter { $0 > 0 }.count - 1) + plus }
+
+        for width in [300.0, 700, 1200] {
+            let one = BrowserTabRow.compact(width: width, pages: 1, active: 0)
+            XCTAssertEqual(one.styles, [.address])
+            XCTAssertEqual(one.widths[0], width - plus, accuracy: 0.01, "one page spans the row at \(width)")
+            XCTAssertFalse(one.folded)
+        }
+
+        // Three at 900: titled, the one showing 1.3 times the others, no gap left.
+        let three = BrowserTabRow.compact(width: 900, pages: 3, active: 1)
+        XCTAssertEqual(three.styles, [.titled, .address, .titled])
+        XCTAssertEqual(three.widths[1] / three.widths[0], BrowserTabRow.activeShare, accuracy: 0.01)
+        XCTAssertEqual(three.widths[0], three.widths[2], accuracy: 0.01)
+        XCTAssertEqual(total(three), 900, accuracy: 0.01, "no dead gap")
+        // Three at 400: the one showing keeps its minimum, the others share what is left.
+        let tight = BrowserTabRow.compact(width: 400, pages: 3, active: 0)
+        XCTAssertEqual(tight.widths[0], BrowserTabRow.activeMinimum, accuracy: 0.01)
+        XCTAssertEqual(tight.styles, [.address, .titled, .titled])
+        XCTAssertEqual(total(tight), 400, accuracy: 0.01)
+        // Three at 300: titles no longer fit — their marks alone.
+        let marks = BrowserTabRow.compact(width: 300, pages: 3, active: 2)
+        XCTAssertEqual(marks.styles, [.icon, .icon, .address])
+        XCTAssertEqual(marks.widths[0], BrowserTabRow.iconWidth)
+        XCTAssertEqual(total(marks), 300, accuracy: 0.01)
+
+        // Ten pages.
+        let wide = BrowserTabRow.compact(width: 1600, pages: 10, active: 4)
+        XCTAssertEqual(wide.styles.filter { $0 == .titled }.count, 9)
+        XCTAssertGreaterThanOrEqual(wide.widths[0], BrowserTabRow.titledMinimum)
+        XCTAssertEqual(total(wide), 1600, accuracy: 0.01)
+        let middle = BrowserTabRow.compact(width: 700, pages: 10, active: 4)
+        XCTAssertEqual(middle.styles.filter { $0 == .icon }.count, 9, "ten at 700: marks alone")
+        XCTAssertGreaterThanOrEqual(middle.widths[4], BrowserTabRow.activeMinimum)
+        XCTAssertEqual(total(middle), 700, accuracy: 0.01)
+        let narrow = BrowserTabRow.compact(width: 400, pages: 10, active: 4)
+        XCTAssertTrue(narrow.folded, "ten at 400: the address would lose its 120 pt — the others fold")
+        XCTAssertEqual(narrow.styles.filter { $0 == .folded }.count, 9)
+        XCTAssertEqual(narrow.widths[4], 400 - plus, accuracy: 0.01)
+        XCTAssertEqual(BrowserTabRow.compact(width: 400, pages: 10, active: 4, fold: .never).styles.filter { $0 == .icon }.count, 9, "never: marks however narrow")
+        XCTAssertTrue(BrowserTabRow.compact(width: 2000, pages: 2, active: 0, fold: .always).folded)
+
+        // The fold's threshold: the moment the address can't keep its minimum beside the marks.
+        let need = BrowserTabRow.activeMinimum + 2 * BrowserTabRow.iconWidth + plus + 2 * gap
+        XCTAssertFalse(BrowserTabRow.compact(width: need, pages: 3, active: 0).folded)
+        XCTAssertTrue(BrowserTabRow.compact(width: need - 1, pages: 3, active: 0).folded)
+
+        // A pinned page is its mark, whatever the room.
+        let pinned = BrowserTabRow.compact(width: 1200, pages: 3, active: 2, pinned: [true, false, false])
+        XCTAssertEqual(pinned.styles, [.icon, .titled, .address])
+        XCTAssertEqual(pinned.widths[0], BrowserTabRow.iconWidth)
+        XCTAssertEqual(total(pinned), 1200, accuracy: 0.01)
+    }
+
+    /// The address at rest says the registrable domain, a local server's
+    /// host and port, an IDN in its letters.
+    func testTheAddressRestsAsItsDomain() {
+        func domain(_ text: String) -> String { BrowserTabRow.domain(of: URL(string: text)) }
+        XCTAssertEqual(domain("https://github.com/Overcraft-hq/overterm"), "github.com")
+        XCTAssertEqual(domain("https://www.github.com/"), "github.com")
+        XCTAssertEqual(domain("https://gist.github.com/x"), "github.com")
+        XCTAssertEqual(domain("https://news.bbc.co.uk/sport"), "bbc.co.uk")
+        XCTAssertEqual(domain("https://overcraft-hq.github.io/docs"), "overcraft-hq.github.io")
+        XCTAssertEqual(domain("http://localhost:5173/app"), "localhost:5173")
+        XCTAssertEqual(domain("http://127.0.0.1:8080/"), "127.0.0.1:8080")
+        XCTAssertEqual(domain("http://[::1]:3000/"), "[::1]:3000")
+        XCTAssertEqual(domain("http://app.localhost:3000/"), "app.localhost:3000")
+        XCTAssertEqual(domain("http://printer.local/"), "printer.local")
+        XCTAssertEqual(domain("https://example.com:8443/x"), "example.com:8443")
+        XCTAssertEqual(domain("https://xn--bcher-kva.de/"), "bücher.de")
+        XCTAssertEqual(domain("https://www.xn--mnchen-3ya.de/"), "münchen.de")
+        XCTAssertEqual(BrowserTabRow.unicode("xn--i-7iq"), "i❤")
+        XCTAssertEqual(BrowserTabRow.unicode("plain"), "plain")
+        XCTAssertEqual(BrowserTabRow.unicode("xn--!!"), "xn--!!", "not Punycode: as it was")
+        XCTAssertEqual(domain("file:///Users/me/index.html"), "index.html")
+        XCTAssertEqual(domain("about:blank"), "about:blank")
+        XCTAssertEqual(BrowserTabRow.domain(of: nil), "")
+        XCTAssertEqual(BrowserAddressRest.security(of: URL(string: "https://github.com")).symbol, "lock")
+        XCTAssertEqual(BrowserAddressRest.security(of: URL(string: "http://example.com")).said, "not secure")
+        XCTAssertEqual(BrowserAddressRest.security(of: URL(string: "http://localhost:5173")).said, "this Mac's server")
     }
 
     private func server(_ process: String, _ port: Int) -> BrowserPanel.Server {
