@@ -13,20 +13,17 @@ trap 'rm -rf "$WORK"' EXIT
 
 # name|registry path|sha256
 #
-# mermaid.min.js carries its own DOMPurify (12.4.1's is 3.4.17, under
-# GHSA-hrxw-jjj6-2g2j and GHSA-qm7q-q8h9-jg8q, both SAFE_FOR_TEMPLATES
-# bypasses). Kept until a mermaid release bundles 3.5 or later: mermaid
-# never sets SAFE_FOR_TEMPLATES itself (only a diagram's own
-# `dompurifyConfig` directive could), and the bypass only lets template
-# syntax through, which nothing on the reading view's page evaluates.
-# Never patch the minified file; bump mermaid here when one does.
+# mermaid 13's mermaid.min.js is still a single-file classic script (the
+# global `mermaid`, every diagram type, no chunks to fetch) and carries no
+# DOMPurify of its own: its labels are SVG text, built escaped. Its HTML-label,
+# math, icon and click plugins aren't in this file, and none is loaded.
 PACKAGES=(
-  "markdown-it|markdown-it/-/markdown-it-15.0.3|98a7453983ab0e268c17dbd5260bf7190ba46b4cca912327fc1c1a2578e4b56d"
-  "markdown-it-footnote|markdown-it-footnote/-/markdown-it-footnote-4.0.0|319e1c784b74a73b473e76a1bb725d3770c5a2e409dfd8c30c504f3a2712e272"
-  "dompurify|dompurify/-/dompurify-3.5.0|faa5f2bfe2814384b83d6edb4ed66812fbfdb2a654b4d59edd4b12304058ec20"
+  "markdown-it|markdown-it/-/markdown-it-15.2.0|c767a19509fa52cbca8f0f9928fe7b4a9d02541301d10faee6d682a821697f0d"
+  "markdown-it-footnote|markdown-it-footnote/-/markdown-it-footnote-4.1.0|522381c29319c8c9af88f364a33f54e677e6ba5f5a4605e03e30488dad2a2296"
+  "dompurify|dompurify/-/dompurify-3.5.2|a246b080ef20370b5700c0c6aa49290c31b16ac71fe4a5d4eac84db691d363a0"
   "katex|katex/-/katex-0.19.1|24da5a599eb2fcede2e270b99a6ff48bca816beecc95feeb84e8cccbd1bb34fd"
-  "highlight.js|@highlightjs/cdn-assets/-/cdn-assets-11.12.0|b8a006d30f45afe783072569f3d69c5b60c0e7b9ca28cd474e12f2584e2a3bd9"
-  "mermaid|mermaid/-/mermaid-12.4.1|451500a73f3f24f6c973ba489dd12cdefa393511d14c3425037b5ba022a34dd6"
+  "highlight.js|@highlightjs/cdn-assets/-/cdn-assets-11.13.0|8e4c711599f5dc4fb4000ab3c3d4fe5ae6d5057405c7e8f99eea7850fa8c3f8c"
+  "mermaid|mermaid/-/mermaid-13.0.0|b53f1c4cf2da9c6c17fc1f09c47e5468a53df95b946bf971de53fcd675e0400f"
 )
 
 for entry in "${PACKAGES[@]}"; do
@@ -58,5 +55,8 @@ for name in markdown-it markdown-it-footnote dompurify katex highlight.js mermai
   license="$(ls "$(P "$name")" | grep -i '^licen[cs]e' | head -1)"
   cp "$(P "$name")/$license" "$OUT/licenses/$name.txt"
 done
+# What mermaid.min.js copies of d3 and others, with their licences (its
+# opening comment holds the same text).
+{ echo; cat "$(P mermaid)/THIRD_PARTY_NOTICES"; } >>"$OUT/licenses/mermaid.txt"
 echo "==> $OUT"
 du -sh "$OUT"

@@ -87,8 +87,8 @@ details.callout[open] > .callout-title::after { transform: rotate(90deg); }
 .math-block { overflow-x: auto; margin: 0 0 .9em; text-align: center; }
 .math-error { color: var(--error); font-family: ui-monospace, monospace; }
 
-.mermaid { text-align: center; margin: 0 0 .9em; overflow-x: auto; }
-.mermaid svg { max-width: 100%; height: auto; }
+div.mermaid { text-align: center; margin: 0 0 .9em; overflow-x: auto; }
+div.mermaid > svg { max-width: 100%; height: auto; }
 .mermaid-error { color: var(--error); white-space: pre-wrap; font: .85em ui-monospace, monospace; text-align: left; }
 
 .footnotes { font-size: .88em; color: var(--muted); }
