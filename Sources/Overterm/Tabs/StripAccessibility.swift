@@ -32,12 +32,13 @@ package struct StripElement: Equatable, Sendable {
     /// A tab: its name, then what it is and where, then its state.
     package static func tab(
         id: UUID, name: String, group: String?, agent: String?, kind: TabKind, working: Bool, mark: TabActivity.Mark,
-        suspended: Bool, pinned: Bool, kubeContext: String?, production: Bool, selected: Bool
+        suspended: Bool, pinned: Bool, muted: Bool = false, kubeContext: String?, production: Bool, selected: Bool
     ) -> StripElement {
         var words = [name]
         if let agent { words.append(agent) } else if kind != .shell { words.append(kind.name) }
         if let group { words.append("in \(group)") }
         if pinned { words.append("pinned") }
+        if muted { words.append("muted") }
         if suspended {
             words.append("suspended")
         } else {

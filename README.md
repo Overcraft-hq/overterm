@@ -274,7 +274,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⇧⎋ | The editor across the window, and back |
 | ⌘K | Command palette |
 | ⌘I | Inbox · ⌃⌘I Tab Info · ⇧⌘A agent overview |
-| ⌥⌘↓ | The next failure, or tab that needs you |
+| ⌥⌘↓ | The next failure, or tab that needs you · ⌃⌘[ back to the tab and pane you were in · ⌃⌘] forward |
 | ⌘D / ⇧⌘D | Split right / down · ⌘[ ⌘] between panes · ⇧⌘↩ zoom · ⌃⌘= equalize |
 | ⌃⌥⌘1…5 · F6 / ⇧F6 | The keyboard to the sidebar, terminal, editor, right pane, inbox · the next / previous column |
 | ⌃⌘N / ⌃⌘G | Group the selected tabs / the group switcher |

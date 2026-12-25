@@ -37,7 +37,7 @@ extension TerminalWindowController {
     package func noteAttentionSignal(_ event: TerminalEvent, from pane: TerminalView?) {
         guard let pane else { return }
         switch event {
-        case .notification, .progress(true, _):
+        case .notification, .progress(true, _, _):
             agentScreenPanes[pane.processTag, default: AgentScreenPane()].signalled = true
             // Its screen isn't read any more: what it said there is stale.
             agentScreenPanes[pane.processTag]?.workingOnScreen = false

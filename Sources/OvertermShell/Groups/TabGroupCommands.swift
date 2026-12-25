@@ -470,6 +470,8 @@ extension TerminalWindowController {
     package func notifyUnlessHeld(_ tab: Tab, note: String? = nil, mark: TabActivity.Mark? = nil) {
         // Closed a moment ago: its marks are kept for Reopen, nothing said.
         guard !store.isClosing(tab) else { return }
+        // Mute Tab: marked, never told — nor held for the summary.
+        guard !tab.isMuted else { return }
         noteMarkRaised(on: tab)
         let name = store.group(of: tab)?.name ?? "Ungrouped"
         guard focus.shouldNotify(tab: tab, groupName: name, note: note, mark: mark) else { return }

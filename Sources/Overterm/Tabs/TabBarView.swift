@@ -44,6 +44,15 @@ package struct TabBarActions {
     package var showWhatsNew: () -> Void = {}
     package var dismissWhatsNew: () -> Void = {}
 
+    /// The pointer over a tab, drawn by the view, or gone: its card.
+    package var hover: (Tab, NSView, Bool) -> Void = { _, _, _ in }
+
+    package func with(hover: @escaping (Tab, NSView, Bool) -> Void) -> TabBarActions {
+        var actions = self
+        actions.hover = hover
+        return actions
+    }
+
     package func with(showWhatsNew: @escaping () -> Void, dismissWhatsNew: @escaping () -> Void) -> TabBarActions {
         var actions = self
         actions.showWhatsNew = showWhatsNew
@@ -418,8 +427,6 @@ package struct TabItemView: View {
     private var isSelected: Bool { tab.id == store.selectedID && !store.pageShowing }
     private var isRenaming: Bool { tab.id == store.renamingID }
 
-    private var symbol: String { tab.agent?.symbol ?? "terminal" }
-
     /// Its name as VoiceOver says it: `Announcer`'s, masked and short.
     private var spokenName: String { Announcer.tabName(custom: tab.customTitle, shellTitle: tab.shellTitle) }
 
@@ -430,31 +437,11 @@ package struct TabItemView: View {
         return .tab(
             id: tab.id, name: spokenName, group: store.group(of: tab)?.name, agent: tab.agent?.name, kind: tab.kind,
             working: tab.activity.isWorking, mark: tab.activity.mark, suspended: tab.isSuspended, pinned: tab.isPinned,
-            kubeContext: badge?.text, production: badge?.alert == true, selected: isSelected)
+            muted: tab.isMuted, kubeContext: badge?.text, production: badge?.alert == true, selected: isSelected)
     }
 
     private var elementActions: [StripAction] {
         tab.isPinned ? [] : [StripAction("Close Tab") { actions.close(tab) }]
-    }
-
-    /// What a quiet agent's moon says (AGT-N8): its waiting mark's words
-    /// with how long, or how long nothing new came.
-    private var quietText: String? {
-        guard let quiet = tab.quiet else { return nil }
-        let text = quiet.text(agent: tab.agent?.name, now: Date())
-        guard quiet.kind == .waiting, let note = tab.activity.note else { return text }
-        return "\(note) — \(text.prefix(1).lowercased() + text.dropFirst())"
-    }
-
-    /// Done / failed / waiting — the mark in front of the name.
-    @ViewBuilder private var mark: some View {
-        switch tab.activity.mark {
-        case .waiting: WaitingDot().help(quietText ?? tab.activity.note ?? "Waiting for you")
-        case .failed: ResultMark(failed: true).help(tab.activity.note ?? "Failed")
-        case .done: ResultMark(failed: false).help(tab.activity.note ?? "Finished")
-        case .none:
-            if let quietText { QuietMark().help(quietText) }
-        }
     }
 
     /// A pinned tab is just its icon — the agent's, or a terminal — in the
@@ -463,11 +450,16 @@ package struct TabItemView: View {
     private var pinnedContent: some View {
         Group {
             if tab.activity.isWorking {
-                WorkingGlyph(symbol: symbol, size: 12)
+                WorkingGlyph(symbol: tab.tiles[0].symbol, size: 12)
             } else {
-                Image(systemName: symbol)
-                    .font(.system(size: ChromeMetrics.text(12), weight: .medium))
-                    .foregroundStyle(tab.color?.color ?? (isSelected ? theme.text : theme.dimText))
+                let tiles = tab.tiles
+                HStack(spacing: 2) {
+                    ForEach(tiles, id: \.name) { tile in
+                        TabGlyphView(
+                            tile: tile, color: tab.color?.color ?? tile.tint?.color(dark: theme.isDark) ?? (isSelected ? theme.text : theme.dimText),
+                            size: ChromeMetrics.text(tiles.count > 1 ? 10 : 12), weight: .medium)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -487,31 +479,26 @@ package struct TabItemView: View {
             }
             .padding(2)
         }
+        .overlay(alignment: .bottomTrailing) {
+            if tab.isMuted { MutedGlyph(color: theme.text3, size: 7).padding(2) }
+        }
     }
 
-    /// What the tab is, in a tile, with what it wants from you stuck to its
+    /// What the tab runs, in a tile (two for a split with
+    /// different programs), with what it wants from you stuck to its
     /// corner. The tile gives the glyph a ground of its own, so a badge can
     /// overlap it without landing on the title.
     private var icon: some View {
-        let kind = tab.kind
+        let tiles = tab.tiles
         // Pinned to production: the page's red, whatever the tab's colour.
         let production = tab.kubeBadge?.alert == true
-        return Image(systemName: tab.agent?.symbol ?? kind.symbol)
-            .font(.system(size: ChromeMetrics.text(11), weight: kind == .shell || production ? .bold : .regular))
-            .foregroundStyle(production ? ProductionColor.color : tab.color?.color ?? (isSelected ? theme.text : theme.text2))
-            .frame(width: 20, height: 20)
-            .background(RoundedRectangle(cornerRadius: 5).fill(theme.iconBg))
-            .overlay(alignment: .bottomTrailing) {
-                Group {
-                    if tab.isSuspended {
-                        SuspendedBadge(ring: isSelected ? theme.tabSel : theme.win, color: theme.text2)
-                    } else {
-                        StatusBadge(activity: tab.activity, ring: isSelected ? theme.tabSel : theme.win, quiet: tab.quiet != nil)
-                    }
-                }
-                .offset(x: 4, y: 4)
+        return TabTilesView(tiles: tiles, theme: theme, color: production ? ProductionColor.color : tab.color?.color, selected: isSelected, bold: production) {
+            if tab.isSuspended {
+                SuspendedBadge(ring: isSelected ? theme.tabSel : theme.win, color: theme.text2)
+            } else {
+                StatusBadge(activity: tab.activity, ring: isSelected ? theme.tabSel : theme.win, quiet: tab.quiet != nil)
             }
-            .help(tab.isSuspended ? "Suspended — right-click to resume" : quietText ?? tab.agent?.name ?? tab.kubeBadge?.help ?? kind.name)
+        }
     }
 
     /// Icons off (Settings ▸ Appearance ▸ Tab icons): the badge alone, and
@@ -529,6 +516,14 @@ package struct TabItemView: View {
             if ChromeMetrics.tabIcons { icon } else { badgeOnly }
             if isRenaming {
                 TabRenameField(tab: tab, store: store, theme: theme, onEnd: actions.renameEnded)
+            } else if let question = tab.shownQuestion {
+                // What it asks, until answered; the name is in the tooltip.
+                Text(verbatim: question)
+                    .font(.system(size: ChromeMetrics.text(12), weight: isSelected ? .medium : .regular))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(theme.orangeText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Text(tab.title)
                     .font(.system(size: ChromeMetrics.text(12), weight: isSelected ? .medium : .regular))
@@ -537,6 +532,7 @@ package struct TabItemView: View {
                     .foregroundStyle(tab.isSuspended ? theme.text3 : isSelected ? theme.text : theme.text2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if tab.isMuted { MutedGlyph(color: theme.text3).layoutPriority(1) }
             // The context a plain kubectl here reaches (Terminal in this
             // context), on every tab: it is the guard, so it never hides —
             // the title gives way first (capped, an ARN truncated in the middle).
@@ -546,19 +542,17 @@ package struct TabItemView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(badge.alert ? ProductionColor.color : theme.text3)
-                    .help(badge.help)
                     .frame(maxWidth: 150)
                     .layoutPriority(1)
                     .accessibilityIdentifier("tab.kubeContext")
             }
             // Its checkout's failures won't mark it now (3.13): said, so a
             // quiet tab isn't read as a healthy deploy.
-            if let why = tab.kubeNotWatched {
+            if tab.kubeNotWatched != nil {
                 Text(verbatim: "⎈ not watched")
                     .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced))
                     .lineLimit(1)
                     .foregroundStyle(theme.text3)
-                    .help(why)
                     .layoutPriority(1)
                     .accessibilityIdentifier("tab.kubeNotWatched")
             }
@@ -630,7 +624,7 @@ package struct TabItemView: View {
         }
         .overlay(alignment: .bottom) {
             if tab.activity.isWorking {
-                WorkingBar().padding(.horizontal, 6).padding(.bottom, 1)
+                WorkingBar(percent: tab.activity.percent).padding(.horizontal, 6).padding(.bottom, 1)
             } else if isSelected, let color = tab.color {
                 Capsule().fill(color.color).frame(height: 2).padding(.horizontal, 8)
             }
@@ -644,7 +638,8 @@ package struct TabItemView: View {
         // field takes the clicks then.
         .overlay {
             if !ghost && !isRenaming {
-                StripPressView(help: Self.tooltip(tab), element: element, onAccessibilityPress: { actions.select(tab) }, actions: elementActions) { event, phase in
+                StripPressView(help: Self.tooltip(tab), element: element, onAccessibilityPress: { actions.select(tab) }, actions: elementActions, onHover: { actions.hover(tab, $0, $1) }) {
+                    event, phase in
                     actions.press(.tab(tab), event, phase)
                 }
             }
@@ -674,7 +669,6 @@ package struct TabItemView: View {
                 }
             }
         )
-        .help(tab.title)
         .padding(.horizontal, 2)
     }
 }

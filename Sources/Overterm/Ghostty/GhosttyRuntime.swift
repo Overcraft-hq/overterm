@@ -577,7 +577,13 @@ package final class GhosttyRuntime {
         case GHOSTTY_ACTION_PROGRESS_REPORT:
             guard let view else { return false }
             let state = action.action.progress_report.state
-            view.onEvent?(.progress(active: state != GHOSTTY_PROGRESS_STATE_REMOVE && state != GHOSTTY_PROGRESS_STATE_ERROR, failed: state == GHOSTTY_PROGRESS_STATE_ERROR))
+            // -1: no number was given.
+            let percent = action.action.progress_report.progress
+            view.onEvent?(
+                .progress(
+                    active: state != GHOSTTY_PROGRESS_STATE_REMOVE && state != GHOSTTY_PROGRESS_STATE_ERROR,
+                    failed: state == GHOSTTY_PROGRESS_STATE_ERROR,
+                    percent: percent >= 0 && state != GHOSTTY_PROGRESS_STATE_INDETERMINATE ? Int(percent) : nil))
             return true
 
         // Where the viewport sits in the scrollback, pushed whenever it
