@@ -80,7 +80,7 @@ final class KubePrometheusTests: XCTestCase {
     private static func context(_ name: String, settings: KubeContextSettings = KubeContextSettings()) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: "shop", user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: nil), settings: settings)
+            contextClass: KubeTestMarks.kind(name), settings: settings)
     }
 
     private func until(_ timeout: TimeInterval = 5, _ what: String = "", _ condition: () -> Bool) async throws {

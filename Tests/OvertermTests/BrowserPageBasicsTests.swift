@@ -10,15 +10,12 @@ import XCTest
 final class BrowserPageBasicsTests: XCTestCase {
     // MARK: Certificates
 
-    func testProceedIsOfferedOnlyForLocalAddressesNotNamedProduction() {
-        for host in ["localhost", "127.0.0.1", "app.localhost", "web.test", "printer.local", "10.1.2.3", "172.20.0.1", "192.168.1.20", "::1", "[::1]", "fd12::1"] {
+    func testProceedIsOfferedOnlyForLocalAddresses() {
+        for host in ["localhost", "127.0.0.1", "app.localhost", "web.test", "printer.local", "10.1.2.3", "172.20.0.1", "192.168.1.20", "::1", "[::1]", "fd12::1", "prod.localhost", "api-prod.test"] {
             XCTAssertEqual(BrowserTrust.offer(for: .init(host: host, port: 8443)), .proceed, host)
         }
         for host in ["example.com", "8.8.8.8", "172.32.0.1", "192.169.0.1", "localhost.example.com", "test", "2001:db8::1"] {
             XCTAssertEqual(BrowserTrust.offer(for: .init(host: host, port: 443)), .notLocal, host)
-        }
-        for host in ["prod.localhost", "api-prod.test", "live.local"] {
-            XCTAssertEqual(BrowserTrust.offer(for: .init(host: host, port: 443)), .production, host)
         }
     }
 
@@ -37,7 +34,6 @@ final class BrowserPageBasicsTests: XCTestCase {
         store.forgetAll()
         defer { store.forgetAll() }
         store.allow(.init(host: "example.com", port: 443), fingerprint: "abc")
-        store.allow(.init(host: "prod.localhost", port: 443), fingerprint: "abc")
         store.allow(.init(host: "localhost", port: 443), fingerprint: "")
         XCTAssertTrue(store.allowed.isEmpty)
         store.allow(.init(host: "localhost", port: 8443), fingerprint: "abc")
@@ -54,7 +50,6 @@ final class BrowserPageBasicsTests: XCTestCase {
         XCTAssertFalse(remote.contains("id=proceed"))
         XCTAssertFalse(remote.contains("x<script>"))
         XCTAssertTrue(remote.contains("Open it in Safari"))
-        XCTAssertTrue(BrowserTrust.errorPage(target: .init(host: "prod.test", port: 443), reason: "r", offer: .production, nonce: "n").contains("reads as production"))
     }
 
     func testCertificateErrorsAreTheTrustOnes() {

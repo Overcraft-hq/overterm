@@ -46,9 +46,7 @@ package enum DatabaseCheckouts {
     /// didn't move, it is production, or it isn't bound to a checkout of the
     /// same repository (`repository`: its worktrees' keys) — another
     /// project's database on the same port is no stack of this one's. The
-    /// copy keeps its class (Automatic or Not production — never Production,
-    /// which isn't derived), no secret columns for agents, no
-    /// tunnel: its password is the saved one's, lent only when asked
+    /// copy has no secret columns for agents and no tunnel: its password is the saved one's, lent only when asked
     /// (`reuseQuestion`).
     package static func derived(
         _ connection: DatabaseConnection, checkout: String, moves: [DatabasePortMove], repository: Set<String>, bindings: [UUID: [String]]

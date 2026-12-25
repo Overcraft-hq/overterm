@@ -12,16 +12,16 @@ import Foundation
 /// (`Settings.fileValue`, not fitted), so the entry's other fields
 /// (debugImage, accessibleNamespaces…, and fields this build
 /// doesn't know) and every other entry are kept as they are. A production
-/// context made less strict — its class by name or by its entry
-/// production, saved as another — needs its name typed (`typedName`).
+/// context made less strict — its entry's class production, saved as
+/// another — needs its name typed (`typedName`).
 /// Writes are on by default on every class, production too; `writable`
 /// set to no makes the context read-only (the owner's decision). Pure.
 package struct KubeContextSettingsDraft: Equatable, Sendable {
     package let context: String
-    /// The class its name gives, for "Unset: by name (…)".
-    package let classByName: KubeContextClass
+    /// The class it has with none set: local or remote, never production.
+    package let unsetClass: KubeContextClass
 
-    /// Nil: its name decides.
+    /// Nil: `unsetClass`.
     package var contextClass: KubeContextClass?
     /// Nil: writable, on every class.
     package var writable: Bool?
@@ -59,7 +59,7 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
     /// `kubernetes.contexts`'s value; `agentWrites`, the list's.
     package init(context: KubeContext, contexts: SettingValue?, agentWrites: [String]) {
         self.context = context.name
-        classByName = KubeClassifier.classify(context: context.name, cluster: context.cluster, set: nil)
+        unsetClass = KubeClassifier.classify(context: context.name, set: nil)
         let settings = KubeContextSettings(fields: contexts?.entries?[context.name] ?? [:])
         contextClass = settings.contextClass
         savedClass = settings.contextClass
@@ -112,7 +112,7 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
     }
 
     /// The class it will have.
-    package var resolvedClass: KubeContextClass { contextClass ?? classByName }
+    package var resolvedClass: KubeContextClass { contextClass ?? unsetClass }
     package var isProduction: Bool { resolvedClass == .production }
 
     /// What writable means for it, as the page will treat it.
@@ -129,13 +129,12 @@ package struct KubeContextSettingsDraft: Equatable, Sendable {
         return said
     }
 
-    /// Whether saving makes a production context — by its name, or by
-    /// `entry`'s class (the one opened, or as the file has it now) —
-    /// something else: what Section 5 lets only an explicit act do, so it
+    /// Whether saving makes a production context — by `entry`'s class (the
+    /// one opened, or as the file has it now) — something else: what Section 5 lets only an explicit act do, so it
     /// is asked in red with the name typed, as rule 4 asks it.
     package func lessStrict(entry: [String: SettingValue]?) -> Bool {
         guard resolvedClass != .production else { return false }
-        return classByName == .production || savedClass == .production || entry?["class"]?.string == KubeContextClass.production.rawValue
+        return savedClass == .production || entry?["class"]?.string == KubeContextClass.production.rawValue
     }
 
     /// What making it less strict leads to, said before the name is typed.

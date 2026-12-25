@@ -86,7 +86,7 @@ final class KubeMCPTests: XCTestCase {
             return KubeContext(
                 name: name, cluster: clusterName, server: "http://127.0.0.1:1", namespace: name == "fake-dev" ? "shop" : "payments",
                 user: "fake-user-\(name)", auth: KubeAuth.none, file: nil,
-                contextClass: KubeClassifier.classify(context: name, cluster: clusterName, set: nil),
+                contextClass: KubeTestMarks.kind(name),
                 settings: name == "fake-dev" ? readOnlyUnlessSaid(devSettings) : KubeContextSettings())
         }
         return KubeContextList(contexts: contexts, current: current)

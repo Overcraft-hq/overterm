@@ -116,7 +116,7 @@ extension KubernetesPageModel {
             return
         }
         let known = model.contexts.context(named: ref.context)
-        let context = KubeBriefContext(name: ref.context, production: known?.isProduction ?? true, writable: known?.isWritable ?? false)
+        let context = KubeBriefContext(name: ref.context, production: model.isProduction(ref.context), writable: known?.isWritable ?? false)
         let discovery = model.knownDiscovery(of: ref.context)
         askingWhy = ref
         if KubeGitOpsDetail.isGitOps(ref.kind) {
@@ -290,7 +290,7 @@ extension KubernetesPageModel {
             return
         }
         let known = model.contexts.context(named: context)
-        let briefContext = KubeBriefContext(name: context, production: known?.isProduction ?? true, writable: known?.isWritable ?? false)
+        let briefContext = KubeBriefContext(name: context, production: model.isProduction(context), writable: known?.isWritable ?? false)
         // The page's discovery of the context, else the rail's (a checkout bound to one the page
         // hasn't shown); else the brief reads it — never "not served" for want of one.
         let discovery = model.knownDiscovery(of: context) ?? KubeGitOpsMatchCache.shared.discovery(context)
@@ -350,7 +350,7 @@ extension KubernetesPageModel {
             label = "pod · \(chart.data.title)"
         }
         let known = model.contexts.context(named: ref.context)
-        let context = KubeBriefContext(name: ref.context, production: known?.isProduction ?? true, writable: known?.isWritable ?? false)
+        let context = KubeBriefContext(name: ref.context, production: model.isProduction(ref.context), writable: known?.isWritable ?? false)
         let whose = "\(ref.kind.singular) \(ref.namespace.map { "\($0)/" } ?? "")\(KubeMetricsText.name(ref.name)) on \(context.said)"
         let text = KubeMCPText.scrubbed(KubeMetricsText.about(chart.data, label: label, whose: whose, caption: caption, chips: chart.chips, now: now))
         let subject = "\(chart.data.title) of \(ref.kind.singular)/\(KubeMetricsText.name(ref.name))"

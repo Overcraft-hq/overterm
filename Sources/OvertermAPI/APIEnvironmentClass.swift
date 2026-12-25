@@ -1,25 +1,10 @@
 import Foundation
 
-/// Whether an API environment is production (P10, API-G1; decision D-3
-/// (b), Kubernetes' model): suggested by its name — `ProductionNames`,
-/// the rule Terraform roots, database connections and Docker engines are
-/// classed by: `prod`, `prd`, `production` or `live` as a word — and
-/// raised by hand, never lowered:
-/// a hand mark only adds production where the name doesn't say it.
-/// Pure.
+/// What a production API environment is asked (P10, API-G1): the person's
+/// questions, and which methods only read. Production is an environment
+/// the person marked so (`APIEnvironmentMarks`), never one whose name
+/// says it. Pure.
 package enum APIEnvironmentClass {
-    /// The name says production, by the rule every target shares
-    /// (`ProductionNames`). An environment's name is free text ("Prod
-    /// EU"): a space separates words as `-` does.
-    package static func suggestsProduction(_ name: String) -> Bool {
-        ProductionNames.matches(name.replacingOccurrences(of: " ", with: "-"))
-    }
-
-    /// Production: by its name, or marked so by hand.
-    package static func isProduction(_ name: String, marked: Bool) -> Bool {
-        marked || suggestsProduction(name)
-    }
-
     /// The methods that read, sent without a question: an agent's to any
     /// environment but production, a person's to production too.
     package static let readMethods: Set<String> = ["GET", "HEAD", "OPTIONS"]

@@ -167,7 +167,7 @@ extension TerminalWindowController {
             let url = URL(fileURLWithPath: checkout)
             if TerraformAgentGuards.shared.known(url) == true { return true }
             guard let context = KubeBindingStore.shared.binding(for: url)?.context else { return false }
-            return KubeClassifier.classify(context: context, cluster: nil, set: contexts[context]?.contextClass) == .production
+            return contexts[context]?.contextClass == .production
         }
     }
 

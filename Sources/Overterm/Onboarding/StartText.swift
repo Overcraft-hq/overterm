@@ -269,10 +269,10 @@ package struct StartText: Sendable {
             }
         case .production(.kubernetes(let context)):
             return "This pane's kubectl points at production (\(context)). Its header says so while it does. "
-                + "\(Self.settingsName(.kubernetes)) decides what counts as production."
+                + "You marked it so in \(Self.settingsName(.kubernetes))."
         case .production(.terraform(let root)):
             return "This pane's terraform runs in a production root (\(root)). Its header says so while it does. "
-                + "\(Self.settingsName(.terraform)) decides what counts as production."
+                + "\(Self.settingsName(.terraform)) holds what you marked."
         case .agentTools:
             return "Agents started from Overterm get its tools: the browser, databases, Docker… \(Self.settingsName(.agents)) chooses which. "
                 + "One typed by hand gets none."
@@ -297,7 +297,7 @@ package struct StartText: Sendable {
         case .production(.kubernetes):
             return [TipButton(title: settingsName(.kubernetes), action: .settings(.kubernetes, key: "kubernetes.contexts"), id: "tip.settings")]
         case .production(.terraform):
-            return [TipButton(title: settingsName(.terraform), action: .settings(.terraform, key: "terraform.productionPattern"), id: "tip.settings")]
+            return [TipButton(title: settingsName(.terraform), action: .settings(.terraform, key: "terraform.roots"), id: "tip.settings")]
         case .agentTools:
             return [TipButton(title: settingsName(.agents), action: .settings(.agents), id: "tip.settings")]
         }

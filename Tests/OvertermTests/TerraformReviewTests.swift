@@ -55,7 +55,7 @@ final class TerraformReviewTests: XCTestCase {
 
     private func read(_ changed: [String], listing: TerraformRootScan.Listing? = nil) -> TerraformReviewModel.Read {
         TerraformReviewModel.assemble(
-            checkout: folder, listing: listing ?? self.listing, changed: changed, settings: TerraformClassSettings(), identities: [], awsProfile: nil)
+            checkout: folder, listing: listing ?? self.listing, changed: changed, settings: TerraformTestMarks.settings, identities: [], awsProfile: nil)
     }
 
     // MARK: Touched roots
@@ -81,7 +81,7 @@ final class TerraformReviewTests: XCTestCase {
         XCTAssertTrue(read(["Sources/App.swift", "docs/x.md"]).roots.isEmpty)
         XCTAssertTrue(
             TerraformReviewModel.assemble(
-                checkout: folder, listing: nil, changed: ["README.md"], settings: TerraformClassSettings(), identities: [], awsProfile: nil
+                checkout: folder, listing: nil, changed: ["README.md"], settings: TerraformTestMarks.settings, identities: [], awsProfile: nil
             ).roots.isEmpty, "no listing and no Terraform file: no read at all")
     }
 

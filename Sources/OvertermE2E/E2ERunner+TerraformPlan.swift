@@ -143,10 +143,12 @@ extension E2ERunner {
             asked.cacheOffers += 1
             return false
         }
+        Settings.shared.set("terraform.roots", Self.prodRootMarked)
         defer {
             app.terraformPlanQuestionRecorder = nil
             app.terraformCacheOfferRecorder = nil
             app.terraformBriefRecorder = nil
+            Settings.shared.set("terraform.roots", nil)
         }
 
         let panel = app.terraformPanel

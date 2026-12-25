@@ -277,7 +277,7 @@ package enum DatabaseMCP {
     /// production, while `database.agentWritesOnProduction` is off. Pure.
     package static func productionRefusal(_ connection: DatabaseConnection, allowed: Bool) -> String? {
         guard connection.isProduction, !allowed else { return nil }
-        return "“\(connection.name)” is production (\(connection.productionReason ?? "Production")). Agents don't write to production connections here; "
+        return "“\(connection.name)” is marked production in its settings. Agents don't write to production connections here; "
             + "the user can allow it in Settings ▸ Database, and each write is then asked with the connection's name typed."
     }
 

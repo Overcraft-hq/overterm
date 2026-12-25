@@ -55,7 +55,7 @@ final class KubeMetricsTests: XCTestCase {
     private static func context(_ name: String, namespace: String? = nil, metrics: KubeMetricsSource? = nil) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: namespace, user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: nil), settings: KubeContextSettings(metrics: metrics))
+            contextClass: KubeTestMarks.kind(name), settings: KubeContextSettings(metrics: metrics))
     }
 
     private func model(metrics: KubeMetricsSource? = nil) -> KubernetesModel {

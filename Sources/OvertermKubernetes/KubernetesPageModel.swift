@@ -1193,7 +1193,7 @@ package final class KubernetesPageModel: ObservableObject {
             "They come from the log of pod \(logs.namespace)/\(logs.pod)"
             + (logs.container.map { ", container \($0)" } ?? "") + (logs.previous ? " (its previous, terminated instance)" : "")
             + ", in Kubernetes context \(ref.context)"
-            + ((model.contexts.context(named: ref.context)?.isProduction ?? true) ? " (production: read-only)" : "") + ".\nRead it with: \(command)"
+            + (model.isProduction(ref.context) ? " (production: read-only)" : "") + ".\nRead it with: \(command)"
         actions?.askAgent(logs.scrubbed(picked), AskAgentModel.Part(title: "pod/\(logs.pod)", text: logs.scrubbed(about)))
     }
 
@@ -1201,7 +1201,7 @@ package final class KubernetesPageModel: ObservableObject {
     /// pod's env values and what looks like a credential, then to the Ask
     /// Agent sheet with what picks the pods and how kubectl reads them.
     private func askAboutMergedLines(_ picked: String, _ merged: KubeMergedLogSession) {
-        let production = model.contexts.context(named: merged.context)?.isProduction ?? true
+        let production = model.isProduction(merged.context)
         let about =
             "They come from the logs of the pods \(merged.title) picks (\(merged.selector)) in namespace \(merged.namespace), merged by time, "
             + "each line prefixed with its pod/container, in Kubernetes context \(merged.context)" + (production ? " (production: read-only)" : "")
@@ -1399,7 +1399,7 @@ package final class KubernetesPageModel: ObservableObject {
             case .text(let text)?: Int(text)
             default: nil
             }
-        let production = model.contexts.context(named: ref.context)?.isProduction ?? true
+        let production = model.isProduction(ref.context)
         return KubeSecretSession(
             ref: ref, client: client, consent: model.secretConsent, isProduction: production, listedType: type.flatMap { $0.isEmpty ? nil : $0 },
             listedKeys: keys)

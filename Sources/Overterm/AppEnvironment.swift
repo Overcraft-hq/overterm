@@ -332,7 +332,7 @@ package enum AppEnvironment {
     }
 
     /// `TerraformRootStore`'s file: var files and workspaces chosen per
-    /// checkout and root, and the state identities seen production — names
+    /// checkout and root, and the states marked production — names
     /// only, never a value. In the support directory, an isolated run's own.
     package static var terraformRootsFile: URL { supportDirectory.appendingPathComponent("terraform-roots.json") }
 

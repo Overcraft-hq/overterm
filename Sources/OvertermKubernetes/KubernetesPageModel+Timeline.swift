@@ -23,7 +23,7 @@ extension KubernetesPageModel {
     package func openChange(_ change: KubeTimelineChange) {
         guard let timeline = detail?.timeline else { return }
         let context = timeline.ref.context
-        let production = model.contexts.context(named: context)?.isProduction ?? true
+        let production = model.isProduction(context)
         if case .helm = change, model.secretConsent.needsAsking(context, production: production) {
             actions?.confirm(
                 "Read this release's revisions to compare them?",

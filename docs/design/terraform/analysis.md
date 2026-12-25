@@ -41,7 +41,7 @@ Every behaviour marked **[verified]** was run with Terraform v1.17.1 (darwin_arm
   - the plan JSON is decoded through an **allow-list** of keys, masked by Terraform's `*_sensitive` mirrors, then by `Secrets`;
   - a plan file lives seconds as a path in a 0700 per-process folder in `$TMPDIR`, then only as an open file descriptor;
   - nothing of a run is written where Overterm keeps things: not the support folder, the session, the scrollback of a Terraform pane, or a log.
-- **Production is a class, as in Kubernetes, and stickier.** It is recognised by name in the workspace, the backend's bucket, key, prefix or organisation, the root's path, the var files, the backend-config files and the AWS profile. Once a state identity has been production, it stays production in every worktree and under every folder name. A class set by hand can only raise it. A root is writable unless `terraform.roots` sets `writable: false` (the owner's decision, 1.6.0); every apply on production asks for the root's name to be typed.
+- **Production is a class, as in Kubernetes, and a person's mark** (the owner's decision, 2.0.2; it was recognised by name before). A root is production when `terraform.roots` says so, or when the person's own `terraform.productionPattern` or `terraform.productionAccounts` matches it; nothing is guessed. A marked root's state stays production in every worktree and under every folder name for as long as its mark stands. A root is writable unless `terraform.roots` sets `writable: false` (the owner's decision, 1.6.0); every apply on production asks for the root's name to be typed.
 - **Wrong-target accidents are the ones that hurt.** The DataTalks.Club incident (February 2026) was an agent running `terraform destroy` against a state it had swapped in. Three verified traps get their own guards:
   - a workspace that doesn't exist, whether named by `TF_WORKSPACE` **or by `.terraform/environment`**, is silently created, and its plan creates everything again [verified];
   - a new worktree of a local-backend root has no state, so its plan creates everything again;
@@ -510,9 +510,11 @@ The backend is read from `.terraform/terraform.tfstate` (the init record) **and*
 
 A class belongs to a (root, workspace): one folder with three workspaces can be three classes.
 
+**Since 2.0.2 (the owner's decision) production is never guessed.** The signals below are read as before, but only against what the person set: `terraform.productionPattern` is empty by default and empty matches nothing, a `config_context` counts only when it is marked in `kubernetes.contexts`, and a state is remembered with the mark that made it production and forgotten with it. With nothing marked, no root is production and no agent's launch is guarded for it.
+
 | Class | Recognised by | Default |
 |---|---|---|
-| **Production** | Any signal matches `terraform.productionPattern`, or the state identity was ever production | Red everywhere; writable like any root, each plan gate's question and every apply asked with the root's name typed. `writable: false` makes it plan only (the owner's decision, 1.6.0: no session switch) |
+| **Production** | The root's class set by hand, a signal the person's `terraform.productionPattern` or `productionAccounts` matches, or a state a standing mark made production | Red everywhere; writable like any root, each plan gate's question and every apply asked with the root's name typed. `writable: false` makes it plan only (the owner's decision, 1.6.0: no session switch) |
 | **Local** | A local backend inside the checkout **and** every condition below | Writable |
 | **Remote** | Everything else | Writable unless the root's `writable` is false |
 
@@ -525,7 +527,7 @@ A class belongs to a (root, workspace): one folder with three workspaces can be 
 
 The branch is shown on the chip but is **not** a signal: branches name the work (`fix/prod-logging`), not the target.
 
-**The pattern** defaults to Kubernetes' with a trailing digit run allowed, `(^|[-_/.:@])(prod|prd|production|live)\d*([-_/.:@]|$)`, so `prod1`, `prd01`, `prod2-eu` and `production2` match. A `live` that is the top folder of a Terragrunt tree (its canonical `live/<account>/…` layout) is structure, not a signal.
+**The pattern** has no default (it was `(^|[-_/.:@])(prod|prd|production|live)\d*([-_/.:@]|$)` until 2.0.2, which can still be set). A `live` that is the top folder of a Terragrunt tree (its canonical `live/<account>/…` layout) is structure, not a signal.
 
 **Local is strict**, because "local backend and local providers" is not local [verified, spike 21]. A root is local only if, statically in the HCL and again in the plan JSON:
 - its backend is `local` with a path inside the checkout;
@@ -536,12 +538,12 @@ The branch is shown on the chip but is **not** a signal: branches name the work 
 - its providers are pinned by a lock file.
 
 **Precedence:**
-1. production by any signal, or by identity;
-2. a class set by hand in `terraform.roots` — which can only **raise**: "remote" over local, "production" over anything. "Not production after all" is a change to the pattern, never a setting (a production root is writable anyway: what its class adds is confirmation);
+1. production by a signal the person's own settings match, or by a marked state;
+2. a class set by hand in `terraform.roots` — which can only **raise**: "remote" over local, "production" over anything. Taking production off is taking the mark off;
 3. local by the rule above;
 4. remote.
 
-**Production is sticky by identity.** Any root whose `TerraformStateIdentity` equals one seen production is production, in every worktree and under any folder name. Renaming `envs/prod` to `envs/p`, on a backend key with no "prod" in it, keeps the class. The identities seen are kept by `TerraformRootStore` in the support folder (names only).
+**Production follows a marked state's identity**, while the mark stands (2.0.2; it was sticky for good before). Any root whose `TerraformStateIdentity` equals one seen production is production, in every worktree and under any folder name. Renaming `envs/prod` to `envs/p`, on a backend key with no "prod" in it, keeps the class. The identities seen are kept by `TerraformRootStore` in the support folder (names only).
 
 Pinned in `TerraformClassifierTests`, as in `KubeClassifierTests`: production for `acme-api/prod`, `infra/envs/prd/eks`, the bucket `acme-tfstate-production`, `globex-live`, `prod1`, `prd01`, `production2`, the workspace `production`, `prod.tfvars`; not production for `product-catalog`, `delivery`, `envs/staging`, `reproduce`; production for `envs/prod-copy` on a local backend; remote for a root with a `local-exec` or `data "local_command"`, a `terraform_remote_state`, a `kubernetes` provider with no literal context; local for `random` + `local` + a lock file.
 
@@ -709,7 +711,7 @@ The `tf_` tools are built like `KubeMCP`'s, dispatched in `BrowserMCP.handle` by
 9. **Locks:** every plan and apply passes `-lock=true` and a `-lock-timeout`; force-unlock takes only a parsed, probed ID.
 10. **Overterm writes nothing in a checkout** except what the person asked: `.terraform/` by init, a lock-file change shown as a diff, a formatted buffer, `.terraform/environment` by Select.
 11. **No telemetry:** `CHECKPOINT_DISABLE=1` always. terraform-ls reaches registry.terraform.io for module and provider metadata, and `tf_*` answers go to the agent's model provider: "nothing leaves this Mac except through the tools you installed and the agents you started" is the honest wording.
-12. **Classes only rise by hand; production is sticky by identity; security keys edited outside the page wait for a confirmation.**
+12. **Production is only what a person marked, and follows a marked state's identity; security keys edited outside the page wait for a confirmation.**
 
 ## 6. Interface
 

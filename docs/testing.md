@@ -370,7 +370,8 @@ The `terraformRoots` scenario (`E2ERunner+TerraformRoots.swift`, stage 1b)
 writes a checkout of two `terraform_data` roots, a module and an `http`
 backend nobody reaches: the rail panel reads nothing while hidden (no read,
 and the wrapper records no call), lists the roots and the module with its
-caller, `envs/prod` production; `version -json` is the one terraform it
+caller, `envs/prod` production once it is marked by hand (its name alone
+says nothing); `version -json` is the one terraform it
 runs. A pane types the real `terraform -chdir=envs/prod console` through the
 wrapper in `env -i` (a scratch HOME and CLI config, proxies at a dead port)
 and gets the header; the console is ended by its pid. Provider-sized
@@ -380,7 +381,8 @@ walk is unit-tested with a stand-in script (`TerraformPaneWarningTests`).
 
 The `terraformAgents` scenario (`E2ERunner+TerraformAgents.swift`, stage 1c)
 checks agents' guards without starting an agent: Claude Code's launch
-command in a checkout with a production root carries the deny rules
+command in a checkout with a root marked production carries the deny rules
+(none while nothing is marked)
 (`agentCommand`, recorded — the tab is made with `startAgent: false`),
 Codex's is "not guarded", a checkout with no Terraform gets nothing. A
 script in the agent tab prints a Claude Code permission prompt for

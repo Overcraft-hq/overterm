@@ -321,6 +321,8 @@ final class TerraformStateMCPTests: XCTestCase {
     }
 
     func testProductionsObjectsAreNotShown() async throws {
+        Settings.shared.set("terraform.roots", .entries(["envs/prod": ["class": .string("production")]]))
+        defer { Settings.shared.set("terraform.roots", nil) }
         let said = try await text("tf_state_show", ["root": "envs/prod", "address": "terraform_data.acme"])
         XCTAssertTrue(said.contains("is production: tf_state_show is off there"), said)
     }

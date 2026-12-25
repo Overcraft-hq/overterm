@@ -361,9 +361,53 @@ final class TerraformAgentGuardsTests: XCTestCase {
     override func setUp() async throws {
         base = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-tf-guards-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        Self.mark(["envs/prod"])
     }
 
-    override func tearDown() async throws { try? FileManager.default.removeItem(at: base) }
+    override func tearDown() async throws {
+        Settings.shared.set("terraform.roots", nil)
+        try? FileManager.default.removeItem(at: base)
+    }
+
+    private static func mark(_ roots: [String]) {
+        Settings.shared.set("terraform.roots", .entries(Dictionary(uniqueKeysWithValues: roots.map { ($0, ["class": .string("production")]) })))
+    }
+
+    /// Nothing marked production: no checkout is guarded, whatever its
+    /// roots are called, and nothing is read for it.
+    func testNothingMarkedGuardsNothing() async throws {
+        Settings.shared.set("terraform.roots", nil)
+        let guards = TerraformAgentGuards()
+        let live = try repository("acme-prod", files: ["envs/prod/main.tf": "resource \"terraform_data\" \"acme\" {}\n"])
+        XCTAssertEqual(guards.known(live), false)
+        let decided = await guards.decide(live)
+        XCTAssertFalse(decided)
+        XCTAssertEqual(guards.launch(for: .claude, in: live), .none)
+        XCTAssertEqual(guards.reads, 0)
+        // Marked: guarded at once, before anything is read.
+        Self.mark(["envs/prod"])
+        XCTAssertNil(guards.known(live))
+        XCTAssertEqual(guards.launch(for: .claude, in: live), .denied)
+    }
+
+    /// The mark taken off: the checkout is production's no more.
+    func testUnmarkingLiftsTheGuard() async throws {
+        let guards = TerraformAgentGuards()
+        let live = try repository(
+            "acme-live",
+            files: ["envs/prod/main.tf": "resource \"terraform_data\" \"acme\" {}\n", "envs/eu/main.tf": "resource \"terraform_data\" \"acme\" {}\n"])
+        Self.mark(["envs/prod", "envs/other"])
+        _ = await guards.decide(live)
+        XCTAssertEqual(guards.known(live), true)
+        Self.mark(["envs/prod"])
+        XCTAssertEqual(guards.known(live), true, "another root's mark went: this one's still holds")
+        Self.mark(["envs/other"])
+        XCTAssertNil(guards.known(live), "its own went: to be read again")
+        XCTAssertEqual(guards.productionRoots(live), [])
+        let decided = await guards.decide(live)
+        XCTAssertFalse(decided)
+        XCTAssertEqual(guards.known(live), false)
+    }
 
     private func repository(_ name: String, files: [String: String]) throws -> URL {
         let top = base.appendingPathComponent(name, isDirectory: true)
@@ -376,6 +420,7 @@ final class TerraformAgentGuardsTests: XCTestCase {
         return top
     }
 
+    /// Something is marked, this checkout unread.
     func testUnknownIsGuarded() throws {
         let guards = TerraformAgentGuards()
         let top = try repository("acme-app", files: ["README.md": "# acme\n"])
@@ -464,10 +509,12 @@ final class TerraformMCPTests: XCTestCase {
             git, ["-c", "user.name=Acme", "-c", "user.email=acme@example.test", "commit", "-q", "-m", "acme"], in: checkout, success: [0], timeout: 10)
         let top = checkout!
         TerraformMCP.paneCheckout = { $0 == "acme-pane" ? top : nil }
+        Settings.shared.set("terraform.roots", .entries(["envs/prod": ["class": .string("production")]]))
     }
 
     override func tearDown() async throws {
         TerraformMCP.paneCheckout = nil
+        Settings.shared.set("terraform.roots", nil)
         try? FileManager.default.removeItem(at: checkout.deletingLastPathComponent())
     }
 

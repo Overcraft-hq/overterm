@@ -58,7 +58,7 @@ final class KubernetesPageTests: XCTestCase {
     private static func context(_ name: String, namespace: String? = nil, settings: KubeContextSettings = KubeContextSettings()) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: namespace, user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: settings.contextClass), settings: settings)
+            contextClass: KubeTestMarks.kind(name, set: settings.contextClass), settings: settings)
     }
 
     /// A model over the fake: these contexts, no settings, no memory.
@@ -841,7 +841,7 @@ final class KubernetesPageTests: XCTestCase {
         let contexts = KubePicker.contexts(
             KubeContextList(
                 contexts: [
-                    Self.context("kind-fake"), Self.context("arn:aws:eks:eu-west-1:1:cluster/acme-prod", settings: KubeContextSettings(displayName: "acme")),
+                    Self.context("kind-fake"), Self.context("arn:aws:eks:eu-west-1:1:cluster/acme-prod", settings: KubeContextSettings(contextClass: .production, displayName: "acme")),
                 ], current: "kind-fake"), selected: nil)
         XCTAssertEqual(contexts.items.map(\.title), ["kind-fake", "acme"])
         XCTAssertEqual(contexts.items.map(\.detail), ["Local · writable · current", "Production · writable · arn:aws:eks:eu-west-1:1:cluster/acme-prod"])
