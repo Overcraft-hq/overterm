@@ -25,9 +25,13 @@ final class SettingsSearchTests: XCTestCase {
                 guard section != .shortcuts else { continue }
                 let trimmed = query.trimmingCharacters(in: .whitespaces).lowercased()
                 let titled = !trimmed.isEmpty && section.title.lowercased().contains(trimmed)
-                let expected = SettingsSchema.specs(in: section).filter { titled || $0.matches(query) }.map(\.key)
-                XCTAssertEqual(results.rows[section]?.map(\.key) ?? [], expected, "\(query) \(section)")
-                XCTAssertEqual(results.groups(in: section).flatMap { $0.specs.map(\.key) }, expected, "\(query) \(section): grouped, in order")
+                let expected = SettingsSchema.specs(in: section).filter { titled || $0.matches(query) }
+                XCTAssertEqual(results.rows[section]?.map(\.key) ?? [], expected.map(\.key), "\(query) \(section)")
+                // A group's settings may stand apart in the schema: together on the page, where its first one comes.
+                var titles: [String] = []
+                for spec in expected where !titles.contains(spec.group) { titles.append(spec.group) }
+                let grouped = titles.flatMap { title in expected.filter { $0.group == title }.map(\.key) }
+                XCTAssertEqual(results.groups(in: section).flatMap { $0.specs.map(\.key) }, grouped, "\(query) \(section): grouped, in order")
             }
             XCTAssertEqual(results.aboutPageOnly, SettingsSection.about.aboutPageOnly(query), query)
             let shortcuts = SettingsSection.shortcutRows(query)

@@ -33,7 +33,7 @@ package struct DockerImageTableRow: ResourceTableRow {
     package var image: ImageSummary
     package var users: [String]
     package var id: String { image.Id }
-    package var height: CGFloat { 30 }
+    package var height: CGFloat { ResourceListMetrics.tallRowHeight }
 }
 
 /// A volume's row: the volume and what mounts it.
@@ -41,7 +41,7 @@ package struct DockerVolumeTableRow: ResourceTableRow {
     package var volume: VolumeSummary
     package var users: [String]
     package var id: String { volume.Name }
-    package var height: CGFloat { 30 }
+    package var height: CGFloat { ResourceListMetrics.tallRowHeight }
 }
 
 /// A network's row: the network and what is on it.
@@ -49,29 +49,30 @@ package struct DockerNetworkTableRow: ResourceTableRow {
     package var network: NetworkSummary
     package var members: [String]
     package var id: String { network.Id }
-    package var height: CGFloat { 30 }
+    package var height: CGFloat { ResourceListMetrics.tallRowHeight }
 }
 
 extension DockerResourceLists {
     /// The images', volumes' and networks' columns: a click on a title
-    /// sorts by it, again the other way.
+    /// sorts by it, again the other way. Narrow enough to stand beside the
+    /// detail: the last is right-aligned, so what overflows is its words.
     package static let imageColumns = [
         ResourceColumn(id: "name", title: "Image", width: 320, minWidth: 160),
         ResourceColumn(id: "users", title: "Used By", width: 130, minWidth: 70, help: "The containers made from it"),
-        ResourceColumn(id: "size", title: "Size", width: 90, minWidth: 60),
-        ResourceColumn(id: "created", title: "Created", width: 120, minWidth: 70),
+        ResourceColumn(id: "size", title: "Size", width: 90, minWidth: 60, numeric: true),
+        ResourceColumn(id: "created", title: "Created", width: 120, minWidth: 70, numeric: true),
     ]
     package static let volumeColumns = [
-        ResourceColumn(id: "name", title: "Volume", width: 300, minWidth: 160),
-        ResourceColumn(id: "users", title: "Used By", width: 180, minWidth: 70, help: "The containers mounting it"),
-        ResourceColumn(id: "size", title: "Size", width: 90, minWidth: 60),
-        ResourceColumn(id: "created", title: "Created", width: 120, minWidth: 70),
+        ResourceColumn(id: "name", title: "Volume", width: 230, minWidth: 160),
+        ResourceColumn(id: "users", title: "Used By", width: 115, minWidth: 70, help: "The containers mounting it"),
+        ResourceColumn(id: "size", title: "Size", width: 85, minWidth: 60, numeric: true),
+        ResourceColumn(id: "created", title: "Created", width: 175, minWidth: 70, numeric: true),
     ]
     package static let networkColumns = [
-        ResourceColumn(id: "name", title: "Network", width: 280, minWidth: 160),
-        ResourceColumn(id: "users", title: "Containers", width: 130, minWidth: 70),
-        ResourceColumn(id: "subnet", title: "Subnet", width: 140, minWidth: 70),
-        ResourceColumn(id: "created", title: "Created", width: 120, minWidth: 70),
+        ResourceColumn(id: "name", title: "Network", width: 215, minWidth: 160),
+        ResourceColumn(id: "users", title: "Containers", width: 115, minWidth: 70),
+        ResourceColumn(id: "subnet", title: "Subnet", width: 115, minWidth: 70),
+        ResourceColumn(id: "created", title: "Created", width: 175, minWidth: 70, numeric: true),
     ]
 
     /// The images the filter lets through, in `sort`'s order — nil, the

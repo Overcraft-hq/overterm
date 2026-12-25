@@ -57,7 +57,7 @@ final class ActivityCellsTests: XCTestCase {
         XCTAssertEqual(ActivityCells.plain(cells, "pid"), ActivityCellText(text: "4242", tint: .text2, number: true))
         XCTAssertEqual(ActivityCells.plain(cells, "cpu"), ActivityCellText(text: "12.3", tint: .text2, number: true))
         XCTAssertEqual(ActivityCells.plain(.process(row(cpu: 50)), "cpu")?.tint, .signal)
-        XCTAssertEqual(ActivityCells.plain(.process(row(cpu: nil)), "cpu")?.text, "—", "a first sample: never 0")
+        XCTAssertEqual(ActivityCells.plain(.process(row(cpu: nil)), "cpu")?.text, ResourceListMetrics.missing, "a first sample: never 0")
         XCTAssertEqual(ActivityCells.plain(cells, "memory")?.text, "64.0 MB")
         XCTAssertEqual(ActivityCells.plain(cells, "listening")?.text, ":3000 :3001 :3002 +1")
         XCTAssertEqual(ActivityCells.plain(cells, "command")?.text, "node server.js --token=••••••")

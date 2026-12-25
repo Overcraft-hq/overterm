@@ -20,8 +20,8 @@ package enum DockerTableRow: ResourceTableRow {
 
     package var height: CGFloat {
         switch self {
-        case .group: 28
-        case .container, .service: 30
+        case .group: ResourceListMetrics.rowHeight
+        case .container, .service: ResourceListMetrics.tallRowHeight
         }
     }
 

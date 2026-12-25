@@ -92,6 +92,7 @@ extension E2ERunner {
             check("grouped by repository", false, "\(rows.map(\.id))")
         }
         check("node_modules is Dependencies", (outer?.dependencies ?? 0) >= 1_000_000)
+        await capture("checkouts")
         check("is:idle keeps out a checkout with a tab", !page.rows(filter: "is:idle").contains { $0.id == "checkout:" + repoPath })
 
         // A key that can't act says why (rule 6).
@@ -114,6 +115,7 @@ extension E2ERunner {
         }
         check("the run's own caches measured: npm's and DerivedData", measured, "\(page.caches.map { "\($0.id) \($0.sizeText)" })")
         check("and Checkouts let go", census.wanted(by: page.checkoutsOwner).isEmpty)
+        await capture("tools")
         check(
             "nothing of the user's home is listed",
             page.caches.allSatisfy { $0.entry.paths.allSatisfy { $0.hasPrefix(home.standardizedFileURL.path) || $0.hasPrefix(AppEnvironment.supportDirectory.path) } },
@@ -173,6 +175,7 @@ extension E2ERunner {
         let inside = work + "/repo"
         let keep = work + "/keep"
         check("its folders ranked by size on disk", page.rows(filter: "").contains { $0.id == "item:" + big }, "\(page.rows(filter: "").map(\.id))")
+        await capture("folders")
         page.selection = ["item:" + inside]
         check("⌫ on a repository is refused", page.press("\u{7F}") && window.attachedSheet == nil)
         check("…and says why", page.keySaid?.contains("is a git repository") == true, page.keySaid ?? "")
@@ -199,6 +202,7 @@ extension E2ERunner {
         check("4 is Volume", page.press("4") && page.section == .volume)
         check("its figures read", await eventually(5) { page.volume?.available == 5_000_000_000 }, "\(String(describing: page.volume))")
         check("no snapshot read in a test run", page.volume?.snapshots == nil)
+        await capture("volume")
         TerminalWindowController.diskOpened = []
         page.openStorageSettings()
         check("Storage Settings recorded, not opened", TerminalWindowController.diskOpened.count == 1)

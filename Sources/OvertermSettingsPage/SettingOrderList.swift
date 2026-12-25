@@ -119,7 +119,7 @@ struct SettingOrderList: View {
 
     private func row(_ option: SettingOption, in list: [String]) -> some View {
         let value = option.value
-        return HStack(spacing: 10) {
+        return HStack(spacing: 12) {
             Image(systemName: "line.3.horizontal").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.dimText)
             if let toggle = option.toggle {
                 Toggle("", isOn: Binding(get: { settings.bool(toggle) }, set: { settings.set(toggle, .bool($0), by: .settingsPage) }))
@@ -133,7 +133,7 @@ struct SettingOrderList: View {
             Text(option.label).foregroundStyle(option.toggle.map { settings.bool($0) } ?? true ? theme.text : theme.dimText)
             Spacer()
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: Self.rowHeight)
         .background(
             RoundedRectangle(cornerRadius: 6).fill(dragging == value && draft != nil ? theme.selected : .clear)

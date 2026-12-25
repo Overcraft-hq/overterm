@@ -56,7 +56,7 @@ package struct DockerScoutPane: View {
 
     private func intro(_ name: String) -> some View {
         padded {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: "shield.lefthalf.filled").font(.system(size: ChromeMetrics.text(20))).foregroundStyle(theme.text3)
                 Text("Docker Scout").font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
             }
@@ -85,13 +85,13 @@ package struct DockerScoutPane: View {
                 if shown {
                     TimelineView(.periodic(from: since, by: 1)) { context in
                         Text(verbatim: "Scanning \(name) — \(Self.elapsed(context.date.timeIntervalSince(since)))")
-                            .font(.system(size: ChromeMetrics.text(12.5), weight: .medium)).foregroundStyle(theme.text)
+                            .font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
                     }
                 } else {
-                    Text(verbatim: "Scanning \(name)…").font(.system(size: ChromeMetrics.text(12.5), weight: .medium)).foregroundStyle(theme.text)
+                    Text(verbatim: "Scanning \(name)…").font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
                 }
             }
-            Text(verbatim: progress ?? "Starting Docker Scout…").font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text2)
+            Text(verbatim: progress ?? "Starting Docker Scout…").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2)
                 .lineLimit(3).textSelection(.enabled)
                 .accessibilityIdentifier("docker.scout.progress")
             Button("Cancel") { page.cancelScan(image) }
@@ -126,9 +126,9 @@ package struct DockerScoutPane: View {
             if report.findings.isEmpty {
                 padded {
                     HStack(spacing: 8) {
-                        Image(systemName: "checkmark.shield").font(.system(size: ChromeMetrics.text(18))).foregroundStyle(TabStatusStyle.done)
+                        Image(systemName: "checkmark.shield").font(.system(size: ChromeMetrics.text(20))).foregroundStyle(TabStatusStyle.done)
                         Text(verbatim: "No known vulnerabilities" + (report.packagesIndexed.map { " in its \($0) packages" } ?? ""))
-                            .font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text)
+                            .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text)
                     }
                 }
             } else if groups.isEmpty {
@@ -150,10 +150,10 @@ package struct DockerScoutPane: View {
             }
             HStack(spacing: 8) {
                 Toggle("Fixable only", isOn: $page.scoutFilter.fixableOnly)
-                    .toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11.5)))
+                    .toggleStyle(.checkbox).font(.system(size: ChromeMetrics.text(11)))
                     .accessibilityIdentifier("docker.scout.fixable")
                 TextField("CVE or package", text: $page.scoutFilter.text)
-                    .textFieldStyle(.roundedBorder).controlSize(.small).font(.system(size: ChromeMetrics.text(11.5)))
+                    .textFieldStyle(.roundedBorder).controlSize(.small).font(.system(size: ChromeMetrics.text(11)))
                     .accessibilityIdentifier("docker.scout.filter")
             }
             HStack(spacing: 8) {
@@ -186,14 +186,14 @@ package struct DockerScoutPane: View {
                 .accessibilityIdentifier("docker.scout.more")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
     }
 
     /// One chip a severity, its count of the whole report: a click shows
     /// or hides it.
     private func chips(_ report: DockerScoutReport, titled: Bool) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             ForEach(DockerScoutSeverity.allCases) { severity in
                 let count = report.count(severity)
                 let on = page.scoutFilter.severities.contains(severity)
@@ -206,7 +206,7 @@ package struct DockerScoutPane: View {
                         Text(verbatim: "\(count)").font(.system(size: ChromeMetrics.text(11), weight: .semibold, design: .monospaced)).foregroundStyle(theme.text)
                     }
                     .font(.system(size: ChromeMetrics.text(11)))
-                    .padding(.horizontal, 7)
+                    .padding(.horizontal, 8)
                     .frame(height: ChromeMetrics.row(22))
                     .background(RoundedRectangle(cornerRadius: 6).fill(on && count > 0 ? theme.rowHover : .clear))
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border))
@@ -238,9 +238,9 @@ package struct DockerScoutPane: View {
                         HStack(spacing: 6) {
                             Circle().fill(DockerScoutStyle.color(group.severity, theme: theme)).frame(width: 7, height: 7)
                             Text(verbatim: "\(group.severity.title.uppercased()) · \(group.findings.count)")
-                                .font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(theme.text3)
+                                .font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text3)
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 12)
                         .frame(height: ChromeMetrics.row(24))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(theme.term)
@@ -248,7 +248,7 @@ package struct DockerScoutPane: View {
                 }
                 if dropped > 0 {
                     Text(verbatim: "… and \(dropped) more Scout listed, left out")
-                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(14)
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(12)
                 }
             }
         }
@@ -258,7 +258,7 @@ package struct DockerScoutPane: View {
     // MARK: Pieces
 
     private func padded<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) { content() }
+        VStack(alignment: .leading, spacing: 8) { content() }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -273,7 +273,7 @@ package struct DockerScoutPane: View {
             Text(verbatim: message).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(TabStatusStyle.failed.opacity(0.12)))
         .accessibilityIdentifier("docker.scout.problem")
@@ -297,7 +297,7 @@ private struct DockerScoutRow: View {
     let toggle: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Circle().fill(DockerScoutStyle.color(finding.severity, theme: theme)).frame(width: 7, height: 7)
                 Button {
@@ -315,8 +315,8 @@ private struct DockerScoutRow: View {
                         .help("Scout's score (security-severity): the advisory's CVSS where it has one")
                 }
             }
-            HStack(spacing: 5) {
-                Text(verbatim: finding.package.displayName).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 6) {
+                Text(verbatim: finding.package.displayName).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
                 if let version = finding.package.version {
                     Text(verbatim: version).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
                 }
@@ -326,13 +326,13 @@ private struct DockerScoutRow: View {
                     Text("no fix yet").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if let type = finding.package.type { Text(verbatim: type).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3) }
+                if let type = finding.package.type { Text(verbatim: type).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3) }
             }
-            .padding(.leading, 13)
+            .padding(.leading, 12)
             if expanded {
                 VStack(alignment: .leading, spacing: 4) {
                     if let summary = finding.summary {
-                        Text(verbatim: summary).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                        Text(verbatim: summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
                     let facts = [finding.affected.map { "affected \($0)" }, finding.epss.map { "EPSS " + String(format: "%.2f%%", $0 * 100) }]
@@ -341,11 +341,11 @@ private struct DockerScoutRow: View {
                         Text(verbatim: facts).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3).textSelection(.enabled)
                     }
                 }
-                .padding(.leading, 13)
+                .padding(.leading, 12)
                 .padding(.top, 2)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(expanded ? theme.rowHover.opacity(0.6) : .clear)

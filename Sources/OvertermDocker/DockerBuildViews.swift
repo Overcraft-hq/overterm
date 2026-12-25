@@ -16,7 +16,7 @@ package struct DockerBuildsView: View {
     package var body: some View {
         ResourceDetailSplit(page: "docker") {
             if let error = page.buildsError {
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     Text(verbatim: error).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).multilineTextAlignment(.center).textSelection(.enabled)
                     Button("Read Again") { page.loadBuilds() }.controlSize(.small).accessibilityIdentifier("docker.builds.again")
                 }
@@ -98,7 +98,7 @@ package struct DockerBuildDetailView: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     glyph
                     Text(verbatim: build.name).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).textSelection(.enabled)
@@ -144,7 +144,7 @@ package struct DockerBuildDetailView: View {
     }
 
     private func summaryText(_ now: Date) -> some View {
-        Text(verbatim: session.summaryLine(now: now)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1)
+        Text(verbatim: session.summaryLine(now: now)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
     }
 
     private func builtFrom(_ detail: DockerBuildDetail) -> some View {
@@ -189,7 +189,7 @@ package struct DockerBuildDetailView: View {
                 .padding(.top, 4)
             } label: {
                 Label {
-                    Text(verbatim: warnings.count == 1 ? "1 warning" : "\(warnings.count) warnings").font(.system(size: ChromeMetrics.text(11.5), weight: .medium))
+                    Text(verbatim: warnings.count == 1 ? "1 warning" : "\(warnings.count) warnings").font(.system(size: ChromeMetrics.text(11), weight: .medium))
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(TabStatusStyle.waiting)
                 }
@@ -200,9 +200,9 @@ package struct DockerBuildDetailView: View {
     }
 
     private func row(_ warning: DockerBuildProgress.Warning) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(verbatim: session.shown(warning.short)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text).textSelection(.enabled)
+                Text(verbatim: session.shown(warning.short)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if let link = warning.url, let url = URL(string: link) {
@@ -210,7 +210,7 @@ package struct DockerBuildDetailView: View {
                 }
             }
             if let file = warning.file {
-                Text(verbatim: warning.line.map { "\(file):\($0)" } ?? file).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                Text(verbatim: warning.line.map { "\(file):\($0)" } ?? file).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             }
             if let source = warning.source {
                 Text(verbatim: session.shown(source)).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1)
@@ -280,7 +280,7 @@ package struct DockerBuildStepsView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.waiting)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "Stopped following: " + session.shown(why)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(3)
+                Text(verbatim: "Stopped following: " + session.shown(why)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(3)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Text("Follow Logs in a Tab (t) shows what buildx says.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             }
@@ -301,7 +301,7 @@ package struct DockerBuildStepsView: View {
                         .help("Show the step that is writing, or the one that failed")
                         .accessibilityIdentifier("docker.build.follow")
                 }
-                .padding(.horizontal, 10).padding(.top, 6)
+                .padding(.horizontal, 12).padding(.top, 6)
             }
             ScrollViewReader { proxy in
                 List(selection: Binding(get: { session.shownStep?.id }, set: { session.picked = $0 })) {
@@ -333,24 +333,29 @@ private struct DockerBuildStepRow: View {
     let shown: (String) -> String
     @ObservedObject var theme: ChromeTheme
 
+    private static let glyphWidth: CGFloat = 14
+    private static let numberWidth: CGFloat = 26
+    /// Where a step's name starts: its error stands under it.
+    private static let nameIndent = glyphWidth + ChromeSpace.small + numberWidth + ChromeSpace.small
+
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 6) {
-                glyph.frame(width: 14, height: 14)
+            HStack(spacing: ChromeSpace.small) {
+                glyph.frame(width: Self.glyphWidth, height: Self.glyphWidth)
                 Text(verbatim: "#\(step.number)").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
-                    .frame(minWidth: 26, alignment: .leading)
+                    .frame(minWidth: Self.numberWidth, alignment: .leading)
                 Text(verbatim: shown(step.name)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(step.isInternal ? theme.text3 : theme.text)
                     .lineLimit(1).truncationMode(.middle)
                 if !step.warnings.isEmpty {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(TabStatusStyle.waiting)
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(TabStatusStyle.waiting)
                         .help(step.warnings.map { shown($0.short) }.joined(separator: "\n"))
                 }
                 Spacer(minLength: 6)
                 trailing
             }
             if state == .failed, let error = step.error {
-                Text(verbatim: shown(error)).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(TabStatusStyle.failed).lineLimit(1).truncationMode(.tail)
-                    .padding(.leading, 46)
+                Text(verbatim: shown(error)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).lineLimit(1).truncationMode(.tail)
+                    .padding(.leading, Self.nameIndent)
             }
         }
         .frame(minHeight: 22)
@@ -367,7 +372,7 @@ private struct DockerBuildStepRow: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        let font = Font.system(size: ChromeMetrics.text(10.5), design: .monospaced)
+        let font = Font.system(size: ChromeMetrics.text(11), design: .monospaced)
         switch state {
         case .cached: Text(verbatim: "CACHED").font(font).foregroundStyle(theme.text3)
         case .failed: Text(verbatim: "ERROR").font(font).foregroundStyle(TabStatusStyle.failed)
@@ -403,14 +408,14 @@ private struct DockerBuildStepPane: View {
                     stateLine(Date())
                 }
                 ForEach(step.statuses.prefix(6), id: \.id) { status in
-                    Text(verbatim: session.shown(status.plain)).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3).lineLimit(1)
+                    Text(verbatim: session.shown(status.plain)).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3).lineLimit(1)
                         .truncationMode(.middle)
                 }
                 if step.statuses.count > 6 {
-                    Text(verbatim: "and \(step.statuses.count - 6) more").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    Text(verbatim: "and \(step.statuses.count - 6) more").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 }
                 if state == .failed, let error = step.error {
-                    Text(verbatim: session.shown(error)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).textSelection(.enabled)
+                    Text(verbatim: session.shown(error)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).textSelection(.enabled)
                         .lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
             }

@@ -293,7 +293,7 @@ struct EditorFileView: View {
                 .padding(.trailing, 12)
             case .unpreviewable:
                 // Today's "Binary file." and its two ways out.
-                VStack(spacing: 14) {
+                VStack(spacing: 12) {
                     Text(verbatim: "Binary file.").font(.system(size: ChromeMetrics.text(13))).foregroundStyle(theme.text.opacity(0.6))
                     HStack(spacing: 8) {
                         Button(actions.openTitle, action: actions.open)

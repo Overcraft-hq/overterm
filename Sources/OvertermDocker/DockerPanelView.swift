@@ -355,7 +355,7 @@ package struct DockerPanelView: View {
                     Button {
                         panel.error = nil
                     } label: {
-                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
                             .frame(width: 16, height: 16).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -461,12 +461,12 @@ package struct DockerPanelView: View {
                     .contextMenu { ResourceVerbMenu(verbs: verbs) }
             }
         }
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
             if let up = verbs.first(where: { $0.key == "u" }) {
                 Button {
                     up.perform()
                 } label: {
-                    Label("Up — not created yet", systemImage: "play.fill").font(.system(size: ChromeMetrics.text(11.5)))
+                    Label("Up — not created yet", systemImage: "play.fill").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.accentText)
@@ -494,11 +494,11 @@ package struct DockerPanelView: View {
             panel.showRun(newest.id)
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "testtube.2").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).frame(width: 10)
+                Image(systemName: "testtube.2").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).frame(width: 10)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: "Testcontainers").font(.system(size: ChromeMetrics.text(12.5))).foregroundStyle(theme.text).lineLimit(1)
+                    Text(verbatim: "Testcontainers").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).lineLimit(1)
                     Text(verbatim: "\(running) running in \(runs.count) run\(runs.count == 1 ? "" : "s")")
-                        .font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1)
+                        .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -530,7 +530,7 @@ package struct DockerPanelView: View {
                 Button {
                     if let checkout = panel.checkout { actions.composeUp(.checkout(checkout), .ask) }
                 } label: {
-                    Label("Up — \(file.lastPathComponent)" as String, systemImage: "play.fill").font(.system(size: ChromeMetrics.text(11.5)))
+                    Label("Up — \(file.lastPathComponent)" as String, systemImage: "play.fill").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.accentText)
@@ -548,8 +548,8 @@ package struct DockerPanelView: View {
     }
 
     private func section(_ title: String) -> some View {
-        Text(title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4)
+        Text(title).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
     }
 
     private func row(_ container: ContainerSummary, inProject: Bool) -> some View {
@@ -577,13 +577,13 @@ package struct DockerPanelView: View {
         if panel.failures.shows(container.Id) {
             HStack(spacing: 4) {
                 row(container, inProject: false)
-                Text(verbatim: DockerAttention.trouble(of: container)?.detail ?? "failed").font(.system(size: ChromeMetrics.text(10.5)))
+                Text(verbatim: DockerAttention.trouble(of: container)?.detail ?? "failed").font(.system(size: ChromeMetrics.text(11)))
                     .foregroundStyle(TabStatusStyle.failed).lineLimit(1).fixedSize()
                     .accessibilityIdentifier("docker.panel.failed.\(container.name)")
                 Button {
                     panel.dismissFailure(container.Id)
                 } label: {
-                    Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                    Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
                         .frame(width: 16, height: 16).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -609,7 +609,7 @@ package struct DockerPanelView: View {
             Text(docker.runtimeStatus == .starting ? "\(docker.runtime.name) is starting…" : "\(docker.runtime.name) isn't running")
                 .font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text)
             Text(verbatim: reason).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if let start = docker.runtime.command(.start, context: docker.endpoint?.context) {
                     Button("Start") {
                         actions.run(start, nil)

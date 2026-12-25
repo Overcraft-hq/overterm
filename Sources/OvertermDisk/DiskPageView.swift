@@ -83,7 +83,7 @@ package struct DiskPageView: View {
                     bar: $page.command, theme: theme, placeholder: "checkouts is:idle · tools · /node_modules", identifier: "disk.command",
                     onRun: { page.runCommand() }, onClose: { page.closeCommand() }
                 )
-                .padding(.top, 70)
+                .padding(.top, ResourceListMetrics.floatTop)
             }
         }
         .onChange(of: page.focusFilter) { _, _ in filterFocused = true }
@@ -92,8 +92,8 @@ package struct DiskPageView: View {
     }
 
     private func footer(_ words: String, identifier: String) -> some View {
-        Text(verbatim: words).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1)
-            .padding(.horizontal, 14).frame(height: ChromeMetrics.row(26)).frame(maxWidth: .infinity, alignment: .leading)
+        Text(verbatim: words).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
+            .padding(.horizontal, 20).frame(height: ChromeMetrics.row(28)).frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier(identifier)
     }
 
@@ -101,8 +101,8 @@ package struct DiskPageView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Disk").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
-                .padding(.horizontal, 10).padding(.top, 12).padding(.bottom, 4)
+            Text("Disk").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
             ForEach(DiskPageModel.Section.allCases) { section in
                 Button {
                     page.section = section
@@ -110,12 +110,12 @@ package struct DiskPageView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: section.symbol).font(.system(size: ChromeMetrics.text(12))).frame(width: 16)
-                        Text(section.title).font(.system(size: ChromeMetrics.text(12.5)))
+                        Text(section.title).font(.system(size: ChromeMetrics.text(12)))
                         Spacer(minLength: 4)
-                        Text(verbatim: section.key).font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text3)
+                        Text(verbatim: section.key).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                     }
                     .foregroundStyle(page.section == section ? theme.text : theme.text2)
-                    .padding(.horizontal, 10).frame(height: ChromeMetrics.row(26))
+                    .padding(.horizontal, 12).frame(height: ChromeMetrics.row(28))
                     .background(RoundedRectangle(cornerRadius: 6).fill(page.section == section ? theme.selected : Color.clear))
                     .contentShape(Rectangle())
                 }
@@ -126,7 +126,7 @@ package struct DiskPageView: View {
             Spacer(minLength: 8)
             if let free = space.space {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("This Mac's disk").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+                    Text("This Mac's disk").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
                     GeometryReader { proxy in
                         ZStack(alignment: .leading) {
                             RoundedRectangle(cornerRadius: 2).fill(theme.text3.opacity(0.18))
@@ -146,15 +146,15 @@ package struct DiskPageView: View {
     // MARK: The header
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Text(page.section.title).font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+        HStack(spacing: 8) {
+            Text(page.section.title).font(.system(size: ChromeMetrics.text(20), weight: .semibold)).lineLimit(1).fixedSize().foregroundStyle(theme.text)
             if page.section == .grew, let summary = page.grewSummary {
-                Text(verbatim: summary).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).layoutPriority(-1)
+                Text(verbatim: summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).layoutPriority(-1)
                     .help("Two readings of the same things — the checkpoint's and now — never a cause; moves under \(DiskBytes.text(DiskGrowth.threshold)) left out" as String)
                     .accessibilityIdentifier("disk.grew.summary")
             }
             if page.section == .tools, let reclaimable = page.reclaimableText {
-                Text(verbatim: reclaimable).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).layoutPriority(-1)
+                Text(verbatim: reclaimable).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).layoutPriority(-1)
                     .help("What the caches' Clean would free together, as measured — at most, where a tool keeps part of its cache; each asked on its own")
                     .accessibilityIdentifier("disk.reclaimable")
             }
@@ -174,7 +174,7 @@ package struct DiskPageView: View {
                         Button((page.shownExtras.contains(column.id) ? "✓ " : "") + column.title) { page.toggleColumn(column.id) }
                     }
                 } label: {
-                    Text(verbatim: page.grouping.title).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    Text(verbatim: page.grouping.title).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
                 .help("Group by repository, class or tab group — G steps to the next; the hidden columns")
@@ -184,14 +184,14 @@ package struct DiskPageView: View {
                     .help("Every cache's size read again, four at a time, each walk at most a minute")
             case .folders:
                 Toggle(isOn: $page.showsChanges) {
-                    Text("Changes").font(.system(size: ChromeMetrics.text(11.5)))
+                    Text("Changes").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .toggleStyle(.checkbox).controlSize(.small)
                 .disabled(page.scanned == nil)
                 .help("The folders that grew or shrank by 100 MB or more since an earlier scan of this folder — a day old or more when there is one")
                 .accessibilityIdentifier("disk.changes")
                 Toggle(isOn: Binding(get: { page.showsTreemap }, set: { _ in page.toggleTreemap().map { page.refuse($0) } })) {
-                    Text("Treemap").font(.system(size: ChromeMetrics.text(11.5)))
+                    Text("Treemap").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .toggleStyle(.checkbox).controlSize(.small)
                 .disabled(!page.treemapOffered && !page.showsTreemap)
@@ -215,8 +215,8 @@ package struct DiskPageView: View {
             .buttonStyle(.plain)
             .help("Keys (?)")
         }
-        .padding(.horizontal, 14)
-        .frame(height: ChromeMetrics.row(40))
+        .padding(.horizontal, 20)
+        .frame(height: 56)
     }
 
     /// What Grew's checkpoint: picked from the kept ones — `<` and `>`.
@@ -227,7 +227,7 @@ package struct DiskPageView: View {
             }
         } label: {
             Text(verbatim: page.grewBaseline.map { "Since " + DiskPageModel.day($0.date) } ?? "No checkpoint")
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
         }
         .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
         .disabled(page.checkpoints.isEmpty)
@@ -242,7 +242,7 @@ package struct DiskPageView: View {
                 Button((page.scope == scope ? "✓ " : "") + scope.title) { page.setScope(scope) }
             }
         } label: {
-            Text(verbatim: page.scopeTitle).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(page.scope == .mac ? theme.text2 : theme.text)
+            Text(verbatim: page.scopeTitle).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(page.scope == .mac ? theme.text2 : theme.text)
         }
         .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
         .help("Every checkout, the selected tab's checkout, or the tab — [ narrower, ] wider")
@@ -269,14 +269,14 @@ package struct DiskPageView: View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(theme.orangeText)
             Text(verbatim: Self.lowSentence(free: free, level: space.level, thresholdGB: Settings.shared.diskLowSpaceGB, suggestions: page.suggestions))
-                .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text).lineLimit(2)
+                .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text).lineLimit(2)
                 .accessibilityIdentifier("disk.low")
             Spacer(minLength: 4)
             if page.section != .tools {
                 Button("Show Tools") { page.section = .tools }.controlSize(.small)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 6)
+        .padding(.horizontal, 20).padding(.vertical, 6)
         .background(theme.orangeText.opacity(0.12))
     }
 
@@ -296,17 +296,17 @@ package struct DiskPageView: View {
         HStack(spacing: 6) {
             if page.scanned != nil, !page.showsChanges {
                 ForEach(Array(page.crumbs.enumerated()), id: \.offset) { index, crumb in
-                    if index > 0 { Image(systemName: "chevron.right").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(theme.text3) }
+                    if index > 0 { Image(systemName: "chevron.right").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3) }
                     Button {
                         page.open(crumb.path)
                     } label: {
-                        Text(verbatim: crumb.name).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(index == page.crumbs.count - 1 ? theme.text : theme.text2)
+                        Text(verbatim: crumb.name).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(index == page.crumbs.count - 1 ? theme.text : theme.text2)
                     }
                     .buttonStyle(.plain)
                 }
             } else {
                 Text(verbatim: page.root.map { DiskBytes.tilde($0, home: AppEnvironment.diskHome.path) } ?? "No checkout in this tab")
-                    .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                    .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
             }
             if let scanning = page.scanning {
                 ProgressView().controlSize(.small)
@@ -329,15 +329,15 @@ package struct DiskPageView: View {
             }
         }
         .lineLimit(1)
-        .padding(.horizontal, 14)
-        .frame(height: ChromeMetrics.row(30))
+        .padding(.horizontal, 20)
+        .frame(height: ChromeMetrics.row(32))
     }
 
     // MARK: Volume
 
     private var volume: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 if let facts = page.volume {
                     Text(verbatim: facts.name).font(.system(size: ChromeMetrics.text(13), weight: .semibold)).foregroundStyle(theme.text)
                     figure("Capacity", DiskBytes.text(facts.total), "the volume's total")
@@ -361,20 +361,20 @@ package struct DiskPageView: View {
                     Text("Local snapshots").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
                     if let snapshots = facts.snapshots {
                         Text(verbatim: snapshots.isEmpty ? "None on this volume." : "\(snapshots.count) — Time Machine removes them itself when space is needed")
-                            .font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                            .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                             .accessibilityIdentifier("disk.volume.snapshots")
                         ForEach(snapshots.prefix(20), id: \.self) { name in
                             Text(verbatim: name).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                         }
                     } else {
-                        Text(verbatim: facts.snapshotsNote ?? "not read").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                        Text(verbatim: facts.snapshotsNote ?? "not read").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                             .accessibilityIdentifier("disk.volume.snapshots")
                     }
                 } else {
                     Text("Reading…").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
                 }
             }
-            .padding(18)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .contain)
@@ -382,7 +382,7 @@ package struct DiskPageView: View {
     }
 
     private func figure(_ name: String, _ value: String, _ source: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(name).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).frame(width: 110, alignment: .leading)
             Text(verbatim: value).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(theme.text).frame(width: 110, alignment: .leading)
             Text(verbatim: source).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).lineLimit(2)
@@ -413,10 +413,11 @@ package struct DiskPageView: View {
             .with { table in
                 table.fillsProposal = true
                 table.uniformHeight = true
+                table.header = ResourceHeaderLook(theme)
                 table.fold = { [weak page] id, open in page?.fold(id, open: open) ?? false }
             }
             if rows.isEmpty {
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     Text(verbatim: page.emptySentence).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3).multilineTextAlignment(.center)
                     if page.section == .folders, page.scanned == nil, page.scanning == nil {
                         if page.root != nil {
@@ -431,7 +432,7 @@ package struct DiskPageView: View {
                         }
                     }
                 }
-                .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(nsColor: GhosttyRuntime.shared.backgroundColor))
                 .accessibilityIdentifier("disk.empty")
             }
@@ -450,8 +451,18 @@ package struct DiskPageView: View {
 
     private func text(_ words: String, _ color: Color? = nil, mono: Bool = false) -> some View {
         Text(verbatim: words).font(.system(size: ChromeMetrics.text(12), design: mono ? .monospaced : .default)).foregroundStyle(color ?? theme.text)
-            .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+            .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, ResourceHeaderView.inset)
     }
+
+    /// A numeric column's cell, against its trailing edge; nil, a dash.
+    private func number(_ words: String?, _ color: Color? = nil) -> some View {
+        Text(verbatim: words ?? ResourceListMetrics.missing).font(ResourceListMetrics.numberFont)
+            .foregroundStyle(words == nil ? theme.text3 : color ?? theme.text)
+            .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, ResourceHeaderView.inset)
+    }
+
+    /// A size where there is one: none, or nothing, is a dash.
+    private func some(_ bytes: Int64?) -> String? { bytes.flatMap { $0 > 0 ? DiskBytes.text($0) : nil } }
 
     private func bytes(_ value: Int64?, partial: Bool = false) -> String {
         guard let value else { return "" }
@@ -464,29 +475,29 @@ package struct DiskPageView: View {
         switch column {
         case "size":
             if let figures, let kept = figures.kept {
-                text(bytes(figures.size) + " · " + DiskPageModel.keptAge(kept), theme.text3)
+                number(bytes(figures.size) + " · " + DiskPageModel.keptAge(kept), theme.text3)
                     .help("As read \(DiskPageModel.day(kept)), at an earlier launch: shown until it is read again" as String)
             } else if let figures {
-                text(bytes(figures.size, partial: figures.partial) + (figures.stale ? " ·" : ""), figures.size >= 10_000_000_000 ? theme.orangeText : theme.text)
+                number(bytes(figures.size, partial: figures.partial) + (figures.stale ? " ·" : ""), figures.size >= 10_000_000_000 ? theme.orangeText : theme.text)
                     .help(figures.stale ? "Changed since it was read: read again when shown" : "")
             } else {
-                text(row.reading ? "reading…" : row.kind == .group ? "" : "not read yet", theme.text3)
+                number(row.reading ? "reading…" : row.kind == .group ? nil : "not read yet", theme.text3)
             }
         case "frees":
             if let frees = figures?.frees {
-                text(DiskBytes.text(frees), theme.text2)
+                number(DiskBytes.text(frees), theme.text2)
             } else if row.kind == .checkout, let figures, figures.nested > 0 {
-                text("—", theme.text3).help("It holds \(figures.nested) other checkout\(figures.nested == 1 ? "" : "s"), each counted on its own row: its group says what all of it frees" as String)
+                number(nil).help("It holds \(figures.nested) other checkout\(figures.nested == 1 ? "" : "s"), each counted on its own row: its group says what all of it frees" as String)
             } else {
-                text("", nil)
+                number(nil)
             }
-        case "build": text(figures.map { $0.build > 0 ? DiskBytes.text($0.build) : "" } ?? "", theme.text2)
-        case "deps": text(figures.map { $0.dependencies > 0 ? DiskBytes.text($0.dependencies) : "" } ?? "", theme.text2)
-        case "cache": text(figures.map { $0.cache > 0 ? DiskBytes.text($0.cache) : "" } ?? "", theme.text2)
-        case "other": text(figures.map { $0.other > 0 ? DiskBytes.text($0.other) : "" } ?? "", theme.text2)
-        case "shared": text(figures?.shared.map { $0 > 0 ? DiskBytes.text($0) : "" } ?? "", theme.text3)
-        case "files": text(figures.map { $0.files.formatted(.number.locale(Locale(identifier: "en_US"))) } ?? "", theme.text2, mono: true)
-        case "used": text(figures?.used.map { DiskPageModel.day($0) } ?? "", theme.text2)
+        case "build": number(some(figures?.build), theme.text2)
+        case "deps": number(some(figures?.dependencies), theme.text2)
+        case "cache": number(some(figures?.cache), theme.text2)
+        case "other": number(some(figures?.other), theme.text2)
+        case "shared": number(some(figures?.shared), theme.text2)
+        case "files": number(figures.map { $0.files.formatted(.number.locale(Locale(identifier: "en_US"))) }, theme.text2)
+        case "used": number(figures?.used.map { DiskPageModel.day($0) }, theme.text2)
         case "path": text(row.kind == .checkout ? DiskBytes.tilde(row.path, home: AppEnvironment.diskHome.path) : "", theme.text3)
         case "where":
             HStack(spacing: 4) {
@@ -496,14 +507,14 @@ package struct DiskPageView: View {
                 Text(verbatim: row.whereText).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, ResourceHeaderView.inset)
         default:
             HStack(spacing: 6) {
                 if row.kind == .group {
-                    Image(systemName: row.folded ? "chevron.right" : "chevron.down").font(.system(size: ChromeMetrics.text(9), weight: .semibold)).foregroundStyle(theme.text3)
+                    Image(systemName: row.folded ? "chevron.right" : "chevron.down").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.text3)
                     Text(verbatim: row.summary ?? row.name).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
                     if row.summary == nil {
-                        Text(verbatim: "\(row.count)").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                        Text(verbatim: "\(row.count)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                     }
                 } else {
                     Image(systemName: row.checkout?.isMain == true ? "folder" : "arrow.triangle.branch").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
@@ -511,7 +522,7 @@ package struct DiskPageView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, ResourceHeaderView.inset)
             .help(row.kind == .checkout ? row.path : "")
         }
     }
@@ -521,10 +532,10 @@ package struct DiskPageView: View {
         switch column {
         case "size":
             switch cache.state {
-            case .measuring: text(cache.bytes.map { DiskBytes.text($0) + " …" } ?? "measuring…", theme.text3)
-            case .unreadable: text(cache.sizeText, theme.text3)
-            case .ranInTab: text(cache.sizeText + " · cleaned in a tab", theme.text2)
-            case .measured: text(cache.sizeText, (cache.bytes ?? 0) >= 1_000_000_000 ? theme.orangeText : theme.text)
+            case .measuring: number(cache.bytes.map { DiskBytes.text($0) + " …" } ?? "measuring…", theme.text3)
+            case .unreadable: number(cache.sizeText, theme.text3)
+            case .ranInTab: number(cache.sizeText + " · cleaned in a tab", theme.text2)
+            case .measured: number(cache.sizeText, (cache.bytes ?? 0) >= 1_000_000_000 ? theme.orangeText : theme.text)
             }
         case "clean": text(cache.entry.clean.said(home: AppEnvironment.diskHome.path), cache.entry.clean.cleans ? theme.text2 : theme.text3, mono: Self.isCommand(cache.entry.clean))
         case "note": text(cache.entry.note, cache.entry.strong ? theme.orangeText : theme.text3)
@@ -540,9 +551,9 @@ package struct DiskPageView: View {
     @ViewBuilder
     private func itemCell(_ item: DiskItemRow, _ column: String?) -> some View {
         switch column {
-        case "size": text(item.sizeText, item.kind == .smaller ? theme.text3 : theme.text)
+        case "size": number(item.sizeText, item.kind == .smaller ? theme.text3 : theme.text)
         case "class": text(item.classText ?? "", item.diskClass == .source || item.diskClass == .state ? theme.text3 : theme.text2)
-        case "frees": text(item.freesText ?? "", theme.text2)
+        case "frees": number(item.freesText, theme.text2)
         case "share" where item.kind == .notRead || item.otherVolume:
             text("", nil)
         case "share":
@@ -552,16 +563,14 @@ package struct DiskPageView: View {
                     RoundedRectangle(cornerRadius: 2).fill(theme.text2.opacity(0.6)).frame(width: max(1, proxy.size.width * item.share))
                 }
             }
-            .frame(height: 6).padding(.horizontal, 6)
+            .frame(height: 6).padding(.horizontal, ResourceHeaderView.inset)
             .help(Text(verbatim: "\(Int((item.share * 100).rounded()))% of the folder"))
         case "change":
             if let delta = item.delta, abs(delta) >= DiskHistory.threshold {
-                text(DiskBytes.delta(delta), delta > 0 ? theme.orangeText : theme.text2, mono: true)
-            } else if page.baseline != nil, item.delta == nil, item.kind == .folder {
-                // Deeper than the earlier scan kept, or not in it: not known.
-                text("—", theme.text3, mono: true)
+                number(DiskBytes.delta(delta), delta > 0 ? theme.orangeText : theme.text2)
             } else {
-                text("", nil)
+                // Under the threshold, or not in the earlier scan: not known.
+                number(nil)
             }
         default:
             HStack(spacing: 6) {
@@ -574,14 +583,14 @@ package struct DiskPageView: View {
                 Text(verbatim: item.name).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(item.kind == .smaller || item.kind == .notRead ? theme.text3 : theme.text)
                     .lineLimit(1).truncationMode(.middle)
                 if item.unreadable {
-                    Text("not readable — macOS did not allow it").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    Text("not readable — macOS did not allow it").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 }
                 if item.otherVolume {
-                    Text("another volume — not read").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
+                    Text("another volume — not read").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, ResourceHeaderView.inset)
             .help(item.unread ? "Not all of it was read — past the scan's depth or its time: at least this much" : item.path)
         }
     }
@@ -598,13 +607,13 @@ package struct DiskPageView: View {
     @ViewBuilder
     private func grewCell(_ line: DiskGrowthRow, _ column: String?) -> some View {
         switch column {
-        case "before": text(line.before.map { DiskBytes.text($0) } ?? "not listed", theme.text3)
-        case "size": text(DiskBytes.text(line.now))
+        case "before": number(line.before.map { DiskBytes.text($0) } ?? "not listed", theme.text3)
+        case "size": number(DiskBytes.text(line.now))
         case "change":
             if let delta = line.delta {
-                text(DiskBytes.delta(delta), delta > 0 ? theme.orangeText : theme.text2, mono: true)
+                number(DiskBytes.delta(delta), delta > 0 ? theme.orangeText : theme.text2)
             } else {
-                text("—", theme.text3, mono: true).help("Not listed at the checkpoint: its size now, no change said")
+                number(nil).help("Not listed at the checkpoint: its size now, no change said")
             }
         default: text(line.name, line.kind == .elsewhere ? theme.text2 : nil)
         }
@@ -613,8 +622,8 @@ package struct DiskPageView: View {
     @ViewBuilder
     private func changeCell(_ change: DiskChange, _ column: String?) -> some View {
         switch column {
-        case "size": text(DiskBytes.text(change.size))
-        case "change": text(DiskBytes.delta(change.delta) + (change.isNew ? " new" : ""), change.delta > 0 ? theme.orangeText : theme.text2, mono: true)
+        case "size": number(DiskBytes.text(change.size))
+        case "change": number(DiskBytes.delta(change.delta) + (change.isNew ? " new" : ""), change.delta > 0 ? theme.orangeText : theme.text2)
         default: text(change.path)
         }
     }

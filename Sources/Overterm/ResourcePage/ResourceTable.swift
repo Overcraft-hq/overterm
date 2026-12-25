@@ -316,6 +316,8 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
         private var shownSelection: Set<String> = []
         /// The last update's `order`.
         private var shownOrder: Int?
+        /// The row height the last update measured by.
+        private var shownRowHeight = ResourceListMetrics.rowHeight
 
         package func update(_ view: ResourceTable) {
             self.view = view
@@ -379,6 +381,12 @@ package struct ResourceTable<Row: ResourceTableRow>: NSViewRepresentable {
                 table.scrollRowToVisible(first)
             }
             if view.hasHeader { showSort(view.sort.wrappedValue, in: table) }
+            // The density setting moved every row's height: a row's own says
+            // the new one already, so nothing above saw it change.
+            if shownRowHeight != ResourceListMetrics.rowHeight {
+                shownRowHeight = ResourceListMetrics.rowHeight
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(rows.indices))
+            }
         }
 
         /// `old` become `rows` in place: rows added or taken at the end, a

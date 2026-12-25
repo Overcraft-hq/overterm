@@ -87,7 +87,7 @@ package struct ContainerDetailView: View {
                     Text(item.title)
                         .font(.system(size: ChromeMetrics.text(12), weight: tab == item ? .semibold : .regular))
                         .foregroundStyle(tab == item ? theme.text : theme.text2)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .frame(height: ChromeMetrics.row(24))
                         .background(RoundedRectangle(cornerRadius: 6).fill(tab == item ? theme.selected : .clear))
                         .contentShape(Rectangle())
@@ -110,7 +110,7 @@ package struct ContainerDetailView: View {
                 DockerEmulationBadge(subject: .container(container), docker: docker)
                 Spacer(minLength: 0)
             }
-            Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.middle)
             ResourceActionBar(verbs: verbs(), theme: theme).padding(.top, 4)
         }
         .padding(.horizontal, 16)
@@ -131,7 +131,7 @@ package struct ContainerDetailView: View {
             Text(verbatim: message).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(TabStatusStyle.failed.opacity(0.12)))
     }
@@ -141,8 +141,8 @@ package struct ContainerDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(TabStatusStyle.failed)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: "Port \(conflict.port) is taken").font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: "Port \(conflict.port) is taken").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
                     Text(verbatim: PortConflicts.holderText(conflict.holder)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text2)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
@@ -154,7 +154,7 @@ package struct ContainerDetailView: View {
                 VStack(alignment: .leading, spacing: 6) { conflictButtons(conflict) }
             }
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(TabStatusStyle.failed.opacity(0.12)))
         // An element of its own: its buttons keep their identifiers.
@@ -222,7 +222,7 @@ package struct ContainerDetailView: View {
                 ForEach(ports, id: \.self) { port in
                     HStack(spacing: 8) {
                         DockerPortPill(port: port, theme: theme, open: actions.open)
-                        if let url = port.url { Text(verbatim: url.absoluteString).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3) }
+                        if let url = port.url { Text(verbatim: url.absoluteString).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3) }
                     }
                 }
             }
@@ -337,7 +337,7 @@ package struct ContainerDetailView: View {
 
     private func block<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: ChromeMetrics.text(11), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            Text(title).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             content()
         }
     }
@@ -349,10 +349,10 @@ package struct ContainerDetailView: View {
     /// `more`: the row menu's items after Copy. `secret`: what Copy copies
     /// is masked on screen — copied as one of Overterm's secrets.
     private func row<More: View>(_ key: String, _ value: String, copy: String? = nil, secret: Bool = false, @ViewBuilder more: () -> More) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: key).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).frame(width: 120, alignment: .leading).lineLimit(1)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: key).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).frame(width: 120, alignment: .leading).lineLimit(1)
                 .truncationMode(.middle)
-            Text(verbatim: value).font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text).textSelection(.enabled)
+            Text(verbatim: value).font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text).textSelection(.enabled)
                 .lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
         }
         .contextMenu {

@@ -170,12 +170,12 @@ package struct ProjectDetailView: View {
                     Text(verbatim: project.name).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text).textSelection(.enabled)
                     Spacer(minLength: 0)
                 }
-                Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.head)
+                Text(verbatim: subtitle).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.head)
                 updatesLine
                 if let kept = ports.override(of: project) { ownPorts(kept) }
                 ResourceActionBar(verbs: verbs(), theme: theme).padding(.top, 4)
                 if project.planned, let planError {
-                    Text(verbatim: planError).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
+                    Text(verbatim: planError).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(TabStatusStyle.failed).lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         .help("What docker compose config said; the services are from the last time it could read the file")
                 }
@@ -198,7 +198,7 @@ package struct ProjectDetailView: View {
         let text = kept.moves.isEmpty ? summary.prefix(1).uppercased() + summary.dropFirst() : "Own ports: " + summary
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "arrow.left.arrow.right").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.accentText).accessibilityHidden(true)
-            Text(verbatim: text).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2).lineLimit(2).textSelection(.enabled)
+            Text(verbatim: text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(2).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
         // One element that reads as the line does.
@@ -218,7 +218,7 @@ package struct ProjectDetailView: View {
                 if let line = summary.line(ago: { UsageFormat.age($0) }) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: "arrow.down.circle").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.accentText).accessibilityHidden(true)
-                        Text(verbatim: line).font(.system(size: ChromeMetrics.text(11.5)))
+                        Text(verbatim: line).font(.system(size: ChromeMetrics.text(11)))
                             .foregroundStyle(summary.available.isEmpty && summary.recreate.isEmpty ? theme.text2 : theme.accentText)
                             .lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
@@ -260,7 +260,7 @@ package struct ProjectDetailView: View {
                         Text(item.rawValue.capitalized)
                             .font(.system(size: ChromeMetrics.text(12), weight: tab == item ? .semibold : .regular))
                             .foregroundStyle(tab == item ? theme.text : theme.text2)
-                            .padding(.horizontal, 9).frame(height: ChromeMetrics.row(24))
+                            .padding(.horizontal, 8).frame(height: ChromeMetrics.row(24))
                             .background(RoundedRectangle(cornerRadius: 6).fill(tab == item ? theme.selected : .clear))
                             .contentShape(Rectangle())
                     }
@@ -291,12 +291,12 @@ package struct ProjectDetailView: View {
     /// menu, an eye on the ones Watch watches, its containers under it.
     private var services: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(project.services) { service in
                     VStack(alignment: .leading, spacing: 4) {
                         let verbs = serviceVerbs(service)
                         HStack(spacing: 6) {
-                            Text(verbatim: service.name).font(.system(size: ChromeMetrics.text(12.5), weight: .semibold)).foregroundStyle(theme.text)
+                            Text(verbatim: service.name).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
                             if facts?.watched.contains(service.name) == true {
                                 Image(systemName: "eye").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
                                     .help("develop.watch: Watch syncs or rebuilds it as its files change")
@@ -363,13 +363,13 @@ package struct ComposeProfilesSheet: View {
     package var body: some View {
         if let choice = page.profileChoice {
             VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: "Up “\(choice.project.name)” With Profiles").font(.system(size: ChromeMetrics.text(14), weight: .semibold))
+                Text(verbatim: "Up “\(choice.project.name)” With Profiles").font(.system(size: ChromeMetrics.text(15), weight: .semibold))
                 Text("Services in a profile ticked start with the rest; the ones in none always do.")
                     .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(choice.profiles, id: \.self) { profile in
                         Toggle(isOn: ticked(profile)) {
-                            Text(verbatim: profile).font(.system(size: ChromeMetrics.text(12.5), design: .monospaced))
+                            Text(verbatim: profile).font(.system(size: ChromeMetrics.text(12), design: .monospaced))
                         }
                         .toggleStyle(.checkbox)
                     }

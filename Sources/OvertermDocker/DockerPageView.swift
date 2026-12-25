@@ -55,7 +55,7 @@ package struct DockerPageView: View {
                     bar: $page.command, theme: theme, placeholder: "images · containers status:running · /web", identifier: "docker.command",
                     onRun: { page.runCommand() }, onClose: { page.closeCommand() }
                 )
-                .padding(.top, 70)
+                .padding(.top, ResourceListMetrics.floatTop)
             }
         }
         .sheet(isPresented: $page.cleaning) { DockerCleanUpSheet(page: page, docker: docker, theme: theme) }
@@ -91,21 +91,21 @@ package struct DockerPageView: View {
                         }
                     }
                     .foregroundStyle(page.section == section ? theme.text : theme.text2)
-                    .padding(.horizontal, 10)
-                    .frame(height: ChromeMetrics.row(30))
-                    .background(RoundedRectangle(cornerRadius: 7).fill(page.section == section ? theme.selected : .clear))
+                    .padding(.horizontal, 12)
+                    .frame(height: ChromeMetrics.row(28))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(page.section == section ? theme.selected : .clear))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
             Spacer()
-            if let clients = page.mcpClients, !clients.isEmpty { mcpToolkit(clients).padding(.bottom, 10) }
+            if let clients = page.mcpClients, !clients.isEmpty { mcpToolkit(clients).padding(.bottom, 12) }
             DockerDiskSummary(docker: docker, theme: theme).padding(.bottom, 8)
             Button {
                 page.cleaning = true
             } label: {
                 Label("Clean Up…", systemImage: "sparkles").font(.system(size: ChromeMetrics.text(12))).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10).frame(height: ChromeMetrics.row(28)).contentShape(Rectangle())
+                    .padding(.horizontal, 12).frame(height: ChromeMetrics.row(28)).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.text2)
@@ -143,11 +143,11 @@ package struct DockerPageView: View {
     /// Overterm's agents and Docker's MCP Toolkit: which reach its servers.
     private func mcpToolkit(_ clients: [MCPToolkitClient]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("MCP Toolkit").font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+            Text("MCP Toolkit").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             ForEach(clients) { client in
                 HStack(spacing: 6) {
                     DockerStatusDot(client.connected ? (.good, "Connected") : (.idle, "Not connected"), idle: theme.text3)
-                    Text(verbatim: client.name).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(client.installed ? theme.text2 : theme.text3).lineLimit(1)
+                    Text(verbatim: client.name).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(client.installed ? theme.text2 : theme.text3).lineLimit(1)
                     Spacer(minLength: 4)
                     Button(client.connected ? "Disconnect" : "Connect") { page.toggleMCP(client) }
                         .buttonStyle(.borderless).font(.system(size: ChromeMetrics.text(11)))
@@ -155,13 +155,13 @@ package struct DockerPageView: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .accessibilityIdentifier("docker.mcpToolkit")
     }
 
     /// Which engine, whether it answers, and what can be done to it.
     private var engine: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 DockerStatusDot(engineStatus, idle: theme.text3)
                 Text(verbatim: docker.runtime.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
@@ -200,9 +200,9 @@ package struct DockerPageView: View {
                 .accessibilityLabel("Engine Actions")
                 .accessibilityIdentifier("docker.engineMenu")
             }
-            Text(verbatim: engineDetail).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(2)
+            Text(verbatim: engineDetail).font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3).lineLimit(2)
         }
-        .padding(10)
+        .padding(12)
         .background(RoundedRectangle(cornerRadius: 8).fill(theme.rowHover.opacity(0.6)))
         // A remote engine's card is outlined: the page acts over there.
         .overlay {
@@ -231,7 +231,7 @@ package struct DockerPageView: View {
     @ViewBuilder private var remoteMark: some View {
         if let host = docker.endpoint?.remoteHost {
             Text("Remote").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.orangeText)
-                .padding(.horizontal, 5).frame(height: 16)
+                .padding(.horizontal, 6).frame(height: 16)
                 .background(Capsule().stroke(theme.orangeText.opacity(0.6)))
                 .help(DockerEngineMark.remoteHelp(host: host))
                 .accessibilityLabel(Text(verbatim: DockerEngineMark.remoteHelp(host: host)))
@@ -350,7 +350,7 @@ package struct DockerPageView: View {
     private var running: Int { docker.containers.filter { $0.state == .running }.count }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Text(page.section.title).font(.system(size: ChromeMetrics.text(20), weight: .semibold)).foregroundStyle(theme.text)
             if docker.connection.isRunning, page.section == .containers {
                 Text(verbatim: "\(running) running · \(docker.containers.count)").font(.system(size: ChromeMetrics.text(12))).foregroundStyle(theme.text3)
@@ -457,8 +457,10 @@ package struct DockerPageView: View {
     private var list: some View {
         let groups = page.groups
         return VStack(alignment: .leading, spacing: 0) {
+            // The table's own inset and its rows' padding: titles over their words.
             DockerListColumns(sort: $page.sort, theme: theme)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16).padding(.horizontal, ResourceHeaderView.inset)
+            Rectangle().fill(theme.border).frame(height: 1)
             if groups.isEmpty {
                 Text(verbatim: page.filter.isEmpty ? "No container is running." : DockerResourceLists.nothingMatches(page.filter)).font(.system(size: ChromeMetrics.text(12))).foregroundStyle(
                     theme.text3
@@ -574,7 +576,7 @@ package struct DockerEngineClassMark: View {
             let red = Color(nsColor: WriteConfirmation.productionRed)
             let colour = engine.isProduction ? red : Color.secondary
             Text(verbatim: label).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(colour)
-                .padding(.horizontal, 5).frame(height: 16)
+                .padding(.horizontal, 6).frame(height: 16)
                 .background(Capsule().stroke(colour.opacity(0.7)))
                 .help(DockerEngineMark.classHelp(engine))
                 .accessibilityElement(children: .ignore)

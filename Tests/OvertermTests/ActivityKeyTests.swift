@@ -69,6 +69,8 @@ final class ActivityKeyTests: XCTestCase {
         let page = ActivityPageModel(monitor: monitor)
         page.isolated = false
         page.tabTitles = { [tab] in [tab: "web"] }
+        // The fake's app, never this process: its real pid may be one of the fake's.
+        page.known = { [app] in ActivityVerbSubject.Known(appPID: app) }
         page.visible = true
         let read = await eventually { page.hasRead }
         XCTAssertTrue(read)
@@ -200,6 +202,8 @@ final class ActivityKeyTests: XCTestCase {
         let page = ActivityPageModel(monitor: monitor)
         page.isolated = true
         page.tabTitles = { [tab] in [tab: "web"] }
+        // The fake's app, never this process: its real pid may be one of the fake's.
+        page.known = { [app] in ActivityVerbSubject.Known(appPID: app) }
         page.visible = true
         let read = await eventually { page.content.processes.contains { $0.name == "acme-server" } }
         XCTAssertTrue(read)

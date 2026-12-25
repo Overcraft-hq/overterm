@@ -34,7 +34,7 @@ package struct KubernetesPageView: View {
     package static let production = ProductionColor.color
 
     /// Where what floats over the page stands: under its header.
-    private static let floatTop: CGFloat = 70
+    private static let floatTop = ResourceListMetrics.floatTop
     /// A kind's name, under its section's.
     private static let kindIndent: CGFloat = 42
     /// The favourite's star, at a kind's right end.

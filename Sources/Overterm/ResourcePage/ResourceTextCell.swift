@@ -136,7 +136,8 @@ package final class ResourceTextCell: ResourcePressCell {
             ground.setFill()
             dirtyRect.intersection(bounds).fill()
         }
-        let rect = CGRect(x: 6, y: (bounds.height - lineHeight) / 2, width: max(bounds.width - 12, 0), height: lineHeight)
+        let inset = ResourceHeaderView.inset
+        let rect = CGRect(x: inset, y: (bounds.height - lineHeight) / 2, width: max(bounds.width - 2 * inset, 0), height: lineHeight)
         words.draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 

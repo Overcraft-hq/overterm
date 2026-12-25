@@ -35,14 +35,14 @@ package struct ActivityEndedList: View {
                 folded.toggle()
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                    Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                         .foregroundStyle(theme.text3).frame(width: 10)
                     Text("Ended in the last 15 min").font(.system(size: ChromeMetrics.text(11), weight: .semibold)).foregroundStyle(theme.text2)
                     Text(verbatim: Self.count(shown: ended.count, total: total)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                         .accessibilityIdentifier("activity.ended.count")
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .frame(height: ChromeMetrics.row(24))
                 .contentShape(Rectangle())
             }
@@ -57,7 +57,7 @@ package struct ActivityEndedList: View {
                         ForEach(ended) { item in row(item) }
                     }
                 }
-                .frame(height: CGFloat(min(ended.count, Self.visibleRows)) * ChromeMetrics.row(38))
+                .frame(height: CGFloat(min(ended.count, Self.visibleRows)) * ResourceListMetrics.tallRowHeight)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,7 +69,7 @@ package struct ActivityEndedList: View {
         Button {
             select(item.id)
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(verbatim: item.process.name).font(.system(size: ChromeMetrics.text(12), weight: .medium)).foregroundStyle(theme.text).lineLimit(1)
@@ -89,8 +89,8 @@ package struct ActivityEndedList: View {
                     MemoryStripView(bytes: memory, dark: theme.isDark, track: theme.text3, identifier: "activity.ended.memoryStrip")
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(height: ChromeMetrics.row(38))
+            .padding(.horizontal, 12)
+            .frame(height: ResourceListMetrics.tallRowHeight)
             .background(selected == item.id ? theme.selected : Color.clear)
             .contentShape(Rectangle())
         }
@@ -131,22 +131,22 @@ package struct ActivityEndedDetailView: View {
         ScrollView {
             if let detail {
                 let item = detail.item
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text(verbatim: item.process.name).font(.system(size: ChromeMetrics.text(14), weight: .semibold)).foregroundStyle(theme.text)
+                            Text(verbatim: item.process.name).font(.system(size: ChromeMetrics.text(15), weight: .semibold)).foregroundStyle(theme.text)
                             Text("ended").font(.system(size: ChromeMetrics.text(10))).foregroundStyle(theme.text3)
-                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
                                 .overlay(Capsule().stroke(theme.border))
                         }
-                        Text(verbatim: "pid \(item.process.identity.pid)").font(.system(size: ChromeMetrics.text(11.5), design: .monospaced)).foregroundStyle(theme.text3)
+                        Text(verbatim: "pid \(item.process.identity.pid)").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
                     }
                     block("How it ended") {
                         Text(verbatim: item.ending?.words ?? ActivityEnding.waiting).font(.system(size: ChromeMetrics.text(12)))
                             .foregroundStyle(item.ending?.isFailure == true ? theme.orangeText : theme.text)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("activity.ended.detail.ending")
-                        Text(verbatim: Self.lifeWords(item)).font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text2)
+                        Text(verbatim: Self.lifeWords(item)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2)
                             .accessibilityIdentifier("activity.ended.detail.life")
                     }
                     block("Where") {
@@ -159,7 +159,7 @@ package struct ActivityEndedDetailView: View {
                             }
                         }
                         if let parent = item.process.parentName {
-                            Text(verbatim: "Its parent: \(parent)").font(.system(size: ChromeMetrics.text(11.5))).foregroundStyle(theme.text3)
+                            Text(verbatim: "Its parent: \(parent)").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                         }
                     }
                     block("Its last 15 minutes") {
@@ -173,10 +173,10 @@ package struct ActivityEndedDetailView: View {
                         }
                     }
                 }
-                .padding(14)
+                .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                Text("Reading…").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(14)
+                Text("Reading…").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3).padding(12)
             }
         }
         .accessibilityElement(children: .contain)
@@ -193,8 +193,8 @@ package struct ActivityEndedDetailView: View {
     }
 
     private func block<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: ChromeMetrics.text(10), weight: .semibold)).textCase(.uppercase).foregroundStyle(theme.text3)
             content()
         }
     }

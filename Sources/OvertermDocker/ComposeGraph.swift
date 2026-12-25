@@ -163,7 +163,7 @@ package struct ComposeGraphView: View {
         return Button {
             if let container { pick(container) }
         } label: {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     DockerStatusDot((node.kind, node.word), idle: theme.text3)
                     Text(verbatim: node.name).font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text).lineLimit(1)
@@ -171,9 +171,9 @@ package struct ComposeGraphView: View {
                     Spacer(minLength: 0)
                 }
                 Text(verbatim: node.ports.isEmpty ? node.word : node.ports.joined(separator: ", "))
-                    .font(.system(size: ChromeMetrics.text(10.5), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
+                    .font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .frame(width: Self.width, height: Self.height, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 8).fill(theme.selected.opacity(0.35)))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(DockerStatusStyle.color(node.kind, idle: theme.border), lineWidth: 1))
