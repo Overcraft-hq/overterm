@@ -2964,6 +2964,12 @@ package final class BrowserTabStrip: NSView {
         stack.spacing = 2
         // Equal widths are the unpinned tabs' own constraints (`update`).
         stack.distribution = .fill
+        // Clipped rather than widening the strip: compact's widths come from
+        // the strip's own width, so tabs wider than their plan — the address
+        // well holds the site button, ✦ / 🔒, ↻ — would widen the strip,
+        // then the plan, then the window, without end (AppKit's "more Update
+        // Constraints in Window passes than there are views").
+        stack.setClippingResistancePriority(.defaultLow, for: .horizontal)
         EditorHeaderView.style(plus, "plus", tip: KeyHints.help("New Tab", command: "browser.newPage"), color: theme.text, target: self, action: #selector(newTab), size: 11)
         plus.identifier = NSUserInterfaceItemIdentifier("browserNewTab")
         for view in [stack, plus] as [NSView] {
