@@ -23,6 +23,7 @@ version is tagged `v<version>`.
 - Settings: the search keeps up with typing — the page follows after a short pause, and works out its matches once a query instead of on every redraw
 - Settings: the rail's panel list (General ▸ Sidebar) no longer takes the page's scrolling under the pointer or cuts off its last row; a row's right-click menu and ⌥⌘↑/↓ move it too
 - Terminal: a failed command's red frame is no longer drawn over a program still running — an agent retitling itself opens no new command, and a cleared scrollback leaves no frame on the text printed after it
+- Dependencies: DOMPurify 3.5.2 (the notes' HTML sanitiser), markdown-it 15.2, its footnotes 4.1, highlight.js 11.13, SwiftNIO 2.106.1, NIO SSL 2.39.1, MySQLNIO 1.10 and swift-log 1.18
 - Search (⌘F): Open Results in a Tab and the file keys stay on one line beside the scopes — shortened, then the hint dropped, when the overlay is narrow
 - Notes: a clicked row no longer keeps a blue ring once you've moved on — the ring is the keyboard's, shown only after ↑↓, and a click below the rows lets go
 
