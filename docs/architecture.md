@@ -921,6 +921,17 @@ new key bound to the action. Keys are written by position on a US layout
 (`KeyCombo(event:)` reads key codes): AppKit shows ⌘, as ⌘Ö on a Turkish
 Q, and it is still `cmd+,`.
 
+A key of two steps — `"cmd+j t"`, `KeySequence` — binds a menu command
+beside its single key, never instead of it. A single key always keeps what
+it does: a sequence whose first key is another command's or a menu's own
+(⌘K, ⌘Q) is off and said on the page (`Keybindings.sequenceProblems`), as
+is one with no ⌘, ⌃ or ⌥ first or Esc second. The window's key monitor
+(`TerminalWindowController+KeySequence`) holds the first and shows what may
+follow (`KeySequenceHint`); the second does its menu item, greyed or not as
+the menu says; Esc, a click, another window or five seconds give it up. The
+page keys' monitor asks `keySequenceTakes` first: AppKit calls monitors in
+no order. There are no defaults.
+
 Every menu item with an action is a command (CON-G6), most with no
 default key — Pin / Unpin Tab, Pull Request, Clean Up Merged
 Worktrees…, the rail's Docker and Kubernetes panels, About — so any of

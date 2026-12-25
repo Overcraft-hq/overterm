@@ -69,6 +69,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// Overterm is in front (AGT-U9; TerminalWindowController+InAppNotice).
     package let inAppNotice = InAppNoticeModel()
     package var inAppNoticeView: InAppNoticeHostingView?
+    /// The first of two keys, held (TerminalWindowController+KeySequence).
+    package let keySequence = KeySequenceModel()
+    package var keySequenceView: KeySequenceHostingView?
+    var keySequenceKeys: Any?
     /// Whether Overterm is in front: a scenario's say (its window is never key).
     package var appIsActive: () -> Bool = { NSApp.isActive }
     /// The welcome sheet while it shows (`Welcome`; TerminalWindowController+Start).
@@ -1180,6 +1184,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // the held banner shows, which stands alone.
         installTipBanner(in: content, top: titleBottom, under: heldBanner, theme: theme)
         installInAppNotice(in: content, top: titleBottom, theme: theme)
+        installKeySequences(in: content, theme: theme)
         installWelcome()
 
         // The palette floats over everything, hidden until ⌘P.
@@ -6434,6 +6439,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         DiskSpaceGuard.shared.window(self, visible: false)
         if let rightClickMonitor { NSEvent.removeMonitor(rightClickMonitor) }
         if let pageKeys { NSEvent.removeMonitor(pageKeys) }
+        if let keySequenceKeys { NSEvent.removeMonitor(keySequenceKeys) }
         if let dragMonitor { NSEvent.removeMonitor(dragMonitor) }
         if let peekKeys { NSEvent.removeMonitor(peekKeys) }
         for observer in tipObservers { NotificationCenter.default.removeObserver(observer) }
