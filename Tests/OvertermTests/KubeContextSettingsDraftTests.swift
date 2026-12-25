@@ -55,7 +55,7 @@ final class KubeContextSettingsDraftTests: XCTestCase {
         ])
         let draft = KubeContextSettingsDraft(context: context("kind-fake", KubeContextSettings(), false), contexts: contexts, agentWrites: ["kind-fake"])
         XCTAssertEqual(draft.contextClass, .remote)
-        XCTAssertEqual(draft.classByName, .local, "what its name says, for unset")
+        XCTAssertEqual(draft.unsetClass, .local, "for not set")
         XCTAssertEqual(draft.writable, true)
         XCTAssertEqual(draft.metrics, .prometheus)
         XCTAssertEqual(draft.prometheus, "monitoring/prom:9090")
@@ -120,8 +120,9 @@ final class KubeContextSettingsDraftTests: XCTestCase {
     /// `writable: false` is written like any other class's — and taken out
     /// again when set back to the default.
     func testProductionsWritableIsAFieldLikeAnyOther() throws {
-        let prod = context("fake-prod", KubeContextSettings(), false)
-        var draft = KubeContextSettingsDraft(context: prod, contexts: nil, agentWrites: [])
+        let marked: SettingValue = .entries(["fake-prod": ["class": .string("production")]])
+        let prod = context("fake-prod", KubeContextSettings(contextClass: .production), false)
+        var draft = KubeContextSettingsDraft(context: prod, contexts: marked, agentWrites: [])
         XCTAssertTrue(draft.isProduction)
         XCTAssertNil(draft.writable)
         XCTAssertEqual(
@@ -134,13 +135,16 @@ final class KubeContextSettingsDraftTests: XCTestCase {
         draft.writable = false
         draft.applyOnProduction = true
         XCTAssertTrue(draft.writableSaid.hasPrefix("Read-only"), draft.writableSaid)
-        let written = try draft.applied(contexts: nil, agentWrites: []).get().contexts
-        XCTAssertEqual(written, .entries(["fake-prod": ["applyOnProduction": .bool(true), "writable": .bool(false)]]))
+        let written = try draft.applied(contexts: marked, agentWrites: []).get().contexts
+        XCTAssertEqual(
+            written, .entries(["fake-prod": ["class": .string("production"), "applyOnProduction": .bool(true), "writable": .bool(false)]]))
         XCTAssertEqual(KubeContextSettings(fields: written.entries?["fake-prod"] ?? [:]).writable, false)
         var back = KubeContextSettingsDraft(context: prod, contexts: written, agentWrites: [])
         XCTAssertEqual(back.writable, false)
         back.writable = nil
-        XCTAssertEqual(try back.applied(contexts: written, agentWrites: []).get().contexts, .entries(["fake-prod": ["applyOnProduction": .bool(true)]]))
+        XCTAssertEqual(
+            try back.applied(contexts: written, agentWrites: []).get().contexts,
+            .entries(["fake-prod": ["class": .string("production"), "applyOnProduction": .bool(true)]]))
         XCTAssertFalse((written.entries?["fake-prod"] ?? [:]).keys.contains { $0.lowercased().contains("session") }, "no session field")
     }
 
@@ -336,8 +340,13 @@ final class KubeContextSettingsDraftTests: XCTestCase {
     /// only then written.
     func testMakingProductionLessStrictNeedsItsNameTyped() throws {
         let prod = context("acme-prod", KubeContextSettings(), false)
-        var draft = KubeContextSettingsDraft(context: prod, contexts: nil, agentWrites: [])
-        XCTAssertEqual(draft.classByName, .production)
+        // Its name alone: remote, nothing to ask.
+        var unmarked = KubeContextSettingsDraft(context: prod, contexts: nil, agentWrites: [])
+        XCTAssertEqual(unmarked.resolvedClass, .remote)
+        unmarked.contextClass = .local
+        XCTAssertFalse(unmarked.lessStrict(entry: nil))
+        let marked = SettingValue.entries(["acme-prod": ["class": .string("production")]])
+        var draft = KubeContextSettingsDraft(context: prod, contexts: marked, agentWrites: [])
         XCTAssertFalse(draft.lessStrict(entry: nil), "unchanged")
         draft.contextClass = .local
         draft.agentWrites = true
@@ -345,14 +354,14 @@ final class KubeContextSettingsDraftTests: XCTestCase {
         XCTAssertTrue(draft.lessStrictSaid.contains("no longer asked as production's"), draft.lessStrictSaid)
         XCTAssertTrue(draft.lessStrictSaid.contains("agents may change it"), draft.lessStrictSaid)
         XCTAssertTrue(draft.lessStrictSaid.hasSuffix("Type acme-prod to confirm."), draft.lessStrictSaid)
-        guard case .failure(let refused) = draft.applied(contexts: nil, agentWrites: []) else { return XCTFail("written without the name") }
+        guard case .failure(let refused) = draft.applied(contexts: marked, agentWrites: []) else { return XCTFail("written without the name") }
         XCTAssertTrue(refused.reason.contains("needs its name typed"), refused.reason)
         draft.typedName = "acme-pro"
-        guard case .failure = draft.applied(contexts: nil, agentWrites: []) else { return XCTFail("a wrong name taken") }
+        guard case .failure = draft.applied(contexts: marked, agentWrites: []) else { return XCTFail("a wrong name taken") }
         draft.typedName = " acme-prod "
-        XCTAssertEqual(try draft.applied(contexts: nil, agentWrites: []).get().contexts, .entries(["acme-prod": ["class": .string("local")]]))
+        XCTAssertEqual(try draft.applied(contexts: marked, agentWrites: []).get().contexts, .entries(["acme-prod": ["class": .string("local")]]))
 
-        // Production by its entry, not its name: the same.
+        // Back to not set: the same.
         let dev = context("fake-dev", KubeContextSettings(), false)
         let saved = SettingValue.entries(["fake-dev": ["class": .string("production")]])
         var byEntry = KubeContextSettingsDraft(context: dev, contexts: saved, agentWrites: [])
@@ -372,7 +381,7 @@ final class KubeContextSettingsDraftTests: XCTestCase {
 
     func testThePageAsksBeforeMakingProductionLessStrict() throws {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try "{\n}\n".write(to: url, atomically: true, encoding: .utf8)
+        try "{\n  \"kubernetes.contexts\": {\"acme-prod\": {\"class\": \"production\"}}\n}\n".write(to: url, atomically: true, encoding: .utf8)
         let settings = Settings(url: url, watch: false)
         let prod = context("acme-prod", KubeContextSettings(), false)
         let page = page(settings, [prod])
@@ -380,10 +389,10 @@ final class KubeContextSettingsDraftTests: XCTestCase {
         page.contextSettingsDraft?.contextClass = .local
         page.saveContextSettings()
         XCTAssertEqual(page.contextSettingsDraft?.confirmingLessStrict, true, "asked first")
-        XCTAssertNil(settings.fileValue("kubernetes.contexts")?.entries?["acme-prod"], "nothing written")
+        XCTAssertEqual(settings.fileValue("kubernetes.contexts")?.entries?["acme-prod"], ["class": .string("production")], "nothing written")
         page.saveContextSettings()
         XCTAssertNotNil(page.contextSettingsDraft?.problem, "no name typed: refused")
-        XCTAssertNil(settings.fileValue("kubernetes.contexts")?.entries?["acme-prod"])
+        XCTAssertEqual(settings.fileValue("kubernetes.contexts")?.entries?["acme-prod"], ["class": .string("production")])
         page.contextSettingsDraft?.typedName = "acme-prod"
         page.saveContextSettings()
         XCTAssertNil(page.contextSettingsDraft, "saved, closed")

@@ -115,7 +115,7 @@ final class KubeDetailKeysTests: XCTestCase {
     private static func context(_ name: String, namespace: String? = nil) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: namespace, user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: nil), settings: KubeContextSettings())
+            contextClass: KubeTestMarks.kind(name), settings: KubeContextSettings())
     }
 
     private func model(_ contexts: [KubeContext], current: String? = nil) -> KubernetesModel {

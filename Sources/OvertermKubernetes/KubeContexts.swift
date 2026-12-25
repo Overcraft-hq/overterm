@@ -143,7 +143,7 @@ package struct KubeContextList: Equatable, Sendable {
                 KubeContext(
                     name: context.name, cluster: context.cluster, server: clusters[context.cluster]?.server,
                     namespace: context.namespace, user: context.user, auth: users[context.user]?.auth, file: context.file,
-                    contextClass: KubeClassifier.classify(context: context.name, cluster: context.cluster, set: own.contextClass),
+                    contextClass: KubeClassifier.classify(context: context.name, set: own.contextClass),
                     settings: own))
         }
         return list

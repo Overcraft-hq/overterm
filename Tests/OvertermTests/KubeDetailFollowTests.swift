@@ -191,7 +191,7 @@ final class KubeDetailFollowTests: XCTestCase {
     private func model(pinned: [String] = []) -> KubernetesModel {
         let context = KubeContext(
             name: "fake-dev", cluster: "fake-dev", server: "http://127.0.0.1:1", namespace: "shop", user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: "fake-dev", cluster: "fake-dev", set: nil), settings: KubeContextSettings())
+            contextClass: KubeTestMarks.kind("fake-dev"), settings: KubeContextSettings())
         let model = KubernetesModel(proxies: KubeProxies())
         let list = KubeContextList(contexts: [context], current: "fake-dev")
         model.load = { _ in list }

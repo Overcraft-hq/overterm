@@ -65,7 +65,7 @@ final class KubeMCPPageFactsTests: XCTestCase {
             let clusterName = name == "fake-dev" ? cluster ?? name : name
             return KubeContext(
                 name: name, cluster: clusterName, server: "http://127.0.0.1:1", namespace: "shop", user: "fake-user-\(name)", auth: KubeAuth.none,
-                file: nil, contextClass: KubeClassifier.classify(context: name, cluster: clusterName, set: nil), settings: KubeContextSettings())
+                file: nil, contextClass: KubeTestMarks.kind(name), settings: KubeContextSettings())
         }
         return KubeContextList(contexts: contexts, current: "fake-dev")
     }

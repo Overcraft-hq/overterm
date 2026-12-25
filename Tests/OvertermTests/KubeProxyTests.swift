@@ -53,7 +53,7 @@ final class KubeProxyTests: XCTestCase {
     ) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: server, namespace: nil, user: name, auth: auth, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: nil), settings: KubeContextSettings(writable: writable))
+            contextClass: KubeTestMarks.kind(name), settings: KubeContextSettings(writable: writable))
     }
 
     // MARK: Flags

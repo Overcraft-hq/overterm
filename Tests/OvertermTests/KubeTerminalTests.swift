@@ -305,7 +305,7 @@ final class KubeTerminalTests: XCTestCase {
         return url
     }
 
-    private func list(_ files: [URL], settings: [String: KubeContextSettings] = [:]) -> KubeContextList {
+    private func list(_ files: [URL], settings: [String: KubeContextSettings] = KubeTestMarks.settings) -> KubeContextList {
         KubeContextList.load(files: files, settings: settings, guarded: true, home: home)
     }
 
@@ -352,7 +352,7 @@ final class KubeTerminalTests: XCTestCase {
             context: "fake-prod", cluster: "old-cluster", user: "old-user", namespace: "payments", displayName: "Old name", isProduction: false,
             kubeconfigs: ["/work/old.yaml"])
         let restored = KubeTerminalRestore.pane(
-            saved, list: list([now], settings: ["fake-prod": KubeContextSettings(displayName: "Prod")]), kubeconfigs: [now], files: files,
+            saved, list: list([now], settings: ["fake-prod": KubeContextSettings(contextClass: .production, displayName: "Prod")]), kubeconfigs: [now], files: files,
             guarded: true, home: home)
         let pin = try XCTUnwrap(restored.pin)
         XCTAssertTrue(pin.isProduction, "its class now: the band")
@@ -380,7 +380,7 @@ final class KubeTerminalTests: XCTestCase {
         let value = try XCTUnwrap(ready.environment["KUBECONFIG"])
         let paneFiles = KubeTerminalFollow.files(of: value)
         XCTAssertEqual(paneFiles.map(\.path), value.split(separator: ":").map(String.init))
-        func followed() -> KubeTerminalPin { KubeTerminalFollow.pin(from: list(paneFiles), was: ready.pin, settings: [:]) }
+        func followed() -> KubeTerminalPin { KubeTerminalFollow.pin(from: list(paneFiles), was: ready.pin, settings: KubeTestMarks.settings) }
         XCTAssertEqual(followed().context, "fake-dev")
         XCTAssertEqual(followed().namespace, "shop")
         XCTAssertFalse(followed().isProduction)
@@ -406,7 +406,7 @@ final class KubeTerminalTests: XCTestCase {
         try Data("apiVersion: v1\nkind: Config\n".utf8).write(to: pinFile)
         XCTAssertEqual(followed().context, "fake-prod")
         XCTAssertTrue(followed().isProduction)
-        // A name no file has: kubectl refuses it; classed by its name.
+        // A name no file has: kubectl refuses it; its settings hold.
         try Data("apiVersion: v1\nkind: Config\ncurrent-context: acme-prod\n".utf8).write(to: pinFile)
         XCTAssertEqual(followed().context, "acme-prod")
         XCTAssertTrue(followed().isProduction)

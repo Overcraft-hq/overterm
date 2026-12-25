@@ -47,7 +47,7 @@ extension KubernetesPageModel {
             return
         }
         let known = model.contexts.context(named: context)
-        let briefContext = KubeBriefContext(name: context, production: known?.isProduction ?? true, writable: known?.isWritable ?? false)
+        let briefContext = KubeBriefContext(name: context, production: model.isProduction(context), writable: known?.isWritable ?? false)
         let root = URL(fileURLWithPath: binding.checkout)
         let checkoutName = root.lastPathComponent
         let git = KubeGitOpsCheckouts.shared.git

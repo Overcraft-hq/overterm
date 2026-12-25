@@ -99,11 +99,13 @@ package struct KubePaneWarning: Equatable, Sendable {
     /// Whether an agent started now reaches a production context with a
     /// plain kubectl (ERA-N6, `AgentPolicyProfile.productionClusterWrites`):
     /// its pin's, else the files' current context; nil while the files
-    /// aren't read. A lost pin reaches nothing; no current context, none.
+    /// aren't read and some context is marked production. A lost pin reaches
+    /// nothing; no current context, none.
     package static func reachesProduction(
         pin: KubeTerminalPin?, lost: Bool, ambient: KubeContextList?, settings: [String: KubeContextSettings]
     ) -> Bool? {
-        if lost { return false }
+        // Nothing is marked: nothing to reach, whatever the files say.
+        guard !lost, settings.values.contains(where: { $0.contextClass == .production }) else { return false }
         if pin == nil {
             guard let ambient else { return nil }
             guard ambient.current != nil else { return false }
@@ -113,37 +115,30 @@ package struct KubePaneWarning: Equatable, Sendable {
     }
 
     /// What `command` reaches. `ambient` is the plain kubectl's files read;
-    /// `kubeconfig` reads a file a command names (nil while unread);
-    /// `paneFiles`, the files the pane's own `KUBECONFIG` names (a pin's
-    /// file, then Overterm's, `kubernetes.kubeconfigs` too) — where a
-    /// `--context` in a pinned pane is looked up. `lost`: a pane whose pin
-    /// couldn't be restored (`KUBECONFIG=/dev/null`) reaches nothing unless
-    /// the command says otherwise. The class is the current settings' and
-    /// the name's, as the page classes it.
+    /// `kubeconfig` reads a file a command names (nil while unread).
+    /// `lost`: a pane whose pin couldn't be restored
+    /// (`KUBECONFIG=/dev/null`) reaches nothing unless the command says
+    /// otherwise. The class is the current settings'.
     package static func resolve(
-        command: String?, pin: KubeTerminalPin?, lost: Bool, ambient: KubeContextList?, paneFiles: KubeContextList? = nil,
+        command: String?, pin: KubeTerminalPin?, lost: Bool, ambient: KubeContextList?,
         kubeconfig: (String) -> KubeContextList?, settings: [String: KubeContextSettings]
     ) -> KubePaneWarning? {
         guard let command, let line = KubeCommandLine.parse(command) else { return nil }
-        let named = line.kubeconfig.flatMap(kubeconfig)
-        if let name = line.context {
-            return make(line.tool, name, in: named ?? paneFiles ?? ambient, settings: settings, .flag)
-        }
-        if line.kubeconfig != nil {
-            guard let named, let current = named.current else { return nil }
-            return make(line.tool, current, in: named, settings: settings, .kubeconfigFlag)
+        if let name = line.context { return make(line.tool, name, settings: settings, .flag) }
+        if let file = line.kubeconfig {
+            guard let current = kubeconfig(file)?.current else { return nil }
+            return make(line.tool, current, settings: settings, .kubeconfigFlag)
         }
         if lost { return nil }
         if let pin {
             guard !pin.context.isEmpty else { return nil }
             let settled = settings[pin.context] ?? KubeContextSettings()
-            let production = KubeClassifier.classify(context: pin.context, cluster: pin.cluster, set: settled.contextClass) == .production
             return KubePaneWarning(
-                tool: line.tool, context: pin.context, displayName: settled.displayName ?? pin.displayName, isProduction: production || pin.isProduction,
+                tool: line.tool, context: pin.context, displayName: settled.displayName ?? pin.displayName, isProduction: settled.contextClass == .production,
                 source: .pinned)
         }
-        guard let ambient, let current = ambient.current else { return nil }
-        return make(line.tool, current, in: ambient, settings: settings, .files)
+        guard let current = ambient?.current else { return nil }
+        return make(line.tool, current, settings: settings, .files)
     }
 
     /// A kubeconfig a command or a pane names, as the absolute paths it
@@ -155,22 +150,19 @@ package struct KubePaneWarning: Equatable, Sendable {
         return urls.isEmpty ? nil : urls.map(\.standardizedFileURL.path).joined(separator: ":")
     }
 
-    private static func make(_ tool: String, _ name: String, in list: KubeContextList?, settings: [String: KubeContextSettings], _ source: Source)
-        -> KubePaneWarning
-    {
+    private static func make(_ tool: String, _ name: String, settings: [String: KubeContextSettings], _ source: Source) -> KubePaneWarning {
         let own = settings[name] ?? KubeContextSettings()
-        let cluster = list?.context(named: name)?.cluster ?? ""
         return KubePaneWarning(
             tool: tool, context: name, displayName: own.displayName ?? name,
-            isProduction: KubeClassifier.classify(context: name, cluster: cluster, set: own.contextClass) == .production, source: source)
+            isProduction: own.contextClass == .production, source: source)
     }
 }
 
 
 /// The files a plain kubectl in a tab reads, read for the warning — never
 /// run, never written: `AppEnvironment.kubeconfigs` without the setting's
-/// extras (the captured `KUBECONFIG`, else `~/.kube/config`), any file a
-/// command's `--kubeconfig` names, and a pinned pane's own `KUBECONFIG`.
+/// extras (the captured `KUBECONFIG`, else `~/.kube/config`), and any file
+/// a command's `--kubeconfig` names.
 /// Guarded (an isolated run, a unit test), a named file is read only when
 /// it is one of `OVERTERM_KUBECONFIG`'s or a pin's own file
 /// (`admitted`) — never the user's. Read the first time a kubectl-family
@@ -185,8 +177,8 @@ package final class KubeAmbientContexts: ObservableObject {
 
     /// The plain kubectl's files, merged as kubectl merges them; nil until read.
     @Published package private(set) var list: KubeContextList?
-    /// Files commands named with `--kubeconfig`, and pinned panes'
-    /// `KUBECONFIG`s, by their absolute paths (`KubePaneWarning.kubeconfigKey`).
+    /// Files commands named with `--kubeconfig`, by their absolute paths
+    /// (`KubePaneWarning.kubeconfigKey`).
     @Published package private(set) var named: [String: KubeContextList] = [:]
     private var started = false
     private var asked: Set<String> = []
@@ -196,29 +188,23 @@ package final class KubeAmbientContexts: ObservableObject {
     private let home = FileManager.default.homeDirectoryForCurrentUser
 
     /// The warning for what a pane runs (or ran last): `cwd`, the folder it
-    /// ran in; `kubeconfig`, the pane's own `KUBECONFIG` (a pinned one's).
-    package func warning(command: String?, cwd: String? = nil, kubeconfig: String? = nil, pin: KubeTerminalPin?, lost: Bool) -> KubePaneWarning? {
+    /// ran in.
+    package func warning(command: String?, cwd: String? = nil, pin: KubeTerminalPin?, lost: Bool) -> KubePaneWarning? {
         guard Settings.shared.kubernetesEnabled else { return nil }
         let home = home
-        let paneFiles = lost ? nil : kubeconfig.flatMap { KubePaneWarning.kubeconfigKey($0, cwd: nil, home: home) }.flatMap { named[$0] }
         return KubePaneWarning.resolve(
-            command: command, pin: pin, lost: lost, ambient: list, paneFiles: paneFiles,
+            command: command, pin: pin, lost: lost, ambient: list,
             kubeconfig: { [named] in KubePaneWarning.kubeconfigKey($0, cwd: cwd, home: home).flatMap { named[$0] } },
             settings: Settings.shared.kubernetesContexts)
     }
 
     /// A command began in a pane: the files read, the first time one is
     /// kubectl's, a new file named, or a folder that wasn't there is.
-    package func noticed(_ command: String, cwd: String? = nil, kubeconfig: String? = nil) {
+    package func noticed(_ command: String, cwd: String? = nil) {
         guard Settings.shared.kubernetesEnabled, let line = KubeCommandLine.parse(command) else { return }
         var again = !started
         started = true
         if let path = line.kubeconfig, let key = KubePaneWarning.kubeconfigKey(path, cwd: cwd, home: home), asked.insert(key).inserted { again = true }
-        if let kubeconfig, kubeconfig != "/dev/null", let key = KubePaneWarning.kubeconfigKey(kubeconfig, cwd: nil, home: home),
-            asked.insert(key).inserted
-        {
-            again = true
-        }
         if let watcher, watcher.missing.contains(where: { FileManager.default.fileExists(atPath: $0) }) { again = true }
         if again { read() }
     }

@@ -783,7 +783,7 @@ package enum SettingsSchema {
         switch profile {
         case .productionClusterWrites:
             what =
-                "kubectl's writes (apply, create, delete, edit, patch, scale, rollout restart, exec, cp…) and helm's (install, upgrade, uninstall, rollback…), when the agent's kubectl reaches a production context: its tab pinned to one, else your kubeconfig's current context, classed as the Kubernetes page classes it — not read yet, it is denied. Off with Kubernetes. A --context naming production from a pane that reaches another isn't caught."
+                "kubectl's writes (apply, create, delete, edit, patch, scale, rollout restart, exec, cp…) and helm's (install, upgrade, uninstall, rollback…), when the agent's kubectl reaches a context you marked production (Kubernetes ▸ Contexts, class): its tab pinned to one, else your kubeconfig's current context — with one marked and the kubeconfig not read yet, it is denied. Nothing marked, nothing is denied. Off with Kubernetes. A --context naming production from a pane that reaches another isn't caught."
         case .forcePush: what = "git push with --force, -f, --force-with-lease or a +refspec."
         case .pullRequestMerge: what = "gh pr merge, and gh api calls to a pull request's merge endpoint or GraphQL's mergePullRequest."
         case .dockerPrune: what = "docker system prune, docker volume prune and docker image prune."
@@ -1432,7 +1432,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "kubernetes.contexts", section: .kubernetes, group: "Contexts", title: "Each context's own settings",
             help:
-                "By the context's name: its class (production, remote or local; unset, its name decides), writable (every class is unless it says false: writable false makes a context read-only, production included; production's changes are still asked, the destructive ones by name), its namespaces, its saved queries (charts: your own Prometheus charts on a workload's Metrics tab), and hidden (left out of the Kubernetes page's context list).",
+                "By the context's name: its class (production, remote or local; nothing is production unless set so here — unset, a local cluster is local and any other remote), writable (every class is unless it says false: writable false makes a context read-only, production included; production's changes are still asked, the destructive ones by name), its namespaces, its saved queries (charts: your own Prometheus charts on a workload's Metrics tab), and hidden (left out of the Kubernetes page's context list).",
             kind: .entries(SettingEntries(noun: "context", fields: entryFields("kubernetes.contexts"))), defaultValue: .entries([:]),
             requires: "kubernetes.enabled", heldWhenEditedOutside: true),
         SettingSpec(

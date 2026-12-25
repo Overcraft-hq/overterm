@@ -30,7 +30,7 @@ final class KubeWritesTests: XCTestCase {
     /// `settings` says otherwise. `readOnly`: production (or any) set so too.
     static func context(_ name: String, settings: KubeContextSettings = KubeContextSettings(), readOnly: Bool = false) -> KubeContext {
         var settings = settings
-        let kind = KubeClassifier.classify(context: name, cluster: name, set: settings.contextClass)
+        let kind = KubeTestMarks.kind(name, set: settings.contextClass)
         if readOnly {
             settings.writable = false
         } else if kind == .remote, settings.writable == nil {
@@ -125,7 +125,7 @@ final class KubeWritesTests: XCTestCase {
         func raw(_ name: String, _ settings: KubeContextSettings = KubeContextSettings()) -> KubeContext {
             KubeContext(
                 name: name, cluster: name, server: "http://127.0.0.1:1", namespace: "shop", user: "anonymous", auth: KubeAuth.none, file: nil,
-                contextClass: KubeClassifier.classify(context: name, cluster: name, set: settings.contextClass), settings: settings)
+                contextClass: KubeTestMarks.kind(name, set: settings.contextClass), settings: settings)
         }
         XCTAssertTrue(raw("acme-prod").isProduction && raw("acme-prod").isWritable, "production writable by default")
         XCTAssertTrue(raw("acme-stage").contextClass == .remote && raw("acme-stage").isWritable, "remote writable by default")

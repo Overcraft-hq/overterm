@@ -76,7 +76,7 @@ final class KubeProxiesTests: XCTestCase {
     private static func context(_ name: String, auth: KubeAuth? = KubeAuth.none, writable: Bool? = nil) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: nil, user: name, auth: auth, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: nil), settings: KubeContextSettings(writable: writable))
+            contextClass: KubeTestMarks.kind(name), settings: KubeContextSettings(writable: writable))
     }
 
     private static let oidc = KubeAuth.exec(KubeExec(command: "kubectl", arguments: ["oidc-login", "get-token"]))
