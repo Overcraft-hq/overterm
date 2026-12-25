@@ -16,8 +16,13 @@ extension E2ERunner {
             return false
         }
         // Opened by an animation: measured once it has its width.
-        await eventually(3) { card.frame.width >= item.minimumThickness - 1 }
-        await pause(0.4)
+        var settled = card.frame
+        for _ in 0..<20 {
+            await pause(0.2)
+            app.split.view.layoutSubtreeIfNeeded()
+            if card.frame == settled, card.frame.width >= item.minimumThickness - 1 { break }
+            settled = card.frame
+        }
         app.split.view.layoutSubtreeIfNeeded()
         let before = card.frame.width
         let splitView = app.split.splitView

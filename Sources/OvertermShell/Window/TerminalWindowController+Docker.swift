@@ -583,6 +583,15 @@ extension TerminalWindowController {
         updateRightPaneVisibility()
     }
 
+    /// The container's or project's detail closed (the right pane's ×): not
+    /// followed any more, its tab gone, the slot given back (`RightSlot`).
+    package func closeDockerSlot() {
+        dockerPanel.picked = nil
+        dockerPanel.pickedProject = nil
+        rightPane.dropTab(.container)
+        if diffItem?.isCollapsed == false { toggleDiff(nil) } else { updateRightPaneVisibility() }
+    }
+
     /// ⌘F while the right slot has the keyboard and shows the panel's
     /// container's or project's log: its filter (DOCK-U1), not the
     /// terminal's search.

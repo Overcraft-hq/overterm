@@ -956,7 +956,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 agents: AgentComparisonView(model: agentComparison, theme: theme),
                 search: SearchResultsView(
                     model: searchResults, theme: theme, onOpen: { [weak self] in self?.openSearchResult($0) },
-                    onClose: { [weak self] in self?.closeSearchResults() })))
+                    onClose: { [weak self] in self?.closeSearchResults() }),
+                close: { [weak self] in self?.closeRightPane() }))
         diffPanel.sizingOptions = []
         let diffItem = NSSplitViewItem(
             viewController: CardColumnController(diffPanel, fill: .panel, theme: theme))
@@ -2767,6 +2768,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A result's line in the editor; the list stays where it is.
     package func openSearchResult(_ pick: SearchResultsModel.Pick) {
         openInEditor(pick.root.appendingPathComponent(pick.path), line: pick.line, zooms: false)
+    }
+
+    /// The right pane's ×, on whatever it shows (`RightPane.close(for:)`):
+    /// the slot given back to what it took it from, and a container's or
+    /// the kept search's tab gone with what it followed.
+    package func closeRightPane() {
+        switch rightPane.mode {
+        case .search: closeSearchResults()
+        case .container: closeDockerSlot()
+        default: if diffItem?.isCollapsed == false { toggleDiff(nil) }
+        }
     }
 
     /// The Search tab's ×: its search stopped, its tab gone, the slot given back.
