@@ -67,7 +67,8 @@ extension E2ERunner {
         let call = Task { @MainActor in
             await self.browserToolText(tab, "browser_evaluate", ["script": "new Promise(r => setTimeout(() => r('late'), 8000))"])
         }
-        await pause(0.8)
+        // Locked only once the call runs on the page: its end is the lock's, not a refusal at the door.
+        check("the agent's call runs on the page", await eventually(10) { page.drivingCalls > 0 && page.driving?.running == true })
         check("locked by its own verb", app.moveBrowserPage(page) && page.isKept)
         let said = await call.value
         check("the call in flight ends saying the page is locked", said.contains("locked"), said)

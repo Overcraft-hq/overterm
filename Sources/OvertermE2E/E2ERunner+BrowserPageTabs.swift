@@ -6,6 +6,15 @@ import WebKit
 /// Rename Tab… through its sheet, its name in the strip and the session,
 /// and Use the Page's Title. Pages are the echo server's on 127.0.0.1.
 extension E2ERunner {
+    /// The selected tab's pages as the session file keeps them: full size
+    /// shows the tab's own browser (browser UX), saved with the tab.
+    private func savedTabPages() -> BrowserPageSession? {
+        guard let state = SessionState.load(), let index = state.selectedIndex, state.tabs.indices.contains(index) else { return nil }
+        let tab = state.tabs[index]
+        guard let pages = tab.browserPages else { return nil }
+        return BrowserPageSession(pages: pages, active: tab.browserPage ?? 0, open: false, marks: tab.browserMarks)
+    }
+
     func browserPageTabsChecks(base: String) async {
         app.showBrowserPage()
         guard let controller = app.browserPageHost.controller, let tab = app.store.selected, let workspace = app.browserWorkspace(for: tab) else {
@@ -42,7 +51,7 @@ extension E2ERunner {
         check("…its web view let go", !web.isDescendant(of: controller.view) && !BrowserParking.shared.holds(web))
         check("…dimmed with a moon in the strip", await eventually(3) { controller.strip.suspended.indices.contains(index) && controller.strip.suspended[index] })
         app.saveSession(to: SessionState.defaultURL)
-        let saved = SessionState.load()?.browserPage
+        let saved = savedTabPages()
         let savedIndex = saved?.pages.firstIndex(of: address.absoluteString)
         let savedMark = savedIndex.flatMap { at in saved?.marks.flatMap { $0.indices.contains(at) ? $0[at] : nil } }
         check("…kept suspended in the session", savedMark?.isSuspended == true, "\(String(describing: saved))")
@@ -102,7 +111,7 @@ extension E2ERunner {
         let closeOthers = menu?.items.first { $0.identifier?.rawValue == "browserTabCloseOthers" }
         check("…and Close Other Tabs, for the unpinned ones", closeOthers?.isEnabled == true)
         app.saveSession(to: SessionState.defaultURL)
-        let saved = SessionState.load()?.browserPage
+        let saved = savedTabPages()
         let pinnedSaved = saved?.marks?.first?.isPinned == true && saved?.pages.first == page.url?.absoluteString
         check("the pin is kept in the session, the page first", pinnedSaved, "\(String(describing: saved))")
         check("Unpin Tab is chosen", chooseInPageTabMenu(controller, at: 0, "browserTabUnpin"))
@@ -126,8 +135,8 @@ extension E2ERunner {
             return NSApp.sendAction(action, to: item.target, from: item)
         }
         let titles = app.menu(for: .browser).items.map(\.title)
-        let offered = ["New Page", "New Private Page", "Reopen Closed Tab", "Suspend Background Pages", "Close Browser Page"]
-        check("its menu offers the pages' verbs and Close Browser Page", offered.allSatisfy(titles.contains), "\(titles)")
+        let offered = ["New Page", "New Private Page", "Reopen Closed Tab", "Suspend Background Pages", "Close Browser"]
+        check("its menu offers the pages' verbs and Close Browser", offered.allSatisfy(titles.contains), "\(titles)")
 
         let before = workspace.pages.count
         check("New Page is chosen", choose("browserChipNewPage"))
@@ -182,8 +191,8 @@ extension E2ERunner {
         }
         check("the tab shows the name given, trimmed", shown, "\(controller.strip.titles)")
         app.saveSession(to: SessionState.defaultURL)
-        let kept = SessionState.load()?.browserPage?.marks?.contains { $0.title == "Echo docs" } == true
-        check("…kept in the session with its page", kept, "\(String(describing: SessionState.load()?.browserPage))")
+        let kept = savedTabPages()?.marks?.contains { $0.title == "Echo docs" } == true
+        check("…kept in the session with its page", kept, "\(String(describing: savedTabPages()))")
 
         // Cancelled: the name stays.
         controller.rename(page)

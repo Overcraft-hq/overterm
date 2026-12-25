@@ -162,8 +162,8 @@ extension E2ERunner {
             "after a relaunch, the pinned address is still pinned",
             relaunched.book.pinned.contains { $0.url.hasSuffix(":\(port)") || $0.url.hasSuffix(":\(port)/") }, "\(relaunched.book.pinned)")
         check(
-            "…and the Browser Page's closed page is still in Recently Closed, with its place",
-            relaunched.book.closed.contains { $0.url == notes.absoluteString && $0.place == .browserPage }, "\(relaunched.book.closed)")
+            "…and the page closed full size is still in Recently Closed, as the tab's",
+            relaunched.book.closed.contains { $0.url == notes.absoluteString && $0.place == .tab }, "\(relaunched.book.closed)")
         let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         check("…and the file holds nothing of the Private Page", !text.contains("panel=secret"))
 
