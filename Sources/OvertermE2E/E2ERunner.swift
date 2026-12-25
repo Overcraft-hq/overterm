@@ -3035,9 +3035,11 @@ package final class E2ERunner {
         app.store.drop(loose, atPointerX: span.upperBound - 2)
         check("a tab dropped inside an island joins it", loose.groupID == group.id, "\(loose.groupID == nil ? "none" : "joined")")
         check("still one run", app.store.strip.map(\.tabs.count) == [3], "\(app.store.strip.map { $0.tabs.map(\.title) })")
-        await eventually(3) { self.app.store.tabFrames[loose.id] != nil }
+        // Every tab drawn again first: one with no frame counts as after the pointer.
+        await eventually(3) { self.app.store.tabs.allSatisfy { self.app.store.tabFrames[$0.id] != nil } }
         app.store.drop(loose, atPointerX: 5000)
         check("and dropped outside it leaves", loose.groupID == nil)
+        check("past the island's end", app.store.strip.map(\.tabs.count) == [2, 1], "\(app.store.strip.map { $0.tabs.map(\.title) })")
 
         // ⌃⌘1 goes to the first island, expanding it if it is shut.
         app.store.select(loose)
