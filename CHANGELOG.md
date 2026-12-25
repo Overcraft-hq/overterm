@@ -34,6 +34,7 @@ version is tagged `v<version>`.
 - Charts: a short chart (Activity's CPU and memory meters) shows fewer y labels instead of drawing them over each other
 - Browser: a page tab's ✕ shows the pointing hand under the pointer
 - Tabs: a tab whose agent waits shows what it asks in place of its title, in orange, until answered — in the strip, the Tabs panel and Tab Peek; never in Presentation Mode (Settings ▸ Appearance ▸ Tabs turns it off)
+- Tabs: a program that says how far along it is (OSC 9;4) fills its tab's bar that far, where the bar only swept
 
 ## 2.0.1 — 2026-12-24
 

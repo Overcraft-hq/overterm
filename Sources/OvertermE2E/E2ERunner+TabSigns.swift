@@ -32,6 +32,24 @@ extension E2ERunner {
         first.customTitle = "payments"
         second.customTitle = "website"
         await questionChecks(waiting: first)
+        await progressChecks(first, beside: second)
+    }
+
+    /// OSC 9;4's number, from the pty to the bar.
+    private func progressChecks(_ tab: Tab, beside other: Tab) async {
+        app.store.select(other)
+        await settledPrompt()
+        emit("9;4;1;40", from: tab)
+        check("a program's percentage reaches its tab", await eventually { tab.activity.percent == 40 && tab.activity.isWorking }, "\(String(describing: tab.activity.percent))")
+        await pause(0.4)
+        tabPicture("progress")
+        emit("9;4;3;0", from: tab)
+        check("without a number the bar sweeps", await eventually { tab.activity.isWorking && tab.activity.percent == nil })
+        emit("9;4;1;80", from: tab)
+        check("and fills again with one", await eventually { tab.activity.percent == 80 })
+        emit("9;4;0;0", from: tab)
+        check("gone when it ends", await eventually { !tab.activity.isWorking && tab.activity.percent == nil })
+        tab.activity.seen()
     }
 
     /// The waiting tab says what it asks, until answered.

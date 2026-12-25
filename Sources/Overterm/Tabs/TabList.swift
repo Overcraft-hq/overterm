@@ -126,7 +126,9 @@ package enum TabList {
     /// "Claude · Working": the agent's name before the state, when it has one.
     package static func state(_ facts: Facts) -> String {
         var words = StatusWords.state(facts.activity)
-        if facts.quiet, facts.activity.mark == .none { words = "Quiet" }
+        if facts.activity.mark == .none {
+            if facts.quiet { words = "Quiet" } else if let percent = facts.activity.percent { words += " \(percent)%" }
+        }
         guard let agent = facts.agent else { return words }
         return "\(agent.name) · \(words)"
     }

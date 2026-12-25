@@ -131,4 +131,26 @@ final class TabActivityTests: XCTestCase {
         XCTAssertEqual(activity.mark, .none, "terminal.bell sound or off: no waiting mark")
         XCTAssertTrue(activity.handle(.notification(title: "Claude", body: "waits"), visible: false, bellMarks: false), "a notification still marks")
     }
+
+    func testAPercentageComesAndGoesWithTheWork() {
+        var activity = TabActivity()
+        activity.handle(.progress(active: true, failed: false, percent: 40), visible: false)
+        XCTAssertEqual(activity.percent, 40)
+        activity.handle(.progress(active: true, failed: false, percent: 140), visible: false)
+        XCTAssertEqual(activity.percent, 100, "never past the end")
+        activity.handle(.progress(active: true, failed: false), visible: false)
+        XCTAssertNil(activity.percent, "no number any more: the bar sweeps")
+        XCTAssertTrue(activity.isWorking)
+        activity.handle(.progress(active: true, failed: false, percent: 80), visible: false)
+        activity.handle(.progress(active: false, failed: false), visible: false)
+        XCTAssertNil(activity.percent)
+        XCTAssertEqual(activity.mark, .done)
+    }
+
+    func testTheBarFillsWithThePercentage() {
+        XCTAssertEqual(WorkingBar.filled(50, of: 100), 50)
+        XCTAssertEqual(WorkingBar.filled(0, of: 100), 2, "begun, though nothing is done")
+        XCTAssertEqual(WorkingBar.filled(100, of: 100), 100)
+        XCTAssertEqual(WorkingBar.filled(130, of: 100), 100)
+    }
 }

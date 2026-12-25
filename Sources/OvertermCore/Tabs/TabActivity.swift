@@ -5,7 +5,8 @@ package enum TerminalEvent: Equatable {
     case bell
     case notification(title: String, body: String)
     /// OSC 9;4. `active` for set/indeterminate/pause, false for remove.
-    case progress(active: Bool, failed: Bool)
+    /// `percent`: how far along, 0–100, when the program said.
+    case progress(active: Bool, failed: Bool, percent: Int? = nil)
     /// Shell integration: a command ended after `seconds`.
     case commandFinished(exitCode: Int?, seconds: Double)
     /// The viewport moved in the scrollback: `total` rows exist, the top of
@@ -44,11 +45,15 @@ package struct TabActivity: Equatable {
         didSet {
             if !isWorking {
                 workingSince = nil
+                percent = nil
             } else if !oldValue {
                 workingSince = Date()
             }
         }
     }
+    /// How far along its work is, 0–100 (OSC 9;4's number); nil while it
+    /// doesn't work or gave none.
+    package private(set) var percent: Int?
     /// Since when it works (`isWorking`): what a quiet agent's time counts
     /// from when nothing newer was seen (`AgentQuiet`).
     package private(set) var workingSince: Date?
@@ -144,9 +149,10 @@ package struct TabActivity: Equatable {
         case .notification(let title, let body):
             raised = .waiting
             text = [title, body].filter { !$0.isEmpty }.joined(separator: " — ")
-        case .progress(let active, let failed):
+        case .progress(let active, let failed, let reported):
             let finished = isWorking && !active
             isWorking = active
+            percent = active ? reported.map { min(max($0, 0), 100) } : nil
             if failed {
                 raised = .failed
                 text = "Failed"
@@ -167,7 +173,7 @@ package struct TabActivity: Equatable {
             return false
         }
         // A new signal means the agent moved on: a question answered, work resumed.
-        if case .progress(true, _) = event, mark == .waiting { mark = .none }
+        if case .progress(true, _, _) = event, mark == .waiting { mark = .none }
         guard raised != .none, !visible, raised > mark else { return false }
         mark = raised
         note = text

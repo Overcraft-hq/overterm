@@ -1473,9 +1473,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             }
             let wasWorking = tab.activity.isWorking
             defer { self.checkpointIfTurnEnded(event, in: tab, pane: pane, wasWorking: wasWorking) }
-            if tab.activity.handle(
+            // Assigned only when it changed: a build reporting the same
+            // percentage many times a second redraws no tab.
+            var activity = tab.activity
+            let raised = activity.handle(
                 event, visible: self.isVisible(tab), longCommand: settings.longCommandSeconds, bellMarks: settings.bellMarks)
-            {
+            if activity != tab.activity { tab.activity = activity }
+            if raised {
                 // The pane that raised it: its header says it, going to the tab goes to it.
                 if let pane { tab.marked(by: pane) }
                 // While focusing on one island, another group's notice waits

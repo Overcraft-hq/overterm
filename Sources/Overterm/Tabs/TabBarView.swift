@@ -613,7 +613,7 @@ package struct TabItemView: View {
         }
         .overlay(alignment: .bottom) {
             if tab.activity.isWorking {
-                WorkingBar().padding(.horizontal, 6).padding(.bottom, 1)
+                WorkingBar(percent: tab.activity.percent).padding(.horizontal, 6).padding(.bottom, 1)
             } else if isSelected, let color = tab.color {
                 Capsule().fill(color.color).frame(height: 2).padding(.horizontal, 8)
             }
