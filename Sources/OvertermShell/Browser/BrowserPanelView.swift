@@ -72,7 +72,7 @@ struct BrowserPanelView: View {
                             .font(.system(size: ChromeMetrics.text(11)))
                             .foregroundStyle(theme.text3)
                             .padding(.horizontal, 12)
-                            .padding(.top, 10)
+                            .padding(.top, ChromeSpace.regular)
                             .accessibilityIdentifier("browser.panel.empty")
                     }
                     ForEach(model.sections) { section in
@@ -83,15 +83,15 @@ struct BrowserPanelView: View {
                             } label: {
                                 HStack(spacing: 4) {
                                     Image(systemName: folded ? "chevron.right" : "chevron.down")
-                                        .font(.system(size: ChromeMetrics.text(8), weight: .semibold))
+                                        .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                                     Text(verbatim: section.foldedTitle)
                                         .font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                                         .textCase(.uppercase)
                                 }
                                 .foregroundStyle(theme.text3)
-                                .padding(.horizontal, 12)
-                                .padding(.top, 10)
-                                .padding(.bottom, 2)
+                                .padding(.horizontal, ChromeSpace.wide)
+                                .padding(.top, ChromeSpace.regular)
+                                .padding(.bottom, ChromeSpace.hair)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
