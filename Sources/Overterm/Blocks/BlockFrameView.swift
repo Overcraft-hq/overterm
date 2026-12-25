@@ -39,7 +39,9 @@ package final class BlockFrameView: NSView {
         let ledger = blocks.ledger
         let cell = cellHeight()
         guard cell > 0, ledger.rows > 0 else { return }
-        for block in ledger.blocks where block.failed && block.isLocated {
+        // None while a command runs: its program owns the screen then, and
+        // rows recorded before it no longer say what is drawn there.
+        for block in ledger.framedFailures {
             // Only the part of it that is on screen.
             let top = max(block.startRow, ledger.offset)
             let bottom = min(block.endRow, ledger.offset + ledger.rows - 1)

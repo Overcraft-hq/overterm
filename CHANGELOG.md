@@ -19,6 +19,7 @@ version is tagged `v<version>`.
 - Kubernetes: a workload's detail closed no longer reads the pinned contexts once more for its version map
 - Kubernetes: lists read quieter — numbers against the right edge under their titles, no rules between them, a dot for every status and coloured words only for one that fails or waits — and text, corners and gaps are the same size on every page
 - Charts (Kubernetes' and Activity's): a larger name and value, thicker lines, only the first line filled
+- Terminal: a failed command's red frame is no longer drawn over a program still running — an agent retitling itself opens no new command, and a cleared scrollback leaves no frame on the text printed after it
 
 ## 2.0.1 — 2026-12-24
 

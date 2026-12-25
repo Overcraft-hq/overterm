@@ -61,15 +61,21 @@ extension E2ERunner {
         func warning() -> KubePaneWarning? {
             ambient.warning(command: blocks.latestCommand, cwd: blocks.commandFolder, pin: pane.kubePin, lost: pane.kubePinLost != nil)
         }
+        // A command as a shell titles it: the prompt back first, since a
+        // title while another command runs is that command's own.
+        func ran(_ command: String, cwd: String? = nil) {
+            blocks.titleChanged("", cwd: nil)
+            blocks.titleChanged(command, cwd: cwd)
+        }
 
-        blocks.titleChanged("kubectl get pods", cwd: nil)
+        ran("kubectl get pods", cwd: nil)
         check(
             "a kubectl in a pane reads the files a plain kubectl reads — the run's kubeconfig alone",
             await eventually(10) { ambient.list?.current == "fake-dev" && ambient.list?.files.map(\.path) == [kubeconfig.path] },
             "\(String(describing: ambient.list?.files)) \(String(describing: ambient.list?.current))")
         check("fake-dev isn't production: nothing said", warning()?.context == "fake-dev" && warning()?.shown == false, "\(String(describing: warning()))")
 
-        blocks.titleChanged("kubectl --context fake-prod delete pod web-7d9", cwd: nil)
+        ran("kubectl --context fake-prod delete pod web-7d9", cwd: nil)
         check(
             "--context fake-prod: said for certain", warning()?.shown == true && warning()?.source == .flag && warning()?.label == "⎈ fake-prod",
             "\(String(describing: warning()))")
@@ -80,26 +86,26 @@ extension E2ERunner {
         try? before.replacingOccurrences(of: "current-context: fake-dev", with: "current-context: fake-prod").write(
             to: kubeconfig, atomically: true, encoding: .utf8)
         check("the file's change is seen, no command run", await eventually(10) { ambient.list?.current == "fake-prod" }, "\(String(describing: ambient.list?.current))")
-        blocks.titleChanged("kubectl delete pod web-7d9", cwd: nil)
+        ran("kubectl delete pod web-7d9", cwd: nil)
         check(
             "a plain kubectl: probably fake-prod", warning()?.shown == true && warning()?.probably == true && warning()?.label == "⎈ probably fake-prod",
             "\(String(describing: warning()))")
         check("said so in the header", await shownText(15) { $0.contains("probably fake-prod") } != nil)
         // A relative --kubeconfig: the folder the command ran in.
-        blocks.titleChanged("kubectl --kubeconfig ./\(kubeconfig.lastPathComponent) delete pod web-7d9", cwd: kubeconfig.deletingLastPathComponent().path)
+        ran("kubectl --kubeconfig ./\(kubeconfig.lastPathComponent) delete pod web-7d9", cwd: kubeconfig.deletingLastPathComponent().path)
         check(
             "a relative --kubeconfig is read from the command's folder: fake-prod, for certain",
             await eventually(10) { warning()?.source == .kubeconfigFlag && warning()?.shown == true && warning()?.probably == false },
             "\(String(describing: warning()))")
         // Guarded, a file outside the run's own is never read.
         let outside = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("ot-e2e-never-\(UUID().uuidString.prefix(6))/config")
-        blocks.titleChanged("kubectl --kubeconfig \(outside.path) get pods", cwd: nil)
+        ran("kubectl --kubeconfig \(outside.path) get pods", cwd: nil)
         await pause(0.5)
         check("an isolated run reads no kubeconfig of the user's a command names", ambient.named[outside.path] == nil && warning() == nil, "\(ambient.named.keys)")
-        blocks.titleChanged("kubectl delete pod web-7d9", cwd: nil)
+        ran("kubectl delete pod web-7d9", cwd: nil)
         try? before.write(to: kubeconfig, atomically: true, encoding: .utf8)
         check("put back, it says nothing again", await eventually(10) { ambient.list?.current == "fake-dev" && warning()?.shown == false })
-        blocks.titleChanged("git status", cwd: nil)
+        ran("git status", cwd: nil)
         check("a command not kubectl's says nothing", warning() == nil)
     }
 
