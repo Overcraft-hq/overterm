@@ -324,6 +324,39 @@ final class SettingsPageTests: XCTestCase {
         XCTAssertNotEqual(SettingsPageModel.resultsAnchor(.themes), SettingsPageModel.resultsAnchor(.editor))
     }
 
+    /// The search's lazy list: every section's header, then its rows as
+    /// the search found them, in order — each with an identity of its own,
+    /// a setting's its key (what ⌘K's focus scrolls to).
+    func testTheSearchListIsTheResultsRowByRow() {
+        let index = SettingsSearchIndex.make()
+        for query in ["a", "theme", "docker page", "open files zoomed", "changelog", "keyboard", "zzzz-nothing"] {
+            let results = index.results(for: query)
+            let items = SettingsResultItem.list(results)
+            XCTAssertEqual(Set(items.map(\.id)).count, items.count, "\(query): one identity a row")
+            let headers = items.compactMap { item -> SettingsSection? in
+                if case .header(let section, _) = item { return section }
+                return nil
+            }
+            XCTAssertEqual(headers, results.sections, query)
+            XCTAssertEqual(items.contains { if case .empty = $0 { true } else { false } }, results.sections.isEmpty, query)
+            let specs = items.compactMap { item -> String? in
+                if case .spec(let spec) = item { return spec.key }
+                return nil
+            }
+            let expected = results.sections.filter { $0 != .shortcuts }.flatMap { results.groups(in: $0).flatMap { $0.specs.map(\.key) } }
+            XCTAssertEqual(specs, expected, query)
+            let commands = items.compactMap { item -> String? in
+                if case .command(let command) = item { return command.id }
+                return nil
+            }
+            XCTAssertEqual(commands, results.commandGroups.flatMap { $0.commands.map(\.id) }, query)
+            let pageKeys = items.filter { if case .pageKey = $0 { true } else { false } }.count
+            XCTAssertEqual(pageKeys, results.pageKeys.reduce(0) { $0 + $1.rows.count }, query)
+            XCTAssertEqual(items.contains { if case .aboutPage = $0 { true } else { false } }, results.aboutPageOnly, query)
+            for case .spec(let spec) in items { XCTAssertEqual(SettingsResultItem.spec(spec).id, spec.key) }
+        }
+    }
+
     // MARK: SET-U10
 
     func testATypedIntegerIsCheckedAgainstTheRange() {
