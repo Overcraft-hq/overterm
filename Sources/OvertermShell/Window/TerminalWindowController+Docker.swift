@@ -546,7 +546,7 @@ extension TerminalWindowController {
         // On screen too: the rail's choice is kept, and a minimized or
         // covered window polled the engine every 15 s with nobody looking.
         let shown =
-            sidebarItem?.isCollapsed == false && (panel ?? sidebarPanel.panel) == .docker && Settings.shared.dockerEnabled
+            sidebarPanelOnScreen && (panel ?? sidebarPanel.panel) == .docker && Settings.shared.dockerEnabled
             && dockerPage.windowVisible
         guard shown != dockerPanelShown else { return }
         dockerPanelShown = shown
@@ -558,7 +558,8 @@ extension TerminalWindowController {
     /// The rail's shippingbox: the sidebar, on the Docker panel.
     @objc package func showDockerPanel(_ sender: Any?) {
         guard Settings.shared.dockerEnabled else { return }
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(.docker, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = .docker
         updateDockerVisibility(panel: .docker)
     }

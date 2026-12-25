@@ -54,7 +54,7 @@ extension TerminalWindowController {
         // sidebar: put away, or the card opens behind it.
         if store.showingOverlay != nil { hideOverlay(focus: false) }
         hideReviewPage(focus: false)
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        openSidebarPanel()
         Start.shared.gettingStarted()
         if let window, let target = sidebarKeyTarget?() { window.makeFirstResponder(target) }
     }
