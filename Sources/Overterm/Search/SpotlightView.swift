@@ -143,7 +143,7 @@ package struct SpotlightView: View {
     /// Open Results in a Tab, the file keys and ⇥, on one line.
     @ViewBuilder
     private func trailing(titled: Bool, fileKeys: Bool) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             if model.canOpenResults, let onOpenResults {
                 Button(action: onOpenResults) {
                     HStack(spacing: 4) {
