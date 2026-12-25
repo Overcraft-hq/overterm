@@ -27,6 +27,9 @@ extension E2ERunner {
         }
         write(".npm/_cacache/index-v5/e2e", bytes: 64 * 1_024)
         write("Library/Developer/Xcode/DerivedData/E2E-abc/Build/x.o", bytes: 2 * 1_048_576)
+        // Two folders' caches, for Clean Selected's Trash.
+        write(".gradle/caches/modules-2/e2e.jar", bytes: 256 * 1_024)
+        write(".cache/puppeteer/chrome/e2e.bin", bytes: 128 * 1_024)
         // Under the 10 GB default: the guard says so — a stand-in, as an
         // isolated run reads no volume.
         DiskSpaceGuard.shared.override = DiskSpace(free: 5_000_000_000, total: 500_000_000_000)
@@ -145,6 +148,7 @@ extension E2ERunner {
         check(
             "the command typed into a new tab, left for Return",
             typed.count == 1 && typed.first?.command == "npm cache clean --force" && typed.first?.run == false, "\(typed)")
+        await diskCleanSelectedChecks(page: page)
         app.activityTerminalRecorder = nil
         app.toggleDiskPage(nil)
         _ = await eventually(3) { self.app.store.showingOverlay != .disk }
@@ -214,6 +218,63 @@ extension E2ERunner {
         check("Activity's 4 opens the Disk page", app.activityPage.press("4") && app.store.showingOverlay == .disk && page.scope == .mac)
         app.togglePage(.disk)
         DiskSpaceGuard.shared.override = nil
+    }
+
+    /// Several Tools rows at once: the right-click's verbs for the
+    /// selection (a row outside it means that row alone), one question
+    /// naming every row and what happens to it, cancelled, then the
+    /// command typed into one new tab and left for Return and both folders
+    /// moved — into the run's own Trash —, each row measured again.
+    func diskCleanSelectedChecks(page: DiskPageModel) async {
+        let home = AppEnvironment.diskHome.standardizedFileURL.path
+        let gradle = home + "/.gradle/caches"
+        let puppeteer = home + "/.cache/puppeteer"
+        let listed = await eventually(20) { ["gradle", "puppeteer"].allSatisfy { id in page.caches.contains { $0.id == id && $0.state == .measured && ($0.bytes ?? 0) > 0 } } }
+        check("the run's two folder caches measured", listed, "\(page.caches.map { "\($0.id) \($0.sizeText)" })")
+        var typed: [ActivityTerminalRequest] = []
+        app.activityTerminalRecorder = { typed.append($0) }
+        page.selection = ["cache:npm", "cache:gradle", "cache:puppeteer"]
+        let menu = ResourceVerbMenuItem.items(page.verbs(for: page.selection)).filter { !$0.isSeparatorItem }
+        check("a right-click on the selection: Clean Selected (3)", menu.contains { $0.title.hasPrefix("Clean Selected (3)") && $0.isEnabled }, "\(menu.map(\.title))")
+        check(
+            "…Reveal in Finder and Copy Command for them",
+            menu.contains { $0.title == "Reveal in Finder" && $0.isEnabled } && menu.contains { $0.title == "Copy Command" && $0.isEnabled }, "\(menu.map(\.title))")
+        let dockerItem = menu.first { $0.title == "Clean Up on the Docker Page…" }
+        check("…Docker's greyed, with why", dockerItem?.isEnabled == false && dockerItem?.toolTip == DiskPageModel.noDockerSelected, dockerItem?.toolTip ?? "none")
+        check(
+            "a right-click outside the selection means that row alone",
+            ResourceTable<DiskListRow>.Coordinator.menuTargets(clicked: 2, selected: IndexSet([0, 1]), ids: ["cache:a", "cache:b", "cache:c"]) == ["cache:c"])
+
+        check("c on several tools: Clean Selected, asked once", page.press("c"))
+        _ = await eventually(5) { self.window.attachedSheet != nil }
+        let words = sheetTexts().joined(separator: "\n")
+        check("the question types the command, not run", words.contains("npm cache clean --force") && words.contains("not run — press Return there"), words)
+        check("…moves both folders to the Trash", words.contains("~/.gradle/caches") && words.contains("~/.cache/puppeteer") && words.contains("Moved to the Trash"), words)
+        check("…and says what could go", words.contains("could go."), words)
+        await destroyingSheetChecks("cleaning several tools", action: "Type and Move to Trash")
+        check("cancelled: nothing typed, nothing moved", typed.isEmpty && FileManager.default.fileExists(atPath: gradle) && FileManager.default.fileExists(atPath: puppeteer))
+
+        check("⌫ on several tools asks the same", page.press("\u{7F}"))
+        _ = await eventually(5) { self.window.attachedSheet != nil }
+        check("Type and Move to Trash", clickSheetButton("Type and Move to Trash"))
+        _ = await eventually(3) { !typed.isEmpty }
+        check(
+            "the command typed into one new tab, left for Return",
+            typed.count == 1 && typed.first?.command == "npm cache clean --force" && typed.first?.run == false, "\(typed)")
+        let gone = await eventually(10) { !FileManager.default.fileExists(atPath: gradle) && !FileManager.default.fileExists(atPath: puppeteer) }
+        check("both folders went", gone)
+        let trash = AppEnvironment.diskTrashDirectory
+        check(
+            "into the run's own Trash, never the person's",
+            FileManager.default.fileExists(atPath: trash.appendingPathComponent("caches/modules-2/e2e.jar").path)
+                && FileManager.default.fileExists(atPath: trash.appendingPathComponent("puppeteer/chrome/e2e.bin").path),
+            "\((try? FileManager.default.contentsOfDirectory(atPath: trash.path)) ?? [])")
+        check("the selection stays", page.selection == ["cache:npm", "cache:gradle", "cache:puppeteer"], "\(page.selection)")
+        let remeasured = await eventually(10) {
+            ["gradle", "puppeteer"].allSatisfy { id in page.caches.first { $0.id == id }.map { $0.state == .measured && ($0.bytes ?? 0) == 0 } ?? true }
+        }
+        check("the cleaned rows measured again", remeasured, "\(page.caches.map { "\($0.id) \($0.sizeText)" })")
+        _ = await eventually(3) { self.window.attachedSheet == nil }
     }
 }
 #endif

@@ -19,6 +19,7 @@ version is tagged `v<version>`.
 - Kubernetes: a workload's detail closed no longer reads the pinned contexts once more for its version map
 - Kubernetes: lists read quieter — numbers against the right edge under their titles, no rules between them, a dot for every status and coloured words only for one that fails or waits — and text, corners and gaps are the same size on every page
 - Charts (Kubernetes' and Activity's): a larger name and value, thicker lines, only the first line filled
+- Disk: right-click a Tools row or several — Clean Selected asks once for them all (the commands typed into one tab, left for Return; the folders to the Trash; Docker's left to its page, said), with Reveal in Finder, Copy Command and Measure Selected Again; `c` and ⌫ do the same on a selection
 
 ## 2.0.1 — 2026-12-24
 
