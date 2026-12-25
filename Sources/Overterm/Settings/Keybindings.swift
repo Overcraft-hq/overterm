@@ -55,8 +55,11 @@ package struct KeyCombo: Hashable, Sendable {
     }
 
     /// As menus show it: ⌃⌥⇧⌘ and the key.
-    package var display: String {
-        (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "") + Self.displayName(key)
+    package var display: String { modifiersDisplay + Self.displayName(key) }
+
+    /// Its modifiers alone, as menus show them: ⌃⌥⇧⌘.
+    package var modifiersDisplay: String {
+        (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "")
     }
 
     private static func displayName(_ key: String) -> String {
@@ -533,20 +536,27 @@ package enum KeyCommands {
         .init("browser.openInSafari", "Open in Safari", group: "Panels"),
         .init("browser.openInTechnologyPreview", "Open in Safari Technology Preview", group: "Panels"),
         .init("browser.openInSimulator", "Open in Simulator", group: "Panels"),
-        .init("browser.toggle", "Browser", group: "Panels", key: "shift+cmd+b"),
+        .init("browser.toggle", "Browser Beside the Terminal", group: "Panels", key: "shift+cmd+b"),
         // Browser Stage 3 (analysis 4.7): the window's Browser Page, ⌥⌘L, and
         // a Private Page, ⇧⌥⌘N — neither bound by KeyCommands nor by Ghostty
         // v1.4.0's macOS defaults (⌥⌘ only W, I and the arrows; ⇧⌥⌘ only W
         // and J). Safari's ⇧⌘N is New Task's here.
-        .init("browser.page", "Browser Page", group: "Panels", key: "alt+cmd+l"),
+        // Browser UX: the same browser full size; ⌥⌘L again — or ⤢ — beside the terminal.
+        .init("browser.page", "Browser Full Size", group: "Panels", key: "alt+cmd+l"),
         .init("browser.panel", "Browser Panel", group: "Panels"),
+        // Safari's and Chrome's ⌘Y: the Browser panel on its History. None of
+        // KeyCommands' nor Ghostty v1.4.0's macOS defaults.
+        .init("browser.history", "Browser History", group: "Panels", key: "cmd+y"),
         // Browser Stage 5 (analysis 4.4, 4.7): a page moved between the
         // column and the Browser Page. No key by default; in ⌘K.
-        .init("browser.movePage", "Move to the Browser Page / to This Tab", group: "Panels"),
+        // The page's lock (browser UX): its id kept from Move's.
+        .init("browser.movePage", "Lock or Unlock the Page for Agents", group: "Panels"),
         .init("browser.privatePage", "New Private Page", group: "Panels", key: "shift+alt+cmd+n"),
         // BROW-U3: the address field from anywhere, the column opened if it
-        // isn't. No key by default (D-21): bindable.
-        .init("browser.focusAddress", "Focus the Browser's Address", group: "Panels"),
+        // isn't. Browser UX: ⌃⌘L by default — ⌥⌘O, the one proposed, is New
+        // opencode Tab's; ⌃⌘L is none of KeyCommands' nor Ghostty v1.4.0's
+        // macOS defaults, and sits by ⌘L, the address inside the browser.
+        .init("browser.focusAddress", "Focus the Browser's Address", group: "Panels", key: "ctrl+cmd+l"),
         // Web Inspector (docs/design/browser/analysis.md, 4.7): Safari's
         // keys, only while a browser has the keyboard — ⌥⌘I stays Ghostty's
         // inspector in the terminal, ⌥⌘C New Claude Tab and ⇧⌘C Copy Output
@@ -559,6 +569,25 @@ package enum KeyCommands {
         // KeyCommands' nor Ghostty v1.4.0's macOS defaults.
         .init("browser.pageSource", "Show Page Source", group: "Panels", key: "alt+cmd+u", browser: true),
         .init("browser.timeline", "Start Timeline Recording", group: "Panels", key: "shift+alt+cmd+t", browser: true),
+        // Browser UX: ⌘. in the browser stops an agent driving the page (the
+        // band's Stop), else the page's load, as Safari's ⌘. does. None of
+        // KeyCommands' nor Ghostty v1.4.0's macOS defaults; no menu item.
+        .init("browser.stop", "Stop the Agent or the Page's Load", group: "Panels", key: "cmd+.", menu: false, browser: true),
+        // Daily driver: Safari's page keys, browser-scoped — while the full
+        // size is the strip's selected chip, whatever has the keyboard in
+        // the window; beside the terminal, while the browser has it. With a
+        // terminal tab selected, ⌘T, ⌘W, ⌘R, ⌘[ … keep their meaning.
+        .init("browser.newPage", "New Page", group: "Panels", key: "cmd+t", menu: false, browser: true),
+        .init("browser.closePage", "Close Page", group: "Panels", key: "cmd+w", menu: false, browser: true),
+        .init("browser.reopenPage", "Reopen Closed Page", group: "Panels", key: "shift+cmd+t", menu: false, browser: true),
+        .init("browser.openLocation", "Open Location", group: "Panels", key: "cmd+l", menu: false, browser: true),
+        .init("browser.reload", "Reload Page", group: "Panels", key: "cmd+r", menu: false, browser: true),
+        .init("browser.reloadFromOrigin", "Reload Page from Origin", group: "Panels", key: "shift+cmd+r", menu: false, browser: true),
+        .init("browser.back", "Back", group: "Panels", key: "cmd+[", menu: false, browser: true),
+        .init("browser.forward", "Forward", group: "Panels", key: "cmd+]", menu: false, browser: true),
+        .init("browser.printKey", "Print the Page", group: "Panels", key: "cmd+p", menu: false, browser: true),
+        .init("browser.saveAddress", "Save the Address", group: "Panels", key: "cmd+d", menu: false, browser: true),
+        .init("browser.find", "Find in Page", group: "Panels", key: "cmd+f", menu: false, browser: true),
         .init("usage.show", "Usage", group: "Panels", key: "alt+cmd+u"),
         // ⌘F in the terminal: Ghostty's start_search, which only the terminal hears.
         .init("search.terminal", "Search Terminal & Files, in the Terminal", group: "Panels", ghostty: "start_search", menu: false),

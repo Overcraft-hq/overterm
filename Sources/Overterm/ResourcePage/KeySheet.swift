@@ -108,12 +108,10 @@ package enum KeySheet {
             }
         }
 
-        /// The browser's own keys while it has the keyboard — Safari's, fixed
-        /// in `BrowserViewController.handleKey`, so not rebindable.
+        /// The browser's keys that aren't commands — Safari's, fixed in
+        /// `BrowserViewController.handleKey`; the rest are the browser-scoped
+        /// commands, listed with their keys as bound.
         package static let browserKeys: [KeySheetRow] = [
-            KeySheetRow(key: "⌘T", title: "New page"), KeySheetRow(key: "⌘W", title: "Close the page"),
-            KeySheetRow(key: "⌘L", title: "The address field"), KeySheetRow(key: "⌘R", title: "Reload"),
-            KeySheetRow(key: "⌘[", title: "Back"), KeySheetRow(key: "⌘]", title: "Forward"),
             KeySheetRow(key: "⌃⇥", title: "Next page"), KeySheetRow(key: "⌃⇧⇥", title: "Previous page"),
             KeySheetRow(key: "⌘1…9", title: "A page by its place; ⌘9 the last"),
         ]

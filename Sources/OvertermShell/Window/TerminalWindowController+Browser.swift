@@ -33,14 +33,25 @@ extension TerminalWindowController {
         browserButton.isEnabled = Settings.shared.browserEnabled
         browserButton.isSimulatorEnabled = Settings.shared.simulatorEnabled
         browser.onClose = { [weak self] in self?.closeBrowser() }
-        browser.onToggleZoom = { [weak self] in
-            guard let self else { return }
-            self.setZoomed(self.zoomedColumn == .browser ? nil : .browser)
-        }
+        // ⤢ (browser UX): beside the terminal ↔ full size, the same pages.
+        browser.onToggleZoom = { [weak self] in self?.toggleBrowserSize() }
+        // ⋯ ▸ Browser Opens: the setting, and this browser moved with it.
+        browser.onChooseSize = { [weak self] size in self?.chooseBrowserSize(size) }
+        // ⌘W on the last page full size: the chip closes, unasked; ⌘P prints.
+        browser.onCloseLastPage = { [weak self] in self?.closeOverlay(.browser) }
+        browser.onPrint = { [weak self] in self?.printBrowserPage(nil) }
+        browser.onStartItemOpened = { [weak self] size, other in self?.browserStartItemOpened(size: size, other: other) }
         browser.onWiden = { [weak self] in self?.setZoomed(.browser) }
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
+        browser.onOpenSiteSettings = { [weak self] in self?.openSettings(.browser, focus: BrowserSitePermissionsSettingsAnchor.id) }
+        // The full size's controller is the column's, whether it shows or
+        // not: its chip's menu and the idle suspension act on its pages.
+        browserPageHost.setController(browser)
+        // ⋯: View ▸ Develop's items, validated by the window as the menu bar's are.
+        browser.developMenu = { MainMenu.browserDevelopMenu() }
+        palette.typedItem = { [weak self] query in self?.browserTypedPaletteItem(query) }
         // Move to the Browser Page (Stage 5): the tab menu's and the toolbar's.
         browser.moveVerb = { [weak self] page in self?.browserMove(for: page)?.title }
         browser.onMovePage = { [weak self] page in self?.moveBrowserPage(page) }
@@ -103,8 +114,19 @@ extension TerminalWindowController {
         }
         workspace.productionPinned = { [weak tab] in tab?.kubeBadge?.alert == true }
         // The address book: visits, and pages closed here (never a private page's).
-        workspace.onVisited = { url, title in BrowserAddressStore.shared.visited(url, title: title) }
-        workspace.onPageClosed = { url, title in BrowserAddressStore.shared.closed(url, title: title, place: .tab) }
+        workspace.onVisited = { url, title, profile in BrowserAddressStore.shared.visited(url, title: title, profile: profile) }
+        workspace.onPageClosed = { url, title, profile in
+            BrowserAddressStore.shared.closed(url, title: title, place: .tab, profile: profile)
+        }
+        // What a new page starts as, ✦ or 🔒 (`browser.newPageAccess`).
+        workspace.onNewPage = { [weak workspace] page, origin in
+            guard let workspace else { return }
+            switch BrowserAccess.start(Settings.shared.browserNewPageAccess, origin: origin) {
+            case .open: break
+            case .locked: workspace.setKept(page, true)
+            case .askFirst: page.needsAgentAsk = true
+            }
+        }
         wireBrowserLinks(workspace, of: tab)
         workspace.fileFolder = { [weak tab] () -> URL? in
             guard let tab else { return nil }
@@ -113,11 +135,25 @@ extension TerminalWindowController {
         workspace.dataStore = { [weak tab] in
             BrowserDataStores.store(forCheckout: tab.flatMap(Self.browserCheckout), isolation: Settings.shared.browserIsolation)
         }
+        Self.wireBrowserProfiles(workspace)
+        // Shields' lists, compiled once in the background, before pages need them.
+        if Settings.shared.browserShields { Task { await BrowserShields.load() } }
         browserWorkspaces[tab.id] = workspace
         if let saved = pendingBrowserPages.removeValue(forKey: tab.id) {
             workspace.restore(saved.urls, active: saved.active, marks: saved.marks)
         }
         return workspace
+    }
+
+    /// Which profile a workspace's new pages open in: the person's choice
+    /// (`BrowserProfileState`); an agent's as `browser.agentProfile` says.
+    package static func wireBrowserProfiles(_ workspace: BrowserWorkspace) {
+        workspace.newPageProfile = { BrowserProfileState.shared.currentNewPageProfile }
+        workspace.agentProfile = { showing in
+            let state = BrowserProfileState.shared
+            return BrowserProfiles.agentProfile(
+                setting: Settings.shared.browserAgentProfile, showingPage: showing, newPages: state.currentNewPageProfile, in: state.profiles)
+        }
     }
 
     /// The checkout whose store a tab's new pages use (BROW-G8): the one
@@ -136,17 +172,31 @@ extension TerminalWindowController {
     /// the shared one, or this checkout's — then every site's data in it.
     package func askClearAllBrowserData() {
         guard let window, let workspace = activeBrowser?.workspace else { return }
-        let question = BrowserDataStores.clearAllQuestion(checkout: BrowserDataStores.checkout(of: workspace.activeDataStore))
+        // The page's profile's store; with two or more, every profile's offered too.
+        let profiles = Settings.shared.browserProfiles
+        let showsProfiles = BrowserProfiles.showsProfiles(profiles)
+        let profile = BrowserDataStores.profile(of: workspace.activeDataStore).map { BrowserProfiles.profile($0, in: profiles).name }
+        let question = BrowserDataStores.clearAllQuestion(checkout: BrowserDataStores.checkout(of: workspace.activeDataStore), profile: profile)
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = question.title
         alert.informativeText = question.detail
         alert.addButton(withTitle: "Clear All Data").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
+        if showsProfiles { alert.addButton(withTitle: "Clear Every Profile's Data").hasDestructiveAction = true }
         alert.beginSheetModal(for: window) { response in
-            guard response == .alertFirstButtonReturn else { return }
             MainActor.assumeIsolated {
-                Task { await workspace.clearAllData() }
+                switch response {
+                case .alertFirstButtonReturn:
+                    Task { await workspace.clearAllData() }
+                case .alertThirdButtonReturn:
+                    Task {
+                        await BrowserDataStores.clearEveryProfile(profiles)
+                        for page in BrowserWorkspace.every.allObjects.flatMap(\.pages) where page.url != nil { page.reload() }
+                    }
+                default:
+                    break
+                }
             }
         }
     }
@@ -157,7 +207,7 @@ extension TerminalWindowController {
     /// into it before it shows.
     package func showSelectedBrowser() {
         guard let browser, let tab = store.selected else { return }
-        let open = browserItem?.isCollapsed == false
+        let open = browserItem?.isCollapsed == false || browserColumn?.isLent == true
         let create = open && (pendingBrowserPages[tab.id] != nil || hasKeptBrowserPages)
         let workspace = browserWorkspace(for: tab, create: create)
         if open, let workspace { gatherKeptPages(into: workspace) }
@@ -184,8 +234,21 @@ extension TerminalWindowController {
             }
     }
 
+    /// The title bar's globe: the browser where `browser.opensIn` says it
+    /// opens — full size, or beside the terminal as ⇧⌘B shows it.
+    package func toggleBrowserFromGlobe() {
+        switch Settings.shared.browserOpenSize(for: .globe, fullOpen: isBrowserFullOpen) {
+        case .full: toggleBrowserPage(nil)
+        case .beside: toggleBrowser(nil)
+        }
+    }
+
+    /// ⇧⌘B: the browser beside the terminal — always, whatever
+    /// `browser.opensIn` says —, or shut.
     @objc package func toggleBrowser(_ sender: Any?) {
         guard let browserItem, Settings.shared.browserEnabled else { return }
+        // Full size: ⇧⌘B puts it beside the terminal again.
+        if store.showingOverlay == .browser { return toggleBrowserSize() }
         // Open on the simulator, the globe takes the column back rather
         // than shutting it.
         if browserItem.isCollapsed || browserColumn?.mode != .web {
@@ -237,25 +300,73 @@ extension TerminalWindowController {
         guard Settings.shared.browserEnabled else { return [] }
         var items = [
             PaletteItem(
-                id: "a.openInBrowser", group: .action, title: "Open in Browser…", subtitle: "An address, in this tab's browser", symbol: "globe",
+                id: "a.openInBrowser", group: .action, title: "Open in Browser…", subtitle: "An address, where the browser opens", symbol: "globe",
                 placeholders: ["address"]
             ) { [weak self] _, values in
                 guard let self else { return }
-                guard let typed = values["address"], let url = BrowserLinks.url(fromTyped: typed) else { return self.focusBrowserAddress(nil) }
-                self.openInBrowser(url, for: self.store.selected)
+                guard let typed = values["address"], let url = self.browserURL(fromTyped: typed) else { return self.focusBrowserAddress(nil) }
+                self.openBrowserAddress(url, from: .palette)
             }
         ]
-        guard let tab = store.selected else { return items }
-        var seen: Set<String> = []
-        for port in tab.ports + tab.containerPorts + tab.forwardPorts {
-            guard let url = port.url, seen.insert(url.absoluteString).inserted else { continue }
+        // The saved addresses (browser UX): each a row.
+        for entry in BrowserAddressStore.shared.book.pinned {
+            guard let url = URL(string: entry.url) else { continue }
             items.append(
                 PaletteItem(
-                    id: "b.port.\(url.absoluteString)", group: .action, title: "Open \(port.endpoint) in Browser", subtitle: port.process,
+                    id: "b.saved.\(entry.url)", group: .action, title: "Open \(entry.title.isEmpty ? BrowserPanel.display(url) : entry.title) in Browser",
+                    subtitle: BrowserPanel.display(url), symbol: BrowserPanel.savedSymbol
+                ) { [weak self] _, _ in self?.openBrowserAddress(url, from: .palette) })
+        }
+        guard let tab = store.selected else { return items }
+        var seen: Set<String> = []
+        let showAgents = Settings.shared.browserServersShowAgents
+        for port in tab.ports + tab.containerPorts + tab.forwardPorts {
+            guard let url = port.url, seen.insert(url.absoluteString).inserted else { continue }
+            // The agents' own listeners aren't servers to open.
+            if !showAgents, BrowserServers.server(of: port)?.isAgents == true { continue }
+            items.append(
+                PaletteItem(
+                    id: "b.port.\(url.absoluteString)", group: .action,
+                    title: "Open \(BrowserServers.server(of: port).map { "\($0.named.name) " } ?? "")\(port.endpoint) in Browser", subtitle: port.process,
                     symbol: "network"
-                ) { [weak self, weak tab] _, _ in self?.openInBrowser(url, for: tab) })
+                ) { [weak self] _, _ in self?.openBrowserAddress(url, from: .palette) })
         }
         return items
+    }
+
+    /// ⌘K's Web History: the pages visited that the query finds, by
+    /// frecency, in the profile the panel lists — read off the main thread,
+    /// then the palette restocked if the query is still the one typed.
+    func readPaletteWebHistory(_ query: String) {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard Settings.shared.browserEnabled, text.count >= 2 else {
+            paletteWebHistory = []
+            return
+        }
+        BrowserHistoryService.shared.suggestions(for: text, profile: BrowserProfileState.shared.currentFilter, limit: 8) { [weak self] found in
+            guard let self, self.palette.query == query else { return }
+            self.paletteWebHistory = found.compactMap { entry in
+                guard let url = URL(string: entry.url) else { return nil }
+                return PaletteItem(
+                    id: "web.\(entry.id)", group: .webHistory, title: entry.title.isEmpty ? entry.bare : entry.title, subtitle: entry.bare,
+                    symbol: "clock"
+                ) { [weak self] _, _ in
+                    guard let self else { return }
+                    let size = Settings.shared.browserOpenSize(for: .palette, fullOpen: self.isBrowserFullOpen)
+                    self.openBrowser(url, size: size, profile: BrowserProfiles.resolve(entry.profile, in: Settings.shared.browserProfiles))
+                }
+            }
+            self.palette.restock(self.paletteItemsNow(matching: query))
+        }
+    }
+
+    /// ⌘K's first row for a query that is an address or a bare port
+    /// (browser UX): Open it, where `browser.opensIn` says.
+    package func browserTypedPaletteItem(_ query: String) -> PaletteItem? {
+        guard Settings.shared.browserEnabled, BrowserStartView.looksLikeAddress(query), let url = browserURL(fromTyped: query) else { return nil }
+        return PaletteItem(
+            id: "a.openTyped", group: .action, title: "Open \(BrowserPanel.display(url)) in Browser", subtitle: url.absoluteString, symbol: "globe"
+        ) { [weak self] _, _ in self?.openBrowserAddress(url, from: .palette) }
     }
 
     /// The title bar's phone, beside the globe: the same column, showing
@@ -271,6 +382,11 @@ extension TerminalWindowController {
 
     package func showSimulator() {
         guard Settings.shared.simulatorEnabled else { return }
+        // Full size: the browser given back first, the column then the simulator's.
+        if store.showingOverlay == .browser || browserColumn?.isLent == true {
+            browserPageHost.columnBefore = nil
+            closeOverlay(.browser)
+        }
         browserColumn?.show(.simulator)
         showBrowserColumn()
     }
@@ -354,13 +470,14 @@ extension TerminalWindowController {
     /// link's site, else that site's page if one is open, else a new one
     /// (`BrowserLinks.placement`, BROW-U5) — and the column comes up when
     /// that tab is the one on screen.
-    package func openInBrowser(_ url: URL, for tab: Tab?, newPage: Bool = false) {
+    package func openInBrowser(_ url: URL, for tab: Tab?, newPage: Bool = false, profile: String? = nil) {
         guard Settings.shared.browserEnabled, let tab = tab ?? store.selected, let workspace = browserWorkspace(for: tab) else {
             NSWorkspace.shared.open(url)
             return
         }
+        // A profile named: a new page of its own in it.
         let placement: BrowserLinks.Placement =
-            newPage ? .new : BrowserLinks.placement(for: url, pages: workspace.pages.map(\.url), active: workspace.activeIndex)
+            newPage || profile != nil ? .new : BrowserLinks.placement(for: url, pages: workspace.pages.map(\.url), active: workspace.activeIndex)
         switch placement {
         case .load(let index):
             workspace.select(index)
@@ -368,7 +485,7 @@ extension TerminalWindowController {
         case .show(let index):
             workspace.select(index)
         case .new:
-            workspace.newPage(url)
+            workspace.newPage(url, profile: profile)
         }
         if tab.id == store.selectedID {
             // A page to look at: the column comes back from the simulator.
@@ -383,7 +500,7 @@ extension TerminalWindowController {
         let inside = BrowserLinks.opensInside(url, policy: Settings.shared.browserLinks)
         if let linkRecorder { return linkRecorder(url, inside) }
         if inside {
-            openInBrowser(url, for: tab)
+            openLinkInBrowser(url, for: tab)
         } else {
             NSWorkspace.shared.open(url)
         }

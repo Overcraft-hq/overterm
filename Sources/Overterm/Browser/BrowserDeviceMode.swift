@@ -319,7 +319,10 @@ extension BrowserSession {
         if let mode { colorScheme = mode.colorScheme }
         webView.appearance = colorScheme.appearance
         webView.mediaType = mode?.printMedia == true ? "print" : nil
-        let agent = BrowserDeviceUserAgent.effective(develop: develop.userAgent, device: mode, safariVersion: BrowserUserAgents.installedSafariVersion)
+        // Develop ▸ User Agent's, else `browser.userAgent`'s custom text.
+        let fallback = BrowserUserAgents.fallback(Settings.shared.browserUserAgent, custom: Settings.shared.browserUserAgentCustom)
+        let agent = BrowserDeviceUserAgent.effective(
+            develop: develop.userAgent ?? fallback, device: mode, safariVersion: BrowserUserAgents.installedSafariVersion)
         if (webView.customUserAgent ?? "") != (agent ?? "") {
             webView.customUserAgent = agent
             reloadForDevelop()

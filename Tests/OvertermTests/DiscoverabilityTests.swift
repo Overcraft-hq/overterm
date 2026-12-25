@@ -94,7 +94,7 @@ final class DiscoverabilityTests: XCTestCase {
         XCTAssertEqual(terminal.map(\.title), ["Terminal", "Tabs", "Panes", "Groups", KeySheet.windowGroup])
         XCTAssertTrue(terminal.flatMap(\.rows).contains(KeySheetRow(key: "⌃⌘T", title: "New Tab")))
         XCTAssertEqual(KeySheet.Surface.editor.groups { _ in nil }.first?.title, "Editor")
-        XCTAssertTrue(KeySheet.Surface.browser.groups { _ in nil }.first?.rows.contains { $0.key == "⌘L" } == true)
+        XCTAssertTrue(KeySheet.Surface.browser.groups { Keybindings.shared.key(for: $0)?.display }.flatMap(\.rows).contains { $0.key == "⌘L" })
     }
 
     private static func identifiers(in menu: NSMenu) -> Set<String> {

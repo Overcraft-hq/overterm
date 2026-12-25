@@ -53,7 +53,7 @@ extension E2ERunner {
         browser.showConsoleArea(.network)
         let failed = session.network.log.failedCount
         check(
-            "the failed requests are counted on the strip", failed >= 2 && browser.networkButtonTitle.contains("✕ \(failed)"),
+            "the failed requests are counted on the strip", failed >= 2 && browser.networkButtonTitle.contains("\(failed) failed"),
             "\(failed): \(browser.networkButtonTitle)")
         let panel = browser.networkPanel
         check("the Network tab lists them", await eventually(3) { panel.rows.contains { $0.id == post.id } && !panel.isHidden }, "\(panel.rows.count) rows")
@@ -185,7 +185,7 @@ extension E2ERunner {
         let failed = session.network.log.failedCount
         browser.showConsoleArea(.network)
         check(
-            "…its failed requests counted on the strip", failed >= 2 && browser.networkButtonTitle.contains("✕ \(failed)"),
+            "…its failed requests counted on the strip", failed >= 2 && browser.networkButtonTitle.contains("\(failed) failed"),
             "\(failed): \(browser.networkButtonTitle)")
         let panel = browser.networkPanel
         check(

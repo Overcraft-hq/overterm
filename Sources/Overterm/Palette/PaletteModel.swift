@@ -27,6 +27,8 @@ package struct PaletteItem: Identifiable {
         /// The verbs of the row selected on the page that shows (Docker's,
         /// Kubernetes', Activity's): its right-click menu as rows.
         case selection = "Selected"
+        /// The browser's history: pages visited, by frecency (daily driver).
+        case webHistory = "Web History"
 
         /// The scopes the field offers, in the order the designs have them.
         package static let scopes: [Group] = [.history, .snippet, .action, .setting, .container, .kubernetes, .terraform, .activity]
@@ -106,6 +108,11 @@ package final class PaletteModel: ObservableObject {
     @Published package var tip: String?
 
     private var items: [PaletteItem] = []
+    /// A row made from the query itself, first among the results — the
+    /// browser's "Open localhost:5173" for an address or a bare port typed
+    /// (browser UX). Nil: none.
+    package var typedItem: (@MainActor (String) -> PaletteItem?)?
+
     /// The row whose `choices` are listed now, and what was there before.
     @Published package private(set) var choosing: PaletteItem?
     private var before: (items: [PaletteItem], query: String, scope: PaletteItem.Group?)?
@@ -199,6 +206,7 @@ package final class PaletteModel: ObservableObject {
                 let penalty: Int
                 switch item.group {
                 case .history: penalty = 500_000
+                case .webHistory: penalty = 450_000
                 case .theme: penalty = 400_000
                 case .setting: penalty = 300_000
                 case .selection: penalty = 1_000
@@ -208,6 +216,7 @@ package final class PaletteModel: ObservableObject {
             }
             .sorted { $0.1 > $1.1 }
             .map(\.0)
+        if scope == nil || scope == .action, let typed = typedItem?(query) { results.insert(typed, at: 0) }
         selectedIndex = 0
     }
 
@@ -220,8 +229,10 @@ package final class PaletteModel: ObservableObject {
 
     /// How many of a group the query finds (nil: all of them), for its tab.
     package func count(of group: PaletteItem.Group?) -> Int {
-        guard let group else { return items.isEmpty ? 0 : ranked(items).count }
-        return ranked(items.filter { $0.group == group }).count
+        // The row made from the query counts in All and Action, where it shows.
+        let typed = (group == nil || group == .action) && !query.isEmpty && typedItem?(query) != nil ? 1 : 0
+        guard let group else { return (items.isEmpty ? 0 : ranked(items).count) + typed }
+        return ranked(items.filter { $0.group == group }).count + typed
     }
 
     /// The tabs as the palette shows them: All, then the groups offered.

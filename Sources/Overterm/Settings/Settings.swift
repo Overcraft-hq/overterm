@@ -627,7 +627,65 @@ package final class Settings: ObservableObject {
     /// suspended (`BrowserPageSuspension`); 0, never.
     package var browserSuspendAfter: Int { browserEnabled ? max(0, Int(number("browser.suspendAfter") ?? 0)) : 0 }
     /// Where the rail panel's servers, pinned and typed addresses open (browser Stage 4).
-    package var browserOpensIn: BrowserPanel.OpensIn { BrowserPanel.OpensIn(rawValue: string("browser.opensIn")) ?? .column }
+    package var browserOpensIn: BrowserPanel.OpensIn { BrowserPanel.OpensIn(rawValue: string("browser.opensIn")) ?? .page }
+    /// Browser UX: the toolbar's buttons beside the address, in the person's
+    /// order; the rest wait in the ✦ and ⋯ menus.
+    package var browserToolbarVisible: [BrowserToolbar.Action] {
+        BrowserToolbar.visible(order: value("browser.toolbarOrder")?.list ?? []) { bool($0.toggleKey) }
+    }
+    /// Browser UX stage 3: the page's edge tinted while an agent drives it.
+    package var browserDrivingBandTint: Bool { bool("browser.drivingBandTint") }
+    /// Where the driving band sits.
+    package var browserDrivingBandPosition: BrowserDriving.Position { BrowserDriving.Position(rawValue: string("browser.drivingBandPosition")) ?? .top }
+    /// Browser UX stage 4: the pages' tabs in the toolbar's row or their own.
+    package var browserTabRow: BrowserTabRow.Row { BrowserTabRow.Row(rawValue: string("browser.tabRow")) ?? .compact }
+    package var browserTabLayout: BrowserTabLayout { BrowserTabLayout(rawValue: string("browser.tabLayout")) ?? .row }
+    package var browserTabFold: BrowserTabRow.Fold { BrowserTabRow.Fold(rawValue: string("browser.tabFold")) ?? .auto }
+    package var browserStatusLine: BrowserStatusLine.Mode { BrowserStatusLine.Mode(rawValue: string("browser.statusLine")) ?? .auto }
+    package var browserDrawerTab: BrowserStatusLine.Tab { BrowserStatusLine.Tab(rawValue: string("browser.drawerTab")) ?? .console }
+    /// The new page's sections, in the person's order, those switched on.
+    package var browserStartSections: (order: [String], enabled: Set<BrowserStartView.SectionID>) {
+        (value("browser.startSections")?.list ?? [], Set(BrowserStartView.SectionID.allCases.filter { bool($0.toggleKey) }))
+    }
+    /// What the address field searches with.
+    package var browserSearchEngine: BrowserSearchEngine { BrowserSearchEngine(rawValue: string("browser.searchEngine")) ?? .duckDuckGo }
+    /// History kept, and for how many days.
+    package var browserHistoryEnabled: Bool { browserEnabled && bool("browser.history") }
+    package var browserHistoryDays: Int { max(1, Int(number("browser.historyDays") ?? 90)) }
+    /// Shields: the bundled filter lists, on by default.
+    package var browserShields: Bool { browserEnabled && bool("browser.shields") }
+    /// Saved passwords offered and filled (`BrowserLogins`), on by default.
+    package var browserPasswords: Bool { browserEnabled && bool("browser.passwords") }
+    /// A site's one login filled as its page loads, off by default.
+    package var browserPasswordsAutofill: Bool { browserPasswords && bool("browser.passwordsAutofill") }
+    /// Minutes unused before saved passwords lock again.
+    package var browserPasswordsLockAfter: Int { min(240, max(1, Int(number("browser.passwordsLockAfter") ?? 15))) }
+    /// The sites Shields are off for, by host.
+    package var browserShieldsOff: [String] {
+        (value("browser.shieldsOff")?.list ?? []).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+    }
+    /// What pages say they are (`browser.userAgent`), Safari's by default.
+    package var browserUserAgent: BrowserUserAgents.Choice { BrowserUserAgents.Choice(rawValue: string("browser.userAgent")) ?? .safari }
+    package var browserUserAgentCustom: String { string("browser.userAgentCustom") }
+    /// `browser.agentProfile`: "tab", or a profile's id.
+    package var browserAgentProfile: String {
+        let text = string("browser.agentProfile")
+        return text.isEmpty ? BrowserProfiles.agentFollowsTab : text
+    }
+    /// The browser's profiles, Default first.
+    package var browserProfiles: [BrowserProfile] { BrowserProfiles.list(value(BrowserProfiles.key)?.entries ?? [:]) }
+    /// A terminal's link: where the browser opens, or one size always.
+    package var browserLinksOpenIn: BrowserOpening.LinksOpenIn { BrowserOpening.LinksOpenIn(setting: string("browser.linksOpenIn")) }
+    /// Where a page from `source` opens (`BrowserOpening`).
+    package func browserOpenSize(for source: BrowserOpening.Source, fullOpen: Bool, other: Bool = false) -> BrowserOpening.Size {
+        BrowserOpening.size(for: source, opensIn: browserOpensIn, linksOpenIn: browserLinksOpenIn, fullOpen: fullOpen, other: other)
+    }
+    /// Pages restored at launch.
+    package var browserRestorePages: Bool { bool("browser.restorePages") }
+    /// What a new page starts as: ✦ or 🔒.
+    package var browserNewPageAccess: BrowserAccess.NewPage { BrowserAccess.NewPage(rawValue: string("browser.newPageAccess")) ?? .tab }
+    /// Browser UX: the agents' own listeners listed in Servers too.
+    package var browserServersShowAgents: Bool { bool("browser.serversShowAgents") }
     package var browserReloadOnSave: Bool { browserEnabled && bool("browser.reloadOnSave") }
     /// The files whose change reloads a page (BROW-G10); empty: any.
     package var browserReloadPatterns: [String] {

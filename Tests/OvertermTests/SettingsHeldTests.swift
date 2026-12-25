@@ -54,10 +54,12 @@ final class SettingsHeldTests: XCTestCase {
                 "kubernetes.helmPath", "terraform.roots", "terraform.productionPattern", "terraform.productionAccounts", "terraform.path",
                 "terraform.enabled", "terraform.agentWriteGuard", "terraform.agentAccess", "activity.enabled",
                 "activity.agentAccess",
+                // Which browser profile agents' pages use.
+                "browser.agentProfile",
                 // ACT-N4 (D-19): agents' proc_stop.
                 "activity.agentWrites",
                 // P01 (MCP-G6): every feature's agent switches.
-                "browser.agentControl", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
+                "browser.agentControl", "browser.newPageAccess", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentDrawings", "notes.agentWrites", "database.agentAccess",
                 "database.agentWrites", "docker.agentAccess", "docker.agentWrites",
                 // DOCK-G1: each engine's class, writable and agents' writes.
                 "docker.engines",
@@ -67,6 +69,8 @@ final class SettingsHeldTests: XCTestCase {
                 "browser.agentHosts", "browser.agentScreenshotMasking", "browser.extensions",
                 // BROW-N1: agents' simulator tools.
                 "browser.simulatorAgentAccess",
+                // R3: saved passwords offered and filled, autofill, and their lock.
+                "browser.passwords", "browser.passwordsAutofill", "browser.passwordsLockAfter",
                 // The clipboard history: what is kept, for how long, from where, and its key.
                 "clipboard.history", "clipboard.hotkey", "clipboard.maxItems", "clipboard.retentionDays", "clipboard.recordSecrets",
                 "clipboard.excludedApps",

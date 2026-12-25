@@ -77,7 +77,10 @@ extension E2ERunner {
         // The toolbar's eraser: this site's data, then everything.
         app.store.select(a)
         if !(app.browserItem?.isCollapsed == false) { app.toggleBrowser(nil) }
-        check("the toolbar has the eraser", app.browser?.view.findView(id: "browserSiteData") != nil)
+        check("the toolbar has the eraser, hidden by default", app.browser?.view.findView(id: "browserSiteData")?.isHidden == true)
+        check(
+            "…and ⋯ has Site Data",
+            app.browser?.developToolbarMenu().items.contains { $0.identifier?.rawValue == "browserDevelopMenu.siteData" && $0.submenu != nil } == true)
         _ = await eventually(3) { self.app.browser?.workspace === self.app.browserWorkspaces[a.id] }
         let items = app.browser?.siteDataMenu().items.map(\.title) ?? []
         check("its menu names the site", items == ["Clear This Site's Data (127.0.0.1)", "Clear All Browser Data…"], "\(items)")

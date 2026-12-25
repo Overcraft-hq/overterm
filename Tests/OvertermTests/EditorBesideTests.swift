@@ -65,7 +65,7 @@ final class EditorBesideTests: XCTestCase {
         let command = KeyCommands.byID["editor.goToFile"]
         XCTAssertEqual(command?.defaultKey, "cmd+p")
         XCTAssertEqual(command?.editor, true)
-        XCTAssertEqual(KeyCommands.all.filter { $0.defaultKey == "cmd+p" }.map(\.id), ["editor.goToFile"])
+        XCTAssertEqual(KeyCommands.all.filter { $0.defaultKey == "cmd+p" && !$0.browser }.map(\.id), ["editor.goToFile"], "the browser's Print is its own scope")
         XCTAssertEqual(KeyCommands.byID["view.presentation"]?.defaultKey, "shift+ctrl+cmd+p")
     }
 

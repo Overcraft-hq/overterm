@@ -127,6 +127,12 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // Settings ▸ Clipboard turns it on (an isolated run's key and
         // clipboard are its own).
         TerminalWindowController.wireClipboardHistory()
+        // The browser key's Passwords…: Settings ▸ Browser, at its passwords.
+        BrowserLogins.shared.openSettings = {
+            let front = NSApp.orderedWindows.compactMap { $0.windowController as? TerminalWindowController }.first
+            front?.showWindow(nil)
+            front?.openSettings(.browser, focus: "browser.passwords")
+        }
         // The menu bar item, as Settings ▸ General ▸ Menu Bar has it: with
         // "Always" it is there from launch (never in an isolated run).
         MenuBarItem.shared.setNeedsUpdate()
@@ -577,15 +583,20 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         DockMenu.menu(tabs: WindowList.tabs(first: windowController)) { id in WindowList.owner(ofTab: id)?.reveal(tabID: id) }
     }
 
-    /// Finder's Open With, or a drop on the Dock icon.
+    /// Finder's Open With, a drop on the Dock icon, an overterm: link — or,
+    /// as a browser, a web link from another app: full size, locked, in the
+    /// window in front (`openOutsideLink`). An isolated run takes no link.
     package func application(_ application: NSApplication, open urls: [URL]) {
         // Opened by a file or a link: they come before the window does.
         guard let windowController else { return pendingOpen += urls }
-        let files = urls.filter(\.isFileURL)
+        let (web, other) = BrowserDefault.split(urls)
+        let files = other.filter(\.isFileURL)
         if !files.isEmpty { windowController.open(files) }
         // One link at a time, and never in an isolated run: the user's own
         // links aren't a test's.
-        if !AppEnvironment.isIsolated, let link = urls.first(where: OvertermLink.isOne) { windowController.open(link: link.absoluteString) }
+        if !AppEnvironment.isIsolated, let link = other.first(where: OvertermLink.isOne) { windowController.open(link: link.absoluteString) }
+        guard BrowserDefault.takesLinks(isolated: AppEnvironment.isIsolated) else { return }
+        for url in web { (WindowList.front ?? windowController).openOutsideLink(url) }
     }
 
     /// What Overterm was opened with, before there was a window to open it in.

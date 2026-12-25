@@ -46,6 +46,42 @@ package enum BrowserDataStores {
         return store
     }
 
+    /// The store of a page in `profile`: Default's is `defaultStore` (the
+    /// shared one, or the tab's checkout's — as before profiles); another's
+    /// its own identifier's. An isolated run's are in memory, one each.
+    package static func store(profile: String, defaultStore: () -> WKWebsiteDataStore) -> WKWebsiteDataStore {
+        guard profile != BrowserProfile.defaultID, let id = UUID(uuidString: profile) else { return defaultStore() }
+        if let store = stores[id] { return store }
+        let store: WKWebsiteDataStore = AppEnvironment.isIsolated ? .nonPersistent() : WKWebsiteDataStore(forIdentifier: id)
+        stores[id] = store
+        profiles[ObjectIdentifier(store)] = profile
+        return store
+    }
+
+    /// Which profile each profile store is.
+    private static var profiles: [ObjectIdentifier: String] = [:]
+
+    /// The profile `store` is a profile store of; nil for Default's stores.
+    package static func profile(of store: WKWebsiteDataStore) -> String? { profiles[ObjectIdentifier(store)] }
+
+    /// Every store made this run: Default's shared and checkouts' and the profiles'.
+    package static var everyStore: [WKWebsiteDataStore] { [shared] + stores.values.filter { $0 !== sharedStore } }
+
+    /// A deleted profile's data gone: its store forgotten here, then
+    /// removed from disk — never in an isolated run, whose are in memory.
+    /// Its pages must be closed first (WebKit refuses a store in use).
+    package static func removeProfileStore(_ profile: String) async -> Error? {
+        guard let id = UUID(uuidString: profile) else { return nil }
+        if let store = stores.removeValue(forKey: id) { profiles[ObjectIdentifier(store)] = nil }
+        guard !AppEnvironment.isIsolated else { return nil }
+        do {
+            try await WKWebsiteDataStore.remove(forIdentifier: id)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     /// The identifier of a checkout's store: a UUID made from the
     /// namespace and the checkout's path, the same every launch.
     package nonisolated static func identifier(forCheckout checkout: String, namespace: String) -> UUID {
@@ -82,6 +118,13 @@ package enum BrowserDataStores {
         return records.count + cookies.count
     }
 
+    /// Every profile's store — Default's shared one, the checkouts' made
+    /// this run, each other profile's — emptied: Clear All's "every profile".
+    package static func clearEveryProfile(_ profiles: [BrowserProfile]) async {
+        for profile in profiles where !profile.isDefault { _ = store(profile: profile.id, defaultStore: { shared }) }
+        for store in everyStore { await clearAll(in: store) }
+    }
+
     /// Removes everything `store` keeps, every site's.
     package static func clearAll(in store: WKWebsiteDataStore) async {
         await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
@@ -89,9 +132,11 @@ package enum BrowserDataStores {
 
     /// The question Clear All Browser Data asks first: `checkout` is the
     /// checkout whose store the tab's pages use, nil for the shared one.
-    package nonisolated static func clearAllQuestion(checkout: String?) -> (title: String, detail: String) {
+    package nonisolated static func clearAllQuestion(checkout: String?, profile: String? = nil) -> (title: String, detail: String) {
         let whose: String
-        if let checkout, !checkout.isEmpty {
+        if let profile {
+            whose = "every site's cookies, storage and cache in the “\(profile)” profile. Other profiles keep theirs."
+        } else if let checkout, !checkout.isEmpty {
             whose =
                 "every site's cookies, storage and cache in this checkout's browser (\((checkout as NSString).lastPathComponent)). Other checkouts and the shared store keep theirs."
         } else {

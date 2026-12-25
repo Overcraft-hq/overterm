@@ -11,8 +11,21 @@ package final class BrowserWorkspace: ObservableObject {
     /// Page's alike (neither knows which it is): where a host that follows
     /// them all (web extensions, Stage 10) hears of each.
     package static var onMake: (@MainActor (BrowserWorkspace) -> Void)?
+    /// Every workspace alive, every window's: what a profile's deletion
+    /// closes its pages in.
+    package static let every = NSHashTable<BrowserWorkspace>.weakObjects()
+
+    /// Closes every page of `profile` here, the session's way — nothing to
+    /// Recently Closed. Answers how many closed.
+    @discardableResult
+    package func closePages(ofProfile profile: String) -> Int {
+        let doomed = pages.indices.filter { pages[$0].profile == profile }
+        for index in doomed.reversed() { remove(index, told: false) }
+        return doomed.count
+    }
 
     package init() {
+        Self.every.add(self)
         Self.onMake?(self)
         changedRelay = changed.sink { Self.anyChanged.send() }
     }
@@ -24,10 +37,10 @@ package final class BrowserWorkspace: ObservableObject {
     private var changedRelay: AnyCancellable?
     /// A page (never a private one) finished loading an address: the
     /// address book's recent visits (Stage 4).
-    package var onVisited: ((URL, String) -> Void)?
+    package var onVisited: ((URL, String, String) -> Void)?
     /// A page (never a private one) closed by a person or an agent — not by
     /// the tab or window going: the panel's Recently Closed (Stage 4).
-    package var onPageClosed: ((URL, String) -> Void)?
+    package var onPageClosed: ((URL, String, String) -> Void)?
     /// The last visit told of each page, so a title redrawn tells nothing twice.
     private var lastVisit: [ObjectIdentifier: String] = [:]
 
@@ -39,6 +52,11 @@ package final class BrowserWorkspace: ObservableObject {
     /// asked at each new page, so it follows the tab's checkout. A popup
     /// keeps its opener's. An agent's pages (BrowserMCP) are these pages.
     package var dataStore: () -> WKWebsiteDataStore = { BrowserDataStores.shared }
+    /// The profile a person's new page opens in (`BrowserProfileState`).
+    package var newPageProfile: () -> String = { BrowserProfile.defaultID }
+    /// The profile a page an agent's tool opens uses (`browser.agentProfile`):
+    /// asked with the profile of the page showing, if any.
+    package var agentProfile: (String?) -> String = { $0 ?? BrowserProfile.defaultID }
     /// Its terminal tab's environment's secret values, which a masked
     /// screenshot boxes out wherever the page shows them (`ScreenshotMask`).
     package var secretValues: () -> [String] = { [] }
@@ -61,17 +79,35 @@ package final class BrowserWorkspace: ObservableObject {
 
     /// A new page — after the one showing — loading `url` if given.
     @discardableResult
-    package func newPage(_ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true, isPrivate: Bool = false) -> BrowserSession {
-        let page = BrowserSession(configuration: configuration, dataStore: configuration == nil && !isPrivate ? dataStore() : nil, isPrivate: isPrivate)
+    package func newPage(
+        _ url: URL? = nil, configuration: WKWebViewConfiguration? = nil, select: Bool = true, isPrivate: Bool = false, origin: BrowserAccess.Origin = .tab,
+        profile: String? = nil
+    ) -> BrowserSession {
+        // Its profile as given (a popup's opener's, a session's), else an
+        // agent's as `browser.agentProfile` says, else the person's choice.
+        let profile = profile ?? (origin == .agent ? agentProfile(active?.profile) : newPageProfile())
+        let store = configuration == nil && !isPrivate ? BrowserDataStores.store(profile: profile, defaultStore: dataStore) : nil
+        let page = BrowserSession(configuration: configuration, dataStore: store, isPrivate: isPrivate, profile: profile)
         // An agent's call holds the page it acts on and those that page
         // opens (`holdAgentGuard`) — never the person's other pages.
         if guardHolds > 0, configuration != nil { guardedPages.insert(ObjectIdentifier(page)) }
         insert(page, select: select)
+        // What it starts as — ✦ or 🔒 — the window's to say (`browser.newPageAccess`);
+        // a session's pages come back as they were.
+        // The origin as given: an agent's only from its own tool or a page
+        // its call drives, never inferred from a hold on another page.
+        if !restoring { onNewPage?(page, origin) }
         if select { wakeActive() }
         if let url { page.load(url) }
         changed.send()
         return page
     }
+
+    /// A page made here, and where it came from: the window locks it, or
+    /// marks it to ask, as `browser.newPageAccess` says (browser UX).
+    package var onNewPage: ((BrowserSession, BrowserAccess.Origin) -> Void)?
+    /// A session's pages being made again: no new page's rule applies.
+    private var restoring = false
 
     /// `page` made one of this workspace's: what it tells goes to this
     /// workspace, it goes after the one showing — after the kept and pinned
@@ -103,14 +139,21 @@ package final class BrowserWorkspace: ObservableObject {
                 let key = "\(url.absoluteString)\u{0}\(title)"
                 guard self.lastVisit[ObjectIdentifier(page)] != key else { return }
                 self.lastVisit[ObjectIdentifier(page)] = key
-                self.onVisited?(url, title)
+                self.onVisited?(url, title, page.profile)
+                // History: never a page an agent drives (`BrowserHistory.records`).
+                BrowserHistoryService.shared.record(
+                    url, title: title, profile: page.profile, isPrivate: page.isPrivate, agentDriven: page.driving != nil || page.agentActing())
+                BrowserFavicons.pageLoaded(page)
             }
         // The name given: the strip redraws and the session is saved.
         let marks = page.$customTitle.map { _ in () }
             .merge(with: page.$isPinned.map { _ in () }, page.$isSuspended.map { _ in () }, page.$isKept.map { _ in () })
             .dropFirst(4)
             .sink { [weak self] in self?.changed.send() }
-        pageObservers[ObjectIdentifier(page)] = [visits, marks]
+        // An agent starting or stopping on it: its tab's ✦ (browser UX).
+        let driving = page.$driving.map { $0 != nil }.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in self?.changed.send() }
+        pageObservers[ObjectIdentifier(page)] = [visits, marks, driving]
     }
 
     /// The page's hooks, each to this workspace — set again when a page
@@ -135,11 +178,18 @@ package final class BrowserWorkspace: ObservableObject {
             return self.guardHolds > 0 && self.guardedPages.contains(id)
         }
         let isPrivate = page.isPrivate
-        page.onOpenPage = { [weak self] configuration, url in
+        page.onOpenPage = { [weak self, weak page] configuration, url in
             // window.open hands the page its URL itself; a plain _blank link
             // has nothing to load until WebKit does. A private page's popup
-            // is private: its opener's store, and marked so.
-            self?.newPage(nil, configuration: configuration, isPrivate: isPrivate).webView
+            // is private: its opener's store, and marked so. A locked page's
+            // popup is locked too (browser UX).
+            guard let self else { return nil }
+            // A popup of a page an agent's call drives is that agent's.
+            let byAgent = page.map { self.guardedPages.contains(ObjectIdentifier($0)) } ?? false
+            let popup = self.newPage(
+                nil, configuration: configuration, isPrivate: isPrivate, origin: byAgent ? .agent : .tab, profile: page?.profile ?? BrowserProfile.defaultID)
+            if page?.isKept == true, !popup.isKept { self.setKept(popup, true) }
+            return popup.webView
         }
     }
 
@@ -219,6 +269,8 @@ package final class BrowserWorkspace: ObservableObject {
     /// The addresses of the pages closed last, newest last — ⇧⌘T opens
     /// them again (BROW-U7). Memory only, ten at most.
     package private(set) var closedPages: [URL] = []
+    /// Each closed page's profile, in `closedPages`' order: it reopens in it.
+    private var closedProfiles: [String] = []
     package static let closedLimit = 10
 
     /// Closes a page; its neighbour shows. The last one closing leaves the
@@ -229,11 +281,15 @@ package final class BrowserWorkspace: ObservableObject {
         guard pages.indices.contains(index) else { return }
         let page = pages.remove(at: index)
         lastVisit[ObjectIdentifier(page)] = nil
-        if told, !page.isPrivate, let url = page.url { onPageClosed?(url, page.title) }
+        if told, !page.isPrivate, let url = page.url { onPageClosed?(url, page.title, page.profile) }
         // A private page leaves nothing behind, not even its address.
         if !page.isPrivate, let url = page.url, url.scheme != "about", url.scheme != "data" {
             closedPages.append(url)
-            if closedPages.count > Self.closedLimit { closedPages.removeFirst(closedPages.count - Self.closedLimit) }
+            closedProfiles.append(page.profile)
+            if closedPages.count > Self.closedLimit {
+                closedPages.removeFirst(closedPages.count - Self.closedLimit)
+                closedProfiles.removeFirst(closedProfiles.count - Self.closedLimit)
+            }
         }
         pageObservers[ObjectIdentifier(page)] = nil
         BrowserExtensions.shared.pageClosed(page, in: self)
@@ -294,6 +350,20 @@ package final class BrowserWorkspace: ObservableObject {
         changed.send()
     }
 
+    /// A vertical tab dragged (daily driver): the page at `from` to `to`,
+    /// held within its run — kept, pinned, the rest (`BrowserPageOrder.moved`);
+    /// the one showing keeps showing. The row's tabs follow: one order.
+    @discardableResult
+    package func move(from: Int, to: Int) -> Bool {
+        guard let place = BrowserPageOrder.moved(from: from, to: to, pins: pages.map(\.isPinned), kept: pages.map(\.isKept)) else { return false }
+        let shown = active
+        let page = pages.remove(at: from)
+        pages.insert(page, at: place)
+        if let shown, let now = pages.firstIndex(where: { $0 === shown }) { activeIndex = now }
+        changed.send()
+        return true
+    }
+
     /// The pinned pages first, each side in its order (a session's, say,
     /// written by hand); the one showing keeps showing.
     private func settlePins() {
@@ -309,16 +379,17 @@ package final class BrowserWorkspace: ObservableObject {
     package func duplicate(_ index: Int) -> BrowserSession? {
         guard pages.indices.contains(index), let url = pages[index].url else { return nil }
         let isPrivate = pages[index].isPrivate
+        let profile = pages[index].profile
         select(index)
         // A private page's duplicate is private (a store of its own).
-        return newPage(url, isPrivate: isPrivate)
+        return newPage(url, isPrivate: isPrivate, profile: profile)
     }
 
     /// The page closed last, open again and showing; nil when none was.
     @discardableResult
     package func reopenClosed() -> BrowserSession? {
         guard let url = closedPages.popLast() else { return nil }
-        return newPage(url)
+        return newPage(url, profile: closedProfiles.popLast())
     }
 
     // MARK: Site data (BROW-G8)
@@ -403,10 +474,12 @@ package final class BrowserWorkspace: ObservableObject {
     /// when `showing` (it was when the session was saved), else the page
     /// showing here keeps showing.
     package func restoreKept(_ saved: BrowserSavedPages, showing: Bool) {
+        restoring = true
+        defer { restoring = false }
         var restored: [BrowserSession] = []
         for (index, url) in saved.urls.enumerated() {
             let mark = saved.mark(at: index)
-            let page = newPage(select: false)
+            let page = newPage(select: false, profile: restoredProfile(mark))
             if mark.isSuspended, !(showing && index == saved.active) {
                 page.holdSuspended(url: url, title: "")
             } else {
@@ -424,9 +497,15 @@ package final class BrowserWorkspace: ObservableObject {
         changed.send()
     }
 
+    /// A session's page's profile: its own if it still exists, else
+    /// Default's — an old session's pages are Default's.
+    private func restoredProfile(_ mark: BrowserPageMark) -> String {
+        BrowserProfiles.resolve(mark.profile, in: BrowserProfileState.shared.profiles)
+    }
+
     /// What the session keeps of what the person gave a page.
     package static func mark(of page: BrowserSession) -> BrowserPageMark {
-        BrowserPageMark(title: page.customTitle, pinned: page.isPinned, suspended: page.isSuspended)
+        BrowserPageMark(title: page.customTitle, pinned: page.isPinned, suspended: page.isSuspended, profile: page.profile)
     }
 
     // MARK: Suspending a page
@@ -451,7 +530,7 @@ package final class BrowserWorkspace: ObservableObject {
     @discardableResult
     package func suspend(_ page: BrowserSession) -> Bool {
         guard let index = pages.firstIndex(where: { $0 === page }), suspensionRefusal(index) == nil, let url = page.url else { return false }
-        let held = BrowserSession(dataStore: page.webView.configuration.websiteDataStore)
+        let held = BrowserSession(dataStore: page.webView.configuration.websiteDataStore, profile: page.profile)
         held.holdSuspended(url: url, title: page.title)
         held.customTitle = page.customTitle
         held.isPinned = page.isPinned
@@ -488,6 +567,8 @@ package final class BrowserWorkspace: ObservableObject {
     /// A session's pages back, none loaded twice: each address a page, `active` showing.
     /// Each made the showing one in turn, so the next goes after it: in order.
     package func restore(_ urls: [URL], active: Int, marks: [BrowserPageMark] = []) {
+        restoring = true
+        defer { restoring = false }
         var restored: [BrowserSession] = []
         let showing = urls.isEmpty ? 0 : min(max(active, 0), urls.count - 1)
         for (index, url) in urls.enumerated() {
@@ -496,10 +577,10 @@ package final class BrowserWorkspace: ObservableObject {
             // nothing loaded until it shows — but the one showing.
             let page: BrowserSession
             if mark.isSuspended, index != showing {
-                page = newPage()
+                page = newPage(profile: restoredProfile(mark))
                 page.holdSuspended(url: url, title: "")
             } else {
-                page = newPage(url)
+                page = newPage(url, profile: restoredProfile(mark))
             }
             page.customTitle = mark.title
             page.isPinned = mark.isPinned
@@ -516,7 +597,30 @@ package final class BrowserWorkspace: ObservableObject {
     /// never a kept one (BROW-N8): the call ends saying so.
     private func current() throws -> BrowserSession {
         if active?.isKept == true { throw BrowserError.kept }
-        return active ?? newPage()
+        if let active { return active }
+        let page = newPage(origin: .agent)
+        agentCalls.last?.drive(page)
+        return page
+    }
+
+    /// The agent calls running on this browser, the newest last: a page one
+    /// opens or selects is driven by it (`BrowserDrivingCall.drive`).
+    package var agentCalls: [BrowserDrivingCall] = []
+
+    /// The page an agent's tool is about, as the access checks see it: an
+    /// indexed tool's page (`browser_network`'s and `browser_network_request`'s
+    /// `tab`, `browser_tab_select`'s and `browser_tab_close`'s `index`) —
+    /// never a locked one —, nil for one that opens a page or only lists,
+    /// else the page showing.
+    package func agentTarget(of tool: String, arguments: [String: Any]) -> BrowserSession? {
+        switch tool {
+        case "browser_tabs", "browser_tab_new": return nil
+        case "browser_tab_select", "browser_tab_close": return (arguments["index"] as? Int).flatMap(agentPage)
+        case "browser_network", "browser_network_request":
+            if let index = arguments["tab"] as? Int { return agentPage(index) }
+            return agentActive
+        default: return agentActive
+        }
     }
 
     /// The page showing as an agent may see it: none while a kept one shows.
@@ -571,7 +675,8 @@ extension BrowserWorkspace: AgentBrowser {
     package func url(ofTab index: Int) -> URL? { agentPage(index)?.url }
 
     package func openTab(_ url: URL?, timeout: TimeInterval) async throws {
-        let page = newPage()
+        let page = newPage(origin: .agent)
+        agentCalls.last?.drive(page)
         // Made inside an agent's call: held as the page it acts on, a redirect from its first load too.
         if guardHolds > 0 { guardedPages.insert(ObjectIdentifier(page)) }
         if let url { try await page.navigate(url, timeout: timeout) }
@@ -579,6 +684,7 @@ extension BrowserWorkspace: AgentBrowser {
 
     package func selectTab(_ index: Int) throws {
         guard let page = agentPage(index), let real = pages.firstIndex(where: { $0 === page }) else { throw BrowserError.noTab(index) }
+        agentCalls.last?.drive(page)
         select(real)
     }
 

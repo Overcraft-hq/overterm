@@ -20,8 +20,12 @@ extension TerminalWindowController {
         if let workspace = browserPageHost.workspace, workspace.pages.contains(where: { $0 === page }) {
             return (.toTab, BrowserMove.title(.toTab, tabHasAgent: tab.askableAgent != nil))
         }
-        if let workspace = browserWorkspaces[tab.id], workspace.pages.contains(where: { $0 === page }) {
-            return (.toBrowserPage, BrowserMove.title(.toBrowserPage, tabHasAgent: tab.askableAgent != nil))
+        // Browser UX stage 5: a tab's page is locked or unlocked where it is
+        // — the lock is a kept page's isolation (`BrowserKeptPage`): no tool
+        // of any tab reaches it, and it stays when you switch tabs.
+        if let owner = self.tab(owningPage: page), let workspace = browserWorkspaces[owner.id], workspace.pages.contains(where: { $0 === page }) {
+            let direction: BrowserMove.Direction = page.isKept ? .toTab : .toBrowserPage
+            return (direction, BrowserMove.title(direction, tabHasAgent: tab.askableAgent != nil))
         }
         return nil
     }
@@ -29,34 +33,22 @@ extension TerminalWindowController {
     /// The verb for `page`, wherever it is: to the other place.
     @discardableResult
     package func moveBrowserPage(_ page: BrowserSession) -> Bool {
-        switch browserMove(for: page)?.direction {
-        case .toBrowserPage: movePageToBrowserPage(page)
-        case .toTab: movePageToTab(page)
-        case nil: false
-        }
+        // The retired Browser Page's own pages, from a session of before:
+        // into this tab, as before. Any other page: its lock switched.
+        if let workspace = browserPageHost.workspace, workspace.pages.contains(where: { $0 === page }) { return movePageToTab(page) }
+        guard browserMove(for: page) != nil else { return false }
+        return setBrowserPageKept(page, !page.isKept)
     }
 
     /// The selected tab's page to the Browser Page, shown there: out of the
     /// tab's agents' reach, a call of theirs on it ended.
     @discardableResult
     package func movePageToBrowserPage(_ page: BrowserSession) -> Bool {
-        guard Settings.shared.browserEnabled, let tab = store.selected, let source = browserWorkspaces[tab.id] else { return false }
-        guard source.take(page, endingCalls: BrowserError.moved) else { return false }
-        // The column lets go now, not on its sink's next turn — which would
-        // park the web view after the page put it in its own view.
-        if browser?.workspace === source { browser?.show(source, ports: tab.ports + tab.containerPorts + tab.forwardPorts) }
-        let target = windowBrowserWorkspace()
-        target.adopt(page)
-        showBrowserPage()
-        if store.showingOverlay == .browser {
-            browserPageHost.setShowing(true, ports: tab.ports + tab.containerPorts + tab.forwardPorts)
-        }
-        return true
+        // Browser UX stage 5: "to the Browser Page" is the page locked where it is.
+        guard Settings.shared.browserEnabled, !page.isKept else { return false }
+        return setBrowserPageKept(page, true)
     }
 
-    /// The Browser Page's page into the selected tab — the tab it once came
-    /// from may be gone — and its column opened on it. Its agents can see it
-    /// now; the host gate asks at their next read if its host isn't theirs.
     @discardableResult
     package func movePageToTab(_ page: BrowserSession) -> Bool {
         guard Settings.shared.browserEnabled, let tab = store.selected, let source = browserPageHost.workspace,
@@ -84,7 +76,7 @@ extension TerminalWindowController {
     /// The page `browser.movePage` would move now.
     package var shownMovablePage: BrowserSession? {
         guard Settings.shared.browserEnabled else { return nil }
-        if store.showingOverlay == .browser { return browserPageHost.workspace?.active }
+        if store.showingOverlay == .browser { return browser?.session }
         guard store.showingOverlay == nil, isBrowserPageShowing else { return nil }
         return browser?.session
     }
@@ -95,7 +87,7 @@ extension TerminalWindowController {
         return [
             PaletteItem(
                 id: "a.browserMovePage", group: .action, title: move.title, subtitle: BrowserMove.subtitle(move.direction),
-                symbol: "rectangle.2.swap", command: "browser.movePage"
+                symbol: page.isKept ? "lock.open" : "lock", command: "browser.movePage"
             ) { [weak self, weak page] _, _ in
                 guard let self, let page else { return }
                 self.moveBrowserPage(page)

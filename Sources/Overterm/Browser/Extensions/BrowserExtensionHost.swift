@@ -412,6 +412,8 @@ final class BrowserExtensionHost: NSObject, WKWebExtensionControllerDelegate {
         }
         owner.trace("popup: shown")
         popover.behavior = .transient
+        // The window's appearance — the theme's —, not the system's.
+        popover.appearance = anchor.effectiveAppearance
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         owner.popoverShown(popover, page: action.popupWebView)
         completionHandler(nil)
