@@ -217,7 +217,7 @@ private struct BrowserPanelRowView: View {
         if let url = row.url {
             if row.opensInEitherSize, !row.isPrivate {
                 ForEach(profiles.filter { $0.id != row.profile }) { profile in
-                    Button("Open in \(profile.name)") { actions.openInProfile(row, profile.id) }
+                    Button("Open in \(profile.name)" as String) { actions.openInProfile(row, profile.id) }
                 }
             }
             if BrowserOpenIn.canOpen(url) {
