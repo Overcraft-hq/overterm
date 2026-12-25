@@ -101,7 +101,12 @@ package final class SettingsPageModel: ObservableObject {
     package enum Mode: String { case ui, json }
 
     @Published package var section: SettingsSection = .general
+    /// The search applied to the page. Its field holds what is typed and
+    /// sets this after `searchDelay` (`SettingsSearchField`); set here, it
+    /// applies at once.
     @Published package var search = ""
+    /// How long typing pauses before the page follows the field: 120 ms.
+    package nonisolated static let searchDelay: UInt64 = 120_000_000
     /// The setting the page was opened on (⌘K's): scrolled to and marked.
     @Published package var focus: String?
     /// Moves on every `show(_:focus:)`, so the same setting picked again scrolls to it again.
@@ -539,9 +544,7 @@ package struct SettingsPageView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.dimText)
-                TextField("Search settings", text: $model.search)
-                    .textFieldStyle(.plain)
-                    .accessibilityIdentifier("settings.search")
+                SettingsSearchField(model: model)
             }
             .padding(.horizontal, 10)
             .frame(height: ChromeMetrics.row(30))
@@ -757,6 +760,61 @@ package struct SettingsPageView: View {
                 AgentToolsOverview(settings: settings, theme: theme)
             }
         }
+    }
+}
+
+/// The search's field. What is typed stays here, so a keystroke redraws
+/// the field alone — bound to the model, every keystroke redrew the whole
+/// page and every row in it. The page follows after a pause in typing
+/// (`SettingsPageModel.searchDelay`), at once when the field is cleared or
+/// Return is pressed; the model's `search` set from elsewhere (a picked
+/// row, Open, a scenario) comes back into the field.
+private struct SettingsSearchField: View {
+    @ObservedObject var model: SettingsPageModel
+    @State private var text = ""
+    /// What this field last gave the model: a change to `search` that isn't
+    /// it came from elsewhere.
+    @State private var sent = ""
+    @State private var pending: Task<Void, Never>?
+
+    var body: some View {
+        TextField("Search settings", text: $text)
+            .textFieldStyle(.plain)
+            .accessibilityIdentifier("settings.search")
+            .onAppear {
+                text = model.search
+                sent = model.search
+            }
+            .onDisappear { pending?.cancel() }
+            .onChange(of: text) { _, typed in typedChanged(typed) }
+            .onSubmit { apply(text) }
+            .onChange(of: model.search) { _, applied in
+                guard applied != sent else { return }
+                pending?.cancel()
+                pending = nil
+                sent = applied
+                text = applied
+            }
+    }
+
+    private func typedChanged(_ typed: String) {
+        pending?.cancel()
+        pending = nil
+        guard typed != model.search else { return }
+        // Cleared: the section comes back at once.
+        guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return apply(typed) }
+        pending = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: SettingsPageModel.searchDelay)
+            guard !Task.isCancelled else { return }
+            apply(typed)
+        }
+    }
+
+    private func apply(_ typed: String) {
+        pending?.cancel()
+        pending = nil
+        sent = typed
+        if model.search != typed { model.search = typed }
     }
 }
 
