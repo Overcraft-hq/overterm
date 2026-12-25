@@ -37,6 +37,23 @@ package struct PaneHeaderActions {
     /// Ask Why on a failed command (FLOW-U4): the last finished command,
     /// its exit code and its output's end to an agent.
     package var askWhy: (TerminalView) -> Void = { _ in }
+    /// Rename Pane: a double-click on the header.
+    package var rename: (TerminalView) -> Void = { _ in }
+    /// What the header has to say changed: with headers shown on hover, the
+    /// host keeps one that must be read (`PaneHeaderNeed`).
+    package var needs: (TerminalView, PaneHeaderNeed) -> Void = { _, _ in }
+}
+
+/// Each chip that must be read says so where it is drawn: the host learns
+/// from the header itself, never from a second list of what it may show.
+private struct PaneHeaderNeedKey: PreferenceKey {
+    static let defaultValue = PaneHeaderNeed.nothing
+    static func reduce(value: inout PaneHeaderNeed, nextValue: () -> PaneHeaderNeed) { value = max(value, nextValue()) }
+}
+
+extension View {
+    /// Shown whatever `appearance.paneHeaders` says about hovering.
+    fileprivate func needsHeader(_ need: PaneHeaderNeed = .stays) -> some View { preference(key: PaneHeaderNeedKey.self, value: need) }
 }
 
 /// The bar across the top of every terminal pane: what is running here,
@@ -71,22 +88,39 @@ package struct PaneHeaderView: View {
     private var isFocused: Bool { tab.terminal === pane }
     private var isSplit: Bool { tab.terminals.count > 1 }
 
-    /// The pane's own title where it has one — in a split the panes are
-    /// different programs, and repeating the tab's title four times says
-    /// nothing.
-    private var title: String {
-        guard isSplit, let own = pane.title, !own.isEmpty else { return tab.title }
-        return Tab.shortened(own)
+    /// The pointer is on the header: its controls show, on an unfocused pane too.
+    @State private var hovering = false
+    private var showsControls: Bool { isFocused || hovering }
+
+    /// The program, then its folder. The pane's own title where it has one —
+    /// in a split the panes are different programs, and repeating the tab's
+    /// title four times says nothing.
+    private var title: PaneTitle {
+        let own = isSplit ? pane.title.flatMap { $0.isEmpty ? nil : $0 } : nil
+        return PaneTitle(
+            name: pane.givenName ?? (own == nil ? tab.customTitle : nil), title: own ?? tab.shellTitle,
+            directory: pane.workingDirectory ?? (isSplit ? nil : tab.workingDirectory))
     }
 
     package var body: some View {
+        let title = title
         HStack(spacing: 8) {
-            Text(title)
+            Text(verbatim: title.name)
                 .font(.system(size: ChromeMetrics.text(12), weight: .semibold))
                 .foregroundStyle(isFocused ? theme.text : theme.text2)
                 .lineLimit(1)
+                .accessibilityIdentifier("pane.program")
+            if let folder = title.folder {
+                Text(verbatim: folder)
+                    .font(.system(size: ChromeMetrics.text(12)))
+                    .foregroundStyle(theme.text3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(pane.workingDirectory ?? tab.workingDirectory ?? folder)
+                    .accessibilityIdentifier("pane.folder")
+            }
             if let group = store.group(of: tab) {
-                GroupLabel(group: group, theme: theme)
+                GroupLabel(group: group, theme: theme, folder: title.folder)
             }
             if let pin = pane.kubePin {
                 KubePinLabel(pin: pin, theme: theme)
@@ -130,6 +164,7 @@ package struct PaneHeaderView: View {
                 .help(KeyHints.help("Keys typed here go to the other framed panes too — click to stop", command: "splits.mirrorKeys", keys: keys))
                 .accessibilityLabel("Mirroring Keys")
                 .accessibilityIdentifier("pane.mirroring")
+                .needsHeader()
             }
             if pane.inputLocked {
                 // Says why nothing typed arrives; a click unlocks.
@@ -147,6 +182,7 @@ package struct PaneHeaderView: View {
                 .help(PaneInputLock.lockedHelp)
                 .accessibilityLabel("Input Locked")
                 .accessibilityIdentifier("pane.inputLocked")
+                .needsHeader()
             }
             if !blocks.promptQueue.isEmpty {
                 // What waits for the agent's turn to end, and why the first one waits.
@@ -166,6 +202,7 @@ package struct PaneHeaderView: View {
                 .accessibilityLabel(Self.queueLabel(blocks))
                 .accessibilityValue(blocks.promptQueueHold?.words ?? "")
                 .accessibilityIdentifier("pane.promptQueue")
+                .needsHeader()
             }
             if blocks.rendererUnhealthy {
                 // libghostty's renderer said it failed (TERM-G9): what shows
@@ -179,6 +216,7 @@ package struct PaneHeaderView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(PaneBlocks.unhealthy)
                 .accessibilityIdentifier("pane.rendererUnhealthy")
+                .needsHeader()
             }
             if let hint = blocks.shownBridgeHint {
                 // An agent started by hand gets none of Overterm's tools
@@ -206,6 +244,7 @@ package struct PaneHeaderView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(hint.text)
                 .accessibilityIdentifier("pane.bridgeHint")
+                .needsHeader()
             }
             Spacer(minLength: 4)
             if let link = blocks.hoveredLink {
@@ -235,6 +274,7 @@ package struct PaneHeaderView: View {
                 )
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("pane.clipboard")
+                .needsHeader(.shows)
             } else if let keys = blocks.pendingKeys {
                 // A multi-key binding's first key was pressed (TERM-G9): the
                 // terminal waits for the next one instead of typing it.
@@ -246,6 +286,7 @@ package struct PaneHeaderView: View {
                 .layoutPriority(1)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("pane.keySequence")
+                .needsHeader(.shows)
             } else if let notice = blocks.notice {
                 // What ⇧⌘C or ⌘R just did, or why they did nothing (TERM-U6).
                 HStack(spacing: 5) {
@@ -256,6 +297,7 @@ package struct PaneHeaderView: View {
                 .layoutPriority(1)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("pane.notice")
+                .needsHeader(.shows)
             } else if let failure = blocks.ledger.lastFinished, failure.failed, blocks.ledger.running == nil {
                 failed(failure)
             } else if tab.statusTerminal === pane {
@@ -302,11 +344,20 @@ package struct PaneHeaderView: View {
                 ) { actions.toggleLock(pane) }
                 button("xmark", KeyHints.help("Close", command: "tabs.close", keys: keys)) { actions.close(pane) }
             }
-            .foregroundStyle(theme.text2)
+            // Drawn clear, not taken out: they keep their place, so nothing
+            // shifts when they come, and VoiceOver finds them on every pane
+            // (SwiftUI drops what is at opacity 0 from accessibility).
+            .foregroundStyle(showsControls ? theme.text2 : Color.clear)
         }
         .padding(.leading, 12)
         .padding(.trailing, 6)
         .frame(height: SplitHostView.headerHeight)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { actions.rename(pane) }
+        .onHover { hovering = $0 }
+        .onPreferenceChange(PaneHeaderNeedKey.self) { [needs = actions.needs, weak pane] need in
+            MainActor.assumeIsolated { if let pane { needs(pane, need) } }
+        }
         .background(theme.card)
         .overlay(alignment: .bottom) {
             // A pane pinned to production carries the page's red band from the start.
@@ -414,12 +465,16 @@ package struct PaneHeaderView: View {
 private struct GroupLabel: View {
     @ObservedObject var group: TabGroup
     @ObservedObject var theme: ChromeTheme
+    /// The folder already said: a group is usually its checkout's name.
+    var folder: String?
 
     var body: some View {
-        Text(verbatim: group.name)
-            .font(.system(size: ChromeMetrics.text(12)))
-            .foregroundStyle(theme.text3)
-            .lineLimit(1)
+        if group.name != folder {
+            Text(verbatim: group.name)
+                .font(.system(size: ChromeMetrics.text(12)))
+                .foregroundStyle(theme.text3)
+                .lineLimit(1)
+        }
     }
 }
 
@@ -713,6 +768,7 @@ private struct KubePinLabel: View {
         .background(RoundedRectangle(cornerRadius: 5).fill(pin.isProduction ? KubernetesPageView.production : theme.rowSel))
         .help(pin.help)
         .accessibilityIdentifier("pane.kubeContext")
+        .needsHeader()
         // Onboarding T2: a pane pinned to production says so here, and
         // `KubeRunWarningLabel` leaves a pin's warning to this label.
         .onAppear {
@@ -740,6 +796,7 @@ private struct KubePinLostLabel: View {
         .background(RoundedRectangle(cornerRadius: 5).fill(KubernetesPageView.production))
         .help(lost.help)
         .accessibilityIdentifier("pane.kubePinLost")
+        .needsHeader()
     }
 }
 
@@ -783,6 +840,7 @@ package struct KubeRunWarningLabel: View {
             .help(warning.help)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("pane.kubeWarning")
+            .needsHeader()
             // Onboarding T2: the first pane whose header says production.
             .onAppear { Start.shared.note(.productionPane(.kubernetes(context: warning.displayName))) }
         }
@@ -820,6 +878,7 @@ package struct SandboxLabel: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(said.text)
             .accessibilityIdentifier("pane.sandbox")
+            .needsHeader()
         }
     }
 }
@@ -845,6 +904,7 @@ package struct SandboxRefusalLabel: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(refusal.text)
         .accessibilityIdentifier("pane.sandboxRefusal")
+        .needsHeader()
     }
 }
 
@@ -874,6 +934,7 @@ package struct KillsNotGuardedLabel: View {
                 .fixedSize()
                 .help(said.help)
                 .accessibilityIdentifier("pane.killsNotGuarded")
+                .needsHeader()
         }
     }
 }
@@ -913,6 +974,7 @@ package struct DiskFullLabel: View {
             .help("A command here failed for want of space — the Disk page shows what could go; nothing is cleaned on its own")
             .accessibilityLabel(Text(verbatim: mark.label))
             .accessibilityIdentifier("pane.diskFull")
+            .needsHeader()
         }
     }
 }
@@ -942,6 +1004,7 @@ package struct TerraformRunWarningLabel: View {
                     .fixedSize()
                     .help(notGuarded)
                     .accessibilityIdentifier("pane.terraformNotGuarded")
+                    .needsHeader()
             }
         }
     }
@@ -960,6 +1023,7 @@ package struct TerraformRunWarningLabel: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(verbatim: shutting))
             .accessibilityIdentifier("pane.terraformShuttingDown")
+            .needsHeader()
         } else if let ask = monitor.asks[tag] {
             // The ask before anyone answers (3.3): said, never answered here.
             HStack(spacing: 4) {
@@ -977,6 +1041,7 @@ package struct TerraformRunWarningLabel: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(verbatim: ask.summary))
             .accessibilityIdentifier("pane.terraformAsk")
+            .needsHeader()
         } else if let warning = monitor.warnings[tag] {
             HStack(spacing: 4) {
                 Image(systemName: warning.isProduction ? "exclamationmark.octagon.fill" : "square.stack.3d.up")
@@ -1003,6 +1068,7 @@ package struct TerraformRunWarningLabel: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(verbatim: warning.isProduction ? warning.label + " PRODUCTION" : warning.label))
             .accessibilityIdentifier("pane.terraformWarning")
+            .needsHeader()
             // Onboarding T2: the first pane whose header says production.
             .background {
                 if warning.isProduction {

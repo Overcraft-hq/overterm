@@ -11,7 +11,7 @@ final class PaneMenuTests: XCTestCase {
                 "(Copy)", "Paste", "Select All", "—",
                 "(Ask an Agent About the Selection…)", "(Copy the Last Command's Output)", "(Run the Last Command Again)", "(Commands Run in This Pane…)", "Open Output in Editor", "Save Output As…",
                 "Search Terminal & Files…", "—",
-                "Split Right", "Split Down", "(Zoom Pane)", "Clear the Screen", "—",
+                "Split Right", "Split Down", "Split Best Fit", "(Zoom Pane)", "Rename Pane…", "Clear the Screen", "—",
                 "Suspend Tab", "Lock Pane Input", "Tab Info", "—",
                 "Close Tab",
             ])

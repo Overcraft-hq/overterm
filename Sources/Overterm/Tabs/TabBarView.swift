@@ -111,6 +111,8 @@ package struct TabBarView: View {
     @ObservedObject private var keys = Keybindings.shared
     /// The selected tab's branch note, from the vault's loaded index (NOTE-N1).
     @ObservedObject private var branchNotes = BranchNotes.shared
+    /// Which of the buttons at its end are shown (`StripButton`).
+    @ObservedObject private var settings = Settings.shared
     package let actions: TabBarActions
     package let groupActions: TabGroupActions
 
@@ -179,6 +181,9 @@ package struct TabBarView: View {
         }
         .onPreferenceChange(OverlayChipFramesKey.self) { frames in
             MainActor.assumeIsolated { store.overlayFrames = frames }
+        }
+        .onPreferenceChange(StripEndFramesKey.self) { frames in
+            MainActor.assumeIsolated { store.stripEndFrames = frames }
         }
     }
 
@@ -289,30 +294,37 @@ package struct TabBarView: View {
                 .padding(.trailing, 6)
             StashedGroupsChip(store: store, theme: theme, restore: groupActions.restore)
                 .padding(.trailing, 4)
-            if let pr = diff.branch.flatMap({ worktrees.pullRequests[$0] }) {
+            if settings.bool(StripButton.pullRequest.key), let pr = diff.branch.flatMap({ worktrees.pullRequests[$0] }) {
                 PullRequestChip(pr: pr, theme: theme, action: actions.showPullRequest)
+                    .stripEnd(.button(.pullRequest))
                     .padding(.trailing, 6)
             }
-            if let path = branchNotes.note(repo: worktrees.main.map { BranchNotes.repoName(main: $0.path) }, branch: diff.branch) {
+            if settings.bool(StripButton.branchNote.key), let path = branchNotes.note(repo: worktrees.main.map { BranchNotes.repoName(main: $0.path) }, branch: diff.branch) {
                 BranchNoteChip(open: branchNotes.openTasks(path).count, theme: theme) { BranchNotes.shared.open?(path) }
+                    .stripEnd(.button(.branchNote))
                     .padding(.trailing, 6)
             }
-            if browser.isEnabled {
+            if browser.isEnabled, settings.bool(StripButton.browser.key) {
                 BrowserButton(isOpen: browser.isOpen && !browser.isSimulator, theme: theme, action: actions.toggleBrowser)
+                    .stripEnd(.button(.browser))
                     .padding(.trailing, browser.isSimulatorEnabled ? 4 : 6)
             }
-            if browser.isSimulatorEnabled {
+            if browser.isSimulatorEnabled, settings.bool(StripButton.simulator.key) {
                 SimulatorButton(isOpen: browser.isOpen && browser.isSimulator, theme: theme, action: actions.toggleSimulator)
+                    .stripEnd(.button(.simulator))
                     .padding(.trailing, 6)
             }
-            if let badge = diff.badge {
+            if settings.bool(StripButton.changes.key), let badge = diff.badge {
                 DiffBadge(badge: badge, theme: theme, action: actions.toggleDiff)
+                    .stripEnd(.button(.changes))
                     .padding(.trailing, 6)
             }
             usageChip(actions.showUsage)
+                .stripEnd(.button(.usage))
         }
         .fixedSize()
         .frame(maxHeight: .infinity)
+        .stripEnd(.whole)
     }
 }
 

@@ -62,6 +62,11 @@ package struct PaletteItem: Identifiable {
     package var verb: String?
     /// What ⌥Return does with it, for the hint row; nil, no hint.
     package var alternate: String?
+    /// What Return lists in the palette's place instead of doing anything:
+    /// a setting's values, one to pick. Made as it is asked for.
+    package var choices: (@MainActor () -> [PaletteItem])?
+    /// The id of the one in use among them, highlighted first.
+    package var chosen: (@MainActor () -> String)?
 
     package init(
         id: String, group: Group, title: String, subtitle: String?, symbol: String, detail: String? = nil, failed: Bool? = nil, placeholders: [String] = [],
@@ -101,8 +106,39 @@ package final class PaletteModel: ObservableObject {
     @Published package var tip: String?
 
     private var items: [PaletteItem] = []
+    /// The row whose `choices` are listed now, and what was there before.
+    @Published package private(set) var choosing: PaletteItem?
+    private var before: (items: [PaletteItem], query: String, scope: PaletteItem.Group?)?
+
+    /// `item`'s choices in place of everything else, the one in use highlighted.
+    package func choose(_ item: PaletteItem) {
+        guard choosing == nil, let choices = item.choices else { return }
+        before = (items, query, scope)
+        choosing = item
+        items = choices()
+        scope = nil
+        query = ""
+        let chosen = item.chosen?()
+        selectedIndex = results.firstIndex { $0.id == chosen } ?? 0
+    }
+
+    /// Back to what was typed, the same row highlighted. False when
+    /// nothing was being chosen.
+    @discardableResult
+    package func stopChoosing() -> Bool {
+        guard let before, let item = choosing else { return false }
+        self.before = nil
+        choosing = nil
+        items = before.items
+        scope = before.scope
+        query = before.query
+        selectedIndex = results.firstIndex { $0.id == item.id } ?? 0
+        return true
+    }
 
     package func reset(with items: [PaletteItem]) {
+        choosing = nil
+        before = nil
         self.items = items
         query = ""
         scope = nil
@@ -113,7 +149,7 @@ package final class PaletteModel: ObservableObject {
     /// Fresh sources for the query that is already typed — history is
     /// ranked against it, so it has to be rebuilt as you type.
     package func restock(_ items: [PaletteItem]) {
-        guard items.map(\.id) != self.items.map(\.id) else { return }
+        guard choosing == nil, items.map(\.id) != self.items.map(\.id) else { return }
         let wanted = selected?.id
         self.items = items
         rank()
@@ -200,6 +236,7 @@ package final class PaletteModel: ObservableObject {
 
     /// ⇥ and ⇧⇥: the next tab, the one before.
     package func cycleScope(_ offset: Int) {
+        guard choosing == nil else { return }
         let all = tabs
         let index = all.firstIndex { $0 == scope } ?? 0
         scope = all[(index + offset + all.count) % all.count]

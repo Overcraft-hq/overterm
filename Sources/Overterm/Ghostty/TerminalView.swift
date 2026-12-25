@@ -35,6 +35,9 @@ package final class TerminalView: NSView {
     /// keys, pastes, drops and whatever Overterm would type for something
     /// else are refused while its output keeps coming. Memory only.
     package var inputLocked = false
+    /// A name given by hand (Rename Pane): its header says it instead of
+    /// what runs, and the session keeps it.
+    package var givenName: String?
     /// What a locked pane says when it refused something (the window's:
     /// its header's notice).
     package var onLockedInput: ((PaneInputLock.Attempt) -> Void)?

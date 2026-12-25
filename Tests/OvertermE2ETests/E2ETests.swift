@@ -614,6 +614,7 @@ final class E2ETests: XCTestCase {
     func testGitConflicts() throws { try run("gitConflicts") }
     func testOvergitGit() throws { try run("overgitGit") }
     func testAppearance() throws { try run("appearance") }
+    func testChrome() throws { try run("chrome") }
     func testSimulator() throws { try run("simulator") }
     func testSimulatorAgent() throws { try run("simulatorAgent") }
     func testThroughput() throws { try run("throughput") }
