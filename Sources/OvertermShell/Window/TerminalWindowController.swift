@@ -1415,7 +1415,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     package func wire(_ pane: TerminalView, in tab: Tab) {
         // A pane come from another tab brings what it runs.
-        tab.noteCommand(paneBlocks[ObjectIdentifier(pane)]?.ledger.running?.command, in: pane, since: nil)
+        tab.noteCommand(paneBlocks[pane]?.ledger.running?.command, in: pane, since: nil)
         pane.onTitleChange = { [weak self, weak tab, weak pane] title in
             // Every pane's ledger, not only the focused one's: a build left
             // running in a split still wants its blocks recorded.
