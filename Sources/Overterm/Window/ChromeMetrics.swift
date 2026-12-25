@@ -52,25 +52,29 @@ package enum ChromeMetrics {
     /// What a tab is, as an icon before its name; off, only a badge when it has news.
     package nonisolated(unsafe) private(set) static var tabIcons = true
 
+    /// A waiting tab shows what it asks in place of its title (`TabQuestion`).
+    package nonisolated(unsafe) private(set) static var tabQuestion = true
+
     /// The settings that are these.
     package static let keys: Set<String> = [
         "appearance.density", "appearance.interfaceScale", "appearance.cardGap", "appearance.cardRadius", "appearance.paneHeaders",
-        "appearance.tabWidth", "appearance.tabClose", "appearance.tabIcons",
+        "appearance.tabWidth", "appearance.tabClose", "appearance.tabIcons", "appearance.tabQuestion",
     ]
 
     /// From the settings; whether anything changed.
     @MainActor @discardableResult
     package static func apply(_ settings: Settings = .shared) -> Bool {
         let sizes = (density, textScale, cardGap, cardRadius)
-        let tabs = (tabWidth, tabCloseAlways, tabIcons)
+        let tabs = (tabWidth, tabCloseAlways, tabIcons, tabQuestion)
         tabWidth = TabWidth(rawValue: settings.string("appearance.tabWidth")) ?? .regular
         tabCloseAlways = settings.string("appearance.tabClose") == "always"
         tabIcons = settings.value("appearance.tabIcons")?.bool ?? true
+        tabQuestion = settings.value("appearance.tabQuestion")?.bool ?? true
         density = Density(rawValue: settings.string("appearance.density")) ?? .regular
         textScale = CGFloat(min(max(settings.number("appearance.interfaceScale") ?? 100, 80), 140)) / 100
         cardGap = CGFloat(min(max(settings.number("appearance.cardGap") ?? 10, 0), 24))
         cardRadius = CGFloat(min(max(settings.number("appearance.cardRadius") ?? 10, 0), 20))
-        return sizes != (density, textScale, cardGap, cardRadius) || tabs != (tabWidth, tabCloseAlways, tabIcons)
+        return sizes != (density, textScale, cardGap, cardRadius) || tabs != (tabWidth, tabCloseAlways, tabIcons, tabQuestion)
     }
 
     /// A text size at the interface's scale, rounded to a half point.

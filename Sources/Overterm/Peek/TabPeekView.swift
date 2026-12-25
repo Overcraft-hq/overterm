@@ -14,23 +14,32 @@ package final class TabPeekModel: ObservableObject {
     /// process scan: the peek has to keep up with a finger.
     package struct Entry: Equatable {
         package let title: String
+        /// What it asks, in place of its title while it waits (`Tab.shownQuestion`).
+        package let question: String?
         package let color: TabColor?
         package let activity: TabActivity
         package let agent: Agent?
         package let panes: Int
+        package let isMuted: Bool
+        /// Its icon, as the strip draws it.
+        package let tiles: [TabTile]
         /// The checkout it works in (its folder's name — a worktree's is its branch's).
         package let checkout: String?
         /// A waiting agent's question with its choices, as the Inbox reads it.
         package var prompt: AgentPrompt?
 
         package init(
-            title: String, color: TabColor?, activity: TabActivity, agent: Agent?, panes: Int, checkout: String? = nil, prompt: AgentPrompt? = nil
+            title: String, question: String? = nil, color: TabColor?, activity: TabActivity, agent: Agent?, panes: Int, isMuted: Bool = false, tiles: [TabTile] = [TabTile(.shell)],
+            checkout: String? = nil, prompt: AgentPrompt? = nil
         ) {
             self.title = title
+            self.question = question
             self.color = color
             self.activity = activity
             self.agent = agent
             self.panes = panes
+            self.isMuted = isMuted
+            self.tiles = tiles
             self.checkout = checkout
             self.prompt = prompt
         }
@@ -200,13 +209,20 @@ private struct TabPeekCard: View {
 
     private var header: some View {
         HStack(spacing: 5) {
-            status.frame(width: 13)
+            if ChromeMetrics.tabIcons, let entry {
+                TabTilesView(tiles: entry.tiles, theme: theme, size: 16) { StatusBadge(activity: entry.activity, ring: theme.strip) }
+                    .padding(.trailing, entry.tiles.count > 1 ? 0 : 2)
+            } else {
+                status.frame(width: 13)
+            }
             if let color = entry?.color { Circle().fill(color.color).frame(width: 6, height: 6) }
-            Text(verbatim: entry?.title ?? "")
+            Text(verbatim: entry?.question ?? entry?.title ?? "")
                 .font(.system(size: ChromeMetrics.text(11), weight: .medium))
-                .foregroundStyle(theme.text)
+                .foregroundStyle(entry?.question == nil ? theme.text : theme.orangeText)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(entry?.question == nil ? .middle : .tail)
+                .help(entry?.title ?? "")
+            if entry?.isMuted == true { MutedGlyph(color: theme.dimText) }
             Spacer(minLength: 2)
             if let panes = entry?.panes, panes > 1 {
                 Image(systemName: "rectangle.split.2x1").font(.system(size: ChromeMetrics.text(9))).foregroundStyle(theme.dimText)
