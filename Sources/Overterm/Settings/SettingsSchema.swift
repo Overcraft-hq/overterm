@@ -591,8 +591,9 @@ package enum SettingsSchema {
             kind: .integer(0...20, step: 2, unit: "pt"), defaultValue: .int(10)),
         SettingSpec(
             key: "appearance.paneHeaders", section: .appearance, group: "Interface", title: "Pane headers",
-            help: "The bar over each terminal: what runs there, its ports, split and close. A tab of one pane can go without.",
-            kind: .choice([.init(value: "always", label: "Always"), .init(value: "whenSplit", label: "Only when a tab is split")]),
+            help:
+                "The bar over each terminal: what runs there, its ports, split and close. A tab of one pane can go without. On hover, it comes over the terminal while the pointer is at the pane's top; a warning in it keeps it there.",
+            kind: .choice([.init(value: "always", label: "Always"), .init(value: "hover", label: "On hover"), .init(value: "whenSplit", label: "Only when a tab is split")]),
             defaultValue: .string("always")),
         SettingSpec(
             key: "appearance.tabWidth", section: .appearance, group: "Tabs", title: "Tab width",

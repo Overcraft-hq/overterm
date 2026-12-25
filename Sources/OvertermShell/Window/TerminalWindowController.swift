@@ -1650,7 +1650,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
             showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
             newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } },
-            askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) })
+            askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) },
+            needs: { [weak self, weak tab] pane, need in tab.flatMap { self?.host(of: $0) }?.setNeed(need, of: pane) })
     }
 
     /// Takes `pane` out of `tab` — the tab itself when it was its last pane.
