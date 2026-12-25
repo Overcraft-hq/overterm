@@ -30,7 +30,7 @@ package enum TerraformClass: String, CaseIterable, Sendable, Comparable {
 /// the repository (`infra/envs/prod`). Read-only to Overterm; any agent can
 /// write settings.json, so the setting is held until confirmed (5.8).
 package struct TerraformRootSettings: Equatable, Sendable {
-    /// Set by hand: only ever raises the class its names give.
+    /// Set by hand: production, or remote on a root that would be local.
     package var rootClass: TerraformClass?
     package var displayName: String?
     /// Whether Overterm may apply shown plans here (5.1, 5.3): yes unless
@@ -40,7 +40,7 @@ package struct TerraformRootSettings: Equatable, Sendable {
     package static let fields: [SettingField] = [
         SettingField(
             name: "class", kind: .choice([TerraformClass.production, .remote].map { SettingOption(value: $0.rawValue, label: $0.title) }),
-            help: "production or remote: raises the class the names give, never lowers it."),
+            help: "production: red, and more asked before an apply — a root is production only when you say so. remote: a root Overterm would call local is remote instead."),
         SettingField(name: "displayName", kind: .text(placeholder: "", monospaced: false)),
         SettingField(
             name: "writable", kind: .toggle,
@@ -74,8 +74,9 @@ package struct TerraformRootSettings: Equatable, Sendable {
     }
 }
 
-/// Everything 5.1's signals are read from, by name only — never a
-/// credential file, never Terraform run.
+/// What a root names that the person's own production marks — the names
+/// pattern, the accounts, a Kubernetes context's class — are matched
+/// against, by name only: never a credential file, never Terraform run.
 package struct TerraformSignals: Equatable, Sendable {
     /// The workspace the root selects (`.terraform/environment`, else `default`).
     package var workspace: String
@@ -96,77 +97,74 @@ package struct TerraformSignals: Equatable, Sendable {
 
 /// Which class a root and workspace are (5.1's precedence, first match wins):
 ///
-/// 1. production by any signal, or by an identity once seen production;
-/// 2. a class set by hand — which only raises;
+/// 1. production, only where the person marked it: `terraform.productionPattern`
+///    or an account of theirs matches, its literal Kubernetes context is
+///    marked production, its class says so, or its state is one a mark
+///    still standing made production in another root or worktree;
+/// 2. remote by hand;
 /// 3. local by the strict rule;
 /// 4. remote.
 ///
-/// The branch is not a signal: branches name the work, not the target.
+/// Nothing is production by what it is called: with no mark there is none.
+/// The branch is never matched: branches name the work, not the target.
 package enum TerraformClassifier {
-    /// Kubernetes' pattern with a trailing digit run allowed: `prod1`,
-    /// `prd01`, `prod2-eu`, `production2` match; `product-catalog`,
-    /// `delivery`, `reproduce` don't.
-    package static let defaultPattern = SettingsSchema.terraformDefaultProductionPattern
-
-    /// The setting's pattern, or the default when it is empty or doesn't
-    /// compile — a broken pattern never makes nothing production.
-    package static func pattern(_ setting: String) -> NSRegularExpression {
+    /// The person's pattern; nil — nothing matches — when it is empty or
+    /// doesn't compile, which Settings says (`SettingSpec.problem`).
+    package static func pattern(_ setting: String) -> NSRegularExpression? {
         let trimmed = setting.trimmingCharacters(in: .whitespaces)
-        if !trimmed.isEmpty, let regex = try? NSRegularExpression(pattern: trimmed, options: [.caseInsensitive]) { return regex }
-        return defaultRegex
+        return trimmed.isEmpty ? nil : try? NSRegularExpression(pattern: trimmed, options: [.caseInsensitive])
     }
 
-    private static let defaultRegex = try! NSRegularExpression(pattern: defaultPattern, options: [.caseInsensitive])
-
-    package static func matches(_ name: String, _ pattern: NSRegularExpression) -> Bool {
-        !name.isEmpty && pattern.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
+    package static func matches(_ name: String, _ pattern: NSRegularExpression?) -> Bool {
+        guard let pattern else { return false }
+        return !name.isEmpty && pattern.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
     }
 
-    /// The signal that makes it production, said for the card ("workspace
-    /// prod", "backend key prod/network.tfstate"); nil when none does.
+    /// What of the root one of the person's marks matches, said for the
+    /// card ("workspace prod", "backend key prod/network.tfstate"), and
+    /// which mark; nil when none does.
     package static func productionSignal(
-        _ signals: TerraformSignals, pattern: NSRegularExpression, accounts: Set<String>, kubeContexts: [String: KubeContextClass] = [:]
-    ) -> String? {
-        if matches(signals.workspace, pattern) { return "workspace \(signals.workspace)" }
+        _ signals: TerraformSignals, pattern: NSRegularExpression?, accounts: Set<String>, kubeContexts: [String: KubeContextClass] = [:]
+    ) -> (reason: String, mark: TerraformMark)? {
+        let named = TerraformMark(.pattern, pattern?.pattern ?? "")
+        if matches(signals.workspace, pattern) { return ("workspace \(signals.workspace)", named) }
         var path = signals.path
         if signals.terragruntTree, path == "live" || path.hasPrefix("live/") { path = String(path.dropFirst(4)) }
-        if matches(path, pattern) { return "path \(signals.path)" }
+        if matches(path, pattern) { return ("path \(signals.path)", named) }
         for backend in signals.backends {
             for key in [
                 "bucket", "key", "prefix", "workspace_key_prefix", "organization", "hostname", "address", "container_name", "storage_account_name",
                 "profile", "role_arn", "secret_suffix", "namespace", "config_context", "path",
             ] {
-                if let value = backend.settings[key], matches(value, pattern) { return "backend \(key) \(value)" }
+                if let value = backend.settings[key], matches(value, pattern) { return ("backend \(key) \(value)", named) }
             }
             if let context = backend.settings["config_context"], isProductionContext(context, kubeContexts) {
-                return "backend config_context \(context), a production Kubernetes context"
+                return ("backend config_context \(context), a Kubernetes context marked production", .init(.kubeContext, context))
             }
-            if let name = backend.workspaceName, matches(name, pattern) { return "backend workspace \(name)" }
-            if let prefix = backend.workspacePrefix, matches(prefix, pattern) { return "backend workspaces \(prefix)*" }
+            if let name = backend.workspaceName, matches(name, pattern) { return ("backend workspace \(name)", named) }
+            if let prefix = backend.workspacePrefix, matches(prefix, pattern) { return ("backend workspaces \(prefix)*", named) }
         }
-        for file in signals.varFiles where matches(file, pattern) { return "var file \(file)" }
-        if let profile = signals.awsProfile, matches(profile, pattern) { return "AWS_PROFILE \(profile)" }
+        for file in signals.varFiles where matches(file, pattern) { return ("var file \(file)", named) }
+        if let profile = signals.awsProfile, matches(profile, pattern) { return ("AWS_PROFILE \(profile)", named) }
         for provider in signals.config.providers {
             for key in ["profile", "role_arn", "project", "subscription_id", "config_context"] {
-                if let value = provider.settings[key], matches(value, pattern) { return "provider \(provider.name) \(key) \(value)" }
+                if let value = provider.settings[key], matches(value, pattern) { return ("provider \(provider.name) \(key) \(value)", named) }
             }
             if let context = provider.settings["config_context"], isProductionContext(context, kubeContexts) {
-                return "provider \(provider.name) config_context \(context), a production Kubernetes context"
+                return ("provider \(provider.name) config_context \(context), a Kubernetes context marked production", .init(.kubeContext, context))
             }
         }
-        for account in signals.config.accountIDs.sorted() where accounts.contains(account) { return "account \(account)" }
+        for account in signals.config.accountIDs.sorted() where accounts.contains(account) { return ("account \(account)", .init(.account, account)) }
         for backend in signals.backends {
-            if let arn = backend.settings["role_arn"], let account = accountID(in: arn), accounts.contains(account) { return "account \(account)" }
+            if let arn = backend.settings["role_arn"], let account = accountID(in: arn), accounts.contains(account) { return ("account \(account)", .init(.account, account)) }
         }
         return nil
     }
 
-    /// A literal Kubernetes context as Kubernetes classes it (4.11, 5.1):
-    /// `kubernetes.contexts`' class set by hand, else `KubeClassifier`'s
-    /// names. Never a kubeconfig read: the context's name is the signal.
+    /// A literal Kubernetes context marked production in
+    /// `kubernetes.contexts`. Never a kubeconfig read.
     package static func isProductionContext(_ context: String, _ kubeContexts: [String: KubeContextClass]) -> Bool {
-        guard !context.isEmpty, !context.contains("${") else { return false }
-        return KubeClassifier.classify(context: context, cluster: nil, set: kubeContexts[context]) == .production
+        kubeContexts[context] == .production
     }
 
     private static func accountID(in arn: String) -> String? {
@@ -240,30 +238,73 @@ package enum TerraformClassifier {
 
     package struct Verdict: Equatable, Sendable {
         package var rootClass: TerraformClass
-        /// Why, in words: the signal, "set by hand", "seen production as …", the local rule's.
+        /// Why, in words: what a mark matched, "set by hand", the local rule's.
         package var reason: String
+        /// Production's own mark; nil when it is only its state's
+        /// (`TerraformRootStore`), or it isn't production.
+        package var mark: TerraformMark?
 
-        package init(rootClass: TerraformClass, reason: String) {
+        package init(rootClass: TerraformClass, reason: String, mark: TerraformMark? = nil) {
             self.rootClass = rootClass
             self.reason = reason
+            self.mark = mark
         }
     }
 
     package static func classify(
         _ signals: TerraformSignals, backend: TerraformConfigFacts.Backend, lockProviders: [TerraformLockFile.Provider]?,
         identity: TerraformStateIdentity?, productionIdentities: Set<TerraformStateIdentity>, set: TerraformClass?,
-        pattern: NSRegularExpression, accounts: Set<String>, kubeContexts: [String: KubeContextClass] = [:]
+        pattern: NSRegularExpression?, accounts: Set<String>, kubeContexts: [String: KubeContextClass] = [:]
     ) -> Verdict {
         if let signal = productionSignal(signals, pattern: pattern, accounts: accounts, kubeContexts: kubeContexts) {
-            return Verdict(rootClass: .production, reason: signal)
+            return Verdict(rootClass: .production, reason: signal.reason, mark: signal.mark)
+        }
+        if set == .production {
+            return Verdict(rootClass: .production, reason: "set by hand in terraform.roots", mark: TerraformMark(.root, signals.path))
         }
         if let identity, productionIdentities.contains(identity) {
-            return Verdict(rootClass: .production, reason: "its state was production before (\(identity.backend))")
+            return Verdict(rootClass: .production, reason: "its state is one you marked production in another root or worktree (\(identity.backend))")
         }
-        if set == .production { return Verdict(rootClass: .production, reason: "set by hand in terraform.roots") }
         let whyNot = notLocal(config: signals.config, backend: backend, lockProviders: lockProviders, rootPath: signals.path)
         if set == .remote { return Verdict(rootClass: .remote, reason: "set by hand in terraform.roots") }
         if let whyNot { return Verdict(rootClass: .remote, reason: whyNot) }
         return Verdict(rootClass: .local, reason: "a local state and local providers only")
+    }
+}
+
+/// One of the person's own words that something of Terraform's is
+/// production: a root's class, the names pattern, an AWS account, a
+/// Kubernetes context's class. A state remembered as production
+/// (`TerraformRootStore`) is one only while the mark it came from stands.
+package struct TerraformMark: Codable, Hashable, Sendable {
+    package enum Kind: String, Codable, Sendable { case root, pattern, account, kubeContext }
+    package var kind: Kind
+    /// The root's path, the pattern, the account ID, the context's name.
+    package var value: String
+
+    package init(_ kind: Kind, _ value: String) {
+        self.kind = kind
+        self.value = value
+    }
+
+    /// Whether the settings still say it.
+    package func stands(in settings: TerraformClassSettings) -> Bool {
+        switch kind {
+        case .root: TerraformRootSettings.entry(for: value, in: settings.roots)?.rootClass == .production
+        case .pattern: TerraformClassifier.pattern(settings.pattern)?.pattern == value
+        case .account: settings.accounts.contains(value)
+        case .kubeContext: settings.kubeContexts[value] == .production
+        }
+    }
+}
+
+/// A state a mark made production, and the mark.
+package struct TerraformMarkedIdentity: Codable, Hashable, Sendable {
+    package var identity: TerraformStateIdentity
+    package var mark: TerraformMark
+
+    package init(_ identity: TerraformStateIdentity, _ mark: TerraformMark) {
+        self.identity = identity
+        self.mark = mark
     }
 }

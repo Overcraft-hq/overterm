@@ -209,24 +209,40 @@ final class TerraformStateIdentityTests: XCTestCase {
 }
 
 final class TerraformClassifierTests: XCTestCase {
-    private let pattern = TerraformClassifier.pattern("")
+    /// The person's own pattern (`TerraformTestMarks`); there is no default.
+    private let pattern = TerraformClassifier.pattern(TerraformTestMarks.pattern)
     private let folder = URL(fileURLWithPath: "/work/acme-infra/x")
 
     private func classify(
         path: String = "envs/x", workspace: String = "default", backend: TerraformConfigFacts.Backend = .init(type: "local"),
         config: TerraformConfigFacts = .init(), lock: [TerraformLockFile.Provider]? = [], varFiles: [String] = [], profile: String? = nil,
-        set: TerraformClass? = nil, seen: Set<TerraformStateIdentity> = [], accounts: Set<String> = [], terragrunt: Bool = false
+        set: TerraformClass? = nil, seen: Set<TerraformStateIdentity> = [], accounts: Set<String> = [], terragrunt: Bool = false, unmarked: Bool = false
     ) -> TerraformClass {
         let signals = TerraformSignals(
             workspace: workspace, path: path, backends: [backend], varFiles: varFiles, awsProfile: profile, config: config, terragruntTree: terragrunt)
         let identity = TerraformStateIdentity.of(backend: backend, workspace: workspace, root: folder)
         return TerraformClassifier.classify(
-            signals, backend: backend, lockProviders: lock, identity: identity, productionIdentities: seen, set: set, pattern: pattern, accounts: accounts
+            signals, backend: backend, lockProviders: lock, identity: identity, productionIdentities: seen, set: set, pattern: unmarked ? nil : pattern, accounts: accounts
         ).rootClass
     }
 
-    /// 5.1's names, pinned as Kubernetes' are.
-    func testProductionByName() {
+    /// Nothing marked: no name of a root's is production.
+    func testANameMakesNothingProduction() {
+        for path in ["acme-api/prod", "infra/envs/prd/eks", "production", "live"] {
+            XCTAssertNotEqual(classify(path: path, unmarked: true), .production, path)
+        }
+        XCTAssertEqual(classify(workspace: "production", backend: .init(type: "s3", settings: ["bucket": "acme-prod"]), unmarked: true), .remote)
+        XCTAssertNotEqual(classify(varFiles: ["prod.tfvars"], unmarked: true), .production)
+        XCTAssertNotEqual(classify(profile: "acme-prod-admin", unmarked: true), .production)
+        var config = TerraformConfigFacts()
+        config.providers = [.init(name: "google", settings: ["project": "globex-prd"])]
+        config.accountIDs = ["123456789012"]
+        XCTAssertNotEqual(classify(config: config, unmarked: true), .production)
+        XCTAssertEqual(classify(path: "envs/dev", set: .production, unmarked: true), .production, "its class by hand is what does")
+    }
+
+    /// The person's own pattern, matched against all a root names.
+    func testProductionByThePersonsPattern() {
         for path in ["acme-api/prod", "infra/envs/prd/eks", "prod1", "prd01", "envs/production2", "envs/prod-copy", "envs/prod2-eu"] {
             XCTAssertEqual(classify(path: path), .production, path)
         }
@@ -292,10 +308,17 @@ final class TerraformClassifierTests: XCTestCase {
         XCTAssertEqual(classify(path: "envs/p", backend: s3, seen: [identity]), .production, "renamed, on a key with no prod in it")
     }
 
-    func testABrokenPatternIsTheDefault() {
-        XCTAssertEqual(TerraformClassifier.pattern("(").pattern, TerraformClassifier.defaultPattern)
-        XCTAssertEqual(TerraformClassifier.pattern("  ").pattern, TerraformClassifier.defaultPattern)
+    func testNoPatternAndABrokenOneMatchNothing() {
+        XCTAssertNil(TerraformClassifier.pattern(""))
+        XCTAssertNil(TerraformClassifier.pattern("  "))
+        XCTAssertNil(TerraformClassifier.pattern("("))
+        XCTAssertFalse(TerraformClassifier.matches("prod", nil))
         XCTAssertTrue(TerraformClassifier.matches("acme-blue", TerraformClassifier.pattern("blue")))
+        let spec = SettingsSchema.byKey["terraform.productionPattern"]
+        XCTAssertEqual(spec?.defaultValue, .string(""))
+        XCTAssertNil(spec?.problem(with: .string("")))
+        XCTAssertNil(spec?.problem(with: .string("blue")))
+        XCTAssertNotNil(spec?.problem(with: .string("(")), "said on the page, not dropped in silence")
     }
 
     func testInside() {
@@ -500,7 +523,7 @@ final class TerraformPaneWarningTests: XCTestCase {
         let warning = TerraformPaneWarning.make(
             tool: "terraform", operation: "apply", isWrite: true, folder: URL(fileURLWithPath: "/work/acme-infra/envs/prod"),
             checkout: URL(fileURLWithPath: "/work/acme-infra"), facts: facts, workspaceVariable: nil, dataDirVariable: nil,
-            awsProfile: "acme-prod-admin", probably: false, settings: TerraformClassSettings(), identities: [])
+            awsProfile: "acme-prod-admin", probably: false, settings: TerraformTestMarks.settings, identities: [])
         XCTAssertEqual(warning.label, "⛰ envs/prod · workspace default · s3 · acme-tfstate/prod/network.tfstate · eu-west-1 · AWS_PROFILE acme-prod-admin · apply")
         XCTAssertTrue(warning.isProduction)
         XCTAssertTrue(warning.help.contains("A notice, not a guard"))
@@ -662,14 +685,37 @@ final class TerraformDiffNoiseTests: XCTestCase {
         XCTAssertEqual(TabKind.terraform.symbol, "square.stack.3d.up")
     }
 
-    @MainActor func testProductionIdentitiesAreKept() throws {
+    /// A state is remembered with the mark that made it production, and is
+    /// production only while that mark stands.
+    @MainActor func testProductionIdentitiesAreKeptWhileTheirMarkStands() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("acme-roots-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
-        let identity = TerraformStateIdentity(product: "terraform", backend: "s3", location: "acme-tfstate/net.tfstate")
-        TerraformRootStore(url: url).rememberProduction(identity)
-        XCTAssertEqual(TerraformRootStore(url: url).productionIdentities, [identity])
-        let text = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(text.contains("acme-tfstate/net.tfstate"))
+        func identity(_ key: String) -> TerraformStateIdentity { TerraformStateIdentity(product: "terraform", backend: "s3", location: "acme-tfstate/\(key)") }
+        let settings = TerraformClassSettings(
+            pattern: "blue", accounts: ["123456789012"], roots: ["envs/eu": TerraformRootSettings(rootClass: .production)], kubeContexts: ["acme": .production])
+        let marks: [TerraformMark] = [.init(.pattern, "blue"), .init(.account, "123456789012"), .init(.root, "envs/eu"), .init(.kubeContext, "acme")]
+        TerraformRootStore(url: url).rememberProduction(marks.enumerated().map { TerraformMarkedIdentity(identity("\($0)"), $1) }, under: settings)
+        let store = TerraformRootStore(url: url)
+        XCTAssertEqual(store.productionIdentities(under: settings), Set((0..<4).map { identity("\($0)") }))
+        XCTAssertEqual(store.productionIdentities(under: TerraformClassSettings()), [], "every mark taken off")
+        var one = settings
+        one.roots = [:]
+        XCTAssertEqual(store.productionIdentities(under: one), [identity("0"), identity("1"), identity("3")], "one unmarked: its state with it")
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains("acme-tfstate/2"))
+    }
+
+    /// What earlier versions remembered, most of it guessed from names and
+    /// none saying why, isn't read; the file's other choices are.
+    @MainActor func testStatesRememberedByAGuessAreDropped() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("acme-roots-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try #"{"productionIdentities":[{"product":"terraform","backend":"s3","location":"acme-tfstate/prod.tfstate","workspace":"default"}],"pluginCache":true}"#
+            .write(to: url, atomically: true, encoding: .utf8)
+        let store = TerraformRootStore(url: url)
+        XCTAssertEqual(store.productionIdentities(under: TerraformTestMarks.settings), [])
+        XCTAssertEqual(store.pluginCache, true, "the rest of the file is read")
+        store.setPluginCache(false)
+        XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains("prod.tfstate"), "gone at the next save")
     }
 }
 
@@ -708,7 +754,7 @@ final class TerraformRootsReviewTests: XCTestCase {
             return TerraformPaneWarning.make(
                 tool: line.tool, operation: line.operation, isWrite: line.isWrite, folder: folder, checkout: checkout, facts: facts,
                 workspaceVariable: nil, dataDirVariable: nil, awsProfile: nil, runFiles: line.namedFiles, probably: false,
-                settings: TerraformClassSettings(), identities: [])
+                settings: TerraformTestMarks.settings, identities: [])
         }
         XCTAssertEqual(header(["terraform", "-chdir=infra/net", "plan"]).rootClass, .remote)
         let byVarFile = header(["terraform", "-chdir=infra/net", "plan", "-var-file=prod.tfvars"])
@@ -742,11 +788,11 @@ final class TerraformRootsReviewTests: XCTestCase {
         let folder = TerraformRootFolder(path: "infra/shared", kind: .root, files: ["main.tf"])
         let card = TerraformRootCard.make(
             folder: folder, at: checkout.appendingPathComponent("infra/shared"), facts: facts, awsProfile: nil, terragruntTree: false,
-            settings: TerraformClassSettings(), productionIdentities: [])
+            settings: TerraformTestMarks.settings, productionIdentities: [])
         XCTAssertTrue(card.isProduction, "…/state/prod")
         let warning = TerraformPaneWarning.make(
             tool: "terraform", operation: "plan", isWrite: false, folder: card.folder, checkout: checkout, facts: facts, workspaceVariable: nil,
-            dataDirVariable: nil, awsProfile: nil, probably: false, settings: TerraformClassSettings(), identities: [])
+            dataDirVariable: nil, awsProfile: nil, probably: false, settings: TerraformTestMarks.settings, identities: [])
         let shown = [
             card.verdict.reason, card.backendSummary, "\(card.rootClass.title): \(card.verdict.reason)", "\(card.name), \(card.rootClass.title)",
             warning.label, warning.help, String(reflecting: card), String(reflecting: warning),
@@ -777,7 +823,7 @@ final class TerraformRootsReviewTests: XCTestCase {
         {
             let signals = TerraformSignals(workspace: "default", path: "infra/k8s", backends: [backend], config: config)
             return TerraformClassifier.classify(
-                signals, backend: backend, lockProviders: [], identity: nil, productionIdentities: [], set: nil, pattern: TerraformClassifier.pattern(""),
+                signals, backend: backend, lockProviders: [], identity: nil, productionIdentities: [], set: nil, pattern: TerraformClassifier.pattern(TerraformTestMarks.pattern),
                 accounts: [], kubeContexts: kube
             ).rootClass
         }
@@ -790,13 +836,14 @@ final class TerraformRootsReviewTests: XCTestCase {
         XCTAssertEqual(verdict(local, provider, ["globex-main": .production]), .production, "the provider's context")
         XCTAssertNotEqual(verdict(local, provider, [:]), .production)
         provider.providers = [.init(name: "kubernetes", settings: ["config_context": "arn:aws:eks:eu-west-1:1:cluster/acme-prod"])]
-        XCTAssertEqual(verdict(local, provider), .production, "KubeClassifier's names")
+        XCTAssertEqual(verdict(local, provider), .production, "the pattern reads a context's name too")
         XCTAssertEqual(verdict(.init(type: "kubernetes", settings: ["secret_suffix": "net", "namespace": "acme-prod"])), .production)
         XCTAssertEqual(verdict(.init(type: "cloud", settings: ["hostname": "tfe.prod.globex.example", "organization": "globex"])), .production)
         let reason = TerraformClassifier.productionSignal(
-            TerraformSignals(workspace: "default", path: "x", backends: [backend]), pattern: TerraformClassifier.pattern(""), accounts: [],
+            TerraformSignals(workspace: "default", path: "x", backends: [backend]), pattern: TerraformClassifier.pattern(TerraformTestMarks.pattern), accounts: [],
             kubeContexts: ["acme-main": .production])
-        XCTAssertEqual(reason, "backend config_context acme-main, a production Kubernetes context")
+        XCTAssertEqual(reason?.reason, "backend config_context acme-main, a Kubernetes context marked production")
+        XCTAssertEqual(reason?.mark, TerraformMark(.kubeContext, "acme-main"))
     }
 
     /// Production by the shell's AWS_PROFILE alone is shown, never kept:
@@ -806,18 +853,18 @@ final class TerraformRootsReviewTests: XCTestCase {
         let url = checkout.appendingPathComponent("sandbox")
         let byProfile = TerraformRootCard.make(
             folder: folder, at: url, facts: TerraformRootFacts(), awsProfile: "acme-prod-admin", terragruntTree: false,
-            settings: TerraformClassSettings(), productionIdentities: [])
+            settings: TerraformTestMarks.settings, productionIdentities: [])
         XCTAssertTrue(byProfile.isProduction, "while it is set")
         XCTAssertEqual(byProfile.rememberedIdentities, [])
         let prod = TerraformRootFolder(path: "envs/prod", kind: .root, files: ["main.tf"])
         let byPath = TerraformRootCard.make(
             folder: prod, at: checkout.appendingPathComponent("envs/prod"), facts: TerraformRootFacts(), awsProfile: "acme-prod-admin",
-            terragruntTree: false, settings: TerraformClassSettings(), productionIdentities: [])
+            terragruntTree: false, settings: TerraformTestMarks.settings, productionIdentities: [])
         XCTAssertEqual(byPath.rememberedIdentities.count, 1, "the root's own path")
         // A process's AWS_PROFILE alone, in the header: not kept either.
         let header = TerraformPaneWarning.make(
             tool: "terraform", operation: "apply", isWrite: true, folder: url, checkout: checkout, facts: TerraformRootFacts(), workspaceVariable: nil,
-            dataDirVariable: nil, awsProfile: "acme-prod-admin", probably: false, settings: TerraformClassSettings(), identities: [])
+            dataDirVariable: nil, awsProfile: "acme-prod-admin", probably: false, settings: TerraformTestMarks.settings, identities: [])
         XCTAssertTrue(header.isProduction)
         XCTAssertNil(header.rememberIdentity)
         XCTAssertTrue(TerraformInheritedEnvironment(["AWS_PROFILE": "acme-prod-admin"]).notes.first?.contains("AWS_PROFILE=acme-prod-admin") == true)
@@ -830,21 +877,24 @@ final class TerraformRootsReviewTests: XCTestCase {
         let folder = TerraformRootFolder(path: "infra/net", kind: .root, files: ["main.tf"])
         let card = TerraformRootCard.make(
             folder: folder, at: checkout.appendingPathComponent("infra/net"), facts: facts, awsProfile: nil, terragruntTree: false,
-            settings: TerraformClassSettings(), productionIdentities: [])
+            settings: TerraformTestMarks.settings, productionIdentities: [])
         XCTAssertFalse(card.isProduction, "default is selected")
         XCTAssertEqual(card.workspaceClasses["prod"], .production)
-        XCTAssertEqual(card.rememberedIdentities.map(\.location), [checkout.appendingPathComponent("infra/net/terraform.tfstate.d/prod/terraform.tfstate").path])
+        XCTAssertEqual(card.rememberedIdentities.map(\.identity.location), [checkout.appendingPathComponent("infra/net/terraform.tfstate.d/prod/terraform.tfstate").path])
     }
 
-    /// Never evicted: a bound that dropped the oldest would lower a state once production.
+    /// Never evicted: a bound that dropped the oldest would lower a marked state.
     @MainActor func testProductionIdentitiesAreNeverEvicted() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("acme-roots-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
+        let settings = TerraformTestMarks.settings
+        let mark = TerraformMark(.pattern, TerraformTestMarks.pattern)
         let many = (0..<2_100).map { TerraformStateIdentity(product: "terraform", backend: "s3", location: "acme-tfstate/\($0).tfstate") }
         let store = TerraformRootStore(url: url)
-        store.rememberProduction(many)
-        store.rememberProduction(TerraformStateIdentity(product: "terraform", backend: "s3", location: "globex/last.tfstate"))
-        let kept = TerraformRootStore(url: url).productionIdentities
+        store.rememberProduction(many.map { TerraformMarkedIdentity($0, mark) }, under: settings)
+        store.rememberProduction(
+            [TerraformMarkedIdentity(TerraformStateIdentity(product: "terraform", backend: "s3", location: "globex/last.tfstate"), mark)], under: settings)
+        let kept = TerraformRootStore(url: url).productionIdentities(under: settings)
         XCTAssertEqual(kept.count, 2_101)
         XCTAssertTrue(kept.contains(many[0]), "the oldest stays")
     }

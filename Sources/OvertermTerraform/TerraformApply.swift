@@ -33,7 +33,7 @@ package struct TerraformApplyFacts: Sendable {
 
     // Now.
     /// The root's class decided again now (5.1): its identity seen as
-    /// production elsewhere since (sticky), the pattern, `terraform.roots`.
+    /// production elsewhere since (its state's mark), the pattern, `terraform.roots`.
     package var classNow: TerraformClassifier.Verdict?
     package var descriptorSHA: String?
     package var binaryNow: String?

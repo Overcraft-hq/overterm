@@ -263,7 +263,12 @@ package struct SettingSpec: Identifiable, Sendable {
             }
             return nil
         case .dynamicChoice, .text, .file:
-            return value.string == nil ? "must be a string" : nil
+            guard let string = value.string else { return "must be a string" }
+            // One that doesn't compile would silently mark nothing.
+            if key == "terraform.productionPattern", !string.isEmpty, (try? NSRegularExpression(pattern: string)) == nil {
+                return "isn't a regular expression, so it marks nothing production"
+            }
+            return nil
         case .color:
             guard let text = value.string, SettingsColor.parse(text) != nil else { return "must be a colour like \"#1e90ff\"" }
             return nil
@@ -373,11 +378,6 @@ package enum SettingsSchema {
         return entryFieldsStorage[key] ?? []
     }
     package nonisolated(unsafe) static var entryFieldsStorage: [String: [SettingField]] = [:]
-
-    /// The names that make a root production when its settings say
-    /// nothing (`TerraformClassifier.defaultPattern`): the shared rule,
-    /// `ProductionNames.pattern`.
-    package static let terraformDefaultProductionPattern = ProductionNames.pattern
 
     package static let all: [SettingSpec] =
         general + appearance + accessibility + terminal + agents + editor + browser + api + notes + database + docker + kubernetes + terraform + activity + disk + clipboard + notifications
@@ -1621,17 +1621,17 @@ package enum SettingsSchema {
         SettingSpec(
             key: "terraform.productionPattern", section: .terraform, group: "Production", title: "Production names",
             help:
-                "A regular expression matched against a root's workspace, path, backend bucket, key and organisation, var files, AWS_PROFILE and its providers' profile or project. Empty: prod, prd, production or live as a word, a number allowed after it. A state once production stays production.",
-            kind: .text(placeholder: terraformDefaultProductionPattern, monospaced: true), defaultValue: .string(""), requires: "terraform.enabled",
+                "A regular expression matched against a root's workspace, path, backend bucket, key and organisation, var files, AWS_PROFILE and its providers' profile or project: a root it matches is production, and so is its state in every worktree. Empty, the default: no root is production by its names — mark one in its Settings, or here.",
+            kind: .text(placeholder: #"(^|[-_/])prod\d*([-_/]|$)"#, monospaced: true), defaultValue: .string(""), requires: "terraform.enabled",
             heldWhenEditedOutside: true),
         SettingSpec(
             key: "terraform.productionAccounts", section: .terraform, group: "Production", title: "Production AWS accounts",
-            help: "Account IDs: a root whose provider or backend names one in an ARN is production.",
+            help: "Account IDs: a root whose provider or backend names one in an ARN is production. Empty, no root is production by its account.",
             kind: .list(placeholder: "123456789012"), defaultValue: .list([]), requires: "terraform.enabled", heldWhenEditedOutside: true),
         SettingSpec(
             key: "terraform.roots", section: .terraform, group: "Roots", title: "Each root's own settings",
             help:
-                "By the root's path in its repository (envs/prod): a display name; a class — production or remote — that can only raise what the names say, never lower it; writable — every root is unless it says false: writable false makes a root plan-only, production included (production's applies are still asked, with the root's name typed). An agent's test with real providers runs on a remote root only where writable is set true.",
+                "By the root's path in its repository (envs/prod): a display name; a class — production, the way to mark a root so, or remote, for one Overterm would call local; writable — every root is unless it says false: writable false makes a root plan-only, production included (production's applies are still asked, with the root's name typed). An agent's test with real providers runs on a remote root only where writable is set true.",
             kind: .entries(SettingEntries(noun: "root", fields: entryFields("terraform.roots"))), defaultValue: .entries([:]),
             requires: "terraform.enabled", heldWhenEditedOutside: true),
         SettingSpec(

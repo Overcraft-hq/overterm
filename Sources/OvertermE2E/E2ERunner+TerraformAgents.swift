@@ -86,6 +86,13 @@ extension E2ERunner {
             return check("the checkout is written", false, "\(error)")
         }
 
+        // Nothing marked production: no guard, whatever a root is called.
+        check(
+            "with no root marked production, Claude Code's launch carries no Terraform rules",
+            !TerraformAgentGuard.carriesRules(app.agentCommand(.claude, in: checkout).command))
+        Settings.shared.set("terraform.roots", Self.prodRootMarked)
+        defer { Settings.shared.set("terraform.roots", nil) }
+
         // The launch: Claude Code with the deny rules, recorded — the tab
         // is made without starting it; Codex not guarded; a checkout with
         // no Terraform, nothing added.

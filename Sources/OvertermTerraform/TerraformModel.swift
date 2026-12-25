@@ -333,7 +333,7 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
     package func dropRecord() { record = nil }
 
     /// The root's class decided now, by the same classifier, settings and
-    /// sticky identities as a card's, over `facts` (the plan's own when
+    /// marked identities as a card's, over `facts` (the plan's own when
     /// nil): what an apply is guarded as, never the card's alone (5.1).
     package func classNow(_ classing: Classing, facts: TerraformRootFacts? = nil) -> TerraformClassifier.Verdict {
         TerraformRootCard.verdict(
@@ -444,7 +444,7 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
     }
 
     /// What the class is decided from now, taken on the main thread:
-    /// the same classifier, settings and sticky identities as the card's.
+    /// the same classifier, settings and marked identities as the card's.
     package struct Classing: Sendable {
         package var settings: TerraformClassSettings
         package var identities: Set<TerraformStateIdentity>

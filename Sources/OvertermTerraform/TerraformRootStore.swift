@@ -1,10 +1,11 @@
 import Foundation
 
 /// What Overterm keeps of Terraform roots, in its own folder, never the
-/// repository (analysis 2.1, 5.1): the state identities once seen
+/// repository (analysis 2.1, 5.1): the states a mark of the person's made
 /// production — names only (a backend's type, bucket and key, a local
-/// state's path) — so production stays production in every worktree and
-/// under every folder name; the var files the person chose for a root's
+/// state's path), each with its mark — so a marked state is production in
+/// every worktree and under every folder name while that mark stands; the
+/// var files the person chose for a root's
 /// plans, per checkout and root (stage 1d, "Missing variables"), by name;
 /// and whether they took the plugin cache (4.13). One for the app.
 @MainActor
@@ -12,7 +13,10 @@ package final class TerraformRootStore {
     package static let shared = TerraformRootStore(url: AppEnvironment.terraformRootsFile)
 
     private struct File: Codable {
-        var productionIdentities: [TerraformStateIdentity] = []
+        /// Before 2.0.2 `productionIdentities` held states seen production,
+        /// most by a guess from their names and none saying why: not read,
+        /// gone at the next save. A marked root's is kept again once read.
+        var markedIdentities: [TerraformMarkedIdentity]? = nil
         /// By `key(checkout:root:)`: the var files' paths, relative to the root.
         var varFiles: [String: [String]]? = nil
         /// The plugin cache's offer, answered (4.13): nil until it was.
@@ -33,7 +37,15 @@ package final class TerraformRootStore {
         return read
     }
 
-    package var productionIdentities: Set<TerraformStateIdentity> { Set(load().productionIdentities) }
+    /// The states production by a mark that still stands in `settings`.
+    package func productionIdentities(under settings: TerraformClassSettings) -> Set<TerraformStateIdentity> {
+        let marked = load().markedIdentities ?? []
+        guard !marked.isEmpty else { return [] }
+        let standing = Set(marked.map(\.mark)).filter { $0.stands(in: settings) }
+        return Set(marked.filter { standing.contains($0.mark) }.map(\.identity))
+    }
+
+    package var productionIdentities: Set<TerraformStateIdentity> { productionIdentities(under: .current) }
 
     package static func key(checkout: URL, root: String) -> String { checkout.standardizedFileURL.path + "\u{0}" + root }
 
@@ -83,25 +95,19 @@ package final class TerraformRootStore {
         try? data.write(to: url, options: .atomic)
     }
 
-    /// Remembers `identities` as production; written at once when one is
-    /// new. Never forgotten, and never evicted: a bound that dropped the
-    /// oldest would lower a state once production back to remote (5.1,
-    /// 5.13 rule 12). An identity is a backend's names — a hundred bytes —
-    /// and only what the classifier called production by the root's own
-    /// signals is kept (`TerraformRootCard.identityToRemember`).
-    package func rememberProduction(_ identities: [TerraformStateIdentity]) {
+    /// Remembers what marks made production; written at once when one is
+    /// new. Never evicted while its mark stands: a bound that dropped the
+    /// oldest would lower a marked state (5.1, 5.13 rule 12). One whose
+    /// mark is gone is dropped when something new is written.
+    package func rememberProduction(_ identities: [TerraformMarkedIdentity], under settings: TerraformClassSettings) {
         var current = load()
-        var known = Set(current.productionIdentities)
-        var added = false
-        for identity in identities where known.insert(identity).inserted {
-            current.productionIdentities.append(identity)
-            added = true
-        }
-        guard added else { return }
+        let kept = current.markedIdentities ?? []
+        var known = Set(kept)
+        let added = identities.filter { known.insert($0).inserted }
+        guard !added.isEmpty else { return }
+        current.markedIdentities = (kept + added).filter { $0.mark.stands(in: settings) }
         save(current)
     }
-}
 
-extension TerraformRootStore {
-    package func rememberProduction(_ identity: TerraformStateIdentity) { rememberProduction([identity]) }
+    package func rememberProduction(_ identities: [TerraformMarkedIdentity]) { rememberProduction(identities, under: .current) }
 }

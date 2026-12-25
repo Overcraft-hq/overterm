@@ -47,7 +47,7 @@ final class TerraformPlanChecksTests: XCTestCase {
         let facts = TerraformRootFacts.read(root: root, checkout: folder)
         return TerraformRootCard.make(
             folder: TerraformRootFolder(path: path, kind: .root, files: names), at: root, facts: facts, awsProfile: nil, terragruntTree: false,
-            settings: TerraformClassSettings(), productionIdentities: identities)
+            settings: TerraformTestMarks.settings, productionIdentities: identities)
     }
 
     @MainActor private func why(_ run: TerraformPlanRun) -> String? { if case .refused(let why) = run.phase { why } else { nil } }

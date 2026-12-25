@@ -154,6 +154,8 @@ final class TerraformRootsPageTests: XCTestCase {
     /// backend's root said shared across them; a checkout opened while
     /// hidden waits for the next show.
     func testReadsOnlyWhileShown() async throws {
+        Settings.shared.set("terraform.roots", .entries(["envs/prod": ["class": .string("production")]]))
+        defer { Settings.shared.set("terraform.roots", nil) }
         let shared = "terraform {\n  backend \"http\" {\n    address = \"http://127.0.0.1:9/state/acme-shared\"\n  }\n}\n"
         let main = try repository(
             "acme-live", files: ["envs/prod/main.tf": "resource \"terraform_data\" \"acme\" {}\n", "envs/shared/main.tf": shared, "README.md": "# acme\n"])
