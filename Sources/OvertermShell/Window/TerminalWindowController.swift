@@ -1422,7 +1422,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         pane.onTitleChange = { [weak self, weak tab, weak pane] title in
             // Every pane's ledger, not only the focused one's: a build left
             // running in a split still wants its blocks recorded.
-            self?.blocks(of: pane).titleChanged(title, cwd: pane?.workingDirectory, kubeconfig: pane?.environment["KUBECONFIG"])
+            self?.blocks(of: pane).titleChanged(title, cwd: pane?.workingDirectory)
             if let self, let tab, let pane { tab.noteCommand(self.blocks(of: pane).ledger.running?.command, in: pane) }
             guard let tab, tab.terminal === pane else { return }
             tab.shellTitle = title
@@ -1823,8 +1823,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// Whether an agent started now reaches a production cluster with a
     /// plain kubectl: its pin's context, else — with Kubernetes on — the
-    /// files' current context; the files not read yet, yes —
-    /// the safe side, as Terraform's guard — and read for the next launch.
+    /// files' current context. A context is production only when marked so;
+    /// with one marked and the files not read yet, yes — the safe side, as
+    /// Terraform's guard — and read for the next launch.
     package func agentReachesProductionCluster(pin: KubeTerminalPin?, lost: Bool) -> Bool {
         let settings = Settings.shared
         // A pin says where it goes on its own; the files are read only with Kubernetes on.

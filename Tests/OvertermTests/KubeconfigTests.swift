@@ -359,46 +359,35 @@ final class KubeconfigTests: XCTestCase {
 
     // MARK: Classes
 
-    /// This Mac's five names: the two -prod are production, the rest
-    /// remote — every one writable by default (the owner's decision), read-only
-    /// only by its setting.
+    /// This Mac's five names: remote, all of them, the two -prod too — a
+    /// name decides nothing; marked in `kubernetes.contexts`, they are
+    /// production. Every one writable by default, read-only only by its setting.
     func testThisMacsContextsClassify() throws {
-        let list = KubeContextList.resolve([try XCTUnwrap(Kubeconfig.parse(Self.thisMac))], settings: [:])
-        let classes = Dictionary(uniqueKeysWithValues: list.contexts.map { ($0.name, $0.contextClass) })
-        XCTAssertEqual(
-            classes,
-            [
-                "arn:aws:eks:eu-west-1:111122223333:cluster/acme-dev": .remote,
-                "arn:aws:eks:eu-west-1:111122223333:cluster/acme-prod": .production,
-                "globex-eu-west-1-dev": .remote,
-                "globex-eu-west-1-prod": .production,
-                "kubernetes-admin@k8s-cluster": .remote,
-            ])
+        let config = try XCTUnwrap(Kubeconfig.parse(Self.thisMac))
+        let unmarked = KubeContextList.resolve([config], settings: [:])
+        XCTAssertEqual(unmarked.contexts.count, 5)
+        XCTAssertTrue(unmarked.contexts.allSatisfy { $0.contextClass == .remote && !$0.isProduction }, "\(unmarked.contexts.map(\.contextClass))")
+        let prod = "arn:aws:eks:eu-west-1:111122223333:cluster/acme-prod"
+        let list = KubeContextList.resolve([config], settings: [prod: KubeContextSettings(contextClass: .production)])
+        XCTAssertEqual(list.contexts.filter(\.isProduction).map(\.name), [prod], "the one marked, not globex-eu-west-1-prod")
         XCTAssertTrue(list.contexts.allSatisfy(\.isWritable), "every one writable by default, production included")
         let readOnly = KubeContextList.resolve(
-            [try XCTUnwrap(Kubeconfig.parse(Self.thisMac))],
-            settings: Dictionary(uniqueKeysWithValues: list.contexts.map { ($0.name, KubeContextSettings(writable: false)) }))
+            [config], settings: Dictionary(uniqueKeysWithValues: list.contexts.map { ($0.name, KubeContextSettings(writable: false)) }))
         XCTAssertTrue(readOnly.contexts.allSatisfy { !$0.isWritable }, "each set read-only by its entry")
         XCTAssertTrue(list.context(named: list.current ?? "")?.isProduction == true, "the current context is production")
     }
 
-    func testTheProductionPattern() {
+    func testNoNameIsProduction() {
         for name in [
-            "prod", "acme-prod", "globex-eu-west-1-prod", "arn:aws:eks:eu-west-1:1:cluster/acme-prod", "prd-eu", "my_production",
-            "shop.live", "PROD-1", "gke_project_europe-west1_live", "eu:prd:x", "kubernetes-admin@prod", "oidc@live-eu",
+            "prod", "production", "live", "acme-prod", "arn:aws:eks:eu-west-1:1:cluster/acme-prod", "gke_project_europe-west1_live",
+            "kubernetes-admin@prod", "acme-dev",
         ] {
-            XCTAssertTrue(KubeClassifier.isProduction(name: name), name)
-        }
-        for name in [
-            "acme-dev", "globex-eu-west-1-dev", "kubernetes-admin@k8s-cluster", "product-api", "products", "preprod", "delivery",
-            "olive", "liveness", "kind-fake", "fake-dev", "staging", "reproduce",
-        ] {
-            XCTAssertFalse(KubeClassifier.isProduction(name: name), name)
+            XCTAssertEqual(KubeClassifier.classify(context: name, set: nil), .remote, name)
+            XCTAssertEqual(KubeClassifier.classify(context: name, set: .production), .production, name)
         }
     }
 
-    /// Decision 31: by hand, then production by name, then local by name,
-    /// then remote — and a loopback server never makes a context local.
+    /// By hand, then local by name, then remote — and a loopback server never makes a context local.
     func testClassPrecedence() throws {
         let config = try XCTUnwrap(
             Kubeconfig.parse(
@@ -426,6 +415,7 @@ final class KubeconfigTests: XCTestCase {
                 """))
         let settings: [String: KubeContextSettings] = [
             "hand-set": KubeContextSettings(contextClass: .production),
+            "fake-prod": KubeContextSettings(contextClass: .production),
             "hand-local-prod": KubeContextSettings(contextClass: .local),
             "fake-dev": KubeContextSettings(writable: false),
             "kubernetes-admin@prod": KubeContextSettings(writable: true),
@@ -437,12 +427,12 @@ final class KubeconfigTests: XCTestCase {
         XCTAssertEqual(kind("fake-dev"), .remote, "127.0.0.1 is not local")
         XCTAssertEqual(kind("tunnel"), .remote, "nor ::1")
         XCTAssertEqual(kind("kind-fake"), .local)
-        XCTAssertEqual(kind("kind-prod-copy"), .production, "production by name beats a local name")
-        XCTAssertEqual(kind("innocent"), .production, "the cluster's name counts too")
+        XCTAssertEqual(kind("kind-prod-copy"), .local, "a word in it changes nothing")
+        XCTAssertEqual(kind("innocent"), .remote, "nor its cluster's name")
         XCTAssertEqual(kind("docker-desktop"), .local)
         XCTAssertEqual(kind("k3d-dev"), .local)
         XCTAssertEqual(kind("minikube-like"), .remote, "local names are exact, or kind-/k3d-")
-        XCTAssertEqual(kind("kubernetes-admin@prod"), .production, "kubeadm's user@cluster, its cluster's name innocent")
+        XCTAssertEqual(kind("kubernetes-admin@prod"), .remote)
         XCTAssertEqual(kind("hand-set"), .production, "by hand first")
         XCTAssertEqual(kind("hand-local-prod"), .local, "by hand, even less strict — only ever by an explicit setting")
 
@@ -452,7 +442,7 @@ final class KubeconfigTests: XCTestCase {
         XCTAssertTrue(list.context(named: "kind-prod-copy")!.isWritable)
         XCTAssertTrue(list.context(named: "minikube-like")!.isWritable, "remote writable by default")
         XCTAssertTrue(list.context(named: "kubernetes-admin@prod")!.isWritable)
-        XCTAssertFalse(list.context(named: "innocent")!.isWritable, "production read-only by its setting")
+        XCTAssertFalse(list.context(named: "innocent")!.isWritable, "read-only by its setting")
     }
 
     /// Every class writable unless its flag says no — production too, by

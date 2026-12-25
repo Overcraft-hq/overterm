@@ -875,7 +875,7 @@ final class KubeClientTests: XCTestCase {
         defer { proxies.closeAll() }
         let context = KubeContext(
             name: "fake-dev", cluster: "fake", server: "http://127.0.0.1:\(port)", namespace: nil, user: "anonymous", auth: KubeAuth.none, file: kubeconfig,
-            contextClass: KubeClassifier.classify(context: "fake-dev", cluster: "fake", set: nil), settings: KubeContextSettings(writable: false))
+            contextClass: KubeTestMarks.kind("fake-dev"), settings: KubeContextSettings(writable: false))
         XCTAssertFalse(context.isWritable, "set read-only, so its proxy refuses every write")
         var client = KubeClient(KubeProxyConnection(proxies: proxies, context: context))
         client.watchTimeout = { 600 }

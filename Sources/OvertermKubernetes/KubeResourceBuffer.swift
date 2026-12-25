@@ -103,7 +103,7 @@ package final class KubeResourceBuffer: ObservableObject {
     }
 
     package var spoken: String { KubeWriteOutcome.spoken(ref) }
-    package var isProduction: Bool { model.contexts.context(named: ref.context)?.isProduction ?? true }
+    package var isProduction: Bool { model.isProduction(ref.context) }
 
     /// The text an object is shown as.
     package func text(of object: [String: Any]) -> String {

@@ -29,7 +29,7 @@ final class KubeCommandsTests: XCTestCase {
     private static func context(_ name: String, namespace: String? = nil, settings: KubeContextSettings = KubeContextSettings()) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: namespace, user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: settings.contextClass), settings: settings)
+            contextClass: KubeTestMarks.kind(name, set: settings.contextClass), settings: settings)
     }
 
     // MARK: The command lines
@@ -375,7 +375,7 @@ final class KubeCanIProcessTests: XCTestCase {
     private static func context(_ name: String, auth: KubeAuth? = KubeAuth.none) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: "shop", user: "u-\(name)", auth: auth, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: nil), settings: KubeContextSettings())
+            contextClass: KubeTestMarks.kind(name), settings: KubeContextSettings())
     }
 
     private static let oidc = KubeAuth.exec(KubeExec(command: "kubectl", arguments: ["oidc-login", "get-token"]))
@@ -583,7 +583,7 @@ final class KubePodCommandsPageTests: XCTestCase {
     private static func context(_ name: String, settings: KubeContextSettings = KubeContextSettings()) -> KubeContext {
         KubeContext(
             name: name, cluster: name, server: "http://127.0.0.1:1", namespace: "shop", user: "anonymous", auth: KubeAuth.none, file: nil,
-            contextClass: KubeClassifier.classify(context: name, cluster: name, set: settings.contextClass), settings: settings)
+            contextClass: KubeTestMarks.kind(name, set: settings.contextClass), settings: settings)
     }
 
     private struct Recorded {

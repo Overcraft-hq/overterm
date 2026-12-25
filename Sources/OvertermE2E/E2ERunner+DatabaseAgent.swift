@@ -71,6 +71,7 @@ extension E2ERunner {
         // default; allowed, each is asked with the connection's name typed.
         var prod = DatabaseConnection(name: "agent-prod", kind: .sqlite)
         prod.filePath = file.path
+        prod.isProduction = true
         // Its reads go unasked here (DB-G3's own check asks them): these
         // checks are about its writes.
         prod.agentAccess = .read
@@ -85,7 +86,7 @@ extension E2ERunner {
         let refused = await call("db_query", ["connection": "agent-prod", "sql": "DELETE FROM users WHERE id = 1"])
         check(
             "a write on production is refused by default, and the agent reads why",
-            refused.isError && refused.text.contains("is production") && questions.isEmpty, refused.text)
+            refused.isError && refused.text.contains("is marked production") && questions.isEmpty, refused.text)
         Settings.shared.set("database.agentWritesOnProduction", .bool(true))
         DatabaseMCP.questionOverride = { question in
             questions.append(question)

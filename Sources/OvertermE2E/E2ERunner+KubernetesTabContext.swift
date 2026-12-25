@@ -81,6 +81,13 @@ extension E2ERunner {
             "\(String(describing: warning()))")
         check("in the pane's header", await shownText(15) { $0.contains("fake-prod") && !$0.contains("probably") } != nil)
 
+        // Unmarked, the same name says nothing.
+        let marked = Settings.shared.fileValue("kubernetes.contexts")
+        Settings.shared.set("kubernetes.contexts", nil)
+        check("with no context marked production, fake-prod's name warns of nothing", await eventually(5) { warning()?.shown == false }, "\(String(describing: warning()))")
+        Settings.shared.set("kubernetes.contexts", marked)
+        check("marked again, it is said at once", await eventually(5) { warning()?.shown == true })
+
         // A kubectx: the file rewritten, current-context fake-prod. Seen by the watch, not by a command.
         let before = (try? String(contentsOf: kubeconfig, encoding: .utf8)) ?? ""
         try? before.replacingOccurrences(of: "current-context: fake-dev", with: "current-context: fake-prod").write(

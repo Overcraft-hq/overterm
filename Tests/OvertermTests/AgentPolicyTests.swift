@@ -136,22 +136,25 @@ final class AgentPolicyTests: XCTestCase {
         let prod = context("acme-prod")
         let dev = context("kind-dev")
         let list = KubeContextList(contexts: [prod, dev], current: "acme-prod")
-        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: list, settings: [:]), true)
+        let marked = ["acme-prod": KubeContextSettings(contextClass: .production)]
+        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: list, settings: marked), true)
         var devCurrent = list
         devCurrent.current = "kind-dev"
-        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: devCurrent, settings: [:]), false)
-        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: KubeContextList(), settings: [:]), false)
-        XCTAssertNil(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: nil, settings: [:]), "not read: unknown")
-        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: true, ambient: list, settings: [:]), false)
+        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: devCurrent, settings: marked), false)
+        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: KubeContextList(), settings: marked), false)
+        XCTAssertNil(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: nil, settings: marked), "one marked, not read: unknown")
+        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: true, ambient: list, settings: marked), false)
         let pin = KubeTerminalPin(context: "kind-dev", cluster: "kind-dev", user: "dev", namespace: nil, displayName: "kind-dev", isProduction: false)
-        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: pin, lost: false, ambient: list, settings: [:]), false, "the pin, not the files")
-        var prodPin = pin
-        prodPin.isProduction = true
-        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: prodPin, lost: false, ambient: nil, settings: [:]), true)
-        // A class set by hand: a dev-named context made production.
-        var settings = KubeContextSettings()
-        settings.contextClass = .production
-        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: devCurrent, settings: ["kind-dev": settings]), true)
+        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: pin, lost: false, ambient: list, settings: marked), false, "the pin, not the files")
+        XCTAssertEqual(
+            KubePaneWarning.reachesProduction(pin: pin, lost: false, ambient: nil, settings: ["kind-dev": KubeContextSettings(contextClass: .production)]), true)
+        // Nothing marked: the name decides nothing, and unread files are not production.
+        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: list, settings: [:]), false)
+        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: nil, settings: [:]), false)
+        // A dev-named context made production.
+        XCTAssertEqual(
+            KubePaneWarning.reachesProduction(
+                pin: nil, lost: false, ambient: devCurrent, settings: ["kind-dev": KubeContextSettings(contextClass: .production)]), true)
     }
 
     func testNoModeSkipsPermissions() {

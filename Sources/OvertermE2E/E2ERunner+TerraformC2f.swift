@@ -61,7 +61,11 @@ extension E2ERunner {
             questions.append(question)
             return answer
         }
-        defer { app.terraformPlanQuestionRecorder = nil }
+        Settings.shared.set("terraform.roots", Self.prodRootMarked)
+        defer {
+            app.terraformPlanQuestionRecorder = nil
+            Settings.shared.set("terraform.roots", nil)
+        }
         let plansBefore = recorder.calls().filter { $0.subcommand == "plan" }.count
 
         // 1. The branch's touched roots: the module's change reaches both its callers.

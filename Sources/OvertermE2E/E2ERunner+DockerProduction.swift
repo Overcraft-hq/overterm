@@ -4,8 +4,8 @@ import Foundation
 
 extension E2ERunner {
     /// DOCK-G1: the fake engine reached through a context named like
-    /// production — nothing set by the person — is labelled Production on
-    /// its card, and a remove there asks for the engine's name typed in the
+    /// production is no such thing until its `docker.engines` entry says
+    /// so; then it is labelled Production on its card, and a remove there asks for the engine's name typed in the
     /// window's own sheet: a wrong name removes nothing, the right one
     /// does. `docker.engines` setting it read-only labels it so and
     /// refuses the remove unasked. The local engine is given back after.
@@ -22,7 +22,9 @@ extension E2ERunner {
         page.actions = app.dockerActions
         docker.use(DockerEndpoint(address: .unix(socket), context: "acme-prod", source: "context acme-prod"))
         check("the production-named engine answers", await eventually(10) { docker.connection.isRunning && docker.endpoint?.context == "acme-prod" })
-        check("classed production by its name alone", docker.engineGuard?.engineClass == .production, "\(String(describing: docker.engineGuard))")
+        check("its name doesn't make it production", docker.engineGuard?.engineClass == .local, "\(String(describing: docker.engineGuard))")
+        Settings.shared.set("docker.engines", .entries(["acme-prod": ["class": .string("production")]]))
+        check("set production in docker.engines, it is", await eventually(5) { docker.engineGuard?.engineClass == .production }, "\(String(describing: docker.engineGuard))")
         if app.store.showingOverlay != .docker { app.toggleDockerPage(nil) }
         let shown = await eventually(3) { self.app.store.showingOverlay == .docker && self.app.pages.view(.docker) != nil }
         check("the page shows for the engine card's label", shown)
@@ -68,7 +70,7 @@ extension E2ERunner {
         check("the engine's name typed removes it", await eventually(5) { docker.container(victim) == nil })
 
         // Read-only by its entry: labelled so, the remove refused unasked.
-        Settings.shared.set("docker.engines", .entries(["acme-prod": ["writable": .bool(false)]]))
+        Settings.shared.set("docker.engines", .entries(["acme-prod": ["class": .string("production"), "writable": .bool(false)]]))
         check("its entry read", await eventually(5) { docker.engineGuard?.writable == false })
         let kept = fake.add(name: "ot-prod-kept", image: "nginx:1.27", state: .exited)
         if await eventually(5, { docker.container(kept) != nil }), let other = docker.container(kept) {

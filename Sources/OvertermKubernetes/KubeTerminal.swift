@@ -395,11 +395,11 @@ package enum KubeTerminalFollow {
                 context: context.name, cluster: context.cluster, user: context.user, namespace: context.namespace, displayName: context.displayName,
                 isProduction: context.isProduction, kubeconfigs: was.kubeconfigs)
         }
-        // A name no file has: kubectl refuses it. Classed by its name all the same.
+        // A name no file has: kubectl refuses it. Its settings hold all the same.
         let own = settings[current] ?? KubeContextSettings()
         return KubeTerminalPin(
             context: current, cluster: "", user: "", namespace: nil, displayName: own.displayName ?? current,
-            isProduction: KubeClassifier.classify(context: current, cluster: "", set: own.contextClass) == .production,
+            isProduction: own.contextClass == .production,
             kubeconfigs: was.kubeconfigs)
     }
 }

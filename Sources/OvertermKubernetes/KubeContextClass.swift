@@ -18,42 +18,26 @@ package enum KubeContextClass: String, CaseIterable, Sendable {
     }
 }
 
-/// Which class a context is: decision 31's precedence, first match wins —
+/// Which class a context is, first match wins —
 ///
-/// 1. a class set by hand (`kubernetes.contexts`);
-/// 2. production by name: the context's or the cluster's, so
-///    `kind-prod-copy` is production although it starts with `kind-`;
-/// 3. local by name: Docker Desktop, OrbStack, minikube, Rancher Desktop,
+/// 1. a class set by hand (`kubernetes.contexts`): the only way to
+///    production, whatever the context or its cluster is called;
+/// 2. local by name: Docker Desktop, OrbStack, minikube, Rancher Desktop,
 ///    Colima, `kind-…`, `k3d-…`;
-/// 4. remote.
+/// 3. remote.
 ///
 /// The server's address never makes a context local: an SSH tunnel or a
 /// bastion's forward to a remote cluster is on 127.0.0.1 too.
 package enum KubeClassifier {
-    /// `prod`, `prd`, `production` or `live` as a word of the name, split
-    /// on `-`, `_`, `/`, `.`, `:` or `@` — so EKS's ARNs
-    /// (`…:cluster/acme-prod`) and kubeadm's `user@cluster`
-    /// (`kubernetes-admin@prod`) match and `product-api` or `delivery` don't.
-    package static let productionPattern = #"(^|[-_/.:@])(prod|prd|production|live)([-_/.:@]|$)"#
-
     package static let localNames: Set<String> = ["docker-desktop", "orbstack", "minikube", "rancher-desktop", "colima"]
     package static let localPrefixes = ["kind-", "k3d-"]
-
-    private static let production = try! NSRegularExpression(pattern: productionPattern, options: [.caseInsensitive])
-
-    package static func isProduction(name: String) -> Bool {
-        production.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
-    }
 
     package static func isLocal(name: String) -> Bool {
         localNames.contains(name) || localPrefixes.contains { name.hasPrefix($0) }
     }
 
-    package static func classify(context: String, cluster: String?, set: KubeContextClass?) -> KubeContextClass {
-        if let set { return set }
-        if isProduction(name: context) || cluster.map(isProduction(name:)) == true { return .production }
-        if isLocal(name: context) { return .local }
-        return .remote
+    package static func classify(context: String, set: KubeContextClass?) -> KubeContextClass {
+        set ?? (isLocal(name: context) ? .local : .remote)
     }
 
     /// Whether Overterm may change objects through a context of `kind`:
@@ -71,7 +55,7 @@ package enum KubeClassifier {
 /// The only place a context's settings live (decision 32); more fields join
 /// with the stages that read them.
 package struct KubeContextSettings: Equatable, Sendable {
-    /// Set by hand; nil: its name decides.
+    /// Set by hand; nil: local by its name, else remote.
     package var contextClass: KubeContextClass?
     /// Whether the context may be written to; nil: yes, on every class.
     /// `false` makes it read-only — production too.
@@ -128,7 +112,7 @@ package struct KubeContextSettings: Equatable, Sendable {
     package static let fields: [SettingField] = [
         SettingField(
             name: "class", kind: .choice(KubeContextClass.allCases.map { SettingOption(value: $0.rawValue, label: $0.title) }),
-            help: "production, remote or local; unset, the context's name decides."),
+            help: "production: red, and more asked before a write. Nothing is production unless set so here; unset, a local cluster (kind, minikube, Docker Desktop…) is local and any other remote."),
         SettingField(name: "writable", kind: .toggle, help: "Whether Overterm may change objects here; unset, it may, on every class. Off: read-only, production included."),
         SettingField(name: "displayName", kind: .text(placeholder: "", monospaced: false)),
         SettingField(name: "defaultNamespace", kind: .text(placeholder: "", monospaced: true)),

@@ -37,7 +37,7 @@ final class KubeTabContextTests: XCTestCase {
         try? FileManager.default.removeItem(at: dir)
     }
 
-    private func list(current: String? = "fake-dev", settings: [String: KubeContextSettings] = [:]) -> KubeContextList {
+    private func list(current: String? = "fake-dev", settings: [String: KubeContextSettings] = KubeTestMarks.settings) -> KubeContextList {
         let text = """
             apiVersion: v1
             kind: Config
@@ -114,7 +114,7 @@ final class KubeTabContextTests: XCTestCase {
 
     private func warning(
         _ command: String, pin: KubeTerminalPin? = nil, lost: Bool = false, ambient: KubeContextList? = nil,
-        named: [String: KubeContextList] = [:], settings: [String: KubeContextSettings] = [:]
+        named: [String: KubeContextList] = [:], settings: [String: KubeContextSettings] = KubeTestMarks.settings
     ) -> KubePaneWarning? {
         KubePaneWarning.resolve(command: command, pin: pin, lost: lost, ambient: ambient ?? list(), kubeconfig: { named[$0] }, settings: settings)
     }
@@ -144,9 +144,12 @@ final class KubeTabContextTests: XCTestCase {
         // And over a pin.
         let pinned = KubeTerminalPin(context: "fake-dev", cluster: "fake-dev", user: "anonymous", namespace: "shop", displayName: "fake-dev", isProduction: false)
         XCTAssertEqual(warning("helm --kube-context fake-prod list", pin: pinned)?.isProduction, true)
-        // A name the files don't have is classed by its name.
+        // A name the files don't have has its settings all the same.
         XCTAssertEqual(warning("kubectl --context acme-prod get pods")?.isProduction, true)
         XCTAssertEqual(warning("kubectl --context acme-staging get pods")?.isProduction, false)
+        // Nothing marked: no name is production, by a flag, the files or a pin.
+        XCTAssertEqual(warning("kubectl --context acme-prod get pods", settings: [:])?.shown, false)
+        XCTAssertEqual(warning("kubectl delete pod web", ambient: list(current: "fake-prod"), settings: [:])?.shown, false)
     }
 
     func testAKubeconfigFlagIsThatFilesCurrentContext() {
@@ -172,37 +175,10 @@ final class KubeTabContextTests: XCTestCase {
         let named = ["/work/shop/prod.yaml": list(current: "fake-prod")]
         let found = KubePaneWarning.resolve(
             command: "kubectl --kubeconfig ./prod.yaml delete pod web", pin: nil, lost: false, ambient: list(),
-            kubeconfig: { KubePaneWarning.kubeconfigKey($0, cwd: "/work/shop", home: home).flatMap { named[$0] } }, settings: [:])
+            kubeconfig: { KubePaneWarning.kubeconfigKey($0, cwd: "/work/shop", home: home).flatMap { named[$0] } }, settings: KubeTestMarks.settings)
         XCTAssertEqual(found?.source, .kubeconfigFlag)
         XCTAssertEqual(found?.isProduction, true)
         XCTAssertEqual(found?.shown, true)
-    }
-
-    func testAContextInAPinnedPaneIsLookedUpInThePanesOwnFiles() {
-        // `ops` is only in an extra file (kubernetes.kubeconfigs): its cluster's name says production.
-        let text = """
-            apiVersion: v1
-            kind: Config
-            clusters:
-            - name: acme-prod-eu
-              cluster: {server: "http://127.0.0.1:1"}
-            users:
-            - name: anonymous
-              user: {}
-            contexts:
-            - name: ops
-              context: {cluster: acme-prod-eu, user: anonymous}
-
-            """
-        let extra = KubeContextList.resolve([Kubeconfig.parse(text, file: dir.appendingPathComponent("extra"))!], settings: [:])
-        let pin = KubeTerminalPin(context: "fake-dev", cluster: "fake-dev", user: "anonymous", namespace: "shop", displayName: "fake-dev", isProduction: false)
-        let found = KubePaneWarning.resolve(
-            command: "kubectl --context ops delete pod web", pin: pin, lost: false, ambient: list(), paneFiles: extra, kubeconfig: { _ in nil },
-            settings: [:])
-        XCTAssertEqual(found?.isProduction, true)
-        XCTAssertEqual(found?.shown, true)
-        // Without the pane's files, the ambient ones don't know it: classed by its name only.
-        XCTAssertEqual(warning("kubectl --context ops delete pod web", pin: pin)?.isProduction, false)
     }
 
     func testAGuardedRunReadsNoKubeconfigACommandNamesOutsideItsOwn() {
@@ -307,6 +283,9 @@ final class KubeTabContextTests: XCTestCase {
         XCTAssertNotNil(KubeTaskPin.refused("fake-prod", in: list()))
         XCTAssertNotNil(KubeTaskPin.refused("gone", in: list()))
         XCTAssertNil(KubeTaskPin.refused("fake-dev", in: list()))
+        // Unmarked, fake-prod is a context like any other.
+        XCTAssertEqual(KubeTaskPin.offer(list(settings: [:]), binding: nil).choices.count, 3)
+        XCTAssertNil(KubeTaskPin.refused("fake-prod", in: list(settings: [:])))
     }
 
     // MARK: Snippets
