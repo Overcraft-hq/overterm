@@ -150,6 +150,23 @@ extension TerminalWindowController {
         }
     }
 
+    /// A web link from another app (Overterm the default browser): full
+    /// size, a new page in the profile new pages open in, locked — no agent
+    /// sees it, and it never lands in a page an agent drives —, the window
+    /// brought forward. With the browser off, Safari has it.
+    package func openOutsideLink(_ url: URL) {
+        guard Settings.shared.browserEnabled else {
+            Task { _ = await BrowserOpenIn.open(url, in: .safari) }
+            return
+        }
+        showBrowserPage()
+        guard let tab = store.selected, let workspace = browserWorkspace(for: tab) else { return }
+        let page = workspace.newPage(url, origin: .full, profile: BrowserProfileState.shared.currentNewPageProfile)
+        if !page.isKept { workspace.setKept(page, true) }
+        window?.makeKeyAndOrderFront(nil)
+        if !AppEnvironment.isIsolated { NSApp.activate(ignoringOtherApps: true) }
+    }
+
     /// File ▸ New Private Page (`browser.privatePage`): in the browser as it
     /// shows — full size or beside the terminal (opened on the browser if
     /// it is shut) — a store of its own, in memory, kept nowhere.

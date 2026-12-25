@@ -752,7 +752,10 @@ package struct SettingsPageView: View {
         default:
             SpecRows(section: model.section, model: model, settings: settings, theme: theme)
             if model.section == .appearance || model.section == .terminal { GhosttyNote(model: model, theme: theme) }
-            if model.section == .browser { BrowserExtensionsSettings(extensions: .shared, settings: settings, theme: theme) }
+            if model.section == .browser {
+                BrowserDefaultSettings(theme: theme)
+                BrowserExtensionsSettings(extensions: .shared, settings: settings, theme: theme)
+            }
             if model.section == .clipboard { ClipboardSettingsStatus(history: .shared, theme: theme) }
             if model.section == .general { SecuritySettingsHistoryView(settings: settings, theme: theme) }
             if model.section == .agents {

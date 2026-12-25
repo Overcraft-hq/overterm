@@ -389,9 +389,14 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         Task { await UpdateChecker.shared.check() }
     }
 
-    /// Finder's Open With, or a drop on the Dock icon.
+    /// Finder's Open With, a drop on the Dock icon — or, as a browser, a
+    /// web link from another app: full size, locked, in the window in front
+    /// (`openOutsideLink`). An isolated run takes no web link.
     package func application(_ application: NSApplication, open urls: [URL]) {
-        windowController?.open(urls)
+        let (web, other) = BrowserDefault.split(urls)
+        if !other.isEmpty { windowController?.open(other) }
+        guard BrowserDefault.takesLinks(isolated: AppEnvironment.isIsolated) else { return }
+        for url in web { (WindowList.front ?? windowController)?.openOutsideLink(url) }
     }
 
     /// Finder's "New Overterm Tab Here" (Info.plist NSServices): the

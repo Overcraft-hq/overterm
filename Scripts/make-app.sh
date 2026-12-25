@@ -226,10 +226,37 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <string>A program running within ${APP_NAME} would like to use speech recognition.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>A program running within ${APP_NAME} would like to access your system's audio.</string>
+    <!-- Web links (browser, daily driver): http and https, so macOS lists
+         Overterm among the browsers — never the default until the person
+         picks it (Settings ▸ Browser ▸ Make Overterm the Default Browser).
+         An outside link opens full size, locked (AppDelegate.openWebLinks). -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>Web site URL</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>http</string><string>https</string></array>
+        </dict>
+    </array>
     <!-- Finder's Open With and the Dock icon: a folder opens as a tab, a
          file in the editor. Alternate rank: listed, never the default. -->
     <key>CFBundleDocumentTypes</key>
     <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Web page</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array><string>public.html</string><string>public.xhtml</string></array>
+        </dict>
         <dict>
             <key>CFBundleTypeName</key>
             <string>Folder</string>
