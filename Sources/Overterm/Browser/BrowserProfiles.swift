@@ -220,6 +220,7 @@ package enum BrowserProfileActions {
         for workspace in BrowserWorkspace.every.allObjects { workspace.closePages(ofProfile: id) }
         Settings.shared.set(BrowserProfiles.key, .entries(BrowserProfiles.removing(id, from: entries)), by: writer)
         BrowserAddressStore.shared.forget(profile: id)
+        BrowserSitePermissionStore.shared.forget(profile: id)
         if BrowserProfileState.shared.newPageProfile == id { BrowserProfileState.shared.choose(BrowserProfile.defaultID) }
         if BrowserProfileState.shared.panelFilter == id { BrowserProfileState.shared.showAll() }
         return await BrowserDataStores.removeProfileStore(id)

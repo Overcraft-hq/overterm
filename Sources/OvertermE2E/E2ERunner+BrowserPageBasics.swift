@@ -332,8 +332,9 @@ extension E2ERunner {
         }
         session.load(URL(string: "\(server.baseURL)/basics.html")!)
         guard await eventually(5, { session.title == "Basics" && !session.isLoading }) else { return check("the basics page again", false) }
-        BrowserMediaGrants.shared.forgetAll()
-        defer { BrowserMediaGrants.shared.forgetAll() }
+        // Answers are kept per site and profile now (daily driver): this run's file, forgotten around the checks.
+        BrowserSitePermissionStore.shared.forget(site: server.baseURL, profile: session.profile)
+        defer { BrowserSitePermissionStore.shared.forget(site: server.baseURL, profile: session.profile) }
         func ask(_ constraints: String) {
             let call =
                 "navigator.mediaDevices.getUserMedia(\(constraints)).then(s => { s.getTracks().forEach(t => t.stop()); document.title = 'M:ok' }, e => { document.title = 'M:' + e.name })"
@@ -383,7 +384,7 @@ extension E2ERunner {
         check("…Don't Allow refuses it", await eventually(5) { session.title == "M:NotAllowedError" }, session.title)
         ask("{video: true}")
         check(
-            "…and asking again isn't asked twice this run",
+            "…kept for the site, asking again isn't asked twice",
             await eventually(5) { session.title == "M:NotAllowedError" } && session.dialogs.isEmpty, session.title)
 
         // The microphone: allowed, the page gets its (mock) stream; kept.
@@ -395,7 +396,7 @@ extension E2ERunner {
         session.answer(microphone.id, .ok)
         check("…Allow gives the page its stream", await eventually(5) { session.title == "M:ok" }, session.title)
         ask("{audio: true}")
-        check("…and allowed, it isn't asked again this run", await eventually(5) { session.title == "M:ok" } && session.dialogs.isEmpty, session.title)
+        check("…and allowed, it is kept and not asked again", await eventually(5) { session.title == "M:ok" } && session.dialogs.isEmpty, session.title)
     }
 
     /// The scenario's self-signed certificate for 127.0.0.1 (made with

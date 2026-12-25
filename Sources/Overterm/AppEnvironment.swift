@@ -386,6 +386,10 @@ package enum AppEnvironment {
     package static var browserAddressesFile: URL { supportDirectory.appendingPathComponent("browser-addresses.json") }
     /// The browser's history (`BrowserHistoryStore`): SQLite, 0600.
     package static var browserHistoryFile: URL { supportDirectory.appendingPathComponent("BrowserHistory.sqlite") }
+    /// `BrowserSitePermissionStore`'s file: each profile's decisions per
+    /// site — camera, microphone, screen, notifications, location. 0600, an
+    /// isolated run's own.
+    package static var browserSitePermissionsFile: URL { supportDirectory.appendingPathComponent("browser-site-permissions.json") }
 
     /// `RecentFilesStore`'s file: each checkout's files last shown in the
     /// editor (EDIT-N3), paths relative to the checkout. In the support

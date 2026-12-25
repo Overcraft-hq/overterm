@@ -33,6 +33,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     package var onOpenRequestInAPI: ((BrowserSession, BrowserNetworkLog.Request, Bool) -> Void)?
     /// "Clear All Browser Data…": the window asks first, then clears.
     package var onClearAllData: (() -> Void)?
+    /// The site menu's Site Settings…: Settings ▸ Browser, at Site Permissions.
+    package var onOpenSiteSettings: (() -> Void)?
     /// Browser Stage 5: the verb that moves a page to the other place —
     /// the column's to the Browser Page, the Browser Page's into the tab —
     /// in words that say what it means for the tab's agents; nil when the
@@ -110,6 +112,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     /// View ▸ Develop's items, made fresh for ⋯ (the window's; nil in a unit test).
     package var developMenu: (() -> NSMenu?)?
     package private(set) var address = NSTextField()
+    /// The site's icon at the field's start (daily driver): its menu —
+    /// connection, permissions, Shields, zoom, site data (`siteMenu`).
+    package private(set) var siteButton = NSButton()
     private let progress = NSView()
     private var progressWidth: NSLayoutConstraint!
     /// Browser UX stage 3: the band over (or under) the page while an agent
@@ -323,8 +328,15 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let field = BrowserBackground(color: EditorPicker.surface(theme), radius: 6)
         progress.wantsLayer = true
         progress.layer?.backgroundColor = theme.info.cgColor
+        siteButton.isBordered = false
+        siteButton.imagePosition = .imageOnly
+        siteButton.target = self
+        siteButton.action = #selector(showSiteMenu(_:))
+        siteButton.identifier = NSUserInterfaceItemIdentifier("browserSiteButton")
+        siteButton.contentTintColor = text.withAlphaComponent(0.6)
+        updateSiteButton(url: nil)
         // ↻ inside the field, as Safari has it.
-        for view in [address, progress, zoomLevel, reload] as [NSView] {
+        for view in [siteButton, address, progress, zoomLevel, reload] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             field.addSubview(view)
         }
@@ -576,7 +588,11 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
             trailing.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
             field.heightAnchor.constraint(equalToConstant: 24),
             field.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
-            address.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 8),
+            siteButton.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 3),
+            siteButton.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            siteButton.widthAnchor.constraint(equalToConstant: 20),
+            siteButton.heightAnchor.constraint(equalToConstant: 20),
+            address.leadingAnchor.constraint(equalTo: siteButton.trailingAnchor, constant: 2),
             address.trailingAnchor.constraint(equalTo: zoomLevel.leadingAnchor, constant: -4),
             zoomLevel.trailingAnchor.constraint(equalTo: reload.leadingAnchor, constant: -2),
             zoomLevel.centerYAnchor.constraint(equalTo: field.centerYAnchor),
@@ -788,6 +804,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
                 .store(in: &observers)
             session.$driving.combineLatest(session.$isTakenOver).dropFirst().receive(on: DispatchQueue.main)
                 .sink { [weak self] _, _ in self?.updateDrivingBand() }
+                .store(in: &observers)
+            session.$permissionRefusal.dropFirst().receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.updateDrivingBand() }
                 .store(in: &observers)
         } else {
             updateToolbar(url: nil, loading: false, back: false, forward: false)
@@ -1303,6 +1322,7 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         empty.isHidden = url != nil
         cameraButton.isEnabled = url != nil
         showZoomLevel()
+        updateSiteButton(url: url)
     }
 
     // MARK: Find and zoom (BROW-U12)
@@ -1464,6 +1484,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
     }
 
     @objc private func resetZoom() { zoomPage(0) }
+
+    /// The zoom level in the field, said again (the site menu's zoom).
+    func updateToolbarZoom() { showZoomLevel() }
 
     /// "125%" in the address field while the page isn't at 100%.
     private func showZoomLevel() {
@@ -1917,7 +1940,9 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
         let shows = pageAgentsReach && BrowserDriving.shows(state, takenOver: takenOver)
         drivingBand.isHidden = !shows
         drivingHeight.constant = shows ? 30 : 0
-        let words = state.map { BrowserDriving.words($0, takenOver: takenOver) } ?? (takenOver ? "You have taken over this page." : "")
+        // A permission refused because the agent drives the page is the band's news (daily driver).
+        let words =
+            session?.permissionRefusal ?? state.map { BrowserDriving.words($0, takenOver: takenOver) } ?? (takenOver ? "You have taken over this page." : "")
         drivingLabel.stringValue = words
         drivingBand.setAccessibilityLabel(words)
         takeOverButton.title = takenOver ? "Give Back" : "Take Over"

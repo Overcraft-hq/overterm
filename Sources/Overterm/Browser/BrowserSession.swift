@@ -55,7 +55,12 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     @Published package internal(set) var isKept = false
     /// Browser UX stage 3: the agent driving the page now, or a moment ago
     /// (`BrowserDriving`); nil while none is.
-    @Published package internal(set) var driving: BrowserDriving.State?
+    @Published package internal(set) var driving: BrowserDriving.State? {
+        didSet { if driving == nil { permissionRefusal = nil } }
+    }
+    /// A permission the page asked for while an agent drove it, refused:
+    /// the band's words while it shows (`BrowserSitePermissions.agentRefusal`).
+    @Published package internal(set) var permissionRefusal: String?
     /// The person took the page over: the agent's next calls are held
     /// until Give Back (`BrowserDriving.takenOverRefusal`).
     @Published package internal(set) var isTakenOver = false
@@ -267,6 +272,13 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: Self.trustHandler)
         // The picker's answers: its own world's only, never the page's.
         controller.add(WeakMessageHandler(self), contentWorld: BrowserElementPick.world, name: BrowserElementPicker.handler)
+        // Web notifications (daily driver): the page world's shim and its answers — never a Private Page's.
+        if !isPrivate {
+            let book = BrowserSitePermissionStore.shared.book
+            let script = BrowserWebNotifications.script(states: book.notificationStates(profile: profile), screenBlocked: book.screenBlocked(profile: profile))
+            controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            controller.addScriptMessageHandler(BrowserNotificationHandler(self), contentWorld: .page, name: BrowserWebNotifications.handler)
+        }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         network.attach(to: webView, scripts: controller)
@@ -329,6 +341,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "overterm", contentWorld: .page)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: Self.trustHandler, contentWorld: .page)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserElementPicker.handler, contentWorld: BrowserElementPick.world)
+        if !isPrivate { webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserWebNotifications.handler, contentWorld: .page) }
         onElementPicked = nil
         webView.removeFromSuperview()
         failLoads(CancellationError())

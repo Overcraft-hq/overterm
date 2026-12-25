@@ -225,6 +225,12 @@ cat > "$CONTENTS/Info.plist" <<PLIST
          person is asked per site first (BrowserMediaRequest), then macOS. -->
     <key>NSCameraUsageDescription</key>
     <string>A web page or a program running within ${APP_NAME} would like to use your camera.</string>
+    <!-- A page's navigator.geolocation (macOS 27's WebKit): the person is
+         asked per site first (BrowserSitePermissions), then macOS. -->
+    <key>NSLocationUsageDescription</key>
+    <string>A web page within ${APP_NAME} would like to use your location.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>A web page within ${APP_NAME} would like to use your location.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>A program running within ${APP_NAME} would like to use speech recognition.</string>
     <key>NSAudioCaptureUsageDescription</key>

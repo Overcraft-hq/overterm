@@ -43,6 +43,7 @@ extension TerminalWindowController {
         browser.onAskAgent = { [weak self] page in self?.askAboutPage(page) }
         browser.onCaptureSizes = { [weak self] page in Task { @MainActor [weak self] in _ = await self?.captureSizes(of: page) } }
         browser.onClearAllData = { [weak self] in self?.askClearAllBrowserData() }
+        browser.onOpenSiteSettings = { [weak self] in self?.openSettings(.browser, focus: BrowserSitePermissionsSettingsAnchor.id) }
         // The full size's controller is the column's, whether it shows or
         // not: its chip's menu and the idle suspension act on its pages.
         browserPageHost.setController(browser)
