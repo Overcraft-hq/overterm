@@ -486,7 +486,7 @@ package enum SettingsSchema {
         SettingSpec(
             key: "general.railTogglesPanel", section: .general, group: "Sidebar", title: "Pressing the shown panel's icon hides the panel",
             help:
-                "The rail stays; pressing the icon again, or another one, shows a panel. The panel's own key does the same while the keyboard is in it. ⌘B still hides the whole sidebar.",
+                "The rail stays; pressing the icon again, or another one, shows a panel. The panel's own key does the same while the keyboard is in it. View ▸ Toggle Sidebar still hides it all, the rail too.",
             kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
             key: "general.sidebarRail", section: .general, group: "Sidebar", title: "Rail icons",

@@ -49,6 +49,7 @@ version is tagged `v<version>`.
 - Docker: a container's detail tabs keep their whole words in a narrow card and scroll sideways, where they were cut to "Ove… Lo… Fil…"
 - Sidebar: pressing the shown panel's icon in the rail hides the panel and leaves the rail, as VS Code's activity bar does — pressed again, or another icon, the panel is back at its width; the panel's own key does the same while the keyboard is in it (Settings ▸ General ▸ Sidebar, on by default)
 - Kubernetes: an unbound checkout's rail says where the page points — kubeconfig's current context, production said — and whose warnings it shows, and offers that context and the files' one namespace as a one-press binding beside Choose Another…, saying why when there's no plain answer
+- Settings: a search applies without a stutter — its list makes only the rows on screen, the section stays under it, and a letter typed or the field cleared takes a few hundredths of a second where "a" took more than one
 
 ## 2.0.1 — 2026-12-24
 
