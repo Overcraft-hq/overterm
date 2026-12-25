@@ -4847,12 +4847,21 @@ for that one layout, and keeps the window's frame. Room is
   `BrowserLoginControls`; a fill is the app's — values handed to one
   frame's fields by `callAsyncJavaScript` in that world, the frame's origin
   checked against the login's site first (`BrowserLoginSite`, pure: exact
-  host, then its registrable domain; never a https login on http) — after
+  host, then its registrable domain by the bundled Public Suffix List,
+  `BrowserPublicSuffixes`, `Scripts/fetch-public-suffix.sh`; never a https
+  login on http), against the main frame's committed origin — never
+  `webView.url`, nothing while a navigation is pending, and the script
+  itself checks `location.origin` — and the keychain item's own origin
+  (`kSecAttrGeneric`), not the index's — after
   `BrowserLoginLock` (LocalAuthentication; locked by the screen lock, sleep
   or `browser.passwordsLockAfter` idle). Nothing saves or fills while an
   agent drives the page or has a call on it (`BrowserLoginPolicy`), a
-  Private Page never saves, no agent's tool touches them, and a filled
-  page refuses `browser_evaluate` until its next document. A client certificate picked with Security's
+  Private Page never saves, no agent's tool touches them; a document an
+  agent ran its own script in is never filled (`BrowserLoginPolicy.taints`),
+  a filled one refuses agents' reads of it (`refusedAfterFill`) — both held
+  by the history entries the document reached, so a back or forward keeps
+  them — and every agent tool's answer and brief has this run's filled and
+  saved passwords scrubbed (`BrowserLoginSecretsSeen`). A client certificate picked with Security's
   identity chooser from the keychain's identities, kept for the run
   (`BrowserClientIdentities`; an isolated run reads no keychain and offers
   only its stand-ins, `isolatedIdentities` — the scenario's self-signed
