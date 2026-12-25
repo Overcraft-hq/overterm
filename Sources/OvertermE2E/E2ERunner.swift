@@ -1532,6 +1532,7 @@ package final class E2ERunner {
         await browserHistoryChecks(tab: tab)
         await browserVerticalTabsChecks(tab: tab)
         await browserSitePermissionsChecks(tab: tab)
+        await browserImportChecks()
         await browserKeepChecks(tab: tab)
 
         // Off in Settings: no column, no pages, links go to your browser.

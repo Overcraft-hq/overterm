@@ -228,6 +228,19 @@ package final class BrowserAddressStore: ObservableObject {
         saveNow()
     }
 
+    /// Several saved at once (an import's bookmarks), written once:
+    /// how many were saved, and how many Saved had no room for.
+    @discardableResult
+    package func pinAll(_ entries: [(url: URL, title: String)], profile: String? = nil) -> (saved: Int, skipped: Int) {
+        var saved = 0
+        var skipped = 0
+        for entry in entries where BrowserAddressBook.visitable(entry.url) != nil {
+            if book.pin(entry.url, title: entry.title, profile: profile) { saved += 1 } else { skipped += 1 }
+        }
+        if saved > 0 { saveNow() }
+        return (saved, skipped)
+    }
+
     package func visited(_ url: URL, title: String, profile: String? = nil) {
         guard BrowserAddressBook.visitable(url) != nil else { return }
         book.visited(url, title: title, profile: profile)
