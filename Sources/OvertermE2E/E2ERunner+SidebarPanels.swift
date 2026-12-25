@@ -48,6 +48,7 @@ extension E2ERunner {
         check("and Move Up back", SidebarPanel.shown.first == first, "\(SidebarPanel.shown)")
         Settings.shared.set("general.sidebarOrder", nil)
         check("the default order is today's", SidebarPanel.shown == SidebarPanel.allCases.filter(\.isEnabled))
+        await sidebarOrderListChecks()
 
         // The Activity page from the foot of the rail, there while Activity
         // is on: its button opens the page, and goes with the setting.
@@ -87,6 +88,31 @@ extension E2ERunner {
 
         // Onboarding stage 1: the rail's keys, and the panels outside a repository.
         await onboardingSidebarChecks()
+    }
+
+    /// Settings ▸ General ▸ "Panels in the rail": a row for every panel,
+    /// each inside the list's frame — it was a `List` whose fixed height
+    /// clipped the last row, and whose scroll view took the page's scrolling.
+    func sidebarOrderListChecks() async {
+        app.openSettings(.general, focus: "general.sidebarOrder")
+        defer { app.closeOverlay(.settings) }
+        guard let view = app.settingsView else { return check("the settings view", false) }
+        Self.accessibilityTree(true)
+        defer { Self.accessibilityTree(false) }
+        let key = "general.sidebarOrder"
+        check(
+            "the rail's list shows a row for every panel",
+            await eventually(5) { SidebarPanel.allCases.allSatisfy { Self.accessibilityElement("settings.order.\(key).\($0.rawValue)", in: view) != nil } },
+            "\(SidebarPanel.allCases.filter { Self.accessibilityElement("settings.order.\(key).\($0.rawValue)", in: view) == nil })")
+        guard let list = Self.accessibilityElement("settings.order.\(key)", in: view)?.frame else { return check("the list is drawn", false) }
+        let clipped = SidebarPanel.allCases.filter { panel in
+            guard let row = Self.accessibilityElement("settings.order.\(key).\(panel.rawValue)", in: view)?.frame else { return true }
+            return row.minY < list.minY - 0.5 || row.maxY > list.maxY + 0.5
+        }
+        check("…none of them cut off by the list", clipped.isEmpty, "list \(list), clipped: \(clipped)")
+        check(
+            "…and the list as tall as its rows", list.height >= CGFloat(SidebarPanel.allCases.count) * 30,
+            "\(list.height) for \(SidebarPanel.allCases.count) rows")
     }
 }
 #endif
