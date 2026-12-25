@@ -89,6 +89,9 @@ package final class KubernetesPanelModel: ObservableObject {
     /// What the checkout's files say, read once it shows unbound.
     @Published package private(set) var guess: KubeBindingGuess?
     @Published package private(set) var guessing = false
+    /// Where the page points while unbound: the context the rail's
+    /// Warnings read (`followUnboundPulse`), from the kubeconfig it reads.
+    @Published package private(set) var pagePoint: KubePagePoint?
     /// Whether the checkout is a repository's root, the only folder the
     /// guess reads and Bind is offered for (`KubeCheckoutScan.isRepositoryRoot`).
     @Published package private(set) var canBind = false
@@ -277,6 +280,27 @@ package final class KubernetesPanelModel: ObservableObject {
         return saveDraft()
     }
 
+    /// The binding offered in one press while unbound, or why none is
+    /// (`KubeBindingSuggestion`): from the page's context, the files' guess
+    /// and the namespaces the page already listed for that context —
+    /// nothing more is read. Nil until there's a guess with files in it.
+    package var suggestion: KubeBindingSuggestion? {
+        guard binding == nil, canBind, let point = pagePoint, let guess, !guess.isEmpty else { return nil }
+        let listed = kubernetes.selectedName == point.context && kubernetes.namespacesRefused == nil && !kubernetes.namespaces.isEmpty
+        return KubeBindingSuggestion.of(point, files: guess.namespaces, known: listed ? kubernetes.namespaces : nil)
+    }
+
+    /// The suggested binding kept: the guess's release, labels and
+    /// workloads on the suggested context and namespace — as Bind would
+    /// keep the form filled so, in the support folder, never the repository.
+    @discardableResult
+    package func bindSuggested() -> Bool {
+        guard case .bind(let context, let namespace, _) = suggestion, let checkout, let guess else { return false }
+        var suggested = guess.binding(checkout: checkout, context: context)
+        suggested.namespace = namespace
+        return bind(suggested)
+    }
+
     package func unbind() {
         guard let checkout else { return }
         store.remove(checkout)
@@ -311,6 +335,7 @@ package final class KubernetesPanelModel: ObservableObject {
         lookingUp = []
         lookUps = [:]
         lookUpProblem = nil
+        pagePoint = nil
         state = .idle
     }
 
@@ -720,6 +745,9 @@ package final class KubernetesPanelModel: ObservableObject {
             guard let list = await kubernetes.contextsForAgents() else { return }
             guard let self, self.generation == generation, self.binding == nil else { return }
             guard let context = kubernetes.selected ?? list.current.flatMap(list.context(named:)) ?? list.contexts.first else { return }
+            let source: KubePagePoint.Source =
+                context.name == list.current ? .current : kubernetes.selected?.name == context.name ? .page : .first
+            self.pagePoint = KubePagePoint(context: context.name, production: context.isProduction, source: source, namespace: context.namespace)
             // One namespace, never the cluster: the files', else the context's own.
             self.pulse.follow(self.client(for: context), context: context.name, namespace: guessed ?? context.namespace ?? "default")
         }

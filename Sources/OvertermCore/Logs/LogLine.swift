@@ -47,6 +47,11 @@ package struct LogLine: Equatable, Sendable {
         self.container = container
     }
 
+    /// About what it holds in memory: its text, its fields', and a little each.
+    package var bytes: Int {
+        fields.reduce(message.utf8.count + (timestamp?.utf8.count ?? 0) + 64) { $0 + $1.0.utf8.count + $1.1.utf8.count + 32 }
+    }
+
     /// The line as plain text, as an agent reads it: its time, its level,
     /// its message, then a JSON line's fields.
     package var plain: String {

@@ -484,6 +484,11 @@ package enum SettingsSchema {
             kind: .choice([.init(value: "last", label: "The last one open")] + SidebarPanel.allCases.map { .init(value: $0.rawValue, label: $0.title) }),
             defaultValue: .string("last")),
         SettingSpec(
+            key: "general.railTogglesPanel", section: .general, group: "Sidebar", title: "Pressing the shown panel's icon hides the panel",
+            help:
+                "The rail stays; pressing the icon again, or another one, shows a panel. The panel's own key does the same while the keyboard is in it. ⌘B still hides the whole sidebar.",
+            kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
             key: "general.sidebarRail", section: .general, group: "Sidebar", title: "Rail icons",
             help: "Compact: smaller icons and a narrower rail, which leaves the panel more room.",
             kind: .choice([.init(value: "regular", label: "Regular"), .init(value: "compact", label: "Compact")]),
@@ -501,6 +506,33 @@ package enum SettingsSchema {
             help:
                 "A Tabs panel in the sidebar: the window's tabs down a column by island, each with its agent's state, branch, pull request, ports and what it last asked. The tab strip stays as it is.",
             kind: .toggle, defaultValue: .bool(false)),
+        // The menu bar item (`MenuBarItem`): kept in a block of its own.
+        SettingSpec(
+            key: "general.menuBarItem", section: .general, group: "Menu Bar", title: "Show Overterm in the menu bar",
+            help:
+                "Its menu says what needs you, this Mac's CPU, memory and disk, the agents' work and quota, and whether the clipboard history is on. The figures ticked below show whenever the item does.",
+            kind: .choice([
+                .init(value: "whileNeeded", label: "Only while something needs you"), .init(value: "always", label: "Always"),
+                .init(value: "never", label: "Never"),
+            ]), defaultValue: .string("whileNeeded")),
+        SettingSpec(
+            key: "general.menuBarCPU", section: .general, group: "Menu Bar", title: "CPU beside the icon",
+            help: "How busy the Mac is, read every 5 seconds while it shows — a few counters, nothing walked.", kind: .toggle,
+            defaultValue: .bool(false)),
+        SettingSpec(
+            key: "general.menuBarMemory", section: .general, group: "Menu Bar", title: "Memory used beside the icon",
+            help: "As Activity Monitor counts Memory Used.", kind: .toggle, defaultValue: .bool(false)),
+        SettingSpec(
+            key: "general.menuBarDisk", section: .general, group: "Menu Bar", title: "Disk available beside the icon",
+            help: "The home volume's free space, read once a minute while it shows.", kind: .toggle, defaultValue: .bool(false)),
+        SettingSpec(
+            key: "general.menuBarUsage", section: .general, group: "Menu Bar", title: "The quota gauge beside the icon",
+            help:
+                "The tightest limit any agent reports, as the strip's gauge shows it; once its figures are an hour old, their age beside it.",
+            kind: .toggle, defaultValue: .bool(false)),
+        SettingSpec(
+            key: "general.menuBarWorking", section: .general, group: "Menu Bar", title: "Agents working beside the icon",
+            help: "How many tabs' agents are in a turn now.", kind: .toggle, defaultValue: .bool(false)),
         // Onboarding D-11: the Start card and the tips, one switch; What's
         // New is updates.whatsNew's. Not held: a tip is no security setting.
         SettingSpec(

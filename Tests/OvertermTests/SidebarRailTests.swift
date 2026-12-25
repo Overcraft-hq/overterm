@@ -118,4 +118,33 @@ final class SidebarRailTests: XCTestCase {
         XCTAssertEqual(SidebarRail.minimumSidebarWidth, SidebarRail.width + SidebarRail.minimumPanelWidth)
         XCTAssertGreaterThanOrEqual(SidebarRail.minimumPanelWidth, 176)
     }
+
+    /// The shown panel's icon puts the panel away and brings it back;
+    /// another icon shows its own panel; with the setting off a press
+    /// always shows.
+    func testAPressOnTheShownPanelsIconTogglesIt() {
+        let hide = SidebarRailPress.next(pressed: .git, showing: .git, hidden: false, togglesPanel: true)
+        XCTAssertEqual(hide, .init(panel: .git, hidden: true), "the same icon hides")
+        let again = SidebarRailPress.next(pressed: .git, showing: .git, hidden: true, togglesPanel: true)
+        XCTAssertEqual(again, .init(panel: .git, hidden: false), "again shows")
+        XCTAssertEqual(
+            SidebarRailPress.next(pressed: .files, showing: .git, hidden: false, togglesPanel: true), .init(panel: .files, hidden: false),
+            "another icon switches")
+        XCTAssertEqual(
+            SidebarRailPress.next(pressed: .files, showing: .git, hidden: true, togglesPanel: true), .init(panel: .files, hidden: false),
+            "another icon, the panel put away: shown")
+        XCTAssertEqual(
+            SidebarRailPress.next(pressed: .git, showing: .git, hidden: false, togglesPanel: false), .init(panel: .git, hidden: false),
+            "the setting off: a press always shows")
+        XCTAssertEqual(
+            SidebarRailPress.next(pressed: .git, showing: .git, hidden: true, togglesPanel: false), .init(panel: .git, hidden: false))
+    }
+
+    /// Settings ▸ General ▸ Sidebar has the switch, on by default.
+    func testTheSettingIsOnByDefault() {
+        let spec = SettingsSchema.byKey["general.railTogglesPanel"]
+        XCTAssertEqual(spec?.defaultValue, .bool(true))
+        XCTAssertEqual(spec?.group, "Sidebar")
+        XCTAssertEqual(spec?.section, .general)
+    }
 }

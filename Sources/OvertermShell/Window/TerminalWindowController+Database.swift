@@ -113,7 +113,8 @@ extension TerminalWindowController {
     /// View ▸ Database (⌥⌘B): the sidebar, on the database panel.
     @objc package func showDatabase(_ sender: Any?) {
         guard Settings.shared.databaseEnabled else { return }
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(.database, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = .database
         updateDatabaseVisibility(panel: .database)
     }
@@ -121,7 +122,7 @@ extension TerminalWindowController {
     /// Whether this window's sidebar shows the database panel, said to the
     /// app's model (CLAUDE.md: a panel reads nothing while it isn't on screen).
     package func updateDatabaseVisibility(panel: SidebarPanel? = nil) {
-        let shown = sidebarItem?.isCollapsed == false && window?.isVisible != false
+        let shown = sidebarPanelOnScreen && window?.isVisible != false
         let visible = shown && (panel ?? sidebarPanel.panel) == .database && Settings.shared.databaseEnabled
         DatabaseModel.shared.setPanelVisible(visible, for: self)
     }
@@ -310,7 +311,7 @@ extension TerminalWindowController {
                 Task {
                     let done = await session.download(object, in: bucket, to: url)
                     // The transfers' list isn't on screen (a file's own page): Finder shows it, as before.
-                    guard done, let self, self.sidebarPanel.panel != .database || self.sidebarItem?.isCollapsed == true else { return }
+                    guard done, let self, self.sidebarPanel.panel != .database || !self.sidebarPanelOnScreen else { return }
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
             }
