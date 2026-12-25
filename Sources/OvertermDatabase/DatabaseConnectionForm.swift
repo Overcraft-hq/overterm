@@ -30,8 +30,12 @@ package struct DatabaseConnectionForm: View {
     /// What a pasted URL needed said (ClickHouse's native port).
     @State private var urlNote: String?
 
+    /// The connection as the form opened it: a lowering already saved isn't asked again.
+    private let original: DatabaseConnection
+
     package init(connection: DatabaseConnection, isNew: Bool, store: DatabaseStore, done: @escaping (DatabaseConnection?) -> Void, suggestedPassword: String = "") {
         self._connection = State(initialValue: connection)
+        self.original = connection
         self.isNew = isNew
         self.store = store
         self.done = done
@@ -105,19 +109,29 @@ package struct DatabaseConnectionForm: View {
         .frame(width: 500)
     }
 
-    /// Production (DB-G2): suggested by its names — then on and fixed, a
-    /// hand change only raises — else set here by hand.
+    /// Production (DB-G2), for every kind: Automatic — what its names
+    /// suggest, said with why — or set by hand either way; the choice wins.
+    /// Lowering one its names make production is asked once, at Save.
     @ViewBuilder private var productionField: some View {
-        let suggested = connection.suggestedProduction
-        Toggle(
-            "Production — label it, and ask with its name typed before what destroys",
-            isOn: Binding(get: { connection.isProduction }, set: { connection.production = $0 })
-        )
-        .disabled(suggested != nil)
-        .accessibilityIdentifier("connectionProduction")
-        if let suggested {
-            Text(verbatim: "Its \(suggested) says production.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+        Picker("Production", selection: $connection.productionClass) {
+            Text(verbatim: connection.automaticProductionTitle).tag(DatabaseProductionClass.automatic)
+            Text(verbatim: DatabaseProductionClass.production.title).tag(DatabaseProductionClass.production)
+            Text(verbatim: DatabaseProductionClass.notProduction.title).tag(DatabaseProductionClass.notProduction)
         }
+        .accessibilityIdentifier("connectionProduction")
+        Text(verbatim: productionNote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("connectionProductionNote")
+    }
+
+    /// What its class does, under the picker.
+    private var productionNote: String {
+        if connection.isLoweredByHand, let suggested = connection.suggestedProduction {
+            return "Its \(suggested) says production; set Not production here, it isn't labelled, and destructive statements don't ask for its name."
+        }
+        return connection.isProduction
+            ? "Labelled production, listed under Production, and asked with its name typed before what destroys."
+            : "Not production: no label, and destructive statements are asked without its name."
     }
 
     /// What agents may do here (DB-G3), under Settings ▸ Database's switches.
@@ -818,6 +832,23 @@ package struct DatabaseConnectionForm: View {
             self.problem = problem
             return
         }
+        // Lowered from what its names say: asked once, over this sheet.
+        if let question = DatabaseProduction.loweringQuestion(connection, saved: isNew ? nil : original) {
+            Task {
+                let answer: String?
+                if let lowerOverride = Self.lowerOverride { answer = lowerOverride(question) } else { answer = await question.ask(on: NSApp.keyWindow) }
+                if answer != nil { commit() }
+            }
+            return
+        }
+        commit()
+    }
+
+    /// Set by the E2E runner: answers the lowering question instead of the
+    /// sheet — nil for Cancel.
+    @MainActor package static var lowerOverride: ((WriteConfirmation) -> String?)?
+
+    private func commit() {
         do {
             try store.save(
                 connection, password: password.isEmpty ? nil : password, serviceAccount: serviceAccount.isEmpty ? nil : serviceAccount,

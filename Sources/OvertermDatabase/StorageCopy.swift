@@ -62,6 +62,22 @@ package enum StorageCopy {
         return DatabaseProduction.guarded(question, on: connection)
     }
 
+    /// What an upload asks before it runs: nothing off production, as
+    /// before; on production — names or a hand setting, any bucket store —
+    /// production's guard, the connection's name typed, since a file there
+    /// under the same key is replaced. `names`, what was picked or dropped.
+    @MainActor
+    package static func uploadQuestion(_ names: [String], to path: String, on connection: DatabaseConnection) -> WriteConfirmation? {
+        guard connection.isProduction, !names.isEmpty else { return nil }
+        let title = names.count == 1 ? "Upload “\(names[0])”?" : "Upload \(names.count) items?"
+        let listed = names.count > 1 ? names.prefix(5).joined(separator: "\n") + (names.count > 5 ? "\n…" : "") + "\n\n" : ""
+        let question = WriteConfirmation(
+            title: title, scope: path,
+            detail: listed + "To \(path). A file already there under the same name is replaced, and what it held can't be had back.",
+            button: "Upload", destroys: true)
+        return DatabaseProduction.guarded(question, on: connection)
+    }
+
     /// How long a presigned link stays good: SigV4 allows a week at most.
     package static let linkLifetimes: [(title: String, seconds: TimeInterval)] = [
         ("Valid for 1 Hour", 3600), ("Valid for 1 Day", 86_400), ("Valid for 7 Days", 604_800),

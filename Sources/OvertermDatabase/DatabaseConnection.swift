@@ -190,9 +190,17 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     package var bigQueryAuth = BigQueryAuth.serviceAccount
     /// Only reads: anything that would write is refused before it is sent.
     package var readOnly = false
-    /// Set production by hand: raises the class its names suggest
-    /// (`isProduction`), never lowers it. Not a secret, so kept here.
-    package var production = false
+    /// Its production class as the person set it (`DatabaseProductionClass`):
+    /// Automatic follows its names (`suggestedProduction`), Production and
+    /// Not production win over them, both ways (`isProduction`). Not a
+    /// secret, so kept here.
+    package var productionClass = DatabaseProductionClass.automatic {
+        didSet { legacyProduction = productionClass == .production }
+    }
+    /// What versions before the class wrote — `"production": true`, raised
+    /// by hand — written still, so one of them opening the file keeps a
+    /// connection set Production. Read only when `productionClass` isn't.
+    package private(set) var legacyProduction = false
     /// What agents may do here (DB-G3); nil, its class's default —
     /// production asks, any other reads (`effectiveAgentAccess`).
     package var agentAccess: DatabaseAgentAccess?
@@ -280,8 +288,8 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     private enum CodingKeys: String, CodingKey {
         case id, name, kind, host, port, user, database, sslMode, filePath, project, location, bigQueryAuth, readOnly, provider,
             pathStyle, awsProfile, sshEnabled, sshHost, sshPort, sshUser, sshKeyFile, basePath, authSource, caFile, srv,
-            schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService, production,
-            agentAccess, agentSeesSecrets, group
+            schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService,
+            productionClass, legacyProduction = "production", agentAccess, agentSeesSecrets, group
     }
 
     package init(from decoder: Decoder) throws {
@@ -299,7 +307,15 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         location = try c.decodeIfPresent(String.self, forKey: .location) ?? ""
         bigQueryAuth = try c.decodeIfPresent(BigQueryAuth.self, forKey: .bigQueryAuth) ?? .serviceAccount
         readOnly = try c.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
-        production = try c.decodeIfPresent(Bool.self, forKey: .production) ?? false
+        // No class: Automatic — or Production where an older version
+        // raised it by hand. A class a later version adds reads as Automatic.
+        let raised = try? c.decodeIfPresent(Bool.self, forKey: .legacyProduction)
+        if let chosen = try? c.decodeIfPresent(DatabaseProductionClass.self, forKey: .productionClass) {
+            productionClass = chosen
+        } else {
+            productionClass = raised == true ? .production : .automatic
+        }
+        legacyProduction = productionClass == .production
         provider = try c.decodeIfPresent(StorageProvider.self, forKey: .provider) ?? .aws
         pathStyle = try c.decodeIfPresent(Bool.self, forKey: .pathStyle) ?? false
         awsProfile = try c.decodeIfPresent(String.self, forKey: .awsProfile) ?? ""
