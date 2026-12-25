@@ -166,8 +166,7 @@ extension TerminalWindowController {
         for entry in store.closing {
             let tab = entry.tab
             for pane in tab.terminals {
-                let key = ObjectIdentifier(pane)
-                if let ledger = paneBlocks.removeValue(forKey: key) { target.paneBlocks[key] = ledger }
+                if let ledger = paneBlocks.remove(pane) { target.paneBlocks[pane] = ledger }
                 target.wire(pane, in: tab)
             }
             if let workspace = browserWorkspaces.removeValue(forKey: tab.id) { target.browserWorkspaces[tab.id] = workspace }

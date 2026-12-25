@@ -82,6 +82,29 @@ final class CommandLedgerTests: XCTestCase {
         XCTAssertTrue(ledger.blocks[1].isRunning)
     }
 
+    /// A zsh whose own config titles at preexec too (oh-my-zsh's, cut at
+    /// the first `>`) sends that before Ghostty's whole line: one command,
+    /// named by the whole line — the history kept `echo hi >`.
+    func testAShellsShortTitleThenTheWholeLineIsOneCommandNamedInFull() {
+        var ledger = CommandLedger()
+        at(&ledger, rows: 10)
+        ledger.began(command: "echo hi > ")
+        ledger.began(command: "echo hi > /tmp/out.txt")
+        XCTAssertEqual(ledger.blocks.map(\.command), ["echo hi > /tmp/out.txt"])
+        ledger.finished(exitCode: 0, seconds: 0.1)
+        XCTAssertEqual(ledger.lastFinished?.command, "echo hi > /tmp/out.txt")
+        // Cut at 100 characters with "...".
+        let long = "echo " + String(repeating: "a", count: 120)
+        ledger.began(command: String(long.prefix(97)) + "...")
+        ledger.began(command: long)
+        XCTAssertEqual(ledger.blocks.last?.command, long)
+        // A program's own title that isn't the line said in full changes nothing.
+        ledger.began(command: "✳ Working…")
+        ledger.began(command: "ech")
+        XCTAssertEqual(ledger.blocks.last?.command, long)
+        XCTAssertEqual(ledger.blocks.count, 2)
+    }
+
     /// An agent retitles itself while it runs ("✳ Working…", "✳ Port"):
     /// those are its own titles, not commands. Taken for commands, each
     /// opened a block mid-output, and its exit marked one over its own

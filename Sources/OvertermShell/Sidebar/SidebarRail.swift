@@ -88,13 +88,16 @@ package struct SidebarRail: View {
         VStack(spacing: 2) {
             let shown = SidebarPanel.shown
             ForEach(shown) { item in
+                // The panel put away by its icon is shown as no panel's:
+                // nothing lit says it is there.
+                let onScreen = sidebar.panel == item && !sidebar.panelHidden
                 RailButton(
-                    selected: sidebar.panel == item, help: KeyHints.help(item.title, command: item.commandID, keys: keybindings), identifier: "sidebar.rail.\(item.rawValue)",
-                    theme: theme
+                    selected: onScreen, help: KeyHints.help(item.title, command: item.commandID, keys: keybindings), identifier: "sidebar.rail.\(item.rawValue)",
+                    value: onScreen ? "shown" : "hidden", theme: theme
                 ) {
-                    sidebar.panel = item
+                    sidebar.press(item)
                 } label: {
-                    item.icon(selected: sidebar.panel == item, compact: Self.isCompact)
+                    item.icon(selected: onScreen, compact: Self.isCompact)
                 }
                 .contextMenu {
                     Button("Move Up") { SidebarPanel.move(item, by: -1) }.disabled(item == shown.first)
@@ -141,6 +144,8 @@ private struct RailButton<Label: View>: View {
     let help: String
     /// `sidebar.rail.<panel or action>`: what the scenarios read its tooltip by.
     let identifier: String
+    /// A panel's: "shown" or "hidden", for VoiceOver; nil for the foot's.
+    var value: String? = nil
     @ObservedObject var theme: ChromeTheme
     let action: () -> Void
     @ViewBuilder var label: Label
@@ -174,5 +179,6 @@ private struct RailButton<Label: View>: View {
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityIdentifier(identifier)
+        .accessibilityValue(value ?? "")
     }
 }

@@ -14,6 +14,9 @@ package indirect enum SplitTree<Leaf: AnyObject> {
         case right, down, left, up
 
         package var axis: Axis { self == .right || self == .left ? .horizontal : .vertical }
+        /// Along the longer side, so neither half ends up a sliver: beside a
+        /// wide pane, under a tall one.
+        package static func bestFit(for size: CGSize) -> Direction { size.width >= size.height ? .right : .down }
         /// The new pane comes second (right of / below) the old one.
         package var newSecond: Bool { self == .right || self == .down }
     }

@@ -111,6 +111,7 @@ package final class EditorDocument: ObservableObject {
             if viewKind == nil, FileViewKind.ambiguousDocuments.contains(url.pathExtension.lowercased()) {
                 viewKind = FileViewKind.of(url.lastPathComponent, head: Self.head(of: url))
             }
+            if let kind = viewKind, kind.isSettledByBytes { viewKind = kind.settled(by: Self.head(of: url)) }
             // An image, a PDF or a document is only ever a preview (EDIT-N4):
             // its bytes are the preview's to read, off the main thread —
             // never a text buffer, never saved. Its date kept: a rewrite

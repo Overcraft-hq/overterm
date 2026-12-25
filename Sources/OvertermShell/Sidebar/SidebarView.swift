@@ -59,20 +59,28 @@ package struct SidebarView: View {
     package var body: some View {
         HStack(spacing: 0) {
             SidebarRail(sidebar: sidebar, theme: theme, perform: railAction)
-            GeometryReader { geometry in
-                VStack(spacing: 0) {
-                    panel.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    // Under whichever panel shows; never a rail icon or a
-                    // panel of its own. Past 40% of the column, it scrolls.
-                    StartCardView(
-                        start: .shared, theme: theme, inRepository: worktrees.main != nil, maxHeight: geometry.size.height * 0.4,
-                        columnOpen: sidebar.columnOpen, anyNeedsYou: sidebar.needsYou, perform: startAction)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // Put away by its icon: the column is the rail's width, and the
+            // panel isn't drawn at all — nothing of it on screen to read for.
+            if !sidebar.panelHidden { panelColumn }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(theme.card)
         .background(SidebarKeyCatcher(onKey: onKey, made: keyView))
+    }
+
+    /// The panel and the Start card under it, beside the rail.
+    private var panelColumn: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                panel.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                // Under whichever panel shows; never a rail icon or a
+                // panel of its own. Past 40% of the column, it scrolls.
+                StartCardView(
+                    start: .shared, theme: theme, inRepository: worktrees.main != nil, maxHeight: geometry.size.height * 0.4,
+                    columnOpen: sidebar.columnOpen, anyNeedsYou: sidebar.needsYou, perform: startAction)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     /// The panel the rail has chosen.

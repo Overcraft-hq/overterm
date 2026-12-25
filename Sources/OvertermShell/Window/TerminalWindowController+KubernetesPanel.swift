@@ -57,7 +57,7 @@ extension TerminalWindowController {
     /// itself visible (a covered or minimized one reads nothing).
     package func updateKubernetesPanelVisibility(panel: SidebarPanel? = nil) {
         let shown =
-            sidebarItem?.isCollapsed == false && (panel ?? sidebarPanel.panel) == .kubernetes && Settings.shared.kubernetesEnabled
+            sidebarPanelOnScreen && (panel ?? sidebarPanel.panel) == .kubernetes && Settings.shared.kubernetesEnabled
             && kubernetesPage.windowVisible && window != nil
         if kubernetesPanel.panelVisible != shown { kubernetesPanel.panelVisible = shown }
         // The right slot's pod reads only while the window is on screen too.
@@ -68,7 +68,8 @@ extension TerminalWindowController {
     /// The rail's helm: the sidebar, on the Kubernetes panel.
     @objc package func showKubernetesPanel(_ sender: Any?) {
         guard Settings.shared.kubernetesEnabled else { return }
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(.kubernetes, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = .kubernetes
         updateKubernetesPanelVisibility(panel: .kubernetes)
     }

@@ -78,14 +78,15 @@ extension TerminalWindowController {
     /// The panel reads the disk only while it is the one on screen and the
     /// sidebar is open (CLAUDE.md).
     package func updateAPIVisibility(panel: SidebarPanel? = nil) {
-        let shown = sidebarItem?.isCollapsed == false
+        let shown = sidebarPanelOnScreen
         apiWorkspace.visible = shown && (panel ?? sidebarPanel.panel) == .api && Settings.shared.apiEnabled
     }
 
     /// View ▸ API Client: the sidebar, on the API panel.
     @objc package func showAPIClient(_ sender: Any?) {
         guard Settings.shared.apiEnabled else { return }
-        if sidebarItem?.isCollapsed == true { toggleFileTree(nil) }
+        if hidesShownPanel(.api, sender: sender) { return }
+        openSidebarPanel()
         sidebarPanel.panel = .api
         updateAPIVisibility(panel: .api)
     }

@@ -3,7 +3,7 @@ import SwiftUI
 /// What the pane on the right shows.
 @MainActor
 package final class RightPane: ObservableObject {
-    package enum Mode: String {
+    package enum Mode: String, CaseIterable {
         case changes, pullRequest, usage, commit, runner, graph, compare, object, container, redis, database, manifest, kubernetes, terraformPlan, mcp, session, finish, agents, search
     }
 
@@ -36,6 +36,34 @@ package final class RightPane: ObservableObject {
     @Published package var agentsOpened = false
     /// ⌘F's results were kept open (EDIT-N8): its tab stays until closed.
     @Published package var searchOpened = false
+
+    /// What the pane's × does on a mode. Every mode closes the slot,
+    /// giving it back to what it took it from (`RightSlot`); a Docker
+    /// container and kept search results go with their tab too — they
+    /// follow something (a log, a search) — and the rest keep theirs.
+    package enum Close: Equatable {
+        case slot
+        case tabAndSlot
+    }
+
+    package static func close(for mode: Mode) -> Close {
+        switch mode {
+        case .container, .search: .tabAndSlot
+        case .changes, .pullRequest, .usage, .commit, .runner, .graph, .compare, .object, .redis, .database, .manifest, .kubernetes, .terraformPlan,
+            .mcp, .session, .finish, .agents:
+            .slot
+        }
+    }
+
+    /// `mode`'s tab dropped, and the pane back on the changes if it was on it.
+    package func dropTab(_ mode: Mode) {
+        switch mode {
+        case .container: containerOpened = false
+        case .search: searchOpened = false
+        default: return
+        }
+        if self.mode == mode { self.mode = .changes }
+    }
 }
 
 /// The pane on the right: the checkout's changes (uncommitted, or the
@@ -71,6 +99,9 @@ package struct RightPaneView: View {
     package let finish: FinishTaskView
     package let agents: AgentComparisonView
     package let search: SearchResultsView
+    /// The × at the end of the tabs: the pane closed on its mode
+    /// (`RightPane.close(for:)`), the slot given back.
+    package var close: () -> Void = {}
 
     private var pr: PullRequestSummary? { diff.branch.flatMap { worktrees.pullRequests[$0] } }
 
@@ -195,6 +226,14 @@ package struct RightPaneView: View {
                     }
                 }
                 Spacer(minLength: 0)
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).foregroundStyle(theme.dimText)
+                        .frame(width: ChromeMetrics.row(24), height: ChromeMetrics.row(24))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Close the pane")
+                .accessibilityIdentifier("rightPane.close")
             }
             .padding(.horizontal, 8)
             .padding(.top, 6)

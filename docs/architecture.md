@@ -11,6 +11,7 @@ module, each its own) and a change rebuilds what is above it only:
 
 | Module | What |
 |---|---|
+| `OvertermModelKit` | a 3D file as triangles: the readers of STL, OBJ, PLY, 3MF and glTF, the limits, and how a model goes from the reader's process to the app (Editor, 3D files); Foundation only, `-O` in a debug build too. `OvertermModelReader` over it is a program of its own, `Contents/Helpers/overterm-model` |
 | `OvertermCore` | what depends on nothing else of the app: the parsers and pure models (BruFile, Protobuf, TerraformPlan and its kin, EditCommands, Vim, LSPGlob, BSON, SQLText…), git's readers, the shell's words, the transport, `Secrets` |
 | `Overterm` | the shell under the features: tabs, terminals and Ghostty, splits, the editor, settings, the sidebar's panels, Activity's census, the API client, notes, the browser — and the few pieces of a feature it holds itself (`Sources/Overterm/Kubernetes/`: `KubeForwardPill`, `KubeLogScrub`…) |
 | `OvertermAPI` | the API client (Kubernetes reads a forward's API through it) |
@@ -117,6 +118,8 @@ keeps its lines as they were.
 - **The strip's empty space is the drag area, whatever is over it** (`TabStripHostingView.hitTest`). It is the title bar: it has to move the window, and zoom it when double-clicked. The tabs scroll, and the scroll view's clip view answered for the space beside them — `mouseDownCanMoveWindow` moves the window, but AppKit zooms no window for a background drag, so double-clicking the title bar quietly stopped zooming. Such an answer is handed to `WindowDragView`, which does both. The `layout` scenario checks the view that answers, in three places along the strip, and that that view zooms: "something draggable is under there" passed through the whole regression.
 - The **tab strip is 52 pt** (`TabStripHostingView.height`). The unified toolbar's title bar measures 66, but AppKit centres the traffic lights in the top 52 — so the strip is that row and the tabs line up with the lights; the 14 pt below is title bar the cards take.
 - Every terminal pane carries a **38 pt header** (`PaneHeaderView`): what is running there, its island, its status, its ports, and split / split / zoom / close. The terminal gives up the room, not the pane's share of the tab. The host frames it; the window supplies it (`SplitHostView.makeHeader`), because what goes in it needs the tab and the window's actions.
+- **A pane's header is quiet until it is wanted**: split, zoom and close are drawn only on the focused pane or under the pointer — their room and their accessibility elements are always there, so nothing shifts and VoiceOver reaches them. The title says the program, then its folder dimmed (`PaneTitle`, pure). With `appearance.paneHeaders` "hover" the header floats over the terminal while the pointer is at the pane's top; a chip that must be read (a Kubernetes or Terraform warning, a guard's) says so through `PaneHeaderNeedKey` and keeps it there with room of its own (`SplitHostView.setNeed`).
+- **The buttons at the strip's end can be hidden** (`StripButton`: pull request, branch note, browser, simulator, changes, usage), each a setting: a right-click there goes through the window's monitor (`showStripMenu`, `TabStore.stripEnd(at:)` by the frames the strip reports) and offers Hide, the hidden ones back and Customize Toolbar…. What needs somebody — an agent waiting, an update, suspended tabs — has no Hide.
 - **A mark is the pane's that raised it** (TERM-U8): a pane's bell, notification, progress or long command that raises the tab's mark records that pane (`Tab.marked(by:)`), with the mark and its note — a mark raised another way since (a cluster's, a CI run's, cleared and raised again) isn't the pane's (`markedTerminal`). That pane's header says the tab's state (`statusTerminal`, else the focused pane's), and going to the tab — the Inbox, the attention chip, ⌥⌘↓, a notification — focuses it (`reveal(tabID:)`), else the pane that last asked.
 - **A tab out of sight that starts waiting says so in the window** (AGT-U9): macOS shows Overterm's notifications only while it is in the background, so in front the strip's mark was all there was. `notifyUnlessHeld` — past a group's focus, as the system's notification is — hands the mark to `noticeInApp` (`TerminalWindowController+InAppNotice`), which puts up `InAppNotice` in that window's top right corner when `InAppNotice.shows` (pure) says so: the mark `.waiting`, Overterm in front (`appIsActive`, a scenario's by hand), the tab not the one on screen and `notifications.inApp` on. It names the tab and its agent and says the question on its screen (`askedChoices`), else its note; Open reveals the tab and gives its terminal the keyboard, and it goes after 12 s, at ×, or once its tab is selected. It never takes the keyboard (`InAppNoticeHostingView`) and offers no answer — an answer is typed only from a card that reads the screen again. `notifications.sound` switches the system notification's sound. The `groups` scenario checks it (`E2ERunner+InAppNotice`).
 - **A waiting agent is answered from its notification** (AGT-U9's second half, D-12 (b); no server, this Mac only). `notifyUnlessHeld` asks `notificationAnswers(for:)` (`TerminalWindowController+NotificationAnswers`) for the tab's own mark: the Inbox's card for it, read now — its choices (`AgentPrompt`), else a reply where `InboxModel.repliable` takes one —, made into `NotificationAnswers` (pure: only with an agent seen in the pane that asks, never at a Terraform ask or an MCP write's, at most four choices, the one that says no destructive, then Open; `notifications.answers`). `AttentionNotifier` registers a `UNNotificationCategory` a set of buttons (choices answer in the background, Open comes forward, a `UNTextInputNotificationAction` for the reply), keeps the question the buttons were made for (`asked`), and the body says the question with the lines above it, scrubbed by `askSelection`. The app delegate's `didReceive` — nonisolated, the response read there as plain values (`NotificationAnswers.response`) — hands it to `handleNotification`: a choice goes through `answer(_:in:asked:)` (Terraform and the screen read again, the same question and choice), a reply through `replyFromInbox` (control characters dropped); when either refuses, the tab opens instead. The `inbox` scenario checks it through those methods (`E2ERunner+NotificationAnswers`); nothing is posted in a test.
@@ -398,6 +401,12 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
   Pane to New Tab takes it out of the tree into a tab of its own placed by
   `NewTabGroup`, as any new tab — the view reparented, as `movePane` does, so
   its shell and text go with it (`TerminalWindowController+PaneLayout`).
+- Rename Pane… (`splits.rename`, or a double-click on the header) puts a name
+  of yours on a pane (`TerminalView.givenName`), kept by pane in the session
+  (`SessionState.TabState.paneNames`) and by a reopened tab, not in a saved
+  layout; empty, the program's title is back. Split Best Fit
+  (`splits.bestFit`) splits along the longer side
+  (`SplitTree.Direction.bestFit`). Neither has a default key.
 - The session saves a split tab's layout (`PaneLayout`: each pane's
   directory, each split's axis and ratio) and which pane had the keyboard.
   On restore the first pane resumes the tab's agent.
@@ -913,6 +922,17 @@ new key bound to the action. Keys are written by position on a US layout
 (`KeyCombo(event:)` reads key codes): AppKit shows ⌘, as ⌘Ö on a Turkish
 Q, and it is still `cmd+,`.
 
+A key of two steps — `"cmd+j t"`, `KeySequence` — binds a menu command
+beside its single key, never instead of it. A single key always keeps what
+it does: a sequence whose first key is another command's or a menu's own
+(⌘K, ⌘Q) is off and said on the page (`Keybindings.sequenceProblems`), as
+is one with no ⌘, ⌃ or ⌥ first or Esc second. The window's key monitor
+(`TerminalWindowController+KeySequence`) holds the first and shows what may
+follow (`KeySequenceHint`); the second does its menu item, greyed or not as
+the menu says; Esc, a click, another window or five seconds give it up. The
+page keys' monitor asks `keySequenceTakes` first: AppKit calls monitors in
+no order. There are no defaults.
+
 Every menu item with an action is a command (CON-G6), most with no
 default key — Pin / Unpin Tab, Pull Request, Clean Up Merged
 Worktrees…, the rail's Docker and Kubernetes panels, About — so any of
@@ -1165,6 +1185,14 @@ History rows are ranked below everything else in the palette itself: a
 history row is a guess at what you meant, and an action named for what you
 typed is not (a long command containing n, c and l somewhere outranked
 "New Claude Tab" for "ncl").
+
+**A setting changes in place** (`PaletteSettings`): Return turns a plain
+on/off one, and one of a few values lists them in the palette's place
+(`PaletteItem.choices`, `PaletteModel.choose`), the one in use marked; Esc
+goes back to the rows. Every other kind opens its row in Settings, and so
+does every security one — held (`heldWhenEditedOutside`), an agent's, or
+listed in `guarded`: none is ever changed from ⌘K. A write is
+`Settings.set`, the file edited in place.
 
 **Over a page that lists resources, the selected row's verbs come first**
 (SET-N1). A `WorkspacePage` says what is selected with `selectedVerbs` —
@@ -3815,6 +3843,37 @@ call `TerminalWindowController.open(_:)`. `make install` runs `lsregister -f`
 and `pbs -update` so Finder sees a change at once. `public.data` alone did not
 get files listed; the explicit text types did.
 
+## Links (overterm://)
+
+`overterm://tab?id=…&name=…`, `overterm://open?path=/…`,
+`overterm://settings/<key or section>` and
+`overterm://review?repo=owner/name&number=12`. `OvertermLink` (Core, pure)
+reads one or says what is wrong: every parameter is the form's own, once,
+and checked — an absolute path with no `..` and no network mount, no control
+or direction-changing character anywhere, GitHub's own shape for a
+repository. A link selects or opens and nothing else: it runs, types and
+changes nothing. A tab or a setting is shown at once; a folder and a review
+are asked first, by name (`TerminalWindowController+Links`), and a review
+only of a repository one of the open tabs works in. Anything else is ignored
+and said in the window's notice. File ▸ Copy Link to Tab copies a tab's.
+
+Only what ships claims the scheme: `make install` and `make app dmg` pass
+`LINKS=1` to `make-app.sh`, which writes `CFBundleURLTypes`, and
+`make-dmg.sh` refuses a bundle without it. A plain `make app`, a Dev build
+and the tests' never do, so none takes the links over from the installed app;
+an isolated run ignores any it is handed.
+
+**Shortcuts' actions** — New Task (its sheet, nothing started), Open
+Checkout (asked first, as a link's) and Go to the Tab That Needs You — are
+App Intents in the executable (`Sources/OvertermApp/Intents.swift`) over
+`ShortcutActions`. macOS lists them from `Metadata.appintents`, which Xcode
+makes for its own app targets and SwiftPM doesn't:
+`Scripts/app-intents-metadata.sh` runs Xcode's `appintentsmetadataprocessor`
+over what the compiler left beside the objects, in a `LINKS=1` bundle alone.
+
+The Dock icon's menu (`DockMenu`, `applicationDockMenu`) lists the tabs that
+need you, most urgent first (`TabActivity.comesFirst`), made as it opens.
+
 ## Onboarding
 
 Learn as you go (docs/design/onboarding/analysis.md, D-1): nothing is shown
@@ -4485,6 +4544,56 @@ like Zed needs a GPU renderer.
   when what it shows changed — an edit, or the file rewritten on disk
   (`reloadFromDisk` invalidates it, as the editor follows any open file);
   the session keeps such a tab as its path, like any file.
+- **3D files.** STL, 3MF, STEP, IGES, BREP, OBJ, PLY, glTF/GLB and
+  USD/USDZ open as the part (`FileViewKind.model`, `ModelPreviewView`), the
+  eye switching to the text where the format has one (an ASCII STL or PLY,
+  OBJ, STEP, IGES, BREP, `.gltf`, `.usda` — the name, then the first bytes:
+  `settled(by:)`); the others are only a preview.
+  - **Read in a process of its own.** `ModelFileReader` starts
+    `overterm-model` (`Sources/OvertermModelReader`) for each file with no
+    environment, reads the model from its stdout (`ModelWire`: JSON facts,
+    then the arrays; every length and index checked again in the app) and
+    kills it when the tab closes, the file is read anew, or after 180 s. It
+    puts itself in a sandbox once it has the file's bytes and before
+    anything reads them (`Sandbox`): no
+    network, nothing written, no file but the system's and, where the format
+    names others beside it, the file's own folder; 300 s of CPU and 4 GB at
+    most. A crash in a reader is a sentence in the preview.
+  - **The readers.** STL, OBJ (materials, pictures), PLY, 3MF and glTF are
+    ours (`OvertermModelKit`, pure): ModelIO refuses a small ASCII STL and
+    says nothing of units, and reads no 3MF or glTF. 3MF (`ThreeMFReader`,
+    over `ZipArchive` and `XMLScanner`): units, build items, components,
+    base materials and colour groups, models in several files, and what
+    Bambu Studio, OrcaSlicer and PrusaSlicer say beside it — parts' names,
+    filaments' colours, modifiers left out and said. USD is ModelIO's.
+    STEP, IGES and BREP are OpenCASCADE's, as WebAssembly in JavaScriptCore
+    (`CADEngine`; `Resources/cad`, pinned by `Scripts/fetch-occt.sh`, whose
+    header says why not a native build and what the LGPL asks). The helper
+    is signed with `allow-jit` alone (`Scripts/overterm-model.entitlements`):
+    without it a STEP file takes thirty times as long, so every signing
+    after `make-app.sh`'s keeps entitlements (`--preserve-metadata`).
+  - **Limits** (`ModelLimits`), each said when hit: 512 MB a file (64 MB for
+    CAD), 1 GB out of a 3MF counted as it unpacks, 64 levels of XML and no
+    document types, 10 million triangles, 20,000 bodies. What a file names
+    beside itself goes through `SiblingFiles`: relative, no `..`, no link
+    out of the folder.
+  - **Drawn by Metal** (`ModelCanvas`, `ModelRenderer`; SceneKit is
+    deprecated): the shaders are text compiled at the first model, points
+    are fetched by number so one buffer gives the faces, the wireframe and
+    the edges (two faces at more than 25°). `ModelCanvas` draws only when
+    something changed — never while still or hidden. `ModelCamera` (pure)
+    orbits with Z up; a Y-up format (OBJ, glTF, USD by its word) is stood
+    up by `ModelScene.stand`. Sizes are in the file's unit; STL, OBJ and
+    PLY have none, said and taken as mm.
+  - **Written again** by a script or an agent, the file is read again and
+    `ModelPreview.replace` keeps the camera and the hidden parts; one that
+    can't be read (half written) leaves the last picture with a line saying
+    so. It is always the file as saved: unsaved edits are said to be
+    missing.
+  - A bucket's 3D object shows the same view (`StorageObjectView`), from a
+    copy in `AppEnvironment.modelCopiesDirectory` removed once read.
+  - Tested by `ModelReaderTests` and `ModelPreviewTests` over files made by
+    `ModelFixtures` — none downloaded — and the `model3D` scenario.
 - **Git gutter**: the file at HEAD (`git show HEAD:./name`), diffed by line
   (`LineDiff`) off the main thread a moment after typing stops.
 - **Inline diff (EDIT-N2).** The header's ± (`editor.inlineDiff`, no
@@ -8351,7 +8460,7 @@ the same `DockerEngine`; see Agents, The agent's Linux container.
   drawn again) filled by one follower a container (`LogFollower` over a
   `DockerLogSource`: the tail, then the stream, again after a restart from
   where it stopped, nothing twice); a project's lines are merged in time
-  order, at the end when they are the newest, else merged and drawn again.
+  order, at the end when they are the newest, else among the last ones.
   Each service's name has a colour of its own. The feed, the follower, the
   pane and the text view are shared (Logs, below). As a pod's (DOCK-U1),
   a container's and a project's log keep their options for the window —
@@ -8794,18 +8903,24 @@ A log tab's pieces, whoever writes the log (`Sources/Overterm/Logs/`):
   line's `level`, Pino's numbers, `level=`, `[ERROR]`…), its message (a
   JSON line's `msg` pulled out, its other fields kept as `key=value`),
   colour codes out, and whose it is in merged logs (`source`).
-- `LogFeed`: the lines, and a revision when they must be drawn again;
-  added at the end, or merged by time with other sources'; older ones put
-  in front (`prepend`, as many as there is room for, `prepended` bumped
-  so the view keeps its place); the last 5,000 kept, and each source's
-  last 1,000 before them (`trimmed`).
+- `LogFeed`: the lines, each with an id for as long as it is kept
+  (`ids`), and a revision when all must be drawn again; added at the end,
+  or merged by time with other sources'; older ones put in front
+  (`prepend`, as many as there is room for, `prepended` bumped so the view
+  keeps its place); the last 5,000 kept, and each source's last 1,000
+  before them (`trimmed`), 16 MB of text at most (`keepBytes`). What the
+  followers bring goes in together, every 80 ms at most (`take`): a pod
+  writing thousands of lines a second kept the main thread busy a piece at
+  a time while the rest piled up in memory.
 - `LogFollower` over a `LogSource`: the source opens the stream (its last
   lines, or from the newest line's time) and parses its lines off the main
   actor, and says whether one that ended is followed again. Followed again
   from a time, what comes before that time is dropped, and of that time
   only the lines already shown — the same time and text, once each: two
   lines can share a time, and the second may have been written while the
-  stream was down. Past that time nothing is dropped. Docker's source is
+  stream was down. Past that time nothing is dropped. The stream is read
+  off the main actor into a `LogIntake`, which holds no more than twice
+  what the feed keeps, however long the main thread is busy. Docker's source is
   `DockerLogSource` (the engine's frames, `since` in whole seconds, a
   restart followed again), a pod's `KubePodLogSource` (Kubernetes,
   below), a Kafka topic's `KafkaTopicLogSource` (Database, Kafka — it
@@ -8822,7 +8937,12 @@ A log tab's pieces, whoever writes the log (`Sources/Overterm/Logs/`):
   colour, a source's colour, a search's matches marked), and
   `LogTextView`: an NSTextView that draws only the lines added — on top,
   newest first, where it keeps to the top as it keeps to the bottom
-  otherwise; older lines put in front are drawn again with the line read
+  otherwise. Given the feed's ids it takes out the lines gone and puts the
+  new ones where they stand, the rest left as drawn: a full log redrew all
+  5,000 at every piece. Scrolled away, the line read stays where it is
+  while older ones go. A line is drawn up to 10,000 characters
+  (`LogStyle.cut`; Save As has all of it), and `LogPicked` asks the filter
+  about each line once. Older lines put in front are drawn again with the line read
   kept where it was; scrolled to the oldest line it says so (`onOldest`,
   only where something older can be asked for). Its `LogLinesTextView`
   answers ⌘L with the whole lines picked, to a closure the page gives —
@@ -14507,7 +14627,7 @@ answers now wait for the next flush and are ranked once together
 (`KubeGitOpsSession.reranking`; `KubeGitOpsSessionTests`).
 
 **`kubernetesScale`** (`E2ERunner+KubernetesScale`, testKubernetesScale,
-its own OVERTERM_KUBECONFIG): a large cluster's shape — 5,000 pods across
+its own OVERTERM_KUBECONFIG): a large cluster's shape — 10,000 pods across
 50 namespaces, each namespace's ten Deployments with their ReplicaSets and
 a Service each, `acme-00` one Deployment of 200 pods — listed in every
 namespace: the first list to rows by one streaming list (under 5 s; ~0.5
@@ -14520,6 +14640,14 @@ the 200-pod Deployment's dependency tree (under 2 s; ~0.3 s; its pods one
 bounded read by its selector, 150 counted not drawn), late again (0.71 s,
 0.36), and the footprint after (under 900 MB; ~310, the fake's objects in
 the same process). Reads only.
+  The list is also left open while 150 pods a second change, alone, with a
+  pod selected, filtered, and with ten pods' merged logs running: the main
+  thread's share and its longest hold are noted. What keeps it cheap:
+  `KubeRows` keeps its rows in order and stamps each change, the page
+  reads a row (`KubeReadRows`: its summary, the filter's answer) once
+  until it changes, what fails is counted once a batch, and a batch waits
+  longer the more rows there are, half a second at most
+  (`KubernetesModel.pace`).
 
 ## Terraform
 

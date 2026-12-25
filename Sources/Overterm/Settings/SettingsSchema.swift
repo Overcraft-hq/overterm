@@ -488,6 +488,11 @@ package enum SettingsSchema {
             kind: .choice([.init(value: "last", label: "The last one open")] + SidebarPanel.allCases.map { .init(value: $0.rawValue, label: $0.title) }),
             defaultValue: .string("last")),
         SettingSpec(
+            key: "general.railTogglesPanel", section: .general, group: "Sidebar", title: "Pressing the shown panel's icon hides the panel",
+            help:
+                "The rail stays; pressing the icon again, or another one, shows a panel. The panel's own key does the same while the keyboard is in it. View ▸ Toggle Sidebar still hides it all, the rail too.",
+            kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
             key: "general.sidebarRail", section: .general, group: "Sidebar", title: "Rail icons",
             help: "Compact: smaller icons and a narrower rail, which leaves the panel more room.",
             kind: .choice([.init(value: "regular", label: "Regular"), .init(value: "compact", label: "Compact")]),
@@ -622,8 +627,9 @@ package enum SettingsSchema {
             kind: .integer(0...20, step: 2, unit: "pt"), defaultValue: .int(10)),
         SettingSpec(
             key: "appearance.paneHeaders", section: .appearance, group: "Interface", title: "Pane headers",
-            help: "The bar over each terminal: what runs there, its ports, split and close. A tab of one pane can go without.",
-            kind: .choice([.init(value: "always", label: "Always"), .init(value: "whenSplit", label: "Only when a tab is split")]),
+            help:
+                "The bar over each terminal: what runs there, its ports, split and close. A tab of one pane can go without. On hover, it comes over the terminal while the pointer is at the pane's top; a warning in it keeps it there.",
+            kind: .choice([.init(value: "always", label: "Always"), .init(value: "hover", label: "On hover"), .init(value: "whenSplit", label: "Only when a tab is split")]),
             defaultValue: .string("always")),
         SettingSpec(
             key: "appearance.tabWidth", section: .appearance, group: "Tabs", title: "Tab width",
@@ -635,6 +641,21 @@ package enum SettingsSchema {
         SettingSpec(
             key: "appearance.tabIcons", section: .appearance, group: "Tabs", title: "Tab icons",
             help: "Off, a tab shows its badge only when it has news — waiting, finished, failed.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "appearance.stripPullRequest", section: .appearance, group: "Toolbar", title: "Pull request",
+            help: "The checkout's open pull request and its checks. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "appearance.stripBranchNote", section: .appearance, group: "Toolbar", title: "Branch note",
+            help: "The note of the branch in the vault, when there is one. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "appearance.stripBrowser", section: .appearance, group: "Toolbar", title: "Browser",
+            help: "The globe that opens the browser column. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "appearance.stripSimulator", section: .appearance, group: "Toolbar", title: "Simulator",
+            help: "The phone that opens the simulator. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
+        SettingSpec(
+            key: "appearance.stripChanges", section: .appearance, group: "Toolbar", title: "Changes",
+            help: "The ± count of the checkout's changes, which opens the Changes pane. Right-click a button at the strip's end to hide it there.", kind: .toggle, defaultValue: .bool(true)),
         SettingSpec(
             key: "appearance.backgroundOpacity", section: .appearance, group: "Window", title: "Opacity",
             help: "Below 1, the desktop shows through the whole window — the terminal, the cards and the strip alike.",

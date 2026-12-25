@@ -154,7 +154,8 @@ Five files in `Sources/OvertermActivity`, one wiring file in the window, one set
 | Row | Path under the home | Cleaned by |
 |---|---|---|
 | Docker: images, containers, volumes, build cache | — (the engine's `/system/df`, from `DockerModel`) | the Docker page's Clean Up |
-| pnpm store | `Library/pnpm/store` | `pnpm store prune` |
+| pnpm store | `Library/pnpm/store/v<N>`, the highest (the layout the installed pnpm uses) | `pnpm store prune` (it prunes that one alone) |
+| Old pnpm stores | every other `v<N>` folder beside it, which no prune reaches | the Trash |
 | npm | `.npm/_cacache` | `npm cache clean --force` |
 | Yarn | `Library/Caches/Yarn` | `yarn cache clean` |
 | uv | `.cache/uv` | `uv cache clean` |

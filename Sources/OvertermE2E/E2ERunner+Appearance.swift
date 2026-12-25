@@ -11,11 +11,6 @@ extension E2ERunner {
         let settings = Settings.shared
         let overrides = Settings.ghosttyOverridesFile
         func written() -> String { (try? String(contentsOf: overrides, encoding: .utf8)) ?? "" }
-        func photo(_ suffix: String) async {
-            guard let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty else { return }
-            await pause(0.6)
-            app.captureWindow(to: (png as NSString).deletingPathExtension + "-\(suffix).png")
-        }
         let terminal = app.store.selected?.terminal
         terminal?.insertText("printf '\\033[1mbold\\033[0m => != -> ok\\n'", replacementRange: NSRange(location: NSNotFound, length: 0))
         terminal?.pressReturn()
@@ -139,8 +134,24 @@ extension E2ERunner {
             second.pressReturn()
         }
         check("one again: gone again", await eventually(8) { tab.terminals.count == 1 && host.header(of: pane)?.isHidden == true })
+        await paneHeadersOnHover(host, pane)
         settings.set("appearance.paneHeaders", nil)
-        check("always: back", await eventually(3) { host.header(of: pane)?.isHidden == false })
+        check("always: back", await eventually(3) { host.header(of: pane)?.isHidden == false && pane.frame.minY > 20 })
+
+        // Quiet headers: an unfocused pane's controls are drawn clear, in
+        // their place, and still found by VoiceOver.
+        app.splitRight(nil)
+        check("two panes", await eventually(5) { tab.terminals.count == 2 && tab.terminal !== pane })
+        if let quiet = host.header(of: pane), let second = tab.terminals.last {
+            Self.accessibilityTree(true)
+            defer { Self.accessibilityTree(false) }
+            check("the unfocused pane's controls stay for VoiceOver", await eventually(3) { Self.accessibilityPress("pane.splitRight", in: quiet, press: false) })
+            check("the header names the program", await eventually(3) { Self.accessibilityElement("pane.program", in: quiet) != nil })
+            await photo("quiet-headers")
+            _ = await eventually(5) { second.shellReported }
+            app.removePane(second, from: tab)
+        }
+        check("one pane again", await eventually(5) { tab.terminals.count == 1 })
 
         // The strip: narrow tabs, a close button on each, no icons.
         app.newTab(nil)
@@ -294,6 +305,45 @@ extension E2ERunner {
         check("all back to the user's Ghostty config", await eventually(3) { !written().contains("background-image") && !written().contains("font-feature") })
         // Settings ▸ Accessibility's effects (A11Y-N1).
         await accessibilityEffectChecks()
+    }
+
+    /// OVERTERM_DUMP_PNG's picture of the window as it is now, `-<name>` before `.png`.
+    func photo(_ name: String) async {
+        guard let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty else { return }
+        await pause(0.6)
+        app.captureWindow(to: (png as NSString).deletingPathExtension + "-\(name).png")
+    }
+
+    /// The same of a sheet's or a popover's own window.
+    func photo(_ name: String, of view: NSView?) async {
+        guard let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"], !png.isEmpty, let view else { return }
+        await pause(0.4)
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: (png as NSString).deletingPathExtension + "-\(name).png"))
+    }
+
+    /// "On hover": the terminal has the whole pane, the header over it while
+    /// the pointer is at its top — and in its own room once it must be read.
+    private func paneHeadersOnHover(_ host: SplitHostView, _ pane: TerminalView) async {
+        Settings.shared.set("appearance.paneHeaders", .string("hover"))
+        host.pointerMoved(to: nil)
+        check(
+            "on hover: the terminal has the whole pane, no header seen",
+            await eventually(3) { SplitHostView.headersOnHover && host.header(of: pane)?.isHidden == false && abs(pane.frame.minY) < 0.5 && !host.showsHeader(of: pane) }, "\(pane.frame)")
+        let body = pane.frame
+        host.pointerMoved(to: CGPoint(x: 40, y: 10))
+        check("the pointer at its top: the header comes, nothing moves", host.showsHeader(of: pane) && pane.frame == body)
+        await photo("header-on-hover")
+        host.pointerMoved(to: CGPoint(x: 40, y: 200))
+        check("the pointer away: gone", !host.showsHeader(of: pane))
+        app.setInputLock(true, on: pane)
+        check(
+            "a chip that must be read keeps the header, in its own room",
+            await eventually(3) { host.showsHeader(of: pane) && pane.frame.minY > 20 }, "\(pane.frame)")
+        app.setInputLock(false, on: pane)
+        check(
+            "read: gone again", await eventually(10) { !host.showsHeader(of: pane) && abs(pane.frame.minY) < 0.5 }, "\(pane.frame)")
     }
 }
 #endif
