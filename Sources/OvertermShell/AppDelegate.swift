@@ -101,6 +101,11 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
             other.showWindow(nil)
         }
         controller.showWindow(nil)
+        if !pendingOpen.isEmpty {
+            let urls = pendingOpen
+            pendingOpen = []
+            application(NSApp, open: urls)
+        }
         // The Start card (onboarding 7.2): only now, after the window and
         // whatever the session restored; never by itself in an isolated run
         // — the `onboarding` scenario hands it a launch.
@@ -393,8 +398,17 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
 
     /// Finder's Open With, or a drop on the Dock icon.
     package func application(_ application: NSApplication, open urls: [URL]) {
-        windowController?.open(urls)
+        // Opened by a file or a link: they come before the window does.
+        guard let windowController else { return pendingOpen += urls }
+        let files = urls.filter(\.isFileURL)
+        if !files.isEmpty { windowController.open(files) }
+        // One link at a time, and never in an isolated run: the user's own
+        // links aren't a test's.
+        if !AppEnvironment.isIsolated, let link = urls.first(where: OvertermLink.isOne) { windowController.open(link: link.absoluteString) }
     }
+
+    /// What Overterm was opened with, before there was a window to open it in.
+    private var pendingOpen: [URL] = []
 
     /// Finder's "New Overterm Tab Here" (Info.plist NSServices): the
     /// selected files and folders, as for Open With.

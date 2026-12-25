@@ -25,6 +25,11 @@ if [[ -n "$traits" ]]; then
   echo "error: Overterm.app has the end-to-end scenarios in it (traits: $traits) — run: make app" >&2
   exit 1
 fi
+# What ships answers overterm:// links; a plain make app doesn't claim them.
+if ! /usr/libexec/PlistBuddy -c 'Print CFBundleURLTypes:0:CFBundleURLSchemes:0' "$APP/Contents/Info.plist" >/dev/null 2>&1; then
+  echo "error: Overterm.app doesn't claim overterm:// links — run: make app dmg" >&2
+  exit 1
+fi
 if [[ "$built" != "$VERSION" ]]; then
   echo "error: Overterm.app is version $built, not $VERSION — run: VERSION=$VERSION make app" >&2
   exit 1

@@ -3795,6 +3795,29 @@ call `TerminalWindowController.open(_:)`. `make install` runs `lsregister -f`
 and `pbs -update` so Finder sees a change at once. `public.data` alone did not
 get files listed; the explicit text types did.
 
+## Links (overterm://)
+
+`overterm://tab?id=…&name=…`, `overterm://open?path=/…`,
+`overterm://settings/<key or section>` and
+`overterm://review?repo=owner/name&number=12`. `OvertermLink` (Core, pure)
+reads one or says what is wrong: every parameter is the form's own, once,
+and checked — an absolute path with no `..` and no network mount, no control
+or direction-changing character anywhere, GitHub's own shape for a
+repository. A link selects or opens and nothing else: it runs, types and
+changes nothing. A tab or a setting is shown at once; a folder and a review
+are asked first, by name (`TerminalWindowController+Links`), and a review
+only of a repository one of the open tabs works in. Anything else is ignored
+and said in the window's notice. File ▸ Copy Link to Tab copies a tab's.
+
+Only what ships claims the scheme: `make install` and `make app dmg` pass
+`LINKS=1` to `make-app.sh`, which writes `CFBundleURLTypes`, and
+`make-dmg.sh` refuses a bundle without it. A plain `make app`, a Dev build
+and the tests' never do, so none takes the links over from the installed app;
+an isolated run ignores any it is handed.
+
+The Dock icon's menu (`DockMenu`, `applicationDockMenu`) lists the tabs that
+need you, most urgent first (`TabActivity.comesFirst`), made as it opens.
+
 ## Onboarding
 
 Learn as you go (docs/design/onboarding/analysis.md, D-1): nothing is shown

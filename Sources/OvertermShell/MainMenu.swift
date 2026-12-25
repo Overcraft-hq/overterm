@@ -57,6 +57,7 @@ package enum MainMenu {
         command(fileMenu, "Pin / Unpin Tab", #selector(TerminalWindowController.togglePinTab(_:)), "tabs.pin")
         // Ticked while the selected tab is suspended (TERM-U4).
         command(fileMenu, "Suspend / Resume Tab", #selector(TerminalWindowController.toggleSuspendTab(_:)), "tabs.suspend")
+        command(fileMenu, "Copy Link to Tab", #selector(TerminalWindowController.copyTabLink(_:)), "tabs.copyLink")
         fileMenu.addItem(.separator())
         command(fileMenu, "Save", #selector(EditorViewController.saveDocument(_:)), "file.save")
         // The window's: from any focus, the editor's files (EDIT-G8).

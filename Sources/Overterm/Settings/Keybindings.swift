@@ -313,6 +313,7 @@ package enum KeyCommands {
         .init("tabs.pin", "Pin / Unpin Tab", group: "Tabs"),
         // TERM-U4: Suspend Tab and Resume Tab as one command, in the menu
         // and ⌘K, bindable; no key by default.
+        .init("tabs.copyLink", "Copy Link to Tab", group: "Tabs"),
         .init("tabs.suspend", "Suspend / Resume Tab", group: "Tabs"),
         .init("tabs.moveToNewWindow", "Move Tab to New Window", group: "Tabs"),
         .init("worktrees.cleanUp", "Clean Up Merged Worktrees…", group: "Tabs"),
