@@ -491,7 +491,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
 
     /// What each pane has run (`CommandLedger`), kept for as long as the
     /// pane is. Keyed by the view because a pane outlives nothing else.
-    private var paneBlocks: [ObjectIdentifier: PaneBlocks] = [:]
+    private var paneBlocks = PaneLedgers()
 
     /// A new island's settings, under its chip (`showGroupPopover`).
     package var groupPopover: NSPopover?
@@ -1368,7 +1368,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         var blocks: [ObjectIdentifier: PaneBlocks] = [:]
         for pane in tab.terminals {
             let key = ObjectIdentifier(pane)
-            if let ledger = paneBlocks.removeValue(forKey: key) { blocks[key] = ledger }
+            if let ledger = paneBlocks.remove(pane) { blocks[key] = ledger }
             pane.removeFromSuperview()
         }
         hosts[tab.id]?.removeFromSuperview()
@@ -1379,7 +1379,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A tab from another window: its ledgers kept, its panes wired to
     /// this one, a host of its own here.
     package func adoptViews(of tab: Tab, blocks: [ObjectIdentifier: PaneBlocks]) {
-        for (key, ledger) in blocks { paneBlocks[key] = ledger }
+        for pane in tab.terminals {
+            if let ledger = blocks[ObjectIdentifier(pane)] { paneBlocks[pane] = ledger }
+        }
         for pane in tab.terminals { wire(pane, in: tab) }
         installHost(for: tab)
     }
@@ -1389,15 +1391,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// A pane's ledger, made the first time anything asks for it.
     package func blocks(of pane: TerminalView?) -> PaneBlocks {
         guard let pane else { return PaneBlocks() }
-        let key = ObjectIdentifier(pane)
-        if let existing = paneBlocks[key] { return existing }
+        if let existing = paneBlocks[pane] { return existing }
         let blocks = PaneBlocks()
         blocks.onCommandFinished = { [weak self, weak pane] block in
             self?.history.record(block, folder: pane?.workingDirectory)
             // An agent's command ending: 2 s on, one census says whether it went (6.9).
             if let pane { LeftBehindLedger.shared.commandFinished(in: pane.processTag) }
         }
-        paneBlocks[key] = blocks
+        paneBlocks[pane] = blocks
         return blocks
     }
 
@@ -1694,6 +1695,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         retireForLeftBehind(pane, of: tab)
         pane.close()
         pane.removeFromSuperview()
+        paneBlocks.remove(pane)
         tab.setSplits(rest)
         refreshHost(tab)
         if wasFocused, store.selectedID == tab.id { window?.makeFirstResponder(tab.terminal) }
@@ -5880,6 +5882,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             retireForLeftBehind(pane, of: tab)
             pane.close()
             pane.removeFromSuperview()
+            paneBlocks.remove(pane)
         }
         hosts[tab.id]?.removeFromSuperview()
         hosts[tab.id] = nil

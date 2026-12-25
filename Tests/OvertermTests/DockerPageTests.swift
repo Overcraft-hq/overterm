@@ -232,7 +232,8 @@ final class DockerPageTests: XCTestCase {
         XCTAssertEqual(feed.revision, revision, "the newest: added at the end, nothing drawn again")
         feed.merge([line("02")])
         XCTAssertEqual(feed.lines.map(\.message), ["01", "02", "03", "04"])
-        XCTAssertGreaterThan(feed.revision, revision, "an older one: merged, drawn again")
+        XCTAssertEqual(feed.revision, revision, "an older one: put where it belongs, the rest left as drawn")
+        XCTAssertEqual(feed.ids, [0, 3, 1, 2], "each line its own id, whatever came before it")
     }
 
     /// A busy service doesn't push a quiet one's lines out of its

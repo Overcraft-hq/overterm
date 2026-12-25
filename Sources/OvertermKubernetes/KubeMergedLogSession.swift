@@ -363,6 +363,8 @@ package final class KubeMergedLogSession: ObservableObject {
             envs[name] = nil
         }
         guard !retiredEnvs.isEmpty else { return }
+        // Its last lines may still be on their way in: they are scrubbed too.
+        feed.flush()
         var said: Set<Substring> = []
         for line in feed.lines {
             if let source = line.source { said.insert(source.prefix { $0 != "/" }) }
