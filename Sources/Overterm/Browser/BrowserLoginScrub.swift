@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// The saved passwords this run filled or saved, kept in memory only so
 /// that no agent's tool ever says one: every tool's answer, and the briefs
@@ -63,5 +63,25 @@ package enum BrowserLoginScrub {
         var out = text
         for spelling in all where out.contains(spelling) { out = out.replacingOccurrences(of: spelling, with: mark) }
         return out
+    }
+}
+
+/// A saved password copied from Settings: with the concealed marks, and
+/// cleared after `clearAfter` unless something else was copied since.
+@MainActor
+package enum BrowserLoginClipboard {
+    package static let clearAfter: TimeInterval = 90
+
+    /// Pure: the copy is still ours to clear.
+    package nonisolated static func shouldClear(copiedAt count: Int, now: Int) -> Bool { count == now }
+
+    package static func copy(_ password: String, to pasteboard: NSPasteboard = .general, after delay: TimeInterval = clearAfter) {
+        PasteboardMarks.writeSecret(password, to: pasteboard)
+        let count = pasteboard.changeCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            MainActor.assumeIsolated {
+                if shouldClear(copiedAt: count, now: pasteboard.changeCount) { pasteboard.clearContents() }
+            }
+        }
     }
 }

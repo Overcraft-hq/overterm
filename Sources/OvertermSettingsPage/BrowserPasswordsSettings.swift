@@ -117,8 +117,9 @@ struct BrowserPasswordsSettings: View {
         Task { @MainActor in
             guard await BrowserLoginLock.shared.unlock(reason: "copy the saved password for \(login.origin.shown)"), let password = logins.password(for: login)
             else { return }
-            // Concealed and Overterm's own: no clipboard history keeps it.
-            PasteboardMarks.writeSecret(password)
+            // Concealed and Overterm's own: no clipboard history keeps it,
+            // and it is cleared in 90 seconds unless something else was copied.
+            BrowserLoginClipboard.copy(password)
         }
     }
 

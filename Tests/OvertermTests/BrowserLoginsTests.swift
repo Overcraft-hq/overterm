@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 
@@ -245,6 +246,24 @@ final class BrowserLoginsTests: XCTestCase {
     func testAnIsolatedRunNeverAsksTheSystem() async {
         let refused = await BrowserLoginLock().unlock(reason: "test")
         XCTAssertFalse(refused, "a unit test's lock refuses rather than putting up Touch ID")
+    }
+
+    func testACopiedPasswordIsClearedUnlessSomethingElseWasCopied() async throws {
+        XCTAssertTrue(BrowserLoginClipboard.shouldClear(copiedAt: 4, now: 4))
+        XCTAssertFalse(BrowserLoginClipboard.shouldClear(copiedAt: 4, now: 5))
+        XCTAssertEqual(BrowserLoginClipboard.clearAfter, 90)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        BrowserLoginClipboard.copy("copied-pw", to: board, after: 0.1)
+        XCTAssertEqual(board.string(forType: .string), "copied-pw")
+        XCTAssertNotNil(board.types?.first { $0.rawValue == PasteboardMarks.concealed })
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertNil(board.string(forType: .string), "cleared")
+        BrowserLoginClipboard.copy("copied-pw", to: board, after: 0.1)
+        board.clearContents()
+        board.setString("something else", forType: .string)
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(board.string(forType: .string), "something else", "a later copy is left alone")
     }
 
     // MARK: CSV
