@@ -26,7 +26,9 @@ struct Shown {
 
 impl Diagnosis {
     pub(super) async fn editor(&self, cx: &mut AsyncApp) -> Result<()> {
-        let home = self.home()?;
+        // Not the home folder itself: the editor doesn't watch that one.
+        let home = self.home()?.join("work");
+        std::fs::create_dir_all(&home).map_err(|error| error.to_string())?;
         let write = |name: &str, text: &str| {
             let file = home.join(name);
             std::fs::write(&file, text).map_err(|error| error.to_string())?;
