@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use overterm_text::position::Point;
+use overterm_text::position::{self, Point};
 use overterm_text::{Cancel, Rope, Splice};
 use tree_sitter::{InputEdit, ParseOptions, ParseState, Parser};
 
@@ -19,6 +19,11 @@ pub const MAX_BYTES: usize = 8_000_000;
 /// largest texts take a second or two; a grammar can take forever on a text
 /// that isn't in its language.
 const PARSE_TIME: Duration = Duration::from_secs(10);
+
+/// More edits at once than this are told to the tree as one that covers them:
+/// each takes a walk down the tree, 2 µs of the interface's thread, and a
+/// whole file indented has one a line.
+const MANY_EDITS: usize = 1_000;
 
 /// The syntax of one open text. It stays on the interface's thread, where it
 /// is told of every edit; the parsing is done elsewhere:
@@ -94,7 +99,11 @@ impl Syntax {
     /// The text after `splices` were made to it, in their order.
     pub fn edit(&mut self, text: &Rope, splices: &[Splice]) {
         self.text = text.clone();
-        let edits: Vec<_> = splices.iter().map(input_edit).collect();
+        let edits: Vec<_> = if splices.len() > MANY_EDITS {
+            covering(text, splices).into_iter().collect()
+        } else {
+            splices.iter().map(input_edit).collect()
+        };
         if let Some(tree) = &mut self.tree {
             // What it knew moves with the text, until it is parsed again.
             tree.edit(text, &edits);
@@ -271,20 +280,42 @@ impl Tree {
     }
 }
 
+/// One edit from the first of `splices` to the last, which are told last
+/// first; `text` is the one after them.
+fn covering(text: &Rope, splices: &[Splice]) -> Option<InputEdit> {
+    let (last, first) = (splices.first()?, splices.last()?);
+    let grown: isize =
+        splices.iter().map(|splice| splice.new_end as isize - splice.old_end as isize).sum();
+    let new_end = last.old_end.saturating_add_signed(grown);
+    Some(InputEdit {
+        start_byte: first.start,
+        old_end_byte: last.old_end,
+        new_end_byte: new_end,
+        start_position: in_tree(first.start_point),
+        old_end_position: in_tree(last.old_end_point),
+        new_end_position: in_tree(position::point(text, new_end)),
+    })
+}
+
+fn in_tree(point: Point) -> tree_sitter::Point {
+    tree_sitter::Point { row: point.line, column: point.column }
+}
+
 fn input_edit(splice: &Splice) -> InputEdit {
-    let point = |point: Point| tree_sitter::Point { row: point.line, column: point.column };
     InputEdit {
         start_byte: splice.start,
         old_end_byte: splice.old_end,
         new_end_byte: splice.new_end,
-        start_position: point(splice.start_point),
-        old_end_position: point(splice.old_end_point),
-        new_end_position: point(splice.new_end_point),
+        start_position: in_tree(splice.start_point),
+        old_end_position: in_tree(splice.old_end_point),
+        new_end_position: in_tree(splice.new_end_point),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use overterm_text::{Buffer, Change, Edit, Kind};
+
     use super::*;
 
     #[test]
@@ -298,6 +329,36 @@ mod tests {
         // It isn't tried again at every key.
         syntax.edit(&text, &[]);
         assert!(syntax.parse().is_none());
+    }
+
+    #[test]
+    fn many_edits_at_once_are_parsed_as_they_are() {
+        let rust = Language::named("rust").expect("known");
+        let lines = MANY_EDITS + 5;
+        let mut buffer = Buffer::new("fn a() { \"é\" }\n".repeat(lines).as_str());
+        let mut syntax = Syntax::new(rust, buffer.text());
+        let parse = syntax.parse().expect("new");
+        syntax.finish(parse.run());
+        // A line more at every line but the first, and the last one's end.
+        let starts = (1..=lines).map(|line| position::line_start(buffer.text(), line));
+        let changes = starts.map(|start| Change::new(start..start, "// b\n  ")).collect();
+        let edit = Edit { changes, selections: vec![] };
+        let applied = buffer.edit(edit, Kind::Command, &[]).expect("of this text");
+        let covers = covering(buffer.text(), &applied.splices).expect("there are some");
+        assert_eq!((covers.start_byte, covers.start_position.row), (16, 1));
+        assert_eq!(
+            (covers.new_end_byte, covers.new_end_position.row),
+            (buffer.text().len(), 2 * lines)
+        );
+        syntax.edit(buffer.text(), &applied.splices);
+        let parse = syntax.parse().expect("edited");
+        syntax.finish(parse.run());
+
+        let mut fresh = Syntax::new(rust, buffer.text());
+        let parse = fresh.parse().expect("new");
+        fresh.finish(parse.run());
+        let sexp = |syntax: &Syntax| syntax.tree().expect("parsed").to_sexp();
+        assert_eq!(sexp(&syntax), sexp(&fresh));
     }
 
     #[test]

@@ -55,6 +55,10 @@ impl Step {
             + self.changes.len() * (size_of::<Change>() + size_of::<String>())
     }
 
+    fn changes_nothing(&self) -> bool {
+        self.changes.iter().map(|change| &change.text).eq(&self.removed)
+    }
+
     /// Where each change's new text is, in the text after the step.
     fn places(&self) -> impl Iterator<Item = Range<usize>> {
         let mut growth = 0isize;
@@ -209,6 +213,11 @@ impl Buffer {
             step.after.clone_from(&selections);
             step.state = state;
             self.bytes = self.bytes - held + step.bytes();
+            if step.changes_nothing() {
+                // An input method's text, given up before it was one.
+                self.bytes -= step.bytes();
+                self.undo.pop();
+            }
         } else {
             let after = selections.clone();
             let step = Step { kind, changes, removed, before: before.to_vec(), after, state };

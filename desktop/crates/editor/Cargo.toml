@@ -1,0 +1,33 @@
+[package]
+name = "overterm-editor"
+description = "The editor: a text drawn and edited, saved to its file and followed on the disk; also as a part of others"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+gpui.workspace = true
+# Exact, like GPUI: what it draws and how it takes the keyboard is built on.
+gpui-base = "=1.1.0"
+overterm-fonts = { path = "../fonts" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-syntax = { path = "../../../core/crates/syntax" }
+overterm-text = { path = "../../../core/crates/text" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+proptest.workspace = true
+tempfile.workspace = true
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true
