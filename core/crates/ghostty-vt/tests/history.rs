@@ -249,6 +249,73 @@ fn text_is_found_on_the_screen_and_above() {
 }
 
 #[test]
+fn a_match_goes_over_the_end_of_a_row_and_stays_on_its_text() {
+    let mut terminal = fed(10, 4, "one two three\r\nfour\r\n");
+    assert_eq!(find_all(&mut terminal, "THREE").found, 1);
+    let three = terminal.choose_older().expect("one");
+    assert_eq!((three.start, three.end), (at(8, 0), at(2, 1)));
+    // A line that ended there goes on in no other.
+    assert_eq!(find_all(&mut terminal, "eefour").found, 0);
+    assert_eq!(find_all(&mut terminal, "three").found, 1);
+    terminal.choose_older();
+    terminal.feed(numbered(50).as_bytes());
+    terminal.find_more();
+    assert_eq!(terminal.chosen_start(), Some(at(8, 0)));
+    terminal.resize(size(40, 4)).expect("resized");
+    find_all(&mut terminal, "three");
+    let found = terminal.all_matches();
+    assert_eq!(text(&terminal, found.first().copied()), "three");
+}
+
+/// Ghostty's own list is not in order while the screen's rows are on two of
+/// its pages, which comes round every few hundred lines.
+#[test]
+fn matches_are_gone_through_in_order_whatever_page_they_are_on() {
+    let mut terminal = fed(80, 22, &numbered(300));
+    find_all(&mut terminal, "line");
+    for line in 300..900 {
+        terminal.feed(format!("line {line}\r\n").as_bytes());
+        while !terminal.find_more().complete {}
+        let rows: Vec<_> = terminal.all_matches().iter().map(|found| found.start.row).collect();
+        assert!(rows.iter().copied().eq((0..=line).rev()), "at {line}: {rows:?}");
+        terminal.find("line").expect("again");
+        while !terminal.find_more().complete {}
+        assert_eq!(terminal.choose_older().expect("the newest").start.row, line);
+        assert_eq!(terminal.choose_older().expect("above it").start.row, line - 1);
+        assert_eq!(terminal.matches().chosen, Some(1));
+        assert_eq!(terminal.choose_newer().expect("back").start.row, line);
+        assert_eq!(terminal.choose_newer().expect("round").start.row, 0);
+        assert_eq!(terminal.matches().chosen, Some(line as usize));
+        terminal.scroll(Scroll::Bottom);
+    }
+}
+
+#[test]
+fn the_chosen_match_is_counted_again_as_output_comes() {
+    let mut terminal = fed(20, 5, &numbered(50));
+    find_all(&mut terminal, "line");
+    terminal.choose_older();
+    terminal.feed(b"line after line");
+    assert_eq!(terminal.find_more().chosen, Some(2));
+    assert_eq!(terminal.chosen_start(), Some(at(0, 49)));
+    // The other screen has not got it.
+    terminal.feed(b"\x1b[?1049h\x1b[Hline");
+    assert_eq!(terminal.find_more().chosen, None);
+    assert_eq!(terminal.choose_older().expect("here").start.row, 0);
+}
+
+#[test]
+fn the_turkish_i_is_two_letters() {
+    // I is i's capital here, as in Ghostty; the dotless and the dotted capital
+    // are themselves only.
+    let mut terminal = fed(40, 5, "\u{131}\u{15f}\u{131}k ISIK isik \u{130}S\u{130}K");
+    assert_eq!(find_all(&mut terminal, "isik").found, 2);
+    assert_eq!(find_all(&mut terminal, "\u{131}\u{15f}\u{131}k").found, 1);
+    assert_eq!(find_all(&mut terminal, "\u{131}").found, 2);
+    assert_eq!(find_all(&mut terminal, "\u{130}").found, 2);
+}
+
+#[test]
 fn a_search_may_outlive_what_it_found() {
     let mut terminal = terminal(20, 5);
     terminal.feed(numbered(500).as_bytes());

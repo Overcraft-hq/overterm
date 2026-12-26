@@ -267,7 +267,7 @@ impl Inks {
 
 /// Letters drawn once more, a little to the right: bold where the font has none.
 fn twice(glyphs: Vec<Glyph>, right: f32) -> Vec<Glyph> {
-    let again = |glyph: &Glyph| (!glyph.emoji).then(|| Glyph { x: glyph.x + right, ..*glyph });
+    let again = |glyph: &Glyph| (!glyph.emoji).then_some(Glyph { x: glyph.x + right, ..*glyph });
     glyphs.into_iter().flat_map(|glyph| [Some(glyph), again(&glyph)]).flatten().collect()
 }
 

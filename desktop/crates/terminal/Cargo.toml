@@ -16,6 +16,7 @@ ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
 image.workspace = true
 overterm-platform = { path = "../../../core/crates/platform" }
+unicode-segmentation = "1.12"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Which key it is, and which Option: GPUI gives neither.

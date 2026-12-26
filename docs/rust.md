@@ -189,6 +189,13 @@ crate; its `lib.rs` says which module does what. What holds it together:
   isolated run has a clipboard of its own.
 - **A link is opened only for `http`, `https` and `mailto`**: the program chose
   the address.
+- **Finding text is Ghostty's search** (`pane::search`), read beside the
+  interface a millisecond of the terminal at a time and only while the pane is
+  drawn; the matches marked are asked for with the frame, under one lock. Which
+  match is next is `ghostty-vt`'s: Ghostty 1.4.0's own order is wrong while the
+  screen's rows are on two of its pages, and there it also misses a match that
+  goes over from one page to the next. a to z match in either case, every other
+  letter as written: ı and İ are never i.
 - **No shell integration.** Ghostty's scripts for zsh and bash are under the
   GPL and can't ship with Overterm. Its description of the terminal
   (`terminfo/xterm-ghostty`, MIT) does, written to the support folder.

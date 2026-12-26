@@ -552,3 +552,108 @@ fn a_closed_pane_is_let_go_of(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(left.upgrade().is_none());
 }
+
+fn marks(pane: &Pane, cx: &mut VisualTestContext) -> Vec<(i32, Range<u16>, bool)> {
+    cx.run_until_parked();
+    pane.update(cx, |pane, _| {
+        pane.marks().into_iter().map(|mark| (mark.row, mark.cols, mark.chosen)).collect()
+    })
+}
+
+fn counted(pane: &Pane, cx: &mut VisualTestContext) -> (usize, Option<usize>) {
+    cx.run_until_parked();
+    let matches = pane.update(cx, |pane, _| pane.matches()).expect("a search");
+    assert!(matches.complete);
+    (matches.found, matches.chosen)
+}
+
+#[gpui::test]
+fn text_is_found_marked_and_gone_through(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let lines: String = (0..500).map(|line| format!("line {line}\r\n")).collect();
+    feed(&pane, &lines, cx);
+    written(&pane, cx);
+    cx.dispatch_action(Find);
+    cx.simulate_input("LINE 4");
+    // What is typed there is not the program's.
+    assert_eq!(written(&pane, cx), "");
+    assert_eq!(counted(&pane, cx), (111, None));
+    let shown = marks(&pane, cx);
+    assert!(shown.len() > 5, "{shown:?}");
+    assert!(shown.iter().all(|(_, cols, chosen)| *cols == (0..6) && !chosen));
+    cx.simulate_keystrokes("enter");
+    assert_eq!(counted(&pane, cx), (111, Some(0)));
+    assert_eq!(marks(&pane, cx).iter().filter(|(.., chosen)| *chosen).count(), 1);
+    // The other way from the newest is round to the oldest, brought into view.
+    cx.simulate_keystrokes("shift-enter");
+    assert_eq!(counted(&pane, cx), (111, Some(110)));
+    pane.update(cx, |pane, _| assert!(pane.text().contains("line 4\n"), "{}", pane.text()));
+    assert!(marks(&pane, cx).iter().any(|(.., chosen)| *chosen));
+    // Output above which the view stays: the marks stay on their text.
+    let before = marks(&pane, cx);
+    feed(&pane, "line 4 once more\r\n", cx);
+    assert_eq!(counted(&pane, cx).0, 112);
+    assert_eq!(marks(&pane, cx), before);
+    cx.simulate_keystrokes("escape");
+    pane.update(cx, |pane, _| assert!(pane.matches().is_none()));
+    assert_eq!(marks(&pane, cx), []);
+    written(&pane, cx);
+    cx.simulate_keystrokes("x");
+    assert_eq!(written(&pane, cx), "x");
+}
+
+#[gpui::test]
+fn a_match_over_the_end_of_a_row_is_marked_on_both(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let cols = pane.update(cx, |pane, _| pane.grid().cols);
+    let before = ".".repeat(usize::from(cols) - 3);
+    feed(&pane, &format!("{before}ışıklar"), cx);
+    cx.dispatch_action(Find);
+    cx.simulate_input("ışıklar");
+    assert_eq!(counted(&pane, cx).0, 1);
+    assert_eq!(marks(&pane, cx), [(0, cols - 3..cols, false), (1, 0..4, false)]);
+}
+
+#[gpui::test]
+fn a_short_text_waits_for_the_next_letter(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "one two one", cx);
+    cx.dispatch_action(Find);
+    cx.simulate_input("on");
+    assert_eq!(counted_so_far(&pane, cx), 0);
+    cx.executor().advance_clock(Duration::from_millis(400));
+    assert_eq!(counted_so_far(&pane, cx), 2);
+    // Return does not wait.
+    cx.simulate_input("e t");
+    cx.simulate_keystrokes("backspace backspace backspace enter");
+    assert_eq!(counted(&pane, cx), (2, Some(0)));
+    cx.simulate_keystrokes("backspace backspace");
+    assert_eq!(marks(&pane, cx), []);
+}
+
+fn counted_so_far(pane: &Pane, cx: &mut VisualTestContext) -> usize {
+    cx.run_until_parked();
+    pane.update(cx, |pane, _| pane.matches()).expect("a search").found
+}
+
+#[gpui::test]
+fn the_bar_copies_and_pastes_by_the_panes_clipboard(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "alpha beta", cx);
+    let key = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
+    cx.dispatch_action(Find);
+    cx.simulate_input("alpha");
+    cx.simulate_keystrokes(&format!("{key}-a {key}-x"));
+    pane.update(cx, |pane, cx| {
+        let copied = pane.clipboards.read(Clipboard::Standard, cx);
+        assert_eq!(copied.as_deref(), Some("alpha"));
+        pane.clipboards.write(Clipboard::Standard, "beta\n".into(), cx);
+    });
+    cx.simulate_keystrokes(&format!("{key}-v enter"));
+    assert_eq!(counted(&pane, cx), (1, Some(0)));
+    assert_eq!(marks(&pane, cx), [(0, 6..10, true)]);
+    // Asked for again, its text is there to be typed over.
+    cx.dispatch_action(Find);
+    cx.simulate_input("alp");
+    assert_eq!(marks(&pane, cx), [(0, 0..3, false)]);
+}

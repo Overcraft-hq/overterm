@@ -224,6 +224,7 @@ impl Diagnosis {
         shown.enter("printf '\\033[H\\033[2J'", cx);
         pause(cx, 500).await;
         self.sample("idle after it, 10,000 lines held", 6, &shown, &mut report, cx).await;
+        self.search(&shown, &mut report, cx).await;
         let memory = cx.update(|cx| shown.pane.read(cx).memory());
         let _ = writeln!(report, "lines held take {:.1} MB", memory.lines as f64 / 1e6);
         print!("{report}");
@@ -329,6 +330,52 @@ impl Diagnosis {
         }
     }
 
+    /// Looks for a text through every line held, first while nothing else
+    /// happens, then with output pouring in.
+    async fn search(&self, shown: &Shown, report: &mut String, cx: &mut AsyncApp) {
+        for (what, line) in [
+            ("dense lines", "i=0; while [ $i -lt 3 ]; do cat dense.txt; i=$((i+1)); done"),
+            ("dense lines, more coming", "while :; do cat dense.txt; done"),
+        ] {
+            shown.enter(line, cx);
+            pause(cx, 2500).await;
+            let held = cx.update(|cx| shown.pane.read(cx).lines());
+            for text in ["abc", "nowhere at all"] {
+                shown.find(text, cx);
+                let begun = Instant::now();
+                let (mut late, mut read) = (Duration::ZERO, None);
+                while begun.elapsed() < Duration::from_secs(3) {
+                    let asked = Instant::now();
+                    pause(cx, 1).await;
+                    late = late.max(asked.elapsed());
+                    let matches = cx.update(|cx| shown.pane.read(cx).matches());
+                    if let Some(matches) = matches.filter(|matches| matches.complete) {
+                        read = Some((begun.elapsed(), matches.found));
+                        break;
+                    }
+                }
+                let ms = |time: Duration| time.as_secs_f64() * 1e3;
+                let _ = match read {
+                    Some((took, found)) => writeln!(
+                        report,
+                        "search, {what}: {held} lines read in {:.0} ms, {found} found, \
+                         the interface's thread late by {:.1} ms at most",
+                        ms(took),
+                        ms(late)
+                    ),
+                    None => writeln!(report, "search, {what}: not read to the end in 3 s"),
+                };
+                if text == "abc" {
+                    self.sample("  open", 3, shown, report, cx).await;
+                }
+            }
+            shown.keys("escape", cx);
+            pause(cx, 100).await;
+            shown.control_c(cx);
+            pause(cx, 1200).await;
+        }
+    }
+
     async fn picture(&self, shown: &Shown, name: &str, cx: &mut AsyncApp) -> Result<()> {
         // Twice: an image is made ready after the frame that first has it.
         shown.draw(cx);
@@ -379,6 +426,14 @@ impl Shown {
         self.update(cx, |pane, _, cx| {
             pane.type_text(line, cx);
             pane.press(Key::Enter, Modifiers::NONE, cx);
+        });
+    }
+
+    /// Opens the find bar and types into it.
+    fn find(&self, text: &str, cx: &mut AsyncApp) {
+        self.update(cx, |pane, window, cx| {
+            pane.find(window, cx);
+            pane.look_for(text, cx);
         });
     }
 

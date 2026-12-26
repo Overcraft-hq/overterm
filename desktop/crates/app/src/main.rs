@@ -13,7 +13,7 @@ use gpui::{
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::{
-    Copy, Launch, PaneEvent, Paste, SelectAll, TerminalPane, TerminalSettings,
+    Copy, Find, Launch, PaneEvent, Paste, SelectAll, TerminalPane, TerminalSettings,
 };
 use std::time::Duration;
 
@@ -123,6 +123,8 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(key("cmd-c", "ctrl-shift-c"), Copy, pane),
         KeyBinding::new(key("cmd-v", "ctrl-shift-v"), Paste, pane),
         KeyBinding::new(key("cmd-a", "ctrl-shift-a"), SelectAll, pane),
+        // In the find bar too, to go back to its text.
+        KeyBinding::new(key("cmd-f", "ctrl-shift-f"), Find, Some("Terminal || TerminalFind")),
         KeyBinding::new(key("cmd-w", "ctrl-shift-w"), CloseWindow, None),
         KeyBinding::new(key("cmd-q", "ctrl-shift-q"), Quit, None),
     ]);

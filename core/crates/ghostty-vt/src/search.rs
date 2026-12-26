@@ -3,8 +3,9 @@
 use crate::keys::{self, Key};
 use crate::raw::{check, get, lend};
 use crate::text::empty;
-use crate::{Error, Selection, Terminal};
+use crate::{Error, Mark, Point, Scroll, Selection, Terminal};
 use ghostty_vt_sys as sys;
+use std::cmp::Reverse;
 use std::ptr::{from_ref, null, null_mut};
 use std::time::{Duration, Instant};
 
@@ -18,12 +19,20 @@ pub struct Matches {
     pub complete: bool,
 }
 
-pub(crate) struct Search(sys::GhosttySearch);
+/// Ghostty finds; the choosing is ours. Its own goes by the list it keeps,
+/// and while the screen's rows are on two of its pages that list is out of
+/// order (1.4.0 reads the last page before the one above it): next would go
+/// down, or half way up the lines.
+pub(crate) struct Search {
+    raw: sys::GhosttySearch,
+    /// Where the chosen match begins, and its number.
+    chosen: Option<(Mark, usize)>,
+}
 
 impl Drop for Search {
     fn drop(&mut self) {
         // SAFETY: made by `find` and freed once, by whoever has the terminal.
-        unsafe { sys::ghostty_search_free(self.0) };
+        unsafe { sys::ghostty_search_free(self.raw) };
     }
 }
 
@@ -43,14 +52,15 @@ impl Terminal {
             let mut search = null_mut();
             // SAFETY: our terminal, which frees the search before itself.
             check(unsafe { sys::ghostty_search_new(null(), &raw mut search, self.raw()) })?;
-            self.search = Some(Search(search));
+            self.search = Some(Search { raw: search, chosen: None });
         }
-        let Some(search) = &self.search else { return Ok(()) };
+        let Some(search) = &mut self.search else { return Ok(()) };
+        search.chosen = None;
         let needle = lend(text.as_bytes());
         // SAFETY: a live search of our terminal; the text is copied.
         check(unsafe {
             let option = keys::GHOSTTY_SEARCH_OPT_NEEDLE.id;
-            sys::ghostty_search_set(search.0, option, from_ref(&needle).cast())
+            sys::ghostty_search_set(search.raw, option, from_ref(&needle).cast())
         })
     }
 
@@ -64,19 +74,20 @@ impl Terminal {
         let mut status = sys::GHOSTTY_SEARCH_STATUS_RUNNING;
         // SAFETY: a live search of our terminal.
         unsafe {
-            sys::ghostty_search_feed(search.0);
+            sys::ghostty_search_feed(search.raw);
             loop {
-                if sys::ghostty_search_tick(search.0, &raw mut status) != sys::GHOSTTY_SUCCESS
+                if sys::ghostty_search_tick(search.raw, &raw mut status) != sys::GHOSTTY_SUCCESS
                     || status == sys::GHOSTTY_SEARCH_STATUS_COMPLETE
                     || start.elapsed() > STEP
                 {
                     break;
                 }
                 if status == sys::GHOSTTY_SEARCH_STATUS_FEED_REQUIRED {
-                    sys::ghostty_search_feed(search.0);
+                    sys::ghostty_search_feed(search.raw);
                 }
             }
         }
+        self.count_chosen();
         self.matches()
     }
 
@@ -84,15 +95,14 @@ impl Terminal {
         let Some(search) = &self.search else {
             return Matches { complete: true, ..Matches::default() };
         };
-        let (mut found, mut chosen, mut status) = (0_usize, 0_usize, 0);
+        let (mut found, mut status) = (0_usize, 0);
         // SAFETY: a live search; types as the headers give them.
         unsafe {
-            field(search.0, keys::GHOSTTY_SEARCH_DATA_TOTAL_MATCHES, &mut found);
-            field(search.0, keys::GHOSTTY_SEARCH_DATA_STATUS, &mut status);
-            let any = field(search.0, keys::GHOSTTY_SEARCH_DATA_SELECTED_INDEX, &mut chosen);
+            field(search.raw, keys::GHOSTTY_SEARCH_DATA_TOTAL_MATCHES, &mut found);
+            field(search.raw, keys::GHOSTTY_SEARCH_DATA_STATUS, &mut status);
             Matches {
                 found,
-                chosen: any.then_some(chosen),
+                chosen: search.chosen.as_ref().map(|(_, number)| *number),
                 complete: status == sys::GHOSTTY_SEARCH_STATUS_COMPLETE,
             }
         }
@@ -101,28 +111,61 @@ impl Terminal {
     /// Chooses the next match up the lines, round to the newest after the
     /// oldest, and brings it into view.
     pub fn choose_older(&mut self) -> Option<Selection> {
-        self.choose(sys::GHOSTTY_SEARCH_OPT_SELECT_NEXT)
+        self.choose(|chosen, found| chosen.map_or(0, |chosen| (chosen + 1) % found))
     }
 
     /// The other way.
     pub fn choose_newer(&mut self) -> Option<Selection> {
-        self.choose(sys::GHOSTTY_SEARCH_OPT_SELECT_PREV)
+        self.choose(|chosen, found| chosen.unwrap_or(0).checked_sub(1).unwrap_or(found - 1))
     }
 
-    fn choose(&mut self, which: sys::GhosttySearchOption) -> Option<Selection> {
-        let search = self.search.as_ref()?.0;
-        // SAFETY: a live search of our terminal; these options take NULL.
-        if unsafe { sys::ghostty_search_set(search, which, null()) } != sys::GHOSTTY_SUCCESS {
+    fn choose(&mut self, which: impl Fn(Option<usize>, usize) -> usize) -> Option<Selection> {
+        let matches = self.all_matches();
+        self.count_chosen_in(&matches);
+        if matches.is_empty() {
             return None;
         }
-        self.show();
-        let mut chosen = empty();
-        // SAFETY: as above, and the sized struct this key takes. Nothing has
-        // changed the terminal since, so its references hold.
-        unsafe {
-            field(search, keys::GHOSTTY_SEARCH_DATA_SELECTED_MATCH, &mut chosen)
-                .then(|| self.points(&chosen))?
+        let number = which(self.matches().chosen, matches.len());
+        let chosen = *matches.get(number)?;
+        let mark = self.mark(chosen.start)?;
+        self.search.as_mut()?.chosen = Some((mark, number));
+        let scroll = self.scroll_position();
+        let row = u64::from(chosen.start.row);
+        if !(scroll.first..scroll.first + scroll.shown).contains(&row) {
+            // In the middle, with what was before and after it.
+            self.scroll(Scroll::To(row.saturating_sub(scroll.shown / 2)));
         }
+        Some(chosen)
+    }
+
+    /// The chosen one's number again: matches come below it, and lines go.
+    fn count_chosen(&mut self) {
+        if self.search.as_ref().is_some_and(|search| search.chosen.is_some()) {
+            let matches = self.all_matches();
+            self.count_chosen_in(&matches);
+        }
+    }
+
+    fn count_chosen_in(&mut self, matches: &[Selection]) {
+        let Some((mark, _)) = self.search.as_mut().and_then(|search| search.chosen.take()) else {
+            return;
+        };
+        // None when its line is gone, or is on the screen that isn't shown.
+        let number = self
+            .position(&mark)
+            .and_then(|at| matches.binary_search_by(|found| at.cmp(&found.start)).ok());
+        if let Some(search) = &mut self.search {
+            search.chosen = number.map(|number| (mark, number));
+        }
+    }
+
+    /// Where the chosen one begins now.
+    pub fn chosen_start(&mut self) -> Option<Point> {
+        // Taken for the call and put back: the terminal reads its place.
+        let (mark, number) = self.search.as_mut()?.chosen.take()?;
+        let at = self.position(&mark);
+        self.search.as_mut()?.chosen = Some((mark, number));
+        at
     }
 
     /// The matches in and near the viewport, to mark them.
@@ -132,12 +175,14 @@ impl Terminal {
 
     /// Every match found so far, the newest first, to mark a scroll bar.
     pub fn all_matches(&mut self) -> Vec<Selection> {
-        self.list(keys::GHOSTTY_SEARCH_DATA_MATCHES)
+        let mut matches = self.list(keys::GHOSTTY_SEARCH_DATA_MATCHES);
+        matches.sort_by_key(|found| Reverse(found.start));
+        matches
     }
 
     fn list(&mut self, key: Key<sys::GhosttySelectionBuffer>) -> Vec<Selection> {
         let Some(search) = &self.search else { return Vec::new() };
-        let search = search.0;
+        let search = search.raw;
         // SAFETY: a live search of our terminal. The feed brings its
         // references up to date; nothing changes the terminal after it.
         unsafe {

@@ -104,12 +104,19 @@ impl SharedTerminal {
     /// The viewport as it is now. The terminal is held only while what changed
     /// is copied; the rest is done beside the parser.
     pub fn frame(&self) -> Arc<Frame> {
-        let terminal = self.lock();
+        self.frame_with(|_| ()).0
+    }
+
+    /// The viewport, and what is asked of the terminal at that very moment:
+    /// places in it are the frame's.
+    pub fn frame_with<R>(&self, ask: impl FnOnce(&mut Terminal) -> R) -> (Arc<Frame>, R) {
+        let mut terminal = self.lock();
         let mut renderer = self.shared.renderer.lock().unwrap_or_else(PoisonError::into_inner);
         // SAFETY: the terminal is locked.
         unsafe { renderer.capture(terminal.raw()) };
+        let answer = ask(&mut terminal);
         drop(terminal);
-        renderer.frame()
+        (renderer.frame(), answer)
     }
 
     /// Anything else, with the terminal to itself: keep it short.

@@ -32,7 +32,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-actions!(terminal, [Copy, Paste, SelectAll]);
+actions!(terminal, [Copy, Paste, SelectAll, Find]);
+
+mod search;
 
 /// How long the cursor is lit, and how long not.
 const BLINK: Duration = Duration::from_millis(600);
@@ -124,6 +126,8 @@ pub struct TerminalPane {
     /// The mouse button a program was told is down.
     reported: Option<MouseButton>,
     link: Option<Link>,
+    /// While the find bar is open.
+    search: Option<search::Search>,
     /// Pixels scrolled that are less than a line, and those a program or the
     /// wheel has not been given yet.
     shift: f32,
@@ -232,6 +236,7 @@ impl TerminalPane {
             dragging: None,
             reported: None,
             link: None,
+            search: None,
             shift: 0.0,
             above: None,
             owed: 0.0,
@@ -274,6 +279,11 @@ impl TerminalPane {
 
     pub fn grid(&self) -> Size {
         self.size
+    }
+
+    /// How many lines it holds, the screen's among them.
+    pub fn lines(&self) -> u64 {
+        self.frame.scroll.total
     }
 
     /// What the terminal holds in memory: lines and images, in bytes.
@@ -1152,7 +1162,7 @@ impl TerminalPane {
         // In this order: what comes after the frame is taken wakes the pane.
         self.awaiting = false;
         self.hush();
-        self.frame = self.terminal.frame();
+        self.take_frame(cx);
         if self.shift > 0.0 && self.frame.scroll.is_at_bottom() && self.frame.scroll != before {
             // Following the output, the line half scrolled in is another.
             self.rest();
@@ -1182,6 +1192,7 @@ impl TerminalPane {
             cursor,
             composed,
             link: self.linked(&frame),
+            marks: self.marks(),
             pictures: self.placed(&frame, &metrics),
             selection: self.settings.selection,
             padding: self.settings.padding,
@@ -1283,7 +1294,7 @@ fn options(settings: &TerminalSettings) -> Options {
 
 impl Render for TerminalPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let terminal = div()
             .size_full()
             .key_context("Terminal")
             .track_focus(&self.focus)
@@ -1296,7 +1307,14 @@ impl Render for TerminalPane {
             .on_drop(cx.listener(|pane, paths: &ExternalPaths, window, cx| {
                 pane.drop_files(paths.paths(), window, cx);
             }))
-            .child(TerminalElement { pane: cx.entity(), focus: self.focus.clone() })
+            .child(TerminalElement { pane: cx.entity(), focus: self.focus.clone() });
+        // Beside it and not in it: what is typed there is not the program's.
+        div()
+            .relative()
+            .size_full()
+            .on_action(cx.listener(|pane, _: &Find, window, cx| pane.find(window, cx)))
+            .child(terminal)
+            .children(self.find_bar(cx))
     }
 }
 

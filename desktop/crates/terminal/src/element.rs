@@ -39,11 +39,26 @@ pub struct Drawing {
     pub composed: Option<Composed>,
     /// The columns of the link under the pointer, by the frame's rows.
     pub link: Vec<(u16, Range<u16>)>,
+    /// What a search found, the chosen one last.
+    pub marks: Vec<Mark>,
     pub pictures: Vec<Picture>,
     pub selection: Rgb,
     pub padding: f32,
     pub pointer: CursorStyle,
 }
+
+/// Cells of a match, on one of the frame's rows: -1 is the one above them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub row: i32,
+    pub cols: Range<u16>,
+    pub chosen: bool,
+}
+
+/// A match, the chosen one and the text on both: Ghostty's own.
+const FOUND: Rgb = Rgb::new(0xff, 0xe0, 0x82);
+const CHOSEN: Rgb = Rgb::new(0xf2, 0xa5, 0x7e);
+const ON_FOUND: Rgb = Rgb::new(0, 0, 0);
 
 /// Text an input method is still making.
 pub struct Composed {
@@ -233,6 +248,12 @@ impl Painter<'_> {
                 self.glyph(glyph, 0.0, *y, glyph.color, window);
             }
         }
+        for mark in &drawing.marks {
+            let y = mark.row as f32 * metrics.height + drawing.shift;
+            let behind = if mark.chosen { CHOSEN } else { FOUND };
+            window.paint_quad(fill(self.cells(&mark.cols, y), color(behind)));
+            self.again(&mark.cols, y, color(ON_FOUND), window);
+        }
         for (row, cols) in &drawing.link {
             let y = f32::from(*row) * metrics.height + drawing.shift;
             let text = color(drawing.frame.colors.foreground);
@@ -355,31 +376,37 @@ impl Painter<'_> {
             }
             CursorShape::Block => {
                 bar(left, 0.0, wide, height);
-                let Some((_, inks, _)) = drawing.rows.iter().find(|(top, ..)| *top == y) else {
-                    return;
-                };
-                // What stands under it again, in the colour behind the text.
-                let bounds = self.rect(left, y, wide, height);
-                window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                    let end = col + if drawing.frame.cursor.wide { 2 } else { 1 };
-                    for glyph in inks.glyphs.iter().filter(|glyph| (col..end).contains(&glyph.col))
-                    {
-                        self.glyph(glyph, 0.0, y, behind, window);
-                    }
-                    for (shape, _) in &inks.shapes {
-                        let under = match shape {
-                            Shape::Rect { x, w, .. } => *x < left + wide && x + w > left,
-                            Shape::Polygon(points) => {
-                                points.iter().any(|(x, _)| (left..=left + wide).contains(x))
-                            }
-                        };
-                        if under {
-                            self.shape(shape, y, behind, window);
-                        }
-                    }
-                });
+                let end = col + if drawing.frame.cursor.wide { 2 } else { 1 };
+                self.again(&(col..end), y, behind, window);
             }
         }
+    }
+
+    /// What stands in some cells of the row `y` down once more, in one colour:
+    /// they were painted over.
+    fn again(&self, cols: &Range<u16>, y: f32, ink: Hsla, window: &mut Window) {
+        let Some((_, inks, _)) = self.drawing.rows.iter().find(|(top, ..)| *top == y) else {
+            return;
+        };
+        let width = self.drawing.metrics.width;
+        let (left, right) = (f32::from(cols.start) * width, f32::from(cols.end) * width);
+        let bounds = self.cells(cols, y);
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            for glyph in inks.glyphs.iter().filter(|glyph| cols.contains(&glyph.col)) {
+                self.glyph(glyph, 0.0, y, ink, window);
+            }
+            for (shape, _) in &inks.shapes {
+                let under = match shape {
+                    Shape::Rect { x, w, .. } => *x < right && x + w > left,
+                    Shape::Polygon(points) => {
+                        points.iter().any(|(x, _)| (left..=right).contains(x))
+                    }
+                };
+                if under {
+                    self.shape(shape, y, ink, window);
+                }
+            }
+        });
     }
 
     fn pictures(&self, layer: Layer, window: &mut Window) {

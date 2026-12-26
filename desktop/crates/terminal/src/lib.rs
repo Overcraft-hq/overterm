@@ -11,6 +11,7 @@
 //! | `runs`, `sprites`, `metrics` | which text, which lines, which cells: no GPUI in them |
 //! | `keys`, `input` | keys, and input methods |
 //! | `select`, `drops`, `questions` | selecting, dropped files, what is asked |
+//! | `pane::search`, `field` | finding text, and the line it is typed in |
 //! | `session`, `shell` | the program's threads; the person's shell |
 //! | `accessible` | the screen for a screen reader |
 //!
@@ -21,6 +22,7 @@ mod accessible;
 mod clipboard;
 mod drops;
 mod element;
+mod field;
 mod ink;
 mod input;
 mod keys;
@@ -35,5 +37,5 @@ mod settings;
 mod shell;
 mod sprites;
 
-pub use pane::{Copy, Launch, PaneEvent, PaneStats, Paste, SelectAll, TerminalPane};
+pub use pane::{Copy, Find, Launch, PaneEvent, PaneStats, Paste, SelectAll, TerminalPane};
 pub use settings::TerminalSettings;
