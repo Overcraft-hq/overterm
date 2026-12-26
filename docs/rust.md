@@ -312,8 +312,15 @@ what is otherwise there.
 - **There is no stopping a program for a while**: Suspend Tab has no
   counterpart, and `Signal::unavailable` says why. Interrupt and Terminate are
   one signal, Ctrl+Break.
-- **What a pane started ends with it**, by a job object, also when the app is
-  killed. A program that leaves the job on purpose stays.
+- **What a pane started ends with it**, by a job object: what runs in its
+  console, and helpers without one. A program that leaves the job on purpose
+  stays, and so does **one made for windows** (`code .`, a browser) with all it
+  started, when the tab closes and when the app quits. A program's own file
+  says which it is (`process/windows/windowed.rs`), so a browser that a tool
+  runs without a window stays as well if the tool leaves it, and a second
+  console (`start cmd`) ends, window or not. **When the app is killed or
+  crashes, windows end too**: only the system is left then, and it ends all
+  that is in the job.
 - **Heavy output is as fast as the console**, not as the pane:
   `cargo run --release -p overterm-terminal --example through` writes 16 MB
   through a pipe and through a terminal, and says how much of the time was

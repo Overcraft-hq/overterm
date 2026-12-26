@@ -12,7 +12,8 @@ use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::JobObjects::{
     CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAccountingInformation,
+    JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList,
     JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
     TerminateJobObject,
 };
@@ -62,6 +63,42 @@ impl Job {
     pub(super) fn terminate(&self) -> io::Result<()> {
         // SAFETY: the handle is open for as long as `self` is.
         unsafe { TerminateJobObject(self.raw(), KILLED) }.map_err(error)
+    }
+
+    /// Whether `process` is in it.
+    pub(super) fn holds(&self, process: HANDLE) -> bool {
+        let mut is = windows::core::BOOL::default();
+        // SAFETY: both handles are open, and `is` is there to write to.
+        let asked = unsafe { IsProcessInJob(process, Some(self.raw()), &raw mut is) };
+        asked.is_ok() && is.as_bool()
+    }
+
+    /// The numbers of those in it now.
+    pub(super) fn processes(&self) -> Vec<u32> {
+        // The list is a count of all, a count of those that fitted, and them.
+        let before = std::mem::offset_of!(JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList);
+        let before = before / size_of::<usize>();
+        let mut list = vec![0_usize; before + 256];
+        loop {
+            let size = size_of_val(list.as_slice()) as u32;
+            let into = list.as_mut_ptr().cast::<c_void>();
+            // SAFETY: the buffer is aligned as the structure is, as large as
+            // is said, and the counts are read from it once they are written.
+            let (asked, counts) = unsafe {
+                let class = JobObjectBasicProcessIdList;
+                let asked = QueryInformationJobObject(Some(self.raw()), class, into, size, None);
+                (asked, into.cast::<[u32; 2]>().read())
+            };
+            let [all, fitted] = counts.map(|count| count as usize);
+            if asked.is_ok() && fitted >= all {
+                return list[before..].iter().take(fitted).map(|pid| *pid as u32).collect();
+            }
+            if all + before <= list.len() {
+                return Vec::new();
+            }
+            // More may have come by the next time.
+            list = vec![0; before + all * 2];
+        }
     }
 
     pub(super) fn is_empty(&self) -> bool {

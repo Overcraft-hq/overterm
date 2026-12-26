@@ -616,6 +616,83 @@ fn hanging_up_ends_the_shell_what_it_started_and_whoever_waits() {
     away.signal_session(Signal::Kill);
 }
 
+/// This crate's helper as a program made for windows, which is one word of
+/// its file.
+fn windowed(folder: &Path) -> PathBuf {
+    let mut program = fs::read(HELPER).unwrap();
+    let header = u32::from_le_bytes(program[0x3C..0x40].try_into().unwrap()) as usize;
+    let word = &mut program[header + 0x5C..header + 0x5E];
+    assert_eq!(word, [3, 0]);
+    word[0] = 2;
+    let path = folder.join("windowed.exe");
+    fs::write(&path, program).unwrap();
+    path
+}
+
+/// Ended here, however the test goes: nobody else does it.
+struct Window(ProcessId);
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        self.0.signal_session(Signal::Kill);
+    }
+}
+
+#[test]
+fn a_window_stays_when_its_terminal_closes_and_when_the_app_quits() {
+    for quits in [false, true] {
+        let folder = Desk::new();
+        let window = windowed(folder.path());
+        let processes = processes();
+        let command = helper(&["desk", window.to_str().unwrap()]).directory(folder.path());
+        let pty = processes.open_pty(command, PtySize::cells(24, 80)).unwrap();
+        let reads = swallow(pty.reader());
+        let windows = ["window", "opened"].map(|name| Window(written(folder.path(), name)));
+        let helpers = ["window-helper", "opened-helper"].map(|name| written(folder.path(), name));
+        let ends = ["desk", "helper"].map(|name| written(folder.path(), name));
+        let begun = Instant::now();
+        if quits {
+            processes.shutdown(Duration::from_millis(500));
+            // The one without a window has to be killed, and nothing waits
+            // for the windows.
+            assert!(begun.elapsed() < Duration::from_millis(1500), "{:?}", begun.elapsed());
+        } else {
+            drop(pty);
+        }
+        reads.join().unwrap();
+        for one in &ends {
+            eventually(&format!("{one} ends"), || !one.is_running());
+        }
+        eventually("let go of", || processes.running().is_empty());
+        // The last to know of the job.
+        drop(processes);
+        std::thread::sleep(Duration::from_millis(200));
+        for one in windows.iter().map(|window| &window.0).chain(&helpers) {
+            assert!(one.is_running(), "{one}");
+        }
+    }
+}
+
+/// With nothing but windows left, quitting waits for nobody.
+#[test]
+fn quitting_does_not_wait_for_a_window() {
+    let folder = Desk::new();
+    let window = windowed(folder.path());
+    let processes = processes();
+    let command = helper(&["open", window.to_str().unwrap(), HELPER]).directory(folder.path());
+    let pty = processes.open_pty(command, PtySize::cells(24, 80)).unwrap();
+    let reads = swallow(pty.reader());
+    let window = Window(written(folder.path(), "opened"));
+    pty.wait();
+    let begun = Instant::now();
+    processes.shutdown(Duration::from_secs(5));
+    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    reads.join().unwrap();
+    drop((pty, processes));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(window.0.is_running());
+}
+
 #[test]
 fn unread_words_keep_nothing_alive() {
     for quits in [false, true] {
@@ -661,7 +738,12 @@ fn a_terminal_that_cannot_start_leaves_nothing() {
 
 // When the app goes
 
+/// What is in the app's terminal, but the windows opened from it.
+const DESK: [&str; 2] = ["desk", "helper"];
+const WINDOWS: [&str; 4] = ["window", "window-helper", "opened", "opened-helper"];
+
 fn app(folder: &Path, how: &str) -> std::process::Child {
+    windowed(folder);
     std::process::Command::new(HELPER).arg(how).arg(folder).spawn().unwrap()
 }
 
@@ -680,7 +762,8 @@ fn a_killed_app_leaves_nothing_but_the_detached() {
     let folder = Desk::new();
     let mut app = app(folder.path(), "app");
     eventually("ready", || folder.path().join("ready").exists());
-    let ends = FAMILY.iter().chain(&["in-shell", "held"]);
+    // A window too: nobody is left to tell it from the others.
+    let ends = FAMILY.iter().chain(&DESK).chain(&WINDOWS).chain(&["held"]);
     let mut ends: Vec<_> = ends.map(|name| named(folder.path(), name).expect(name)).collect();
     let stays = ["away", "detached"].map(|name| named(folder.path(), name).expect(name));
     let consoles = consoles(ProcessId::of(app.id()).unwrap(), &stays);
@@ -700,15 +783,20 @@ fn a_killed_app_leaves_nothing_but_the_detached() {
 }
 
 #[test]
-fn a_quitting_app_leaves_nothing_but_the_detached() {
+fn a_quitting_app_leaves_nothing_but_the_detached_and_windows() {
     let folder = Desk::new();
     let mut app = app(folder.path(), "quitting-app");
     assert!(app.wait().unwrap().success());
-    for name in FAMILY.iter().chain(&["in-shell", "held"]) {
+    for name in FAMILY.iter().chain(&DESK).chain(&["held"]) {
         eventually(name, || named(folder.path(), name).is_none());
     }
-    for name in ["away", "detached"] {
-        assert!(written(folder.path(), name).signal_session(Signal::Kill));
+    let stay = ["away", "detached"].iter().chain(&WINDOWS);
+    let stay: Vec<_> = stay.map(|name| (name, named(folder.path(), name))).collect();
+    for (_, one) in &stay {
+        one.map(|one| one.signal_session(Signal::Kill));
+    }
+    for (name, one) in stay {
+        assert!(one.is_some(), "{name}");
     }
     assert!(!folder.path().join("held-ran").exists());
 }

@@ -63,11 +63,6 @@ impl Leader {
         self.job.terminate()
     }
 
-    /// Whether it and everything it started has ended.
-    pub(super) fn is_gone(&self) -> bool {
-        self.exit().is_some() && self.job.is_empty()
-    }
-
     pub(super) fn told_to_quit(&self) -> bool {
         self.quitting.load(Ordering::Acquire)
     }

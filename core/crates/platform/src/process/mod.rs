@@ -38,6 +38,9 @@
 //!   however it goes: there is no warden. Only a program that asks to be
 //!   apart as it starts another (`CREATE_BREAKAWAY_FROM_JOB`) leaves it, as a
 //!   daemon does elsewhere.
+//! - **A window outlives the terminal it was opened from** ([`Pty::hang_up`]),
+//!   as elsewhere, but not an app that is killed: then the system does it all,
+//!   and it ends whatever is in the job.
 //! - **There are two ways to ask a program to end.** [`Signal::Interrupt`] and
 //!   [`Signal::Terminate`] are both Ctrl-Break, and one in a terminal is told
 //!   that its console closes. A program with no console (one with only a

@@ -42,13 +42,13 @@ pub(super) fn started(process: HANDLE) -> Option<u64> {
     Some(u64::from(times[0].dwHighDateTime) << 32 | u64::from(times[0].dwLowDateTime))
 }
 
-fn open(pid: u32, rights: PROCESS_ACCESS_RIGHTS) -> Option<OwnedHandle> {
+pub(super) fn open(pid: u32, rights: PROCESS_ACCESS_RIGHTS) -> Option<OwnedHandle> {
     // SAFETY: the handle is new and nobody else's.
     unsafe { OpenProcess(rights, false, pid).ok().map(|handle| owned(handle)) }
 }
 
 /// Every process with its parent's number, which may be another's by now.
-fn everyone() -> Vec<(u32, u32)> {
+pub(super) fn everyone() -> Vec<(u32, u32)> {
     let mut all = Vec::new();
     let mut entry =
         PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
@@ -64,6 +64,18 @@ fn everyone() -> Vec<(u32, u32)> {
         }
     }
     all
+}
+
+/// The file of the program that `process` runs.
+pub(super) fn program(process: HANDLE) -> Option<PathBuf> {
+    let mut name = vec![0; 32 << 10];
+    let mut length = name.len() as u32;
+    let into = PWSTR(name.as_mut_ptr());
+    // SAFETY: the buffer is as long as is said, and as much of it is read as
+    // was written.
+    unsafe { QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, into, &raw mut length) }
+        .ok()?;
+    Some(OsString::from_wide(&name[..length as usize]).into())
 }
 
 impl ProcessId {
@@ -93,16 +105,7 @@ impl ProcessId {
         if started(raw(&process)) != Some(self.start) {
             return None;
         }
-        let mut name = vec![0; 32 << 10];
-        let mut length = name.len() as u32;
-        let into = PWSTR(name.as_mut_ptr());
-        // SAFETY: the buffer is as long as is said, and as much of it is read
-        // as was written.
-        unsafe {
-            QueryFullProcessImageNameW(raw(&process), PROCESS_NAME_WIN32, into, &raw mut length)
-        }
-        .ok()?;
-        Some(OsString::from_wide(&name[..length as usize]).into())
+        program(raw(&process))
     }
 
     /// This process and what it started, and what those did, as far as each

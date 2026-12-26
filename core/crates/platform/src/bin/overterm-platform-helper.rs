@@ -264,6 +264,30 @@ mod windows {
                 wait_for(file);
             }
             ["family", folder] => family(Path::new(folder)),
+            // A program made for windows, with a helper that has none.
+            ["window", file, console] => {
+                let helper = format!("{file}-helper");
+                start_as(console, &["wait", &helper, "1000"], CREATE_NO_WINDOW.0);
+                wait_for(&helper);
+                write_pid(file);
+                std::thread::sleep(FOREVER);
+            }
+            // A shell from which windows were opened, by itself and by a
+            // script that has ended, with a helper of its own.
+            ["desk", window] => {
+                let console = std::env::current_exe().unwrap();
+                let console = console.to_str().unwrap();
+                start_as(window, &["window", "window", console], 0);
+                start(&["open", window, console], 0).wait().unwrap();
+                start(&["wait", "helper", "1000"], CREATE_NO_WINDOW.0);
+                ["window", "opened", "helper"].iter().for_each(wait_for);
+                write_pid("desk");
+                std::thread::sleep(FOREVER);
+            }
+            ["open", window, console] => {
+                start_as(window, &["window", "opened", console], 0);
+                wait_for("opened");
+            }
             ["handle", number] => {
                 let handle = HANDLE(number.parse::<usize>().unwrap() as *mut _);
                 // SAFETY: it only asks, and answers "unknown" for none.
@@ -295,11 +319,11 @@ mod windows {
 
     /// Starts this program again, by the system's ordinary means.
     fn start(arguments: &[&str], flags: u32) -> std::process::Child {
-        std::process::Command::new(std::env::current_exe().unwrap())
-            .args(arguments)
-            .creation_flags(flags)
-            .spawn()
-            .unwrap()
+        start_as(std::env::current_exe().unwrap().to_str().unwrap(), arguments, flags)
+    }
+
+    fn start_as(program: &str, arguments: &[&str], flags: u32) -> std::process::Child {
+        std::process::Command::new(program).args(arguments).creation_flags(flags).spawn().unwrap()
     }
 
     static CODE: AtomicI32 = AtomicI32::new(-1);
@@ -373,8 +397,10 @@ mod windows {
     }
 
     /// An app with one of each kind of child. It writes their numbers into
-    /// `folder`, then `ready`, and waits to be killed.
+    /// `folder`, then `ready`, and waits to be killed. In `folder` is a
+    /// program made for windows.
     fn app(folder: &Path, quits: bool) {
+        let window = folder.join("windowed.exe");
         let processes = Processes::new(Guard::ThisProgram).unwrap();
         let helper = |arguments: &[&str]| {
             Command::new(std::env::current_exe().unwrap(), std::env::vars_os().collect())
@@ -383,7 +409,7 @@ mod windows {
         };
         let plain = processes.spawn(helper(&["family", "."])).unwrap();
         let terminal = processes
-            .open_pty(helper(&["wait", "in-shell", "1000"]), PtySize::cells(24, 80))
+            .open_pty(helper(&["desk", window.to_str().unwrap()]), PtySize::cells(24, 80))
             .unwrap();
         let mut reader = terminal.reader();
         std::thread::spawn(move || std::io::copy(&mut reader, &mut std::io::sink()));
@@ -395,7 +421,7 @@ mod windows {
         // Held and never let go: it must never run.
         let held = processes.hold_detached(helper(&["wait", "held-ran", "1000"])).unwrap();
         std::fs::write(folder.join("held"), held.id().pid().to_string()).unwrap();
-        for name in ["family", "in-shell", "detached"] {
+        for name in ["family", "desk", "detached"] {
             wait_for(folder.join(name));
         }
         std::fs::write(folder.join("ready.new"), "").unwrap();
