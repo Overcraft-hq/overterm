@@ -22,7 +22,9 @@ $global:__overterm = @{
     # A prompt is being made: one of theirs may call ours, and ours theirs.
     Within = $false
 }
-[Environment]::SetEnvironmentVariable('OVERTERM_SHELL_FEATURES', $null)
+# `$null` alone arrives as an empty text, which from PowerShell 7.5 on is a value
+# like any other and no longer takes the variable away.
+[Environment]::SetEnvironmentVariable('OVERTERM_SHELL_FEATURES', [NullString]::Value)
 
 function global:__overterm_newest_error {
     if ($global:Error.Count -gt 0) { $global:Error[0] } else { $null }
