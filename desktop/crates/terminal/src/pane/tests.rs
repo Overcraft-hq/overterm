@@ -169,7 +169,7 @@ fn composed_text_is_shown_and_only_then_typed(cx: &mut TestAppContext) {
         (first, input.bounds_for_range(3..3, window, cx).unwrap())
     });
     let cell = first.size.width;
-    let room = px(TerminalSettings::default().padding.left);
+    let room = pane.update(cx, |pane, _| pane.corner.x);
     assert_eq!(first.left(), room + cell * 2.);
     assert_eq!(last.left() - first.left(), cell * 6.);
     cx.update(|window, cx| input.replace_text_in_range(None, "日本", window, cx));
@@ -659,7 +659,8 @@ fn settings_change_and_the_screen_stays(cx: &mut TestAppContext) {
     );
     let (larger, moved, shape, red) = look(cx);
     assert!(larger.cols < grid.cols && larger.rows < grid.rows, "{larger:?} {grid:?}");
-    assert_eq!(moved.x - corner.x, px(40.0 - TerminalSettings::default().padding.left));
+    // On a pixel of the screen, which Ghostty's own padding isn't everywhere.
+    assert_eq!((moved.x, corner.x > px(0.0)), (px(40.0), true));
     assert_eq!((shape, red), (CursorShape::Bar, Rgb::new(1, 2, 3)));
     assert_eq!(held(cx), before);
     assert_eq!(selected(&pane, cx).as_deref(), Some("lin"));

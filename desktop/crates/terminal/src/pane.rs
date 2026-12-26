@@ -591,9 +591,9 @@ impl TerminalPane {
         }
         let action = if event.is_held { KeyAction::Repeat } else { KeyAction::Press };
         let bytes = self.encode(&stroke, action);
-        // With Command a key says something only in the Kitty protocol: it is
-        // the system's otherwise.
-        if command && bytes.is_empty() {
+        // With Command a key says something only as a sequence: it is the
+        // system's otherwise, and off a Mac the library would write its letter.
+        if command && !bytes.starts_with(b"\x1b") {
             return;
         }
         cx.stop_propagation();
