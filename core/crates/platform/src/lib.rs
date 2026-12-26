@@ -7,7 +7,7 @@
 //! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | job objects, `ConPTY` |
 //! | [`watch`] | changes in folders | `FSEvents` | inotify | `ReadDirectoryChangesW` |
 //! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | not yet: the Credential Manager |
-//! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | not yet: `IFileOperation` |
+//! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
 //! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
 //! | [`Platform`] | folders, and the switch of an isolated run | `~/Library` | XDG | `%APPDATA%` |

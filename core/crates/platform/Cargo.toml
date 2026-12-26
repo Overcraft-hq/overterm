@@ -37,6 +37,7 @@ security-framework = "3"
 windows = { version = "0.62", features = [
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_System_Com",
     "Win32_System_Console",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_IO",
@@ -45,7 +46,10 @@ windows = { version = "0.62", features = [
     "Win32_System_Pipes",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_UI_Shell",
 ] }
+# What `windows`' own macro for COM's interfaces writes.
+windows-core = "0.62"
 
 # What the tests run as the app: a program they can kill (tests/warden.rs).
 [[bin]]
