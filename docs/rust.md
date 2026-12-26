@@ -910,13 +910,15 @@ A file beside the model, a texture or a USD layer, is asked for by name; the
 app answers from the model's own folder, never through a link that leads out.
 
 Before the process reads a byte of the file it closes itself off. This needs no
-privileges and no crate:
+privileges and no crate. On Windows nearly all of it is done as the process is
+started (`Command::confined`, in `overterm-platform`), and one that wasn't
+started so reads nothing:
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
-| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | a job, mitigations, low integrity |
-| files | none | none | can't write; **can read** |
-| network | none | none | **open** |
+| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | an AppContainer without capabilities, a job; by itself, mitigations |
+| files | none | none | none |
+| network | none | none | none |
 | other programs | none | none | none |
 | memory (4 GB) | counted | counted, `RLIMIT_AS` | counted, the job's |
 | processor (300 s) | `RLIMIT_CPU` | `RLIMIT_CPU` | the job's |
@@ -925,9 +927,24 @@ privileges and no crate:
 Memory is counted by the process's allocator: past the limit it says so and
 ends. Where the system won't close it off, nothing is read. `overterm-model
 --check <folder with a file called "file">` tries each way out and says how
-that went. Reading and the network on Windows are for an AppContainer, which
-only who starts a process can put it in: `overterm-platform` has no such start
-yet.
+that went; from a shell on Windows it says "not closed".
+
+**What stays on a person's computer (Windows).** Windows starts nothing in an
+AppContainer it has no profile of. The app's is made with the first file it
+reads and kept: the folder `%LOCALAPPDATA%\Packages\overterm.confined`, and keys
+under `HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\
+Windows\CurrentVersion\AppContainer`. Nothing is ever put in it. **An uninstaller
+has to take it away**, with `DeleteAppContainerProfile("overterm.confined")`.
+Isolated runs and tests have `overterm.confined.isolated`, deleted when the last
+of them has no such process any more, and an empty
+`overterm.confined.isolated.lock` in the temporary folder. The tests that need it
+run only where `OVERTERM_CONFINED_TESTS` is set, as on GitHub.
+
+Two readers at once are in the same container, and not closed off from each
+other: one that a file has taken over could read what the other holds, or change
+the model it gives. It can tell nobody, having no files and no network but its
+answer to the app, which is a model and names of files beside its own. So the
+worst is a wrong picture of another file.
 
 **Damaged files.** `tests/models/hostile.rs` damages every test file from fixed
 seeds, thirty times each in a normal run. No reader panics; `spade` can, at a

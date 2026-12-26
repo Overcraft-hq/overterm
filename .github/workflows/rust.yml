@@ -120,8 +120,13 @@ jobs:
       - name: Clippy, warnings refused
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      # Windows closes a program off only with a container's profile in the
+      # registry of whoever runs the tests, so they do it where this says that
+      # they may (docs/rust.md, 3D files).
       - name: Tests
         run: cargo test --workspace --locked
+        env:
+          OVERTERM_CONFINED_TESTS: 1
 
       - name: Build the app
         run: cargo build --package overterm-app --locked ${{ github.event_name == 'push' && '--release' || '' }}
