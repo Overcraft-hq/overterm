@@ -9,20 +9,31 @@ use std::ops::Range;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Span {
     pub text: String,
-    /// The byte each cell's text begins at, its column and its width.
-    pub cells: Vec<(usize, u16, u16)>,
+    /// The byte each cell's text begins at, and its place.
+    pub cells: Vec<(usize, Place)>,
     pub bold: bool,
     pub italic: bool,
     /// Icons, which have a font of their own to stand in: neither bold nor
-    /// italic, and the width of their cells is the room they have.
+    /// italic.
     pub icons: bool,
 }
 
+/// Where a character stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub col: u16,
+    /// The cells it has.
+    pub width: u16,
+    /// Those it may be drawn over, in a font that stands in for its own.
+    pub room: u16,
+}
+
 impl Span {
-    /// The cell a byte of the text is in: its column and its width.
-    pub fn cell(&self, byte: usize) -> (u16, u16) {
-        let after = self.cells.partition_point(|(start, ..)| *start <= byte);
-        self.cells.get(after.saturating_sub(1)).map_or((0, 1), |&(_, col, width)| (col, width))
+    /// The place of the text's character at a byte.
+    pub fn place(&self, byte: usize) -> Place {
+        let after = self.cells.partition_point(|(start, _)| *start <= byte);
+        let first = Place { col: 0, width: 1, room: 1 };
+        self.cells.get(after.saturating_sub(1)).map_or(first, |&(_, place)| place)
     }
 }
 
@@ -51,6 +62,18 @@ fn room(row: &RowContent, col: usize) -> u16 {
     let cell = |col: usize| row.cells.get(col).filter(|cell| !cell.clustered).map(|cell| cell.char);
     let follows = col.checked_sub(1).and_then(cell).is_some_and(|c| is_icon(c) && !is_sprite(c));
     if !follows && cell(col + 1) == Some(' ') { 2 } else { 1 }
+}
+
+/// The same for a character no font of the person's has, unless it has two
+/// cells itself: \u{23bf}, before an agent's results, is wider than one. Only
+/// after plain text or a blank: a word's letters are all of one size.
+fn room_of_text(row: &RowContent, col: usize, width: u16) -> u16 {
+    let cell = |col: usize| row.cells.get(col).filter(|cell| !cell.clustered).map(|cell| cell.char);
+    let alone = match col.checked_sub(1) {
+        Some(before) => cell(before).is_some_and(|c| c.is_ascii() || is_sprite(c)),
+        None => true,
+    };
+    if width == 1 && alone && cell(col + 1) == Some(' ') { 2 } else { width }
 }
 
 /// The row's text by the font it takes. A colour doesn't part it, so that a
@@ -93,8 +116,9 @@ pub fn spans(row: &RowContent, ours: bool) -> Vec<Span> {
                 spans.last_mut().expect("just pushed")
             }
         };
-        let cols = if icons { room(row, usize::from(col)) } else { width(cell) };
-        span.cells.push((span.text.len(), col, cols));
+        let (at, width) = (usize::from(col), width(cell));
+        let room = if icons { room(row, at) } else { room_of_text(row, at, width) };
+        span.cells.push((span.text.len(), Place { col, width, room }));
         match row.cluster(col).filter(|_| cell.clustered) {
             Some(cluster) => span.text.push_str(cluster),
             None => {
@@ -191,9 +215,9 @@ pub fn fit(advance: f32, room: f32) -> (f32, f32) {
     (scale, (room - advance * scale) / 2.0)
 }
 
-/// The same for an icon that has `cols` cells to be in: it begins in the
-/// middle of the first, or at its left when it needs the second.
-pub fn fit_icon(advance: f32, cell: f32, cols: u16) -> (f32, f32) {
+/// The same for one whose own cell is the first of the `cols` it may be in: it
+/// stands in the middle of that, or begins at its left when it needs the next.
+pub fn fit_narrow(advance: f32, cell: f32, cols: u16) -> (f32, f32) {
     let (scale, _) = fit(advance, cell * f32::from(cols));
     (scale, ((cell - advance * scale) / 2.0).max(0.0))
 }
@@ -226,16 +250,38 @@ pub(crate) mod tests {
         assert!(texts("").is_empty());
     }
 
+    /// Each character's byte, column and room.
+    fn rooms(span: &Span) -> Vec<(usize, u16, u16)> {
+        span.cells.iter().map(|&(byte, place)| (byte, place.col, place.room)).collect()
+    }
+
+    #[test]
+    fn a_character_may_lie_over_a_blank_but_not_over_text() {
+        let room = |bytes: &str, col| {
+            let frame = frame(20, 1, bytes);
+            let spans = spans(&frame.rows[0].content, false);
+            let mut cells = spans.iter().flat_map(|span| &span.cells);
+            cells.find(|(_, place)| place.col == col).unwrap().1.room
+        };
+        assert_eq!(room("  ⎿  Read", 2), 2);
+        assert_eq!(room("⎿", 0), 2);
+        assert_eq!(room("⎿Read", 0), 1);
+        assert_eq!(room("│⎿ ", 1), 2);
+        // The end of a word is as large as the rest of it.
+        assert_eq!([room("שלום ", 2), room("שלום ", 3)], [1, 1]);
+        assert_eq!(room("日 ", 0), 2);
+    }
+
     #[test]
     fn icons_are_parted_from_text_and_may_take_a_blank_beside_them() {
         let frame = frame(40, 1, "a\u{f015} b \x1b[1m\u{f0a1e}\u{e0a0} \u{f07b}x");
         let spans = spans(&frame.rows[0].content, false);
         let icons: Vec<_> = spans.iter().filter(|span| span.icons).collect();
         assert_eq!(icons.len(), 3);
-        assert_eq!(icons[0].cells, [(0, 1, 2)]);
+        assert_eq!(rooms(icons[0]), [(0, 1, 2)]);
         // The second would lie over nothing, but the first is beside it.
-        assert_eq!(icons[1].cells, [(0, 5, 1), (4, 6, 1)]);
-        assert_eq!(icons[2].cells, [(0, 8, 1)]);
+        assert_eq!(rooms(icons[1]), [(0, 5, 1), (4, 6, 1)]);
+        assert_eq!(rooms(icons[2]), [(0, 8, 1)]);
         assert!(icons.iter().all(|span| !span.bold));
         assert_eq!(spans.last().unwrap().text, "x");
         assert!(spans.last().unwrap().bold);
@@ -247,7 +293,7 @@ pub(crate) mod tests {
         let frame = frame(10, 1, "⚡a");
         let text = |ours| spans(&frame.rows[0].content, ours).remove(0);
         assert_eq!([text(false).text, text(true).text], ["⚡a", "⚡\u{fe0f}a"]);
-        assert_eq!(text(true).cell("⚡\u{fe0f}".len()), (2, 1));
+        assert_eq!(text(true).place("⚡\u{fe0f}".len()).col, 2);
     }
 
     #[test]
@@ -255,7 +301,10 @@ pub(crate) mod tests {
         let frame = frame(40, 1, "aş日e\u{301}x👩‍💻y");
         let spans = spans(&frame.rows[0].content, false);
         assert_eq!(spans.len(), 1);
-        let at = |text: &str| spans[0].cell(spans[0].text.find(text).unwrap());
+        let at = |text: &str| {
+            let place = spans[0].place(spans[0].text.find(text).unwrap());
+            (place.col, place.width)
+        };
         assert_eq!([at("a"), at("ş"), at("日")], [(0, 1), (1, 1), (2, 2)]);
         // Combined with the e, and drawn in its cell.
         assert_eq!([at("e"), at("\u{301}"), at("x")], [(4, 1), (4, 1), (5, 1)]);
@@ -304,8 +353,8 @@ pub(crate) mod tests {
         assert_eq!(fit(10.0, 16.0), (1.0, 3.0));
         assert_eq!(fit(20.0, 16.0), (0.8, 0.0));
         assert_eq!(fit(0.0, 16.0), (1.0, 0.0));
-        assert_eq!(fit_icon(16.0, 8.0, 1), (0.5, 0.0));
-        assert_eq!(fit_icon(12.0, 8.0, 2), (1.0, 0.0));
-        assert_eq!(fit_icon(6.0, 8.0, 2), (1.0, 1.0));
+        assert_eq!(fit_narrow(16.0, 8.0, 1), (0.5, 0.0));
+        assert_eq!(fit_narrow(12.0, 8.0, 2), (1.0, 0.0));
+        assert_eq!(fit_narrow(6.0, 8.0, 2), (1.0, 1.0));
     }
 }

@@ -14,7 +14,7 @@ use gpui::{
     A11ySubtreeBuilder, App, Bounds, ContentMask, CursorStyle, DispatchPhase, Element, ElementId,
     Entity, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
     LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point,
-    ScrollEvent, Size, Style, UnderlineStyle, Window, accesskit, fill, point, px, relative, size,
+    ScrollEvent, Size, Style, Window, accesskit, fill, point, px, relative, size,
 };
 use std::ops::Range;
 use std::panic::Location;
@@ -323,33 +323,55 @@ impl Painter<'_> {
                 bar(from, lower, to - from);
             }
             Line::Under(Underline::Dotted) => {
-                let mut x = from;
+                // Round, and of more ink than a line's worth of squares: as
+                // Ghostty has them, some in every cell.
+                let across = thick * std::f32::consts::SQRT_2;
+                let count = (width / (across * 2.0)).ceil().min((width / (across * 1.5)).floor());
+                let step = width / count.max(1.0);
+                let top = (underline + (thick - across) / 2.0).min(height - across);
+                let mut x = from + (step - across) / 2.0;
                 while x < to {
-                    bar(x, underline, thick.min(to - x));
-                    x += thick * 2.0;
-                }
-            }
-            Line::Under(Underline::Dashed) => {
-                // Two a cell, so that they are even over any number of them.
-                let (step, dash) = (width / 2.0, (width / 3.0).round());
-                let mut x = from;
-                while x < to {
-                    bar(x.round(), underline, dash);
+                    let dot = fill(self.rect(x, y + top, across, across), color);
+                    window.paint_quad(dot.corner_radii(px(across / 2.0 / scale)));
                     x += step;
                 }
             }
+            Line::Under(Underline::Dashed) => {
+                // From the end of one cell into the next: one a cell, even over
+                // any number of them.
+                let dash = (width / 3.0).floor() + 1.0;
+                let mut x = from;
+                while x < to {
+                    bar(x, underline, dash);
+                    bar(x + dash * 2.0, underline, width - dash * 2.0);
+                    x += width;
+                }
+            }
             Line::Under(Underline::Curly) => {
-                let style =
-                    UnderlineStyle { thickness: px(thick / scale), color: Some(color), wavy: true };
-                let top = underline.min(height - thick * 3.0);
-                window.paint_underline(self.at(from, y + top), px((to - from) / scale), &style);
+                // A wave a cell, highest in its middle. It may reach into the
+                // row below, by no more than a quarter of it.
+                let deep = width / std::f32::consts::PI;
+                let top = y + underline.min(height * 1.25 - deep - thick) + thick / 2.0;
+                let low = top + deep;
+                let mut wave = PathBuilder::stroke(px(thick / scale));
+                wave.move_to(self.at(from, low));
+                let mut x = from;
+                while x < to {
+                    let at = |part: f32, y| self.at(x + width * part, y);
+                    wave.cubic_bezier_to(at(0.5, top), at(0.2, low), at(0.3, top));
+                    wave.cubic_bezier_to(at(1.0, low), at(0.7, top), at(0.8, low));
+                    x += width;
+                }
+                if let Ok(wave) = wave.build() {
+                    window.paint_path(wave, color);
+                }
             }
         }
     }
 
     fn cursor(&self, window: &mut Window) {
         let drawing = self.drawing;
-        let Metrics { width, height, line, underline, .. } = drawing.metrics;
+        let Metrics { width, height, cursor: thick, underline, .. } = drawing.metrics;
         let Some((col, row)) = drawing.frame.cursor.at else { return };
         let y = f32::from(row) * height + drawing.shift;
         let colors = &drawing.frame.colors;
@@ -371,15 +393,18 @@ impl Painter<'_> {
         let wide = if drawing.frame.cursor.wide { width * 2.0 } else { width };
         let mut bar = |x, top, w, h| window.paint_quad(fill(self.rect(x, y + top, w, h), ink));
         match shape {
-            CursorShape::Bar => bar(left, 0.0, line * 2.0, height),
+            // Between two characters, not over the second.
+            CursorShape::Bar => {
+                bar((left - ((thick + 1.0) / 2.0).floor()).max(0.0), 0.0, thick, height);
+            }
             CursorShape::Underline => {
-                bar(left, underline.min(height - line * 2.0), wide, line * 2.0);
+                bar(left, underline.min(height - thick), wide, thick);
             }
             CursorShape::Hollow => {
-                bar(left, 0.0, wide, line);
-                bar(left, height - line, wide, line);
-                bar(left, line, line, height - line * 2.0);
-                bar(left + wide - line, line, line, height - line * 2.0);
+                bar(left, 0.0, wide, thick);
+                bar(left, height - thick, wide, thick);
+                bar(left, thick, thick, height - thick * 2.0);
+                bar(left + wide - thick, thick, thick, height - thick * 2.0);
             }
             CursorShape::Block => {
                 bar(left, 0.0, wide, height);

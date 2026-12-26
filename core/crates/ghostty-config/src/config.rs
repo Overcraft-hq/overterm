@@ -140,7 +140,10 @@ config! {
     font_features: Vec<FontFeature> = "font-feature",
     /// In points: 72 to the inch.
     font_size: Option<f32> = "font-size",
+    /// Whether letters are drawn a little bolder, where the system can.
+    font_thicken: Option<bool> = "font-thicken",
     cell_height: Option<Adjustment> = "adjust-cell-height",
+    cursor_thickness: Option<Adjustment> = "adjust-cursor-thickness",
     theme: Option<Theme> = "theme",
     foreground: Option<Rgb> = "foreground",
     background: Option<Rgb> = "background",
@@ -212,7 +215,9 @@ impl Setting<'_> {
                 let size = number(text).ok_or_else(|| Reason::bad("not a number"))? as f32;
                 Ok(size.clamp(1.0, 255.0))
             }),
+            "font-thicken" => switch(&mut config.font_thicken, value),
             "adjust-cell-height" => one(&mut config.cell_height, value, adjustment),
+            "adjust-cursor-thickness" => one(&mut config.cursor_thickness, value, adjustment),
             // Read before all others, since it goes under them.
             "theme" | "config-file" => Ok(()),
             "foreground" => one(&mut config.foreground, value, Rgb::asked),
