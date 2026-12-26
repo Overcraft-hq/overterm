@@ -4,7 +4,7 @@ APP := Overterm.app
 -include local.mk
 
 .PHONY: ghosttykit treesitter duckdb icon themes build test test-changed e2e app dmg run install signed-spike clean hooks \
-	rust rust-run rust-test rust-lint rust-deny rust-seed rust-clean
+	rust rust-run rust-test rust-lint rust-deny rust-licenses rust-seed rust-clean
 
 ## ghosttykit: build Frameworks/GhosttyKit.xcframework from the pinned Ghostty
 ghosttykit:
@@ -151,6 +151,11 @@ rust-lint:
 ## rust-deny: the crates' licences and known vulnerabilities (deny.toml)
 rust-deny:
 	$(WITH_TOOLS) cargo deny --locked check
+
+## rust-licenses: what the app ships and under which licences, as its page
+## shows them, to target/licenses (docs/rust.md); CHECK=1 only says what lacks a text
+rust-licenses:
+	$(WITH_TOOLS) cargo run --quiet --locked --package overterm-licenses $(if $(CHECK),-- --check)
 
 ## rust-seed FROM=<worktree>: begin this worktree's Rust builds from another's,
 ## a copy that shares its disk blocks where the file system can (APFS): seconds

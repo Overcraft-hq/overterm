@@ -40,7 +40,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # What needs no compiler run, answered in a minute.
+  # What needs next to no compiling, answered in a minute or two.
   rules:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -62,6 +62,9 @@ jobs:
 
       - name: Licences and advisories (deny.toml)
         run: cargo deny --locked check
+
+      - name: Every shipped crate has its licence text (make rust-licenses)
+        run: cargo run --quiet --locked --package overterm-licenses -- --check
 
   test:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false

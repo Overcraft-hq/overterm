@@ -1,0 +1,8 @@
+url = "https://github.com/madsmtm/objc2"
+commit = "5237cbf081d04ef75a1f6a207b4018e7c1ae7438"
+
+[crates]
+objc-sys = "0.3"
+objc2 = "0.5"
+objc2-app-kit = "0.2"
+objc2-foundation = "0.2"
