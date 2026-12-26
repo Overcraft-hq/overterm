@@ -76,9 +76,15 @@ extension E2ERunner {
         guard let ended = await busyTab("ended") else { return }
         app.withdraw(ended.tab, for: 60)
         kill(ended.pid, SIGTERM)
+        // At its prompt again: keys typed while the shell takes the terminal
+        // back are thrown away.
+        check("its program ended, the shell is at its prompt", await eventually(8) { !ended.tab.terminal.needsConfirmClose })
+        await pause(0.4)
         ended.tab.terminal.insertText("exit")
         ended.tab.terminal.pressReturn()
-        check("its shell exiting ends it", await eventually(8) { self.app.store.closing.isEmpty } && app.closedTabs.last?.title == "ended")
+        check(
+            "its shell exiting ends it", await eventually(8) { self.app.store.closing.isEmpty } && app.closedTabs.last?.title == "ended",
+            "\(app.store.closing.map(\.tab.title)), last closed \(app.closedTabs.last?.title ?? "none"), screen \(String((ended.tab.terminal.visibleText ?? "").suffix(200)).debugDescription)")
         var many: [(tab: Tab, pid: pid_t, file: URL, log: URL)] = []
         for i in 1...6 { if let tab = await busyTab("many \(i)") { many.append(tab) } }
         guard many.count == 6 else { return check("six busy tabs", false) }
