@@ -884,7 +884,24 @@ fn gits_bash_is_in_front_at_its_prompt_and_a_program_while_it_runs() {
     let pty = processes.open_pty(command, PtySize::cells(24, 100)).unwrap();
     let (mut reader, mut writer) = (pty.reader(), pty.writer());
     let mut say = |text: &str| writer.write_all(text.as_bytes()).unwrap();
-    read_until(&mut reader, "$ ");
+    // On a thread, so that what never comes is said and not waited for.
+    let said = Arc::new(Mutex::new(String::new()));
+    let hearing = Arc::clone(&said);
+    let reads = std::thread::spawn(move || {
+        let mut buffer = [0; 1024];
+        while let Ok(count @ 1..) = reader.read(&mut buffer) {
+            hearing.lock().unwrap().push_str(&String::from_utf8_lossy(&buffer[..count]));
+        }
+    });
+    let shows = |word: &str| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !said.lock().unwrap().contains(word) {
+            let all = || said.lock().unwrap().clone();
+            assert!(Instant::now() < deadline, "no {word:?} in {:?}", all());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    shows("$ ");
     assert_eq!(pty.foreground(), Some(pty.id().pid()));
 
     let [helper, file] = [HELPER.into(), folder.path().join("pid")]
@@ -893,7 +910,7 @@ fn gits_bash_is_in_front_at_its_prompt_and_a_program_while_it_runs() {
     let program = written(folder.path(), "pid");
     assert_eq!(pty.foreground(), Some(program.pid()));
     say("\x03");
-    read_until(&mut reader, "interrupt");
+    shows("interrupt");
     eventually("it ended", || !program.is_running());
     eventually("the shell again", || pty.foreground() == Some(pty.id().pid()));
 
@@ -901,11 +918,14 @@ fn gits_bash_is_in_front_at_its_prompt_and_a_program_while_it_runs() {
     // nothing says any more whose they are.
     say("sed -u s/h/w/\r");
     say("hello\r");
-    read_until(&mut reader, "wello");
-    assert_eq!(pty.foreground(), Some(pty.id().pid()));
+    shows("wello");
+    let front = pty.foreground();
+    let program = front.and_then(ProcessId::of).and_then(|front| front.program());
+    assert_eq!(front, Some(pty.id().pid()), "{program:?}");
     say("\x04");
     say("exit 9\r");
-    reader.read_to_end(&mut Vec::new()).unwrap();
+    eventually("it ended", || pty.exit().is_some());
+    reads.join().unwrap();
     assert_eq!((pty.wait(), pty.foreground()), (Exit::Code(9), None));
 }
 
