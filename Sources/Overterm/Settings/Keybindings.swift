@@ -643,6 +643,9 @@ package enum KeyCommands {
         .init("terminal.copyOutput", "Copy the Last Command's Output", group: "Terminal", key: "shift+cmd+c"),
         .init("terminal.rerun", "Run the Last Command Again", group: "Terminal", key: "cmd+r"),
         .init("terminal.commands", "Commands Run in This Pane…", group: "Terminal", key: "shift+cmd+h"),
+        // ⇧⌘X: none of KeyCommands' nor Ghostty v1.4.0's macOS defaults, and
+        // with ⌘ in it no shell, vim or agent ever gets it (D-21).
+        .init("terminal.copyMode", "Copy Mode", group: "Terminal", key: "shift+cmd+x"),
         // TERM-N5: the pane's whole output, read only in the editor or to a file. No keys by default.
         .init("terminal.openOutput", "Open Output in Editor", group: "Terminal"),
         .init("terminal.saveOutput", "Save Output As…", group: "Terminal"),

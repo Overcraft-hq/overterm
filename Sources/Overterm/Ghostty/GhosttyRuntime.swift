@@ -591,6 +591,7 @@ package final class GhosttyRuntime {
         case GHOSTTY_ACTION_SCROLLBAR:
             guard let view else { return false }
             let bar = action.action.scrollbar
+            view.scrolled(total: Int(bar.total), offset: Int(bar.offset))
             view.onEvent?(.scrolled(total: bar.total, offset: bar.offset, rows: bar.len))
             return true
 

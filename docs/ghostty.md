@@ -159,3 +159,17 @@ later would land in whatever runs then.
 The macOS "selection clipboard" is a private named pasteboard. An isolated
 run (E2E) gets a private standard clipboard too, so tests never touch the
 user's.
+
+## Selection from outside, and scrolling
+
+v1.4.0 has no call that sets a selection: `adjust_selection` moves the end of
+one the mouse made, `select_all` copies as well, and a made-up mouse press
+may be reported to the program, open a link or move the prompt's cursor. Copy
+mode (`CopyModeSession`) therefore draws its own over two calls that answer at
+once: `scroll_to_row:N` (0 the oldest row; the last screenful follows the
+output, any other stays on its rows as output arrives) and
+`ghostty_surface_read_text` over exact viewport points, one row or all of
+them, a wrapped line read whole coming back as one. `scroll_to_top`,
+`scroll_page_lines` and `jump_to_prompt` go through the IO thread and land
+later; the scrollbar's numbers come a frame late. No call says where the grid
+begins: `TerminalView.gridOrigin` works it out from `ghostty_surface_ime_point`.

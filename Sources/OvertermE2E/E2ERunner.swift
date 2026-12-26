@@ -45,6 +45,7 @@ package final class E2ERunner {
         "mongodb": { await $0.mongoScenario() },
         "mongoOps": { await $0.mongoOpsScenario() },
         "suspend": { await $0.suspendScenario() },
+        "copyMode": { await $0.copyModeScenario() },
         "activity": { await $0.activityScenario() },
         "activityPerf": { await $0.activityPerfScenario() },
         "databaseAgent": { await $0.databaseAgentScenario() },

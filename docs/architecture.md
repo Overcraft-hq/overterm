@@ -431,6 +431,28 @@ tracking loop, `acceptsFirstMouse`), unfocused panes under a dim.
   (`BroadcastModel.Held.locked`). The output keeps coming. The lock lives
   in memory: a restored session's panes come back unlocked, and the mouse
   a program reads (left clicks with mouse reporting on) still reaches it.
+- **Copy mode** (Edit ▸ Copy Mode, `terminal.copyMode`, ⇧⌘X — free here and
+  among Ghostty v1.4.0's macOS defaults, and no shell, vim or agent gets a
+  key with ⌘): the pane read and copied from the keyboard. libghostty has no
+  way to set a selection from outside or draw one (docs/ghostty.md), so the
+  mode has its own: `CopyModeSession` (OvertermCore, pure over
+  `CopyModeScreen`; `CopyModeTests` runs it over a fake one) keeps a cursor,
+  a selection and a search over two things libghostty does do — read the
+  rows on screen, and put a row at the top — and `CopyModeView`, a subview of
+  the pane, draws them with a line that says the mode and its keys (the
+  pane's header says Copy Mode too). Keys are vim's: hjkl and the arrows, w b
+  e, 0 ^ $, gg G, H M L, { }, ⌃U ⌃D ⌃B ⌃F, counts, v and V, o, / ? n N; y, ↩
+  or ⌘C copies and leaves, Esc or q leaves, and the view goes back where it
+  was. The pane keeps the keyboard and hands the mode every key, mirrored
+  ones and the input method's too: none reaches the shell; a paste is refused
+  and said, a drop or Insert Path ends the mode first. The output goes on:
+  the view is held by its rows' text, not by their number (`settle`), since a
+  full scrollback renumbers them; rows a selection passes are kept as they
+  were read, so what is copied is what was seen. A copy goes to the clipboard
+  as Ghostty's does, marked secret where the pane's copies are
+  (`copiesAreSensitive`), and `TerminalView.selection` answers with the
+  mode's, so ⌘L and VoiceOver scrub it as any other. Another size of the pane
+  drops the selection: every row is wrapped anew.
 
 ## Saved layouts
 

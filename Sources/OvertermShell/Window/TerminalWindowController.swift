@@ -5518,6 +5518,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// trailing space so the next word can follow.
     package func insertPath(_ url: URL) {
         guard let terminal = store.selected?.terminal else { return }
+        terminal.leaveCopyMode()
         terminal.insertText(Self.shellQuoted(relativePath(url)) + " ")
         focusSelectedTerminal()
     }
@@ -6227,6 +6228,21 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func equalizePanes(_ sender: Any?) { equalizeSplits(nil) }
     @objc package func togglePaneZoom(_ sender: Any?) { toggleSplitZoom(nil) }
 
+    /// Edit ▸ Copy Mode: over the pane with the keyboard, or away again.
+    @objc package func toggleCopyMode(_ sender: Any?) {
+        guard let tab = store.selected, !store.pageShowing else { return NSSound.beep() }
+        let pane = tab.terminal
+        if pane.copyMode != nil { return pane.leaveCopyMode() }
+        pane.onCopyMode = { [weak self, weak pane] in
+            guard let self, let pane else { return }
+            self.tab(containing: pane)?.objectWillChange.send()
+            // The strip over a selection goes with Ghostty's, or comes with this one's end.
+            pane.onSelectionChanged?()
+        }
+        guard pane.enterCopyMode() else { return NSSound.beep() }
+        window?.makeFirstResponder(pane)
+    }
+
     /// Panes ▸ Lock Pane Input (TERM-N3): the pane with the keyboard.
     @objc package func togglePaneInputLock(_ sender: Any?) {
         guard let pane = store.selected?.terminal else { return }
@@ -6724,6 +6740,10 @@ extension TerminalWindowController: NSMenuItemValidation {
         if menuItem.action == #selector(goBackInTabs(_:)) { return store.pageShowing || canStepInTabs(-1) }
         if menuItem.action == #selector(goForwardInTabs(_:)) { return canStepInTabs(1) }
         if menuItem.action == #selector(markTabUnread(_:)) { return store.selected?.activity.needsAttention == false }
+        if menuItem.action == #selector(toggleCopyMode(_:)) {
+            menuItem.state = store.selected?.terminal.copyMode != nil ? .on : .off
+            return store.selected != nil && !store.pageShowing
+        }
         if menuItem.action == #selector(togglePaneInputLock(_:)) {
             menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off
             return store.selected != nil
