@@ -1728,6 +1728,25 @@ package final class E2ERunner {
         editor.active?.undo.undo()
         check("undo takes it back", !textView.string.contains("()\n"), textView.string)
 
+        // Edits whose changes once overlapped, or left the selection past the
+        // text's end: joined, broken and moved lines.
+        let asItWas = textView.string
+        func edited(_ text: String, _ selections: [NSRange], _ edit: () -> Void) -> String {
+            textView.insertText(text, replacementRange: NSRange(location: 0, length: (textView.string as NSString).length))
+            textView.setSelectedRanges(selections.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
+            edit()
+            return "\(textView.string.debugDescription) \(textView.selectedRanges.map(\.rangeValue))"
+        }
+        let joined = edited("a\n   \n\nb", [NSRange(location: 0, length: 8)]) { editor.perform("editor.joinLines") }
+        check("lines join over a line of blanks and an empty one", joined == "\"a b\" [{0, 3}]", joined)
+        // Selections: AppKit keeps no two carets at once.
+        let broken = edited("a     b", [NSRange(location: 1, length: 1), NSRange(location: 3, length: 1)]) { textView.insertNewline(nil) }
+        check("Return over two selections among the same blanks breaks twice", broken.hasPrefix("\"a\\n\\nb\" "), broken)
+        let moved = edited("a\nb", [NSRange(location: 0, length: 2)]) { editor.perform("editor.moveLineDown") }
+        check("a line selected with its ending moves under the last one", moved == "\"b\\na\" [{2, 1}]", moved)
+        for _ in 0..<12 where textView.string != asItWas { editor.active?.undo.undo() }
+        check("…and undo takes all of them back", textView.string == asItWas, textView.string)
+
         // Pickers.
         editor.perform("editor.goToLine")
         check("⌃G opens Go to Line", editor.picker?.identifier?.rawValue == "goToLine")

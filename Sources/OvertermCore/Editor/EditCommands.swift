@@ -478,22 +478,34 @@ package enum EditCommands {
             let body = scan.substring(block.start, block.contentEnd)
             let separator = scan.substring(block.contentEnd, block.end)
             var shift = 0
+            // The line ending that comes after them now.
+            var ending = block.end - block.contentEnd
             switch direction {
             case .up:
                 if let above = scan.line(before: block.first) {
                     let replacement = body + scan.substring(above.contentEnd, above.end) + scan.substring(above.start, above.contentEnd)
                     changes.append(TextChange(range: NSRange(location: above.start, length: block.contentEnd - above.start), replacement: replacement))
                     shift = above.start - block.start
+                    ending = above.end - above.contentEnd
                 }
             case .down:
                 if let below = scan.line(after: block.last) {
                     let replacement = scan.substring(below.start, below.contentEnd) + separator + body
                     changes.append(TextChange(range: NSRange(location: block.start, length: below.contentEnd - block.start), replacement: replacement))
                     shift = below.contentEnd - block.contentEnd
+                    ending = below.end - below.contentEnd
                 }
             }
             // The lines swapped keep the text's length: nothing else moves.
-            result += block.selections.map { NSRange(location: $0.location + shift, length: $0.length) }
+            // Selected with its ending, a line may have another now, or none.
+            func place(_ at: Int) -> Int {
+                if at <= block.contentEnd { return at + shift }
+                return block.contentEnd + shift + (at == block.end ? ending : 0)
+            }
+            result += block.selections.map {
+                let start = place($0.location)
+                return NSRange(location: start, length: place($0.upperBound) - start)
+            }
         }
         guard !changes.isEmpty else { return nil }
         return TextEdit(changes: changes, selections: result)
@@ -588,10 +600,14 @@ package enum EditCommands {
                 guard let next = scan.line(after: block.last) else { continue }
                 lines.append(next)
             }
+            var any = false
             for (index, (line, next)) in zip(lines, lines.dropFirst()).enumerated() {
-                let end = scan.trimmedEnd(line)
+                let trimmed = scan.trimmedEnd(line)
+                any = any || trimmed > line.start
+                // A line of blanks went with the line before it.
+                let end = max(trimmed, changes.last?.range.upperBound ?? 0)
                 let nextStart = scan.leadingWhitespaceEnd(next)
-                let space = end > line.start && nextStart < next.contentEnd
+                let space = any && nextStart < next.contentEnd
                 if index == 0, scan.lines(in: block).count == 1 {
                     for selection in block.selections where selection.length == 0 { carets[selection.location] = changes.count }
                 }
@@ -864,6 +880,10 @@ private struct EditBuilder {
     }
 
     mutating func add(_ change: TextChange, selections relative: [NSRange]) {
+        // Two selections among the same blanks both take them: the first does.
+        let taken = changes.last?.range.upperBound ?? 0
+        let from = max(change.range.location, taken)
+        let change = TextChange(range: NSRange(location: from, length: max(change.range.upperBound, taken) - from), replacement: change.replacement)
         let start = change.range.location + delta
         selections += relative.map { NSRange(location: start + $0.location, length: $0.length) }
         if change.range.length > 0 || !change.replacement.isEmpty { changes.append(change) }
