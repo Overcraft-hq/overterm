@@ -1,9 +1,9 @@
 //! Files in a temporary folder, read as Ghostty reads them.
 
 use ghostty_config::{
-    Action, Adjustment, Appearance, Binding, CellColor, ClipboardAccess, CopyOnSelect, CursorStyle,
-    Keybinds, Loaded, OptionAsAlt, Places, Reader, Reason, Rgb, ScrollMultiplier, ShellIntegration,
-    Theme,
+    Action, Adjustment, Appearance, Binding, CellColor, ClipboardAccess, Command, CopyOnSelect,
+    CursorStyle, Keybinds, Loaded, OptionAsAlt, Places, Reader, Reason, Rgb, ScrollMultiplier,
+    ShellIntegration, Theme,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -170,7 +170,7 @@ fn a_wrong_line_is_told_of_and_stops_nothing() {
          fontsize = 12\n\
          window-decoration = none\n\
          window-decoration =\n\
-         command = /bin/sh -c 'touch ran'\n\
+         env = RUN=touch 'ran'\n\
          palette = 256=#fff\n\
          background = #12\n\
          font-family\n\
@@ -187,7 +187,7 @@ fn a_wrong_line_is_told_of_and_stops_nothing() {
         (1, "font-size", "not a number"),
         (3, "fontsize", "Ghostty has no such setting"),
         (4, "window-decoration", unsupported),
-        (6, "command", unsupported),
+        (6, "env", unsupported),
         (7, "palette", "the palette's colours are 0 to 255"),
         (8, "background", "not a colour"),
         (9, "font-family", "it needs a value"),
@@ -202,10 +202,39 @@ fn a_wrong_line_is_told_of_and_stops_nothing() {
     assert_eq!(refused(&loaded), expected);
     assert_eq!(loaded.config.font_size, Some(15.0));
     assert_eq!(loaded.config.font_features.len(), 2);
-    let command = &loaded.not_applied[3];
-    assert_eq!(command.value, "/bin/sh -c 'touch ran'");
-    assert!(matches!(command.reason, Reason::NotSupported(_)));
-    assert!(command.file.ends_with("config.ghostty"));
+    let refused = &loaded.not_applied[3];
+    assert_eq!(refused.value, "RUN=touch 'ran'");
+    assert!(matches!(refused.reason, Reason::NotSupported(_)));
+    assert!(refused.file.ends_with("config.ghostty"));
+}
+
+#[test]
+fn a_command_is_a_line_unless_it_says_how_it_is_started() {
+    let of = |lines: &str| {
+        let loaded = Home::with(lines).read();
+        let why: Vec<_> = refused(&loaded).into_iter().map(|(_, _, why)| why).collect();
+        (loaded.config.command, loaded.config.initial_command, why)
+    };
+    let line = |text: &str| Some(Command::Line(text.into()));
+    let direct =
+        |words: &[&str]| Some(Command::Direct(words.iter().map(|&word| word.to_owned()).collect()));
+    for (text, expected) in [
+        ("fish", line("fish")),
+        ("  nvim -c 'set ft=c' ", line("nvim -c 'set ft=c'")),
+        (r#""C:\Program Files\a.exe" -l"#, line(r#""C:\Program Files\a.exe" -l"#)),
+        (r#""nvim a""#, line("nvim a")),
+        ("shell: zsh", Some(Command::Shell("zsh".into()))),
+        ("direct:nvim  'a b'", direct(&["nvim", "'a", "b'"])),
+        ("other:thing", line("other:thing")),
+        ("", None),
+    ] {
+        let said = of(&format!("command = {text}\ninitial-command = {text}\n"));
+        assert_eq!(said, (expected.clone(), expected, vec![]), "{text}");
+    }
+    assert_eq!(of("command = fish\ncommand =\n").0, None);
+    // A wrong one leaves what was said before.
+    let why = "it names no program".to_owned();
+    assert_eq!(of("command = fish\ncommand = direct: \n"), (line("fish"), None, vec![why]));
 }
 
 #[test]

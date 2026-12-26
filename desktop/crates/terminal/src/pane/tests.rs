@@ -7,6 +7,7 @@ use overterm_platform::secure_input::SecureInput;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod asked;
 #[cfg(windows)]
 mod powershell;
 mod protocols;
@@ -601,8 +602,6 @@ fn open_shell_in<'a>(
 ) -> (Shell, &'a mut VisualTestContext) {
     use overterm_platform::App as Name;
     use overterm_platform::process::warden::Guard;
-    // The shell answers when it does, not when the test's clock says.
-    cx.executor().allow_parking();
     let platform = Platform::isolated(Name::OVERTERM).unwrap();
     let processes = Processes::new(Guard::Nobody).unwrap();
     let home = platform.folders().path(overterm_platform::Folder::Home).to_owned();
@@ -611,7 +610,18 @@ fn open_shell_in<'a>(
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, text).unwrap();
     }
-    let launch = Launch { platform, processes, directory: None, shell: shell.map(PathBuf::from) };
+    let shell = shell.map(PathBuf::from);
+    let started = Arc::default();
+    open_launch(Launch { platform, processes, directory: None, shell, started }, settings, cx)
+}
+
+fn open_launch(
+    launch: Launch,
+    settings: TerminalSettings,
+    cx: &mut TestAppContext,
+) -> (Shell, &mut VisualTestContext) {
+    // The shell answers when it does, not when the test's clock says.
+    cx.executor().allow_parking();
     let cx = cx.add_empty_window();
     let pane = cx.update(|window, cx| {
         let pane = TerminalPane::open(launch, settings, window, cx).unwrap();

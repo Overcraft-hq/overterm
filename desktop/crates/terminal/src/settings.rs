@@ -3,8 +3,8 @@
 
 use crate::pane::performs;
 use ghostty_config::{
-    Action, Adjustment, CellColor, ClipboardAccess, Config, CopyOnSelect, CursorStyle, Keybinds,
-    OptionAsAlt as Alt, ScrollMultiplier, ShellFeatures, ShellIntegration,
+    Action, Adjustment, CellColor, ClipboardAccess, Command, Config, CopyOnSelect, CursorStyle,
+    Keybinds, OptionAsAlt as Alt, ScrollMultiplier, ShellFeatures, ShellIntegration,
 };
 use ghostty_vt::{Colors, CursorShape, OptionAsAlt, Rgb};
 use gpui::{Pixels, Point, point, px};
@@ -85,7 +85,10 @@ pub struct TerminalSettings {
     /// Whether what is typed at a password prompt is kept from other programs,
     /// where the system can.
     pub auto_secure_input: bool,
-    /// For the next shell started.
+    /// These four are for the next shell started.
+    pub command: Option<Command>,
+    /// The same for an app's first pane.
+    pub initial_command: Option<Command>,
     pub shell_integration: ShellIntegration,
     pub shell_features: ShellFeatures,
     pub keybinds: Keybinds,
@@ -156,6 +159,8 @@ impl Default for TerminalSettings {
             click_to_move: true,
             plain_links: true,
             auto_secure_input: true,
+            command: None,
+            initial_command: None,
             shell_integration: ShellIntegration::default(),
             shell_features: ShellFeatures::default(),
             keybinds,
@@ -260,6 +265,8 @@ impl TerminalSettings {
         set_to(&mut settings.click_to_move, config.click_to_move);
         set_to(&mut settings.plain_links, config.link_url);
         set_to(&mut settings.auto_secure_input, config.auto_secure_input);
+        settings.command.clone_from(&config.command);
+        settings.initial_command.clone_from(&config.initial_command);
         set_to(&mut settings.shell_integration, config.shell_integration);
         set_to(&mut settings.shell_features, config.shell_features);
         settings.keybinds.clone_from(&config.keybinds);

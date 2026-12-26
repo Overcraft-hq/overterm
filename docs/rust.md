@@ -297,9 +297,10 @@ turns what we write into key presses. That it does so is the reason for most of
 what is otherwise there.
 
 - **The shell** is PowerShell 7 if it is found, else Windows PowerShell, else
-  `cmd`; the one that was asked for comes first (`Launch.shell`).
+  `cmd`; the one that was asked for comes first (`Launch.shell`), then the
+  configuration's.
 - **Keys go as records** (win32-input-mode, `records.rs`) once the console asked
-  for them, which it does with its first bytes: as text, Ctrl+C and the arrows
+  for them, which it does in its first words: as text, Ctrl+C and the arrows
   work, but a lone Escape waits for the next key and is lost with it, and
   Shift+Enter is Enter. A program that asks for Kitty's keys gets those.
 - **What passes**: colours, styles, titles, links, the marks (OSC 133), the
@@ -460,8 +461,21 @@ What holds it together:
   so no call of our own is needed.
 - **It is read again** when a file changes, the system turns light or dark, or
   a key asks (`reload_config`); `TerminalPane::apply` changes a pane that is
-  open. Only the limits of the scrollback and the shell's integration wait for
-  the next terminal.
+  open. Only the limits of the scrollback, the shell's integration and what is
+  started wait for the next terminal.
+- **`command` and `initial-command`** (`asked.rs`) come after `Launch.shell` and
+  before the person's shell; the second is for the first pane an app opens
+  (`Launch.started`). A line without a sign the system's shell would read is
+  started as it is, any other by `/bin/sh -c` or `cmd /c`; `shell:` always goes
+  there, `direct:` never. On Windows Ghostty has no `cmd` in between and knows
+  no quotes; here both work, and so do a path with spaces and an npm script's
+  name. A program that isn't found is said in the pane, and no other shell is
+  started for it. Its name is looked for in the app's own `PATH`, which is
+  short when a Mac's Finder started it: a whole path is safer.
+- **Our script goes by the program that is started**, and only when its
+  arguments leave it a person's shell (`-l`, `-i`; PowerShell's `-NoLogo`,
+  `-NoProfile`, `-ExecutionPolicy`). What `cmd` starts gets none, nor does a
+  shell behind another word (`exec zsh`, `env A=1 zsh`).
 
 ### The fonts inside the app
 
