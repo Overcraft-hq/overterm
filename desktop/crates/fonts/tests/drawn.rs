@@ -99,9 +99,9 @@ fn an_icon_is_the_symbols_fonts() {
     }
 }
 
-/// Why an icon is found by the system's search there, which another font may
-/// answer first. Once this fails, `Inks` can ask for the symbols by name on
-/// Linux as it does on Windows, and docs/rust.md is to say so.
+/// Why the pane draws the icons from the file's outlines there. Once this
+/// fails, `Inks` can ask for the symbols by name on Linux as it does on
+/// Windows, and docs/rust.md is to say so.
 #[cfg(target_os = "linux")]
 #[test]
 fn gpui_takes_no_font_without_an_m() {

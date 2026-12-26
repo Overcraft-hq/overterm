@@ -6,6 +6,8 @@
 #[cfg(target_os = "macos")]
 mod macos;
 
+pub mod outline;
+
 use std::borrow::Cow;
 use std::fmt::Display;
 

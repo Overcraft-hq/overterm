@@ -24,6 +24,13 @@ macro_rules! recorded {
 
 pub const RECORDED: &[(&str, &[u8])] = recorded!["vim" "less" "top" "git" "wide" "agent"];
 
+/// Chinese, Japanese and Korean with their punctuation, and what is beside it.
+const EAST: &str = "|日本語、「漢字」。カタカナ！？（全角）：；～￥ＡＢＣ１２３|\r\n\
+    |简体中文，“引号”。【标题】《书名》……——|\r\n|繁體中文，臺灣、香港；「引號」|\r\n\
+    |한국어 문장입니다. 「따옴표」・漢字|\r\n|ﾊﾝｶｸ ｶﾀｶﾅ､｡｢｣ ﾡﾢﾣ|\r\n\
+    |\x1b[1m太字の日本語 굵게\x1b[0m \x1b[3m斜体の日本語\x1b[0m \x1b[4m下線の日本語\x1b[0m \x1b[7m反転\x1b[0m|\r\n\
+    |日a本b語c 1日2本3語|\r\n|😀👍🏽👩\u{200d}💻🇯🇵🇹🇷❤\u{fe0f}⌚㊙㊗🈁|日😀本👍語|\r\n|①②③ ㈱ ㎏ ℃ ※ → ★ ○ ●|\r\n";
+
 /// A light theme of Ghostty's over the defaults.
 pub fn light() -> TerminalSettings {
     let theme = ghostty_config::bundled_theme("Catppuccin Latte").expect("one of Ghostty's");
@@ -52,6 +59,7 @@ pub fn all() -> Vec<Scene> {
         Scene { light: true, ..plain("monitor-light", monitor()) },
         plain("prompt", prompt()),
         Scene { light: true, ..plain("prompt-light", prompt()) },
+        plain("east", EAST.to_owned()),
         plain("fonts", fonts()),
         plain("images", images()),
         plain("cursor-bar", "letters\x1b[3D\x1b[6 q".into()),
