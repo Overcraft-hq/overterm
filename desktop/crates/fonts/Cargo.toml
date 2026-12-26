@@ -1,0 +1,29 @@
+[package]
+name = "overterm-fonts"
+description = "The fonts inside the app, those Ghostty has inside it: JetBrains Mono and the Nerd Fonts symbols"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { workspace = true, features = ["CFData", "CFDictionary", "CFError", "CFNumber", "CFString"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGDataProvider", "CGFont"] }
+objc2-core-text = { version = "0.3", default-features = false, features = ["std", "CTFontManager", "objc2-core-graphics"] }
+
+[dev-dependencies]
+gpui.workspace = true
+sha2 = "0.11"
+
+# The text systems themselves: GPUI's tests have one that draws nothing.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows.workspace = true
+
+[lints]
+workspace = true

@@ -21,7 +21,15 @@ use std::cell::OnceCell;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
+
+static STARTED: OnceLock<Instant> = OnceLock::new();
+
+/// The program begins.
+pub fn started() {
+    let _ = STARTED.set(Instant::now());
+}
 
 pub fn asked() -> Option<PathBuf> {
     std::env::var_os("OVERTERM_DIAGNOSE").map(PathBuf::from)
@@ -59,6 +67,7 @@ type Result<T> = std::result::Result<T, String>;
 impl Diagnosis {
     async fn run(&self, cx: &mut AsyncApp) -> Result<()> {
         std::fs::create_dir_all(&self.folder).map_err(|error| error.to_string())?;
+        self.start(cx).await?;
         let only = std::env::var("OVERTERM_DIAGNOSE_ONLY").ok();
         let wanted = |part: &str| only.as_deref().is_none_or(|only| only == part);
         if wanted("pictures") {
@@ -121,6 +130,27 @@ impl Diagnosis {
         let shown = Shown { window: window.into(), pane };
         shown.draw(cx);
         Ok(shown)
+    }
+
+    /// How long a window with a prompt's text takes, from the program's start.
+    async fn start(&self, cx: &mut AsyncApp) -> Result<()> {
+        let shown = self
+            .open((900., 560.), WindowKind::Normal, cx, |window, cx| {
+                TerminalPane::scripted(TerminalSettings::default(), window, cx)
+            })
+            .await?;
+        shown.update(cx, |pane, window, cx| {
+            pane.feed(b"\x1b[1mbold\x1b[0m \x1b[3mitalic\x1b[0m \xef\x80\x95 $ ", window, cx);
+        });
+        shown.draw(cx);
+        if let Some(started) = STARTED.get() {
+            println!(
+                "the first text drawn {:.0} ms after the start",
+                started.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        shown.close(cx);
+        Ok(())
     }
 
     async fn pictures(&self, cx: &mut AsyncApp) -> Result<()> {

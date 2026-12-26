@@ -18,6 +18,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
 | `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
+| `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
@@ -297,8 +298,7 @@ isn't set), then on a Mac Application Support. `Reader::read` gives:
 
 - `Config`, where what nobody set is `None`. `TerminalSettings::of` puts it
   over Ghostty's defaults, each system's own, as today's app has them with a
-  file or without. The font is the exception: Ghostty has JetBrains Mono inside
-  it, and here one that is installed stands in (`TerminalSettings::default`).
+  file or without.
 - `NotApplied`, each line without effect: its file, line, key, value and
   reason (no such key, a wrong value, not supported, a file). A wrong line
   stops nothing. The app writes them to its standard error, without the values,
@@ -333,6 +333,52 @@ What holds it together:
   open. Only the limits of the scrollback and the shell's integration wait for
   the next terminal.
 
+### The fonts inside the app
+
+`desktop/crates/fonts` has what Ghostty has inside it: JetBrains Mono, upright
+and italic, each a file with every weight from 100 to 800, and the Nerd Fonts'
+symbols; on Linux the Bold and Bold Italic files of the same package too.
+`register` makes them known as the app starts, from the program's own
+memory; nothing is installed, and no other program sees them.
+
+- **JetBrains Mono is what is drawn when no `font-family` is set**, and stands
+  in for what the person's families lack, before the system's choice.
+- **An icon** (`runs::is_icon`) that the font lacks is drawn from the symbols.
+  It is made to fit its cell, or two when the next one is blank, as in Ghostty.
+  Ghostty has a table besides, of how each icon is sized with the others of its
+  set; here an icon is scaled by its own width.
+- **Bold and italic are the files' own**, where GPUI can choose them:
+
+| | Regular, italic | Bold | Icons, and standing in |
+|---|---|---|---|
+| macOS | yes | the file's 700 | yes |
+| Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons through the system's own search; JetBrains Mono yes |
+| Windows | yes | the file's 700 | icons by a run of their own; for text the system's choice: GPUI gives DirectWrite only installed fonts to stand in |
+
+On Linux GPUI takes no font without an "m", and the symbols have none: neither
+by name nor to stand in. An icon is found by the system's search instead, where
+an installed font may come first. DejaVu Sans does for some of GitHub's icons
+(U+F400 to U+F441, U+EF00 to U+EF19), and has other pictures there.
+
+On macOS the fonts go to the system for this process
+(`CTFontManagerRegisterGraphicsFont`) and not to GPUI's `add_fonts`: GPUI takes
+one weight of a font from memory, and can't have it stand in for another. The
+system doesn't find a font's other weights from memory either, so the bold is
+registered beside the regular. On Linux the static files share the family's name
+with the variable ones, and GPUI tells them apart by weight; only that build has
+them, half a megabyte. `tests/drawn.rs` lays out a line in each style with the
+system's own text drawing, on all three systems, and measures its ink.
+
+**The files are checked in**, 3.6 MB, as what the notes' reading view and the
+drawings need is (`Resources/notes`): they change with a version of the fonts,
+a build needs no network for them, and what ships can be seen in the
+repository. Ghostty's source is fetched instead because it is 700 MB unpacked
+and is compiled. `Scripts/fetch-rust-fonts.sh` writes them, from the packages
+Ghostty's own build pins (`ghostty/build.zig.zon`), which Zig checks against
+their hashes; a test has the files' own. They are never changed: the Open Font
+License asks another name for a font that is. A change of Ghostty's pin asks for
+these to be compared.
+
 ### Looking at the pane
 
 Its checks run in GPUI's test window (`src/pane/tests.rs`), and what they can't
@@ -345,18 +391,19 @@ OVERTERM_ISOLATED=1 OVERTERM_DIAGNOSE=/tmp/look OVERTERM_DIAGNOSE_ONLY=pictures 
 ```
 
 The app opens its window without activating it, types from inside, and writes to
-the folder: `pictures` made-up screens (text in many scripts, boxes, a process
-monitor, an agent's prompt, images), `configured` a configuration read by the
+the folder: `pictures` made-up screens (text in many scripts, the fonts' styles
+and icons, boxes, a process monitor, an agent's prompt, images), `configured` a configuration read by the
 app and changed while the window is open, `shell` a real shell and vim in an
-empty home, `measure` what frames, output and idling cost. It never sends a key
+empty home, `measure` what frames, output and idling cost. Each run says first how
+long the first text took from the program's start. It never sends a key
 or a click to the system. On Linux GPUI can't take the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
 `measure` says which card drew, or that software did, whose numbers say nothing
 of a card's.
 
 On Linux GPUI gives a font whose weights are all in one file (Ubuntu Mono) its
-plain weight only: the pane draws bold itself where the family has none
-(`ink::twice`). An emoji that DejaVu Sans has too (😀, ❤️) comes out in one
+plain weight only: the pane draws bold itself where a family has none
+(`ink::twice`), which the app's own font has. An emoji that DejaVu Sans has too (😀, ❤️) comes out in one
 colour there: GPUI asks fonts in an order of its own and takes no emoji font.
 
 A window others cover isn't drawn, which is the point of it; `measure` keeps
@@ -395,8 +442,8 @@ Swift app's fields (`group`, `name`, `version`, `license`, `url`), with
 
 It holds the crates in `overterm-app` for `deny.toml`'s targets, not those that
 only run in a build or a test (build scripts', procedural macros'), then
-Ghostty's terminal core, what is linked into it, and Zig's and Rust's own
-libraries.
+Ghostty's terminal core, what is linked into it, the fonts, and Zig's and
+Rust's own libraries.
 
 **The list isn't checked in.** It is made from `Cargo.lock` and the crates' own
 sources, so it can't fall behind and two people can't conflict over it: a

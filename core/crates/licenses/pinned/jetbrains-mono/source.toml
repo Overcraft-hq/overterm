@@ -1,0 +1,6 @@
+name = "JetBrains Mono"
+version = "2.304"
+license = "OFL-1.1"
+url = "https://www.jetbrains.com/lp/mono/"
+pin_file = "desktop/crates/fonts/ghostty/build.zig.zon"
+pin = "N-V-__8AAIC5lwAVPJJzxnCAahSvZTIlG-HhtOvnM1uh-66x"
