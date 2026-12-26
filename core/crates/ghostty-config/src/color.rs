@@ -62,6 +62,24 @@ impl Rgb {
         0.2126 * part(self.r) + 0.7152 * part(self.g) + 0.0722 * part(self.b)
     }
 
+    /// This colour for text on `behind`, or black or white where the two are
+    /// nearer than `least` to one: `minimum-contrast`.
+    pub fn legible_on(self, behind: Self, least: f32) -> Self {
+        const BLACK: Rgb = Rgb::new(0, 0, 0);
+        const WHITE: Rgb = Rgb::new(255, 255, 255);
+        let contrast = |color: Self| {
+            let (one, other) = (color.luminance() + 0.05, behind.luminance() + 0.05);
+            (one / other).max(other / one)
+        };
+        if contrast(self) >= least {
+            self
+        } else if contrast(WHITE) > contrast(BLACK) {
+            WHITE
+        } else {
+            BLACK
+        }
+    }
+
     pub(crate) fn asked(text: &str) -> Result<Self, Reason> {
         Self::parse(text).ok_or_else(|| Reason::bad("not a colour"))
     }
@@ -157,5 +175,14 @@ mod tests {
     fn white_is_light_and_black_is_not() {
         assert!(Rgb::new(255, 255, 255).luminance() > 0.99);
         assert_eq!(Rgb::default().luminance(), 0.0);
+    }
+
+    #[test]
+    fn text_too_near_what_is_behind_it_is_black_or_white() {
+        let (blue, black) = (Rgb::new(0, 0, 238), Rgb::new(0, 0, 0));
+        assert_eq!(blue.legible_on(black, 1.0), blue);
+        assert_eq!(blue.legible_on(black, 3.0), Rgb::new(255, 255, 255));
+        let yellow = Rgb::new(255, 255, 0);
+        assert_eq!(yellow.legible_on(Rgb::new(255, 255, 255), 3.0), black);
     }
 }

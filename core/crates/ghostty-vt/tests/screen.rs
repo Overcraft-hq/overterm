@@ -310,3 +310,15 @@ fn a_reset_forgets_everything() {
 fn terminal_modes() -> ghostty_vt::Modes {
     terminal(10, 2).modes()
 }
+
+#[test]
+fn the_persons_cursor_can_change_until_a_program_sets_one() {
+    let mut terminal = fed(20, 4, "text");
+    terminal.set_cursor(CursorShape::Bar, false).expect("set");
+    let cursor = terminal.frame().cursor;
+    assert_eq!((cursor.shape, cursor.blinking), (CursorShape::Bar, false));
+    terminal.feed(b"\x1b[3 q");
+    terminal.set_cursor(CursorShape::Block, false).expect("set");
+    let cursor = terminal.frame().cursor;
+    assert_eq!((cursor.shape, cursor.blinking), (CursorShape::Underline, true));
+}
