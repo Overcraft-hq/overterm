@@ -100,6 +100,7 @@ version is tagged `v<version>`.
 - Docker: Open in Database… knows more containers — Prometheus, Loki, Tempo, MinIO, Dragonfly, KeyDB, Citus, ParadeDB, a database your compose file builds, one under a path like `platform-tools/` — reads Bitnami PostgreSQL's names, says when a password is in a secret file, and pressed again goes to the connection already saved
 - Database: a table's rows are filtered and sorted on the server from its result — a WHERE bar (`/`), a click on a header, Filter by This Value on a cell, each written into the console's statement — columns hide, and Space shows a row as a record
 - Database: JSON copied or exported from a result with two columns of one name — a join's two `id`s — keeps both, the second as `id_2`; it crashed the app
+- Editor: a hover shows its message whole — it was cut to a corner of its first line
 
 ## 2.0.1 — 2026-12-24
 
