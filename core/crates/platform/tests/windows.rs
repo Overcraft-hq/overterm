@@ -477,6 +477,7 @@ fn a_confined_program_has_its_streams_and_no_way_out() {
 fn a_confined_programs_container_is_there_while_anybody_needs_it() {
     let Some(_one) = may_confine() else { return };
     let processes = processes();
+    let folder = Desk::new();
     let start = || processes.spawn(helper(&["ready", "word"]).confined(BOUNDS)).unwrap();
     let end = |child: overterm_platform::process::Child| {
         child.close();
@@ -488,13 +489,18 @@ fn a_confined_programs_container_is_there_while_anybody_needs_it() {
     assert_eq!(profile(), (true, true));
     end(first);
     assert_eq!(profile(), (true, true), "the second runs");
-    // As another process's tests do.
-    let lock = std::env::temp_dir().join("overterm.confined.isolated.lock");
-    let others = fs::File::options().write(true).open(lock).unwrap();
-    others.lock_shared().unwrap();
+    let file = folder.path().join("other");
+    let other = environment().with("OVERTERM_ISOLATED", "1");
+    let other = Command::new(HELPER, other).args(["confine", file.to_str().unwrap()]);
+    let other = processes.spawn(other).unwrap();
+    eventually("another process has one", || file.exists());
     end(second);
-    assert_eq!(profile(), (true, true), "another process has one");
-    drop(others);
+    assert_eq!(profile(), (true, true), "the other process has one");
+    // One that dies takes nothing away, and the next does it.
+    other.signal(Signal::Kill).unwrap();
+    assert_eq!(other.wait_for(Duration::from_secs(10)), Some(KILLED));
+    drop(other);
+    assert_eq!(profile(), (true, true), "nobody was there to do it");
     end(start());
 }
 

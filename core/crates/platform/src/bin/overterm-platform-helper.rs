@@ -200,7 +200,7 @@ mod windows {
     use std::time::Duration;
 
     use overterm_platform::process::warden::Guard;
-    use overterm_platform::process::{Command, Processes, PtySize};
+    use overterm_platform::process::{Command, Confined, Processes, PtySize};
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Storage::FileSystem::{FILE_TYPE_DISK, GetFileType};
     use windows::Win32::System::Console::{
@@ -309,6 +309,20 @@ mod windows {
             ["ways-out", folder, port, other] => {
                 let [port, other] = [port, other].map(|port| port.parse().unwrap());
                 ways_out(Path::new(folder), port, other);
+            }
+            // Another process with a confined program, until it is killed.
+            ["confine", file] => {
+                // Without it, it would be taken for the app people use.
+                assert!(std::env::var_os("OVERTERM_ISOLATED").is_some_and(|is| is == "1"));
+                let processes = Processes::new(Guard::Nobody).unwrap();
+                let program = std::env::current_exe().unwrap();
+                let bounds = Confined { memory: 256 << 20, processor: Duration::from_secs(60) };
+                let command = Command::new(program, std::env::vars_os().collect())
+                    .args(["ready", "word"])
+                    .confined(bounds);
+                let _child = processes.spawn(command).unwrap();
+                write_pid(file);
+                std::thread::sleep(FOREVER);
             }
             ["take", megabytes] => {
                 let bytes = megabytes.parse::<usize>().unwrap() << 20;

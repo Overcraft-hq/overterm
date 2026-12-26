@@ -1025,9 +1025,9 @@ under `HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\
 Windows\CurrentVersion\AppContainer`. Nothing is ever put in it. **An uninstaller
 has to take it away**, with `DeleteAppContainerProfile("overterm.confined")`.
 Isolated runs and tests have `overterm.confined.isolated`, deleted when the last
-of them has no such process any more, and an empty
-`overterm.confined.isolated.lock` in the temporary folder. The tests that need it
-run only where `OVERTERM_CONFINED_TESTS` is set, as on GitHub.
+of them has no such process any more; one that was killed leaves it to the next.
+The tests that need it run only where `OVERTERM_CONFINED_TESTS` is set, as on
+GitHub.
 
 Two readers at once are in the same container, and not closed off from each
 other: one that a file has taken over could read what the other holds, or change
