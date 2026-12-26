@@ -51,6 +51,14 @@ impl Shim {
         Self::parse(&text, file.parent()?)
     }
 
+    /// What it starts, if it says that by name: mostly `node`.
+    pub fn name(&self) -> Option<&str> {
+        match &self.program {
+            Program::Named(name) => Some(name),
+            Program::File(_) => None,
+        }
+    }
+
     /// The program it starts in this environment.
     pub fn program(&self, environment: &Environment) -> Option<PathBuf> {
         match &self.program {
@@ -297,7 +305,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%" --no-warnings
     #[test]
     fn npms_starts_node_with_its_script() {
         let shim = parse(NPM).unwrap();
-        assert_eq!(shim.program, node());
+        assert_eq!(shim.name(), Some("node"));
         let script = folder().join("node_modules").join("@a b").join("tool").join("cli.js");
         assert_eq!(shim.arguments, ["--no-warnings", "--a=b", script.to_str().unwrap()]);
         // As it was made for some years.
@@ -331,7 +339,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%" --no-warnings
         // yarn's.
         let next = parse("@\"%~dp0\\..\\Data\\global\\.bin\\tool.cmd\"   %*\n").unwrap();
         let there = folder().parent().unwrap().join("Data").join("global").join(".bin");
-        assert_eq!(next.program, Program::File(there.join("tool.cmd")));
+        assert_eq!((next.name(), &next.program), (None, &Program::File(there.join("tool.cmd"))));
         let whole = parse("@\"C:\\a b\\tool.exe\" one %*").unwrap();
         assert_eq!(whole.program, Program::File(r"C:\a b\tool.exe".into()));
         assert_eq!(whole.arguments, ["one"]);

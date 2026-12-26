@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use overterm_platform::process::{
-    Cancel, Command, Environment, Keep, Processes, Run, find_program,
+    Cancel, Command, Environment, Keep, Processes, Run, Shim, find_program,
 };
 
 use crate::environment::{full_folders, get};
@@ -24,6 +24,23 @@ use crate::list::{Candidate, Spec};
 pub(crate) struct Launch {
     pub(crate) program: PathBuf,
     pub(crate) arguments: Vec<String>,
+    /// The `.cmd` that would start it.
+    shim: Option<Shim>,
+}
+
+impl Launch {
+    /// `program` itself.
+    pub(crate) fn new(program: PathBuf, arguments: Vec<String>) -> Self {
+        Self { program, arguments, shim: None }
+    }
+
+    /// The server's, with what a `.cmd` of pnpm's says of where packages are.
+    pub(crate) fn environment(&self, environment: Environment) -> Environment {
+        match &self.shim {
+            Some(shim) => shim.environment(environment),
+            None => environment,
+        }
+    }
 }
 
 /// Version managers whose folder `shims` has a stand-in for every program,
@@ -101,7 +118,7 @@ impl Places {
             }
             Candidate::ZedNode(script, arguments) => {
                 let script = self.zed.as_ref()?.join("languages").join(script);
-                Some(with(self.script(&script, None)?, arguments))
+                Some(with(self.script(&script)?, arguments))
             }
         }
     }
@@ -116,10 +133,7 @@ impl Places {
             {
                 return None;
             }
-            let there = runnable(folder, name).or_else(|| {
-                let script = folder.join(format!("{name}.cmd"));
-                (cfg!(windows) && script.is_file()).then_some(script)
-            })?;
+            let there = runnable(folder, name)?;
             match manager(folder, &there) {
                 Some(manager) => self.launch(&self.ask(manager, name)?),
                 None if name == "rust-analyzer" && self.is_empty_proxy(folder, &there) => None,
@@ -130,23 +144,35 @@ impl Places {
 
     /// How to run a program that is there.
     pub(crate) fn launch(&self, program: &Path) -> Option<Launch> {
-        if !program.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("cmd")) {
+        let is_batch = ["cmd", "bat"]
+            .iter()
+            .any(|known| program.extension().is_some_and(|it| it.eq_ignore_ascii_case(known)));
+        if !is_batch {
             return Some(plain(program.to_owned()));
         }
-        // npm's for Windows, which only runs a script with node: that is done
-        // here, without cmd.exe and its own ideas of quoting.
-        let folder = program.parent()?;
-        let script = script_of(&fs::read_to_string(program).ok()?)?;
-        self.script(&folder.join(script), Some(folder))
+        // npm's for Windows, which only runs a script with node: the node that
+        // is found here, and not what `PATH` has for the checkout. Whatever
+        // else such a file does is not looked into, and it is none.
+        let shim = Shim::read(program)?;
+        // Beside it, or by its path.
+        let starts = shim.program(&Environment::empty()).filter(|program| program.is_file());
+        let starts = match shim.name() {
+            Some("node") => starts.or_else(|| self.node()),
+            _ => starts,
+        };
+        let arguments = shim.arguments().iter().map(|argument| argument.to_str());
+        let arguments: Vec<_> = arguments.map(|it| it.map(str::to_owned)).collect::<Option<_>>()?;
+        let is_there = |argument: &String| !Path::new(argument).is_absolute() || is_file(argument);
+        arguments
+            .iter()
+            .all(is_there)
+            .then_some(Launch { shim: Some(shim), ..Launch::new(starts?, arguments) })
     }
 
-    /// A script, run by the node beside it if there is one.
-    fn script(&self, script: &Path, beside: Option<&Path>) -> Option<Launch> {
-        if !script.is_file() {
-            return None;
-        }
-        let node = beside.and_then(|folder| runnable(folder, "node")).or_else(|| self.node())?;
-        Some(Launch { program: node, arguments: vec![script.to_str()?.to_owned()] })
+    /// A script of node's.
+    fn script(&self, script: &Path) -> Option<Launch> {
+        let arguments = vec![script.to_str().filter(|script| is_file(script))?.to_owned()];
+        Some(Launch::new(self.node()?, arguments))
     }
 
     fn node(&self) -> Option<PathBuf> {
@@ -222,10 +248,14 @@ impl Places {
 }
 
 fn plain(program: PathBuf) -> Launch {
-    Launch { program, arguments: Vec::new() }
+    Launch::new(program, Vec::new())
 }
 
-/// `name` in `folder`, if it may be run; `name.exe` on Windows.
+fn is_file(path: &str) -> bool {
+    Path::new(path).is_file()
+}
+
+/// `name` in `folder`, if it may be run; on Windows `name.exe`, or `name.cmd`.
 fn runnable(folder: &Path, name: &str) -> Option<PathBuf> {
     let path = std::env::join_paths([folder]).ok()?;
     find_program(name, &Environment::empty().with("PATH", path))
@@ -250,17 +280,6 @@ fn manager(folder: &Path, program: &Path) -> Option<&'static str> {
 /// `asdf` of `/home/x/.asdf`.
 fn undotted(folder: &Path) -> Option<&str> {
     Some(folder.file_name()?.to_str()?.trim_start_matches('.'))
-}
-
-/// The script npm's or pnpm's `.cmd` runs, below the folder it is in.
-fn script_of(cmd: &str) -> Option<PathBuf> {
-    let quoted = cmd.split('"').skip(1).step_by(2);
-    let below = quoted.filter_map(|text| {
-        ["%dp0%\\", "%~dp0\\", "%~dp0"].iter().find_map(|folder| text.strip_prefix(folder))
-    });
-    let script = below.filter(|name| !name.to_lowercase().ends_with(".exe")).last()?;
-    let names = script.split('\\').filter(|name| !name.is_empty());
-    (!script.contains('%')).then(|| names.collect())
 }
 
 /// What begins with `beginning` in `folder`, the highest version first.
@@ -522,32 +541,44 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
 
     #[test]
     fn npms_scripts_for_windows_are_read_not_run() {
-        let script = Path::new("node_modules/typescript-language-server/lib/cli.mjs");
-        assert_eq!(script_of(NPM).as_deref(), Some(script));
-        let pnpm = "@IF EXIST \"%~dp0\\node.exe\" (\r\n  \"%~dp0\\node.exe\"  \
-                    \"%~dp0\\global\\5\\x\\cli.js\" %*\r\n) ELSE (\r\n  node  \
-                    \"%~dp0\\global\\5\\x\\cli.js\" %*\r\n)";
-        assert_eq!(script_of(pnpm).as_deref(), Some(Path::new("global/5/x/cli.js")));
-        for other in
-            ["@echo off\r\nmise x -- gopls %*", "", "\"%dp0%\\%NAME%\"", "\"%dp0%\\a.exe\""]
-        {
-            assert_eq!(script_of(other), None, "{other}");
-        }
-
         let computer = computer();
         let shim = computer.file("npm/typescript-language-server.cmd", NPM);
-        assert_eq!(computer.places.launch(&shim), None, "its script isn't there");
-        let script = computer
-            .file("npm/node_modules/typescript-language-server/lib/cli.mjs", "")
-            .to_str()
-            .unwrap()
-            .to_owned();
+        let script = "npm/node_modules/typescript-language-server/lib/cli.mjs";
         let node = computer.program("bin/node");
+        assert_eq!(computer.places.launch(&shim), None, "its script isn't there");
+        let script = computer.file(script, "");
         let launch = computer.places.launch(&shim).unwrap();
         assert_eq!(launch.program, node);
-        assert_eq!(Path::new(&launch.arguments[0]), Path::new(&script));
+        assert_eq!(launch.arguments.iter().map(Path::new).collect::<Vec<_>>(), [&script]);
         let beside = computer.program("npm/node");
         assert_eq!(computer.places.launch(&shim).unwrap().program, beside);
+        // pnpm's, which says where else packages are.
+        let own = "@SETLOCAL\r\n@SET \"NODE_PATH=C:\\pnpm\"\r\n";
+        let pnpm = format!("{own}@node  \"%~dp0\\x.js\" %*\r\n@node  \"%~dp0\\x.js\" %*\r\n");
+        let pnpm = computer.file("npm/x.cmd", &pnpm);
+        computer.file("npm/x.js", "");
+        let environment = computer.places.launch(&pnpm).unwrap().environment(Environment::empty());
+        assert_eq!(environment.get("NODE_PATH").unwrap(), "C:\\pnpm");
+        for other in ["@echo off\r\nmise x -- gopls %*", "", "python \"%~dp0\\x.js\" %*"] {
+            let other = computer.file("npm/other.cmd", other);
+            assert_eq!(computer.places.launch(&other), None);
+        }
+    }
+
+    /// Of all it finds by a name it is only on Windows that it is one of these.
+    #[cfg(windows)]
+    #[test]
+    fn a_server_of_npms_is_found_by_its_name() {
+        let computer = computer();
+        computer.file("bin/typescript-language-server.cmd", NPM);
+        // For another shell.
+        computer.file("bin/typescript-language-server", "#!/bin/sh");
+        let script = "bin/node_modules/typescript-language-server/lib/cli.mjs";
+        let script = computer.file(script, "");
+        let node = computer.program("bin/node");
+        let (program, arguments) = computer.find("typescript").unwrap();
+        assert_eq!((program, Path::new(&arguments[0])), (node, &*script));
+        assert_eq!(arguments[1..], ["--stdio"]);
     }
 
     #[test]
