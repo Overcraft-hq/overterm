@@ -1,0 +1,39 @@
+//! A terminal pane: a program's screen drawn by GPUI, and the keyboard, the
+//! mouse, the clipboard and dropped files given to it.
+//!
+//! [`TerminalPane`] is the view. What a program's output means is
+//! `ghostty-vt`'s; starting it is `overterm-platform`'s. Between them:
+//!
+//! | Module | What |
+//! |---|---|
+//! | `pane` | the view: what happens when something is typed, clicked, said |
+//! | `element`, `ink` | a frame drawn; rows shaped once and kept |
+//! | `runs`, `sprites`, `metrics` | which text, which lines, which cells: no GPUI in them |
+//! | `keys`, `input` | keys, and input methods |
+//! | `select`, `drops`, `questions` | selecting, dropped files, what is asked |
+//! | `session`, `shell` | the program's threads; the person's shell |
+//! | `accessible` | the screen for a screen reader |
+//!
+//! Nothing here waits on the interface's thread: a program is read, parsed
+//! and written to on threads of its own.
+
+mod accessible;
+mod clipboard;
+mod drops;
+mod element;
+mod ink;
+mod input;
+mod keys;
+mod metrics;
+mod pane;
+mod pictures;
+mod questions;
+mod runs;
+mod select;
+mod session;
+mod settings;
+mod shell;
+mod sprites;
+
+pub use pane::{Copy, Launch, PaneEvent, PaneStats, Paste, SelectAll, TerminalPane};
+pub use settings::TerminalSettings;

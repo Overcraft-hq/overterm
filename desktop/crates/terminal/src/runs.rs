@@ -1,0 +1,239 @@
+//! What a row of cells is made of: stretches of one background, of text the
+//! font shapes together, and of lines under, through and over it.
+
+use crate::sprites::is_sprite;
+use ghostty_vt::{Cell, CellWidth, Rgb, RowContent, Style, Underline};
+use std::ops::Range;
+
+/// Text shaped in one go, and which column each part of it belongs in.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Span {
+    pub text: String,
+    /// The byte each cell's text begins at, its column and its width.
+    pub cells: Vec<(usize, u16, u16)>,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+impl Span {
+    /// The cell a byte of the text is in: its column and its width.
+    pub fn cell(&self, byte: usize) -> (u16, u16) {
+        let after = self.cells.partition_point(|(start, ..)| *start <= byte);
+        self.cells.get(after.saturating_sub(1)).map_or((0, 1), |&(_, col, width)| (col, width))
+    }
+}
+
+/// The first column past each cell's.
+fn width(cell: Cell) -> u16 {
+    if cell.width == CellWidth::Two { 2 } else { 1 }
+}
+
+/// The row's text by the font it takes. A colour doesn't part it, so that a
+/// ligature may have two; more than one blank does.
+pub fn spans(row: &RowContent) -> Vec<Span> {
+    let mut spans: Vec<Span> = Vec::new();
+    // Whether the last span may go on, and whether it ends in a blank.
+    let (mut open, mut blank) = (false, false);
+    for (col, &cell) in row.cells.iter().enumerate() {
+        let col = col as u16;
+        if matches!(cell.width, CellWidth::Tail | CellWidth::Gap) {
+            continue;
+        }
+        let style = row.style(cell);
+        let empty = !cell.clustered && cell.char == ' ';
+        if style.invisible
+            || (!cell.clustered && is_sprite(cell.char))
+            || (empty && (blank || !open))
+        {
+            open = false;
+            blank = false;
+            continue;
+        }
+        let same = |span: &&mut Span| span.bold == style.bold && span.italic == style.italic;
+        let span = match spans.last_mut().filter(|_| open).filter(same) {
+            Some(span) => span,
+            // A blank in another font begins nothing.
+            None if empty => {
+                open = false;
+                continue;
+            }
+            None => {
+                spans.push(Span { bold: style.bold, italic: style.italic, ..Span::default() });
+                spans.last_mut().expect("just pushed")
+            }
+        };
+        span.cells.push((span.text.len(), col, width(cell)));
+        match row.cluster(col).filter(|_| cell.clustered) {
+            Some(cluster) => span.text.push_str(cluster),
+            None => span.text.push(cell.char),
+        }
+        (open, blank) = (true, empty);
+    }
+    for span in &mut spans {
+        if span.text.ends_with(' ') && span.cells.last().is_some_and(|c| c.0 + 1 == span.text.len())
+        {
+            span.text.pop();
+            span.cells.pop();
+        }
+    }
+    spans
+}
+
+/// The stretches with a background of their own.
+pub fn backgrounds(row: &RowContent) -> Vec<(Range<u16>, Rgb)> {
+    let mut found: Vec<(Range<u16>, Rgb)> = Vec::new();
+    for (col, &cell) in row.cells.iter().enumerate() {
+        let col = col as u16;
+        let Some(color) = row.style(cell).background else { continue };
+        match found.last_mut() {
+            Some((cols, last)) if cols.end == col && *last == color => cols.end += 1,
+            _ => found.push((col..col + 1, color)),
+        }
+    }
+    found
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Line {
+    Under(Underline),
+    Through,
+    Over,
+}
+
+/// The lines drawn along the text, stretches of one kind and colour whole.
+pub fn lines(row: &RowContent, background: Rgb) -> Vec<(Range<u16>, Line, Rgb)> {
+    let mut found: Vec<(Range<u16>, Line, Rgb)> = Vec::new();
+    for (col, &cell) in row.cells.iter().enumerate() {
+        let col = col as u16;
+        let style = row.style(cell);
+        let text = ink(style, background);
+        let mut add = |line, color| {
+            let last = found.iter_mut().rev().take(3);
+            match { last }
+                .find(|(cols, kind, last)| cols.end == col && *kind == line && *last == color)
+            {
+                Some((cols, ..)) => cols.end += 1,
+                None => found.push((col..col + 1, line, color)),
+            }
+        };
+        if style.underline != Underline::None {
+            add(Line::Under(style.underline), style.underline_color.unwrap_or(text));
+        }
+        if style.strikethrough && !style.invisible {
+            add(Line::Through, text);
+        }
+        if style.overline && !style.invisible {
+            add(Line::Over, text);
+        }
+    }
+    found
+}
+
+/// The colour of a cell's text: a faint one's is half way to what is behind.
+pub fn ink(style: &Style, background: Rgb) -> Rgb {
+    if style.faint {
+        mix(style.foreground, style.background.unwrap_or(background))
+    } else {
+        style.foreground
+    }
+}
+
+fn mix(one: Rgb, other: Rgb) -> Rgb {
+    let half = |a: u8, b: u8| u8::midpoint(a, b);
+    Rgb::new(half(one.r, other.r), half(one.g, other.g), half(one.b, other.b))
+}
+
+/// A character of a fallback font in cells that are not made for it: how much
+/// smaller it has to be, and how far from their left it begins.
+pub fn fit(advance: f32, room: f32) -> (f32, f32) {
+    if advance <= 0.0 || !advance.is_finite() {
+        return (1.0, 0.0);
+    }
+    let scale = (room / advance).min(1.0);
+    (scale, (room - advance * scale) / 2.0)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use ghostty_vt::{Frame, Options, Size, Terminal};
+    use std::sync::Arc;
+
+    pub fn frame(cols: u16, rows: u16, bytes: &str) -> Arc<Frame> {
+        let size = Size { cols, rows, cell_width: 8, cell_height: 16 };
+        let mut terminal = Terminal::new(&Options { size, ..Options::default() }).unwrap();
+        terminal.feed(bytes.as_bytes());
+        terminal.frame()
+    }
+
+    fn texts(bytes: &str) -> Vec<String> {
+        let frame = frame(40, 1, bytes);
+        spans(&frame.rows[0].content).into_iter().map(|span| span.text).collect()
+    }
+
+    #[test]
+    fn text_is_parted_by_font_and_by_blanks_but_not_by_colour() {
+        assert_eq!(texts("one two   three"), ["one two", "three"]);
+        assert_eq!(texts("a \x1b[1mbold\x1b[0m b"), ["a", "bold", "b"]);
+        assert_eq!(texts("=\x1b[31m=>\x1b[0m x"), ["==> x"]);
+        assert_eq!(texts("│ in a box │"), ["in a box"]);
+        assert_eq!(texts("\x1b[8mhidden\x1b[0m seen"), ["seen"]);
+        assert!(texts("").is_empty());
+    }
+
+    #[test]
+    fn each_byte_is_in_its_cell() {
+        let frame = frame(40, 1, "aş日e\u{301}x👩‍💻y");
+        let spans = spans(&frame.rows[0].content);
+        assert_eq!(spans.len(), 1);
+        let at = |text: &str| spans[0].cell(spans[0].text.find(text).unwrap());
+        assert_eq!([at("a"), at("ş"), at("日")], [(0, 1), (1, 1), (2, 2)]);
+        // Combined with the e, and drawn in its cell.
+        assert_eq!([at("e"), at("\u{301}"), at("x")], [(4, 1), (4, 1), (5, 1)]);
+        assert_eq!(at("👩").0, 6);
+        assert_eq!(
+            at("y").0,
+            frame.rows[0].content.cells.iter().position(|c| c.char == 'y').unwrap() as u16
+        );
+    }
+
+    #[test]
+    fn neighbours_of_one_background_are_one_stretch() {
+        let frame = frame(10, 1, "a\x1b[48;2;1;2;3mbc\x1b[7md\x1b[0me");
+        let default = frame.colors.foreground;
+        assert_eq!(
+            backgrounds(&frame.rows[0].content),
+            [(1..3, Rgb::new(1, 2, 3)), (3..4, default)]
+        );
+    }
+
+    #[test]
+    fn lines_keep_their_kind_and_colour() {
+        let frame = frame(12, 1, "\x1b[4mab\x1b[9mc\x1b[0md\x1b[4:3;58;2;9;8;7mef\x1b[0m");
+        let lines = lines(&frame.rows[0].content, frame.colors.background);
+        let text = frame.colors.foreground;
+        assert_eq!(
+            lines,
+            [
+                (0..3, Line::Under(Underline::Single), text),
+                (2..3, Line::Through, text),
+                (4..6, Line::Under(Underline::Curly), Rgb::new(9, 8, 7)),
+            ]
+        );
+    }
+
+    #[test]
+    fn faint_text_is_half_way_to_what_is_behind_it() {
+        let style = Style { foreground: Rgb::new(200, 100, 0), faint: true, ..Style::default() };
+        assert_eq!(ink(&style, Rgb::new(0, 0, 0)), Rgb::new(100, 50, 0));
+        let on = Style { background: Some(Rgb::new(0, 100, 200)), ..style };
+        assert_eq!(ink(&on, Rgb::new(0, 0, 0)), Rgb::new(100, 100, 100));
+    }
+
+    #[test]
+    fn a_fallback_fits_its_cells_and_stands_in_their_middle() {
+        assert_eq!(fit(10.0, 16.0), (1.0, 3.0));
+        assert_eq!(fit(20.0, 16.0), (0.8, 0.0));
+        assert_eq!(fit(0.0, 16.0), (1.0, 0.0));
+    }
+}

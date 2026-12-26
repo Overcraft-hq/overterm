@@ -1,0 +1,31 @@
+[package]
+name = "overterm-terminal"
+description = "A terminal pane: a program's screen drawn, and the keyboard, the mouse and the clipboard given to it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# What the app's checks of itself need (overterm-app's own `diagnose`).
+diagnose = []
+
+[dependencies]
+futures = { version = "0.3", default-features = false, features = ["std"] }
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
+gpui.workspace = true
+image.workspace = true
+overterm-platform = { path = "../../../core/crates/platform" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Which key it is, and which Option: GPUI gives neither.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
+
+[dev-dependencies]
+futures = { version = "0.3", default-features = false, features = ["executor"] }
+gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

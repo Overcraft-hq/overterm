@@ -1,0 +1,290 @@
+//! The program of a pane: threads of its own read what it writes and write
+//! what is typed, so that the interface waits for neither.
+
+use futures::channel::mpsc;
+use ghostty_vt::{Event, SharedTerminal, Size};
+use overterm_platform::process::{Command, Exit, ProcessError, Processes, Pty, PtySize};
+use std::io::Read as _;
+use std::sync::mpsc as queue;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// What the program said since the interface last looked.
+#[derive(Debug, Default)]
+pub struct News {
+    pub events: Vec<Event>,
+    pub ended: Option<Ended>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// How, and how long it had run.
+    Exited(Exit, Duration),
+    /// It never started; why.
+    Failed(String),
+}
+
+/// No more events than this wait for the interface: a program can say things
+/// faster than any person could look.
+const MOST_EVENTS: usize = 1024;
+
+impl News {
+    /// Adds what was said, leaving out what a later word makes old.
+    fn add(&mut self, events: Vec<Event>) {
+        for event in events {
+            let replaced = |old: &Event| {
+                matches!(
+                    (old, &event),
+                    (Event::Title(_), Event::Title(_))
+                        | (Event::Directory(_), Event::Directory(_))
+                        | (Event::Modes(_), Event::Modes(_))
+                        | (Event::Pointer(_), Event::Pointer(_))
+                        | (Event::Progress(_), Event::Progress(_))
+                        | (Event::Bell, Event::Bell)
+                )
+            };
+            self.events.retain(|old| !replaced(old));
+            if self.events.len() < MOST_EVENTS {
+                self.events.push(event);
+            }
+        }
+    }
+}
+
+struct Shared {
+    news: Mutex<News>,
+    pty: Mutex<Option<Arc<Pty>>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Dropped, it hangs up on the program.
+pub struct Session {
+    shared: Arc<Shared>,
+    typed: queue::Sender<Vec<u8>>,
+}
+
+impl Session {
+    /// Starts a program and tells `wake` whenever there is news or something
+    /// new to draw. Returns at once; what is typed meanwhile waits for it.
+    /// `command` is made on the session's own thread, as it may read the disk.
+    pub fn start(
+        terminal: SharedTerminal,
+        processes: Processes,
+        size: Size,
+        command: impl FnOnce() -> Command + Send + 'static,
+        wake: mpsc::Sender<()>,
+    ) -> Self {
+        let shared = Arc::new(Shared { news: Mutex::default(), pty: Mutex::new(None) });
+        let (typed, to_write) = queue::channel();
+        let weak = Arc::downgrade(&shared);
+        let session = Self { shared, typed: typed.clone() };
+        let started = thread::Builder::new().name("terminal reader".into()).spawn(move || {
+            let mut wake = wake;
+            let begun = Instant::now();
+            let ended = match processes.open_pty(command(), pty_size(size)) {
+                Ok(pty) => {
+                    let pty = Arc::new(pty);
+                    match weak.upgrade() {
+                        Some(shared) => *lock(&shared.pty) = Some(Arc::clone(&pty)),
+                        // The pane is gone already.
+                        None => return,
+                    }
+                    // The size may have changed while it started.
+                    let now = terminal.with(ghostty_vt::Terminal::size);
+                    if now != size {
+                        let _ = pty.resize(pty_size(now));
+                    }
+                    let writer = pty.writer();
+                    let writing = thread::Builder::new().name("terminal writer".into());
+                    let _ = writing.spawn(move || write(writer, &to_write));
+                    read(&pty, &terminal, &typed, &weak, &mut wake);
+                    Ended::Exited(pty.wait(), begun.elapsed())
+                }
+                Err(error) => Ended::Failed(describe(&error)),
+            };
+            if let Some(shared) = weak.upgrade() {
+                lock(&shared.news).ended = Some(ended);
+                let _ = wake.try_send(());
+            }
+        });
+        if let Err(error) = started {
+            lock(&session.shared.news).ended = Some(Ended::Failed(error.to_string()));
+        }
+        session
+    }
+
+    /// Bytes for the program, in the order they are given.
+    pub fn write(&self, bytes: Vec<u8>) {
+        if !bytes.is_empty() {
+            let _ = self.typed.send(bytes);
+        }
+    }
+
+    pub fn news(&self) -> News {
+        std::mem::take(&mut lock(&self.shared.news))
+    }
+
+    /// Tells the program its size. Blocks for a moment: not on the interface's
+    /// thread.
+    pub fn resizer(&self) -> impl Fn(Size) + Send + use<> {
+        let shared = Arc::downgrade(&self.shared);
+        move |size| {
+            let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
+            if let Some(pty) = pty {
+                let _ = pty.resize(pty_size(size));
+            }
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // The threads end once the program's side is closed, which this does.
+        if let Some(pty) = lock(&self.shared.pty).take() {
+            let closing = thread::Builder::new().name("terminal closer".into());
+            let _ = closing.spawn(move || pty.hang_up());
+        }
+    }
+}
+
+/// To the end, whatever comes: a program whose output is not read never ends.
+fn read(
+    pty: &Pty,
+    terminal: &SharedTerminal,
+    typed: &queue::Sender<Vec<u8>>,
+    shared: &std::sync::Weak<Shared>,
+    wake: &mut mpsc::Sender<()>,
+) {
+    let mut reader = pty.reader();
+    let mut buffer = vec![0; 64 << 10];
+    loop {
+        let count = match reader.read(&mut buffer) {
+            Ok(0) => return,
+            Ok(count) => count,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return,
+        };
+        let output = terminal.feed(&buffer[..count]);
+        if !output.replies.is_empty() {
+            let _ = typed.send(output.replies);
+        }
+        let Some(shared) = shared.upgrade() else { continue };
+        if !output.events.is_empty() {
+            lock(&shared.news).add(output.events);
+        }
+        // Full means it has been told and has not looked yet.
+        let _ = wake.try_send(());
+    }
+}
+
+fn write(mut writer: impl std::io::Write, typed: &queue::Receiver<Vec<u8>>) {
+    while let Ok(bytes) = typed.recv() {
+        if writer.write_all(&bytes).and_then(|()| writer.flush()).is_err() {
+            return;
+        }
+    }
+}
+
+fn describe(error: &ProcessError) -> String {
+    error.to_string()
+}
+
+fn pty_size(size: Size) -> PtySize {
+    let pixels = |cells: u16, cell: u32| {
+        u16::try_from(u32::from(cells).saturating_mul(cell)).unwrap_or(u16::MAX)
+    };
+    PtySize {
+        rows: size.rows,
+        columns: size.cols,
+        width: pixels(size.cols, size.cell_width),
+        height: pixels(size.rows, size.cell_height),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_last_word_of_a_kind_waits() {
+        let mut news = News::default();
+        news.add(vec![Event::Title("one".into()), Event::Bell, Event::Title("two".into())]);
+        news.add(vec![Event::Bell]);
+        assert_eq!(news.events, [Event::Title("two".into()), Event::Bell]);
+        let note = || Event::Notification { title: String::new(), body: String::new() };
+        news.add((0..5_000).map(|_| note()).collect());
+        assert_eq!(news.events.len(), MOST_EVENTS);
+    }
+
+    #[test]
+    fn a_size_in_pixels_is_no_more_than_a_pty_can_hold() {
+        let size = Size { cols: 4000, rows: 10, cell_width: 20, cell_height: 40 };
+        let size = pty_size(size);
+        assert_eq!((size.width, size.height), (u16::MAX, 400));
+    }
+
+    #[cfg(unix)]
+    mod with_a_shell {
+        use super::*;
+        use futures::StreamExt as _;
+        use ghostty_vt::Options;
+        use overterm_platform::process::warden::Guard;
+        use overterm_platform::{App, Folder, Platform};
+
+        /// Runs `/bin/sh` in a home of its own and gives what the screen says
+        /// once `done` likes it.
+        fn screen(typed: &[&str], done: impl Fn(&str) -> bool) -> (String, Option<Ended>) {
+            let platform = Platform::isolated(App::OVERTERM).unwrap();
+            // Its folder goes with the last of these.
+            let kept = platform.clone();
+            let processes = Processes::new(Guard::Nobody).unwrap();
+            let size = Size { cols: 60, rows: 12, ..Size::default() };
+            let terminal = SharedTerminal::new(&Options { size, ..Options::default() }).unwrap();
+            let (wake, mut woken) = mpsc::channel(1);
+            let session = Session::start(
+                terminal.clone(),
+                processes,
+                size,
+                move || {
+                    let home = platform.folders().path(Folder::Home).to_owned();
+                    let environment = platform.environment().with("PS1", "$ ");
+                    Command::new("/bin/sh", environment).arg("-i").directory(home)
+                },
+                wake,
+            );
+            for text in typed {
+                session.write(text.as_bytes().to_vec());
+            }
+            let mut ended = None;
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                futures::executor::block_on(woken.next());
+                ended = session.news().ended.or(ended);
+                let text = terminal.frame().text();
+                if done(&text) || ended.is_some() || Instant::now() > deadline {
+                    drop((session, kept));
+                    return (text, ended);
+                }
+            }
+        }
+
+        #[test]
+        fn a_shell_answers_what_is_typed_before_it_began() {
+            let (text, ended) =
+                screen(&["echo $((40 + 2)); stty size\r"], |text| text.contains("12 60"));
+            assert!(text.contains("42"), "{text}");
+            assert_eq!(ended, None);
+        }
+
+        #[test]
+        fn its_end_is_told_after_all_it_wrote() {
+            let (text, ended) = screen(&["echo last; exit 3\r"], |_| false);
+            assert!(text.contains("last"), "{text}");
+            assert!(matches!(ended, Some(Ended::Exited(exit, _)) if exit.shell_code() == Some(3)));
+        }
+    }
+}

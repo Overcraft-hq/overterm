@@ -6,12 +6,27 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The app's checks of itself (docs/rust.md, Looking at the pane): it fills its
+# own window, writes its picture and measures itself. Never in what ships.
+diagnose = [
+    "dep:ghostty-vt",
+    "dep:image",
+    "gpui/profiler",
+    "gpui/test-support",
+    "gpui_platform/test-support",
+    "overterm-terminal/diagnose",
+]
+
 [dependencies]
-# Exact: before 1.0, any release may change what we use. The two go together.
-gpui = "=0.3.0"
+ghostty-vt = { path = "../../../core/crates/ghostty-vt", optional = true }
+gpui.workspace = true
 # runtime_shaders: macOS compiles the shaders as the app starts, so a build
 # needs no Metal toolchain (a download of its own since Xcode 26).
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+image = { workspace = true, features = ["png"], optional = true }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-terminal = { path = "../terminal" }
 
 [lints]
 workspace = true

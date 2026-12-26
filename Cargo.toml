@@ -15,6 +15,11 @@ publish = false
 # `name.workspace = true`. One crate's own dependency stays in its Cargo.toml
 # until a second needs it (core/crates/workspace-rules checks both).
 [workspace.dependencies]
+# Exact: before 1.0, any release may change what we use. gpui_platform, the
+# app's, goes with it.
+gpui = "=0.3.0"
+# GPUI's own, for the type it takes a picture's pixels in.
+image = { version = "0.25", default-features = false }
 serde_json = "1"
 toml = "1"
 
