@@ -22,11 +22,14 @@ enum Step {
     Together(Vec<Selection>, String),
     /// Each its own, from the last to the first.
     Apart(Vec<(Selection, String)>),
+    /// More than can be measured at once: the view's text ends here, and is
+    /// filled again (`filling.rs`).
+    From(usize),
 }
 
 /// How the view, which holds `before`, is to be brought to `text` by what
-/// `splices` did.
-fn plan(splices: &[Splice], before: &Rope, text: &Rope) -> Step {
+/// `splices` did, with no more than `most` put in at once.
+fn plan(splices: &[Splice], before: &Rope, text: &Rope, most: usize) -> Step {
     // They are given last first, each with the text as it was then: from the
     // other end, every place is where the ones before it have moved it.
     let mut moved = 0isize;
@@ -40,10 +43,14 @@ fn plan(splices: &[Splice], before: &Rope, text: &Rope) -> Step {
     let (Some(first), Some(last)) = (changes.first(), changes.last()) else {
         return Step::Apart(Vec::new());
     };
+    if changes.iter().map(|(_, new)| new.len()).sum::<usize>() > most {
+        return Step::From(first.0.start);
+    }
     let words = |range: &Selection| text.slice(range.clone()).to_string();
-    let is_one_text = changes.iter().all(|(_, new)| {
-        new.len() == first.1.len() && text.slice(new.clone()) == text.slice(first.1.clone())
-    });
+    let is_one_text = changes.len() <= TOGETHER
+        && changes.iter().all(|(_, new)| {
+            new.len() == first.1.len() && text.slice(new.clone()) == text.slice(first.1.clone())
+        });
     // Two places side by side are one to the view, which is only right when
     // nothing is put there.
     let is_apart = changes.windows(2).all(|pair| pair[0].0.end < pair[1].0.start);
@@ -53,11 +60,7 @@ fn plan(splices: &[Splice], before: &Rope, text: &Rope) -> Step {
     };
     let can_be_selected =
         changes.iter().all(|(old, _)| !is_inside(old.start) && !is_inside(old.end));
-    if is_one_text
-        && (is_apart || first.1.is_empty())
-        && can_be_selected
-        && changes.len() <= TOGETHER
-    {
+    if is_one_text && (is_apart || first.1.is_empty()) && can_be_selected {
         let new = words(&first.1);
         return Step::Together(changes.into_iter().map(|(old, _)| old).collect(), new);
     }
@@ -66,23 +69,37 @@ fn plan(splices: &[Splice], before: &Rope, text: &Rope) -> Step {
             changes.iter().rev().map(|(old, new)| (old.clone(), words(new))).collect(),
         );
     }
-    Step::Apart(vec![(first.0.start..last.0.end, words(&(first.1.start..last.1.end)))])
+    let all = first.1.start..last.1.end;
+    if all.len() > most {
+        return Step::From(first.0.start);
+    }
+    Step::Apart(vec![(first.0.start..last.0.end, words(&all))])
 }
 
 /// Makes `applied`'s changes in the view, whose text was the buffer's before
-/// them, and selects what it says.
+/// them, or when it was not `whole` the beginning of it. Afterwards it may be
+/// the beginning only: with more than `most` to put in, or where the changes
+/// go past what it had: whether it was cut so is the second that comes back.
+/// The first is what `applied` selects, as the view takes it.
 pub(crate) fn follow(
     view: &mut EditorState,
     text: &Rope,
     applied: &Applied,
+    whole: bool,
+    most: usize,
     window: &mut Window,
     cx: &mut Context<EditorState>,
-) {
+) -> (Vec<Place>, bool) {
     if view.is_composing() {
         view.unmark_text(window, cx);
     }
     let before = view.selections();
-    match plan(&applied.splices, view.text(), text) {
+    let held = view.text().len();
+    let is_in = |splice: &Splice| whole || (splice.old_end <= held && splice.start < held);
+    // Last first: those past what the view has are at the front.
+    let (past, changes) = applied.splices.split_at(applied.splices.partition_point(|s| !is_in(s)));
+    let mut is_cut = past.last().is_some_and(|first| cut(view, first.start, window, cx));
+    match plan(changes, view.text(), text, most) {
         Step::Together(places, new) => {
             view.set_selections(places.into_iter().map(|place| (place, false)).collect(), cx);
             view.replace(new, window, cx);
@@ -92,11 +109,32 @@ pub(crate) fn follow(
                 put(view, place, &new, window, cx);
             }
         }
+        Step::From(at) => is_cut |= cut(view, at, window, cx),
     }
-    select(view, &applied.selections, &before, cx);
+    let places = directed(&applied.selections, &before);
+    if !places.is_empty() {
+        view.set_selections(places.clone(), cx);
+    }
+    (places, is_cut)
 }
 
-fn put(
+/// Ends the view's text at `at`; whether it went further.
+fn cut(
+    view: &mut EditorState,
+    at: usize,
+    window: &mut Window,
+    cx: &mut Context<EditorState>,
+) -> bool {
+    let end = view.text().len();
+    if at == 0 && end > 0 {
+        view.set_value("", window, cx);
+    } else if at < end {
+        put(view, at..end, "", window, cx);
+    }
+    at < end
+}
+
+pub(crate) fn put(
     view: &mut EditorState,
     place: Selection,
     new: &str,
@@ -111,14 +149,9 @@ fn put(
     view.set_readonly(true, cx);
 }
 
-/// `selections` in the text's order, the active one and each one's direction
-/// as they were in `before` when they are as many.
-pub(crate) fn select(
-    view: &mut EditorState,
-    selections: &[Selection],
-    before: &[Place],
-    cx: &mut Context<EditorState>,
-) {
+/// `selections`, in the text's order, as the view takes them: the active one
+/// and each one's direction as they were in `before` when they are as many.
+fn directed(selections: &[Selection], before: &[Place]) -> Vec<Place> {
     let mut order: Vec<usize> = (0..before.len()).collect();
     order.sort_by_key(|&index| before[index].0.start);
     let is_same = order.len() == selections.len();
@@ -129,19 +162,52 @@ pub(crate) fn select(
         .collect();
     let active = if is_same { order.iter().position(|&index| index == 0) } else { None };
     if let Some(active) = active.or(places.len().checked_sub(1)) {
-        let active = places.remove(active);
-        places.insert(0, active);
-        view.set_selections(places, cx);
+        places[..=active].rotate_right(1);
     }
+    places
 }
 
-/// Whether the view's text is the buffer's. The whole of it is only read in a
-/// debug build: at every key it would take longer than the key.
-pub(crate) fn agrees(view: &EditorState, text: &Rope) -> bool {
-    if cfg!(debug_assertions) && text.len() < 1 << 20 {
-        return view.text() == text;
+/// Whether the view's text is the buffer's, or its beginning while it is
+/// being filled. The whole of it is only read in a debug build: at every key
+/// it would take longer than the key.
+pub(crate) fn agrees(view: &EditorState, text: &Rope, is_filling: bool) -> bool {
+    let held = view.text();
+    if held.len() > text.len() || (held.len() < text.len() && !is_filling) {
+        return false;
     }
-    view.text().len() == text.len()
+    !cfg!(debug_assertions) || text.len() > 1 << 20 || *held == text.slice(..held.len())
+}
+
+/// `places` as an edit can be made at them: between letters, and none in or at
+/// the edge of another. The view's own aren't always so, when it puts a caret
+/// above or below others.
+pub(crate) fn apart(mut places: Vec<Place>, text: &Rope) -> Vec<Place> {
+    for (place, _) in &mut places {
+        *place = position::clamp(text, place.start)..position::clamp(text, place.end);
+    }
+    let mut order: Vec<usize> = (0..places.len()).collect();
+    order.sort_by_key(|&index| (places[index].0.start, places[index].0.end));
+    let mut kept: Vec<usize> = Vec::with_capacity(order.len());
+    for index in order {
+        if let Some(&last) = kept.last() {
+            let (one, next) = (places[last].0.clone(), places[index].0.clone());
+            let touches = next.start == one.end && (one.is_empty() || next.is_empty());
+            if next.start < one.end || touches {
+                // The active one's name and direction stay.
+                let (keeps, goes) = if index == 0 { (index, last) } else { (last, index) };
+                places[keeps].0 = one.start..one.end.max(next.end);
+                places[goes].0 = 0..0;
+                *kept.last_mut().expect("just seen") = keeps;
+                continue;
+            }
+        }
+        kept.push(index);
+    }
+    if kept.len() == places.len() {
+        return places;
+    }
+    kept.sort_unstable();
+    kept.into_iter().map(|index| places[index].clone()).collect()
 }
 
 /// The view's selections as the buffer has them: in the text's order.
@@ -151,18 +217,36 @@ pub(crate) fn sorted(places: &[Place]) -> Vec<Selection> {
     selections
 }
 
-/// `place` after `splices`: for a caret, or a row, nobody is at.
-pub(crate) fn moved(splices: &[Splice], place: usize, takes_new: bool) -> usize {
-    splices.iter().fold(place, |place, splice| {
-        if place > splice.old_end || (place == splice.old_end && splice.old_end > splice.start) {
-            place - splice.old_end + splice.new_end
-        } else if place > splice.start || (place == splice.start && takes_new) {
-            // Inside what was replaced, or right where something was put in.
-            splice.new_end
-        } else {
-            place
+/// Where places are after some edits: given in the text's order, for there may
+/// be as many of the one as of the other.
+pub(crate) struct Moved<'a> {
+    splices: std::iter::Peekable<std::iter::Rev<std::slice::Iter<'a, Splice>>>,
+    by: isize,
+}
+
+impl<'a> Moved<'a> {
+    pub fn new(splices: &'a [Splice]) -> Self {
+        Self { splices: splices.iter().rev().peekable(), by: 0 }
+    }
+
+    /// `takes_new` is whether what was put in right here goes before it.
+    pub fn go(&mut self, place: usize, takes_new: bool) -> usize {
+        let is_past = |splice: &&Splice| {
+            place > splice.old_end || (place == splice.old_end && splice.old_end > splice.start)
+        };
+        while let Some(splice) = self.splices.next_if(is_past) {
+            self.by += splice.new_end as isize - splice.old_end as isize;
         }
-    })
+        // Inside what was replaced, or right where something was put in.
+        let is_in =
+            |splice: &&&Splice| place > splice.start || (place == splice.start && takes_new);
+        let place = self.splices.peek().filter(is_in).map_or(place, |splice| splice.new_end);
+        place.saturating_add_signed(self.by)
+    }
+}
+
+pub(crate) fn moved(splices: &[Splice], place: usize, takes_new: bool) -> usize {
+    Moved::new(splices).go(place, takes_new)
 }
 
 /// The lines put in, less those taken out, above `line`.
@@ -174,18 +258,21 @@ pub(crate) fn lines_added_above(splices: &[Splice], line: usize) -> isize {
         .sum()
 }
 
-/// The longest of the lines `range` touches, in bytes.
+/// The longest of the lines `range` touches, in bytes; read a piece at a time,
+/// which is faster than line by line.
 pub(crate) fn longest_line(text: &Rope, range: Selection) -> usize {
-    let first = position::line(text, range.start);
-    let last = position::line(text, range.end);
-    let mut longest = 0;
-    let mut start = position::line_start(text, first);
-    for line in first..=last {
-        let end = position::line_start(text, line + 1);
-        longest = longest.max(end - start);
-        start = end;
+    let start = position::line_start(text, position::line(text, range.start));
+    let end = position::line_start(text, position::line(text, range.end) + 1);
+    let (mut longest, mut length) = (0, 0);
+    for chunk in text.slice(start..end).chunks() {
+        let mut lines = chunk.split('\n');
+        length += lines.next().map_or(0, str::len);
+        for line in lines {
+            longest = longest.max(length);
+            length = line.len();
+        }
     }
-    longest
+    longest.max(length)
 }
 
 #[cfg(test)]
@@ -200,7 +287,7 @@ mod tests {
             changes.iter().map(|(range, text)| Change::new(range.clone(), *text)).collect();
         let edit = Edit { changes, selections: vec![] };
         let applied = buffer.edit(edit, Kind::Command, &[]).expect("of this text");
-        plan(&applied.splices, &before, buffer.text())
+        plan(&applied.splices, &before, buffer.text(), 1000)
     }
 
     #[test]
@@ -216,6 +303,47 @@ mod tests {
         assert_eq!(step, Step::Apart(vec![(2..3, "z".into()), (0..1, "xy".into())]));
         assert_eq!(planned("abc", &[]), Step::Apart(vec![]));
         assert_eq!(planned("\r\n", &[(1..1, "x")]), Step::Apart(vec![(1..1, "x".into())]));
+    }
+
+    #[test]
+    fn a_long_one_is_left_to_be_filled() {
+        let long = "x".repeat(1001);
+        assert_eq!(planned("abc", &[(1..2, &long)]), Step::From(1));
+        let text = "ab".repeat(1000);
+        let changes: Vec<_> =
+            (0..1000).map(|at| (at * 2..at * 2 + 1, if at == 1 { "" } else { "c" })).collect();
+        assert_eq!(planned(&text, &changes[1..]), Step::From(2));
+    }
+
+    #[test]
+    fn places_go_with_the_edits() {
+        let mut buffer = Buffer::new(Rope::from_str("0123456789"));
+        let changes = vec![Change::new(1..3, "abc"), Change::new(5..5, "x"), Change::new(7..9, "")];
+        let edit = Edit { changes, selections: vec![] };
+        let splices = buffer.edit(edit, Kind::Command, &[]).unwrap().splices;
+        // 0abc34x569
+        let all = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        let after = |takes_new| all.map(|place| moved(&splices, place, takes_new));
+        assert_eq!(after(false), [0, 1, 4, 4, 5, 6, 8, 9, 9, 9, 10]);
+        assert_eq!(after(true), [0, 4, 4, 4, 5, 7, 8, 9, 9, 9, 10]);
+        let mut together = Moved::new(&splices);
+        assert_eq!(all.map(|place| together.go(place, true)), after(true));
+    }
+
+    #[test]
+    fn places_are_apart_and_between_letters() {
+        let text = Rope::from_str("a😀bcdef");
+        let places = |places: &[(Selection, bool)]| apart(places.to_vec(), &text);
+        let fine = [(6..7, true), (0..1, false), (8..8, false)];
+        assert_eq!(places(&fine), fine);
+        assert_eq!(places(&[(3..3, false), (6..9, true)]), [(1..1, false), (6..9, true)]);
+        // The active one is still the first, and the caret at its start.
+        assert_eq!(places(&[(7..9, true), (5..8, false)]), [(5..9, true)]);
+        assert_eq!(
+            places(&[(9..9, false), (5..5, false), (5..7, true)]),
+            [(9..9, false), (5..7, false)]
+        );
+        assert_eq!(places(&[(5..5, false), (5..5, false)]), [(5..5, false)]);
     }
 
     #[test]

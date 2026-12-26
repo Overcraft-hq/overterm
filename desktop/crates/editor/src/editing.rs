@@ -9,13 +9,15 @@ use overterm_text::{Applied, Edit, Kind, LineEnding, Rope, Selection, Splice};
 
 use crate::bridge::{self, Place, sorted};
 use crate::colors::LONG_LINE;
+use crate::filling::Going;
 use crate::input::put_at;
 use crate::keys;
 use crate::pane::{EditorEvent, EditorPane};
 
 impl EditorPane {
+    /// The view's selections, the active one first.
     pub(crate) fn places(&self, cx: &App) -> Vec<Place> {
-        self.view.read(cx).selections()
+        bridge::apart(self.view.read(cx).selections(), self.text())
     }
 
     /// Every change of the text by the person goes through here: to the
@@ -40,8 +42,13 @@ impl EditorPane {
     /// Brings the view, and all that follows the text, to the buffer's.
     pub(crate) fn follow(&mut self, applied: Applied, window: &mut Window, cx: &mut Context<Self>) {
         self.composing = None;
+        let (whole, most) = (self.filling.is_none(), 4 * self.piece);
+        let scrolled = self.view.read(cx).scroll_y_f64();
         let text = self.document.buffer().text();
-        self.view.update(cx, |view, cx| bridge::follow(view, text, &applied, window, cx));
+        let (places, is_cut) = self
+            .view
+            .update(cx, |view, cx| bridge::follow(view, text, &applied, whole, most, window, cx));
+        self.fill(Going { places, scrolled: is_cut.then_some(scrolled) }, window, cx);
         self.followed(&applied.splices, window, cx);
     }
 
@@ -53,7 +60,7 @@ impl EditorPane {
         cx: &mut Context<Self>,
     ) {
         let text = self.document.buffer().text().clone();
-        if !bridge::agrees(self.view.read(cx), &text) {
+        if !bridge::agrees(self.view.read(cx), &text, self.filling.is_some()) {
             // It never is so; if it were, what is seen would not be what is
             // saved. The view is given the whole text again.
             let held = self.view.read(cx).text();
@@ -164,7 +171,7 @@ impl EditorPane {
         let active = new.or(selections.first()).cloned();
         let rest = selections.iter().filter(|one| Some(*one) != active.as_ref()).cloned();
         let places = active.iter().cloned().chain(rest).map(|one| (one, false)).collect();
-        self.view.update(cx, |view, cx| view.set_selections(places, cx));
+        self.go(places, cx);
         self.document.buffer_mut().end_step();
         self.seen = self.places(cx);
         self.whole_word = whole_word;
@@ -175,7 +182,11 @@ impl EditorPane {
     /// is a step of its own.
     pub(crate) fn looked_at(&mut self, cx: &mut Context<Self>) {
         let places = self.places(cx);
+        if places != self.view.read(cx).selections() {
+            self.view.update(cx, |view, cx| view.set_selections(places.clone(), cx));
+        }
         if places != self.seen {
+            self.stay();
             self.seen = places;
             self.whole_word = false;
             self.document.buffer_mut().end_step();

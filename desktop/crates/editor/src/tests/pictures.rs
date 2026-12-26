@@ -53,6 +53,8 @@ impl Stage {
             eprintln!("no pictures: nothing here can draw");
             return None;
         };
+        // A file is read on a thread the test's clock doesn't know.
+        cx.allow_parking();
         cx.update(|cx| {
             overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
             crate::init(cx);
@@ -84,13 +86,18 @@ impl Stage {
             .unwrap()
     }
 
-    pub fn frame(&mut self) {
+    /// Laid out and painted, but for the graphics card's part.
+    pub fn frame_only(&mut self) {
         self.cx
             .update_window(self.window, |_, window, cx| {
                 window.refresh();
                 window.draw(cx).clear(cx);
             })
             .unwrap();
+    }
+
+    pub fn frame(&mut self) {
+        self.frame_only();
         self.cx.run_until_parked();
     }
 
@@ -202,6 +209,28 @@ fn found_and_composed_and_asked() {
     });
     stage.settle();
     stage.picture("composing");
+}
+
+#[test]
+fn asked_about_a_file() {
+    let files = tempfile::tempdir().unwrap();
+    let file = files.path().join("greeting.rs");
+    std::fs::write(&file, SAMPLE).unwrap();
+    let platform = overterm_platform::Platform::isolated(super::APP).unwrap();
+    let path = file.clone();
+    let Some(mut stage) = Stage::new((900., 300.), |window, cx| {
+        EditorPane::open(path, &platform, Options::default(), Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    stage.update(|pane, window, cx| pane.type_text(None, "// Mine.\n", window, cx));
+    std::fs::write(&file, "// Theirs.\n").unwrap();
+    stage.update(|pane, window, cx| pane.look_at_file(window, cx));
+    stage.cx.run_until_parked();
+    stage.settle();
+    let picture = stage.picture("asked");
+    let look = Look::default();
+    assert!(count(&picture, look.background.blend(look.warning)) > 10_000, "nothing is asked");
 }
 
 #[test]

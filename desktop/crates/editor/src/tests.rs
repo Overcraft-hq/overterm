@@ -3,7 +3,10 @@
 #![allow(clippy::single_range_in_vec_init, reason = "one selection is a list of one range")]
 
 mod disk;
+mod filling;
 mod finding;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod measure;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod random;

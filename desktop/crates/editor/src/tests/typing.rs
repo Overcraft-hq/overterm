@@ -151,3 +151,16 @@ fn what_is_pasted_ends_its_lines_as_the_text_does(cx: &mut TestAppContext) {
     cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-v" } else { "ctrl-v" });
     assert_eq!(shown(&pane, cx), "1\r\n2\r\n3\r\n|a\r\nb\r\n");
 }
+
+#[gpui::test]
+fn carets_put_below_others(cx: &mut TestAppContext) {
+    let (pane, cx) = of_text("ab\n\n😀c\n", Options::default(), cx);
+    select(&pane, &[2..2], cx);
+    let below = crate::Command::all().iter().find(|one| one.id == "editor.addCaretBelow").unwrap();
+    for _ in 0..2 {
+        cx.update(|window, cx| window.dispatch_action(below.action(), cx));
+        cx.run_until_parked();
+    }
+    cx.simulate_input("x");
+    assert_eq!(shown(&pane, cx), "abx|\nx|\n😀x|c\n");
+}

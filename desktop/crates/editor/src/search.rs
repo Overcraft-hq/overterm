@@ -15,7 +15,7 @@ use gpui_base::input::{
 };
 use overterm_text::{Cancel, Finder, Query, Selection, Splice, position};
 
-use crate::bridge::moved;
+use crate::bridge::{Moved, moved};
 use crate::pane::EditorPane;
 
 /// More are counted as "100000+" and still gone through one by one.
@@ -56,6 +56,11 @@ impl Search {
     #[cfg(test)]
     pub fn places(&self) -> &[Selection] {
         &self.matches
+    }
+
+    #[cfg(test)]
+    pub fn is_looking(&self) -> bool {
+        self.looking.is_some()
     }
 
     /// Another look: they are drawn again.
@@ -152,6 +157,13 @@ impl EditorPane {
         cx.notify();
     }
 
+    #[cfg(test)]
+    pub(crate) fn look_for(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(search) = &self.search else { return };
+        search.field.clone().update(cx, |field, cx| field.set_value(text.to_owned(), window, cx));
+        self.query_changed(cx);
+    }
+
     /// Whether there was a bar to close.
     pub(crate) fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(search) = self.search.take() else { return false };
@@ -234,7 +246,7 @@ impl EditorPane {
         search.chosen.clone_from(&place);
         search.marked = None;
         if let Some(place) = place {
-            self.view.update(cx, |view, cx| view.set_selections(vec![(place, false)], cx));
+            self.go(vec![(place, false)], cx);
         }
         cx.notify();
     }
@@ -287,13 +299,15 @@ impl EditorPane {
     /// The text changed: the matches go with it, and are looked for again.
     pub(crate) fn search_followed(&mut self, splices: &[Splice], cx: &mut Context<Self>) {
         let Some(search) = &mut self.search else { return };
-        let follow = |place: &Selection| {
-            let new = moved(splices, place.start, true)..moved(splices, place.end, false);
+        let follow = |moved: &mut Moved, place: &Selection| {
+            let new = moved.go(place.start, true)..moved.go(place.end, false);
             // What was changed inside isn't a match until it is found again.
             (new.end > new.start && new.len() == place.len()).then_some(new)
         };
-        search.matches = search.matches.iter().filter_map(follow).collect();
-        search.chosen = search.chosen.as_ref().and_then(follow);
+        let mut all = Moved::new(splices);
+        search.matches = search.matches.iter().filter_map(|one| follow(&mut all, one)).collect();
+        search.chosen =
+            search.chosen.as_ref().and_then(|one| follow(&mut Moved::new(splices), one));
         search.origin = moved(splices, search.origin, false);
         search.marked = None;
         self.search_again(SETTLE, false, cx);

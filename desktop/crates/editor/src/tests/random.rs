@@ -1,6 +1,8 @@
 //! Whatever is done to it, the view shows what the buffer has: a different
 //! text there would be edits made to letters nobody sees.
 
+use std::time::Duration;
+
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use overterm_text::{Rope, position};
 use proptest::prelude::*;
@@ -44,6 +46,8 @@ enum Step {
     Outside(String),
     Paste(String),
     Click(Index, Index),
+    /// Time goes by, and a long text comes to the view.
+    Wait(u8),
 }
 
 fn step() -> impl Strategy<Value = Step> {
@@ -62,6 +66,7 @@ fn step() -> impl Strategy<Value = Step> {
         2 => text().prop_map(Step::Outside),
         1 => text().prop_map(Step::Paste),
         1 => (any::<Index>(), any::<Index>()).prop_map(|(a, b)| Step::Click(a, b)),
+        4 => (1u8..12).prop_map(Step::Wait),
     ]
 }
 
@@ -124,6 +129,12 @@ fn take(step: &Step, pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
             let at = gpui::point(at(a, 600), at(b, 400));
             cx.simulate_click(at, gpui::Modifiers::default());
         }
+        Step::Wait(time) => {
+            for _ in 0..*time {
+                cx.executor().advance_clock(Duration::from_millis(1));
+                cx.run_until_parked();
+            }
+        }
     }
     cx.run_until_parked();
 }
@@ -132,7 +143,9 @@ fn take(step: &Step, pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
 fn agree(pane: &Entity<EditorPane>, cx: &mut VisualTestContext, after: &Step) {
     pane.read_with(cx, |pane, cx| {
         let view = pane.view.read(cx);
-        assert_eq!(view.text(), pane.text(), "after {after:?}");
+        let held = view.text();
+        assert_eq!(*held, pane.text().slice(..held.len()), "after {after:?}");
+        assert_eq!(held.len() == pane.text().len(), pane.filling.is_none(), "after {after:?}");
         for (one, _) in view.selections() {
             assert_eq!(position::clamp(pane.text(), one.start), one.start, "after {after:?}");
             assert_eq!(position::clamp(pane.text(), one.end), one.end, "after {after:?}");
@@ -165,6 +178,8 @@ proptest! {
                 ..Options::default()
             };
             let (pane, cx) = of_text(&first, options, &mut cx);
+            // So that the test's texts are long ones.
+            pane.update(cx, |pane, _| pane.piece = 50);
             for step in &steps {
                 take(step, &pane, cx);
                 agree(&pane, cx, step);
@@ -175,6 +190,10 @@ proptest! {
                 take(&Step::Undo, &pane, cx);
                 agree(&pane, cx, &Step::Undo);
             }
+            while pane.read_with(cx, |pane, _| pane.filling.is_some()) {
+                take(&Step::Wait(1), &pane, cx);
+            }
+            agree(&pane, cx, &Step::Wait(1));
             pane.read_with(cx, |pane, _| assert_eq!(*pane.text(), first.as_str()));
         }
         cx.quit();

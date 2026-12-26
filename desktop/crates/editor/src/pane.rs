@@ -7,14 +7,18 @@ use gpui::{
     IntoElement, Pixels, Render, Role, SharedString, Subscription, Task, Window, canvas, div,
     prelude::*, px, relative,
 };
-use gpui_base::input::{Editor, EditorState, InputAccessibility, InputEditorStyle, TabSize};
+use gpui_base::input::{
+    Editor, EditorState, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll, SelectToEnd,
+    TabSize,
+};
 use overterm_platform::{Folder, Platform};
 use overterm_syntax::Language;
 use overterm_text::{Document, IndentStyle, OpenError, Rope, Selection, position};
 
-use crate::bridge::{Place, sorted};
+use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
 use crate::disk::Disk;
+use crate::filling::{Filling, Going, PIECE};
 use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
@@ -120,14 +124,20 @@ pub struct EditorPane {
     wraps: bool,
     stage: Stage,
     _reading: Option<Task<()>>,
+    /// While the view has only the beginning of the text.
+    pub(crate) filling: Option<Filling>,
+    /// How much of it the view gets at once.
+    pub(crate) piece: usize,
     /// The file, until the document has it.
     opening: Option<PathBuf>,
+    /// What is to be selected when it is read.
+    asked_for: Vec<Selection>,
     was_unsaved: bool,
     _subscriptions: Vec<Subscription>,
 }
 
 /// What is read of a file before any of it is shown.
-struct Read {
+pub(crate) struct Read {
     document: Document,
     language: Option<&'static Language>,
     indent: IndentStyle,
@@ -135,7 +145,7 @@ struct Read {
 }
 
 impl Read {
-    fn of(document: Document, language: Option<&'static Language>) -> Self {
+    pub fn of(document: Document, language: Option<&'static Language>) -> Self {
         let text = document.buffer().text();
         let language = language.or_else(|| {
             let line = position::line_start(text, 1).min(1000);
@@ -145,24 +155,10 @@ impl Read {
         Self {
             language,
             indent: IndentStyle::detect(text, language.map(|language| language.id)),
-            has_long_lines: longest_line(text) > LONG_LINE,
+            has_long_lines: longest_line(text, 0..text.len()) > LONG_LINE,
             document,
         }
     }
-}
-
-/// Of the whole text, read a piece at a time: faster than line by line.
-fn longest_line(text: &Rope) -> usize {
-    let (mut longest, mut length) = (0, 0);
-    for chunk in text.chunks() {
-        let mut lines = chunk.split('\n');
-        length += lines.next().map_or(0, str::len);
-        for line in lines {
-            longest = longest.max(length);
-            length = line.len();
-        }
-    }
-    longest.max(length)
 }
 
 impl EditorPane {
@@ -259,7 +255,10 @@ impl EditorPane {
             wraps: false,
             stage: Stage::Ready,
             _reading: None,
+            filling: None,
+            piece: PIECE,
             opening: None,
+            asked_for: Vec::new(),
             was_unsaved: false,
             _subscriptions: subscriptions,
         };
@@ -288,17 +287,20 @@ impl EditorPane {
     }
 
     /// A whole new text, with no past.
-    fn take(&mut self, read: Read, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn take(&mut self, read: Read, window: &mut Window, cx: &mut Context<Self>) {
         self.document = read.document;
         self.indent = read.indent;
         self.has_long_lines = read.has_long_lines;
         self.opening = None;
         let text = self.document.buffer().text().clone();
-        self.view.update(cx, |view, cx| view.set_value(text.to_string(), window, cx));
+        self.view.update(cx, |view, cx| view.set_value("", window, cx));
         self.stage = Stage::Ready;
-        self.seen = self.places(cx);
         self.colors.reset(read.language, &text);
         self.set_wraps(self.wants_wrap(read.language), window, cx);
+        let asked_for = std::mem::take(&mut self.asked_for);
+        let places = self.valid(&asked_for);
+        self.fill(Going { places, scrolled: None }, window, cx);
+        self.seen = self.places(cx);
         self.dress(cx);
         self.parse(cx);
     }
@@ -358,15 +360,14 @@ impl EditorPane {
         sorted(&self.places(cx))
     }
 
-    /// Selects these, the first of them the active one, and goes there.
+    /// Selects these, the first of them the active one, and goes there; when
+    /// the file isn't read yet, once it is.
     pub fn select(&mut self, selections: &[Selection], cx: &mut Context<Self>) {
-        let text = self.document.buffer().text();
-        let place = |one: &Selection| {
-            let start = position::clamp(text, one.start);
-            (start..position::clamp(text, one.end).max(start), false)
-        };
-        let places = selections.iter().map(place).collect();
-        self.view.update(cx, |view, cx| view.set_selections(places, cx));
+        if self.is_reading() {
+            self.asked_for = selections.to_vec();
+        } else {
+            self.go(self.valid(selections), cx);
+        }
     }
 
     pub fn file(&self) -> Option<&Path> {
@@ -422,6 +423,19 @@ impl EditorPane {
     }
 
     // Among themselves
+
+    /// As places in this text, whoever they are from.
+    fn valid(&self, selections: &[Selection]) -> Vec<Place> {
+        let text = self.document.buffer().text();
+        let place = |one: &Selection| {
+            let start = position::clamp(text, one.start);
+            (start..position::clamp(text, one.end).max(start), false)
+        };
+        if selections.is_empty() {
+            return vec![(0..0, false)];
+        }
+        selections.iter().map(place).collect()
+    }
 
     pub(crate) fn can_edit(&self) -> bool {
         matches!(self.stage, Stage::Ready) && !self.is_read_only()
@@ -522,6 +536,16 @@ impl EditorPane {
                     .on_action(cx.listener(Self::delete_lines))
                     .on_action(cx.listener(Self::join_lines))
             })
+            // The view would take what it has for all there is.
+            .capture_action(cx.listener(|pane, _: &SelectAll, window, cx| {
+                pane.fill_whole(window, cx);
+            }))
+            .capture_action(cx.listener(|pane, _: &MoveToEnd, window, cx| {
+                pane.fill_whole(window, cx);
+            }))
+            .capture_action(cx.listener(|pane, _: &SelectToEnd, window, cx| {
+                pane.fill_whole(window, cx);
+            }))
             .on_action(cx.listener(Self::tab))
             .on_action(cx.listener(Self::back_tab))
             .on_action(cx.listener(Self::escape))

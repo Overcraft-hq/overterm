@@ -178,6 +178,24 @@ fn closing_asks_when_something_would_be_lost(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn closing_right_after_saving_asks_nothing(cx: &mut TestAppContext) {
+    let files = Files::new();
+    let path = files.write("a", "one\n");
+    let (pane, cx) = of_file(&path, &files.platform, cx);
+    cx.simulate_input("x");
+    let may = cx.update(|window, cx| {
+        pane.update(cx, |pane, cx| {
+            pane.save(window, cx).detach();
+            pane.may_close(window, cx)
+        })
+    });
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+    assert_eq!(may.now_or_never(), Some(true));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "xone\n");
+}
+
+#[gpui::test]
 fn what_is_no_text_says_so(cx: &mut TestAppContext) {
     let files = Files::new();
     let path = files.folder.path().join("a.bin");

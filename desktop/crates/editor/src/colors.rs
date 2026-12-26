@@ -12,7 +12,7 @@ use gpui_base::input::{
 use overterm_syntax::{Language, Syntax, paint};
 use overterm_text::{Cancel, Rope, Splice, position};
 
-use crate::bridge::moved;
+use crate::bridge::{Moved, moved};
 use crate::pane::EditorPane;
 
 /// The view gives a longer line no colours, and this is not asked for them.
@@ -31,12 +31,11 @@ pub(crate) struct Painted {
 impl Painted {
     /// What was coloured stays so where it goes, until it is looked up again.
     fn follow(&mut self, splices: &[Splice]) {
-        let go = |range: &Range<usize>| {
-            moved(splices, range.start, false)..moved(splices, range.end, true)
-        };
-        self.covered = go(&self.covered);
+        self.covered =
+            moved(splices, self.covered.start, false)..moved(splices, self.covered.end, true);
+        let mut all = Moved::new(splices);
         self.runs.retain_mut(|(range, _)| {
-            *range = go(range);
+            *range = all.go(range.start, false)..all.go(range.end, true);
             range.start < range.end
         });
     }

@@ -28,6 +28,7 @@ pub(crate) struct Disk {
     busy: Option<Task<()>>,
     wants_look: bool,
     wants_save: bool,
+    is_saving: bool,
     /// Who waits for the next save.
     waiting: Vec<oneshot::Sender<bool>>,
     pub(crate) notice: Option<Notice>,
@@ -179,12 +180,13 @@ impl EditorPane {
                     return answer(waiting, false);
                 }
             };
+            self.disk.is_saving = true;
             let saved = cx.background_executor().spawn(async move { save.run() });
             self.disk.busy = Some(cx.spawn_in(window, async move |pane, cx| {
                 let saved = saved.await;
                 let is_saved = saved.is_ok();
                 let _ = pane.update_in(cx, |pane, window, cx| {
-                    pane.disk.busy = None;
+                    (pane.disk.busy, pane.disk.is_saving) = (None, false);
                     match saved {
                         Ok(saved) => {
                             pane.document.saved(saved);
@@ -308,6 +310,19 @@ impl EditorPane {
     pub fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         if !self.is_unsaved() {
             return Task::ready(true);
+        }
+        if self.disk.is_saving {
+            // Saved, and closed at once: nobody wants to be asked about that.
+            let saved = self.save(window, cx);
+            return cx.spawn_in(window, async move |pane, cx| {
+                if saved.await {
+                    return true;
+                }
+                match pane.update_in(cx, |pane, window, cx| pane.may_close(window, cx)) {
+                    Ok(may) => may.await,
+                    Err(_) => false,
+                }
+            });
         }
         let question = format!("Save the changes to “{}”?", self.name());
         let answer = window.prompt(

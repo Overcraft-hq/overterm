@@ -23,6 +23,7 @@ mod bridge;
 mod colors;
 mod disk;
 mod editing;
+mod filling;
 mod input;
 mod keys;
 mod look;
