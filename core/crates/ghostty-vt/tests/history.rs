@@ -5,7 +5,8 @@ mod common;
 
 use common::{at, fed, options, screen, terminal};
 use ghostty_vt::{
-    Adjust, Matches, Options, Scroll, ScrollPosition, Selection, Size, Terminal, TextFormat,
+    Adjust, Matches, Options, Scroll, ScrollPosition, Selection, SharedTerminal, Size, Terminal,
+    TextFormat,
 };
 
 fn numbered(count: usize) -> String {
@@ -303,6 +304,83 @@ fn a_match_goes_over_the_end_of_a_row_and_stays_on_its_text() {
     find_all(&mut terminal, "three");
     let found = terminal.all_matches();
     assert_eq!(text(&terminal, found.first().copied()), "three");
+}
+
+/// What a pane keeps by default is tens of thousands of lines, and a letter is
+/// in them a million times: only the newest are read, and going through those
+/// is as it is in a few.
+#[test]
+fn a_letter_is_found_in_a_full_scrollback() {
+    let options =
+        Options { scrollback_bytes: 50_000_000, scrollback_lines: 1 << 30, ..options(80, 22) };
+    let shared = SharedTerminal::new(&options).expect("a terminal");
+    let line = |n: usize| format!("{n} here we see the tree, and the sea between\r\n");
+    let block: String = (0..5_000).map(line).collect();
+    for _ in 0..16 {
+        shared.feed(block.as_bytes());
+    }
+    assert!(shared.with(|terminal| terminal.scroll_position().total) > 60_000);
+    let read = || {
+        while !shared.with(|terminal| terminal.find_more()).complete {}
+        shared.with(|terminal| terminal.matches())
+    };
+    shared.with(|terminal| terminal.find("e")).expect("asked");
+    let found = read();
+    assert!(found.more && (10_000..40_000).contains(&found.found), "{found:?}");
+
+    // Up and down again, one after the other.
+    let older = || shared.with(|terminal| terminal.choose_older()).expect("one").start;
+    let newer = || shared.with(|terminal| terminal.choose_newer()).expect("one").start;
+    let up: Vec<_> = (0..100).map(|_| older()).collect();
+    assert!(up.windows(2).all(|two| two[1] < two[0]), "{up:?}");
+    let down: Vec<_> = (0..99).map(|_| newer()).collect();
+    assert!(down.iter().eq(up[..99].iter().rev()));
+    assert_eq!(shared.with(|terminal| terminal.matches()).chosen, Some(0));
+
+    // Output takes the chosen one above all that are kept: it stays chosen,
+    // without a number, and the one after it is the oldest known.
+    shared.feed(block.as_bytes());
+    let found = read();
+    assert_eq!((found.chosen, found.more), (None, true));
+    assert!(found.found < 50_000, "{found:?}");
+    let chosen = shared.with(|terminal| terminal.chosen_start()).expect("still there");
+    let after = newer();
+    assert!(after > chosen);
+    let all = shared.with(|terminal| terminal.all_matches());
+    assert_eq!(all.last().map(|found| found.start), Some(after));
+
+    // All of it gone, and all there is read again.
+    for _ in 0..16 {
+        shared.feed(block.as_bytes());
+    }
+    assert_eq!(shared.with(|terminal| terminal.chosen_start()), None);
+    assert!(read().found >= 10_000);
+    let all = shared.with(|terminal| terminal.all_matches());
+    assert!(all.windows(2).all(|two| two[1].start < two[0].start));
+
+    // What is rare is found to the first line.
+    shared.with(|terminal| terminal.find("4999 here")).expect("asked");
+    let found = read();
+    assert!(!found.more && found.found > 10, "{found:?}");
+    let up: Vec<_> = (0..found.found).map(|_| older()).collect();
+    assert!(up.windows(2).all(|two| two[1].row + 5_000 == two[0].row), "{up:?}");
+    assert_eq!(older(), up[0], "round");
+}
+
+/// A choice made before the lines above are read doesn't go round.
+#[test]
+fn a_choice_waits_for_the_lines_above() {
+    let mut terminal = fed(80, 5, &(numbered(60_000) + "line 7 again"));
+    terminal.find("line 7 ").expect("asked");
+    let newest = terminal.choose_older().expect("on the screen").start;
+    for _ in 0..1_000 {
+        let next = terminal.choose_older().expect("one").start;
+        assert!(next <= newest);
+        if terminal.matches().complete {
+            break;
+        }
+        assert_eq!(next, newest);
+    }
 }
 
 /// Ghostty's own list is not in order while the screen's rows are on two of

@@ -67,7 +67,7 @@ impl Terminal {
     }
 
     /// `at` was made since the terminal last changed.
-    fn point(&self, at: &sys::GhosttyGridRef) -> Option<Point> {
+    pub(crate) fn point(&self, at: &sys::GhosttyGridRef) -> Option<Point> {
         let mut point = sys::GhosttyPointCoordinate::default();
         let tag = sys::GHOSTTY_POINT_TAG_SCREEN;
         // SAFETY: our terminal and a reference into it.

@@ -306,6 +306,12 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// Lines with a colour for every few characters, no two alike.
+/// Lines a letter is in many times.
+pub fn prose() -> String {
+    let line = |n: usize| format!("{n} here we see the tree, and the sea between the three\n");
+    (0..5_000).map(line).collect()
+}
+
 pub fn dense() -> String {
     let mut out = String::new();
     let mut seed = 1_u32;

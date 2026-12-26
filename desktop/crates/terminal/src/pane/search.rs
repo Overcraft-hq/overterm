@@ -40,7 +40,7 @@ impl Search {
     /// "3/12", counted from the newest as Ghostty does; "…" until any is
     /// found or all is read.
     fn count(&self) -> String {
-        let Matches { found, chosen, complete } = self.matches;
+        let Matches { found, chosen, complete, .. } = self.matches;
         match chosen {
             _ if self.text.is_empty() => String::new(),
             Some(chosen) => format!("{}/{found}", chosen + 1),

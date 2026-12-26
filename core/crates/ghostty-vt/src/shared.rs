@@ -87,6 +87,7 @@ impl SharedTerminal {
             } else if took < TURN / 4 {
                 escapes = (escapes * 2).min(MOST_ESCAPES);
             }
+            terminal.keep_up(now.len());
             if rest.is_empty() || shared.waiting.load(Ordering::Relaxed) > 0 {
                 let said = terminal.take_output();
                 output.replies.extend(said.replies);

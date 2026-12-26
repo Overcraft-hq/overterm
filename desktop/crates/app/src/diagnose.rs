@@ -243,6 +243,8 @@ impl Diagnosis {
 
     async fn measure(&self, cx: &mut AsyncApp) -> Result<()> {
         let home = self.home()?;
+        std::fs::write(home.join("prose.txt"), scenes::prose())
+            .map_err(|error| error.to_string())?;
         std::fs::write(home.join("dense.txt"), scenes::dense())
             .map_err(|error| error.to_string())?;
         let mut report = String::new();
@@ -386,15 +388,39 @@ impl Diagnosis {
     /// Looks for a text through every line held, first while nothing else
     /// happens, then with output pouring in.
     async fn search(&self, shown: &Shown, report: &mut String, cx: &mut AsyncApp) {
-        for (what, line) in [
-            ("dense lines", "i=0; while [ $i -lt 3 ]; do cat dense.txt; i=$((i+1)); done"),
-            ("dense lines, more coming", "while :; do cat dense.txt; done"),
+        for (what, line, texts, wait) in [
+            (
+                "a full scrollback",
+                "i=0; while [ $i -lt 40 ]; do cat prose.txt; i=$((i+1)); done",
+                ["e", "between", "nowhere at all"],
+                6000,
+            ),
+            (
+                "a full scrollback, more coming",
+                "while :; do cat prose.txt; done",
+                ["e", "between", "nowhere at all"],
+                2500,
+            ),
+            (
+                "dense lines",
+                "i=0; while [ $i -lt 3 ]; do cat dense.txt; i=$((i+1)); done",
+                ["abc", "", "nowhere at all"],
+                2500,
+            ),
+            (
+                "dense lines, more coming",
+                "while :; do cat dense.txt; done",
+                ["abc", "", "nowhere at all"],
+                2500,
+            ),
         ] {
             shown.enter(line, cx);
-            pause(cx, 2500).await;
+            pause(cx, wait).await;
             let held = cx.update(|cx| shown.pane.read(cx).lines());
-            for text in ["abc", "nowhere at all"] {
+            for text in texts.into_iter().filter(|text| !text.is_empty()) {
                 shown.find(text, cx);
+                // One is chosen while the rest is still read.
+                shown.keys("enter", cx);
                 let begun = Instant::now();
                 let (mut late, mut read) = (Duration::ZERO, None);
                 while begun.elapsed() < Duration::from_secs(3) {
@@ -403,22 +429,25 @@ impl Diagnosis {
                     late = late.max(asked.elapsed());
                     let matches = cx.update(|cx| shown.pane.read(cx).matches());
                     if let Some(matches) = matches.filter(|matches| matches.complete) {
-                        read = Some((begun.elapsed(), matches.found));
+                        read = Some((begun.elapsed(), matches));
                         break;
                     }
                 }
                 let ms = |time: Duration| time.as_secs_f64() * 1e3;
                 let _ = match read {
-                    Some((took, found)) => writeln!(
+                    Some((took, matches)) => writeln!(
                         report,
-                        "search, {what}: {held} lines read in {:.0} ms, {found} found, \
+                        "search, {what}: {held} lines, {text:?} read in {:.0} ms, \
+                         {}{} found, \
                          the interface's thread late by {:.1} ms at most",
                         ms(took),
+                        matches.found,
+                        if matches.more { " and more" } else { "" },
                         ms(late)
                     ),
                     None => writeln!(report, "search, {what}: not read to the end in 3 s"),
                 };
-                if text == "abc" {
+                if text == texts[0] {
                     self.sample("  open", 3, shown, report, cx).await;
                 }
             }
