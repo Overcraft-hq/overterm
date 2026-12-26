@@ -4251,6 +4251,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-vim"
+version = "0.0.0"
+dependencies = [
+ "overterm-text",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-workspace-rules"
 version = "0.0.0"
 dependencies = [

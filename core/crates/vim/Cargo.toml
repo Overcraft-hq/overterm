@@ -1,0 +1,19 @@
+[package]
+name = "overterm-vim"
+description = "Vim's keys over a text: what each one does, for whoever holds the text to do"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+overterm-text = { path = "../text" }
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+unicode-segmentation.workspace = true
+
+[lints]
+workspace = true
