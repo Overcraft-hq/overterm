@@ -13,6 +13,9 @@ pub struct Span {
     pub cells: Vec<(usize, u16, u16)>,
     pub bold: bool,
     pub italic: bool,
+    /// Icons, which have a font of their own to stand in: neither bold nor
+    /// italic, and the width of their cells is the room they have.
+    pub icons: bool,
 }
 
 impl Span {
@@ -28,9 +31,35 @@ fn width(cell: Cell) -> u16 {
     if cell.width == CellWidth::Two { 2 } else { 1 }
 }
 
+/// Whether a character is an icon of the Nerd Fonts': one of the private use
+/// areas, or one of the few others that the symbols font has as text.
+pub fn is_icon(char: char) -> bool {
+    matches!(char,
+        '\u{e000}'..='\u{f8ff}'
+        | '\u{f0000}'..='\u{ffffd}'
+        | '\u{100000}'..='\u{10fffd}'
+        | '\u{23fb}'..='\u{23fe}'
+        | '\u{2630}'
+        | '\u{2665}'
+        | '\u{276c}'..='\u{2771}'
+        | '\u{2b58}')
+}
+
+/// The cells an icon may take, as Ghostty has it: the next one too when that
+/// is blank, unless there is an icon before it, for a row of them to be even.
+fn room(row: &RowContent, col: usize) -> u16 {
+    let cell = |col: usize| row.cells.get(col).filter(|cell| !cell.clustered).map(|cell| cell.char);
+    let follows = col.checked_sub(1).and_then(cell).is_some_and(|c| is_icon(c) && !is_sprite(c));
+    if !follows && cell(col + 1) == Some(' ') { 2 } else { 1 }
+}
+
 /// The row's text by the font it takes. A colour doesn't part it, so that a
 /// ligature may have two; more than one blank does.
-pub fn spans(row: &RowContent) -> Vec<Span> {
+///
+/// In `ours`, the app's own font, a character that is an emoji unless said
+/// otherwise is one, though the font has it: as in Ghostty, where the person's
+/// font alone is asked before the emoji's.
+pub fn spans(row: &RowContent, ours: bool) -> Vec<Span> {
     let mut spans: Vec<Span> = Vec::new();
     // Whether the last span may go on, and whether it ends in a blank.
     let (mut open, mut blank) = (false, false);
@@ -49,7 +78,9 @@ pub fn spans(row: &RowContent) -> Vec<Span> {
             blank = false;
             continue;
         }
-        let same = |span: &&mut Span| span.bold == style.bold && span.italic == style.italic;
+        let icons = !cell.clustered && is_icon(cell.char);
+        let (bold, italic) = (style.bold && !icons, style.italic && !icons);
+        let same = |span: &&mut Span| (span.bold, span.italic, span.icons) == (bold, italic, icons);
         let span = match spans.last_mut().filter(|_| open).filter(same) {
             Some(span) => span,
             // A blank in another font begins nothing.
@@ -58,14 +89,21 @@ pub fn spans(row: &RowContent) -> Vec<Span> {
                 continue;
             }
             None => {
-                spans.push(Span { bold: style.bold, italic: style.italic, ..Span::default() });
+                spans.push(Span { bold, italic, icons, ..Span::default() });
                 spans.last_mut().expect("just pushed")
             }
         };
-        span.cells.push((span.text.len(), col, width(cell)));
+        let cols = if icons { room(row, usize::from(col)) } else { width(cell) };
+        span.cells.push((span.text.len(), col, cols));
         match row.cluster(col).filter(|_| cell.clustered) {
             Some(cluster) => span.text.push_str(cluster),
-            None => span.text.push(cell.char),
+            None => {
+                span.text.push(cell.char);
+                // The only one it has.
+                if ours && cell.char == '⚡' {
+                    span.text.push('\u{fe0f}');
+                }
+            }
         }
         (open, blank) = (true, empty);
     }
@@ -153,6 +191,13 @@ pub fn fit(advance: f32, room: f32) -> (f32, f32) {
     (scale, (room - advance * scale) / 2.0)
 }
 
+/// The same for an icon that has `cols` cells to be in: it begins in the
+/// middle of the first, or at its left when it needs the second.
+pub fn fit_icon(advance: f32, cell: f32, cols: u16) -> (f32, f32) {
+    let (scale, _) = fit(advance, cell * f32::from(cols));
+    (scale, ((cell - advance * scale) / 2.0).max(0.0))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -168,7 +213,7 @@ pub(crate) mod tests {
 
     fn texts(bytes: &str) -> Vec<String> {
         let frame = frame(40, 1, bytes);
-        spans(&frame.rows[0].content).into_iter().map(|span| span.text).collect()
+        spans(&frame.rows[0].content, false).into_iter().map(|span| span.text).collect()
     }
 
     #[test]
@@ -182,9 +227,33 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn icons_are_parted_from_text_and_may_take_a_blank_beside_them() {
+        let frame = frame(40, 1, "a\u{f015} b \x1b[1m\u{f0a1e}\u{e0a0} \u{f07b}x");
+        let spans = spans(&frame.rows[0].content, false);
+        let icons: Vec<_> = spans.iter().filter(|span| span.icons).collect();
+        assert_eq!(icons.len(), 3);
+        assert_eq!(icons[0].cells, [(0, 1, 2)]);
+        // The second would lie over nothing, but the first is beside it.
+        assert_eq!(icons[1].cells, [(0, 5, 1), (4, 6, 1)]);
+        assert_eq!(icons[2].cells, [(0, 8, 1)]);
+        assert!(icons.iter().all(|span| !span.bold));
+        assert_eq!(spans.last().unwrap().text, "x");
+        assert!(spans.last().unwrap().bold);
+        assert!(!is_icon('⚡') && !is_icon('→'));
+    }
+
+    #[test]
+    fn an_emoji_the_apps_own_font_has_as_text_is_still_one() {
+        let frame = frame(10, 1, "⚡a");
+        let text = |ours| spans(&frame.rows[0].content, ours).remove(0);
+        assert_eq!([text(false).text, text(true).text], ["⚡a", "⚡\u{fe0f}a"]);
+        assert_eq!(text(true).cell("⚡\u{fe0f}".len()), (2, 1));
+    }
+
+    #[test]
     fn each_byte_is_in_its_cell() {
         let frame = frame(40, 1, "aş日e\u{301}x👩‍💻y");
-        let spans = spans(&frame.rows[0].content);
+        let spans = spans(&frame.rows[0].content, false);
         assert_eq!(spans.len(), 1);
         let at = |text: &str| spans[0].cell(spans[0].text.find(text).unwrap());
         assert_eq!([at("a"), at("ş"), at("日")], [(0, 1), (1, 1), (2, 2)]);
@@ -235,5 +304,8 @@ pub(crate) mod tests {
         assert_eq!(fit(10.0, 16.0), (1.0, 3.0));
         assert_eq!(fit(20.0, 16.0), (0.8, 0.0));
         assert_eq!(fit(0.0, 16.0), (1.0, 0.0));
+        assert_eq!(fit_icon(16.0, 8.0, 1), (0.5, 0.0));
+        assert_eq!(fit_icon(12.0, 8.0, 2), (1.0, 0.0));
+        assert_eq!(fit_icon(6.0, 8.0, 2), (1.0, 1.0));
     }
 }

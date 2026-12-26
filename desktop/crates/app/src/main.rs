@@ -186,6 +186,8 @@ fn main() {
     // First: this program is started again as the one that ends its children
     // if it is killed.
     warden::run_if_asked();
+    #[cfg(feature = "diagnose")]
+    diagnose::started();
     let started =
         Platform::from_environment(APP).map_err(|error| error.to_string()).and_then(|platform| {
             let processes = Processes::new(warden::Guard::ThisProgram);
@@ -199,6 +201,10 @@ fn main() {
         }
     };
     gpui_platform::application().run(move |cx: &mut App| {
+        // Without them a terminal is drawn in the system's own.
+        if let Err(error) = overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)) {
+            eprintln!("overterm: the app's own fonts can't be used: {error}");
+        }
         cx.on_action(|_: &Quit, cx| cx.quit());
         let closing = processes.clone();
         cx.on_app_quit(move |cx| {

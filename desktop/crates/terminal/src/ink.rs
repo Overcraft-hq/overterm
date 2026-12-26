@@ -53,15 +53,22 @@ pub fn color(rgb: Rgb) -> Hsla {
 pub struct Inks {
     pub metrics: Metrics,
     size: Pixels,
-    /// By whether it is bold, and italic after that.
-    fonts: [Font; 4],
-    ids: [FontId; 4],
+    /// By whether it is bold, and italic after that; the last is for icons.
+    fonts: [Font; 5],
+    ids: [FontId; 5],
+    /// The symbols font by itself, where it can't stand in for another.
+    symbols: Option<Font>,
+    /// From the baseline up to the middle of the text.
+    middle: f32,
     rows: HashMap<u64, Rc<RowInk>>,
     colors: Arc<Colors>,
     contrast: f32,
     /// How many rows were shaped since it was made.
     pub shaped: u64,
 }
+
+/// The place of the font for icons.
+const ICONS: usize = 4;
 
 impl Inks {
     /// `size` is the font's, in the pixels of the window.
@@ -96,13 +103,19 @@ impl Inks {
             Font { weight, style, ..family }
         };
         let TerminalSettings { bold, italic, bold_italic, .. } = settings;
+        let mut stand_in = settings.fallbacks.clone();
+        stand_in.push(overterm_fonts::SYMBOLS.to_owned());
+        // DirectWrite is given only fonts of the system's to stand in.
+        let symbols =
+            Some(gpui::font(overterm_fonts::SYMBOLS)).filter(|font| cfg!(windows) && there(font));
         let fonts = [
             plain.clone(),
             made(bold, FontWeight::BOLD, FontStyle::Normal),
             made(italic, FontWeight::NORMAL, FontStyle::Italic),
             made(bold_italic, FontWeight::BOLD, FontStyle::Italic),
+            Font { fallbacks: Some(FontFallbacks::from_fonts(stand_in)), ..plain },
         ];
-        let ids = [0, 1, 2, 3].map(|index| system.resolve_font(&fonts[index]));
+        let ids = [0, 1, 2, 3, 4].map(|index| system.resolve_font(&fonts[index]));
         let advance = system.advance(ids[0], size, 'M').map_or(size * 0.6, |size| size.width);
         let measure = FontMeasure {
             advance: advance.into(),
@@ -111,6 +124,7 @@ impl Inks {
             line_gap: 0.0,
             size: measured,
         };
+        let middle = (measure.ascent - measure.descent) / 2.0;
         Self {
             metrics: Metrics::adjusted(
                 measure,
@@ -121,6 +135,8 @@ impl Inks {
             size,
             fonts,
             ids,
+            symbols,
+            middle,
             rows: HashMap::new(),
             colors: Arc::clone(colors),
             contrast: settings.minimum_contrast,
@@ -194,8 +210,9 @@ impl Inks {
                 push(&mut ink.shapes, moved(shape, left), color);
             }
         }
-        for span in runs::spans(row) {
-            let font = usize::from(span.bold) + 2 * usize::from(span.italic);
+        for span in runs::spans(row, self.family() == overterm_fonts::TEXT) {
+            let style = usize::from(span.bold) + 2 * usize::from(span.italic);
+            let font = if span.icons { ICONS } else { style };
             let glyphs = self.shape(&span.text, font, window, |byte| span.cell(byte));
             ink.glyphs.extend(glyphs.into_iter().map(|glyph| {
                 let cell = row.cells[usize::from(glyph.col)];
@@ -218,15 +235,28 @@ impl Inks {
         window: &Window,
         cell: impl Fn(usize) -> (u16, u16),
     ) -> Vec<Glyph> {
-        let run = TextRun {
-            len: text.len(),
-            font: self.fonts[font].clone(),
+        let system = window.text_system();
+        let run = |font: &Font, len| TextRun {
+            len,
+            font: font.clone(),
             color: Hsla::default(),
             background_color: None,
             underline: None,
             strikethrough: None,
         };
-        let layout = window.text_system().layout_line(text, self.size, &[run], None);
+        let lacks = |char| system.typographic_bounds(self.ids[font], self.size, char).is_err();
+        let symbols = self.symbols.as_ref().filter(|_| font == ICONS && text.chars().any(lacks));
+        // A line can't begin in a font without a space: one goes before it.
+        let before = usize::from(symbols.is_some());
+        let layout = match symbols {
+            Some(symbols) => {
+                let runs = [run(&self.fonts[font], 1), run(symbols, text.len())];
+                system.layout_line(format!(" {text}"), self.size, &runs, None)
+            }
+            None => {
+                system.layout_line(text, self.size, &[run(&self.fonts[font], text.len())], None)
+            }
+        };
         // What stands in one cell goes together: a letter and its accents.
         struct Part {
             col: u16,
@@ -239,7 +269,8 @@ impl Inks {
         let mut glyphs: Vec<(FontId, Glyph)> = Vec::new();
         for run in &layout.runs {
             for glyph in run.glyphs.iter() {
-                let (col, cols) = cell(glyph.index);
+                let Some(index) = glyph.index.checked_sub(before) else { continue };
+                let (col, cols) = cell(index);
                 let left = f32::from(glyph.position.x);
                 let own = run.font_id == self.ids[font];
                 match parts.last_mut() {
@@ -268,6 +299,8 @@ impl Inks {
             let end = next.map_or(f32::from(layout.width), |next| next.left);
             let (scale, inset) = if part.own {
                 (1.0, 0.0)
+            } else if font == ICONS {
+                runs::fit_icon(end - part.left, cell_width, part.cols)
             } else {
                 runs::fit(end - part.left, f32::from(part.cols) * cell_width)
             };
@@ -276,6 +309,14 @@ impl Inks {
             for (_, glyph) in &mut glyphs[part.from..to] {
                 glyph.x = from + (glyph.x - part.left) * scale;
                 glyph.y *= scale;
+                if font == ICONS && !part.own {
+                    let (ascent, descent) = (
+                        system.ascent(glyph.font, self.size),
+                        system.descent(glyph.font, self.size),
+                    );
+                    let middle = (f32::from(ascent) - f32::from(descent).abs()) / 2.0;
+                    glyph.y += middle * scale - self.middle;
+                }
                 glyph.size = self.size * scale;
             }
         }
