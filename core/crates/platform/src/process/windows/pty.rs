@@ -95,9 +95,20 @@ impl Pty {
         Ok(self.console.size())
     }
 
-    /// Always `None`: a console has no process that has it in front.
+    /// The program that has the terminal now, as far as can be told from
+    /// outside: the newest that the shell has started, if it is a console's
+    /// program in this console, and the shell itself when there is none.
+    /// `None` when the shell has ended.
+    ///
+    /// Right for as long as the shell waits for what it starts. It is wrong
+    /// about what was started beside the prompt in the same console
+    /// (`start /b`, `Start-Process -NoNewWindow`, a job of Git's bash), which
+    /// is said to be in front until it ends: a shell that marks its prompts
+    /// knows better. Of `wsl` only that is seen, not what runs in it. It asks
+    /// about every process, which takes milliseconds.
     pub fn foreground(&self) -> Option<u32> {
-        None
+        let leader = &self.member.leader;
+        leader.exit().is_none().then(|| super::front::front(leader.id, &leader.job))
     }
 
     /// Always `false`: how a program reads from a console is known only to

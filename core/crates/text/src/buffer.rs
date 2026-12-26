@@ -5,6 +5,7 @@ use std::ops::Range;
 use ropey::Rope;
 
 use crate::edit::{self, BadEdit, Change, Edit, Selection, Splice};
+use crate::position::{self, Point};
 
 /// What the undo steps may hold together; past it the oldest go. Replacing
 /// everything in a 50 MB file is one step of up to 100 MB.
@@ -43,6 +44,9 @@ struct Step {
     /// What each change replaced.
     removed: Vec<String>,
     before: Vec<Selection>,
+    /// Where the first of them was: a place in a text that is gone once the
+    /// step is made.
+    from: Point,
     after: Vec<Selection>,
     /// The text once it is made.
     state: State,
@@ -67,6 +71,14 @@ impl Step {
             growth += change.growth();
             start..start + change.text.len()
         })
+    }
+
+    /// What takes the step back, in the text after it.
+    fn back(&self) -> Vec<Change> {
+        self.places()
+            .zip(&self.removed)
+            .map(|(place, removed)| Change::new(place, removed.as_str()))
+            .collect()
     }
 
     /// Takes `next` in, when it goes on from this step at every place this
@@ -188,6 +200,8 @@ impl Buffer {
         before: &[Selection],
     ) -> Result<Applied, BadEdit> {
         edit.check(&self.text)?;
+        let from = before.first().map_or(0, |first| first.start);
+        let from = position::point(&self.text, from);
         let Edit { mut changes, selections } = edit;
         changes.retain(|change| !change.range.is_empty() || !change.text.is_empty());
         if changes.is_empty() {
@@ -220,7 +234,8 @@ impl Buffer {
             }
         } else {
             let after = selections.clone();
-            let step = Step { kind, changes, removed, before: before.to_vec(), after, state };
+            let before = before.to_vec();
+            let step = Step { kind, changes, removed, before, from, after, state };
             self.bytes += step.bytes();
             self.undo.push(step);
         }
@@ -232,12 +247,7 @@ impl Buffer {
     /// The last step taken back; nothing when there is none.
     pub fn undo(&mut self) -> Option<Applied> {
         let step = self.undo.pop()?;
-        let back: Vec<_> = step
-            .places()
-            .zip(&step.removed)
-            .map(|(place, removed)| Change::new(place, removed.as_str()))
-            .collect();
-        let splices = edit::splice(&mut self.text, &back);
+        let splices = edit::splice(&mut self.text, &step.back());
         let selections = step.before.clone();
         self.redo.push(step);
         self.version += 1;
@@ -254,6 +264,52 @@ impl Buffer {
         self.version += 1;
         self.open = false;
         Some(Applied { splices, selections })
+    }
+
+    /// Every step made since the text was `since` becomes one, undone and made
+    /// again together: a Vim insert, from the command that began it to Esc.
+    /// False when undo doesn't come back to `since`: nothing is joined then.
+    pub fn join(&mut self, since: State) -> bool {
+        let at = self.undo.iter().rposition(|step| step.state == since).map(|at| at + 1);
+        let Some(first) = at.or((self.base == since).then_some(0)) else { return false };
+        self.open = false;
+        if self.undo.len() < first + 2 {
+            return true;
+        }
+        let steps = self.undo.split_off(first);
+        self.bytes -= steps.iter().map(Step::bytes).sum::<usize>();
+        let mut text = self.text.clone();
+        for step in steps.iter().rev() {
+            edit::splice(&mut text, &step.back());
+        }
+        let mut changes = Vec::new();
+        for step in &steps {
+            changes = edit::compose(&changes, &step.changes);
+        }
+        changes.retain(|change| text.slice(change.range.clone()) != change.text.as_str());
+        let removed =
+            changes.iter().map(|change| text.slice(change.range.clone()).to_string()).collect();
+        let mut steps = steps.into_iter();
+        let (Some(first), Some(last)) = (steps.next(), steps.next_back()) else { return true };
+        if changes.is_empty() {
+            // Typed and taken out again: the text is the one of `since`.
+            if self.saved == Some(last.state) {
+                self.saved = Some(since);
+            }
+            return true;
+        }
+        let Step { before, from, .. } = first;
+        let Step { after, state, .. } = last;
+        let step = Step { kind: Kind::Command, changes, removed, before, from, after, state };
+        self.bytes += step.bytes();
+        self.undo.push(step);
+        true
+    }
+
+    /// The line and the column the last step was made from: after a redo,
+    /// where Vim puts the cursor.
+    pub fn made_from(&self) -> Option<Point> {
+        self.undo.last().map(|step| step.from)
     }
 
     pub fn can_undo(&self) -> bool {

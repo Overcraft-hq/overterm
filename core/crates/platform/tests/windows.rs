@@ -12,9 +12,9 @@ use std::time::{Duration, Instant};
 
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{
-    Cancel, Command, Environment, Exit, Finished, Keep, Leftovers, ProcessError, ProcessId,
-    Processes, PtyReader, PtySize, Ready, Run, Runner, Service, ServiceError, ServiceStart, Signal,
-    Stopped, Stream, find_program,
+    Cancel, Command, Confined, Environment, Exit, Finished, Keep, Leftovers, ProcessError,
+    ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service, ServiceError,
+    ServiceStart, Signal, Stopped, Stream, find_program,
 };
 
 const HELPER: &str = env!("CARGO_BIN_EXE_overterm-platform-helper");
@@ -120,33 +120,84 @@ fn what_cannot_start_is_told_apart() {
     fs::write(&file, "").unwrap();
     assert!(matches!(start(Command::new(&file, environment())), ProcessError::Start { .. }));
     assert!(matches!(start(Command::new("cmd.exe", environment())), ProcessError::Refused(_)));
-    // cmd would read the line by its own rules.
     let script = folder.path().join("script.CMD");
+    assert!(matches!(start(Command::new(&script, environment())), ProcessError::Start { .. }));
     fs::write(&script, "@echo off").unwrap();
-    assert!(matches!(start(Command::new(&script, environment())), ProcessError::Refused(_)));
+    let lines = start(Command::new(&script, environment()).arg("two\r\nlines"));
+    assert!(matches!(lines, ProcessError::Refused(_)), "cmd would read only the first");
+}
+
+const ODD: [&str; 13] = [
+    "plain",
+    "two words",
+    "",
+    r"C:\a b\",
+    r#"say "hi""#,
+    r#"\\"x\"#,
+    "%PATH%",
+    "100% %",
+    "a&b|c>d^e",
+    r#"" & echo "no"#,
+    "!PATH! (x)",
+    "ığüşöç 日本 👩‍💻",
+    "tab\there",
+];
+
+fn told(words: &[&str]) -> String {
+    words.iter().map(|word| format!("[{word}]\n")).collect()
 }
 
 #[test]
 fn arguments_arrive_as_they_were_given() {
-    let odd = [
-        "plain",
-        "two words",
-        "",
-        r"C:\a b\",
-        r#"say "hi""#,
-        r#"\\"x\"#,
-        "%PATH%",
-        "a&b|c>d^e",
-        "ığüşöç 日本 👩‍💻",
-        "tab\there",
-        "line\nline",
-    ];
-    let done = run(Run::new(helper(&["arguments"]).args(odd)));
-    let expected: String = odd.iter().map(|word| format!("[{word}]\n")).collect();
+    let done = run(Run::new(helper(&["arguments"]).args(ODD).arg("line\nline")));
+    let expected = told(&ODD) + "[line\nline]\n";
     assert_eq!(String::from_utf8(done.stdout).unwrap(), expected);
     // cmd's own rules, for what is written for it.
     let done = run(Run::new(cmd().raw(r#"/d /s /c "echo "a b"& echo c""#)));
     assert_eq!(text(&done.stdout), "\"a b\"\r\nc");
+}
+
+/// A script of somebody's own is run by `cmd.exe`, and one of npm's not at all.
+#[test]
+fn arguments_arrive_through_a_script_too() {
+    let folder = Desk::new();
+    // A path that `cmd` would read something into.
+    let programs = folder.path().join("a & b 100%x% (1)");
+    fs::create_dir_all(&programs).unwrap();
+    let mut path = programs.as_os_str().to_owned();
+    path.push(";");
+    path.push(environment().get("PATH").unwrap());
+    let environment = environment().with("PATH", path).with("x", "y");
+    let write = |name: &str, text: &str| fs::write(programs.join(name), text).unwrap();
+    let start = |name: &str| {
+        let program = find_program(name, &environment).unwrap();
+        assert_eq!(program, programs.join(format!("{name}.cmd")));
+        Command::new(program, environment.clone())
+    };
+    write("own.cmd", &format!("@echo off\r\nset A=1\r\n\"{HELPER}\" arguments %*\r\n"));
+    let done = run(Run::new(start("own").args(ODD)));
+    assert_eq!(String::from_utf8_lossy(&done.stdout), told(&ODD));
+
+    fs::copy(HELPER, programs.join("node.exe")).unwrap();
+    // Without an ending it is for another shell.
+    write("tool", "#!/bin/sh");
+    write(
+        "tool.cmd",
+        "@ECHO off\r\nIF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n\
+         ) ELSE (\r\n  SET \"_prog=node\"\r\n)\r\n\
+         endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \
+         \"%_prog%\" arguments \"%dp0%\\lib\\cli.js\" %*\r\n",
+    );
+    write("again.cmd", "@\"%~dp0\\tool.cmd\"   %*\r\n");
+    let script = programs.join("lib").join("cli.js");
+    let expected = told(&[script.to_str().unwrap()]) + &told(&ODD) + "[line\nline]\n";
+    for name in ["tool", "again"] {
+        let done = run(Run::new(start(name).args(ODD).arg("line\nline")));
+        assert_eq!(String::from_utf8_lossy(&done.stdout), expected, "{name}");
+    }
+    write("round.cmd", "@\"%~dp0\\round.cmd\" %*\r\n");
+    let round = processes().run(Run::new(start("round")), &Cancel::new());
+    assert!(matches!(round, Err(ProcessError::Refused(_))));
 }
 
 #[test]
@@ -346,6 +397,162 @@ fn a_child_is_talked_to_while_it_runs() {
     drop(stdin);
     assert_eq!(child.wait(), Exit::Code(0));
     assert!(lines.next().is_none());
+}
+
+/// Windows confines a program only with a container's profile in the registry
+/// of whoever runs this, for as long as the test does. So these run where
+/// somebody has said that they may, one at a time.
+fn may_confine() -> Option<Confining> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if std::env::var_os("OVERTERM_CONFINED_TESTS").is_none() {
+        eprintln!("skipped: OVERTERM_CONFINED_TESTS isn't set");
+        return None;
+    }
+    Some(Confining(ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)))
+}
+
+/// The first of a test's, so the last to go: however the test went, nothing is
+/// left when it is over.
+struct Confining(#[expect(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+impl Drop for Confining {
+    fn drop(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while profile() != (false, false) {
+            if Instant::now() > deadline {
+                assert!(std::thread::panicking(), "{:?} of the container is left", profile());
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+/// Whether the container has its folder, and its keys.
+fn profile() -> (bool, bool) {
+    let name = "overterm.confined.isolated";
+    let folder = std::env::var_os("LOCALAPPDATA").unwrap();
+    let folder = Path::new(&folder).join("Packages").join(name);
+    let keys = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings";
+    let asked = std::process::Command::new("reg.exe")
+        .args(["query", keys, "/s", "/d", "/f", name])
+        .output();
+    (folder.exists(), asked.unwrap().status.success())
+}
+
+/// As much as a small program needs.
+const BOUNDS: Confined = Confined { memory: 256 << 20, processor: Duration::from_secs(60) };
+
+#[test]
+fn a_confined_program_has_its_streams_and_no_way_out() {
+    let Some(_one) = may_confine() else { return };
+    let folder = Desk::new();
+    fs::write(folder.path().join("file"), "in").unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let datagrams = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+    datagrams.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+    let other = datagrams.local_addr().unwrap().port().to_string();
+    let came = || datagrams.recv(&mut [0; 8]).is_ok();
+    // It has the `SystemRoot` that the network asks for.
+    let command = || helper(&["ways-out", folder.path().to_str().unwrap(), &port, &other]);
+    let ways = ["reading", "listing", "writing", "connecting", "programs"];
+    let all = |answer| ways.map(|way| format!("{way}: {answer}")).join("\n");
+    let said = |command| {
+        let done = run(Run::new(command));
+        assert_eq!(done.exit, Exit::Code(0), "{}", text(&done.stderr));
+        text(&done.stdout).to_owned()
+    };
+    assert_eq!((said(command()), came()), (all("open"), true), "without it");
+    fs::remove_file(folder.path().join("written")).unwrap();
+    assert_eq!((said(command().confined(BOUNDS)), came()), (all("refused"), false));
+    assert!(!folder.path().join("written").exists());
+
+    let input = vec![b'x'; 1 << 20];
+    let done = run(Run::new(helper(&["cat"]).confined(BOUNDS)).input(input.clone()));
+    assert_eq!(done.stdout, input);
+}
+
+#[test]
+fn a_confined_programs_container_is_there_while_anybody_needs_it() {
+    let Some(_one) = may_confine() else { return };
+    let processes = processes();
+    let folder = Desk::new();
+    let start = || processes.spawn(helper(&["ready", "word"]).confined(BOUNDS)).unwrap();
+    let end = |child: overterm_platform::process::Child| {
+        child.close();
+        assert_eq!(child.wait_for(Duration::from_secs(10)), Some(KILLED));
+        drop(child);
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    let (first, second) = (start(), start());
+    assert_eq!(profile(), (true, true));
+    end(first);
+    assert_eq!(profile(), (true, true), "the second runs");
+    let file = folder.path().join("other");
+    let other = environment().with("OVERTERM_ISOLATED", "1");
+    let other = Command::new(HELPER, other).args(["confine", file.to_str().unwrap()]);
+    let other = processes.spawn(other).unwrap();
+    eventually("another process has one", || file.exists());
+    end(second);
+    assert_eq!(profile(), (true, true), "the other process has one");
+    // One that dies takes nothing away, and the next does it.
+    other.signal(Signal::Kill).unwrap();
+    assert_eq!(other.wait_for(Duration::from_secs(10)), Some(KILLED));
+    drop(other);
+    assert_eq!(profile(), (true, true), "nobody was there to do it");
+    end(start());
+}
+
+/// Their container comes and goes under them, with every one that ends while
+/// no other runs.
+#[test]
+fn many_confined_programs_start_at_once_and_one_after_the_other() {
+    let Some(_one) = may_confine() else { return };
+    let processes = processes();
+    std::thread::scope(|scope| {
+        for thread in 0..6 {
+            let processes = &processes;
+            scope.spawn(move || {
+                for turn in 0..20 {
+                    let child = processes.spawn(helper(&["ready", "word"]).confined(BOUNDS));
+                    let child = child.unwrap_or_else(|error| panic!("{thread} {turn}: {error:?}"));
+                    std::thread::sleep(Duration::from_millis(thread * 7 + turn));
+                    child.close_within(Duration::ZERO);
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn a_confined_program_has_no_more_than_its_bounds() {
+    let Some(_one) = may_confine() else { return };
+    let take = |megabytes| {
+        let done = run(Run::new(helper(&["take", megabytes]).confined(BOUNDS)));
+        text(&done.stdout).to_owned()
+    };
+    assert_eq!((take("100"), take("300")), ("given".to_owned(), "refused".to_owned()));
+    let processes = processes();
+    let short = Confined { processor: Duration::from_millis(200), ..BOUNDS };
+    let child = processes.spawn(helper(&["busy"]).confined(short)).unwrap();
+    // `STATUS_QUOTA_EXCEEDED`.
+    let ended = Exit::Code(0xC000_0044_u32.cast_signed());
+    assert_eq!(child.wait_for(Duration::from_secs(60)), Some(ended));
+}
+
+#[test]
+fn a_confined_program_is_killed_when_it_is_closed_and_nothing_else_than_a_child() {
+    let Some(_one) = may_confine() else { return };
+    let processes = processes();
+    let command = || helper(&["ready", "word"]).confined(BOUNDS);
+    let child = processes.spawn(command()).unwrap();
+    assert!(child.signal(Signal::Terminate).is_err());
+    child.close();
+    assert_eq!(child.wait_for(Duration::from_secs(10)), Some(KILLED));
+    let size = PtySize::cells(24, 80);
+    assert!(matches!(processes.open_pty(command(), size), Err(ProcessError::Refused(_))));
+    assert!(matches!(processes.hold_detached(command()), Err(ProcessError::Refused(_))));
 }
 
 const FAMILY: [&str; 4] = ["family", "orphan", "stubborn", "console"];
@@ -563,7 +770,7 @@ fn a_shell_has_a_terminal_of_its_own() {
     let pty = processes.open_pty(command, PtySize::cells(30, 100)).unwrap();
     let (mut reader, mut writer) = (pty.reader(), pty.writer());
     read_until(&mut reader, "$ ");
-    assert_eq!((pty.foreground(), pty.device()), (None, Path::new("")));
+    assert_eq!((pty.foreground(), pty.device()), (Some(pty.id().pid()), Path::new("")));
 
     let mut say = |text: &str| writer.write_all(text.as_bytes()).unwrap();
     say("mode con\r");
@@ -579,15 +786,38 @@ fn a_shell_has_a_terminal_of_its_own() {
     let file = folder.path().join("pid");
     say(&format!("\"{HELPER}\" asked \"{}\" 6\r", file.display()));
     let program = written(folder.path(), "pid");
+    assert_eq!(pty.foreground(), Some(program.pid()));
     say("\x03");
     read_until(&mut reader, "interrupt");
     eventually("it ended", || !program.is_running());
-    assert_eq!(pty.exit(), None);
+    assert_eq!((pty.exit(), pty.foreground()), (None, Some(pty.id().pid())));
 
     say("exit 9\r");
     // To the end before the exit is waited for, as a terminal reads.
     reader.read_to_end(&mut Vec::new()).unwrap();
-    assert_eq!(pty.wait(), Exit::Code(9));
+    assert_eq!((pty.wait(), pty.foreground()), (Exit::Code(9), None));
+}
+
+#[test]
+fn what_is_elsewhere_is_not_in_front() {
+    let folder = Desk::new();
+    let window = windowed(folder.path());
+    // It is by its name that a program is a shell.
+    let shell = folder.path().join("nu.exe");
+    fs::copy(HELPER, &shell).unwrap();
+    let processes = processes();
+    let command = Command::new(shell, environment()).arg("shell").arg(&window);
+    let pty = processes.open_pty(command.directory(folder.path()), PtySize::cells(24, 80)).unwrap();
+    let reads = swallow(pty.reader());
+    let _windows = ["window", "window-helper"].map(|name| Window(written(folder.path(), name)));
+    assert_eq!(written(folder.path(), "shell"), pty.id());
+    let front = written(folder.path(), "front");
+    assert_eq!(pty.foreground(), Some(front.pid()));
+    front.signal_session(Signal::Kill);
+    eventually("it ended", || !front.is_running());
+    assert_eq!(pty.foreground(), Some(pty.id().pid()));
+    drop(pty);
+    reads.join().unwrap();
 }
 
 #[test]

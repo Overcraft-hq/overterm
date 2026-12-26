@@ -9,6 +9,7 @@ use overterm_text::{
 };
 use proptest::prelude::*;
 use proptest::sample::Index;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// What goes wrong first: line endings of all kinds, more than one byte, more
 /// than one UTF-16 unit, characters joined to one, brackets.
@@ -213,6 +214,64 @@ proptest! {
         let (_, last) = seen.iter().find(|(state, _)| *state == buffer.state()).unwrap();
         prop_assert_eq!(&buffer.text().to_string(), last);
         buffer.text().assert_invariants();
+    }
+
+    #[test]
+    fn steps_joined_are_the_same_text(first in text(), steps in proptest::collection::vec(step(), 1..12)) {
+        let mut buffer = Buffer::new(first.as_str());
+        for step in steps {
+            let text = buffer.text().to_string();
+            let changes = match step {
+                Step::Edit(changes, _) => {
+                    let mut end = 0;
+                    let mut places: Vec<_> = changes
+                        .iter()
+                        .map(|(one, other, new)| {
+                            let (one, other) = (place(&text, one), place(&text, other));
+                            (one.min(other)..one.max(other), new)
+                        })
+                        .collect();
+                    places.sort_by_key(|(range, _)| (range.start, range.end));
+                    places.retain(|(range, _)| {
+                        let apart = range.start >= end;
+                        end = end.max(range.end);
+                        apart
+                    });
+                    places.into_iter().map(|(range, new)| Change::new(range, new.as_str())).collect()
+                }
+                Step::Command(which, at) => {
+                    let at = place(&text, &at[0]);
+                    command(which, buffer.text(), &[at..at]).unwrap_or_default().changes
+                }
+                _ => continue,
+            };
+            buffer.edit(Edit { changes, selections: vec![] }, Kind::Command, &[]).unwrap();
+        }
+        let since = Buffer::new(first.as_str()).state();
+        let last = buffer.text().to_string();
+        prop_assert!(buffer.join(since));
+        prop_assert_eq!(buffer.text().to_string(), last.as_str());
+        prop_assert!(buffer.undo().is_some() || first == last);
+        prop_assert_eq!(buffer.text().to_string(), first.as_str());
+        prop_assert!(!buffer.can_undo());
+        if let Some(applied) = buffer.redo() {
+            follow(&first, &last, &applied.splices);
+        }
+        prop_assert_eq!(buffer.text().to_string(), last);
+    }
+
+    #[test]
+    fn letters_are_what_a_person_sees(text in text()) {
+        let rope = Rope::from_str(&text);
+        let starts: Vec<_> = text.grapheme_indices(true).map(|(at, _)| at).chain([text.len()]).collect();
+        for pair in starts.windows(2) {
+            prop_assert_eq!(position::letter_after(&rope, pair[0]), pair[1]);
+            prop_assert_eq!(position::letter_before(&rope, pair[1]), pair[0]);
+            for inside in pair[0]..pair[1] {
+                prop_assert_eq!(position::letter_at(&rope, inside), pair[0]);
+            }
+        }
+        prop_assert_eq!(position::letter_at(&rope, text.len() + 3), text.len());
     }
 
     #[test]

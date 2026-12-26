@@ -19,6 +19,8 @@
 //!   another folder is told as removed there and created here, and a change of
 //!   attributes or permissions as modified; a folder's own aren't told.
 //!
+//! Those who follow the same folder share one watcher: [`Watchers`].
+//!
 //! A change is a hint, on every system: look at the disk for what is there
 //! now. Several changes to one thing are told as one, FSEvents repeats old
 //! kinds with new ones, and what came and went may be told or not.
@@ -33,11 +35,15 @@ mod system;
 #[path = "windows.rs"]
 mod system;
 
+mod shared;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+
+pub use shared::{Following, Reach, Watchers};
 
 /// More things than this between two tellings are told as a rescan: whoever
 /// listens reads the folder faster than the list.
@@ -133,6 +139,51 @@ pub enum Change {
     /// A root was deleted, renamed or replaced: nothing more is told of it.
     /// Watch it again once it is back.
     RootGone(PathBuf),
+}
+
+/// What a [`Change`] says of one file or folder; of several, the greatest
+/// counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Concern {
+    /// Nothing.
+    None,
+    /// Something was lost: it may have changed. Whoever asks looks at its date
+    /// before others hear of it.
+    Perhaps,
+    /// It changed, or what it is in was moved, deleted or replaced.
+    Itself,
+    /// Nothing more is told of it.
+    Lost,
+}
+
+impl Change {
+    /// What this says of `path`, a real path like those told of. What changed
+    /// inside a folder is not said of the folder.
+    pub fn concerns(&self, path: &Path) -> Concern {
+        let (changed, says) = match self {
+            // A folder is modified as well when something in it comes or goes.
+            Self::Item(item)
+                if item.path != path && !(item.created || item.removed || item.renamed) =>
+            {
+                return Concern::None;
+            }
+            Self::Item(item) => (&item.path, Concern::Itself),
+            Self::In(folder) | Self::Rescan(folder) => (folder, Concern::Perhaps),
+            Self::Unwatched { folder, .. } | Self::RootGone(folder) => (folder, Concern::Lost),
+        };
+        if is_at_or_in(path, changed) { says } else { Concern::None }
+    }
+}
+
+/// `path.starts_with(folder)`, asked of ten thousand at a time: by the bytes,
+/// as both are written alike.
+fn is_at_or_in(path: &Path, folder: &Path) -> bool {
+    let (path, folder) = (path.as_os_str().as_encoded_bytes(), folder.as_os_str());
+    path.strip_prefix(folder.as_encoded_bytes()).is_some_and(|rest| {
+        let is_parted = |byte: u8| std::path::is_separator(char::from(byte));
+        rest.first().is_none_or(|byte| is_parted(*byte))
+            || folder.as_encoded_bytes().last().is_some_and(|byte| is_parted(*byte))
+    })
 }
 
 /// What happened to a file or a folder since it was last told of; several at

@@ -12,17 +12,17 @@ use super::{APP, of_file, shown};
 use crate::EditorPane;
 use crate::disk::Notice;
 
-struct Files {
-    platform: Platform,
-    folder: tempfile::TempDir,
+pub(super) struct Files {
+    pub platform: Platform,
+    pub folder: tempfile::TempDir,
 }
 
 impl Files {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self { platform: Platform::isolated(APP).unwrap(), folder: tempfile::tempdir().unwrap() }
     }
 
-    fn write(&self, name: &str, text: &str) -> PathBuf {
+    pub fn write(&self, name: &str, text: &str) -> PathBuf {
         let path = self.folder.path().join(name);
         fs::write(&path, text).unwrap();
         path
@@ -36,12 +36,12 @@ fn save(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> bool {
 }
 
 /// As when the watcher tells of a change, or the window is gone back to.
-fn look(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
+pub(super) fn look(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| pane.update(cx, |pane, cx| pane.look_at_file(window, cx)));
     cx.run_until_parked();
 }
 
-fn asks(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> &'static str {
+pub(super) fn asks(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> &'static str {
     pane.read_with(cx, |pane, _| match pane.asks() {
         None => "nothing",
         Some(Notice::Conflict { .. }) => "conflict",
@@ -205,25 +205,4 @@ fn what_is_no_text_says_so(cx: &mut TestAppContext) {
     assert!(!save(&pane, cx));
     assert_eq!(shown(&pane, cx), "|");
     assert_eq!(fs::read(&path).unwrap(), [0, 159, 146, 150, 0]);
-}
-
-/// Through the system's own watching, where there is any.
-#[gpui::test]
-async fn a_change_is_heard_of(cx: &mut TestAppContext) {
-    if cfg!(windows) {
-        return;
-    }
-    let files = Files::new();
-    let path = files.write("a", "one\n");
-    let (pane, cx) = of_file(&path, &files.platform, cx);
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    let mut count = 0;
-    while pane.read_with(cx, |pane, _| *pane.text() == "one\n") {
-        assert!(std::time::Instant::now() < until, "not heard of");
-        // Again and again: when the watching begins is the system's to say.
-        count += 1;
-        files.write("a", &format!("two {count}\n"));
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        cx.run_until_parked();
-    }
 }

@@ -5,6 +5,7 @@
 mod disk;
 mod filling;
 mod finding;
+mod following;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod measure;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

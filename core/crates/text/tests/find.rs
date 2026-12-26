@@ -65,6 +65,24 @@ fn replacing() {
     assert_eq!(replace(pattern(r"\bx"), "x ax x", "y"), "y ax y");
 }
 
+#[test]
+fn replacing_line_by_line() {
+    let replace = |text: &str, pattern: &str, all: bool, with: &str| {
+        let mut buffer = Buffer::new(text);
+        let finder = finder(pattern, |query| query.regex = true);
+        let changes = finder.replace_in_lines(buffer.text(), 0..9, all, with);
+        buffer.edit(Edit { changes, selections: vec![] }, Kind::Command, &[]).unwrap();
+        buffer.text().to_string()
+    };
+    assert_eq!(replace("aa\r\naa\nb", "a", false, "x"), "xa\r\nxa\nb");
+    assert_eq!(replace("aa\naa\nb", "a", true, "[$0]"), "[a][a]\n[a][a]\nb");
+    // A pattern that could take the line's end doesn't.
+    assert_eq!(replace("a \n\n b", r"\s+", true, ""), "a\n\nb");
+    assert_eq!(replace("a\r\nb", "$", true, ";"), "a;\r\nb;");
+    // As Vim: nothing at the end of a line that had a match.
+    assert_eq!(replace("aaa b\n", "a*", true, "-"), "- -b\n-");
+}
+
 /// The interface doesn't wait for a search, and one no longer wanted stops.
 #[test]
 fn a_long_search_stops_when_told() {

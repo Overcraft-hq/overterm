@@ -9,6 +9,7 @@ use crate::process::Environment;
 use crate::secrets::{MemorySecrets, SecretStore, system_secrets};
 use crate::secure_input::SecureInput;
 use crate::trash::Trash;
+use crate::watch::Watchers;
 
 /// Set to anything but `0`, this run is isolated: `1` in a folder of its own
 /// that goes with it, or a full path in that folder, which stays. An isolated
@@ -30,6 +31,7 @@ struct Inner {
     secrets: OnceLock<Arc<dyn SecretStore>>,
     /// None in an isolated run, and where there is none.
     secure_input: Option<SecureInput>,
+    watchers: Watchers,
     isolated: Option<Isolated>,
 }
 
@@ -85,6 +87,7 @@ impl Platform {
             folders,
             secrets: OnceLock::new(),
             secure_input: SecureInput::system(),
+            watchers: Watchers::default(),
             isolated: None,
         })))
     }
@@ -112,6 +115,7 @@ impl Platform {
             folders,
             secrets: OnceLock::new(),
             secure_input: None,
+            watchers: Watchers::default(),
             isolated: Some(Isolated { root, own }),
         })))
     }
@@ -153,6 +157,11 @@ impl Platform {
         self.0.secure_input.as_ref()
     }
 
+    /// The watchers that whoever follows the same folder shares.
+    pub fn watchers(&self) -> &Watchers {
+        &self.0.watchers
+    }
+
     /// The system's trash, or in an isolated run a folder of its own.
     pub fn trash(&self) -> Trash {
         match &self.0.isolated {
@@ -190,6 +199,17 @@ impl fmt::Debug for Platform {
             .field("isolated", &self.0.isolated.as_ref().map(|isolated| &isolated.root))
             .finish_non_exhaustive()
     }
+}
+
+/// Whether this process is the app somebody uses, and may leave something of
+/// its own on the computer: no isolated run, no test and no example.
+#[cfg(windows)]
+pub(crate) fn is_the_persons_app() -> bool {
+    let isolated =
+        std::env::var_os(ISOLATED).is_some_and(|value| value != "0" && !value.is_empty());
+    let is_an_example = std::env::current_exe()
+        .is_ok_and(|program| program.parent().is_some_and(|folder| folder.ends_with("examples")));
+    !isolated && !is_a_test() && !is_an_example
 }
 
 /// Whether this program is a test Cargo built: they are run from the folder

@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use futures::StreamExt as _;
@@ -11,7 +12,7 @@ use futures::channel::{mpsc, oneshot};
 use gpui::{
     AnyElement, Context, PromptLevel, Role, SharedString, Task, Window, div, prelude::*, px,
 };
-use overterm_platform::watch::{Change, Detail, Watch, Watcher};
+use overterm_platform::watch::{Change, Concern, Following, Reach, Watchers};
 use overterm_text::{Conflict, Disk as Found, OpenError, Outcome, Resolution, SaveError};
 
 use crate::bridge::{lines_added_above, sorted};
@@ -33,6 +34,9 @@ pub(crate) struct Disk {
     waiting: Vec<oneshot::Sender<bool>>,
     pub(crate) notice: Option<Notice>,
     watching: Option<Task<()>>,
+    /// How often the interface had to do with that.
+    #[cfg(test)]
+    pub(crate) heard: usize,
     polling: Option<Task<()>>,
 }
 
@@ -52,44 +56,80 @@ pub(crate) enum Notice {
     NotRead(String),
 }
 
-/// The folders to watch for a file: its own, and the one a link leads to.
-/// Never home nor what home is in: everything a person does happens there.
-fn folders(file: &Path, home: Option<&Path>) -> BTreeSet<PathBuf> {
-    let home = home.and_then(|home| home.canonicalize().ok());
-    [Some(file.to_owned()), file.canonicalize().ok()]
-        .into_iter()
-        .flatten()
-        .filter_map(|file| file.parent()?.canonicalize().ok())
-        .filter(|folder| !home.as_ref().is_some_and(|home| home.starts_with(folder)))
-        .collect()
+/// What a file goes by: its own name, and that of what a link leads to, each
+/// in its real folder, as changes are told.
+fn names(file: &Path) -> BTreeSet<PathBuf> {
+    let folder = file.parent().and_then(|folder| folder.canonicalize().ok());
+    let own = folder.zip(file.file_name()).map(|(folder, name)| folder.join(name));
+    own.into_iter().chain(file.canonicalize()).collect()
 }
 
-/// Whether all of the file's folders are watched, and by what.
-fn watch(
+/// The folder to watch for the file of this name. None for one in the home
+/// folder itself, or in what that is in: everything a person does happens
+/// there.
+///
+/// `from_top`: that of the whole checkout, when it is in one. For Windows,
+/// where no folder above a watched one can be renamed: a file open in a
+/// worktree would keep it from moving. Elsewhere that is no matter, and costs
+/// (docs/rust.md, The editor).
+fn place(name: &Path, home: Option<&Path>, from_top: bool) -> Option<(PathBuf, Reach)> {
+    let is_the_persons = |folder: &Path| home.is_some_and(|home| home.starts_with(folder));
+    let folder = name.parent().filter(|folder| !is_the_persons(folder))?;
+    // Not a disk's top either.
+    let mut above = folder
+        .ancestors()
+        .take(if from_top { 64 } else { 0 })
+        .take_while(|above| !is_the_persons(above) && above.parent().is_some());
+    // A worktree has a file there, a repository a folder.
+    let top = above.find(|above| above.join(".git").symlink_metadata().is_ok());
+    Some(match top {
+        Some(top) => (top.to_owned(), Reach::All),
+        None => (folder.to_owned(), Reach::Itself),
+    })
+}
+
+/// Has `told` hear when the file may have changed, and whether more will be
+/// told; and whether all of what it goes by is watched. Of other files it
+/// hears nothing.
+fn follow(
     file: &Path,
-    home: Option<&Path>,
-    told: mpsc::UnboundedSender<bool>,
-) -> (Option<Watcher>, bool) {
-    let all = folders(file, home);
-    let mut roots = all.iter();
-    let Some(first) = roots.next() else { return (None, false) };
-    let watch = roots.fold(Watch::new(first, Detail::Folders), |watch, root| watch.and(root));
-    let own = all.clone();
-    // Only the folders themselves: below them is somebody else's.
-    let watch = watch.skipping(move |folder| !own.contains(folder));
-    let watcher = Watcher::start(watch, move |changes| {
-        let lost =
-            |change: &Change| matches!(change, Change::Unwatched { .. } | Change::RootGone(_));
-        let _ = told.unbounded_send(!changes.iter().any(lost));
-    });
-    let has_home = [Some(file.to_owned()), file.canonicalize().ok()]
-        .into_iter()
-        .flatten()
-        .filter_map(|file| file.parent()?.canonicalize().ok())
-        .any(|folder| !all.contains(&folder));
-    match watcher {
-        Ok(watcher) => (Some(watcher), !has_home),
-        Err(_) => (None, false),
+    (watchers, home): &(Watchers, PathBuf),
+    told: &mpsc::UnboundedSender<bool>,
+) -> (Vec<Following>, bool) {
+    let (names, home) = (names(file), home.canonicalize().ok());
+    let following: Vec<_> = names
+        .iter()
+        .filter_map(|name| {
+            let (root, reach) = place(name, home.as_deref(), cfg!(windows))?;
+            watchers.follow(&root, reach, hears(name.clone(), told.clone())).ok()
+        })
+        .collect();
+    let is_whole = !names.is_empty() && following.len() == names.len();
+    (following, is_whole)
+}
+
+/// Looks through a watcher's changes, on its thread, for those of one file.
+fn hears(name: PathBuf, told: mpsc::UnboundedSender<bool>) -> impl Fn(&[Change]) + Send + Sync {
+    let date = |name: &Path| {
+        std::fs::metadata(name).ok().map(|about| (about.modified().ok(), about.len()))
+    };
+    let seen = Mutex::new(date(&name));
+    move |changes| {
+        let goes_on = match changes.iter().map(|change| change.concerns(&name)).max() {
+            None | Some(Concern::None) => return,
+            // More happened than was told, as in a build.
+            Some(Concern::Perhaps) => {
+                let now = date(&name);
+                let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
+                if std::mem::replace(&mut *seen, now) == now {
+                    return;
+                }
+                true
+            }
+            Some(Concern::Itself) => true,
+            Some(Concern::Lost) => false,
+        };
+        let _ = told.unbounded_send(goes_on);
     }
 }
 
@@ -97,12 +137,12 @@ impl EditorPane {
     /// Follows the file from now on.
     pub(crate) fn follow_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(file) = self.document.file().map(|file| file.path().to_owned()) else { return };
-        let home = self.home.clone();
+        let Some(watchers) = self.watchers.clone() else { return };
         let (told, mut changes) = mpsc::unbounded();
         let started =
-            cx.background_executor().spawn(async move { watch(&file, home.as_deref(), told) });
+            cx.background_executor().spawn(async move { follow(&file, &watchers, &told) });
         self.disk.watching = Some(cx.spawn_in(window, async move |pane, cx| {
-            let (_watcher, is_whole) = started.await;
+            let (_following, is_whole) = started.await;
             if !is_whole {
                 let _ = pane.update_in(cx, |pane, window, cx| pane.poll(window, cx));
             }
@@ -110,6 +150,10 @@ impl EditorPane {
             let mut is_watched = true;
             loop {
                 let looked = pane.update_in(cx, |pane, window, cx| {
+                    #[cfg(test)]
+                    {
+                        pane.disk.heard += 1;
+                    }
                     if !is_watched {
                         pane.poll(window, cx);
                     }
@@ -437,20 +481,58 @@ mod tests {
     use super::*;
 
     #[test]
-    fn home_itself_is_not_watched() {
+    fn a_file_is_watched_by_its_folder_or_its_checkouts_top_and_never_by_home() {
+        let place_of = |file: &Path, home: &Path, from_top| {
+            names(file).iter().map(|name| place(name, Some(home), from_top)).collect::<Vec<_>>()
+        };
         let home = tempfile::tempdir().unwrap();
         let home = home.path().canonicalize().unwrap();
-        let project = home.join("project");
-        std::fs::create_dir(&project).unwrap();
-        for file in [home.join("a"), project.join("b")] {
-            std::fs::write(file, "").unwrap();
+        let (tree, deep) = (home.join("work/tree"), home.join("work/tree/src/deep"));
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(tree.join(".git"), "gitdir: elsewhere").unwrap();
+        for file in ["a", "work/b", "work/tree/c", "work/tree/src/deep/d"] {
+            std::fs::write(home.join(file), "").unwrap();
         }
-        assert_eq!(folders(&home.join("a"), Some(&home)), [].into());
-        assert_eq!(folders(&project.join("b"), Some(&home)), [project.clone()].into());
+        // The dotfiles' own repository makes no checkout of all that is there.
+        std::fs::create_dir(home.join(".git")).unwrap();
+        let itself = |folder: &Path| vec![Some((folder.to_owned(), Reach::Itself))];
+        let all = vec![Some((tree.clone(), Reach::All))];
+        for from_top in [false, true] {
+            assert_eq!(place_of(&home.join("a"), &home, from_top), [None]);
+            assert_eq!(place_of(&home.join("work/b"), &home, from_top), itself(&home.join("work")));
+        }
+        assert_eq!(place_of(&deep.join("d"), &home, false), itself(&deep));
+        assert_eq!(place_of(&deep.join("d"), &home, true), all);
+        assert_eq!(place_of(&tree.join("c"), &home, true), all);
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(home.join("a"), project.join("link")).unwrap();
-            assert_eq!(folders(&project.join("link"), Some(&home)), [project].into());
+            let link = home.join("work/link");
+            std::os::unix::fs::symlink(deep.join("d"), &link).unwrap();
+            let both = [itself(&home.join("work")), all].concat();
+            assert_eq!(place_of(&link, &home, true), both);
+            std::os::unix::fs::symlink(home.join("a"), tree.join("out")).unwrap();
+            assert!(place_of(&tree.join("out"), &home, true).contains(&None));
         }
+    }
+
+    #[test]
+    fn only_what_may_be_the_files_is_passed_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+        let file = folder.join("a");
+        std::fs::write(&file, "").unwrap();
+        let (told, mut changes) = mpsc::unbounded();
+        let hears = hears(file.clone(), told);
+        let mut after = |change: Change| {
+            hears(&[change]);
+            changes.try_recv().ok()
+        };
+        let rescan = Change::Rescan(folder.clone());
+        assert_eq!(after(Change::RootGone(folder.join("b"))), None);
+        assert_eq!(after(rescan.clone()), None, "as it was");
+        std::fs::write(&file, "more").unwrap();
+        assert_eq!(after(rescan.clone()), Some(true));
+        assert_eq!(after(rescan), None);
+        assert_eq!(after(Change::RootGone(folder)), Some(false));
     }
 }

@@ -3,6 +3,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[cfg(windows)]
 use super::windows::line::Word;
@@ -130,8 +131,24 @@ pub enum Stream {
     File(File),
 }
 
+/// What a [confined](Command::confined) child may use at most.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Confined {
+    /// In bytes, all of the program's own. More isn't given.
+    pub memory: u64,
+    /// Of the processor's time, without what the system spends for it. The
+    /// system ends what has had it, within some ten seconds: that is how often
+    /// it looks.
+    pub processor: Duration,
+}
+
 /// What to start: a program by its full path, its arguments, its whole
 /// environment and its folder.
+///
+/// On Windows that may be a `.cmd` or a `.bat`. Of one that npm, pnpm or yarn
+/// made, what it starts is started ([`Shim`](super::Shim)); any other is for
+/// `cmd.exe`, and gets its arguments whole too, but none of more than one line
+/// and not more than 8,000 letters of them.
 pub struct Command {
     pub(crate) program: PathBuf,
     pub(crate) arg0: Option<OsString>,
@@ -144,6 +161,8 @@ pub struct Command {
     pub(crate) stdin: Stream,
     pub(crate) stdout: Stream,
     pub(crate) stderr: Stream,
+    #[cfg(windows)]
+    pub(crate) confined: Option<Confined>,
     #[cfg(unix)]
     pub(crate) descriptors: Vec<(i32, std::os::fd::OwnedFd)>,
 }
@@ -160,6 +179,8 @@ impl Command {
             stdin: Stream::Null,
             stdout: Stream::Null,
             stderr: Stream::Null,
+            #[cfg(windows)]
+            confined: None,
             #[cfg(unix)]
             descriptors: Vec::new(),
         }
@@ -226,6 +247,33 @@ impl Command {
         self
     }
 
+    /// For a program that reads what may have been made to harm: on Windows it
+    /// is started in an `AppContainer` without capabilities. It has its three
+    /// streams and what every app of the Store may read, which is the
+    /// system's own files and those of programs installed for everybody. No
+    /// file of the person's, no network, no other program, and no console: it
+    /// can't be asked to end, and is killed at once. It starts in the
+    /// system's folder. A library beside the program is among what it can't
+    /// read, when the app is installed for one person: link it in. All of them
+    /// are in one container, so not closed off from each other. The first
+    /// leaves the container's profile on the computer, a folder and keys in the
+    /// registry; an isolated run's and a test's goes when they have none any
+    /// more (`windows/container.rs`).
+    ///
+    /// **On macOS and Linux this does nothing.** There a program can give all
+    /// of that up by itself, and has to, before it reads its first byte.
+    /// Neither does it make up for that on Windows: what a program can give up
+    /// there it gives up all the same, for this leaves open what it says.
+    #[must_use]
+    #[cfg_attr(not(windows), allow(unused_mut, unused_variables, reason = "nothing is done there"))]
+    pub fn confined(mut self, bounds: Confined) -> Self {
+        #[cfg(windows)]
+        {
+            self.confined = Some(bounds);
+        }
+        self
+    }
+
     /// Hands the child an open descriptor under `number` (3 or more), as
     /// `/dev/fd/<number>`. Every other one of this process's is closed in
     /// the child. Windows has no numbered descriptors: there a handle will be
@@ -257,22 +305,20 @@ impl fmt::Debug for Command {
 /// The program called `name` in `environment`'s `PATH`: the first that is
 /// there and may be run. Relative folders in `PATH` are passed over: what
 /// they mean depends on where one stands. An app started from the Finder or a
-/// desktop has a short `PATH`: ask with the login shell's environment.
+/// desktop has a short `PATH`: ask with the login shell's environment. On
+/// Windows it may be a `.cmd`, which is started as any other: see [`Command`].
 pub fn find_program(name: &str, environment: &Environment) -> Option<PathBuf> {
     if name.is_empty() || Path::new(name).components().count() != 1 {
         return None;
     }
     let path = environment.get("PATH")?;
     let folders = std::env::split_paths(path).filter(|folder| folder.is_absolute());
-    for folder in folders {
-        for candidate in names(name) {
-            let program = folder.join(candidate);
-            if may_run(&program) {
-                return Some(program);
-            }
-        }
-    }
-    None
+    folders.into_iter().find_map(|folder| in_folder(&folder, name))
+}
+
+/// The same in one folder.
+pub(super) fn in_folder(folder: &Path, name: &str) -> Option<PathBuf> {
+    names(name).into_iter().map(|name| folder.join(name)).find(|program| may_run(program))
 }
 
 #[cfg(unix)]
@@ -280,11 +326,15 @@ fn names(name: &str) -> [String; 1] {
     [name.to_owned()]
 }
 
-/// The endings a program has on Windows: `.cmd` and `.bat` are scripts that
-/// only `cmd.exe` runs, and quoting for it is another matter.
+/// The endings a program has on Windows, in the system's order. Beside npm's
+/// `.cmd` is a script without one, for another shell.
 #[cfg(windows)]
-fn names(name: &str) -> [String; 2] {
-    [name.to_owned(), format!("{name}.exe")]
+const ENDINGS: [&str; 3] = ["exe", "bat", "cmd"];
+
+#[cfg(windows)]
+fn names(name: &str) -> [String; 4] {
+    let [exe, bat, cmd] = ENDINGS.map(|ending| format!("{name}.{ending}"));
+    [name.to_owned(), exe, bat, cmd]
 }
 
 #[cfg(unix)]
@@ -298,7 +348,9 @@ fn may_run(program: &Path) -> bool {
 #[cfg(windows)]
 fn may_run(program: &Path) -> bool {
     program.symlink_metadata().is_ok_and(|facts| !facts.is_dir())
-        && program.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("exe"))
+        && program
+            .extension()
+            .is_some_and(|ending| ENDINGS.iter().any(|known| ending.eq_ignore_ascii_case(known)))
 }
 
 #[cfg(test)]

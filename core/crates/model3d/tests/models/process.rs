@@ -2,12 +2,15 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use overterm_model3d::process::{Bounds, Reader};
 use overterm_model3d::{Cancel, Kind, Limits, NoSiblings};
+#[cfg(windows)]
+use overterm_platform::process::Exit;
 use overterm_platform::process::warden::Guard;
-use overterm_platform::process::{Command, Environment, Processes, Run};
+use overterm_platform::process::{Command, Confined, Environment, Processes, Run};
 
 use crate::{fixtures, on_disk};
 
@@ -15,6 +18,37 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_overterm-model");
 
 fn processes() -> Processes {
     Processes::new(Guard::Nobody).unwrap()
+}
+
+/// Windows closes a program off only with a container's profile in the registry
+/// of whoever runs this, for as long as the program runs. So what starts the
+/// reader runs there only where somebody has said that it may.
+fn can_be_closed_off() -> Option<Closing> {
+    if cfg!(windows) && std::env::var_os("OVERTERM_CONFINED_TESTS").is_none() {
+        eprintln!("skipped: OVERTERM_CONFINED_TESTS isn't set");
+        return None;
+    }
+    CLOSING.fetch_add(1, Ordering::SeqCst);
+    Some(Closing)
+}
+
+/// How many tests may have a reader now.
+static CLOSING: AtomicUsize = AtomicUsize::new(0);
+
+/// The last one waits until nothing is left of the profile, for it goes a
+/// moment after the last reader, and with this process nobody would do it.
+struct Closing;
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        let is_last = CLOSING.fetch_sub(1, Ordering::SeqCst) == 1;
+        let Some(folder) = std::env::var_os("LOCALAPPDATA").filter(|_| is_last) else { return };
+        let folder = Path::new(&folder).join("Packages").join("overterm.confined.isolated");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while folder.exists() && CLOSING.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }
 
 fn reader() -> Reader {
@@ -39,6 +73,7 @@ fn stl(folder: &Path, triangles: usize) -> PathBuf {
 
 #[test]
 fn the_process_gives_what_the_crate_does() {
+    let Some(_closing) = can_be_closed_off() else { return };
     let folder = tempfile::tempdir().unwrap();
     for file in fixtures::write(folder.path()) {
         let there = reader().file(&file, &Cancel::new());
@@ -50,6 +85,7 @@ fn the_process_gives_what_the_crate_does() {
 
 #[test]
 fn what_isnt_there_to_read_is_a_sentence() {
+    let Some(_closing) = can_be_closed_off() else { return };
     let folder = tempfile::tempdir().unwrap();
     for file in [folder.path().join("missing.stl"), folder.path().to_path_buf()] {
         let error = reader().file(&file, &Cancel::new()).unwrap_err();
@@ -82,6 +118,7 @@ impl Read for Endless {
 
 #[test]
 fn a_file_without_an_end_is_refused() {
+    let Some(_closing) = can_be_closed_off() else { return };
     let limits = Limits { file_bytes: 1 << 20, cad_bytes: 1 << 20, ..Limits::default() };
     let small = reader().limits(limits);
     let error = small.read("a.stl", &mut Endless, &NoSiblings, &Cancel::new()).unwrap_err();
@@ -93,6 +130,7 @@ fn a_file_without_an_end_is_refused() {
 
 #[test]
 fn memory_past_the_limit_ends_the_process_with_a_sentence() {
+    let Some(_closing) = can_be_closed_off() else { return };
     let folder = tempfile::tempdir().unwrap();
     let file = stl(folder.path(), 200_000);
     let bounds = Bounds { memory: 20 << 20, ..Bounds::default() };
@@ -122,6 +160,7 @@ fn processor_time_past_the_limit_ends_the_process() {
 
 #[test]
 fn a_reader_that_is_late_or_not_wanted_is_ended() {
+    let Some(_closing) = can_be_closed_off() else { return };
     let folder = tempfile::tempdir().unwrap();
     let file = stl(folder.path(), 100_000);
     let bounds = Bounds { time: Duration::ZERO, ..Bounds::default() };
@@ -177,22 +216,32 @@ fn a_reader_that_fails_is_a_sentence() {
 /// program itself.
 #[test]
 fn the_process_has_no_way_out() {
+    let Some(_closing) = can_be_closed_off() else { return };
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(folder.path().join("file"), "in").unwrap();
-    let command =
-        Command::new(PROGRAM, Environment::empty()).arg("--check").arg(folder.path().as_os_str());
-    let finished = processes().run(Run::new(command), &Default::default()).unwrap();
-    let said = String::from_utf8(finished.stdout).unwrap();
-    let said: Vec<&str> = said.lines().collect();
-    if cfg!(windows) {
-        // Reading is for an AppContainer to close, and so is the network:
-        // here it is refused only for want of a `SystemRoot`.
-        assert_eq!((said[1], said[3]), ("writing: refused", "programs: refused"));
-    } else {
+    // Without a `SystemRoot` Windows has no network for anybody.
+    let system = std::env::var_os("SystemRoot").unwrap_or_default();
+    for environment in [Environment::empty(), Environment::empty().with("SystemRoot", system)] {
+        let command = Command::new(PROGRAM, environment)
+            .arg("--check")
+            .arg(folder.path().as_os_str())
+            .confined(Confined { memory: 1 << 30, processor: Duration::from_secs(60) });
+        let finished = processes().run(Run::new(command), &Default::default()).unwrap();
+        let said = String::from_utf8(finished.stdout).unwrap();
         assert_eq!(
-            said,
+            said.lines().collect::<Vec<_>>(),
             ["reading: refused", "writing: refused", "network: refused", "programs: refused"]
         );
+        assert!(!folder.path().join("written").exists());
     }
-    assert!(!folder.path().join("written").exists());
+}
+
+/// It can't close itself off there, so it reads nothing.
+#[cfg(windows)]
+#[test]
+fn a_reader_that_was_started_open_says_so() {
+    let command = Command::new(PROGRAM, Environment::empty()).arg("--check").arg("nowhere");
+    let finished = processes().run(Run::new(command), &Default::default()).unwrap();
+    assert_eq!(finished.exit, Exit::Code(1));
+    assert_eq!(finished.stdout.trim_ascii(), b"not closed");
 }

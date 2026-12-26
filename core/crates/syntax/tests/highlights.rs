@@ -265,16 +265,56 @@ fn piece() -> impl Strategy<Value = String> {
         "func ",
         "\r\n",
         "> ",
+        // Whole ones, so that some texts have no mistake in them.
+        "let a = 1\n",
+        "func b() { \"ş\" }\n",
+        "/* 日本 */\n",
+        "<?php $a = \"😀\"; ?>\n",
+        "<p>a</p>\n",
+        "a: [1, b]\n",
     ];
     proptest::collection::vec(proptest::sample::select(PIECES), 0..12)
         .prop_map(|pieces| pieces.concat())
 }
+
+/// What texts are made of that have no mistake however they are put together.
+const WHOLE: &[(&str, &[&str])] = &[
+    (
+        "swift",
+        &[
+            "let a = 1\n",
+            "func b(_ c: Int) -> String {\n    \"ş \\(c)\"\n}\n",
+            "/* 日本\n */\n",
+            "// 😀\r\n",
+            "struct D {\n    var e: [Int] = []\n}\n",
+            "\n",
+        ],
+    ),
+    (
+        "html",
+        &[
+            "<p>a</p>\n",
+            "<ul>\n  <li class=\"ş\">😀</li>\n</ul>\n",
+            "<script>let a = \"日本\";</script>\n",
+            "<style>p { color: red }</style>\n",
+            "<!-- b\n -->\n",
+            "\r\n",
+        ],
+    ),
+    (
+        "php",
+        &["<?php $a = \"😀\"; ?>\n", "<p>ş</p>\n", "<?php\nfunction b($c) { return $c; }\n?>\n"],
+    ),
+];
 
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..Default::default() })]
 
     /// An edited tree, parsed again, is the tree of the text it is now; and
     /// one asked before that says only places that are there.
+    ///
+    /// Of a text with mistakes in it tree-sitter itself may make another tree
+    /// than from the start: how it goes on after one depends on what it had.
     #[test]
     fn an_edited_tree_is_a_new_ones(
         language in proptest::sample::select(&["swift", "markdown", "php", "html", "yaml"][..]),
@@ -304,7 +344,48 @@ proptest! {
             settle(&mut syntax);
             let mut fresh = Syntax::new(language, buffer.text());
             settle(&mut fresh);
-            prop_assert_eq!(syntax.tree().unwrap().to_sexp(), fresh.tree().unwrap().to_sexp());
+            let tree = fresh.tree().unwrap().to_sexp();
+            if ["(ERROR", "(MISSING"].iter().any(|mistake| tree.contains(mistake)) {
+                continue;
+            }
+            prop_assert_eq!(syntax.tree().unwrap().to_sexp(), tree);
+            prop_assert_eq!(spans(&syntax, buffer.text()), spans(&fresh, buffer.text()));
+        }
+    }
+
+    /// The same where every text is without a mistake, which those above
+    /// seldom are.
+    #[test]
+    fn an_edited_tree_without_mistakes_is_a_new_ones(
+        (language, pieces) in proptest::sample::select(WHOLE),
+        first in proptest::collection::vec(any::<Index>(), 1..12),
+        edits in proptest::collection::vec(
+            (any::<Index>(), any::<Index>(), proptest::collection::vec(any::<Index>(), 0..4)),
+            1..8,
+        ),
+    ) {
+        let language = Language::named(language).unwrap();
+        let of = |picked: Vec<Index>| picked.into_iter().map(|one| *one.get(pieces));
+        let mut parts: Vec<&str> = of(first).collect();
+        let mut buffer = Buffer::new(parts.concat().as_str());
+        let mut syntax = Syntax::new(language, buffer.text());
+        settle(&mut syntax);
+        for (one, other, new) in edits {
+            let (one, other) = (one.index(parts.len() + 1), other.index(parts.len() + 1));
+            let range = one.min(other)..one.max(other);
+            let place = |part: usize| parts[..part].concat().len();
+            let new: Vec<&str> = of(new).collect();
+            let change = Change::new(place(range.start)..place(range.end), new.concat());
+            parts.splice(range, new);
+            let applied =
+                buffer.edit(Edit::carrying(vec![change], &[]), Kind::Command, &[]).unwrap();
+            syntax.edit(buffer.text(), &applied.splices);
+            settle(&mut syntax);
+            let mut fresh = Syntax::new(language, buffer.text());
+            settle(&mut fresh);
+            let tree = fresh.tree().unwrap().to_sexp();
+            prop_assert!(!tree.contains("(ERROR") && !tree.contains("(MISSING"), "{tree}");
+            prop_assert_eq!(syntax.tree().unwrap().to_sexp(), tree);
             prop_assert_eq!(spans(&syntax, buffer.text()), spans(&fresh, buffer.text()));
         }
     }

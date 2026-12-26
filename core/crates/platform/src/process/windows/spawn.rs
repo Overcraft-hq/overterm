@@ -5,6 +5,8 @@
 //!   right then leaves nothing.
 //! - **The handles too** (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`): the child has
 //!   its three streams and no other of ours, whatever else can be inherited.
+//! - **And the container of a confined one**, which could not be put in it
+//!   once it runs.
 //! - **A program on a terminal** gets the terminal and no handle at all; what
 //!   this process has for its own streams would otherwise be passed on.
 
@@ -13,7 +15,7 @@
     reason = "the standard library can't start a program in a job or on a ConPTY"
 )]
 
-use std::ffi::{OsStr, c_void};
+use std::ffi::c_void;
 use std::fs::File;
 use std::io;
 use std::os::windows::io::OwnedHandle;
@@ -23,16 +25,18 @@ use windows::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
 use windows::Win32::System::Console::HPCON;
 use windows::Win32::System::Threading::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
-    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
+    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS, DeleteProcThreadAttributeList,
     EXTENDED_STARTUPINFO_PRESENT, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
     PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
-    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
-    UpdateProcThreadAttribute,
+    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
+    PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW, UpdateProcThreadAttribute,
 };
 use windows::core::{PCWSTR, PWSTR};
 
+use super::container::{Container, Passing};
 use super::job::Job;
-use super::line::{command_line, environment_block, wide};
+use super::line::{environment_block, wide};
+use super::script::{Start, system};
 use crate::process::{Command, ProcessError, Stream};
 use crate::win32::{error, inheritable, owned, plain, raw};
 
@@ -44,6 +48,7 @@ pub(super) struct Plan {
     directory: Option<Vec<u16>>,
     /// Empty for one on a terminal.
     streams: Vec<OwnedHandle>,
+    container: Option<Container>,
 }
 
 /// How it is to run.
@@ -60,11 +65,18 @@ pub(super) enum How {
 pub(super) struct Started {
     pub(super) pid: u32,
     pub(super) process: OwnedHandle,
+    /// Of a confined one that isn't the person's app's.
+    pub(super) passing: Option<Passing>,
 }
 
 impl Plan {
     /// `command`'s streams that are piped must have been replaced by now.
-    pub(super) fn new(command: Command) -> Result<Self, ProcessError> {
+    pub(super) fn new(mut command: Command) -> Result<Self, ProcessError> {
+        // The system puts the container's folder in place of it, and starts
+        // nothing without one to replace.
+        if command.confined.is_some() && command.environment.get("LOCALAPPDATA").is_none() {
+            command.environment.set("LOCALAPPDATA", system());
+        }
         let streams = [(true, command.stdin), (false, command.stdout), (false, command.stderr)];
         let mut plan = Self::on_a_terminal(
             &command.program,
@@ -87,6 +99,14 @@ impl Plan {
             let handle = inheritable(&file).map_err(ProcessError::io("prepare a program's files"));
             plan.streams.push(handle?);
         }
+        if command.confined.is_some() {
+            let container = Container::new().map_err(ProcessError::io("confine a program"));
+            plan.container = Some(container?);
+            // It can't read this process's folder.
+            if plan.directory.is_none() {
+                plan.directory = Some(wide(system().as_os_str())?);
+            }
+        }
         Ok(plan)
     }
 
@@ -101,31 +121,26 @@ impl Plan {
         if !program.is_absolute() {
             return Err(ProcessError::Refused("a program is named by its full path"));
         }
-        // The system would start cmd.exe with the line as it is, and cmd reads
-        // `&` in what was one quoted argument as the next command.
-        let is_script = |ending: &OsStr| {
-            ending.eq_ignore_ascii_case("bat") || ending.eq_ignore_ascii_case("cmd")
-        };
-        if program.extension().is_some_and(is_script) {
-            return Err(ProcessError::Refused("a .bat or .cmd file is started by cmd.exe /c"));
-        }
-        let program = plain(program);
+        let start = Start::of(program, arguments, environment, directory)?;
         let directory = directory.map(|folder| wide(plain(folder).as_os_str())).transpose()?;
         Ok(Self {
-            line: command_line(&program, arguments)?,
-            program: wide(program.as_os_str())?,
-            environment: environment_block(environment)?,
+            line: start.line,
+            program: wide(start.program.as_os_str())?,
+            environment: environment_block(&start.environment)?,
             directory,
             streams: Vec::new(),
+            container: None,
         })
     }
 
     /// Starts it in `job`. The second handle is its first thread's.
-    pub(super) fn start(&self, how: How, job: &Job) -> io::Result<(Started, OwnedHandle)> {
+    pub(super) fn start(self, how: How, job: &Job) -> io::Result<(Started, OwnedHandle)> {
         let mut flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
         match how {
             // In a group of its own Ctrl-C is off, which a shell needs.
             How::On(_) => {}
+            // A console is another program, and one that talks to it.
+            How::Beside if self.container.is_some() => flags |= DETACHED_PROCESS,
             How::Beside => flags |= CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
             How::Held => {
                 flags |= CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED;
@@ -140,7 +155,9 @@ impl Plan {
                 }
             }
         }
-        self.create(how, job, flags)
+        let (mut started, thread) = self.create(how, job, flags)?;
+        started.passing = self.container.and_then(Container::passing);
+        Ok((started, thread))
     }
 
     fn create(
@@ -151,8 +168,14 @@ impl Plan {
     ) -> io::Result<(Started, OwnedHandle)> {
         let jobs = [job.raw()];
         let handles: Vec<HANDLE> = self.streams.iter().map(raw).collect();
-        let mut attributes = Attributes::new(2)?;
+        let capabilities = self.container.as_ref().map(Container::capabilities);
+        let mut attributes = Attributes::new(3)?;
         attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs.as_ptr().cast(), size_of_val(&jobs))?;
+        if let Some(capabilities) = &capabilities {
+            let size = size_of_val(capabilities);
+            let capabilities = (&raw const *capabilities).cast();
+            attributes.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, capabilities, size)?;
+        }
         let mut startup = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -198,7 +221,8 @@ impl Plan {
             )
             .map_err(error)?;
             let thread = owned(started.hThread);
-            Ok((Started { pid: started.dwProcessId, process: owned(started.hProcess) }, thread))
+            let process = owned(started.hProcess);
+            Ok((Started { pid: started.dwProcessId, process, passing: None }, thread))
         }
     }
 }

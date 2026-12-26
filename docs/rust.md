@@ -19,8 +19,11 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
 | `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
+| `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
+| `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
+| `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
-| `desktop/crates/editor` | the editor people see, over the two above: a file, or a text others embed |
+| `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file that isn't text, shown: 3D models and pictures |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
@@ -76,7 +79,15 @@ documentation has the interface and what each system does
   finishes exiting;
 - **take a `SecretError` for "no password"**, or keep a secret anywhere else;
 - **pass over a watcher's `Rescan` or `Unwatched`**: changes were lost, or will be;
+- **start a watcher of its own** for a folder others follow too, as a checkout:
+  `Platform::watchers()` has one for all, gone with the last;
+- **run a `.cmd` through `cmd /c` itself**: npm's programs are such files on
+  Windows, agents and language servers among them. `find_program` finds them
+  and `Command` starts them, node with its script for those npm, pnpm and yarn
+  made (`Shim`), so that Ctrl+C asks nothing and arguments arrive as they are;
 - **name a socket in the runtime folder** with more than 30 bytes;
+- **leave a program that reads others' files open on Windows**: there one can't
+  close itself off, it is started so, with `Command::confined`;
 - **ask for `Platform::the_persons` in a test**: it is refused there.
 
 **Isolated runs.** A test makes `Platform::isolated`. The app is isolated by
@@ -360,8 +371,8 @@ what is otherwise there.
   any folder above the watched one, whoever asks. It works again some
   milliseconds after the watcher is dropped, on whose own thread the folder is
   let go. So a worktree is watched from its top, by one watcher for all who
-  want to know. A shell that stands in a folder holds it as well, as with any
-  terminal there.
+  want to know (`Watchers`), and an open file by that one. A shell that stands
+  in a folder holds it as well, as with any terminal there.
 - **A newer console can be shipped** and isn't yet: Microsoft's
   `Microsoft.Windows.Console.ConPTY` (MIT, a package of 1.7 MB; Windows 10 1809
   and later) has the console as rewritten for Windows Terminal 1.22. It hands a
@@ -490,7 +501,7 @@ What holds it together:
   (`Launch.started`). A line without a sign the system's shell would read is
   started as it is, any other by `/bin/sh -c` or `cmd /c`; `shell:` always goes
   there, `direct:` never. On Windows Ghostty has no `cmd` in between and knows
-  no quotes; here both work, and so do a path with spaces and an npm script's
+  no quotes; here both work, and so do a path with spaces and an npm program's
   name. A program that isn't found is said in the pane, and no other shell is
   started for it. Its name is looked for in the app's own `PATH`, which is
   short when a Mac's Finder started it: a whole path is safer.
@@ -644,7 +655,7 @@ prompt unless it says otherwise.
 
 ## The editor
 
-Two cores without an interface, and what people see over them.
+Cores without an interface, and what people see over them.
 
 ### The text (`overterm-text`)
 
@@ -664,6 +675,21 @@ Two cores without an interface, and what people see over them.
   `Conflict` back, and the person chooses its `Resolution`. A file that isn't
   text is refused, one that isn't Unicode opens read only, and past 256 MB
   nothing opens.
+- **Saving on Windows** (`replace.rs`) takes more: a rename gives the file its
+  folder's rights, so that a private one could be read by others, and is refused
+  while anybody has it open. `ReplaceFileW` hands on the rights, the other
+  streams and the time it was made; the new file has the old one's rights before
+  there is any text in it. Where that can't be (a program has the file open and
+  doesn't let it be renamed, or the disk doesn't know how) the file itself is
+  written, once the text is whole beside it: that stays until it is on the disk,
+  and the error names it if the writing fails half way. A program that allows
+  neither, or has locked a part, still stops a save, and nothing has changed.
+  The owner stays too: a new file is whoever's saves, or all administrators' if
+  Overterm runs as one, so a file that belongs to anybody else is always written
+  in place. So is one that has fewer rights than its folder hands on and doesn't
+  say that it is to stay so (moved there, or a tool's doing): `ReplaceFileW`
+  works a file's list out anew, and it would come out open to everybody the
+  folder lets in. What comes out as much is set again as it was, to the letter.
 - **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
 
 ### The syntax (`overterm-syntax`)
@@ -690,6 +716,78 @@ On an M1 Max, in release:
 | A key in it, and all its matches of a word | 1 µs, 15 ms |
 | 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
 | 80 lines' highlights | 0.6 ms |
+
+### The language servers (`overterm-lsp`)
+
+The client of the Language Server Protocol, not joined to the editor yet. The
+crate's documentation says how it will be, and what each server may run of a
+checkout (`cargo doc -p overterm-lsp --open`).
+
+- **One server for each language and project**, shared by its texts, started by
+  the first and ended five minutes after the last. Shut down in the protocol's
+  order, then by force, with all it started. `Servers::shutdown` waits for that.
+- **The list is code** (`list.rs`): a language's files, what marks its project's
+  folder, and which programs may be its server, the first that is here. Nothing
+  is downloaded, and nothing in a checkout names a program or its options.
+- **terraform-ls gets no credential**: `environment.rs` has what is taken from
+  its environment, and it lives in an empty home folder.
+- **No async runtime.** Threads of the server's write, read and watch; answers
+  are futures any executor waits for. Dropping one cancels the question.
+- **Changes are the buffer's splices**, sent as they come, in the units settled
+  with the server: UTF-8, or UTF-16 for those that know no other. One that takes
+  only whole texts gets one a quarter of a second after the last key.
+- **Nothing it sends is taken as it is**: `wire.rs`, `documents.rs`, `line.rs`
+  and `hear.rs` have the bounds, `edits.rs` what a rename may touch.
+
+The tests' server is `overterm-lsp-fake`, which misbehaves as it is told to.
+Real ones are asked only by hand: `OVERTERM_LSP_TESTS=1 cargo test -p
+overterm-lsp --test real -- --nocapture`, those of gopls, clangd, sourcekit-lsp
+and rust-analyzer that are installed, in a home of their own, Go without the
+network.
+
+On an M1 Max in release, a key in 10 MB of source (`cargo test --release -p
+overterm-lsp --test speed -- --ignored --nocapture`), half and 99 of 100 below:
+
+| | |
+|---|---|
+| The interface's thread, the buffer's own edit in it | 7 µs, 23 µs |
+| Until what a server that answers at once says of it is here | 70 µs, 0.3 ms |
+| The same for one that takes whole texts, the quarter of a second in it | 0.3 s, 0.4 s |
+
+### Vim's keys (`overterm-vim`)
+
+The Swift app's Vim mode as a core. **The editor isn't joined to it yet**;
+`cargo doc -p overterm-vim --open` says how it will be.
+
+- **A key goes in with the pane as it is, and what to do comes back**, a list of
+  `Do`: an edit with the cursor it leaves, a selection, steps joined, undone or
+  done again, a scroll, a save. The engine holds no text and touches no view.
+- **In insert mode the pane types**, input methods and all. The engine takes
+  only Esc, and hears what was typed from the text's changes.
+- **The answers are data**: `tests/cases/engine.json` has every case of the
+  Swift engine's tests, `tests/cases/vim.json` 1,532 more that Vim itself
+  answered (`cargo test -p overterm-vim --test cases -- --ignored` asks the one
+  installed again). Where the Swift engine isn't as Vim is, this one is, but for
+  the groups named "not as Vim does"; each group says why.
+- `tests/random.rs` presses any keys on any text (`PROPTEST_CASES=300000 cargo
+  test --release -p overterm-vim --test random` for a long run).
+
+It has motions, operators with text objects, registers, marks, visual mode by
+letters and by lines, `.`, search, `:s` and the `:` commands an editor has. A
+pattern is one of Rust's `regex`, as in the find bar, not Vim's. It doesn't
+have macros, blocks (`^V`), sentences, tags, numbered registers, `:g`, `^A`,
+or `^R` while inserting.
+
+On an M1 Max, in release, the engine's part of a key in 50 MB, the slowest of
+its start, its middle and its end:
+
+| | |
+|---|---|
+| A motion, an operator, an insert, `u`, `.` | 27 µs at the most |
+| `*`, a search that finds near by | 0.3 ms |
+| A search through all of it; `yG`, `dG` | 18 ms; 31 ms |
+| `:%s` with 940,000 replacements | 1.6 s |
+| The same keys in one line of 50 MB | 40 µs; a block that isn't there 78 ms |
 
 ### What people see (`overterm-editor`)
 
@@ -719,6 +817,19 @@ the interface; it is one type, `EditorPane`.
   what is on the screen and a little more.
 - **A file is watched** by its folder, never the home folder: there, and where
   nothing watches, it is asked every two seconds while its window is in front.
+  On Windows it is watched from its checkout's top (the nearest folder above
+  with a `.git`), so that the worktree can still be moved. Changes are looked
+  through on the watcher's thread: a build writing thousands of files, beside
+  the open one too, never wakes the interface.
+  - From the top is not for the others. On Linux every folder is a watch, and a
+    person has a number of them for all programs, 65,536 on the machine tried:
+    30,000 folders took 0.3 s and half of that, 100,000 can't be had. A Mac
+    would compute 50 ms for every 20,000 files written elsewhere, and does
+    nothing now. Windows computes about 0.8 s for them, in the 12 s it takes to
+    write them (`cargo run --release -p overterm-platform --example following`).
+  - When a folder above is renamed, Linux tells nobody who watches the one
+    below: the file is found gone at the next look, when its window is gone
+    back to or it is saved.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
@@ -790,6 +901,56 @@ Wayland.
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
 
+## The notes
+
+`core/crates/notes` (`overterm-notes`) is a vault with no interface.
+`cargo doc -p overterm-notes --open` has all of it; its front page says which
+module does what. Obsidian's documentation decides what a text means, and the
+Swift app where that is silent.
+
+- **The vault is a folder that others write too.** `Vault` compares a file with
+  what was read and replaces it in one step; when it says something else by
+  now, nothing is written and `Problem::Changed` says so. On a Mac the system's
+  file coordinator is asked first, as iCloud and Obsidian expect (`access.rs`),
+  but not to go over the whole vault: it takes a millisecond a note. A note
+  that is only in the cloud is named, never fetched by a search. `.obsidian/`
+  is read and never written.
+- **A file is named by its path in the vault**, with `/` on every system. Names
+  are compared in one case and one Unicode form (`names::key`), since macOS may
+  give `é` as two characters and a link is typed with one. The spelling on the
+  disk stays.
+- **Places are bytes, between two characters; lines count from 0.** A text is
+  changed by `Change`s of `overterm-text`, so an editor applies what `writing`,
+  `completion` or a rename gives it as any other edit, and undoes it.
+- **The disk is read elsewhere, the index is asked here.** `Update::all` and
+  `Update::of` run on another thread, `Index::take` takes what they read, one
+  changed note in less than a millisecond. The same split holds for a search,
+  a rename and the graph's layout: a value is made from the index, then run.
+- **Obsidian's rules are data**, in `tests/data`: a text and what it means.
+  Random texts are held to one rule: nothing panics, and every place is in the
+  text.
+- **What Overterm wrote into closed notes can be put back** for a week
+  (`undo`), from its own folder, while the notes still say it.
+- **`Scope` says which notes agents may reach**, by the path as written and as
+  the disk has it, and `is_withheld` which notes keep themselves out.
+
+Not here: the reading view, Live Preview's attributes, and the agents' tools.
+
+On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
+
+| | |
+|---|---|
+| First index: read, then taken in | 140 ms, 235 ms; 40 MB |
+| One changed note: read, then taken in | 0.1 ms, 0.4 ms |
+| Every note searched for two words | 110 ms |
+| A note by its name; what `[[` offers | 2 ms; 3 ms |
+| A notes table; a base | 3 ms; 5 ms |
+| The graph: made, then laid out | 32 ms, 780 ms |
+| A rename that writes 2,000 notes | 9 s, of the disk having each for certain |
+
+`cargo run --release -p overterm-notes --example measure_notes` says them again, in a
+temporary folder. No test and no measurement opens a person's vault.
+
 ## 3D files (`overterm-model3d`)
 
 A file's bytes in; meshes, where each stands, colours, pictures, units and
@@ -850,13 +1011,15 @@ A file beside the model, a texture or a USD layer, is asked for by name; the
 app answers from the model's own folder, never through a link that leads out.
 
 Before the process reads a byte of the file it closes itself off. This needs no
-privileges and no crate:
+privileges and no crate. On Windows nearly all of it is done as the process is
+started (`Command::confined`, in `overterm-platform`), and one that wasn't
+started so reads nothing:
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
-| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | a job, mitigations, low integrity |
-| files | none | none | can't write; **can read** |
-| network | none | none | **open** |
+| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | an AppContainer without capabilities, a job; by itself, mitigations |
+| files | none | none | none |
+| network | none | none | none |
 | other programs | none | none | none |
 | memory (4 GB) | counted | counted, `RLIMIT_AS` | counted, the job's |
 | processor (300 s) | `RLIMIT_CPU` | `RLIMIT_CPU` | the job's |
@@ -865,9 +1028,24 @@ privileges and no crate:
 Memory is counted by the process's allocator: past the limit it says so and
 ends. Where the system won't close it off, nothing is read. `overterm-model
 --check <folder with a file called "file">` tries each way out and says how
-that went. Reading and the network on Windows are for an AppContainer, which
-only who starts a process can put it in: `overterm-platform` has no such start
-yet.
+that went; from a shell on Windows it says "not closed".
+
+**What stays on a person's computer (Windows).** Windows starts nothing in an
+AppContainer it has no profile of. The app's is made with the first file it
+reads and kept: the folder `%LOCALAPPDATA%\Packages\overterm.confined`, and keys
+under `HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\
+Windows\CurrentVersion\AppContainer`. Nothing is ever put in it. **An uninstaller
+has to take it away**, with `DeleteAppContainerProfile("overterm.confined")`.
+Isolated runs and tests have `overterm.confined.isolated`, deleted when the last
+of them has no such process any more; one that was killed leaves it to the next.
+The tests that need it run only where `OVERTERM_CONFINED_TESTS` is set, as on
+GitHub.
+
+Two readers at once are in the same container, and not closed off from each
+other: one that a file has taken over could read what the other holds, or change
+the model it gives. It can tell nobody, having no files and no network but its
+answer to the app, which is a model and names of files beside its own. So the
+worst is a wrong picture of another file.
 
 **Damaged files.** `tests/models/hostile.rs` damages every test file from fixed
 seeds, thirty times each in a normal run. No reader panics; `spade` can, at a

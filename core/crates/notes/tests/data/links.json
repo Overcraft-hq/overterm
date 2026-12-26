@@ -1,0 +1,55 @@
+[
+  {
+    "name": "a name means the closest file",
+    "files": ["Plan.md", "Work/Plan.md", "Work/Deep/Notes.md", "Home/Notes.md", "assets/diagram.png", "Work/Spec.v2.md"],
+    "links": [
+      ["Plan", "Inbox/Today.md", "Plan.md"],
+      ["plan", "Work/Today.md", "Work/Plan.md"],
+      ["Notes", "Inbox.md", "Home/Notes.md"],
+      ["Notes", "Work/Deep/X.md", "Work/Deep/Notes.md"]
+    ]
+  },
+  {
+    "name": "paths from the root, the folder or their end",
+    "files": ["Plan.md", "Work/Plan.md", "Work/Deep/Notes.md", "Home/Notes.md", "assets/diagram.png", "Work/Spec.v2.md"],
+    "links": [
+      ["Work/Plan", "Home/Notes.md", "Work/Plan.md"],
+      ["/Work/Plan.md", "x.md", "Work/Plan.md"],
+      ["Deep/Notes", "Work/Plan.md", "Work/Deep/Notes.md"],
+      ["../Plan", "Work/Deep/Notes.md", "Work/Plan.md"],
+      ["diagram.png", "Plan.md", "assets/diagram.png"],
+      ["Spec.v2", "Plan.md", "Work/Spec.v2.md"],
+      ["", "Plan.md", "Plan.md"],
+      ["Nothing", "Plan.md", null],
+      ["../../Plan", "Work/Plan.md", null]
+    ]
+  },
+  {
+    "name": "a folder moved into another is still found by its path's end",
+    "files": ["Archive/Inbox/Deep.md", "Archive/Keep.md", "Linking.md"],
+    "links": [
+      ["Inbox/Deep.md", "Linking.md", "Archive/Inbox/Deep.md"],
+      ["Inbox/Deep", "Linking.md", "Archive/Inbox/Deep.md"]
+    ]
+  },
+  {
+    "name": "beyond Swift: a leading slash is the vault's folder, whatever is beside the note",
+    "files": ["Plan.md", "Work/Plan.md"],
+    "links": [["/Plan", "Work/A.md", "Plan.md"], ["Plan", "Work/A.md", "Work/Plan.md"]]
+  },
+  {
+    "name": "beyond Swift: accents apart on the disk and together in the link",
+    "files": ["Cafe\u0301/Menü.md", "ÇAY.md"],
+    "links": [["Café/Menu\u0308", "x.md", "Cafe\u0301/Menü.md"], ["çay", "x.md", "ÇAY.md"], ["cay", "x.md", null]]
+  },
+  {
+    "name": "beyond Swift: where the disk tells case apart, the name as written comes first",
+    "files": ["plan.md", "Plan.md", "PLAN.md"],
+    "links": [["Plan", "x.md", "Plan.md"], ["plan", "x.md", "plan.md"], ["PLAN", "x.md", "PLAN.md"], ["pLaN", "x.md", "plan.md"]]
+  },
+  {
+    "name": "beyond Swift: a link never leaves the vault",
+    "files": ["Plan.md", "Work/A.md"],
+    "links": [["../../../Plan", "Work/A.md", null], ["../Plan", "A.md", null], ["C:\\Plan", "A.md", null], ["..", "Work/A.md", null], ["/", "Work/A.md", "Work/A.md"]]
+  }
+]

@@ -4147,6 +4147,7 @@ dependencies = [
  "overterm-terminal",
  "raw-window-handle",
  "tempfile",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -4191,6 +4192,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-lsp"
+version = "0.0.0"
+dependencies = [
+ "overterm-platform",
+ "overterm-text",
+ "proptest",
+ "regex",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-model3d"
 version = "0.0.0"
 dependencies = [
@@ -4202,6 +4215,24 @@ dependencies = [
  "spade",
  "tempfile",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-notes"
+version = "0.0.0"
+dependencies = [
+ "block2 0.6.2",
+ "icu_normalizer",
+ "jiff 1.1.1",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "overterm-platform",
+ "overterm-text",
+ "proptest",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -4283,6 +4314,18 @@ dependencies = [
  "regex",
  "regex-syntax",
  "ropey",
+ "tempfile",
+ "unicode-segmentation",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-vim"
+version = "0.0.0"
+dependencies = [
+ "overterm-text",
+ "proptest",
+ "serde_json",
  "tempfile",
  "unicode-segmentation",
 ]
