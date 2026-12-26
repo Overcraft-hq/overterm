@@ -107,6 +107,11 @@ impl Vim {
             Target::Search { .. } => return false,
         };
         let span = match span {
+            // A bracket may have an accent, or be joined to what is before it.
+            Span::Letters(range) => Span::Letters(text.letter(range.start)..text.letter(range.end)),
+            lines => lines,
+        };
+        let span = match span {
             Span::Letters(range) if operator == Operator::Delete && !is_visual => {
                 // Lines with nothing left but blanks go whole.
                 let (first, last) = (text.line(range.start), text.line(range.end));

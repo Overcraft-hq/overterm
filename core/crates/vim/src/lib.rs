@@ -23,6 +23,10 @@
 //!   [`Vim::key`] before anything else looks at it. Not [taken](Answer::taken),
 //!   it goes on as if there were no engine: an Esc that has nothing to end, a
 //!   `^S`, and all keys of insert mode but Esc.
+//! - On Linux and Windows some of Vim's keys are the pane's own shortcuts: `^F`
+//!   finds, `^C` copies, `^D` adds a caret, `^[` takes indentation off. Given to
+//!   the engine first they are Vim's; the ones that are to stay the pane's
+//!   aren't given.
 //! - What an input method commits (`type_text`) goes to [`Vim::key`] letter by
 //!   letter ([`Key::typed`]) unless the mode is [`Mode::Insert`], and only then
 //!   may it compose: elsewhere `compose` does nothing.
@@ -457,8 +461,7 @@ impl Vim {
         };
         let mut todo = self.asked();
         let is_placed = |ask: &Do| matches!(ask, Do::Edit { .. } | Do::Select { .. });
-        let is_text = matches!(self.mode(), Mode::Normal | Mode::Visual | Mode::VisualLine);
-        if taken && is_text && !todo.iter().any(is_placed) {
+        if taken && self.inserting.is_none() && !todo.iter().any(is_placed) {
             // Wherever it was, a key leaves the cursor on a letter.
             let (selection, reversed) =
                 self.placed_at(pane.selection.start, &Text::new(pane.buffer.text()));

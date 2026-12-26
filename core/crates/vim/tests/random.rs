@@ -14,6 +14,10 @@ use unicode_segmentation::UnicodeSegmentation;
 /// Longer than this, by `yGP` and counts, there is nothing more to learn.
 const LONG: usize = 1 << 16;
 
+/// The text crate looks no further for a letter's end: one of a hundred
+/// accents, `40i` with one, is several to it.
+const LONG_LETTER: usize = 200;
+
 fn text() -> impl Strategy<Value = String> {
     let part = prop_oneof![
         5 => "[a-c ]{0,6}",
@@ -23,8 +27,9 @@ fn text() -> impl Strategy<Value = String> {
         2 => "[şİıIğß日本語한ア😀½]{1,3}",
         1 => Just("👩‍👩‍👧".to_owned()),
         1 => Just("s\u{327}".to_owned()),
-        // One that has nothing to be over.
+        // One that has nothing to be over, and one that joins what is after it.
         1 => Just("\u{301}".to_owned()),
+        1 => Just("\u{600}".to_owned()),
         3 => "[(){}\\[\\]\"'\\\\\t;,.]{1,3}",
         1 => Just("\n\n".to_owned()),
         1 => Just("\n    a (b\n  )\n".to_owned()),
@@ -41,151 +46,25 @@ enum Step {
     Edit(Index, Index, String),
 }
 
-const MOTIONS: &[&str] = &[
-    "h",
-    "j",
-    "k",
-    "l",
-    "w",
-    "b",
-    "e",
-    "ge",
-    "W",
-    "B",
-    "E",
-    "gE",
-    "0",
-    "^",
-    "$",
-    "_",
-    "g_",
-    "|",
-    "G",
-    "gg",
-    "{",
-    "}",
-    "%",
-    "fa",
-    "F ",
-    "tş",
-    "T(",
-    ";",
-    ",",
-    "n",
-    "N",
-    "*",
-    "#",
-    "H",
-    "M",
-    "L",
-    "+",
-    "-",
-    "``",
-    "'a",
-    "`a",
-    "`<",
-    "`>",
-    "/a<cr>",
-    "?b<cr>",
-    "/[^a]$<cr>",
-    "/x*<cr>",
-    " ",
-    "<bs>",
-    "<cr>",
-    "iw",
-    "aw",
-    "iW",
-    "aW",
-    "i(",
-    "a(",
-    "i{",
-    "a}",
-    "i\"",
-    "a'",
-    "ip",
-    "ap",
-    "<c-d>",
-    "<c-u>",
-    "<c-f>",
-    "<c-b>",
-    "<left>",
-    "<down>",
-    "<home>",
-    "<end>",
-];
-const COMMANDS: &[&str] = &[
-    "x",
-    "X",
-    "D",
-    "C",
-    "S",
-    "s",
-    "p",
-    "P",
-    "J",
-    "gJ",
-    "~",
-    "rş",
-    "r<cr>",
-    "r<tab>",
-    "u",
-    "u",
-    "<c-r>",
-    ".",
-    ".",
-    "dd",
-    "yy",
-    "cc",
-    ">>",
-    "<<",
-    "gUU",
-    "guu",
-    "g~~",
-    "Y",
-    "v",
-    "V",
-    "v",
-    "gv",
-    "o",
-    "i",
-    "a",
-    "I",
-    "A",
-    "o",
-    "O",
-    "R",
-    "ma",
-    "<esc>",
-    "<esc>",
-    "<esc>",
-    "<esc>",
-    "zz",
-    "\"a",
-    "\"A",
-    "\"_",
-    ":s/a/xy/<cr>",
-    ":%s/[ab]*/<\\0>\\n/g<cr>",
-    ":%s/^//<cr>",
-    ":2<cr>",
-    ":$<cr>",
-    ":.,$s/$/;/<cr>",
-    "<c-e>",
-    "<c-y>",
-    "q",
-    ":",
-    "<cr>",
-];
-const TYPED: &[&str] =
-    &["ş", "👩‍👩‍👧", "\u{327}", "(", "<cr>", "<tab>", "<bs>", "<bs>", "<del>", "<left>", "a b", " "];
+const MOTIONS: &str = "\
+    h j k l w b e ge W B E gE 0 ^ $ _ g_ | G gg { } % fa F<space> tş T( ; , n N * # H M \
+    L + - `` 'a `a `< `> /a<cr> ?b<cr> /[^a]$<cr> /x*<cr> <space> <bs> <cr> iw aw iW aW \
+    i( a( i{ a} i\" a' ip ap <c-d> <c-u> <c-f> <c-b> <left> <down> <home> <end>";
+const COMMANDS: &str = "\
+    x X D C S s p P J gJ ~ rş r<cr> r<tab> u u <c-r> . . dd yy cc >> << gUU guu g~~ Y v \
+    V v gv o i a I A o O R ma <esc> <esc> <esc> <esc> zz \"a \"A \"_ :s/a/xy/<cr> \
+    :%s/[ab]*/<\\0>\\n/g<cr> :%s/^//<cr> :2<cr> :$<cr> :.,$s/$/;/<cr> <c-e> <c-y> q : <cr>";
+const TYPED: &str = "\
+    ş 👩‍👩‍👧 \u{327} \u{600} ( <cr> <tab> <bs> <bs> <del> <left> a<space>b <space>";
 
 fn keys() -> impl Strategy<Value = String> {
-    let text = |keys: &'static [&'static str]| select(keys).prop_map(str::to_owned);
+    let one_of = |keys: &str| select(keys.split(' ').map(str::to_owned).collect::<Vec<_>>());
     prop_oneof![
-        6 => text(MOTIONS),
-        6 => text(COMMANDS),
-        3 => text(&["d", "c", "y", "gu", "gU", "g~", ">", "<"]),
-        2 => text(&["2", "3", "7", "40"]),
-        3 => text(TYPED),
+        6 => one_of(MOTIONS),
+        6 => one_of(COMMANDS),
+        3 => one_of("d c y gu gU g~ > <"),
+        2 => one_of("2 3 7 40"),
+        3 => one_of(TYPED),
         1 => "[ -;=-~]",
     ]
 }
@@ -205,12 +84,20 @@ fn places(text: &str) -> Vec<usize> {
     text.grapheme_indices(true).map(|(at, _)| at).chain([text.len()]).collect()
 }
 
+fn has_long_letter(editor: &Editor) -> bool {
+    let places = places(&editor.buffer.text().to_string());
+    places.windows(2).any(|letter| letter[1] - letter[0] > LONG_LETTER)
+}
+
 fn check(editor: &Editor) {
     let text = editor.buffer.text().to_string();
     let selection = &editor.selection;
     if matches!(editor.vim.mode(), Mode::Insert | Mode::Replace) {
         // A letter typed before what joins it is not a whole one yet.
         assert!(text.is_char_boundary(selection.start) && text.is_char_boundary(selection.end));
+        return;
+    }
+    if has_long_letter(editor) {
         return;
     }
     let places = places(&text);
@@ -246,8 +133,10 @@ fn run(first: &str, steps: Vec<Step>, at: Index) {
         }
         match step {
             Step::Keys(keys) => {
-                editor.keys(&keys);
-                check(&editor);
+                // One that isn't the engine's leaves what another's edit made.
+                if editor.keys(&keys) {
+                    check(&editor);
+                }
             }
             Step::Click(at) => {
                 let at = place(&editor, at);
@@ -273,7 +162,8 @@ fn run(first: &str, steps: Vec<Step>, at: Index) {
         editor.vim.followed(&editor.buffer, &applied.splices);
         let at = editor.vim.undone(&editor.buffer, &applied, false);
         assert!(at.end <= editor.buffer.text().len());
-        assert_eq!(position::letter_at(editor.buffer.text(), at.start), at.start);
+        let letter = position::letter_at(editor.buffer.text(), at.start);
+        assert!(letter == at.start || has_long_letter(&editor), "{at:?}");
     }
     assert_eq!(editor.buffer.text(), first);
     for _ in 0..steps {

@@ -75,7 +75,8 @@ impl Vim {
         if found.is_none() {
             self.say(format!("Pattern not found: {}", search.query.text));
         }
-        found
+        // It may begin with a letter's accent, or the `\n` of a `\r\n`.
+        found.map(|at| text.letter(at))
     }
 }
 

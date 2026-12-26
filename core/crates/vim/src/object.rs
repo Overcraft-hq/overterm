@@ -43,8 +43,9 @@ pub(crate) fn widen(object: Object, from: Visual, times: usize, text: &Text) -> 
     let backward = from.cursor < from.anchor;
     let (start, last) = (from.anchor.min(from.cursor), from.anchor.max(from.cursor));
     let chosen = |range: Range<usize>| {
-        let cursor = if range.is_empty() { range.start } else { text.previous(range.end) };
-        Some(Visual { anchor: range.start, cursor, lines: false })
+        let (start, end) = (text.letter(range.start), text.letter(range.end));
+        let cursor = if end <= start { start } else { text.previous(end) };
+        Some(Visual { anchor: start, cursor, lines: false })
     };
     match object.what {
         What::Word { big } => {
@@ -77,11 +78,11 @@ pub(crate) fn widen(object: Object, from: Visual, times: usize, text: &Text) -> 
             } else {
                 strings(quote, line.start, from.cursor, text)?
             };
-            if start == found.open + 1 && end == found.close {
+            if start == text.next(found.open) && end == found.close {
                 return chosen(if around {
                     found.range(true, 1, text)
                 } else {
-                    found.open..found.close + 1
+                    found.open..text.next(found.close)
                 });
             }
             // One it isn't in is one after it: that one and nothing before.
@@ -253,9 +254,9 @@ struct Quotes {
 impl Quotes {
     /// `2i"` has the quotes, and no blanks.
     fn range(&self, around: bool, times: usize, text: &Text) -> Range<usize> {
-        let (start, end) = (self.open, self.close + 1);
+        let (start, end) = (self.open, text.next(self.close));
         if !around {
-            return if times > 1 { start..end } else { start + 1..self.close };
+            return if times > 1 { start..end } else { text.next(start)..self.close };
         }
         let line = text.line(start);
         let after = text.over_blanks(end, line.text_end);
@@ -337,10 +338,10 @@ fn block(
     }
     let closer = text.closing(opener, open, close)?;
     if around {
-        return Some(opener..closer + 1);
+        return Some(opener..text.next(closer));
     }
     // A block of lines is the lines between, without its brackets' own.
-    let mut start = opener + 1;
+    let mut start = text.next(opener);
     let first = text.line(start);
     if start == first.text_end && first.has_ending() {
         start = first.end;

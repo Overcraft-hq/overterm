@@ -39,56 +39,10 @@ fn time(editor: &mut Editor, places: &[usize], keys: &str) -> Duration {
 #[test]
 #[ignore = "takes a minute, in release"]
 fn keys_in_a_long_text() {
-    let near = [
-        "h",
-        "j",
-        "k",
-        "w",
-        "b",
-        "e",
-        "}",
-        "{",
-        "0",
-        "$",
-        "^",
-        "gg",
-        "G",
-        "fs",
-        "%",
-        "x",
-        "X",
-        "dd",
-        "3dd",
-        "dw",
-        "daw",
-        "di{",
-        "da\"",
-        "dap",
-        "cwnew<esc>",
-        "onew<esc>",
-        "ix<esc>",
-        "p",
-        "yyp",
-        "J",
-        "~",
-        ">>",
-        "rz",
-        "vjjd",
-        "Vjd",
-        "gUap",
-        ":w<cr>",
-        ":100000<cr>",
-        "ma",
-        "<c-d>",
-        "H",
-        "M",
-        "*",
-        "/let<cr>",
-        "d/let<cr>",
-        "x.",
-        "xu",
-        "u",
-    ];
+    let near = "h j k w b e } { 0 $ ^ gg G fs % x X dd 3dd dw daw di{ da\" dap cwnew<esc> \
+                onew<esc> ix<esc> p yyp J ~ >> rz vjjd Vjd gUap :w<cr> :100000<cr> ma <c-d> H M \
+                * /let<cr> d/let<cr> x. xu u"
+        .split_whitespace();
     let far =
         ["/needle<cr>", "?needle<cr>", "/nothing here<cr>", "yG", "dG", ":%s/usize/isize/g<cr>"];
     let text = lines();
@@ -100,7 +54,7 @@ fn keys_in_a_long_text() {
     let places =
         [0, LONG / 2, LONG - 200].map(|at| text[at..].find("let").expect("a line") + at + 1);
     let start = Instant::now();
-    let took: Vec<_> = near.iter().map(|keys| (*keys, time(&mut editor, &places, keys))).collect();
+    let took: Vec<_> = near.map(|keys| (keys, time(&mut editor, &places, keys))).collect();
     for keys in far {
         println!("{keys:>28} {:>10.1?}", time(&mut editor, &places, keys));
     }

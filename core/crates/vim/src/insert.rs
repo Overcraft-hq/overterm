@@ -281,9 +281,9 @@ impl Insert {
                 if end > self.typed.end {
                     self.taken.1 += before.letters(self.typed.end..end.min(before.len()));
                 }
-                if start < self.typed.end
-                    && let Some(over) = &mut self.over
-                {
+                // What Backspace takes back is no longer right before the caret.
+                let is_between = start < self.typed.end || splice.new_end > start;
+                if is_between && let Some(over) = &mut self.over {
                     over.clear();
                 }
                 self.typed.start = self.typed.start.min(start);

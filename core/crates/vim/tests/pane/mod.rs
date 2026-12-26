@@ -77,11 +77,10 @@ impl Editor {
         answer.taken
     }
 
-    /// Keys as Vim writes them: `dw`, `<esc>`, `<c-r>`.
-    pub fn keys(&mut self, keys: &str) {
-        for key in read(keys) {
-            self.key(&key);
-        }
+    /// Keys as Vim writes them: `dw`, `<esc>`, `<c-r>`. Whether the engine
+    /// took the last.
+    pub fn keys(&mut self, keys: &str) -> bool {
+        read(keys).iter().fold(false, |_, key| self.key(key))
     }
 
     fn make(&mut self, todo: Vec<Do>) {
@@ -224,6 +223,7 @@ fn named(keys: &str) -> Option<(Key, &str)> {
         "esc" => Key::Escape,
         "cr" => Key::Enter,
         "tab" => Key::Tab,
+        "space" => Key::Letter(" ".into()),
         "bs" => Key::Backspace,
         "del" => Key::Delete,
         "left" => Key::Left,

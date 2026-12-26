@@ -38,6 +38,8 @@ fn an_ending_is_not_a_letter() {
         ("o|ne\r\ntwo", "v$d", "o|two"),
         ("o|ne two\r\nx", "wr<cr>", "one \r\n|wo\r\nx"),
         ("|one\r\n\r\ntwo", "dap", "|two"),
+        // `\n` is what this pattern finds.
+        ("a|b\r\n\r\ncd", "d/[^bcd]$<cr>", "|a\r\n\r\ncd"),
         ("|one\r\n\r\ntwo", "}", "one\r\n|\r\ntwo"),
         ("|one\r\ntwo", ":%s/$/x/<cr>", "onex\r\n|twox"),
         ("{\r\n  |a\r\n}", "di{", "{\r\n|}"),
@@ -180,6 +182,28 @@ fn a_click_ends_a_line_being_typed() {
     editor.select(5..5, false);
     assert_eq!((editor.vim.mode(), editor.shown().as_str()), (Mode::Normal, "ab c|d"));
     assert_eq!(editor.vim.command_line(), None);
+}
+
+/// `{̧` is a letter, and so is an Arabic number sign with the `{` after it.
+#[test]
+fn brackets_that_are_part_of_a_letter() {
+    check(&[
+        ("x{\u{327}a|b}y", "di{", "x{\u{327}|}y"),
+        ("x{\u{327}a|b}y", "da{", "x|y"),
+        ("x{\u{327}a|b}y", "vi{d", "x{\u{327}|}y"),
+        ("x\u{600}{a|b}y", "da{", "x|y"),
+        ("\"\u{327}a|b\" c", "di\"", "\"\u{327}|\" c"),
+    ]);
+}
+
+/// Backspace gives back what was typed over, but not over another's text.
+#[test]
+fn others_type_in_replace_mode() {
+    let mut editor = Editor::new("|abc");
+    editor.keys("Rxy");
+    editor.edit(vec![Change::new(2..2, "ß")], Kind::Command);
+    editor.keys("<bs>");
+    assert_eq!(editor.shown(), "xy|ßc");
 }
 
 /// Backspace took back the only thing that was typed: there is no step.
