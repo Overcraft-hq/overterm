@@ -378,6 +378,133 @@ mod on_windows {
         assert_eq!(names(&folder), ["a.txt"]);
     }
 
+    /// The system works a file's list out anew when another takes its place.
+    /// Some of these would be open to everybody then, whom the folder lets in.
+    #[test]
+    fn a_files_rights_are_the_same_to_the_letter() {
+        let all = folder();
+        let elsewhere = all.path().join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        words::set(&elsewhere, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;OW)");
+        let own = "(A;OICI;FA;;;SY)(A;OICI;FA;;;OW)";
+        let everybody = "(A;OICI;FR;;;WD)";
+        // `AI` is the word that what a folder hands on is marked as such, and
+        // `AR` is what it takes to set that.
+        for (count, folder) in [
+            format!("D:P{own}"),
+            format!("D:P{own}{everybody}"),
+            format!("D:PARAI{own}{everybody}"),
+            format!("D:ARAI{own}{everybody}"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let place = all.path().join(count.to_string());
+            fs::create_dir(&place).unwrap();
+            words::set(&place, folder);
+            for (count, list) in [
+                // As it was made, and as it was made elsewhere.
+                None,
+                Some("moved"),
+                Some("D:P(A;;FA;;;OW)"),
+                Some("D:PARAI(A;;FA;;;OW)"),
+                Some("D:(A;;FA;;;OW)"),
+                Some("D:ARAI(A;;FA;;;OW)"),
+                // More than the folder's.
+                Some("D:(A;;FA;;;SY)(A;;FA;;;OW)(A;;FR;;;WD)(A;;FR;;;AU)"),
+                Some("D:ARAI(A;;FR;;;AU)(A;ID;FA;;;SY)(A;ID;FA;;;OW)(A;ID;FR;;;WD)"),
+                // Not everybody.
+                Some("D:ARAI(D;;FW;;;AN)(A;ID;FA;;;SY)(A;ID;FA;;;OW)(A;ID;FR;;;WD)"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let path = place.join(format!("{count}.txt"));
+                let first = if list == Some("moved") { elsewhere.join("a") } else { path.clone() };
+                fs::write(&first, "one").unwrap();
+                fs::rename(&first, &path).unwrap();
+                if let Some(list) = list.filter(|list| *list != "moved") {
+                    words::set(&path, list);
+                }
+                let before = words::of(&path);
+                let mut document = Document::open(&path).unwrap();
+                set(&mut document, "two");
+                save(&mut document).unwrap();
+                holds(&path, "two");
+                assert_eq!(words::of(&path), before, "{list:?} in {folder}");
+                fs::remove_file(&path).unwrap();
+                assert_eq!(fs::read_dir(&place).unwrap().count(), 0);
+            }
+        }
+    }
+
+    /// Rights in the system's own short text, none of them left out and none
+    /// worked out anew.
+    mod words {
+        #![allow(unsafe_code, reason = "rights as text have no safe wrapper")]
+
+        use std::os::windows::ffi::OsStrExt;
+        use std::path::Path;
+
+        use windows::Win32::Foundation::{HLOCAL, LocalFree};
+        use windows::Win32::Security::Authorization::{
+            ConvertSecurityDescriptorToStringSecurityDescriptorW,
+            ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+        };
+        use windows::Win32::Security::{
+            DACL_SECURITY_INFORMATION, GetFileSecurityW, PSECURITY_DESCRIPTOR, SetFileSecurityW,
+        };
+        use windows::core::{HSTRING, PCWSTR, PWSTR};
+
+        fn wide(path: &Path) -> Vec<u16> {
+            path.as_os_str().encode_wide().chain([0]).collect()
+        }
+
+        pub fn set(path: &Path, rights: &str) {
+            let name = wide(path);
+            let mut kept = PSECURITY_DESCRIPTOR::default();
+            // SAFETY: the texts end with a zero, and what is answered is freed
+            // after its use.
+            unsafe {
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    &HSTRING::from(rights),
+                    SDDL_REVISION_1,
+                    &raw mut kept,
+                    None,
+                )
+                .unwrap();
+                let set = SetFileSecurityW(PCWSTR(name.as_ptr()), DACL_SECURITY_INFORMATION, kept);
+                LocalFree(Some(HLOCAL(kept.0)));
+                set.unwrap();
+            }
+        }
+
+        pub fn of(path: &Path) -> String {
+            let name = wide(path);
+            let mut kept = [0_u64; 256];
+            let into = PSECURITY_DESCRIPTOR(kept.as_mut_ptr().cast());
+            let mut text = PWSTR::null();
+            // SAFETY: the name ends with a zero, there is as much room as is
+            // said, and the text is freed after it was read.
+            unsafe {
+                let room = size_of_val(&kept) as u32;
+                let what = DACL_SECURITY_INFORMATION;
+                GetFileSecurityW(PCWSTR(name.as_ptr()), what.0, Some(into), room, &mut 0).unwrap();
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    into,
+                    SDDL_REVISION_1,
+                    what,
+                    &raw mut text,
+                    None,
+                )
+                .unwrap();
+                let rights = text.to_string().unwrap();
+                LocalFree(Some(HLOCAL(text.0.cast())));
+                rights
+            }
+        }
+    }
+
     #[test]
     fn a_file_others_have_open_is_saved_if_they_allow_any_way_to() {
         let folder = folder();

@@ -678,7 +678,10 @@ Cores without an interface, and what people see over them.
   neither, or has locked a part, still stops a save, and nothing has changed.
   The owner stays too: a new file is whoever's saves, or all administrators' if
   Overterm runs as one, so a file that belongs to anybody else is always written
-  in place.
+  in place. So is one that has fewer rights than its folder hands on and doesn't
+  say that it is to stay so (moved there, or a tool's doing): `ReplaceFileW`
+  works a file's list out anew, and it would come out open to everybody the
+  folder lets in. What comes out as much is set again as it was, to the letter.
 - **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
 
 ### The syntax (`overterm-syntax`)

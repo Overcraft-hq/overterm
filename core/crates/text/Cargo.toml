@@ -19,12 +19,16 @@ unicode-segmentation.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
     "Win32_Foundation",
-    "Win32_Security_Authorization",
+    "Win32_Security",
     "Win32_Storage_FileSystem",
 ] }
 
 [dev-dependencies]
 proptest.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+# A file's rights as text, which the tests set and compare.
+windows = { workspace = true, features = ["Win32_Security_Authorization"] }
 
 [lints]
 workspace = true
