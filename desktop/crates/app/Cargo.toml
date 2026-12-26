@@ -27,6 +27,7 @@ gpui.workspace = true
 # needs no Metal toolchain (a download of its own since Xcode 26).
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 image = { workspace = true, features = ["png"], optional = true }
+overterm-editor = { path = "../editor" }
 overterm-fonts = { path = "../fonts" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-terminal = { path = "../terminal" }

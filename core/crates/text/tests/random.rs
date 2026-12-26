@@ -102,7 +102,7 @@ fn command(which: u8, text: &Rope, at: &[Selection]) -> Option<Edit> {
     use commands::{CommentStyle, Direction};
     let style = overterm_text::IndentStyle::Spaces(3);
     let direction = if which & 0x80 == 0 { Direction::Up } else { Direction::Down };
-    match which % 14 {
+    match which % 16 {
         0 => Some(commands::newline(text, at, style, Some("python"))),
         1 => Some(commands::insert_line_below(text, at, style, Some("bash"))),
         2 => Some(commands::insert_line_above(text, at)),
@@ -116,6 +116,8 @@ fn command(which: u8, text: &Rope, at: &[Selection]) -> Option<Edit> {
         10 => Some(commands::insert_tab(text, at, style, 4)),
         11 => commands::move_lines(text, at, direction),
         12 => Some(commands::duplicate_lines(text, at, direction)),
+        13 => Some(commands::delete_word(text, at, direction)),
+        14 => Some(commands::delete_to_line_edge(text, at, direction)),
         _ if which & 0x40 == 0 => Some(commands::delete_lines(text, at)),
         _ => commands::join_lines(text, at),
     }
