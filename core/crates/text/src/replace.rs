@@ -18,7 +18,8 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
 use windows::Win32::Security::{
-    DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
+    DACL_SECURITY_INFORMATION, EqualSid, OBJECT_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
+    PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
 };
 use windows::Win32::Storage::FileSystem::{
     CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ,
@@ -34,7 +35,7 @@ pub(crate) fn beside(
     folder: &Path,
     names: &tempfile::Builder<'_, '_>,
 ) -> io::Result<NamedTempFile> {
-    let rights = Rights::of(&long(target))?;
+    let rights = Kept::of(&long(target), DACL_SECURITY_INFORMATION)?;
     names.make_in(long(folder), |path| create(path, rights.as_ref()))
 }
 
@@ -42,7 +43,7 @@ pub(crate) fn beside(
 /// disk failing in the middle of the second way. Then the error says where the
 /// text is.
 pub(crate) fn over(new: TempPath, target: &Path) -> io::Result<()> {
-    if replaced(&new, target)? {
+    if !is_anothers(&new, target) && replaced(&new, target)? {
         return Ok(());
     }
     let text = BufReader::with_capacity(1 << 20, File::open(&new)?);
@@ -101,12 +102,12 @@ fn in_place(mut new: TempPath, target: &Path, mut text: impl Read) -> io::Result
     })
 }
 
-fn create(path: &Path, rights: Option<&Rights>) -> io::Result<File> {
+fn create(path: &Path, rights: Option<&Kept>) -> io::Result<File> {
     let name = wide(path);
     let attributes = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
         // None are its folder's.
-        lpSecurityDescriptor: rights.map_or(std::ptr::null_mut(), |rights| rights.0.0),
+        lpSecurityDescriptor: rights.map_or(std::ptr::null_mut(), |rights| rights.kept.0),
         bInheritHandle: false.into(),
     };
     // SAFETY: the name ends with a zero, and it, the attributes and the rights
@@ -129,40 +130,56 @@ fn create(path: &Path, rights: Option<&Rights>) -> io::Result<File> {
     }
 }
 
-/// Who may do what with a file.
-struct Rights(PSECURITY_DESCRIPTOR);
+/// Whether `target` belongs to somebody else than `new`, which is whoever's
+/// saves, or for an administrator all of theirs. In its place `new` would stay
+/// that: to give it away takes a right that few have, and takes the owner's
+/// own rights off it.
+fn is_anothers(new: &Path, target: &Path) -> bool {
+    let owner = |path: &Path| Kept::of(&long(path), OWNER_SECURITY_INFORMATION).ok().flatten();
+    let (Some(new), Some(target)) = (owner(new), owner(target)) else { return false };
+    // SAFETY: both are there as long as what they are in.
+    unsafe { EqualSid(new.owner, target.owner) }.is_err()
+}
 
-impl Rights {
+/// Of a file's own: who may do what with it, or whose it is.
+struct Kept {
+    kept: PSECURITY_DESCRIPTOR,
+    /// In `kept`, or null.
+    owner: PSID,
+}
+
+impl Kept {
     /// None on a disk that has none.
-    fn of(path: &Path) -> io::Result<Option<Self>> {
+    fn of(path: &Path, what: OBJECT_SECURITY_INFORMATION) -> io::Result<Option<Self>> {
         let name = wide(path);
-        let mut rights = PSECURITY_DESCRIPTOR::default();
-        // SAFETY: the name ends with a zero, and `rights` is there to be
-        // written to. What it answers is freed once, below.
+        let mut kept = PSECURITY_DESCRIPTOR::default();
+        let mut owner = PSID::default();
+        // SAFETY: the name ends with a zero, and both are there to be written
+        // to. What it answers is freed once, below.
         let answer = unsafe {
             GetNamedSecurityInfoW(
                 PCWSTR(name.as_ptr()),
                 SE_FILE_OBJECT,
-                DACL_SECURITY_INFORMATION,
+                what,
+                Some(&raw mut owner),
                 None,
                 None,
                 None,
-                None,
-                &raw mut rights,
+                &raw mut kept,
             )
         };
         match answer {
-            ERROR_SUCCESS => Ok(Some(Self(rights))),
+            ERROR_SUCCESS => Ok(Some(Self { kept, owner })),
             ERROR_NOT_SUPPORTED | ERROR_INVALID_FUNCTION => Ok(None),
             code => Err(io::Error::from_raw_os_error(code.0.cast_signed())),
         }
     }
 }
 
-impl Drop for Rights {
+impl Drop for Kept {
     fn drop(&mut self) {
         // SAFETY: the system made it, for this call to free.
-        unsafe { LocalFree(Some(HLOCAL(self.0.0))) };
+        unsafe { LocalFree(Some(HLOCAL(self.kept.0))) };
     }
 }
 

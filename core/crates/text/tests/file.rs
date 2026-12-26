@@ -302,6 +302,16 @@ mod on_windows {
         icacls(path, &[])
     }
 
+    fn owner(path: &Path) -> String {
+        let mut dir = Command::new("cmd");
+        let listed = dir.args(["/d", "/c", "dir", "/q", "/a"]).arg(path).output().unwrap().stdout;
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let listed = String::from_utf8_lossy(&listed).into_owned();
+        let line = listed.lines().find(|line| line.trim_end().ends_with(name)).unwrap();
+        // The day, the hour, the size, whose it is and the name.
+        line.trim_end().trim_end_matches(name).split_whitespace().skip(3).collect()
+    }
+
     /// Only for whoever made it: nothing of its folder's.
     fn make_private(path: &Path) {
         icacls(path, &["/inheritance:r", "/grant:r", "*S-1-3-4:F"]);
@@ -351,6 +361,23 @@ mod on_windows {
         }
     }
 
+    /// What an administrator makes is all of theirs, unless it is given.
+    #[test]
+    fn a_file_stays_whose_it_was() {
+        let folder = folder();
+        let path = folder.path().join("a.txt");
+        let mut document = settled(&path, "one");
+        let me = Command::new("whoami").output().unwrap().stdout;
+        icacls(&path, &["/setowner", String::from_utf8_lossy(&me).trim()]);
+        make_private(&path);
+        let before = (owner(&path), rights(&path));
+        set(&mut document, "two");
+        save(&mut document).unwrap();
+        holds(&path, "two");
+        assert_eq!((owner(&path), rights(&path)), before);
+        assert_eq!(names(&folder), ["a.txt"]);
+    }
+
     #[test]
     fn a_file_others_have_open_is_saved_if_they_allow_any_way_to() {
         let folder = folder();
@@ -364,7 +391,8 @@ mod on_windows {
             for text in ["two and more", "3"] {
                 set(&mut document, text);
                 let saved = save(&mut document);
-                let in_its_place = sharing & (READ | DELETE) == READ | DELETE;
+                // Then the one they have is no longer the one in its place.
+                let in_its_place = sharing & DELETE != 0;
                 if in_its_place || sharing & WRITE != 0 && (sharing & READ != 0 || text != "3") {
                     assert!(saved.is_ok(), "{sharing}: {saved:?}");
                 } else {
@@ -376,7 +404,7 @@ mod on_windows {
             drop(held);
             let (theirs, now) = match sharing {
                 // Theirs is the old one still.
-                sharing if sharing & (READ | DELETE) == READ | DELETE => ("one", "3"),
+                sharing if sharing & DELETE != 0 => ("one", "3"),
                 sharing if sharing & (READ | WRITE) == READ | WRITE => ("3", "3"),
                 // Ours was written a moment ago, and that it is still ours
                 // can't be read.
