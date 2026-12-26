@@ -144,6 +144,11 @@ pub struct Confined {
 
 /// What to start: a program by its full path, its arguments, its whole
 /// environment and its folder.
+///
+/// On Windows that may be a `.cmd` or a `.bat`. Of one that npm, pnpm or yarn
+/// made, what it starts is started ([`Shim`](super::Shim)); any other is for
+/// `cmd.exe`, and gets its arguments whole too, but none of more than one line
+/// and not more than 8,000 letters of them.
 pub struct Command {
     pub(crate) program: PathBuf,
     pub(crate) arg0: Option<OsString>,
@@ -296,22 +301,20 @@ impl fmt::Debug for Command {
 /// The program called `name` in `environment`'s `PATH`: the first that is
 /// there and may be run. Relative folders in `PATH` are passed over: what
 /// they mean depends on where one stands. An app started from the Finder or a
-/// desktop has a short `PATH`: ask with the login shell's environment.
+/// desktop has a short `PATH`: ask with the login shell's environment. On
+/// Windows it may be a `.cmd`, which is started as any other: see [`Command`].
 pub fn find_program(name: &str, environment: &Environment) -> Option<PathBuf> {
     if name.is_empty() || Path::new(name).components().count() != 1 {
         return None;
     }
     let path = environment.get("PATH")?;
     let folders = std::env::split_paths(path).filter(|folder| folder.is_absolute());
-    for folder in folders {
-        for candidate in names(name) {
-            let program = folder.join(candidate);
-            if may_run(&program) {
-                return Some(program);
-            }
-        }
-    }
-    None
+    folders.into_iter().find_map(|folder| in_folder(&folder, name))
+}
+
+/// The same in one folder.
+pub(super) fn in_folder(folder: &Path, name: &str) -> Option<PathBuf> {
+    names(name).into_iter().map(|name| folder.join(name)).find(|program| may_run(program))
 }
 
 #[cfg(unix)]
@@ -319,11 +322,15 @@ fn names(name: &str) -> [String; 1] {
     [name.to_owned()]
 }
 
-/// The endings a program has on Windows: `.cmd` and `.bat` are scripts that
-/// only `cmd.exe` runs, and quoting for it is another matter.
+/// The endings a program has on Windows, in the system's order. Beside npm's
+/// `.cmd` is a script without one, for another shell.
 #[cfg(windows)]
-fn names(name: &str) -> [String; 2] {
-    [name.to_owned(), format!("{name}.exe")]
+const ENDINGS: [&str; 3] = ["exe", "bat", "cmd"];
+
+#[cfg(windows)]
+fn names(name: &str) -> [String; 4] {
+    let [exe, bat, cmd] = ENDINGS.map(|ending| format!("{name}.{ending}"));
+    [name.to_owned(), exe, bat, cmd]
 }
 
 #[cfg(unix)]
@@ -337,7 +344,9 @@ fn may_run(program: &Path) -> bool {
 #[cfg(windows)]
 fn may_run(program: &Path) -> bool {
     program.symlink_metadata().is_ok_and(|facts| !facts.is_dir())
-        && program.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("exe"))
+        && program
+            .extension()
+            .is_some_and(|ending| ENDINGS.iter().any(|known| ending.eq_ignore_ascii_case(known)))
 }
 
 #[cfg(test)]

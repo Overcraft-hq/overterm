@@ -15,7 +15,7 @@
     reason = "the standard library can't start a program in a job or on a ConPTY"
 )]
 
-use std::ffi::{OsStr, c_void};
+use std::ffi::c_void;
 use std::fs::File;
 use std::io;
 use std::os::windows::io::OwnedHandle;
@@ -35,7 +35,8 @@ use windows::core::{PCWSTR, PWSTR};
 
 use super::container::Container;
 use super::job::Job;
-use super::line::{command_line, environment_block, wide};
+use super::line::{environment_block, wide};
+use super::script::Start;
 use crate::process::{Command, ProcessError, Stream};
 use crate::win32::{error, inheritable, owned, plain, raw};
 
@@ -109,20 +110,12 @@ impl Plan {
         if !program.is_absolute() {
             return Err(ProcessError::Refused("a program is named by its full path"));
         }
-        // The system would start cmd.exe with the line as it is, and cmd reads
-        // `&` in what was one quoted argument as the next command.
-        let is_script = |ending: &OsStr| {
-            ending.eq_ignore_ascii_case("bat") || ending.eq_ignore_ascii_case("cmd")
-        };
-        if program.extension().is_some_and(is_script) {
-            return Err(ProcessError::Refused("a .bat or .cmd file is started by cmd.exe /c"));
-        }
-        let program = plain(program);
+        let start = Start::of(program, arguments, environment, directory)?;
         let directory = directory.map(|folder| wide(plain(folder).as_os_str())).transpose()?;
         Ok(Self {
-            line: command_line(&program, arguments)?,
-            program: wide(program.as_os_str())?,
-            environment: environment_block(environment)?,
+            line: start.line,
+            program: wide(start.program.as_os_str())?,
+            environment: environment_block(&start.environment)?,
             directory,
             streams: Vec::new(),
             container: None,

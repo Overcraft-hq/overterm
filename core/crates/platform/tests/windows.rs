@@ -120,33 +120,84 @@ fn what_cannot_start_is_told_apart() {
     fs::write(&file, "").unwrap();
     assert!(matches!(start(Command::new(&file, environment())), ProcessError::Start { .. }));
     assert!(matches!(start(Command::new("cmd.exe", environment())), ProcessError::Refused(_)));
-    // cmd would read the line by its own rules.
     let script = folder.path().join("script.CMD");
+    assert!(matches!(start(Command::new(&script, environment())), ProcessError::Start { .. }));
     fs::write(&script, "@echo off").unwrap();
-    assert!(matches!(start(Command::new(&script, environment())), ProcessError::Refused(_)));
+    let lines = start(Command::new(&script, environment()).arg("two\r\nlines"));
+    assert!(matches!(lines, ProcessError::Refused(_)), "cmd would read only the first");
+}
+
+const ODD: [&str; 13] = [
+    "plain",
+    "two words",
+    "",
+    r"C:\a b\",
+    r#"say "hi""#,
+    r#"\\"x\"#,
+    "%PATH%",
+    "100% %",
+    "a&b|c>d^e",
+    r#"" & echo "no"#,
+    "!PATH! (x)",
+    "ığüşöç 日本 👩‍💻",
+    "tab\there",
+];
+
+fn told(words: &[&str]) -> String {
+    words.iter().map(|word| format!("[{word}]\n")).collect()
 }
 
 #[test]
 fn arguments_arrive_as_they_were_given() {
-    let odd = [
-        "plain",
-        "two words",
-        "",
-        r"C:\a b\",
-        r#"say "hi""#,
-        r#"\\"x\"#,
-        "%PATH%",
-        "a&b|c>d^e",
-        "ığüşöç 日本 👩‍💻",
-        "tab\there",
-        "line\nline",
-    ];
-    let done = run(Run::new(helper(&["arguments"]).args(odd)));
-    let expected: String = odd.iter().map(|word| format!("[{word}]\n")).collect();
+    let done = run(Run::new(helper(&["arguments"]).args(ODD).arg("line\nline")));
+    let expected = told(&ODD) + "[line\nline]\n";
     assert_eq!(String::from_utf8(done.stdout).unwrap(), expected);
     // cmd's own rules, for what is written for it.
     let done = run(Run::new(cmd().raw(r#"/d /s /c "echo "a b"& echo c""#)));
     assert_eq!(text(&done.stdout), "\"a b\"\r\nc");
+}
+
+/// A script of somebody's own is run by `cmd.exe`, and one of npm's not at all.
+#[test]
+fn arguments_arrive_through_a_script_too() {
+    let folder = Desk::new();
+    // A path that `cmd` would read something into.
+    let programs = folder.path().join("a & b 100%x% (1)");
+    fs::create_dir_all(&programs).unwrap();
+    let mut path = programs.as_os_str().to_owned();
+    path.push(";");
+    path.push(environment().get("PATH").unwrap());
+    let environment = environment().with("PATH", path).with("x", "y");
+    let write = |name: &str, text: &str| fs::write(programs.join(name), text).unwrap();
+    let start = |name: &str| {
+        let program = find_program(name, &environment).unwrap();
+        assert_eq!(program, programs.join(format!("{name}.cmd")));
+        Command::new(program, environment.clone())
+    };
+    write("own.cmd", &format!("@echo off\r\nset A=1\r\n\"{HELPER}\" arguments %*\r\n"));
+    let done = run(Run::new(start("own").args(ODD)));
+    assert_eq!(String::from_utf8_lossy(&done.stdout), told(&ODD));
+
+    fs::copy(HELPER, programs.join("node.exe")).unwrap();
+    // Without an ending it is for another shell.
+    write("tool", "#!/bin/sh");
+    write(
+        "tool.cmd",
+        "@ECHO off\r\nIF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n\
+         ) ELSE (\r\n  SET \"_prog=node\"\r\n)\r\n\
+         endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \
+         \"%_prog%\" arguments \"%dp0%\\lib\\cli.js\" %*\r\n",
+    );
+    write("again.cmd", "@\"%~dp0\\tool.cmd\"   %*\r\n");
+    let script = programs.join("lib").join("cli.js");
+    let expected = told(&[script.to_str().unwrap()]) + &told(&ODD) + "[line\nline]\n";
+    for name in ["tool", "again"] {
+        let done = run(Run::new(start(name).args(ODD).arg("line\nline")));
+        assert_eq!(String::from_utf8_lossy(&done.stdout), expected, "{name}");
+    }
+    write("round.cmd", "@\"%~dp0\\round.cmd\" %*\r\n");
+    let round = processes().run(Run::new(start("round")), &Cancel::new());
+    assert!(matches!(round, Err(ProcessError::Refused(_))));
 }
 
 #[test]

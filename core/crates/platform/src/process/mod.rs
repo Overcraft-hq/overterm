@@ -58,8 +58,9 @@
 //!   [`Pty::foreground`], [`Pty::device`] and [`Pty::asks_for_password`] have
 //!   nothing to say. Before Windows 11 24H2 it ends with its shell.
 //! - **One command line in place of the arguments**: [`Command::arg`] quotes
-//!   for the C runtime's rules; `cmd.exe` has others (`Command::raw`). A
-//!   `.bat` or `.cmd` is refused as a program for the same reason.
+//!   for the C runtime's rules; `cmd.exe` has others (`Command::raw`), which
+//!   are kept to when a `.cmd` or `.bat` is started. For those that npm and its
+//!   like make it isn't needed: [`Shim`].
 //! - No numbered descriptors, and no name other than the program's path.
 //! - **A program can't close itself off** from the person's files and from the
 //!   network, as one can elsewhere: it is started so ([`Command::confined`]).
@@ -72,6 +73,7 @@ mod id;
 mod run;
 mod runner;
 mod service;
+mod shim;
 
 #[cfg(unix)]
 mod unix;
@@ -93,6 +95,7 @@ pub use id::{NotAProcessId, ProcessId};
 pub use run::{Finished, Keep, Leftovers, Run, Stopped};
 pub use runner::{Runner, Running};
 pub use service::{Pool, Pooled, Ready, Service, ServiceError, ServiceStart};
+pub use shim::Shim;
 
 /// What can be sent to a child's group. Not all of it on every system:
 /// [`unavailable`](Self::unavailable).

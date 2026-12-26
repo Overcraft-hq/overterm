@@ -76,6 +76,10 @@ documentation has the interface and what each system does
 - **pass over a watcher's `Rescan` or `Unwatched`**: changes were lost, or will be;
 - **start a watcher of its own** for a folder others follow too, as a checkout:
   `Platform::watchers()` has one for all, gone with the last;
+- **run a `.cmd` through `cmd /c` itself**: npm's programs are such files on
+  Windows, agents and language servers among them. `find_program` finds them
+  and `Command` starts them, node with its script for those npm, pnpm and yarn
+  made (`Shim`), so that Ctrl+C asks nothing and arguments arrive as they are;
 - **name a socket in the runtime folder** with more than 30 bytes;
 - **leave a program that reads others' files open on Windows**: there one can't
   close itself off, it is started so, with `Command::confined`;
@@ -486,7 +490,7 @@ What holds it together:
   (`Launch.started`). A line without a sign the system's shell would read is
   started as it is, any other by `/bin/sh -c` or `cmd /c`; `shell:` always goes
   there, `direct:` never. On Windows Ghostty has no `cmd` in between and knows
-  no quotes; here both work, and so do a path with spaces and an npm script's
+  no quotes; here both work, and so do a path with spaces and an npm program's
   name. A program that isn't found is said in the pane, and no other shell is
   started for it. Its name is looked for in the app's own `PATH`, which is
   short when a Mac's Finder started it: a whole path is safer.

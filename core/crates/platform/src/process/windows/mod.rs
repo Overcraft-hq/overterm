@@ -7,6 +7,7 @@
 //! | `line` | the command line and the environment, as the system takes them |
 //! | `pipes` | pipes whose reads and writes can be waited for beside other things |
 //! | `job` | what holds a child and everything it starts |
+//! | `script` | what is started for a `.cmd` |
 //! | `spawn` | `CreateProcessW` |
 //! | `container` | what a confined child is put in |
 //! | `windowed` | what stays when its terminal closes |
@@ -25,6 +26,7 @@ mod pipes;
 mod processes;
 mod pty;
 mod run;
+mod script;
 mod spawn;
 pub mod warden;
 mod windowed;
