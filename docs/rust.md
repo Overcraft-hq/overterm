@@ -344,13 +344,26 @@ what is otherwise there.
   (`ROOM` in `console.rs`) changes nothing between 4 KB and 1 MB. The same
   machine gave half of this at another time of the day, both columns alike. A
   Mac takes 41, 124, 131, 65, 62 and 144 through its own.
+- **A watched folder is free, those above it aren't.** A worktree watched from
+  its top can be moved (`git worktree move`), removed and checked out over, its
+  folders replaced by files and back. While a folder *in* it is watched, all of
+  that works but one thing: Windows refuses to rename or move the worktree, or
+  any folder above the watched one, whoever asks. It works again some
+  milliseconds after the watcher is dropped, on whose own thread the folder is
+  let go. So a worktree is watched from its top, by one watcher for all who
+  want to know. A shell that stands in a folder holds it as well, as with any
+  terminal there.
 - **A newer console can be shipped** and isn't yet: Microsoft's
-  `Microsoft.Windows.Console.ConPTY` (MIT; 1.25, of December 2026, is a package
-  of 1.7 MB; Windows 10 1809 and later) has the console as rewritten for
-  Windows Terminal 1.22. It hands a program's sequences on as they are instead
-  of telling of a screen, so images would pass; its author measured Windows
-  Terminal to be about 20 times faster on a large text, and names cases that
-  got worse. Not tried here.
+  `Microsoft.Windows.Console.ConPTY` (MIT, a package of 1.7 MB; Windows 10 1809
+  and later) has the console as rewritten for Windows Terminal 1.22. It hands a
+  program's sequences on as they are instead of telling of a screen. Tried with
+  1.25.261218001: 6 to 20 times as fast for lines, colours and other alphabets
+  written in 4 to 64 KB, the same (1.1 times) in 64 bytes, 1.2 times for whole
+  screens. Images and questions about the terminal pass, and its widths of
+  characters agree with ours in 12 of 12 cases, the system's in 5. A
+  pane's console has 2.3 MB of its own instead of 1.4, and 11.9 MB in all
+  instead of 8.2. Our tests pass with it. That build crashes on processors
+  without AVX (microsoft/terminal#21082), so it takes a later one.
 - **WSL**: `overterm_platform::wsl` reads the list of distributions and writes
   the command line and the paths; nothing starts one yet, and nothing here was
   tried with one installed.
