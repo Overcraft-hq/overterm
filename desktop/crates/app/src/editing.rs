@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Hsla, Window, prelude::*, rgb};
-use overterm_editor::{EditorEvent, EditorPane, Look, Options};
+use overterm_editor::{EditorEvent, EditorPane, Look, Options, VimMemory};
 use overterm_platform::Platform;
 use overterm_terminal::TerminalSettings;
 
@@ -24,6 +24,17 @@ fn named(file: OsString) -> Option<PathBuf> {
     }
     // As the person means it, wherever the program goes later.
     std::path::absolute(file).ok()
+}
+
+/// The settings that are on, by their names in settings.json without the
+/// `editor.`, until they are read from there.
+fn options(asked: &str) -> Options {
+    let is_on = |name: &str| asked.split_whitespace().any(|one| one == name);
+    Options {
+        vim: is_on("vimMode").then(VimMemory::default),
+        relative_line_numbers: is_on("relativeLineNumbers"),
+        ..Options::default()
+    }
 }
 
 /// The terminal's colours, until the app has a look of its own.
@@ -52,8 +63,8 @@ impl Workspace {
     ) -> Self {
         let settings = configuration.read(cx).settings().clone();
         let look = look(&settings);
-        let editor =
-            cx.new(|cx| EditorPane::open(file, platform, Options::default(), look, window, cx));
+        let options = options(&std::env::var("OVERTERM_EDITOR").unwrap_or_default());
+        let editor = cx.new(|cx| EditorPane::open(file, platform, options, look, window, cx));
         window.focus(&editor.focus_handle(cx), cx);
         window.set_window_title(&editor.read(cx).name());
         window.on_window_should_close(cx, |window, cx| {
@@ -63,10 +74,16 @@ impl Workspace {
             }
             may
         });
-        cx.subscribe_in(&editor, window, |_, _, event, window, _| {
-            if let EditorEvent::Unsaved(is_unsaved) = event {
-                window.set_window_edited(*is_unsaved);
+        cx.subscribe_in(&editor, window, |_, editor, event, window, cx| match event {
+            EditorEvent::Unsaved(is_unsaved) => window.set_window_edited(*is_unsaved),
+            EditorEvent::SaveAll => {
+                editor.update(cx, |editor, cx| editor.save(window, cx)).detach();
             }
+            // Vim's. What is unsaved is asked about, `!` or not: as in the
+            // app there is, closing always asks.
+            EditorEvent::Close { .. } => window.defer(cx, close),
+            EditorEvent::CloseAll { .. } => cx.defer(quit),
+            _ => {}
         })
         .detach();
         cx.observe_in(configuration, window, |workspace, configuration, _, cx| {
@@ -149,6 +166,30 @@ mod tests {
         assert_eq!(named("a file.rs".into()), Some(here.join("a file.rs")));
         let whole = here.join("b.rs");
         assert_eq!(named(whole.clone().into()), Some(whole));
+    }
+
+    /// `:q` asks like any other way to close, and `:wq` has nothing to ask.
+    #[gpui::test]
+    fn vim_closes_the_window(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.rs");
+        std::fs::write(&file, "one\n").unwrap();
+        let window = open(file.clone(), cx);
+        let mut inside = VisualTestContext::from_window(window, cx);
+        inside.update(|window, cx| {
+            let editor = editor(window, cx).unwrap();
+            let memory = options("relativeLineNumbers vimMode").vim;
+            editor.update(cx, |editor, cx| editor.set_vim(memory, window, cx));
+        });
+        inside.simulate_keystrokes("x : q ! enter");
+        assert!(cx.has_pending_prompt());
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        assert_eq!(cx.windows().len(), 1);
+        VisualTestContext::from_window(window, cx).simulate_keystrokes(": w q enter");
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "ne\n");
+        assert_eq!(cx.windows().len(), 0);
     }
 
     fn open(file: PathBuf, cx: &mut TestAppContext) -> AnyWindowHandle {

@@ -12,6 +12,7 @@ mod measure;
 mod pictures;
 mod random;
 mod typing;
+mod vim;
 
 use std::ops::Range;
 use std::path::Path;

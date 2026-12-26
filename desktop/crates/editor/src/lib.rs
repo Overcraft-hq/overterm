@@ -24,6 +24,7 @@ mod colors;
 mod disk;
 mod editing;
 mod filling;
+mod folding;
 mod input;
 mod keys;
 mod look;
@@ -31,6 +32,7 @@ mod pane;
 mod search;
 #[cfg(test)]
 mod tests;
+mod vim;
 
 pub use keys::{
     Command, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
@@ -38,6 +40,7 @@ pub use keys::{
     SelectAllMatches, SelectNextMatch, ToggleComment, ToggleWrap, bind_keys,
 };
 pub use look::{Look, SyntaxColors};
+pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};
 pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
 
 /// Once, before the first editor: what the view keeps for all of them, and

@@ -4162,7 +4162,9 @@ dependencies = [
  "overterm-platform",
  "overterm-syntax",
  "overterm-text",
+ "overterm-vim",
  "proptest",
+ "serde_json",
  "tempfile",
 ]
 

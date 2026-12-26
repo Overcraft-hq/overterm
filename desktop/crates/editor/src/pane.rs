@@ -15,6 +15,7 @@ use overterm_platform::watch::Watchers;
 use overterm_platform::{Folder, Platform};
 use overterm_syntax::Language;
 use overterm_text::{Document, IndentStyle, OpenError, Rope, Selection, position};
+use overterm_vim::Memory;
 
 use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
@@ -24,6 +25,7 @@ use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
 use crate::search::Search;
+use crate::vim::{Modal, Relative};
 
 /// How much room it takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -58,9 +60,14 @@ pub struct Options {
     pub shape: Shape,
     pub read_only: bool,
     pub line_numbers: bool,
+    /// Counted from the caret's line, which keeps its own number.
+    pub relative_line_numbers: bool,
     pub wraps: Wraps,
     /// In columns; also what an indentation is where a text shows none.
     pub tab_width: usize,
+    /// Vim's keys, when it is some: what they remember, the same for all the
+    /// panes of an app.
+    pub vim: Option<Memory>,
 }
 
 impl Default for Options {
@@ -72,8 +79,10 @@ impl Default for Options {
             shape: Shape::Fills,
             read_only: false,
             line_numbers: true,
+            relative_line_numbers: false,
             wraps: Wraps::Prose,
             tab_width: 4,
+            vim: None,
         }
     }
 }
@@ -96,6 +105,18 @@ pub enum EditorEvent {
     Entered {
         shift: bool,
     },
+    /// Vim's `:wa`, of all the files that are open.
+    SaveAll,
+    /// Vim's `:q`, or `:wq` once it is saved. `discard`: said with a `!`;
+    /// whether to ask about what is unsaved all the same is the owner's to
+    /// say.
+    Close {
+        discard: bool,
+    },
+    /// Vim's `:qa`, of all that is open.
+    CloseAll {
+        discard: bool,
+    },
 }
 
 pub(crate) enum Stage {
@@ -117,6 +138,8 @@ pub struct EditorPane {
     pub(crate) search: Option<Search>,
     pub(crate) disk: Disk,
     pub(crate) composing: Option<Composing>,
+    /// Vim's keys, when they are on.
+    pub(crate) vim: Option<Modal>,
     /// The selections after the last edit, or as they were last looked at.
     pub(crate) seen: Vec<Place>,
     /// Whether the next match added is to be a whole word.
@@ -205,6 +228,14 @@ impl EditorPane {
         pane
     }
 
+    /// Another text in the same pane, as if it were a new one.
+    #[cfg(test)]
+    pub(crate) fn start(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_vim(None, window, cx);
+        self.take(Read::of(Document::without_file(text), None), window, cx);
+        self.set_vim(Some(Memory::default()), window, cx);
+    }
+
     fn new(
         document: Document,
         options: Options,
@@ -251,6 +282,7 @@ impl EditorPane {
             search: None,
             disk: Disk::default(),
             composing: None,
+            vim: None,
             seen: Vec::new(),
             whole_word: false,
             has_long_lines: false,
@@ -265,6 +297,7 @@ impl EditorPane {
             _subscriptions: subscriptions,
         };
         pane.dress(cx);
+        pane.set_vim(pane.options.vim.clone(), window, cx);
         pane
     }
 
@@ -299,10 +332,12 @@ impl EditorPane {
         self.stage = Stage::Ready;
         self.colors.reset(read.language, &text);
         self.set_wraps(self.wants_wrap(read.language), window, cx);
+        self.reset_vim(cx);
         let asked_for = std::mem::take(&mut self.asked_for);
         let places = self.valid(&asked_for);
         self.fill(Going { places, scrolled: None }, window, cx);
         self.seen = self.places(cx);
+        self.vim_looks(cx);
         self.dress(cx);
         self.parse(cx);
     }
@@ -316,15 +351,17 @@ impl EditorPane {
     }
 
     /// The view as the look has it, and as a screen reader is told of it.
-    fn dress(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn dress(&mut self, cx: &mut Context<Self>) {
         let look = &self.look;
+        // Nearly: to the view no colour at all is one of its own.
+        let caret = if self.hides_caret() { look.caret.opacity(0.001) } else { look.caret };
         let style = InputEditorStyle {
             foreground: look.text,
             muted_foreground: look.dim,
             background: look.background,
             border: look.border,
             selection: look.selection,
-            caret: look.caret,
+            caret,
             editor_active_line: (!self.is_line()).then_some(look.line),
             editor_gutter_background: Some(look.background),
             ..Default::default()
@@ -352,7 +389,7 @@ impl EditorPane {
     /// object that changed, an answer that came.
     pub fn set_text(&mut self, text: impl Into<Rope>, window: &mut Window, cx: &mut Context<Self>) {
         self.end_composing(window, cx);
-        let selections = sorted(&self.places(cx));
+        let selections = sorted(&self.standing(cx));
         let applied = self.document.buffer_mut().replace_all(&text.into(), &selections);
         self.follow(applied, window, cx);
     }
@@ -419,6 +456,7 @@ impl EditorPane {
             if let Some(search) = &mut self.search {
                 search.forget_marks();
             }
+            self.forget_highlight_marks();
             self.dress(cx);
             cx.notify();
         }
@@ -440,7 +478,7 @@ impl EditorPane {
     }
 
     pub(crate) fn can_edit(&self) -> bool {
-        matches!(self.stage, Stage::Ready) && !self.is_read_only()
+        matches!(self.stage, Stage::Ready) && !self.is_read_only() && !self.is_beside()
     }
 
     pub(crate) fn is_line(&self) -> bool {
@@ -484,13 +522,15 @@ impl EditorPane {
     /// They are got when the frame is done.
     fn see(pane: &Entity<Self>, window: &mut Window, cx: &mut App) {
         let this = pane.read(cx);
+        this.vim_was_drawn();
         let Some(seen) = this.seen(cx) else { return };
-        if this.lacks_colors(&seen) || this.lacks_marks(&seen) {
+        if this.lacks_colors(&seen) || this.lacks_marks(&seen) || this.lacks_highlight(&seen) {
             let pane = pane.clone();
             window.defer(cx, move |_, cx| {
                 pane.update(cx, |pane, cx| {
                     pane.look_up_colors(seen.clone(), cx);
                     pane.mark(&seen, cx);
+                    pane.mark_highlight(&seen, cx);
                 });
             });
         }
@@ -498,17 +538,20 @@ impl EditorPane {
 
     fn text_area(&self, cx: &mut Context<Self>) -> AnyElement {
         let pane = cx.entity();
-        let typing = self.can_edit();
+        let typing = matches!(self.stage, Stage::Ready) && !self.is_read_only();
+        // Vim's keys may be an input method's in a text that isn't written to.
+        let takes_text = typing || self.vim.is_some();
         let view = self.view.clone();
         let over = canvas(
             |_, _, _| (),
             move |bounds, (), window, cx| {
-                if typing {
+                if takes_text {
                     let focus = view.focus_handle(cx);
                     let input = Typing::new(pane.clone(), bounds, view.clone());
                     window.handle_input(&focus, input, cx);
                 }
                 Self::see(&pane, window, cx);
+                Self::paint_cursors(&pane, window, cx);
             },
         );
         div()
@@ -556,7 +599,15 @@ impl EditorPane {
             .on_action(cx.listener(|pane, _: &keys::ToggleWrap, window, cx| {
                 pane.set_wraps(!pane.wraps, window, cx);
             }))
-            .child(Editor::new(&self.view))
+            .map(|area| {
+                let editor = Editor::new(&self.view);
+                if !self.options.relative_line_numbers {
+                    return area.child(editor);
+                }
+                let caret = self.view.read(cx).cursor();
+                let line = position::line(self.text(), caret) + 1;
+                area.child(editor.with_line_number_renderer(Relative { line }))
+            })
             // After the view: the last to take the keyboard has it.
             .child(over.absolute().top_0().left_0().size_full())
             .into_any_element()
@@ -607,6 +658,7 @@ impl Render for EditorPane {
                 Some(failed) => area.child(failed),
                 None => area.child(self.text_area(cx)).children(self.find_bar(cx)),
             }))
+            .children(self.foot())
             .into_any_element()
     }
 }

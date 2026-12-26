@@ -12,6 +12,7 @@ use gpui::{
 };
 use image::RgbaImage;
 use overterm_syntax::Language;
+use overterm_text::{Rope, position};
 
 use super::Shown;
 use crate::{EditorPane, Look, Options, Shape};
@@ -132,12 +133,15 @@ fn png(picture: &RgbaImage) -> Vec<u8> {
 
 /// How many points are of this colour, but for what drawing rounds.
 fn count(picture: &RgbaImage, color: Hsla) -> usize {
+    picture.pixels().map(is_color(color)).filter(|is_it| *is_it).count()
+}
+
+fn is_color(color: Hsla) -> impl Fn(&image::Rgba<u8>) -> bool {
     let color = Rgba::from(color);
     let wanted = [color.r, color.g, color.b].map(|part| (part * 255.0).round() as i32);
-    let is_it = |point: &&image::Rgba<u8>| {
+    move |point| {
         wanted.iter().zip(point.0).all(|(wanted, part)| (wanted - i32::from(part)).abs() <= 2)
-    };
-    picture.pixels().filter(is_it).count()
+    }
 }
 
 const SAMPLE: &str = "\
@@ -246,4 +250,86 @@ fn the_parts_of_others() {
     stage.update(|pane, window, cx| pane.type_text(None, "select 1", window, cx));
     stage.settle();
     stage.picture("line");
+}
+
+/// Keys as a person presses them; only plain letters.
+fn press(keys: &str, stage: &mut Stage) {
+    for key in keys.chars() {
+        let key = key.to_string();
+        stage.update(|pane, window, cx| pane.type_commands(&key, window, cx));
+    }
+    stage.settle();
+}
+
+fn vim() -> Options {
+    Options { vim: Some(crate::VimMemory::default()), ..rust() }
+}
+
+/// Over whole letters: narrow, wide, of several characters, tabs, none.
+#[test]
+fn block_cursors() {
+    const TEXT: &str = "narrow\n日本語\n👩‍👩‍👧 a\n\ttab\n\nend";
+    let look = Look::default();
+    let Some(mut stage) = Stage::new((420., 240.), |window, cx| {
+        EditorPane::with_text(TEXT, vim(), Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    let mut widths = Vec::new();
+    let height = stage.update(|pane, _, cx| pane.view.read(cx).line_height()).unwrap();
+    for line in 0..6 {
+        let at = position::line_start(&Rope::from_str(TEXT), line);
+        stage.update(|pane, _, cx| pane.select(&[at..at], cx));
+        stage.settle();
+        let picture = stage.picture(&format!("vim-cursor-{line}"));
+        // Along its top, where no letter is.
+        let scale = picture.width() as f32 / 420.;
+        let top = ((line as f32 * f32::from(height) + 1.) * scale) as usize;
+        let row = picture.rows().nth(top).unwrap();
+        widths.push(row.map(is_color(look.caret)).filter(|is_it| *is_it).count());
+    }
+    let [narrow, wide, family, tab, empty, _] = widths[..] else { panic!() };
+    let near = |a: usize, b: usize| a.abs_diff(b) <= 2;
+    assert!(narrow > 10, "{widths:?}");
+    assert!(near(empty, narrow) && near(tab, 4 * narrow), "{widths:?}");
+    assert!(wide > narrow * 3 / 2 && family > narrow * 3 / 2, "{widths:?}");
+    // The letter is seen in it, and all of them at once are one each.
+    let starts: Vec<_> = [0, 7, 17].map(|at| at..at).into();
+    stage.update(|pane, _, cx| pane.select(&starts, cx));
+    stage.settle();
+    stage.picture("vim-cursors");
+}
+
+#[test]
+fn vims_line_and_folds() {
+    let options = Options { relative_line_numbers: true, ..vim() };
+    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
+        EditorPane::with_text(SAMPLE, options, Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    press("9ggw", &mut stage);
+    stage.picture("vim-normal");
+    press("2d", &mut stage);
+    stage.picture("vim-pending");
+    press("fxgg/wor", &mut stage);
+    stage.picture("vim-line");
+    press("\n", &mut stage);
+    let look = Look::default();
+    let found = stage.picture("vim-found");
+    assert!(count(&found, look.background.blend(look.found)) > 200, "no match is marked");
+    press("vjj", &mut stage);
+    stage.picture("vim-visual");
+    press(
+        ":long line that has no end to it and goes on further than there is room for in this window, so that what is typed last is what is seen of it all",
+        &mut stage,
+    );
+    stage.picture("vim-long-line");
+    press("\n", &mut stage);
+    press("zc", &mut stage);
+    stage.picture("vim-folded");
+    press("gg:nope\n", &mut stage);
+    stage.picture("vim-said");
+    press("i", &mut stage);
+    stage.picture("vim-insert");
 }

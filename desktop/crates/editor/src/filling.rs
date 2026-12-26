@@ -31,6 +31,13 @@ pub(crate) struct Going {
     pub scrolled: Option<f64>,
 }
 
+impl Filling {
+    /// What is to be selected when the view has it.
+    pub fn going(&self) -> Option<&[Place]> {
+        self.going.as_ref().map(|going| &going.places[..]).filter(|places| !places.is_empty())
+    }
+}
+
 impl EditorPane {
     /// The view may have less than the text: the rest follows, and then it
     /// goes where it is to go.
@@ -90,6 +97,7 @@ impl EditorPane {
         if is_whole {
             self.filling = None;
         }
+        self.vim_looks(cx);
         cx.notify();
         is_whole
     }
