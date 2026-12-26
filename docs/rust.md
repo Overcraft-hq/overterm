@@ -15,6 +15,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/workspace-rules` | the rules below, as tests |
 | `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
+| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
 | `deny.toml` | which licences a dependency may have |
@@ -51,6 +52,34 @@ manifests and `Cargo.lock`, which holds every platform's dependencies at once:
 `unsafe` is refused by the shared lints. A crate that calls C allows it for
 itself, with the reason, and each block says why it is sound
 (`// SAFETY: …`, which clippy asks for).
+
+## The system goes through `overterm-platform`
+
+`main` calls `process::warden::run_if_asked()` first, makes one `Platform` and
+one `Processes`, and hands them on; there is no global of either. The crate's
+documentation has the interface and what each system does
+(`cargo doc -p overterm-platform --open`). On Windows it compiles, and most of
+it still answers "not yet". Code over it does not:
+
+- **use `std::process`, `HOME` or `env::temp_dir()`**, but `Processes`,
+  `Platform::environment()` and `Platform::folders()`;
+- **call it on the interface's thread**: it blocks. `Runner` gives futures;
+- **leave a `Pty` unread** before its end: on macOS its program then never
+  finishes exiting;
+- **take a `SecretError` for "no password"**, or keep a secret anywhere else;
+- **pass over a watcher's `Rescan` or `Unwatched`**: changes were lost, or will be;
+- **name a socket in the runtime folder** with more than 30 bytes;
+- **ask for `Platform::the_persons` in a test**: it is refused there.
+
+**Isolated runs.** A test makes `Platform::isolated`. The app is isolated by
+`OVERTERM_ISOLATED`: `1` for a folder that goes with the run, a full path for
+one that stays. Folders, trash and secrets are then the run's own, and a child
+gets only the variables on the list in `platform/src/environment.rs`. One more
+is set by name, `platform.environment().with("KUBECONFIG", …)`. A mise or rustup
+shim finds nothing in the new home: use the tool's own folder.
+
+One test is ignored by default, since it mounts a disk image to try the real
+macOS Trash: `cargo test -p overterm-platform -- --ignored`.
 
 ## Building
 
