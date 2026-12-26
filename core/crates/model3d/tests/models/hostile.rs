@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use overterm_model3d::{Folder, Kind, Limits, NoSiblings, Refusal, Siblings};
+use overterm_model3d::{Folder, Format, Kind, Limits, NoSiblings, Refusal, Siblings};
 
 use crate::fixtures::{self, MODEL_OPEN, mesh_xml, three_mf_of, zip};
 use crate::{alone, on_disk, read_with, sentence};
@@ -387,15 +387,31 @@ pub fn is_whole(model: &overterm_model3d::Model) -> bool {
 
 /// Every fixture, damaged again and again: a model or a sentence, in good
 /// time. A panic fails the run. `OVERTERM_MODEL3D_FUZZ` is how many of each,
-/// `OVERTERM_MODEL3D_SEED` where they start.
+/// `OVERTERM_MODEL3D_SEED` where they start, `OVERTERM_MODEL3D_FILES` a
+/// folder whose files are damaged in place of the fixtures.
 #[test]
 fn nothing_damaged_panics_a_reader() {
     let asked = |name: &str| std::env::var(name).ok().and_then(|value| value.parse().ok());
     let rounds: usize = asked("OVERTERM_MODEL3D_FUZZ").unwrap_or(30);
     let seed = asked("OVERTERM_MODEL3D_SEED").unwrap_or(7) as u64;
-    let folder = tempfile::tempdir().unwrap();
-    fixtures::write(folder.path());
-    let siblings = Folder::of(&folder.path().join("tower.obj")).unwrap();
+    let own = tempfile::tempdir().unwrap();
+    let folder = std::env::var_os("OVERTERM_MODEL3D_FILES").map_or_else(
+        || {
+            fixtures::write(own.path());
+            own.path().to_path_buf()
+        },
+        Into::into,
+    );
+    let mut files: Vec<_> = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|file| {
+            let extension = file.extension().and_then(|extension| extension.to_str());
+            extension.is_some_and(|extension| Format::of_extension(extension).is_some())
+        })
+        .collect();
+    files.sort();
+    assert!(!files.is_empty());
     // Small ones: what is checked is that they hold, whatever is damaged.
     let limits = Limits {
         triangles: 200_000,
@@ -405,14 +421,13 @@ fn nothing_damaged_panics_a_reader() {
     };
     let mut slowest = (Duration::ZERO, String::new());
     let mut read = 0;
-    let mut files = fixtures::all();
-    files.extend(fixtures::more());
-    let models =
-        files.iter().filter(|(name, _)| !matches!(*name, "paint.mtl" | "checks.png" | "table.bin"));
-    for (number, (name, data)) in models.enumerate() {
+    for (number, file) in files.iter().enumerate() {
+        let name = file.file_name().unwrap().to_str().unwrap();
+        let siblings = Folder::of(file).unwrap();
+        let data = std::fs::read(file).unwrap();
         for round in 0..rounds {
             let mut random = Random(seed ^ (number as u64) << 48 ^ (round as u64) << 8);
-            let bent = damaged(data, &mut random);
+            let bent = damaged(&data, &mut random);
             let started = Instant::now();
             let result = std::panic::catch_unwind(|| read_with(name, &bent, &siblings, &limits));
             let result = result.unwrap_or_else(|_| panic!("{name}, round {round} of seed {seed}"));
@@ -425,6 +440,7 @@ fn nothing_damaged_panics_a_reader() {
             }
         }
     }
-    println!("{read} read; the slowest took {:?}: {}", slowest.0, slowest.1);
+    let all = files.len() * rounds;
+    println!("{read} of {all} read; the slowest took {:?}: {}", slowest.0, slowest.1);
     assert!(slowest.0 < Duration::from_secs(20), "{slowest:?}");
 }
