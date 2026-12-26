@@ -396,6 +396,42 @@ fn it_can_be_dropped_at_any_time_and_inside_its_own_call() {
 }
 
 #[test]
+fn a_change_concerns_what_it_is_of_and_all_that_is_in_it() {
+    let root = PathBuf::from(if cfg!(windows) { r"\\?\C:\" } else { "/" });
+    let at = |path: &str| root.join(path.replace('/', std::path::MAIN_SEPARATOR_STR));
+    let file = at("w/src/a.rs");
+    let item = |path: &str| {
+        Change::Item(Item { renamed: true, ..Item::new(at(path), false) }).concerns(&file)
+    };
+    assert_eq!([item("w/src/a.rs"), item("w/src"), item("w")], [Concern::Itself; 3]);
+    // Something in it came or went, which says nothing of the others.
+    let touched = Change::Item(Item { modified: true, ..Item::new(at("w/src"), true) });
+    assert_eq!(
+        [touched.concerns(&file), touched.concerns(&at("w/src"))],
+        [Concern::None, Concern::Itself]
+    );
+    for other in ["w/src/a.rs.swp", "w/src/a", "w/src/b.rs", "w/sr", "w/src/a.rs/x", "x"] {
+        assert_eq!(item(other), Concern::None, "{other}");
+    }
+    let all = |folder: &str, path: &Path| {
+        let why = String::new();
+        [
+            Change::In(at(folder)),
+            Change::Rescan(at(folder)),
+            Change::Unwatched { folder: at(folder), why },
+            Change::RootGone(at(folder)),
+        ]
+        .map(|change| change.concerns(path))
+    };
+    let concerned = [Concern::Perhaps, Concern::Perhaps, Concern::Lost, Concern::Lost];
+    // From a disk's top as well, which ends with a separator itself.
+    for (folder, path) in [("w/src", &file), ("w", &file), ("", &file)] {
+        assert_eq!(all(folder, path), concerned, "{folder}");
+    }
+    assert_eq!(all("w/other", &file), [Concern::None; 4]);
+}
+
+#[test]
 fn too_many_changes_are_one_rescan() {
     let (root, mut pending) = (PathBuf::from("/r"), Pending::default());
     for number in 0..=MOST {
