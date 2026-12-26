@@ -1,38 +1,50 @@
 //! What the crate reads in files, one line of JSON each: `facts <file>…`, or
-//! `facts @<list>`, a file with a path a line. For measuring, and for laying
-//! its answers beside another program's.
+//! `facts @<list>`, a file with a path a line; read by `overterm-model` with
+//! `facts --process <its path> <file>…`. For measuring, and for laying its
+//! answers beside another program's.
 
 use std::path::Path;
 use std::time::Instant;
 
+use overterm_model3d::process::Reader;
 use overterm_model3d::{Cancel, Folder, Job, Limits, Model, read};
+use overterm_platform::process::{Processes, warden::Guard};
 
 fn main() {
     let mut files = Vec::new();
-    for argument in std::env::args().skip(1) {
-        match argument.strip_prefix('@') {
-            Some(list) => {
-                let list = std::fs::read_to_string(list).expect("the list");
-                files.extend(list.lines().map(str::to_owned));
-            }
-            None => files.push(argument),
+    let mut reader = None;
+    let mut arguments = std::env::args().skip(1);
+    while let Some(argument) = arguments.next() {
+        if argument == "--process" {
+            let processes = Processes::new(Guard::Nobody).expect("processes");
+            reader = Some(Reader::new(processes, arguments.next().expect("its path")));
+        } else if let Some(list) = argument.strip_prefix('@') {
+            let list = std::fs::read_to_string(list).expect("the list");
+            files.extend(list.lines().map(str::to_owned));
+        } else {
+            files.push(argument);
         }
     }
     let limits = Limits::default();
     for file in files {
-        let bytes = std::fs::read(&file).expect("the file");
-        let siblings = Folder::of(Path::new(&file)).expect("its folder");
+        let path = Path::new(&file);
         let cancel = Cancel::new();
         let started = Instant::now();
-        let model =
-            read(&file, &bytes, &Job { limits: &limits, siblings: &siblings, cancel: &cancel });
+        let model = match &reader {
+            Some(reader) => reader.file(path, &cancel),
+            None => {
+                let bytes = std::fs::read(path).expect("the file");
+                let siblings = Folder::of(path).expect("its folder");
+                read(&file, &bytes, &Job { limits: &limits, siblings: &siblings, cancel: &cancel })
+            }
+        };
         let ms = started.elapsed().as_millis() as u64;
         let mut line = match model {
             Ok(model) => facts(&model),
             Err(error) => serde_json::json!({ "ok": false, "error": error.sentence }),
         };
+        line["bytes"] = path.metadata().map_or(0, |about| about.len()).into();
         line["file"] = file.into();
-        line["bytes"] = bytes.len().into();
         line["ms"] = ms.into();
         println!("{line}");
     }
