@@ -11,8 +11,8 @@ use rustix::event::{PollFd, PollFlags};
 use rustix::fs::{Mode, OFlags};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{
-    InputModes, OptionalActions, Winsize, tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr,
-    tcsetwinsize,
+    InputModes, LocalModes, OptionalActions, Winsize, tcgetattr, tcgetpgrp, tcgetwinsize,
+    tcsetattr, tcsetwinsize,
 };
 
 use super::leader::poll_for;
@@ -183,6 +183,15 @@ impl Pty {
     pub fn foreground(&self) -> Option<u32> {
         let group = tcgetpgrp(&self.line.ours).ok()?;
         Some(group.as_raw_nonzero().get().cast_unsigned())
+    }
+
+    /// Whether a program reads a password from it, as far as can be told: it
+    /// takes whole lines and shows nothing of them.
+    pub fn asks_for_password(&self) -> bool {
+        tcgetattr(&self.line.ours).is_ok_and(|settings| {
+            let modes = settings.local_modes;
+            modes.contains(LocalModes::ICANON) && !modes.contains(LocalModes::ECHO)
+        })
     }
 
     /// The terminal's device, as `tty` prints it.

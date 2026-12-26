@@ -148,8 +148,11 @@ fn main() {
     };
     gpui_platform::application().run(move |cx: &mut App| {
         cx.on_action(|_: &Quit, cx| cx.quit());
-        let closing = processes.clone();
+        let (closing, secure) = (processes.clone(), platform.secure_input().cloned());
         cx.on_app_quit(move |cx| {
+            if let Some(secure) = &secure {
+                secure.end();
+            }
             let processes = closing.clone();
             cx.background_executor().spawn(async move { processes.shutdown(GOODBYE) })
         })

@@ -3,6 +3,9 @@
 
 use super::*;
 use gpui::{TestAppContext, TouchPhase, VisualTestContext};
+use overterm_platform::secure_input::SecureInput;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 type Pane = Entity<TerminalPane>;
 
@@ -687,4 +690,97 @@ fn the_bar_copies_and_pastes_by_the_panes_clipboard(cx: &mut TestAppContext) {
     cx.dispatch_action(Find);
     cx.simulate_input("alp");
     assert_eq!(marks(&pane, cx), [(0, 0..3, false)]);
+}
+
+/// The pane's guard with a system that writes down what it is told, and a
+/// program that asks for a password when the flag says so.
+fn guarded(pane: &Pane, cx: &mut VisualTestContext) -> (Arc<AtomicBool>, Arc<Mutex<Vec<bool>>>) {
+    let asking = Arc::new(AtomicBool::new(false));
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let (asks, record) = (asking.clone(), told.clone());
+    let input = SecureInput::with(move |on| {
+        record.lock().unwrap().push(on);
+        true
+    });
+    pane.update(cx, |pane, cx| {
+        pane.guard.input = Some(input);
+        pane.asks = Some(Arc::new(move || asks.load(Ordering::SeqCst)));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    (asking, told)
+}
+
+fn a_while(cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_keyboard_is_guarded_at_a_password_and_nowhere_else(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let (asking, told) = guarded(&pane, cx);
+    let told = || told.lock().unwrap().clone();
+    a_while(cx);
+    assert_eq!(told(), [false; 0]);
+    asking.store(true, Ordering::SeqCst);
+    a_while(cx);
+    a_while(cx);
+    assert_eq!(told(), [true]);
+    asking.store(false, Ordering::SeqCst);
+    a_while(cx);
+    assert_eq!(told(), [true, false]);
+
+    // Another app comes to the front: off at once, and on again after.
+    asking.store(true, Ordering::SeqCst);
+    a_while(cx);
+    cx.deactivate_window();
+    assert_eq!(told(), [true, false, true, false]);
+    a_while(cx);
+    assert_eq!(told().len(), 4);
+    cx.update(|window, _| window.activate_window());
+    a_while(cx);
+    assert_eq!(told(), [true, false, true, false, true]);
+
+    // The keyboard goes to the find bar, and comes back.
+    cx.dispatch_action(Find);
+    cx.run_until_parked();
+    assert_eq!(told().len(), 6);
+    cx.simulate_keystrokes("escape");
+    a_while(cx);
+    assert_eq!(told().len(), 7);
+
+    // The program ends with its question unanswered.
+    pane.update(cx, |pane, cx| pane.ended(Ended::Failed("gone".into()), cx));
+    a_while(cx);
+    assert_eq!(told(), [true, false, true, false, true, false, true, false]);
+    pane.update(cx, |pane, _| assert!(!pane.is_guarded()));
+}
+
+#[gpui::test]
+fn a_pane_that_goes_lets_the_keyboard_go(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let (asking, told) = guarded(&pane, cx);
+    asking.store(true, Ordering::SeqCst);
+    a_while(cx);
+    assert_eq!(*told.lock().unwrap(), [true]);
+    // Even while something still has a hand on the pane.
+    cx.update(|window, _| window.remove_window());
+    assert_eq!(*told.lock().unwrap(), [true, false]);
+}
+
+#[gpui::test]
+fn quitting_lets_the_keyboard_go_for_good(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let (asking, told) = guarded(&pane, cx);
+    asking.store(true, Ordering::SeqCst);
+    a_while(cx);
+    let input = pane.update(cx, |pane, _| pane.guard.input.clone()).unwrap();
+    input.end();
+    assert_eq!(*told.lock().unwrap(), [true, false]);
+    a_while(cx);
+    cx.deactivate_window();
+    cx.update(|window, _| window.activate_window());
+    a_while(cx);
+    assert_eq!(*told.lock().unwrap(), [true, false]);
 }

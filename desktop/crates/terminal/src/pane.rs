@@ -8,7 +8,7 @@ use crate::metrics::Metrics;
 use crate::pictures::{self, Name, Picture};
 use crate::questions::{self, Question};
 use crate::select::{self, Edge, Unit};
-use crate::session::{Ended, Session};
+use crate::session::{Asks, Ended, Session};
 use crate::settings::TerminalSettings;
 use crate::{addresses, drops, shell};
 use futures::StreamExt as _;
@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 actions!(terminal, [Copy, Paste, SelectAll, Find]);
 
 mod search;
+mod secure_input;
 
 /// How long the cursor is lit, and how long not.
 const BLINK: Duration = Duration::from_millis(600);
@@ -138,11 +139,14 @@ pub struct TerminalPane {
     pictures: HashMap<Name, Option<Arc<RenderImage>>>,
     asking: bool,
     ended: bool,
+    guard: secure_input::Guard,
     stats: PaneStats,
     _subscriptions: Vec<Subscription>,
     _listening: Task<()>,
     #[cfg(test)]
     written: std::cell::RefCell<Vec<u8>>,
+    #[cfg(test)]
+    asks: Option<Asks>,
 }
 
 impl EventEmitter<PaneEvent> for TerminalPane {}
@@ -184,6 +188,7 @@ impl TerminalPane {
         cx: &mut Context<Self>,
     ) -> Self {
         let private = launch.as_ref().is_none_or(|launch| launch.platform.is_isolated());
+        let secure = launch.as_ref().and_then(|launch| launch.platform.secure_input().cloned());
         let focus = cx.focus_handle();
         let subscriptions = vec![
             cx.on_focus(&focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
@@ -197,6 +202,7 @@ impl TerminalPane {
                 pane.hush();
                 cx.notify();
             }),
+            Self::let_go_with(window, cx),
         ];
         let (wake, mut woken) = mpsc::channel(1);
         let wake = launch.as_ref().map(|_| wake);
@@ -246,11 +252,14 @@ impl TerminalPane {
             pictures: HashMap::new(),
             asking: false,
             ended: false,
+            guard: secure_input::Guard::new(secure),
             stats: PaneStats::default(),
             _subscriptions: subscriptions,
             _listening: listening,
             #[cfg(test)]
             written: std::cell::RefCell::default(),
+            #[cfg(test)]
+            asks: None,
         }
     }
 
@@ -362,6 +371,7 @@ impl TerminalPane {
 
     fn ended(&mut self, ended: Ended, cx: &mut Context<Self>) {
         self.ended = true;
+        self.guard_keys(cx);
         let words = match ended {
             Ended::Failed(reason) => format!("The shell could not be started: {reason}."),
             Ended::Exited(exit, ran) if ran < TOO_SOON && !exit.succeeded() => {
@@ -1045,6 +1055,7 @@ impl TerminalPane {
             return;
         }
         self.focused = focused;
+        self.guard_keys(cx);
         let bytes = self.terminal.with(|terminal| terminal.encode_focus(focused));
         self.write(bytes);
         self.light(cx);
@@ -1063,6 +1074,7 @@ impl TerminalPane {
     /// Keeps the timers a frame asks for, and no others: a pane that is
     /// hidden, or whose cursor stands still, wakes nobody.
     fn keep_time(&mut self, cx: &mut Context<Self>) {
+        self.guard_keys(cx);
         let blinks = self.frame.cursor.blinking
             && self.frame.cursor.at.is_some()
             && self.focused

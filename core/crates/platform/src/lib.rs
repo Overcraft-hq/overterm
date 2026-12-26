@@ -8,6 +8,7 @@
 //! | [`watch`] | changes in folders | `FSEvents` | inotify | not yet: `ReadDirectoryChangesW` |
 //! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | not yet: the Credential Manager |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | not yet: `IFileOperation` |
+//! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
 //! | [`Platform`] | folders, and the switch of an isolated run | `~/Library` | XDG | `%APPDATA%` |
 //!
 //! What isn't there yet answers with an error that says so, never a panic.
@@ -19,6 +20,7 @@
 //!   no global of either.
 //! - Everything here blocks, on purpose ([`process`] says why): none of it on
 //!   the interface's thread. [`process::Runner`] gives futures.
+//!   ([`secure_input`] is the one exception.)
 //! - A test makes [`Platform::isolated`]; the person's is refused to it.
 
 mod environment;
@@ -26,6 +28,7 @@ mod folders;
 mod platform;
 pub mod process;
 pub mod secrets;
+pub mod secure_input;
 pub mod trash;
 pub mod watch;
 

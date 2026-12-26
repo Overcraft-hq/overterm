@@ -13,6 +13,7 @@
 //! | `select`, `drops`, `questions` | selecting, dropped files, what is asked |
 //! | `addresses` | addresses written as plain text |
 //! | `pane::search`, `field` | finding text, and the line it is typed in |
+//! | `pane::secure_input` | the keyboard kept from other programs at a password prompt |
 //! | `session`, `shell` | the program's threads; the person's shell |
 //! | `accessible` | the screen for a screen reader |
 //!

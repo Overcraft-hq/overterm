@@ -200,6 +200,11 @@ crate; its `lib.rs` says which module does what. What holds it together:
   screen's rows are on two of its pages, and there it also misses a match that
   goes over from one page to the next. a to z match in either case, every other
   letter as written: ı and İ are never i.
+- **At a password prompt a Mac's Secure Event Input is on** (`pane::secure_input`
+  over `overterm_platform::secure_input`): a terminal that takes lines and
+  echoes nothing, looked for five times a second while the pane has the
+  keyboard. It shuts every other app's shortcuts out, so it is held by a value
+  whose drop ends it, and an isolated run has none.
 - **No shell integration.** Ghostty's scripts for zsh and bash are under the
   GPL and can't ship with Overterm. Its description of the terminal
   (`terminfo/xterm-ghostty`, MIT) does, written to the support folder.
