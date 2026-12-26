@@ -102,6 +102,11 @@ impl Configuration {
         })
     }
 
+    /// Whether letters are to be drawn bolder than their font has them.
+    pub fn thickens(&self) -> bool {
+        self.loaded.config.font_thicken == Some(true)
+    }
+
     pub fn settings(&self) -> &TerminalSettings {
         &self.settings
     }

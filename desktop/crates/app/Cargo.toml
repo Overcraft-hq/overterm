@@ -31,6 +31,15 @@ overterm-fonts = { path = "../fonts" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-terminal = { path = "../terminal" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# What a window's colours mean, and how thick letters are: GPUI has no say.
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSResponder", "NSView", "objc2-quartz-core"] }
+objc2-core-graphics = { workspace = true, features = ["CGColorSpace"] }
+objc2-foundation = { workspace = true, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"] }
+raw-window-handle = "0.6"
+
 [dev-dependencies]
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui = { workspace = true, features = ["test-support"] }
