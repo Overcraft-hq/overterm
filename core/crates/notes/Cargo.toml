@@ -1,0 +1,32 @@
+[package]
+name = "overterm-notes"
+description = "A vault of notes, as Obsidian keeps one: its files, links, index, queries, canvases and drawings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Names on a disk may be written with their accents apart (NFD), and links
+# together (NFC). GPUI's own choice, by way of `url`: in the program already.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+# Daily notes, templates and bases reckon in the person's days, which needs
+# their time zone. In the program already, by way of the editor's view.
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+overterm-platform = { path = "../platform" }
+overterm-text = { path = "../text" }
+serde_json.workspace = true
+tempfile.workspace = true
+unicode-segmentation.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The file coordinator takes blocks.
+block2 = "0.6"
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSError", "NSFileCoordinator", "NSFileManager", "NSString", "NSURL", "block2"] }
+
+[dev-dependencies]
+proptest.workspace = true
