@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::error::{Error, Result};
+use crate::format::Format;
 use crate::siblings::Siblings;
 
 /// How much is read at all. A file past one of these is said, never half
@@ -52,6 +53,19 @@ impl Default for Limits {
 }
 
 impl Limits {
+    /// Whether a file so long is read at all.
+    pub(crate) fn check_file(&self, format: Format, bytes: u64) -> Result<()> {
+        let most = if format.is_cad() { self.cad_bytes } else { self.file_bytes };
+        if bytes > most {
+            return Err(Error::too_large(format!(
+                "Too large to show here: {} files over {} aren't read.",
+                format.name(),
+                size(most)
+            )));
+        }
+        Ok(())
+    }
+
     pub(crate) fn check_triangles(&self, count: usize) -> Result<()> {
         if count > self.triangles {
             let most = grouped(self.triangles);
@@ -82,6 +96,39 @@ impl Limits {
         Ok(())
     }
 }
+
+/// For the way to the process that reads (`process`), in one order.
+macro_rules! numbers {
+    ($($name:ident),*) => {
+        impl Limits {
+            pub(crate) fn numbers(&self) -> [u64; [$(stringify!($name)),*].len()] {
+                [$(self.$name as u64),*]
+            }
+
+            pub(crate) fn of_numbers(numbers: [u64; [$(stringify!($name)),*].len()]) -> Self {
+                let [$($name),*] = numbers;
+                Self { $($name: $name.try_into().unwrap_or(Default::default())),* }
+            }
+        }
+    };
+}
+
+numbers!(
+    file_bytes,
+    cad_bytes,
+    unpacked_bytes,
+    zip_entries,
+    depth,
+    triangles,
+    vertices,
+    instances,
+    parts,
+    textures,
+    texture_pixels,
+    texture_bytes,
+    sibling_files,
+    sibling_bytes
+);
 
 /// 1000000 as "1,000,000", in whatever language the system is.
 pub fn grouped(number: usize) -> String {

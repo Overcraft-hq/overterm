@@ -17,6 +17,25 @@ pub enum Refusal {
     TooLarge,
 }
 
+impl Refusal {
+    /// For the way to the process that reads; 0 is an answer.
+    pub(crate) fn number(self) -> u32 {
+        match self {
+            Self::Outside => 1,
+            Self::Missing => 2,
+            Self::TooLarge => 3,
+        }
+    }
+
+    pub(crate) fn of_number(number: u32) -> Self {
+        match number {
+            1 => Self::Outside,
+            3 => Self::TooLarge,
+            _ => Self::Missing,
+        }
+    }
+}
+
 /// Answers for the files beside a model.
 pub trait Siblings {
     /// The bytes of `name`, no more than `most` of them.
@@ -93,30 +112,8 @@ impl Siblings for Folder {
         if !path.starts_with(&self.root) || path == self.root {
             return Err(Refusal::Outside);
         }
-        // Looked at before it is opened: a pipe would be waited for.
-        let found = std::fs::symlink_metadata(&path).map_err(|_| Refusal::Missing)?;
-        if !found.is_file() {
-            return Err(Refusal::Missing);
-        }
-        let mut options = std::fs::File::options();
-        options.read(true);
-        // FILE_FLAG_OPEN_REPARSE_POINT: a link put there since is opened
-        // itself, which is no file.
-        #[cfg(windows)]
-        std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0020_0000);
-        let file = options.open(path).map_err(|_| Refusal::Missing)?;
+        let file = open(&path).ok_or(Refusal::Missing)?;
         let about = file.metadata().map_err(|_| Refusal::Missing)?;
-        // The one that was looked at, not what a link put there since leads to.
-        #[cfg(unix)]
-        let is_same = {
-            use std::os::unix::fs::MetadataExt;
-            (about.dev(), about.ino()) == (found.dev(), found.ino())
-        };
-        #[cfg(not(unix))]
-        let is_same = true;
-        if !about.is_file() || !is_same {
-            return Err(Refusal::Missing);
-        }
         if about.len() > most {
             return Err(Refusal::TooLarge);
         }
@@ -125,6 +122,32 @@ impl Siblings for Folder {
         file.take(most).read_to_end(&mut bytes).map_err(|_| Refusal::Missing)?;
         Ok(bytes)
     }
+}
+
+/// The regular file at `path`, whose links are resolved.
+pub(crate) fn open(path: &Path) -> Option<std::fs::File> {
+    // Looked at before it is opened: a pipe would be waited for.
+    let found = std::fs::symlink_metadata(path).ok()?;
+    if !found.is_file() {
+        return None;
+    }
+    let mut options = std::fs::File::options();
+    options.read(true);
+    // FILE_FLAG_OPEN_REPARSE_POINT: a link put there since is opened itself,
+    // which is no file.
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0020_0000);
+    let file = options.open(path).ok()?;
+    let about = file.metadata().ok()?;
+    // The one that was looked at, not what a link put there since leads to.
+    #[cfg(unix)]
+    let is_same = {
+        use std::os::unix::fs::MetadataExt;
+        (about.dev(), about.ino()) == (found.dev(), found.ino())
+    };
+    #[cfg(not(unix))]
+    let is_same = true;
+    (about.is_file() && is_same).then_some(file)
 }
 
 /// What one model has asked for, counted.

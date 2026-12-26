@@ -1,5 +1,6 @@
 //! A 3D file as a preview draws it, whatever it was written as.
 
+use crate::error::{SENTENCE, plain};
 use crate::format::Format;
 
 /// The model: triangles, where they stand, what they are called and their
@@ -141,8 +142,8 @@ impl Model {
     }
 
     /// Said once, and never more than a panel holds.
-    pub(crate) fn note(&mut self, sentence: impl Into<String>) {
-        let sentence = sentence.into();
+    pub(crate) fn note(&mut self, sentence: impl AsRef<str>) {
+        let sentence = plain(sentence.as_ref(), SENTENCE);
         if self.notes.len() < 20 && !self.notes.contains(&sentence) {
             self.notes.push(sentence);
         }

@@ -29,6 +29,7 @@ mod text;
 mod threemf;
 mod tools;
 mod usd;
+pub mod wire;
 mod xml;
 mod zip;
 
@@ -54,14 +55,7 @@ pub fn read_as(format: Format, bytes: &[u8], job: &Job) -> Result<Model> {
     if bytes.is_empty() {
         return Err(Error::damaged("This file is empty."));
     }
-    let most = if format.is_cad() { job.limits.cad_bytes } else { job.limits.file_bytes };
-    if bytes.len() as u64 > most {
-        return Err(Error::too_large(format!(
-            "Too large to show here: {} files over {} aren't read.",
-            format.name(),
-            size(most)
-        )));
-    }
+    job.limits.check_file(format, bytes.len() as u64)?;
     job.check()?;
     match format {
         Format::Stl => stl::read(bytes, job),

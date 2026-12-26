@@ -48,14 +48,16 @@ impl Format {
         })
     }
 
+    /// By what `name`, or a path, ends with.
+    pub(crate) fn of_name(name: &str) -> Option<Self> {
+        let name = name.rsplit(['/', '\\']).next()?;
+        Self::of_extension(name.rsplit_once('.')?.1)
+    }
+
     /// What `bytes` are, whatever they are called; by the name where the
     /// bytes don't say. `name` may be a path.
     pub fn of(name: &str, bytes: &[u8]) -> Option<Self> {
-        let named = name
-            .rsplit(['/', '\\'])
-            .next()
-            .and_then(|name| name.rsplit_once('.'))
-            .and_then(|(_, extension)| Self::of_extension(extension));
+        let named = Self::of_name(name);
         Self::said_by(bytes, named).or(named)
     }
 

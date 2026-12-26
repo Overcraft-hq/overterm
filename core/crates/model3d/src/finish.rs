@@ -1,12 +1,9 @@
 //! The last step of every reader.
 
-use crate::error::{Error, Result};
+use crate::error::{Error, NAME, Result, plain};
 use crate::limits::{Job, grouped};
 use crate::model::{Bounds, Mesh, Model, Part};
 use crate::tools;
-
-/// The longest a part's name is kept.
-const NAME: usize = 200;
 
 impl Model {
     /// What a reader made, checked (an index past its points, a point that
@@ -95,7 +92,7 @@ impl Model {
         for (number, part) in parts.iter_mut().zip(std::mem::take(&mut self.parts)) {
             if *number == 0 {
                 *number = kept.len();
-                kept.push(Part::named(part.name.chars().take(NAME).collect::<String>()));
+                kept.push(Part::named(plain(&part.name, NAME)));
             }
         }
         if kept.len() > job.limits.parts {
