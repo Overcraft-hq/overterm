@@ -18,7 +18,7 @@ gpui.workspace = true
 image.workspace = true
 overterm-fonts = { path = "../fonts" }
 overterm-platform = { path = "../../../core/crates/platform" }
-unicode-segmentation = "1.12"
+unicode-segmentation.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Which key it is, and which Option: GPUI gives neither.
