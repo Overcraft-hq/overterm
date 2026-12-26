@@ -131,6 +131,10 @@ pub struct Press {
     pub modifiers: Modifiers,
 }
 
+/// A line for each after one that says where they are from, in Ghostty's order.
+const MACOS: &str = include_str!("keybinds-macos.txt");
+const OTHER: &str = include_str!("keybinds-other.txt");
+
 /// Which keys do what.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Keybinds(Vec<Binding>);
@@ -140,19 +144,44 @@ impl Keybinds {
         Self(Vec::new())
     }
 
+    /// What Ghostty binds on this system where nobody binds anything, those
+    /// the app can't do among them: see [`Keybinds::retain`].
+    pub fn ghostty() -> Self {
+        Self::table(if cfg!(target_os = "macos") { MACOS } else { OTHER })
+    }
+
+    fn table(text: &str) -> Self {
+        Self::of(&text.lines().skip(1).collect::<Vec<_>>())
+    }
+
     /// Lines as the configuration has them, for the app's own keys.
     ///
     /// # Panics
     /// If one of them is wrong: they are the program's own.
     pub fn of(lines: &[&str]) -> Self {
-        let mut keys = Self::new();
+        Self::new().with(lines)
+    }
+
+    /// The same with these lines after them, `unbind` too.
+    ///
+    /// # Panics
+    /// As [`Keybinds::of`].
+    #[must_use]
+    pub fn with(mut self, lines: &[&str]) -> Self {
         for line in lines {
             match Line::parse(line) {
-                Ok(Line::Bind(binding)) => keys.bind(binding),
+                Ok(Line::Bind(binding)) => self.bind(binding),
+                Ok(Line::Unbind(trigger)) => self.unbind(&trigger),
                 other => panic!("{line}: {other:?}"),
             }
         }
-        keys
+        self
+    }
+
+    /// Leaves out those that ask for anything `performs` says no to: their
+    /// keys are then as if nothing had bound them.
+    pub fn retain(&mut self, performs: impl Fn(&Action) -> bool) {
+        self.0.retain(|binding| binding.actions.iter().all(&performs));
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Binding> {
@@ -373,6 +402,41 @@ mod tests {
         ] {
             assert!(matches!(Line::parse(later), Err(Reason::NotSupported(_))), "{later}");
         }
+    }
+
+    #[test]
+    fn ghosttys_own_are_read_whole_for_every_system() {
+        for (table, count) in [(MACOS, 93), (OTHER, 74)] {
+            assert_eq!(Keybinds::table(table).iter().count(), count);
+            let said = table.lines().next().unwrap();
+            let pin = include_str!("../../ghostty-vt-sys/ghostty/build.zig.zon");
+            let version = said.split_whitespace().find_map(|word| word.strip_prefix("ghostty-"));
+            let version = version.expect("the version they are from");
+            assert!(
+                pin.contains(&format!("ghostty-{version}-")),
+                "write the keybinds again: {said}"
+            );
+        }
+        let action = |table, line| {
+            let own = Keybinds::table(table);
+            let wanted = trigger(line);
+            let binding = own.iter().find(|binding| binding.trigger.same(&wanted));
+            binding.map(|binding| (binding.actions[0].name(), binding.performable))
+        };
+        assert_eq!(action(MACOS, "cmd+c"), Some(("copy_to_clipboard", true)));
+        assert_eq!(action(MACOS, "cmd+d"), Some(("new_split", false)));
+        assert_eq!(action(OTHER, "ctrl+c"), None);
+        // Bound twice there; the later one is what the key does.
+        assert_eq!(action(OTHER, "ctrl+shift+w"), Some(("close_tab", false)));
+        assert_eq!(action(OTHER, "shift+insert"), Some(("paste_from_selection", false)));
+    }
+
+    #[test]
+    fn a_key_the_app_can_do_nothing_for_is_as_if_unbound() {
+        let mut keys = Keybinds::of(&["cmd+a=select_all", "cmd+n=new_window", "cmd+r=reset"]);
+        keys.retain(|action| *action != Action::NewWindow);
+        let keys = keys.with(&["cmd+r=unbind"]);
+        assert_eq!(keys, Keybinds::of(&["cmd+a=select_all"]));
     }
 
     fn found(keys: &Keybinds, press: Press) -> Option<&Action> {

@@ -25,6 +25,18 @@ pub enum OptionAsAlt {
     Right,
 }
 
+impl OptionAsAlt {
+    /// Where nobody says: on an American keyboard Option types little that
+    /// anyone wants, on the others letters and signs people need. `layout` is
+    /// Apple's name of it, and other systems have no Option.
+    pub fn of_layout(layout: &str) -> Self {
+        match layout {
+            "com.apple.keylayout.US" | "com.apple.keylayout.USInternational" => Self::Both,
+            _ => Self::None,
+        }
+    }
+}
+
 /// Where what is selected goes at once. The primary clipboard is Linux's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopyOnSelect {
