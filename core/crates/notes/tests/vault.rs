@@ -410,6 +410,9 @@ impl Access for Meddling {
     }
 
     fn rename(&self, from: &Path, to: &Path, work: &mut dyn FnMut(&Path, &Path)) -> io::Result<()> {
+        if self.0.swap(false, Ordering::Relaxed) {
+            fs::write(to, "theirs")?;
+        }
         work(from, to);
         Ok(())
     }
@@ -445,6 +448,10 @@ fn a_write_in_between_is_seen() {
         ("[[Plan]] since", "[[Road]] since")
     );
     assert_eq!(vault.read("new.md").unwrap(), "theirs [[Plan]]", "the editor's to change");
+    // Nor is it moved over one that came while it waited.
+    access.0.store(true, Ordering::Relaxed);
+    assert!(matches!(vault.rename("Road.md", "Way.md"), Err(Problem::Taken(_))));
+    assert_eq!([vault.read("Road.md").unwrap(), vault.read("Way.md").unwrap()], ["", "theirs"]);
 }
 
 #[test]

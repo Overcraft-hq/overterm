@@ -483,10 +483,7 @@ impl Vault {
     /// Whether two paths are one file: on most disks a name in other case is.
     pub fn is_same_file(&self, one: &str, other: &str) -> bool {
         let (Ok(one), Ok(other)) = (self.place(one), self.place(other)) else { return false };
-        match (one.canonicalize(), other.canonicalize()) {
-            (Ok(one), Ok(other)) => one == other,
-            _ => false,
-        }
+        is_same(&one, &other)
     }
 
     // Reading and writing
@@ -522,7 +519,12 @@ impl Vault {
         if !is_away(place) {
             return Ok(());
         }
-        self.access.fetch(place).map_err(Problem::io(path))?;
+        let asked = self.access.fetch(place);
+        if asked.is_err() && fs::metadata(place).is_ok() {
+            // Not iCloud's: its name is here, and reading it brings the text.
+            return Ok(());
+        }
+        asked.map_err(Problem::io(path))?;
         let started = Instant::now();
         while is_away(place) {
             if started.elapsed() > PATIENCE {
@@ -632,11 +634,16 @@ impl Vault {
         let failed = Problem::io(from);
         self.fetch(from, &old)?;
         fs::create_dir_all(new.parent().unwrap_or(&self.root)).map_err(&failed)?;
-        let mut done = Ok(());
+        let mut done = Ok(true);
         self.access
-            .rename(&old, &new, &mut |old, new| done = fs::rename(old, new))
+            .rename(&old, &new, &mut |old, new| {
+                // Again, for that may have taken a while: a rename would put
+                // it over what came meanwhile.
+                let is_free = fs::symlink_metadata(new).is_err() || is_same(old, new);
+                done = if is_free { fs::rename(old, new).map(|()| true) } else { Ok(false) };
+            })
             .map_err(&failed)?;
-        done.map_err(failed)
+        if done.map_err(failed)? { Ok(()) } else { Err(taken()) }
     }
 
     /// Moves a file or folder to the trash; returns where it is there.
@@ -768,6 +775,11 @@ pub(crate) fn resolved(path: &Path) -> PathBuf {
     }
 }
 
+/// Whether both are there and one: on most disks a name in other case is.
+fn is_same(one: &Path, other: &Path) -> bool {
+    one.canonicalize().is_ok_and(|one| other.canonicalize().is_ok_and(|other| one == other))
+}
+
 fn is_away(place: &Path) -> bool {
     match fs::metadata(place) {
         Ok(about) => access::is_away(&about),
@@ -839,7 +851,19 @@ fn add(folder: &Path, place: &Path, contents: &[u8]) -> io::Result<()> {
     let mut new = new.tempfile_in(folder)?;
     new.write_all(contents)?;
     new.as_file().sync_all()?;
-    new.persist_noclobber(place).map(drop).map_err(|error| error.error)
+    match new.persist_noclobber(place) {
+        Ok(_) => return Ok(()),
+        Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => return Err(error.error),
+        // Some disks, a memory stick's or a server's, can't give a file a name
+        // only where nothing has it. There it is written in its place.
+        Err(_) => {}
+    }
+    let mut file = fs::File::options().write(true).create_new(true).open(place)?;
+    let written = file.write_all(contents).and_then(|()| file.sync_all());
+    if written.is_err() {
+        let _ = fs::remove_file(place);
+    }
+    written
 }
 
 struct Walk<'a> {
