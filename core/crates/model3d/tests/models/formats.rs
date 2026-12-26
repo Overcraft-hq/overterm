@@ -495,6 +495,36 @@ fn a_steps_curved_faces_are_whole_and_face_out() {
 }
 
 #[test]
+fn the_inside_of_a_ring_that_goes_through_itself_is_a_dome() {
+    use std::f64::consts::PI;
+    let model = alone("a.step", fixtures::domed_step()).unwrap();
+    assert_eq!(model.notes, [""; 0]);
+    assert!(faces_out(&model, 0));
+    let high = |out: f64| (400.0 - (out + 8.0) * (out + 8.0)).sqrt();
+    let bounds = model.bounds().unwrap();
+    assert!((f64::from(bounds.max[2]) - high(0.0)).abs() < 0.02, "{bounds:?}");
+    // Rings of it, added up. The mesh's own volume is less where a face is
+    // turned over.
+    let whole: f64 = (0..1000)
+        .map(|at| (f64::from(at) + 0.5) * 0.005)
+        .map(|out| 2.0 * PI * out * (high(out) - high(5.0)) * 0.005)
+        .sum();
+    let mesh = &model.meshes[0];
+    let found: f64 = mesh
+        .corners()
+        .iter()
+        .map(|corners| {
+            let [a, b, c] = corners.map(|corner| mesh.positions[corner as usize].map(f64::from));
+            let [x, y, z] =
+                [b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]];
+            (a[0] * x + a[1] * y + a[2] * z) / 6.0
+        })
+        .sum();
+    assert!((0.96..1.002).contains(&(found / whole)), "{found}, not {whole}");
+    assert!(mesh.triangles() < 1500, "{} triangles", mesh.triangles());
+}
+
+#[test]
 fn an_igess_curved_surfaces_are_trimmed() {
     let model = alone("a.igs", fixtures::curved_iges()).unwrap();
     assert_eq!(model.notes, [""; 0]);

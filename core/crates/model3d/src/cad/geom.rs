@@ -497,6 +497,9 @@ pub(super) enum Surface {
         f: Frame,
         r: f64,
         tube: f64,
+        /// Of one that goes through itself, the skin inside: a lens, or a
+        /// screw's round head.
+        inner: bool,
     },
     Nurbs(Nurbs2),
     /// A curve (u) drawn along `d` (v).
@@ -560,7 +563,7 @@ impl Surface {
                     f.direction(-r * up * cos, -r * up * sin, r * out),
                 )
             }
-            Self::Torus { f, r, tube } => {
+            Self::Torus { f, r, tube, .. } => {
                 let ((sin, cos), (up, out)) = (u.sin_cos(), v.sin_cos());
                 let here = r + tube * out;
                 (
@@ -621,19 +624,22 @@ impl Surface {
 
     /// Its side: u's direction × v's. Beside a pole where it has none there.
     pub fn normal(&self, u: f64, v: f64) -> Option<V3> {
-        let straight = |u: f64, v: f64| {
+        let straight = |u: f64, v: f64, thin: f64| {
             let (_, du, dv) = self.at(u, v);
             let normal = cross(du, dv);
-            let size = length(normal);
-            (size > 1e-9 * length(du) * length(dv))
-                .then(|| mul(normal, 1.0 / size))
-                .filter(|_| size > 1e-300)
+            let (size, along) = (length(normal), [length(du), length(dv)]);
+            // At a pole one of them is what rounding left, and points either
+            // way.
+            (size > 1e-9 * along[0] * along[1]
+                && along[0].min(along[1]) >= thin * along[0].max(along[1]))
+            .then(|| mul(normal, 1.0 / size))
+            .filter(|_| size > 1e-300)
         };
         if let Self::Sphere { f, r } = self {
             // Whole at its poles too.
             return unit(mul(sub(self.point(u, v), f.o), r.signum()));
         }
-        straight(u, v).or_else(|| {
+        straight(u, v, 1e-6).or_else(|| {
             let [us, vs] =
                 self.domain().map(
                     |[low, high]| {
@@ -643,7 +649,9 @@ impl Surface {
             let inwards = |at: f64, (low, high): (f64, f64)| {
                 at + ((low + high) / 2.0 - at).signum() * (high - low) * 1e-4
             };
-            straight(u, inwards(v, vs)).or_else(|| straight(inwards(u, us), v))
+            straight(u, inwards(v, vs), 0.0)
+                .or_else(|| straight(inwards(u, us), v, 0.0))
+                .or_else(|| straight(u, v, 0.0))
         })
     }
 
@@ -654,10 +662,9 @@ impl Surface {
             Self::Plane(_) => [ALL, ALL],
             Self::Cylinder { .. } | Self::Cone { .. } => [[0.0, TAU], ALL],
             Self::Sphere { .. } => [[0.0, TAU], [-TAU / 4.0, TAU / 4.0]],
-            Self::Torus { r, tube, .. } if tube > r => {
-                // The outer skin of one that goes through itself.
+            Self::Torus { r, tube, inner, .. } if tube > r => {
                 let reach = (-r / tube).acos();
-                [[0.0, TAU], [-reach, reach]]
+                [[0.0, TAU], if *inner { [reach, TAU - reach] } else { [-reach, reach] }]
             }
             Self::Torus { .. } => [[0.0, TAU], [0.0, TAU]],
             Self::Nurbs(nurbs) => nurbs.domain(),
@@ -759,8 +766,9 @@ impl Surface {
         match self {
             Self::Plane(_) | Self::Cylinder { .. } | Self::Cone { .. } => [Vec::new(), Vec::new()],
             Self::Sphere { r, .. } => [round(u0, u1, step(*r)), round(v0, v1, step(*r))],
-            Self::Torus { r, tube, .. } => {
-                [round(u0, u1, step(r + tube)), round(v0, v1, step(*tube))]
+            Self::Torus { r, tube, inner, .. } => {
+                let widest = if *inner { tube - r } else { r + tube };
+                [round(u0, u1, step(widest)), round(v0, v1, step(*tube))]
             }
             Self::Nurbs(nurbs) => nurbs.breaks(),
             Self::Extrusion { .. } | Self::Ruled { .. } => [Vec::new(), Vec::new()],
@@ -775,6 +783,24 @@ impl Surface {
             Self::Placed { of, .. } => of.goes_through_itself(),
             _ => false,
         }
+    }
+
+    /// This surface with the skin that goes through `points`, where it goes
+    /// through itself and has two.
+    pub fn with_skin_at(&self, points: impl Iterator<Item = V3> + Clone) -> Option<Self> {
+        let Self::Torus { f, r, tube, inner } = *self else { return None };
+        if tube <= r {
+            return None;
+        }
+        let miss = |side: f64| -> f64 {
+            let from = |p: V3| {
+                let [x, y, z] = f.local(p);
+                ((side * x.hypot(y) - r).hypot(z) - tube).abs()
+            };
+            points.clone().map(from).sum()
+        };
+        let is_inner = miss(-1.0) < miss(1.0);
+        (is_inner != inner).then_some(Self::Torus { f, r, tube, inner: is_inner })
     }
 
     pub fn is_straight_along_v(&self) -> bool {
@@ -827,9 +853,14 @@ impl Surface {
                 let [x, y, z] = f.local(p).map(|value| value * r.signum());
                 [y.atan2(x), z.atan2(x.hypot(y))]
             }
-            Self::Torus { f, r, .. } => {
+            Self::Torus { f, r, inner: false, .. } => {
                 let [x, y, z] = f.local(p);
                 [y.atan2(x), z.atan2(x.hypot(y) - r)]
+            }
+            Self::Torus { f, r, inner: true, .. } => {
+                // Past the axis: what is round the other way is on this side.
+                let [x, y, z] = f.local(p);
+                [(-y).atan2(-x), z.atan2(-x.hypot(y) - r).rem_euclid(TAU)]
             }
             Self::Nurbs(nurbs) => return nurbs.nearest(p, hint, enough),
             Self::Extrusion { of, d } => {

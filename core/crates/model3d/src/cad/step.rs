@@ -380,7 +380,9 @@ impl<'a> Step<'a> {
             }
             b"SPHERICAL_SURFACE" => Surface::Sphere { f: frame()?, r: size(2)? },
             b"TOROIDAL_SURFACE" | b"DEGENERATE_TOROIDAL_SURFACE" => {
-                Surface::Torus { f: frame()?, r: size(2)?.abs(), tube: size(3)? }
+                // The degenerate one says which skin it means.
+                let inner = record.has("DEGENERATE_TOROIDAL_SURFACE") && !record.at(4).is_true();
+                Surface::Torus { f: frame()?, r: size(2)?.abs(), tube: size(3)?, inner }
             }
             b"SURFACE_OF_LINEAR_EXTRUSION" => Surface::Extrusion {
                 of: Rc::new(self.curve(record.entity(1)?, depth + 1)?),

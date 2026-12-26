@@ -859,6 +859,41 @@ pub fn curved_step() -> String {
     )
 }
 
+/// A round head, 5 in radius: a disc, and over it a ring's skin where the ring,
+/// thicker than it is wide, goes through itself.
+pub fn domed_step() -> String {
+    let mut step = Step::default();
+    let up = (400f64 - 13.0 * 13.0).sqrt();
+    let point = step.triple("CARTESIAN_POINT", [5., 0., up]);
+    let vertex = step.add(format_args!("VERTEX_POINT('',{point})"));
+    let rim = step.axes([0., 0., up], [0., 0., 1.], [1., 0., 0.]);
+    let circle = step.add(format_args!("CIRCLE('',{rim},5.)"));
+    let edge = step.add(format_args!("EDGE_CURVE('',{vertex},{vertex},{circle},.T.)"));
+    let ring = step.axes([0.; 3], [0., 0., 1.], [1., 0., 0.]);
+    let faces = [
+        (step.add(format_args!("PLANE('',{rim})")), 'F'),
+        (step.add(format_args!("TOROIDAL_SURFACE('',{ring},8.,20.)")), 'T'),
+    ]
+    .map(|(surface, along)| {
+        let edge = step.add(format_args!("ORIENTED_EDGE('',*,*,{edge},.{along}.)"));
+        let ends = step.add(format_args!("EDGE_LOOP('',({edge}))"));
+        let bound = step.add(format_args!("FACE_OUTER_BOUND('',{ends},.T.)"));
+        step.add(format_args!("ADVANCED_FACE('',({bound}),{surface},.F.)"))
+    });
+    let shell = step.add(format_args!("CLOSED_SHELL('',({}))", faces.join(",")));
+    let solid = step.add(format_args!("MANIFOLD_SOLID_BREP('Head',{shell})"));
+    let millimeter = step.add("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))");
+    let space = step.add(format_args!(
+        "(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT(({millimeter}))REPRESENTATION_CONTEXT('Context','3D'))"
+    ));
+    step.add(format_args!("ADVANCED_BREP_SHAPE_REPRESENTATION('',({solid},{ring}),{space})"));
+    format!(
+        "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\n\
+         FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n{}\nENDSEC;\nEND-ISO-10303-21;\n",
+        step.0.join("\n")
+    )
+}
+
 /// The same bowl, all of it but its hole, as an old modeller trims it; a
 /// quarter of a ring turned about an axis; and a wall raised from an arc.
 pub fn curved_iges() -> String {
@@ -1072,6 +1107,7 @@ pub fn all() -> Vec<(&'static str, Vec<u8>)> {
 pub fn more() -> Vec<(&'static str, Vec<u8>)> {
     vec![
         ("curved.step", curved_step().into()),
+        ("domed.step", domed_step().into()),
         ("curved.igs", curved_iges().into()),
         ("curved.brep", CURVED_BREP.into()),
         ("scene.usda", USDA_SCENE.into()),

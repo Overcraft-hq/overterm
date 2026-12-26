@@ -113,7 +113,12 @@ pub(super) fn mesh(body: &Body, job: &Job, before: usize) -> Result<(Mesh, usize
     let mut missing = 0;
     for face in &body.faces {
         job.check()?;
-        let loops = face.loops.iter().map(|edges| joined(edges, &lines, size)).collect();
+        let loops: Vec<Vec<V3>> =
+            face.loops.iter().map(|edges| joined(edges, &lines, size)).collect();
+        // Its edges say which skin of the surface it is.
+        let inside = (face.surface.with_skin_at(loops.iter().flatten().copied()))
+            .map(|surface| Face { surface, ..face.clone() });
+        let face = inside.as_ref().unwrap_or(face);
         let piece = Layout { face, fine, size, job }.triangles(loops)?;
         let Some(piece) = piece.filter(|piece| !piece.triangles.is_empty()) else {
             missing += 1;
@@ -900,6 +905,19 @@ impl Layout<'_> {
         }
     }
 
+    /// How far `flat` is off the surface, which is at `uv` there. Along the
+    /// surface is no error: near an axis, equal steps of the parameters are
+    /// far from equal in space.
+    fn off(&self, uv: [f64; 2], flat: V3) -> f64 {
+        let surface = &self.face.surface;
+        let apart = sub(surface.point(uv[0], uv[1]), flat);
+        let all = length(apart);
+        if all <= self.fine {
+            return all;
+        }
+        surface.normal(uv[0], uv[1]).map_or(all, |normal| dot(apart, normal).abs())
+    }
+
     /// One round: a point in the middle of every line the surface leaves.
     /// False when there was none.
     fn refine(&self, net: &mut Net) -> Result<bool> {
@@ -924,8 +942,7 @@ impl Layout<'_> {
                 if chord < self.fine * 0.2 && chord < self.size * 1e-5 {
                     continue;
                 }
-                let away =
-                    distance(surface.point(middle[0], middle[1]), mix(a.point, b.point, 0.5));
+                let away = self.off(middle, mix(a.point, b.point, 0.5));
                 let mut turn = || {
                     let [a, b] = ends.map(|end| {
                         *normals.entry(end).or_insert_with(|| {
@@ -946,7 +963,7 @@ impl Layout<'_> {
                 [0, 1].map(|axis| corners.iter().map(|corner| corner.uv[axis]).sum::<f64>() / 3.0);
             let flat = [0, 1, 2]
                 .map(|axis| corners.iter().map(|corner| corner.point[axis]).sum::<f64>() / 3.0);
-            if distance(surface.point(middle[0], middle[1]), flat) > self.fine * 1.5 {
+            if self.off(middle, flat) > self.fine * 1.5 {
                 new.push(middle);
             }
         }

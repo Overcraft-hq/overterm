@@ -327,6 +327,7 @@ impl<'a> Reader<'a, '_> {
                 f: self.frame(false)?,
                 r: self.number()?,
                 tube: self.number()?,
+                inner: false,
             }),
             6 => {
                 let d = self.point()?;

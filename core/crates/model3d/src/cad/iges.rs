@@ -790,7 +790,12 @@ impl Iges<'_> {
                 };
                 Surface::Sphere { f, r: said.number(1)? }
             }
-            198 => Surface::Torus { f: frame(1, 4)?, r: said.number(2)?, tube: said.number(3)? },
+            198 => Surface::Torus {
+                f: frame(1, 4)?,
+                r: said.number(2)?,
+                tube: said.number(3)?,
+                inner: false,
+            },
             _ => return None,
         };
         Some((moved(surface, &self.matrix(entry.matrix, 0)?), window))
