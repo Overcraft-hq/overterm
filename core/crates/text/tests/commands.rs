@@ -181,6 +181,39 @@ fn backspace_and_delete() {
     check("a|b|", "|", back);
 }
 
+#[test]
+fn a_word_or_the_rest_of_a_line_goes() {
+    let word = |direction| {
+        move |text: &Rope, at: &[Selection]| Some(cmd::delete_word(text, at, direction))
+    };
+    let (back, forward) = (Direction::Up, Direction::Down);
+    check("let şey_1|;", "let |;", word(back));
+    check("a.b  |", "a.|", word(back));
+    check("f(x)->|y", "f(x|y", word(back));
+    check("a\n|b", "a|b", word(back));
+    check("a\r\n|b", "a|b", word(back));
+    check("a\n  |b", "a\n|b", word(back));
+    check("|", "|", word(back));
+    check("ab| c|", "| |", word(back));
+    check("«a b» c", "| c", word(back));
+    check("x s\u{327}e\u{301}|", "x |", word(back));
+    check("x👩‍👩‍👧|", "x|", word(back));
+    check("a|  bc.d", "a|.d", word(forward));
+    check("a|\r\nb", "a|b", word(forward));
+    check("a|  \nb", "a|\nb", word(forward));
+    check("a|👩‍👩‍👧b", "a|b", word(forward));
+    check("a|", "a|", word(forward));
+
+    let edge = |direction| {
+        move |text: &Rope, at: &[Selection]| Some(cmd::delete_to_line_edge(text, at, direction))
+    };
+    check("x\n  ab|c", "x\n|c", edge(back));
+    check("x\r\n|c", "x|c", edge(back));
+    check("x| y\r\nz", "x|\r\nz", edge(forward));
+    check("x|\r\nz", "x|z", edge(forward));
+    check("x| y\nz| w", "x|\nz|", edge(forward));
+}
+
 fn comment(style: CommentStyle) -> impl Fn(&Rope, &[Selection]) -> Option<Edit> {
     move |text, at| cmd::toggle_comment(text, at, style)
 }

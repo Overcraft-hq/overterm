@@ -68,6 +68,23 @@ fn what_an_input_method_composes_is_one_step() {
 }
 
 #[test]
+fn what_an_input_method_gives_up_was_never_there() {
+    let mut buffer = Buffer::new("x");
+    let mut at = 1..1;
+    for text in ["k", "か", ""] {
+        let end = 1 + text.len();
+        let edit =
+            Edit { changes: vec![Change::new(at.clone(), text)], selections: vec![end..end] };
+        buffer.edit(edit, Kind::Typing, &[at.end..at.end]).unwrap();
+        at = 1..end;
+    }
+    assert!(!buffer.is_edited() && !buffer.can_undo());
+    type_at_end(&mut buffer, "y");
+    buffer.undo();
+    assert_eq!(*buffer.text(), "x");
+}
+
+#[test]
 fn several_carets_type_and_go_back_together() {
     let mut buffer = Buffer::new("a\nb\n");
     let mut carets = vec![1..1, 3..3];
