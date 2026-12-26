@@ -379,3 +379,34 @@ fn lines_out_of_view_are_packed() {
     terminal.scroll(Scroll::Top);
     assert!(screen(&mut terminal).starts_with("line 0\nline 1\n"));
 }
+
+#[test]
+fn clearing_keeps_the_line_the_cursor_is_on() {
+    let mut terminal = fed(20, 4, &numbered(10));
+    terminal.feed(b"half");
+    assert_eq!(terminal.clear().as_deref(), Some(&b""[..]));
+    assert_eq!(screen(&mut terminal), "half");
+    assert_eq!(terminal.scroll_position().total, 4);
+    assert_eq!(terminal.frame().cursor.at, Some((4, 0)));
+
+    // The shell is asked to draw its prompt again.
+    let mut terminal = fed(20, 4, &(numbered(10) + "\x1b]133;A\x07$ \x1b]133;B\x07ls"));
+    assert_eq!(terminal.clear().as_deref(), Some(&b"\x0c"[..]));
+    assert_eq!(terminal.scroll_position().total, 4);
+}
+
+#[test]
+fn clearing_waits_for_no_program() {
+    let mut terminal = fed(20, 4, &(numbered(10) + "\x1b[?1049heditor"));
+    assert_eq!(terminal.clear(), None);
+    assert!(screen(&mut terminal).ends_with("editor"));
+    // Ours would be read as the rest of what has not come yet.
+    let mut long = "\x1b]0;".to_owned();
+    long.push_str(&"x".repeat(9000));
+    for unfinished in ["\x1b[3", "\x1b]0;ti", "\u{e9}", &long] {
+        let bytes = unfinished.as_bytes();
+        let mut terminal = fed(20, 4, &numbered(10));
+        terminal.feed(if unfinished == "\u{e9}" { &bytes[..1] } else { bytes });
+        assert_eq!(terminal.clear(), None, "{unfinished:.9}");
+    }
+}

@@ -114,6 +114,8 @@ impl Drop for Terminal {
 /// The bytes the library allots lines by, at the most; a cell is 8.
 const PAGE: usize = 512 << 10;
 const GRAPHEME_CLUSTERS: sys::GhosttyMode = 2027;
+/// The longest unfinished sequence `clear` is told of, in bytes.
+const UNFINISHED: usize = 4096;
 
 impl Terminal {
     pub fn new(options: &Options) -> Result<Self, Error> {
@@ -166,23 +168,14 @@ impl Terminal {
             )?;
             let clusters = sys::GhosttyTerminalModeConfig { mode: GRAPHEME_CLUSTERS, value: true };
             set(raw, keys::GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, Some(&clusters))?;
-            let shape = match options.cursor {
-                CursorShape::Block => sys::GHOSTTY_TERMINAL_CURSOR_STYLE_BLOCK,
-                CursorShape::Bar => sys::GHOSTTY_TERMINAL_CURSOR_STYLE_BAR,
-                CursorShape::Underline => sys::GHOSTTY_TERMINAL_CURSOR_STYLE_UNDERLINE,
-                CursorShape::Hollow => sys::GHOSTTY_TERMINAL_CURSOR_STYLE_BLOCK_HOLLOW,
-            };
-            set(raw, keys::GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, Some(&shape))?;
-            set(
-                raw,
-                keys::GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK,
-                Some(&options.cursor_blinks),
-            )?;
+            // For `clear` to know whether output stops in the middle of a sequence.
+            set(raw, keys::GHOSTTY_TERMINAL_OPT_CONTINUATION_MAX_BYTES, Some(&UNFINISHED))?;
             if !options.terminfo.is_empty() {
                 let name = lend(options.terminfo.as_bytes());
                 set(raw, keys::GHOSTTY_TERMINAL_OPT_TERMINFO_NAME, Some(&name))?;
             }
         }
+        terminal.set_cursor(options.cursor, options.cursor_blinks)?;
         terminal.set_colors(&options.colors)?;
         terminal.resize(size)?;
         terminal.modes = terminal.read_modes();
@@ -309,6 +302,64 @@ impl Terminal {
         // SAFETY: our terminal; it may call back.
         unsafe { sys::ghostty_terminal_reset(self.raw) };
         self.notice();
+    }
+
+    /// The cursor where no program asked for another.
+    pub fn set_cursor(&mut self, shape: CursorShape, blinks: bool) -> Result<(), Error> {
+        let shape = match shape {
+            CursorShape::Block => sys::GHOSTTY_TERMINAL_CURSOR_STYLE_BLOCK,
+            CursorShape::Bar => sys::GHOSTTY_TERMINAL_CURSOR_STYLE_BAR,
+            CursorShape::Underline => sys::GHOSTTY_TERMINAL_CURSOR_STYLE_UNDERLINE,
+            CursorShape::Hollow => sys::GHOSTTY_TERMINAL_CURSOR_STYLE_BLOCK_HOLLOW,
+        };
+        // SAFETY: our terminal; types as the headers give them.
+        unsafe {
+            set(self.raw, keys::GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, Some(&shape))?;
+            set(self.raw, keys::GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, Some(&blinks))
+        }
+    }
+
+    /// Clears the lines above the cursor's and the scrollback, for the person
+    /// rather than the program: the bytes to write to it, a form feed for a
+    /// shell at its prompt to draw that again. None when it was not done: on
+    /// the alternate screen, which is the program's own, and while output has
+    /// stopped in the middle of a character or a sequence.
+    pub fn clear(&mut self) -> Option<Vec<u8>> {
+        if self.modes.alternate_screen {
+            return None;
+        }
+        let mut unfinished = [0_u8; UNFINISHED];
+        let mut length = 0;
+        // SAFETY: our terminal; it writes at most the room it is told of, and
+        // how much.
+        let result = unsafe {
+            sys::ghostty_terminal_continuation_buf(
+                self.raw,
+                unfinished.as_mut_ptr(),
+                unfinished.len(),
+                &raw mut length,
+            )
+        };
+        // Ours would be read as the rest of it.
+        if check(result).is_err() || length > 0 {
+            return None;
+        }
+        let _ = self.select(None);
+        let prompt = self.is_at_prompt();
+        let mut bytes = Vec::new();
+        if prompt {
+            bytes.extend(b"\x1b[2J\x1b[3J");
+        } else {
+            let mut above = 0_u16;
+            // SAFETY: our terminal; types as the headers give them.
+            unsafe { read(self.raw, keys::GHOSTTY_TERMINAL_DATA_CURSOR_Y, &mut above) };
+            if above > 0 {
+                bytes.extend(format!("\x1b[{above}S\x1b[{above}A").as_bytes());
+            }
+            bytes.extend(b"\x1b[3J\x1b_Ga=d,d=A,q=2\x1b\\");
+        }
+        self.feed(&bytes);
+        Some(if prompt { vec![0x0c] } else { Vec::new() })
     }
 
     /// The person's colours. What a program set over them stays, and one that

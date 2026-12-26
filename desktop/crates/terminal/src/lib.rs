@@ -10,6 +10,7 @@
 //! | `element`, `ink` | a frame drawn; rows shaped once and kept |
 //! | `runs`, `sprites`, `metrics` | which text, which lines, which cells: no GPUI in them |
 //! | `keys`, `input` | keys, and input methods |
+//! | `settings`, `pane::binds` | the person's configuration, and what their keys do |
 //! | `select`, `drops`, `questions` | selecting, dropped files, what is asked |
 //! | `addresses` | addresses written as plain text |
 //! | `pane::search`, `field` | finding text, and the line it is typed in |
@@ -40,5 +41,7 @@ mod settings;
 mod shell;
 mod sprites;
 
-pub use pane::{Copy, Find, Launch, PaneEvent, PaneStats, Paste, SelectAll, TerminalPane};
-pub use settings::TerminalSettings;
+pub use pane::{
+    Copy, Find, Launch, PaneEvent, PaneStats, Paste, SelectAll, TerminalPane, performs,
+};
+pub use settings::{Padding, TerminalSettings};

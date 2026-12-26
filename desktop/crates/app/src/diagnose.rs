@@ -3,11 +3,12 @@
 //! what it measured to a folder. docs/rust.md, Looking at the pane.
 //!
 //! `OVERTERM_DIAGNOSE=<folder>` asks for it, `OVERTERM_DIAGNOSE_ONLY` for one
-//! part: `pictures`, `shell` or `measure`. Only in an isolated run: nothing of
+//! part: `pictures`, `configured`, `shell` or `measure`. Only in an isolated run: nothing of
 //! the person's is read.
 
 mod scenes;
 
+use crate::config::Configuration;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, QuitMode,
@@ -63,6 +64,9 @@ impl Diagnosis {
         if wanted("pictures") {
             self.pictures(cx).await?;
         }
+        if wanted("configured") {
+            self.configured(cx).await?;
+        }
         if wanted("shell") {
             self.shell(cx).await?;
         }
@@ -106,7 +110,10 @@ impl Diagnosis {
                 window.focus(&pane.focus_handle(cx), cx);
                 pane.update(cx, TerminalPane::assume_focus);
                 let _ = place.set(pane.clone());
-                cx.new(|_| crate::Workspace { content: pane.into() })
+                cx.new(|cx| {
+                    let background = crate::background(pane.read(cx).settings());
+                    crate::Workspace { content: pane.into(), background }
+                })
             })
         });
         let window = opened.await.map_err(|error| error.to_string())?;
@@ -118,8 +125,7 @@ impl Diagnosis {
 
     async fn pictures(&self, cx: &mut AsyncApp) -> Result<()> {
         for scene in scenes::all() {
-            let settings =
-                if scene.light { TerminalSettings::light() } else { TerminalSettings::default() };
+            let settings = if scene.light { scenes::light() } else { TerminalSettings::default() };
             let shown = self
                 .open((900., 560.), WindowKind::Normal, cx, |window, cx| {
                     TerminalPane::scripted(settings, window, cx)
@@ -133,6 +139,53 @@ impl Diagnosis {
             self.picture(&shown, scene.name, cx).await?;
             shown.close(cx);
         }
+        Ok(())
+    }
+
+    /// A Ghostty configuration in the run's own home, read by the app's own
+    /// window, and changed while that is open.
+    async fn configured(&self, cx: &mut AsyncApp) -> Result<()> {
+        let folder = self.home()?.join(".config/ghostty");
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let write = |text: &str| {
+            std::fs::write(folder.join("config.ghostty"), text).map_err(|error| error.to_string())
+        };
+        write(scenes::CONFIGURED)?;
+        let launch = self.launch.clone();
+        let made = Rc::new(OnceCell::new());
+        let place = Rc::clone(&made);
+        let configuration = cx.update(|cx| Configuration::open(&launch.platform, cx));
+        let shown = self
+            .open((900., 560.), WindowKind::Normal, cx, move |window, cx| {
+                let settings = configuration.read(cx).settings().clone();
+                let _ = place.set(configuration);
+                TerminalPane::scripted(settings, window, cx)
+            })
+            .await?;
+        let configuration: Entity<Configuration> = made.get().cloned().ok_or("not read")?;
+        let _ = shown.window.update(cx, |root, window, cx| {
+            if let Ok(root) = root.downcast::<crate::Workspace>() {
+                root.update(cx, |_, cx| crate::follow(&configuration, &shown.pane, window, cx));
+            }
+        });
+        pause(cx, 1000).await;
+        let text = scenes::configured();
+        shown.update(cx, |pane, window, cx| pane.feed(text.as_bytes(), window, cx));
+        pause(cx, 300).await;
+        shown.update(cx, |pane, _, cx| pane.select_all(cx));
+        self.picture(&shown, "configured-selected", cx).await?;
+        shown.update(cx, |pane, _, cx| pane.type_text(" ", cx));
+        self.picture(&shown, "configured", cx).await?;
+        // The lines are parted elsewhere once the font is another.
+        let words = |text: String| text.split_whitespace().collect::<String>();
+        let before = words(shown.text(cx));
+        // Nobody tells the app: it sees the file change.
+        write(scenes::CONFIGURED_AFTER)?;
+        pause(cx, 2000).await;
+        self.picture(&shown, "configured-after", cx).await?;
+        let font = cx.update(|cx| shown.pane.read(cx).font().unwrap_or_default().to_owned());
+        println!("after the change: {font}, the text kept: {}", before == words(shown.text(cx)));
+        shown.close(cx);
         Ok(())
     }
 
@@ -223,7 +276,7 @@ impl Diagnosis {
         pause(cx, 700).await;
         shown.enter("printf '\\033[H\\033[2J'", cx);
         pause(cx, 500).await;
-        self.sample("idle after it, 10,000 lines held", 6, &shown, &mut report, cx).await;
+        self.sample("idle after it, the scrollback full", 6, &shown, &mut report, cx).await;
         self.search(&shown, &mut report, cx).await;
         let memory = cx.update(|cx| shown.pane.read(cx).memory());
         let _ = writeln!(report, "lines held take {:.1} MB", memory.lines as f64 / 1e6);

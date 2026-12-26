@@ -1873,6 +1873,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ghostty-config"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "ghostty-vt"
 version = "0.0.0"
 dependencies = [
@@ -3876,12 +3883,15 @@ dependencies = [
 name = "overterm-app"
 version = "0.0.0"
 dependencies = [
+ "futures",
+ "ghostty-config",
  "ghostty-vt",
  "gpui",
  "gpui_platform",
  "image",
  "overterm-platform",
  "overterm-terminal",
+ "tempfile",
 ]
 
 [[package]]
@@ -3915,6 +3925,7 @@ name = "overterm-terminal"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "ghostty-config",
  "ghostty-vt",
  "gpui",
  "image",

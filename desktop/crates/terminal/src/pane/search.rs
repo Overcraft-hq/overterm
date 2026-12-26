@@ -257,7 +257,11 @@ impl TerminalPane {
         let raised = back.blend(text.opacity(0.08));
         let dim = text.opacity(0.55);
         search.field.update(cx, |field, _| {
-            field.colors = FieldColors { text, dim, selection: color(self.settings.selection) };
+            field.colors = FieldColors {
+                text,
+                dim,
+                selection: color(self.selection_colors(&self.frame).0).opacity(0.3),
+            };
         });
         let count: SharedString = search.count().into();
         Some(

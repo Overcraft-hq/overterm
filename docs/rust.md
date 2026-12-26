@@ -16,6 +16,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
+| `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
@@ -183,9 +184,12 @@ crate; its `lib.rs` says which module does what. What holds it together:
 - **Keys go through the terminal's encoder**, whatever they are. On a Mac the
   system's own event is read (`keys::native`): GPUI's leaves out which Option
   it was and what the key types without it. A dead key is left to the system,
-  whose input method answers through `PaneInput`. ⌘ is the app's.
+  whose input method answers through `PaneInput`. A key bound to something is
+  looked up first (`pane::binds`). One with ⌘ that is bound to nothing is told
+  to the program in the Kitty protocol, and is the system's otherwise.
 - **The clipboard's rules**: a paste that could run something is asked about,
-  a program's reading always is, and a refusal answers it with nothing. An
+  a program's reading is, and a refusal answers it with nothing, unless the
+  person's configuration says otherwise. An
   isolated run has a clipboard of its own.
 - **A link is opened only for `http`, `https` and `mailto`**: the program chose
   the address.
@@ -209,6 +213,49 @@ crate; its `lib.rs` says which module does what. What holds it together:
   GPL and can't ship with Overterm. Its description of the terminal
   (`terminfo/xterm-ghostty`, MIT) does, written to the support folder.
 
+### The person's configuration
+
+libghostty-vt reads no configuration, so `ghostty-config` does, from Ghostty's
+folders and in its order: `$XDG_CONFIG_HOME/ghostty` (`~/.config` when that
+isn't set), then on a Mac Application Support. `Reader::read` gives:
+
+- `Config`, where what nobody set is `None`. `TerminalSettings::of` puts it
+  over Ghostty's defaults, each system's own, as today's app has them with a
+  file or without. The font is the exception: Ghostty has JetBrains Mono inside
+  it, and here one that is installed stands in (`TerminalSettings::default`).
+- `NotApplied`, each line without effect: its file, line, key, value and
+  reason (no such key, a wrong value, not supported, a file). A wrong line
+  stops nothing. The app writes them to its standard error, without the values,
+  until a settings page shows them.
+
+What holds it together:
+
+- **Nothing in the files is run**, and none is written. Their sizes and numbers
+  are bounded.
+- **An isolated run reads only below its own home** (`Places::within`),
+  whatever a file names and wherever a link leads.
+- **Themes are in the program**: Ghostty's own as one table (`src/themes.txt`),
+  so that a name finds the same one on every system. The person's folder is
+  looked in first; a name with a `/` in it is no way out of either. When
+  Ghostty's pin moves, `cargo run -p ghostty-config --example themes` writes
+  the table again, and a test says so.
+- **The keys start as Ghostty's own**, a table for macOS and one for the other
+  systems (`src/keybinds-*.txt`, from `Keybinds.init` in its `Config.zig`; a
+  test says when the pin has moved past them), with the few that Overterm has
+  otherwise over them (`TerminalSettings::keys`). The files change the result.
+- **No key is swallowed for nothing.** A default the app can't do yet stays in
+  `Config` with its action, but the pane isn't given it, and the program gets
+  the key. Once `performs` says yes to the action, the key works. A line of the
+  person's own that asks for such an action is among `NotApplied`; a default
+  never is. What the pane can't do itself it gives the app as
+  `PaneEvent::Asked`.
+- **Option is Alt by the keyboard** where nobody says: on Apple's two American
+  layouts, as Ghostty has it. GPUI says which layout it is and when it changes,
+  so no call of our own is needed.
+- **It is read again** when a file changes, the system turns light or dark, or
+  a key asks (`reload_config`); `TerminalPane::apply` changes a pane that is
+  open. Only the limits of the scrollback wait for the next terminal.
+
 ### Looking at the pane
 
 Its checks run in GPUI's test window (`src/pane/tests.rs`), and what they can't
@@ -220,9 +267,10 @@ OVERTERM_ISOLATED=1 OVERTERM_DIAGNOSE=/tmp/look OVERTERM_DIAGNOSE_ONLY=pictures 
   cargo run --release -p overterm-app --features diagnose
 ```
 
-The app opens its window without activating it, types from inside, and writes
-to the folder: `pictures` made-up screens (text in many scripts, boxes, a
-process monitor, an agent's prompt, images), `shell` a real shell and vim in an
+The app opens its window without activating it, types from inside, and writes to
+the folder: `pictures` made-up screens (text in many scripts, boxes, a process
+monitor, an agent's prompt, images), `configured` a configuration read by the
+app and changed while the window is open, `shell` a real shell and vim in an
 empty home, `measure` what frames, output and idling cost. It never sends a key
 or a click to the system. On Linux GPUI can't take the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.

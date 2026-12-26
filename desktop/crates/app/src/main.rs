@@ -3,18 +3,19 @@
 // A release on Windows opens no console beside its window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
 
+use config::Configuration;
+use ghostty_config::Action;
 use gpui::{
-    AnyView, App, Bounds, Context, Focusable as _, IntoElement, KeyBinding, Render,
+    AnyView, App, Bounds, Context, Entity, Focusable as _, IntoElement, KeyBinding, Render, Rgba,
     TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div, prelude::*, px, rgb, size,
 };
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
-use overterm_terminal::{
-    Copy, Find, Launch, PaneEvent, Paste, SelectAll, TerminalPane, TerminalSettings,
-};
+use overterm_terminal::{Launch, PaneEvent, TerminalPane, TerminalSettings};
 use std::time::Duration;
 
 actions!(overterm, [CloseWindow, Quit]);
@@ -25,13 +26,20 @@ const GOODBYE: Duration = Duration::from_millis(150);
 
 struct Workspace {
     content: AnyView,
+    /// Behind it: the terminal's own.
+    background: Rgba,
+}
+
+fn background(settings: &TerminalSettings) -> Rgba {
+    let color = settings.colors.background;
+    rgb(u32::from_be_bytes([0, color.r, color.g, color.b]))
 }
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .bg(rgb(0x0e0f12))
+            .bg(self.background)
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .child(self.content.clone())
     }
@@ -42,32 +50,72 @@ struct Failure(String);
 
 impl Render for Failure {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().p_4().text_color(rgb(0xd8dae0)).child(self.0.clone())
+        div().p_4().text_color(rgb(0x8b909a)).child(self.0.clone())
     }
 }
 
 impl Workspace {
-    fn new(launch: Launch, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let settings = TerminalSettings::default();
+    fn new(
+        launch: Launch,
+        configuration: Entity<Configuration>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let settings = configuration.read(cx).settings().clone();
+        let background = background(&settings);
         let pane = match TerminalPane::open(launch, settings, window, cx) {
             Ok(pane) => pane,
             Err(error) => {
                 let words = format!("The terminal could not be opened: {error}.");
-                return Self { content: cx.new(|_| Failure(words)).into() };
+                return Self { content: cx.new(|_| Failure(words)).into(), background };
             }
         };
         window.focus(&pane.focus_handle(cx), cx);
-        cx.subscribe_in(&pane, window, |_, _, event, window, _| match event {
+        follow(&configuration, &pane, window, cx);
+        cx.subscribe_in(&pane, window, move |_, _, event, window, cx| match event {
             PaneEvent::Title(title) => {
                 window.set_window_title(if title.is_empty() { NAME } else { title });
             }
             PaneEvent::Closed => window.remove_window(),
+            PaneEvent::Asked(action) => match action {
+                Action::Quit => cx.quit(),
+                Action::ReloadConfig => configuration.update(cx, Configuration::reload),
+                Action::CloseSurface | Action::CloseTab(_) | Action::CloseWindow => {
+                    window.remove_window();
+                }
+                // Not bound, since the app says it can't.
+                _ => {}
+            },
             // For the parts that come: the tab strip, notifications, the inbox.
             PaneEvent::Bell | PaneEvent::Said(_) => {}
         })
         .detach();
-        Self { content: pane.into() }
+        Self { content: pane.into(), background }
     }
+}
+
+/// Gives the pane the person's configuration whenever it is another, and the
+/// configuration the system's appearance.
+fn follow(
+    configuration: &Entity<Configuration>,
+    pane: &Entity<TerminalPane>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let pane = pane.clone();
+    cx.observe_in(configuration, window, move |workspace, configuration, window, cx| {
+        let settings = configuration.read(cx).settings().clone();
+        workspace.background = background(&settings);
+        pane.update(cx, |pane, cx| pane.apply(settings, window, cx));
+        cx.notify();
+    })
+    .detach();
+    let configuration = configuration.clone();
+    cx.observe_window_appearance(window, move |_, window, cx| {
+        let appearance = window.appearance();
+        configuration.update(cx, |configuration, cx| configuration.look(appearance, cx));
+    })
+    .detach();
 }
 
 const NAME: &str = "Overterm";
@@ -93,6 +141,9 @@ fn window_options(cx: &App) -> WindowOptions {
 }
 
 fn open(launch: Launch, cx: &mut App) {
+    let configuration = Configuration::open(&launch.platform, cx);
+    bind_keys(&configuration, cx);
+    cx.observe(&configuration, |configuration, cx| bind_keys(&configuration, cx)).detach();
     // The app ends with its last window, on every system.
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
@@ -101,8 +152,9 @@ fn open(launch: Launch, cx: &mut App) {
     })
     .detach();
     let options = window_options(cx);
-    let window =
-        cx.open_window(options, |window, cx| cx.new(|cx| Workspace::new(launch, window, cx)));
+    let window = cx.open_window(options, |window, cx| {
+        cx.new(|cx| Workspace::new(launch, configuration, window, cx))
+    });
     cx.spawn(async move |cx| {
         if let Err(error) = window.await {
             eprintln!("overterm: no window could be opened: {error:#}");
@@ -113,21 +165,21 @@ fn open(launch: Launch, cx: &mut App) {
     .detach();
 }
 
-/// The keys that are the app's. On a Mac they are Command's; elsewhere Control
-/// alone is the program's, so they take Shift too.
-fn bind_keys(cx: &mut App) {
+/// The keys that are the app's wherever the keyboard is, unless the person's
+/// configuration has them do something else. The pane's own are among its
+/// settings.
+fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     let mac = cfg!(target_os = "macos");
     let key = |mac_key, other| if mac { mac_key } else { other };
-    let pane = Some("Terminal");
-    cx.bind_keys([
-        KeyBinding::new(key("cmd-c", "ctrl-shift-c"), Copy, pane),
-        KeyBinding::new(key("cmd-v", "ctrl-shift-v"), Paste, pane),
-        KeyBinding::new(key("cmd-a", "ctrl-shift-a"), SelectAll, pane),
-        // In the find bar too, to go back to its text.
-        KeyBinding::new(key("cmd-f", "ctrl-shift-f"), Find, Some("Terminal || TerminalFind")),
-        KeyBinding::new(key("cmd-w", "ctrl-shift-w"), CloseWindow, None),
-        KeyBinding::new(key("cmd-q", "ctrl-shift-q"), Quit, None),
-    ]);
+    let configuration = configuration.read(cx);
+    let (closes, quits) = (configuration.closes(), configuration.quits());
+    cx.clear_key_bindings();
+    if closes {
+        cx.bind_keys([KeyBinding::new(key("cmd-w", "ctrl-shift-w"), CloseWindow, None)]);
+    }
+    if quits {
+        cx.bind_keys([KeyBinding::new(key("cmd-q", "ctrl-shift-q"), Quit, None)]);
+    }
 }
 
 fn main() {
@@ -157,7 +209,6 @@ fn main() {
             cx.background_executor().spawn(async move { processes.shutdown(GOODBYE) })
         })
         .detach();
-        bind_keys(cx);
         let launch = Launch { platform, processes, directory: None };
         #[cfg(feature = "diagnose")]
         if let Some(folder) = diagnose::asked() {

@@ -1,8 +1,9 @@
 //! Screens to look at, as a program would have written them.
 
 use super::Shown;
-use ghostty_vt::{Key, Modifiers};
+use ghostty_vt::{Key, Modifiers, Rgb};
 use gpui::AsyncApp;
+use overterm_terminal::TerminalSettings;
 use std::fmt::Write as _;
 
 pub struct Scene {
@@ -11,6 +12,24 @@ pub struct Scene {
     pub bytes: String,
     /// What the person does then.
     pub then: fn(&Shown, &mut AsyncApp),
+}
+
+/// A light theme of Ghostty's over the defaults.
+pub fn light() -> TerminalSettings {
+    let theme = ghostty_config::bundled_theme("Catppuccin Latte").expect("one of Ghostty's");
+    let mut colors = theme.colors().into_iter().map(|color| Rgb::new(color.r, color.g, color.b));
+    let mut settings = TerminalSettings::default();
+    let mut next = || colors.next().unwrap_or_default();
+    settings.colors.background = next();
+    settings.colors.foreground = next();
+    settings.colors.cursor = Some(next());
+    let _ = next();
+    settings.selection = Some(next());
+    settings.selection_text = Some(next());
+    for color in settings.colors.palette.iter_mut().take(16) {
+        *color = next();
+    }
+    settings
 }
 
 pub fn all() -> Vec<Scene> {
@@ -72,6 +91,33 @@ fn found() -> String {
     let _ = write!(out, "{}line 8 goes over the end of the row\r\n", ".".repeat(122));
     out.push_str("\x1b[41;97mline 8 on red\x1b[0m \x1b[4mline 8 underlined\x1b[0m │line 8│\r\n");
     out + "Line 80 and LINE 81 日本 line 82\r\n$ "
+}
+
+/// A light theme, another font, and a line that has no effect.
+pub const CONFIGURED: &str = "\
+theme = Catppuccin Latte
+font-family = Courier New
+font-size = 17
+adjust-cell-height = 20%
+window-padding-x = 40,10
+window-padding-y = 24
+cursor-style = bar
+cursor-color = #ff0000
+minimum-contrast = 3
+window-decoration = none
+";
+
+pub const CONFIGURED_AFTER: &str = "\
+theme = Dracula
+font-family = Menlo
+font-size = 12
+cursor-style = block
+cursor-color = cell-foreground
+cursor-text = cell-background
+";
+
+pub fn configured() -> String {
+    text() + "\x1b[38;5;11myellow, which a light background hides\x1b[0m \x1b[32mc\x1b[D"
 }
 
 fn text() -> String {
