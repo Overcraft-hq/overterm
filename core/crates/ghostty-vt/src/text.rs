@@ -278,7 +278,7 @@ impl Terminal {
         Some(Link { uri, range: Selection::new(start, end) })
     }
 
-    fn columns(&self) -> u16 {
+    pub(crate) fn columns(&self) -> u16 {
         let mut cols = 0_u16;
         // SAFETY: our terminal, and the number this key takes.
         unsafe { crate::raw::read(self.raw(), keys::GHOSTTY_TERMINAL_DATA_COLS, &mut cols) };

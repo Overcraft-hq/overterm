@@ -344,6 +344,37 @@ fn a_link_is_marked_under_the_pointer_and_opened_with_the_key(cx: &mut TestAppCo
     assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/a"));
 }
 
+#[gpui::test]
+fn an_address_in_the_text_is_opened_with_the_key(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let cols = pane.update(cx, |pane, _| pane.grid().cols);
+    let before = " ".repeat(usize::from(cols) - 10);
+    feed(&pane, &format!("{before}(https://a.b/{}/ş).\r\nfile:///bin/sh", "c".repeat(20)), cx);
+    let place = cell(&pane, 3, 1, cx);
+    let key = cx.update(|_, cx| gpui::Modifiers::secondary_key(cx));
+    let marked = |cx: &mut VisualTestContext| pane.update(cx, |pane, _| pane.linked(&pane.frame));
+    cx.simulate_mouse_move(place, None, gpui::Modifiers::none());
+    assert_eq!(marked(cx), []);
+    cx.simulate_click(place, gpui::Modifiers::none());
+    assert_eq!(cx.opened_url(), None);
+    // Marked as soon as the key is held, on both rows, and let go with it.
+    cx.simulate_modifiers_change(key);
+    assert_eq!(marked(cx), [(0, cols - 9..cols), (1, 0..25)]);
+    cx.simulate_modifiers_change(gpui::Modifiers::none());
+    assert_eq!(marked(cx), []);
+    let other = cell(&pane, 3, 2, cx);
+    cx.simulate_click(other, key);
+    assert_eq!(cx.opened_url(), None);
+    cx.simulate_modifiers_change(key);
+    cx.simulate_mouse_move(place, None, key);
+    cx.simulate_click(place, key);
+    let address = format!("https://a.b/{}/%C5%9F", "c".repeat(20));
+    assert_eq!(cx.opened_url(), Some(address));
+    // Written over: nothing is marked that isn't there.
+    feed(&pane, "\x1b[2;1H\x1b[K", cx);
+    assert_eq!(marked(cx), []);
+}
+
 #[test]
 fn only_addresses_of_pages_and_mail_are_opened() {
     for uri in ["https://a.b/c?d", "HTTP://a.b", "mailto:a@b.c"] {

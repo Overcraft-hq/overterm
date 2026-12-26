@@ -189,6 +189,10 @@ crate; its `lib.rs` says which module does what. What holds it together:
   isolated run has a clipboard of its own.
 - **A link is opened only for `http`, `https` and `mailto`**: the program chose
   the address.
+- **Addresses in plain text** (`addresses`) are found by Ghostty's rules, for
+  the same three kinds and only with ⌘ or Ctrl held, in the run of characters
+  under the pointer (`Terminal::run_at`, over wrapped rows). Hidden text and
+  cells that hold more than they show end one.
 - **Finding text is Ghostty's search** (`pane::search`), read beside the
   interface a millisecond of the terminal at a time and only while the pane is
   drawn; the matches marked are asked for with the frame, under one lock. Which

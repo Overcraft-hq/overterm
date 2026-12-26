@@ -203,6 +203,44 @@ fn links_are_whole() {
     assert_eq!(terminal.link_at(at(0, row)).expect("a link").uri, long);
 }
 
+#[test]
+fn a_run_of_text_is_read_over_the_ends_of_rows() {
+    let run = |terminal: &Terminal, col, row| {
+        let run = terminal.run_at(at(col, row))?;
+        let whole = run.place(0..run.text.len()).expect("a place");
+        Some((run.text.iter().collect::<String>(), run.at, whole.start, whole.end))
+    };
+    let mut terminal = fed(10, 6, "ab cdefghijklmnop qr\r\n0123456789\r\nnext");
+    let long = Some(("cdefghijklmnop".to_owned(), 9, at(3, 0), at(6, 1)));
+    assert_eq!(run(&terminal, 2, 1), long);
+    assert_eq!(run(&terminal, 7, 1), None);
+    // A row filled to its end by a line that ended there goes on in no other.
+    let full = Some(("0123456789".to_owned(), 0, at(0, 2), at(9, 2)));
+    assert_eq!(run(&terminal, 0, 2), full);
+    // Out of view too.
+    terminal.feed(numbered(100).as_bytes());
+    assert_eq!(run(&terminal, 2, 1), long);
+
+    // A wide character that didn't fit at the row's end, and its halves.
+    let terminal = fed(10, 4, "123456789\u{65e5}\u{672c}x");
+    let wide = |at_| Some(("123456789\u{65e5}\u{672c}x".to_owned(), at_, at(0, 0), at(4, 1)));
+    assert_eq!((run(&terminal, 0, 1), run(&terminal, 1, 1)), (wide(9), wide(9)));
+    assert_eq!(run(&terminal, 9, 0), None);
+    let run = terminal.run_at(at(0, 0)).expect("text");
+    assert_eq!(run.place(9..10), Some(Selection::new(at(0, 1), at(1, 1))));
+    assert_eq!((run.place(3..3), run.place(5..99)), (None, None));
+
+    // What shows less than it says ends it: hidden text, a program's link, a
+    // character with others on it.
+    for between in ["\x1b[8mx\x1b[0m", "\x1b]8;;http://b\x07x\x1b]8;;\x07", "e\u{200d}", "\u{a0}"] {
+        let terminal = fed(40, 4, &format!("left{between}right"));
+        let run = terminal.run_at(at(0, 0)).expect("text");
+        assert_eq!(run.text.iter().collect::<String>(), "left", "{between:?}");
+    }
+    let terminal = fed(80, 400, &"x".repeat(30_000));
+    assert_eq!(terminal.run_at(at(0, 200)), None);
+}
+
 fn find_all(terminal: &mut Terminal, text: &str) -> Matches {
     terminal.find(text).expect("searched");
     for _ in 0..10_000 {

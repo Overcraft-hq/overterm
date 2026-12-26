@@ -11,6 +11,7 @@
 //! | `runs`, `sprites`, `metrics` | which text, which lines, which cells: no GPUI in them |
 //! | `keys`, `input` | keys, and input methods |
 //! | `select`, `drops`, `questions` | selecting, dropped files, what is asked |
+//! | `addresses` | addresses written as plain text |
 //! | `pane::search`, `field` | finding text, and the line it is typed in |
 //! | `session`, `shell` | the program's threads; the person's shell |
 //! | `accessible` | the screen for a screen reader |
@@ -19,6 +20,7 @@
 //! and written to on threads of its own.
 
 mod accessible;
+mod addresses;
 mod clipboard;
 mod drops;
 mod element;

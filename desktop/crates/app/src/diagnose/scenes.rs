@@ -43,6 +43,15 @@ pub fn all() -> Vec<Scene> {
             ..plain("found-light", text())
         },
         Scene {
+            then: |shown, cx| {
+                shown.update(cx, |pane, _, cx| pane.point_at(3, 1, cx));
+            },
+            ..plain(
+                "address",
+                format!("See (https://example.com/a/{}?ş=1), more.\r\n", "path/".repeat(40)),
+            )
+        },
+        Scene {
             then: |shown, cx| shown.compose("にほんご", cx),
             ..plain("composing", "$ echo 日本\x1b[2 q".into())
         },

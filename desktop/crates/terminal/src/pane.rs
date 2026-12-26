@@ -10,7 +10,7 @@ use crate::questions::{self, Question};
 use crate::select::{self, Edge, Unit};
 use crate::session::{Ended, Session};
 use crate::settings::TerminalSettings;
-use crate::{drops, shell};
+use crate::{addresses, drops, shell};
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use ghostty_vt::{
@@ -126,6 +126,8 @@ pub struct TerminalPane {
     /// The mouse button a program was told is down.
     reported: Option<MouseButton>,
     link: Option<Link>,
+    /// What was shown when it was found.
+    link_on: Arc<Frame>,
     /// While the find bar is open.
     search: Option<search::Search>,
     /// Pixels scrolled that are less than a line, and those a program or the
@@ -215,7 +217,7 @@ impl TerminalPane {
             launch,
             wake,
             session: None,
-            frame,
+            frame: Arc::clone(&frame),
             inks: None,
             awaiting: false,
             corner: gpui::Point::default(),
@@ -236,6 +238,7 @@ impl TerminalPane {
             dragging: None,
             reported: None,
             link: None,
+            link_on: Arc::clone(&frame),
             search: None,
             shift: 0.0,
             above: None,
@@ -302,6 +305,15 @@ impl TerminalPane {
     #[cfg(feature = "diagnose")]
     pub fn show_composing(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.compose(text, None, window, cx);
+    }
+
+    /// Points at a cell with the key held that opens what is there.
+    #[cfg(feature = "diagnose")]
+    pub fn point_at(&mut self, col: u16, row: u16, cx: &mut Context<Self>) {
+        let Some(metrics) = self.inks.as_ref().map(|inks| inks.metrics) else { return };
+        let middle = |at: u16, size: f32| px((f32::from(at) + 0.5) * size / metrics.scale);
+        let at = self.corner + point(middle(col, metrics.width), middle(row, metrics.height));
+        self.hover(at, gpui::Modifiers::secondary_key(cx), cx);
     }
 
     #[cfg(feature = "diagnose")]
@@ -911,31 +923,40 @@ impl TerminalPane {
         modifiers: gpui::Modifiers,
         cx: &mut Context<Self>,
     ) {
-        let link = if self.reports(modifiers) { None } else { self.link_at(at) };
+        let link =
+            if self.reports(modifiers) { None } else { self.link_at(at, modifiers.secondary(cx)) };
         if link != self.link {
             self.link = link;
+            self.link_on = Arc::clone(&self.frame);
             cx.notify();
         }
     }
 
-    fn link_at(&self, at: gpui::Point<Pixels>) -> Option<Link> {
+    /// The program's own link, or with the key held an address in the text.
+    fn link_at(&self, at: gpui::Point<Pixels>, held: bool) -> Option<Link> {
         let (x, y) = self.cells(at);
         let within = |value: f32, count: u16| value >= 0.0 && value < f32::from(count);
         if !within(x, self.size.cols) || !within(y, self.size.rows) {
             return None;
         }
         let cell = self.frame.rows.get(y as usize)?.content.cells.get(x as usize)?;
-        if !cell.link {
+        if !cell.link && !held {
             return None;
         }
         let point = select::point(x, y, self.size.cols, self.size.rows, self.frame.scroll.first);
-        self.terminal.with(|terminal| terminal.link_at(point))
+        if cell.link {
+            return self.terminal.with(|terminal| terminal.link_at(point));
+        }
+        let run = self.terminal.with(|terminal| terminal.run_at(point))?;
+        let address = addresses::around(&run.text, run.at)?;
+        let uri = addresses::uri(&run.text[address.clone()]);
+        Some(Link { uri, range: run.place(address)? })
     }
 
     /// Whether there was a link. Only kinds a browser or the mail opens: a
     /// program chooses the address, and others can start programs.
     fn open_link(&mut self, at: gpui::Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        let Some(link) = self.link_at(at) else { return false };
+        let Some(link) = self.link_at(at, true) else { return false };
         if opens(&link.uri) {
             cx.open_url(&link.uri);
         }
@@ -1163,6 +1184,11 @@ impl TerminalPane {
         self.awaiting = false;
         self.hush();
         self.take_frame(cx);
+        if self.link.is_some() && !Arc::ptr_eq(&self.link_on, &self.frame) {
+            // Something else may stand under the pointer now.
+            self.link = self.link_at(window.mouse_position(), window.modifiers().secondary(cx));
+            self.link_on = Arc::clone(&self.frame);
+        }
         if self.shift > 0.0 && self.frame.scroll.is_at_bottom() && self.frame.scroll != before {
             // Following the output, the line half scrolled in is another.
             self.rest();
