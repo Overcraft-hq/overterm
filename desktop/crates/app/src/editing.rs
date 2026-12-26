@@ -1,6 +1,7 @@
 //! A file in a window of its own: what a person tries the editor with until
 //! there are tabs to open it in.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Hsla, Window, prelude::*, rgb};
@@ -13,7 +14,10 @@ use crate::config::Configuration;
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
-    let file = std::env::args_os().nth(1)?;
+    named(std::env::args_os().nth(1)?)
+}
+
+fn named(file: OsString) -> Option<PathBuf> {
     // An option, or the system's own word to a program it starts.
     if file.to_string_lossy().starts_with('-') {
         return None;
@@ -128,4 +132,77 @@ pub fn quit(cx: &mut App) {
         cx.update(|cx| cx.quit());
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
+
+    use super::*;
+
+    #[test]
+    fn a_file_is_named_and_an_option_is_none() {
+        assert_eq!(named("-psn_0_1".into()), None);
+        assert_eq!(named("--version".into()), None);
+        assert_eq!(named("".into()), None);
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(named("a file.rs".into()), Some(here.join("a file.rs")));
+        let whole = here.join("b.rs");
+        assert_eq!(named(whole.clone().into()), Some(whole));
+    }
+
+    fn open(file: PathBuf, cx: &mut TestAppContext) -> AnyWindowHandle {
+        // Reading a file is a thread's, which a test's clock doesn't know.
+        cx.executor().allow_parking();
+        let platform = Platform::isolated(crate::APP).unwrap();
+        cx.update(overterm_editor::init);
+        let window = cx.add_window(|window, cx| {
+            let configuration = Configuration::open(&platform, cx);
+            Workspace::editing(file, &platform, &configuration, window, cx)
+        });
+        cx.run_until_parked();
+        window.into()
+    }
+
+    #[gpui::test]
+    fn a_window_with_something_unsaved_asks(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.rs");
+        std::fs::write(&file, "one\n").unwrap();
+        let window = open(file.clone(), cx);
+        let mut inside = VisualTestContext::from_window(window, cx);
+        inside.simulate_input("x");
+        inside.update(close);
+        inside.run_until_parked();
+        assert!(cx.has_pending_prompt());
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        assert_eq!(cx.windows().len(), 1);
+        // Quitting asks the same, and goes on only with a yes.
+        cx.update(quit);
+        cx.run_until_parked();
+        assert!(cx.has_pending_prompt());
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\n");
+        let mut inside = VisualTestContext::from_window(window, cx);
+        inside.update(close);
+        inside.run_until_parked();
+        cx.simulate_prompt_answer("Save");
+        cx.run_until_parked();
+        assert_eq!(cx.windows().len(), 0);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "xone\n");
+    }
+
+    #[gpui::test]
+    fn a_window_with_nothing_unsaved_closes(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.rs");
+        std::fs::write(&file, "one\n").unwrap();
+        let window = open(file, cx);
+        VisualTestContext::from_window(window, cx).update(close);
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        assert_eq!(cx.windows().len(), 0);
+    }
 }
