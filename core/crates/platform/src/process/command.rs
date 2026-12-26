@@ -5,7 +5,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 /// A child's whole environment. Nothing is inherited without saying so
-/// ([`Environment::inherited`]): what reaches a child is a decision, since an
+/// ([`Platform::environment`](crate::Platform::environment)): what reaches a child is a decision, since an
 /// app started from a git hook carries that repository's `GIT_DIR`, and one
 /// started from a shell carries its credentials.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -16,8 +16,9 @@ impl Environment {
         Self::default()
     }
 
-    /// This process's own.
-    pub fn inherited() -> Self {
+    /// This process's own. Not for other crates: in an isolated run it still
+    /// names the person's things.
+    pub(crate) fn inherited() -> Self {
         std::env::vars_os().collect()
     }
 

@@ -21,6 +21,7 @@
 //!   the interface's thread. [`process::Runner`] gives futures.
 //! - A test makes [`Platform::isolated`]; the person's is refused to it.
 
+mod environment;
 mod folders;
 mod platform;
 pub mod process;

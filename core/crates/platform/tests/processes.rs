@@ -657,3 +657,25 @@ fn a_terminal_that_cannot_start_leaves_nothing() {
         .open_pty(Command::new("/nonexistent/sh", environment()), PtySize::cells(24, 80));
     assert!(matches!(missing, Err(ProcessError::Start { .. })), "{missing:?}");
 }
+
+/// Whatever this test itself was started with.
+#[test]
+fn an_isolated_child_has_its_own_home_and_git_no_way_to_the_keychain() {
+    use overterm_platform::{App, Folder, Platform};
+    let platform = Platform::isolated(App::OVERTERM).unwrap();
+    let home = platform.folders().path(Folder::Home);
+    let shell = |script: &str| {
+        let command = Command::new("/bin/sh", platform.environment()).arg("-c").arg(script);
+        text(&run(Run::new(command)).stdout).to_owned()
+    };
+    assert_eq!(Path::new(&shell("echo ~")), home);
+    // The shell adds a few of its own (PWD, SHLVL, _).
+    assert_eq!(shell("echo $SSH_AUTH_SOCK$KUBECONFIG$XDG_RUNTIME_DIR"), "");
+    if find_program("git", &platform.environment()).is_some() {
+        assert_eq!(shell("cd / && git config --get-all credential.helper"), "");
+        assert_eq!(
+            shell("cd / && git config --global probe.set yes && cat ~/.gitconfig").lines().count(),
+            2
+        );
+    }
+}

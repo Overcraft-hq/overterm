@@ -76,7 +76,7 @@ mod unix {
     fn app(folder: &Path, quits: bool) {
         let processes = Processes::new(Guard::ThisProgram).unwrap();
         let shell = |script: &str| {
-            Command::new("/bin/sh", Environment::inherited())
+            Command::new("/bin/sh", std::env::vars_os().collect())
                 .arg("-c")
                 .arg(script)
                 .directory(folder)

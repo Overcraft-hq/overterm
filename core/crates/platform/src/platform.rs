@@ -3,13 +3,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use crate::environment;
 use crate::folders::{App, Folder, Folders, make_private};
 use crate::process::Environment;
 use crate::secrets::{MemorySecrets, SecretStore, system_secrets};
 use crate::trash::Trash;
 
 /// Set to anything but `0`, this run is isolated: `1` in a folder of its own
-/// that goes with it, or a full path in that folder, which stays.
+/// that goes with it, or a full path in that folder, which stays. An isolated
+/// run hands it to its children, so an Overterm among them is in it too.
 pub const ISOLATED: &str = "OVERTERM_ISOLATED";
 
 /// What is the person's: their folders, their secrets, their trash and their
@@ -125,35 +127,25 @@ impl Platform {
         }
     }
 
-    /// This process's environment for a child to start from. In an isolated
-    /// run it points at the run's own folders and at no session bus, so a
-    /// program started there finds none of the person's either.
+    /// The environment for a child to start from: the person's, or in an
+    /// isolated run only what a program needs to run at all (`PATH`, the
+    /// language, the terminal's kind, the user's name, the screen), with the
+    /// home and the temporary folder the run's own. A test that needs one
+    /// more variable sets it, by name: `.environment().with("KUBECONFIG", …)`.
     ///
-    /// It is a start, not a sandbox: a program that asks the system for the
-    /// user's home (OpenSSH does) goes to the real one.
+    /// `PATH` is the person's, but a version manager's shims (mise's,
+    /// rustup's) find nothing in the new home and say so: name the tool's own
+    /// folder, or set the manager's variable (`MISE_DATA_DIR`).
+    ///
+    /// It is a start, not a sandbox: a program that asks the system rather
+    /// than its environment finds the real home (OpenSSH does) or the login
+    /// keychain.
     pub fn environment(&self) -> Environment {
-        let mut environment = Environment::inherited();
-        let Some(isolated) = &self.0.isolated else { return environment };
-        environment.retain(|name, _| {
-            let name = name.to_string_lossy();
-            !name.starts_with("XDG_")
-                && name != "DBUS_SESSION_BUS_ADDRESS"
-                && name != "SSH_AUTH_SOCK"
-        });
-        let folders = &self.0.folders;
-        environment.set("HOME", folders.path(Folder::Home));
-        environment.set("TMPDIR", folders.path(Folder::Temporary));
-        environment.set(ISOLATED, &isolated.root);
-        if cfg!(windows) {
-            environment.set("USERPROFILE", folders.path(Folder::Home));
-            environment.set("APPDATA", folders.path(Folder::Settings));
-            environment.set("LOCALAPPDATA", folders.path(Folder::Support));
-            environment.set("TEMP", folders.path(Folder::Temporary));
-            environment.set("TMP", folders.path(Folder::Temporary));
-        }
+        let start = Environment::inherited();
+        let Some(isolated) = &self.0.isolated else { return environment::persons(start) };
         // A program given a TMPDIR that isn't there fails at its first file.
-        let _ = folders.make(Folder::Temporary);
-        environment
+        let _ = self.0.folders.make(Folder::Temporary);
+        environment::isolated(&start, &self.0.folders, &isolated.root)
     }
 }
 
