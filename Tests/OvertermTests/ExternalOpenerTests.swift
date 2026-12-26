@@ -28,7 +28,7 @@ final class ExternalOpenerTests: XCTestCase {
         bundleID: "com.apple.TextEdit", name: "TextEdit", url: URL(fileURLWithPath: "/System/Applications/TextEdit.app"))
 
     override func setUpWithError() throws {
-        suite = "overterm-tests-\(UUID().uuidString)"
+        suite = throwawaySuite()
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     }
 

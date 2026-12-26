@@ -275,7 +275,7 @@ final class KubernetesPageTests: XCTestCase {
         XCTAssertEqual(layouts.kinds.count, KubeListLayouts.limit)
         XCTAssertNil(layouts.kinds["pods"], "the oldest change goes first")
 
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "KubeListLayouts.\(UUID().uuidString)"))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: throwawaySuite()))
         layouts.save(defaults)
         XCTAssertEqual(KubeListLayouts.load(defaults), layouts)
         defaults.set(Data("not json".utf8), forKey: KubeListLayouts.key)
@@ -330,7 +330,7 @@ final class KubernetesPageTests: XCTestCase {
 
     func testTheListKeepsEachKindsSortWideAndColumns() async throws {
         let model = model([Self.context("fake-dev", namespace: "shop", settings: KubeContextSettings(writable: false))])
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "KubeListLayouts.\(UUID().uuidString)"))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: throwawaySuite()))
         model.defaults = defaults
         model.remembersSelection = true
         let page = KubernetesPageModel(model: model)

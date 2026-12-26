@@ -14,7 +14,7 @@ final class HunkStagingTests: XCTestCase {
     override func setUpWithError() throws {
         repo = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-hunks-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        suite = "overterm-tests-\(UUID().uuidString)"
+        suite = throwawaySuite()
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     }
 

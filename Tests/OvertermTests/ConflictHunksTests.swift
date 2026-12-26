@@ -152,7 +152,7 @@ final class ConflictHunksTests: XCTestCase {
         let merged = try read("app.swift")
         XCTAssertEqual(ConflictHunks.parse(merged as NSString).count, 2, merged)
 
-        let suite = "overterm-tests-\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let diff = DiffModel(defaults: defaults)

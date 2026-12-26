@@ -434,7 +434,7 @@ final class KubeNamespacesTests: XCTestCase {
     // MARK: The page
 
     func testThePageShowsSeveralNamespacesAndKeepsThem() async throws {
-        let name = "overterm-test-\(UUID().uuidString)"
+        let name = throwawaySuite()
         suite = name
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         let model = model([Self.context("fake-dev", namespace: "shop")], current: "fake-dev")
