@@ -331,6 +331,12 @@ impl TerminalPane {
         cx.notify();
     }
 
+    /// When what was typed last had gone to the program.
+    #[cfg(feature = "diagnose")]
+    pub fn wrote_at(&self) -> Option<Instant> {
+        self.session.as_ref().and_then(Session::wrote_at)
+    }
+
     #[cfg(feature = "diagnose")]
     pub fn show_composing(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.compose(text, None, window, cx);

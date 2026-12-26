@@ -3,9 +3,10 @@
 //! what it measured to a folder. docs/rust.md, Looking at the pane.
 //!
 //! `OVERTERM_DIAGNOSE=<folder>` asks for it, `OVERTERM_DIAGNOSE_ONLY` for one
-//! part: `pictures`, `configured`, `shell` or `measure`. Only in an isolated run: nothing of
-//! the person's is read.
+//! part: `pictures`, `recorded`, `configured`, `shell`, `measure` or `busy`.
+//! Only in an isolated run: nothing of the person's is read.
 
+mod busy;
 mod scenes;
 
 use crate::config::Configuration;
@@ -38,6 +39,7 @@ pub fn asked() -> Option<PathBuf> {
 pub fn run(folder: PathBuf, launch: Launch, cx: &mut App) {
     // Between two pictures there is no window, which on Linux ends the app.
     cx.set_quit_mode(QuitMode::Explicit);
+    crate::appearance::thicken(false, true);
     cx.spawn(async move |cx| {
         let result = if launch.platform.is_isolated() {
             Diagnosis { folder, launch }.run(cx).await
@@ -73,6 +75,9 @@ impl Diagnosis {
         if wanted("pictures") {
             self.pictures(cx).await?;
         }
+        if wanted("recorded") {
+            self.recorded(cx).await?;
+        }
         if wanted("configured") {
             self.configured(cx).await?;
         }
@@ -82,21 +87,14 @@ impl Diagnosis {
         if wanted("measure") {
             self.measure(cx).await?;
         }
+        if wanted("busy") {
+            self.busy(cx).await?;
+        }
         Ok(())
     }
 
-    async fn open(
-        &self,
-        size: (f32, f32),
-        kind: WindowKind,
-        cx: &mut AsyncApp,
-        pane: impl FnOnce(
-            &mut Window,
-            &mut App,
-        ) -> std::result::Result<Entity<TerminalPane>, ghostty_vt::Error>
-        + 'static,
-    ) -> Result<Shown> {
-        let options = cx.update(|cx| WindowOptions {
+    fn options(size: (f32, f32), kind: WindowKind, cx: &mut AsyncApp) -> WindowOptions {
+        cx.update(|cx| WindowOptions {
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::centered(
                 None,
                 gpui::size(gpui::px(size.0), gpui::px(size.1)),
@@ -110,11 +108,26 @@ impl Diagnosis {
             // As in front, though it isn't.
             inactive_frame_interval: None,
             ..crate::window_options(cx)
-        });
+        })
+    }
+
+    async fn open(
+        &self,
+        size: (f32, f32),
+        kind: WindowKind,
+        cx: &mut AsyncApp,
+        pane: impl FnOnce(
+            &mut Window,
+            &mut App,
+        ) -> std::result::Result<Entity<TerminalPane>, ghostty_vt::Error>
+        + 'static,
+    ) -> Result<Shown> {
+        let options = Self::options(size, kind, cx);
         let made = Rc::new(OnceCell::new());
         let place = Rc::clone(&made);
         let opened = cx.update(|cx| {
             cx.open_window(options, move |window, cx| {
+                crate::appearance::true_colors(window);
                 let pane = pane(window, cx).expect("a terminal");
                 window.focus(&pane.focus_handle(cx), cx);
                 pane.update(cx, TerminalPane::assume_focus);
@@ -167,6 +180,58 @@ impl Diagnosis {
             (scene.then)(&shown, cx);
             pause(cx, 300).await;
             self.picture(&shown, scene.name, cx).await?;
+            shown.close(cx);
+        }
+        Ok(())
+    }
+
+    /// What programs wrote, on a screen of the size they wrote it for, to look
+    /// at beside what Ghostty draws of it (docs/rust.md, Beside Ghostty's
+    /// drawing). The made-up ones are left in the folder for it to play.
+    async fn recorded(&self, cx: &mut AsyncApp) -> Result<()> {
+        let mut size = (900., 560.);
+        let made =
+            ["text", "boxes", "monitor", "prompt", "fonts", "cursor-bar", "cursor-underline"];
+        let made: Vec<_> =
+            scenes::all().into_iter().filter(|scene| made.contains(&scene.name)).collect();
+        for scene in &made {
+            self.write(&format!("{}.rec", scene.name), &scene.bytes)?;
+        }
+        let made = made.iter().map(|scene| (scene.name, scene.bytes.as_bytes()));
+        for (name, bytes) in scenes::RECORDED.iter().copied().chain(made) {
+            let shown = loop {
+                let shown = self
+                    .open(size, WindowKind::Normal, cx, |window, cx| {
+                        let settings = TerminalSettings {
+                            cursor_blinks: false,
+                            ..TerminalSettings::default()
+                        };
+                        TerminalPane::scripted(settings, window, cx)
+                    })
+                    .await?;
+                pause(cx, 300).await;
+                let grid = cx.update(|cx| shown.pane.read(cx).grid());
+                if (grid.cols, grid.rows) == (80, 24) {
+                    break shown;
+                }
+                // The first says how large a cell is.
+                let scale = shown.window.update(cx, |_, window, _| window.scale_factor());
+                let scale = scale.map_err(|error| error.to_string())?;
+                let room = TerminalSettings::default().padding;
+                let wanted = (
+                    80.0 * grid.cell_width as f32 / scale + room.left + room.right,
+                    24.0 * grid.cell_height as f32 / scale + room.top + room.bottom,
+                );
+                shown.close(cx);
+                if wanted == size {
+                    return Err(format!("no window of 80x24 cells: {grid:?}"));
+                }
+                println!("a cell {}x{}", grid.cell_width, grid.cell_height);
+                size = wanted;
+            };
+            shown.update(cx, |pane, window, cx| pane.feed(bytes, window, cx));
+            pause(cx, 300).await;
+            self.picture(&shown, name, cx).await?;
             shown.close(cx);
         }
         Ok(())
