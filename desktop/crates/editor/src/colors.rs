@@ -260,7 +260,7 @@ impl EditorPane {
     }
 
     /// For a test or a check of the app: nothing more is on its way.
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     pub(crate) fn is_coloured(&self) -> bool {
         let colors = &self.colors;
         colors.looking.is_none() && colors.shown == colors.wanted

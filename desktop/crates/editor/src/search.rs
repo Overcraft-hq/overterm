@@ -58,7 +58,7 @@ impl Search {
         &self.matches
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     pub fn is_looking(&self) -> bool {
         self.looking.is_some()
     }
@@ -157,7 +157,7 @@ impl EditorPane {
         cx.notify();
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     pub(crate) fn look_for(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(search) = &self.search else { return };
         search.field.clone().update(cx, |field, cx| field.set_value(text.to_owned(), window, cx));
