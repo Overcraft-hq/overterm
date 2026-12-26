@@ -19,8 +19,9 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
 | `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
+| `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
-| `desktop/crates/editor` | the editor people see, over the two above: a file, or a text others embed |
+| `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
@@ -635,7 +636,7 @@ prompt unless it says otherwise.
 
 ## The editor
 
-Two cores without an interface, and what people see over them.
+Cores without an interface, and what people see over them.
 
 ### The text (`overterm-text`)
 
@@ -681,6 +682,41 @@ On an M1 Max, in release:
 | A key in it, and all its matches of a word | 1 µs, 15 ms |
 | 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
 | 80 lines' highlights | 0.6 ms |
+
+### Vim's keys (`overterm-vim`)
+
+The Swift app's Vim mode as a core. **The editor isn't joined to it yet**;
+`cargo doc -p overterm-vim --open` says how it will be.
+
+- **A key goes in with the pane as it is, and what to do comes back**, a list of
+  `Do`: an edit with the cursor it leaves, a selection, steps joined, undone or
+  done again, a scroll, a save. The engine holds no text and touches no view.
+- **In insert mode the pane types**, input methods and all. The engine takes
+  only Esc, and hears what was typed from the text's changes.
+- **The answers are data**: `tests/cases/engine.json` has every case of the
+  Swift engine's tests, `tests/cases/vim.json` 1,532 more that Vim itself
+  answered (`cargo test -p overterm-vim --test cases -- --ignored` asks the one
+  installed again). Where the Swift engine isn't as Vim is, this one is, but for
+  the groups named "not as Vim does"; each group says why.
+- `tests/random.rs` presses any keys on any text (`PROPTEST_CASES=300000 cargo
+  test --release -p overterm-vim --test random` for a long run).
+
+It has motions, operators with text objects, registers, marks, visual mode by
+letters and by lines, `.`, search, `:s` and the `:` commands an editor has. A
+pattern is one of Rust's `regex`, as in the find bar, not Vim's. It doesn't
+have macros, blocks (`^V`), sentences, tags, numbered registers, `:g`, `^A`,
+or `^R` while inserting.
+
+On an M1 Max, in release, the engine's part of a key in 50 MB, the slowest of
+its start, its middle and its end:
+
+| | |
+|---|---|
+| A motion, an operator, an insert, `u`, `.` | 27 µs at the most |
+| `*`, a search that finds near by | 0.3 ms |
+| A search through all of it; `yG`, `dG` | 18 ms; 31 ms |
+| `:%s` with 940,000 replacements | 1.6 s |
+| The same keys in one line of 50 MB | 40 µs; a block that isn't there 78 ms |
 
 ### What people see (`overterm-editor`)
 
