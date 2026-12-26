@@ -3439,7 +3439,10 @@ package final class E2ERunner {
         check("Activity's Preventing Sleep reads it on Overterm's row", systemHeld())
         // The progress comes before its command ends: typed at the next prompt.
         _ = await eventually(15) { agent.terminal.needsConfirmClose == false }
-        emit("777;notify;Claude Code;needs your permission", from: agent)
+        // Words of its own: Ghostty drops a notification with the last one's
+        // words within 5 s of it, whichever tab sent it, and attention()'s
+        // is that recent where the shells start fast.
+        emit("777;notify;Claude Code;needs your permission to edit", from: agent)
         check(
             "waiting on you gives it back", await eventually { agent.activity.mark == .waiting && !awake.isHolding },
             "mark \(agent.activity.mark), working \(agent.activity.isWorking), holding \(awake.isHolding), turns \(awake.turns), "
