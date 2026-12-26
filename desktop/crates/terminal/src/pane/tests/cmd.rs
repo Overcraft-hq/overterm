@@ -53,10 +53,9 @@ fn cmd_marks_its_prompts_and_says_its_folder_and_the_title(cx: &mut TestAppConte
     assert!(!pane.update(cx, |pane, _| is_at_prompt(pane)));
     assert_eq!(*all.lock().unwrap(), []);
     run(&pane, "", cx);
-    until(&pane, cx, is_at_prompt);
+    until(&pane, cx, |_| all.lock().unwrap().last() == Some(&CommandStep::Input));
     let all = all.lock().unwrap();
     assert!(all.contains(&CommandStep::Prompt(PromptKind::Primary)), "{all:?}");
-    assert_eq!(all.last(), Some(&CommandStep::Input));
 }
 
 /// A program that asked for keys in Kitty's way and died leaves a shell that
@@ -75,7 +74,9 @@ fn the_keyboard_is_cmds_again_after_a_program_that_died(cx: &mut TestAppContext)
 #[gpui::test]
 fn a_click_moves_the_cursor_in_cmd(cx: &mut TestAppContext) {
     let (pane, cx) = open_cmd(TerminalSettings::default(), cx);
-    until(&pane, cx, is_at_prompt);
+    // A short prompt, for the line to be on one row.
+    run(&pane, "cd \\", cx);
+    until(&pane, cx, |pane| pane.text().trim_end().ends_with(":\\>") && is_at_prompt(pane));
     pane.update(cx, |pane, cx| pane.type_text("echo abcdef", cx));
     // The text is there a moment before the cursor is back in its place.
     let at = |line: &str, after: u16, cx: &mut VisualTestContext| {
