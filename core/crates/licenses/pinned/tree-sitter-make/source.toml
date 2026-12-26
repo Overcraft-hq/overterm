@@ -1,0 +1,6 @@
+name = "tree-sitter-make"
+version = "a4b9187417d6"
+license = "MIT"
+url = "https://github.com/alemuller/tree-sitter-make"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "a4b9187417d6be349ee5fd4b6e77b4172c6827dd"

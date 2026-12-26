@@ -19,7 +19,7 @@ image.workspace = true
 overterm-fonts = { path = "../fonts" }
 overterm-platform = { path = "../../../core/crates/platform" }
 unicode-properties = { version = "0.1", default-features = false, features = ["emoji"] }
-unicode-segmentation = "1.12"
+unicode-segmentation.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Which key it is, and which Option: GPUI gives neither.

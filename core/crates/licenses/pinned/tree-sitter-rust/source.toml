@@ -1,0 +1,6 @@
+name = "tree-sitter-rust"
+version = "1f63b33efee1"
+license = "MIT"
+url = "https://github.com/tree-sitter/tree-sitter-rust"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "1f63b33efee17e833e0ea29266dd3d713e27e321"

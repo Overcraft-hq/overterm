@@ -1,0 +1,23 @@
+[package]
+name = "overterm-text"
+description = "A text being edited: the rope, its edits and their undo, finding in it, and the file it came from"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex = "1"
+# For what a search reads at once: whether a pattern can match past a line.
+regex-syntax = "0.8"
+# Exact: a beta, and the version of the editor view chosen for desktop/crates/
+# editor, so that a copy of the text is shared with it (docs/rust.md).
+ropey = { version = "=2.0.0-beta.1", features = ["metric_chars", "metric_lines_lf", "metric_utf16"] }
+tempfile.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

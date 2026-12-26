@@ -1,0 +1,6 @@
+name = "tree-sitter-sql"
+version = "b9d109588d5b"
+license = "MIT"
+url = "https://github.com/DerekStride/tree-sitter-sql"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "b9d109588d5b5ed986c857464830c2f0bef53f18"

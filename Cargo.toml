@@ -30,9 +30,11 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std"] 
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
+proptest = "1"
 serde_json = "1"
 tempfile = "3"
 toml = "1"
+unicode-segmentation = "1.12"
 
 # Every crate says `[lints] workspace = true` (checked too).
 [workspace.lints.rust]

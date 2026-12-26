@@ -17,6 +17,8 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
 | `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
+| `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
+| `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
@@ -526,6 +528,78 @@ says otherwise.
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 
+## The editor
+
+Two cores without an interface, and a view that is still to come.
+
+### The text (`overterm-text`)
+
+- **The rope is `ropey` 2.0.0-beta.1**, pinned exactly: it counts bytes,
+  characters, UTF-16 units and lines in the tree itself, a copy costs nothing,
+  and it is the rope of the view below, so the two share one text. It is a
+  beta: `tests/random.rs` holds random edits, undo and commands against a plain
+  `String` (`PROPTEST_CASES=60000 cargo test --release -p overterm-text --test
+  random` for a long run).
+- **Places are bytes**; `position` turns them into the other three.
+- **`Buffer`** is the text with its undo, a run of typing or of deleting one
+  step. Every edit gives back `Splice`s: what the syntax and the view follow.
+- **`Document`** is a buffer and its file. Saving is a value to run on another
+  thread. It writes a file beside the old one and renames it into place,
+  keeping permissions, links, line endings, a byte order mark and UTF-16. A
+  file changed outside is never written over: the save, or `Outcome`, gives a
+  `Conflict` back, and the person chooses its `Resolution`. A file that isn't
+  text is refused, one that isn't Unicode opens read only, and past 256 MB
+  nothing opens.
+- **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
+
+### The syntax (`overterm-syntax`)
+
+- **The pin** is `grammars/build.zig.zon`: Helix's release, each grammar at the
+  revision that release names, each with the hash Zig checks. They are one set:
+  bump them together, from Helix's `languages.toml`, then the revisions in the
+  licences' `source.toml`. A test compiles every query. Of two patterns for the
+  same node, the later wins.
+- **Built once a machine**, as Ghostty's core is, in `~/.cargo/overterm/syntax`
+  (25 MB, some seconds), always optimised, by the system's C and C++ compiler.
+  The program is about 25 MB larger for them, 4 MB compressed.
+- **`Syntax` stays with the interface.** `edit` moves what it knew with the
+  text; `parse` gives work for another thread, which `finish` takes back. Past
+  8 MB, or ten seconds, a text stays plain.
+- **`Tree::highlights`** says what is in some lines, the languages inside them
+  too, and `paint` makes one style a place of it.
+
+On an M1 Max, in release:
+
+| | |
+|---|---|
+| A 50 MB file opened, saved | 48 ms, 92 ms; 120 MB of memory |
+| A key in it, and all its matches of a word | 1 µs, 15 ms |
+| 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
+| 80 lines' highlights | 0.6 ms |
+
+### The view
+
+**It is built on the editor of `gpui-base` 1.1.0** (Apache-2.0, part of
+gpui-kit; not the styled `gpui-component`), pinned exactly: it draws, scrolls,
+wraps, takes the keyboard and an input method's text, and tells a screen reader.
+It is made for our GPUI and has our rope. In a 50 MB file a key took it 0.5 ms
+and a frame as much. What it does less well stays ours:
+
+- Undo: it forgets all but 1,000 steps. Its commands for it are taken over and
+  a `Buffer`'s splices applied to it; the `Buffer` is what is right.
+- Search: its own runs on the interface's thread and knows no patterns. A
+  `Finder` on another thread, its matches drawn as decorations.
+- Colours: its `InputHighlighter`, answered from the last spans a `Tree` gave
+  for the lines on screen, through `paint` and the theme's names.
+- Commands on lines, pairs and comments: it has none; `commands` gives edits.
+- Files, encodings and conflicts: a `Document`.
+- Wrapping is off for a text with a very long line: at 5 MB in one line a key
+  took 160 ms wrapped, 9 ms not. A screen reader is given the whole text up to
+  1 MB, and what is around the caret past that.
+
+A page that holds an editor (a database's console, a request, a resource's
+YAML) gives it a `Buffer` with no file.
+
 ## Licences and advisories
 
 `make rust-deny` (CI too) refuses a crate whose licence isn't in `deny.toml`:
@@ -558,8 +632,8 @@ Swift app's fields (`group`, `name`, `version`, `license`, `url`), with
 
 It holds the crates in `overterm-app` for `deny.toml`'s targets, not those that
 only run in a build or a test (build scripts', procedural macros'), then
-Ghostty's terminal core, what is linked into it, the fonts, and Zig's and
-Rust's own libraries.
+Ghostty's terminal core, what is linked into it, the fonts, tree-sitter's
+grammars and Helix's queries, and Zig's and Rust's own libraries.
 
 **The list isn't checked in.** It is made from `Cargo.lock` and the crates' own
 sources, so it can't fall behind and two people can't conflict over it: a
@@ -619,7 +693,7 @@ place in the workspace, the same in every worktree, and trusts the files'
 dates. `cargo clean` in one also emptied it for both.
 
 What worktrees do share safely, with nothing to set: the crates' sources
-(`~/.cargo/registry`) and Ghostty's terminal core.
+(`~/.cargo/registry`), Ghostty's terminal core and the grammars.
 
 To begin a new worktree without the first build and its GB:
 
