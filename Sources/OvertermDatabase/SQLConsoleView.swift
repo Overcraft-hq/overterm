@@ -24,7 +24,9 @@ package struct SQLConsoleView: View {
     /// The shown result's search, selection and inspector (DB-G6).
     @State private var search = ""
     @State private var selection: ResultSelection?
-    @State private var inspecting = false
+    /// The fetched rows sorted by the grid itself.
+    @State private var sortedHere: GridSort?
+    @FocusState private var searching: Bool
     /// The shown result drawn as a chart instead of its grid (DB-N7).
     @State private var charting = false
     /// The shown result's foreign keys both ways, by its run (DB-N4).
@@ -68,6 +70,11 @@ package struct SQLConsoleView: View {
             search = ""
             selection = nil
             charting = false
+            sortedHere = nil
+            console.browse.said = nil
+        }
+        .onChange(of: console.browse.focus) { _, place in
+            if place == .search, console.browse.takes(.search) { searching = true }
         }
         // Its table's foreign keys, read once its rows are in (DB-N4).
         .task(id: relationsKey) { await loadRelations() }
@@ -367,19 +374,21 @@ package struct SQLConsoleView: View {
                     ResultChartView(result: result, theme: theme).id(run.id)
                     status(result, sql: run.sql, run: run)
                 } else if let editor = console.editor(for: run) {
-                    HStack(spacing: 0) {
+                    filterBar(run)
+                    besideRecord(run) {
                         EditableGrid(
                             result: result, editor: editor, theme: theme, table: table, kind: console.connection?.kind, search: search,
-                            selectionChanged: { selection = $0 }, relations: foreignKeys(of: run), open: { console.run([$0]) })
-                        inspector
+                            selectionChanged: { selection = $0 }, relations: foreignKeys(of: run), open: { console.run([$0]) },
+                            console: console, run: run, shown: console.shown(run), sortedHere: { sortedHere = $0 })
                     }
                     status(result, sql: run.sql, editor: editor, run: run)
                 } else {
-                    HStack(spacing: 0) {
+                    filterBar(run)
+                    besideRecord(run) {
                         ResultGrid(
                             result: result, theme: theme, table: table, kind: console.connection?.kind, search: search,
-                            selectionChanged: { selection = $0 }, relations: foreignKeys(of: run), open: { console.run([$0]) })
-                        inspector
+                            selectionChanged: { selection = $0 }, relations: foreignKeys(of: run), open: { console.run([$0]) },
+                            console: console, run: run, shown: console.shown(run), sortedHere: { sortedHere = $0 })
                     }
                     status(result, sql: run.sql, run: run)
                 }
@@ -397,37 +406,69 @@ package struct SQLConsoleView: View {
         }
     }
 
-    /// The selected row's values, read only, beside the grid (DB-G6).
-    @ViewBuilder private var inspector: some View {
-        if inspecting {
-            Rectangle().fill(theme.border.opacity(0.6)).frame(width: 1)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let selection, let row = selection.rows.first {
-                        if selection.rows.count > 1 {
-                            Text(verbatim: "The first of \(selection.rows.count) rows").font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3)
-                        }
-                        ForEach(Array(selection.columns.enumerated()), id: \.offset) { index, column in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: column).font(.system(size: ChromeMetrics.text(10.5), weight: .semibold)).foregroundStyle(theme.text2)
-                                if let value = row[safe: index] ?? nil {
-                                    Text(verbatim: ValueInspector.pretty(value)).font(.system(size: ChromeMetrics.text(11), design: .monospaced))
-                                        .foregroundStyle(theme.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                                } else {
-                                    Text(verbatim: "NULL").font(.system(size: ChromeMetrics.text(11), design: .monospaced)).foregroundStyle(theme.text3)
-                                }
-                            }
-                        }
-                    } else {
-                        Text("Select a row to read its values whole.").font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
-                    }
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(width: 280)
-            .accessibilityIdentifier("consoleInspector")
+    /// The bar over the rows of one table: hidden until asked for, or while there is a filter.
+    @ViewBuilder private func filterBar(_ run: SQLConsole.Run) -> some View {
+        if console.showsBar(run), let read = console.browsed(run) {
+            ResultFilterBar(console: console, browse: console.browse, theme: theme, run: run, read: read).id(run.id)
+            Rectangle().fill(theme.border.opacity(0.6)).frame(height: 1)
         }
+    }
+
+    /// The grid, and the selected row as a record beside it (DB-G6) — less of a narrow pane.
+    private func besideRecord(_ run: SQLConsole.Run, @ViewBuilder grid: () -> some View) -> some View {
+        let grid = grid()
+        return GeometryReader { room in
+            HStack(spacing: 0) {
+                grid
+                if console.browse.inspecting {
+                    Rectangle().fill(theme.border.opacity(0.6)).frame(width: 1)
+                    ResultRecordView(console: console, browse: console.browse, theme: theme, run: run, selection: selection, shown: console.shown(run))
+                        .frame(width: min(300, max(150, room.size.width * 0.45)))
+                }
+            }
+        }
+    }
+
+    private func columnsButton(_ result: QueryResult, run: SQLConsole.Run) -> some View {
+        let shown = console.shown(run)
+        let hidden = result.columns.count - shown.count
+        return Button {
+            console.browse.listingColumns.toggle()
+        } label: {
+            HStack(spacing: 2) {
+                Image(systemName: "rectangle.split.3x1").font(.system(size: ChromeMetrics.text(11)))
+                if hidden > 0 { Text(verbatim: "\(hidden) hidden").font(ChromeText.supporting.font()).lineLimit(1).fixedSize() }
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(hidden > 0 ? theme.accentText : theme.text2)
+        .help("Which columns show (c in the rows; h hides one) — copies and saves have those shown")
+        .accessibilityLabel(hidden > 0 ? "Columns, \(hidden) hidden" : "Columns")
+        .accessibilityIdentifier("consoleColumns")
+        .popover(isPresented: Binding(get: { console.browse.listingColumns }, set: { console.browse.listingColumns = $0 }), arrowEdge: .bottom) {
+            ResultColumnsList(browse: console.browse, theme: theme, columns: result.columns, types: result.types, key: console.layoutKey(run))
+        }
+    }
+
+    /// The status bar's sort, said whole.
+    private func here(_ words: String) -> String {
+        sortedHere == nil ? "\(words): the database sorted the whole table (the statement's ORDER BY)" : "\(words): sorted here; the database wasn't asked"
+    }
+
+    /// Which of the two sorts the rows are in: the server's, over the whole
+    /// table, or the grid's own over the rows fetched. Nil for neither. Pure.
+    package static func sortWords(_ read: TableBrowse?, here: GridSort?) -> String? {
+        if let read {
+            guard let first = read.sort.first else { return nil }
+            let more = read.sort.count > 1 ? " and \(read.sort.count - 1) more" : ""
+            return "\(first.column ?? first.text)\(first.column == nil ? "" : first.ascending ? " ↑" : " ↓")\(more), server-sorted"
+        }
+        return here.map { "\($0.column) \($0.ascending ? "↑" : "↓"), fetched rows only" }
+    }
+
+    /// Over the save formats when columns are hidden; nil when none is. Pure.
+    package static func columnsWords(shown: Int, of all: Int) -> String? {
+        shown < all ? "\(shown) of \(all) Columns, Those Shown" : nil
     }
 
     package static func summary(_ result: QueryResult) -> String {
@@ -451,6 +492,18 @@ package struct SQLConsoleView: View {
             Text(verbatim: Self.summary(result)).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(result.truncated ? theme.orangeText : theme.text3)
                 .help(result.truncated ? "More rows than Settings ▸ Database ▸ Rows fetched" : "")
                 .lineLimit(1)
+                .layoutPriority(2)
+            if let run, let words = Self.sortWords(console.browsed(run), here: sortedHere) {
+                Text(verbatim: words).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.head)
+                    .layoutPriority(1)
+                    .help(here(words))
+                    .accessibilityIdentifier("consoleSorted")
+            }
+            // Why the last key did nothing.
+            if run != nil, let said = console.browse.said {
+                Text(verbatim: said).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.orangeText).lineLimit(1).help(said)
+                    .accessibilityIdentifier("consoleSaid")
+            }
             // A cut read, run again for more — said so (DB-G6).
             if let run, result.truncated, (console.connection?.kind ?? .postgres).onlyReads(sql) {
                 let step = Settings.shared.databaseRowLimit
@@ -464,14 +517,16 @@ package struct SQLConsoleView: View {
                     .accessibilityIdentifier("consoleLoadMore")
             }
             if let editor { EditBar(editor: editor, theme: theme) }
-            if run != nil, result.hasRows {
+            if let run, result.hasRows {
                 if let summary = selection?.summary {
                     Text(verbatim: summary).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text2).lineLimit(1)
                         .accessibilityIdentifier("consoleSelection")
                 }
                 Spacer(minLength: 0)
                 // Only the rows fetched are searched: said in its prompt.
-                TextField("Search fetched rows", text: $search).textFieldStyle(.roundedBorder).controlSize(.small).frame(width: 160)
+                TextField("Search fetched rows", text: $search).textFieldStyle(.roundedBorder).controlSize(.small).frame(minWidth: 60, maxWidth: 160)
+                    .focused($searching)
+                    .onExitCommand { console.browse.ask(.grid) }
                     .help("Shows only the fetched rows holding every word — the database isn't asked")
                     .accessibilityIdentifier("consoleSearch")
                 if ResultChart.chartable(result) {
@@ -486,20 +541,33 @@ package struct SQLConsoleView: View {
                     .accessibilityLabel(charting ? "Show Rows" : "Show Chart")
                     .accessibilityIdentifier("consoleChart")
                 }
+                if console.browsed(run) != nil {
+                    Button {
+                        if console.showsBar(run) { console.closeFilter(run.id) } else { console.openFilter() }
+                    } label: {
+                        Image(systemName: "line.3.horizontal.decrease").font(.system(size: ChromeMetrics.text(11)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(console.showsBar(run) ? theme.accentText : theme.text2)
+                    .help("Filter the table on the server: the statement's WHERE (/ in the rows)")
+                    .accessibilityLabel("Filter Rows")
+                    .accessibilityIdentifier("consoleFilter")
+                }
+                columnsButton(result, run: run)
                 Button {
-                    inspecting.toggle()
+                    console.browse.inspecting.toggle()
                 } label: {
                     Image(systemName: "sidebar.right").font(.system(size: ChromeMetrics.text(11)))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(inspecting ? theme.accentText : theme.text2)
-                .help("The selected row's values, whole — JSON laid out")
-                .accessibilityLabel(inspecting ? "Hide Inspector" : "Show Inspector")
+                .foregroundStyle(console.browse.inspecting ? theme.accentText : theme.text2)
+                .help("The selected row as a record: a name and a value a line, long ones whole (Space in the rows)")
+                .accessibilityLabel(console.browse.inspecting ? "Hide Record" : "Show Record")
                 .accessibilityIdentifier("consoleInspect")
                 // Why it was slow, to an agent (DB-N1): the selected rows only when ticked in the sheet.
                 if let session = console.session, DatabaseAgentBrief.present != nil, SQLParameters.dialect(session.connection.kind) != nil {
                     Button {
-                        let rows = selection.map { QueryResult(columns: $0.columns, rows: $0.rows) }
+                        let rows = selection.map { QueryResult(columns: $0.columns, rows: $0.rows).only(console.shown(run)) }
                         askAgent(.ran(sql: sql, duration: result.duration, rows: result.rows.count), session: session, rows: rows)
                     } label: {
                         Image(systemName: "sparkles").font(.system(size: ChromeMetrics.text(11)))
@@ -514,14 +582,19 @@ package struct SQLConsoleView: View {
                 Spacer(minLength: 0)
             }
             Menu {
+                // What is saved is what is shown: said over the formats.
+                if let run, let words = Self.columnsWords(shown: console.shown(run).count, of: result.columns.count) {
+                    Button(words) {}.disabled(true)
+                    Divider()
+                }
                 ForEach(ResultExport.Format.allCases) { format in
-                    Button(Self.saveTitle(format, result: result)) { save(result, sql: sql, format: format) }
+                    Button(Self.saveTitle(format, result: result)) { save(run.map { result.only(console.shown($0)) } ?? result, sql: sql, format: format) }
                 }
                 // Cut at the row limit: a read is run again for every row (DB-U8).
                 if result.truncated, (console.connection?.kind ?? .postgres).onlyReads(sql) {
                     Divider()
                     ForEach(ResultExport.Format.allCases) { format in
-                        Button("Save All Rows as \(format.title)…" as String) { saveAll(sql: sql, format: format) }
+                        Button("Save All Rows as \(format.title)…" as String) { saveAll(sql: sql, format: format, run: run) }
                     }
                 }
             } label: {
@@ -558,14 +631,16 @@ package struct SQLConsoleView: View {
 
     /// Save All Rows: the read run again up to `SQLConsole.allRowsCap`, then
     /// written — a failure of either said.
-    private func saveAll(sql: String, format: ResultExport.Format) {
+    private func saveAll(sql: String, format: ResultExport.Format, run: SQLConsole.Run?) {
         let kind = console.connection?.kind ?? .postgres
         let table = kind.subject(of: sql) ?? "result"
         guard let url = Self.askWhere(table: table, format: format) else { return }
         let console = self.console
         Task { @MainActor in
             do {
-                let result = try await console.allRows(of: sql)
+                var result = try await console.allRows(of: sql)
+                // The same statement's columns, those shown.
+                if let run, result.columns == run.result?.columns { result = result.only(console.shown(run)) }
                 Self.write(Self.fileText(result, format: format, table: table, kind: kind), to: url)
             } catch {
                 Self.report(error)
@@ -691,11 +766,15 @@ private struct EditableGrid: View {
     var selectionChanged: ((ResultSelection) -> Void)? = nil
     var relations: ResultRelations? = nil
     var open: ((String) -> Void)? = nil
+    var console: SQLConsole? = nil
+    var run: SQLConsole.Run? = nil
+    var shown: [Int]? = nil
+    var sortedHere: ((GridSort?) -> Void)? = nil
 
     var body: some View {
         ResultGrid(
             result: result, theme: theme, table: table, editor: editor, edits: editor.edits, editable: editor.editable, kind: kind, search: search,
-            selectionChanged: selectionChanged, relations: relations, open: open)
+            selectionChanged: selectionChanged, relations: relations, open: open, console: console, run: run, shown: shown, sortedHere: sortedHere)
     }
 }
 

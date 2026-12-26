@@ -6547,8 +6547,44 @@ destroying statement are there too).
   bar's search keeps the fetched rows holding every word
   (`ResultSearch`), never asking the database; the selection's count, and
   the last clicked column's sum and mean when its values are numbers
-  (`ResultSelection.summary`); the inspector beside the grid reads the
-  selected row whole, JSON laid out (`ValueInspector`).
+  (`ResultSelection.summary`); the selected row beside the grid as a record
+  (`ResultRecordView`, below).
+- **Browsing a table** (`TableBrowse`, `CellCondition`, `SQLScanner`, pure;
+  `SQLConsole+Browse`, `ResultBrowse`, `ResultBrowseViews`): a result that
+  is one table's is filtered and sorted on the server by writing its
+  statement again. `TableBrowse.parse` takes what `EditableQuery` takes, read
+  more strictly by engine: a join, a union, a CTE, a GROUP BY, a table that
+  is a subquery, Oracle's ROWNUM, `FOR UPDATE`, ClickHouse's `SETTINGS`… have
+  no bar, and neither has text engines read differently (`SQLScanner`
+  refuses: a comment in a comment, `/*!`, Oracle's `q'…'`, BigQuery's raw
+  strings). A subquery inside the WHERE stays as it is. A rewrite changes
+  its clause alone and is read again: anything else moved, it is refused.
+  A filter is one condition — a semicolon, an open quote or comment,
+  unpaired parentheses, another clause, a write or a lock is said at the bar
+  and never sent, and the statement must still pass `onlyReads`. A header
+  click goes ascending, descending, none, first in ORDER BY: the person's own
+  stays after it, the last header's gives way. `CellCondition` writes a
+  cell's value as its type compares — NULL as IS NULL, an excluded value
+  keeping the rows with none — and refuses where the grid's text isn't the
+  value (a BLOB, an array, a time cut to milliseconds).
+  `SQLConsole.rewrite` runs it in the same tab: unsaved row edits asked about
+  first, the rows before kept on an error (the bar says it) or a Stop, and
+  only an answer changes the console's text (`EditorViewController.
+  rewriteConsole`: one undoable edit where the statement, or after an Undo an
+  earlier form of it, is; one changed by hand is left and the new one put at
+  the end). Load More and Save All Rows run the statement as rewritten; a
+  result of another connection than the console's is never browsed. Any other
+  result sorts its fetched rows in the grid: the header's arrow, its tooltip
+  and the status bar say which (`SQLConsoleView.sortWords`).
+  Columns are hidden, moved and widened for a table while the console is
+  open (`ResultBrowse`, nothing on disk); copies, saves, the search and an
+  agent's rows have those shown, in their order on screen
+  (`QueryResult.only`), and the menus say so. Edits go by the result's own
+  column index, whatever shows. The grid's keys (`GridKey`): `/` the bar, `s`
+  sort, `=` and `!` filter by and exclude the cell, ← → the column, `h` hide,
+  `c` the list, `w` and `W` fit, Space the record, ⇥ into it, Esc closes it —
+  one that can't act says why in the status bar; Filter, Columns and Record
+  are bindable (`database.filterRows`, `.columns`, `.record`).
 - **A table's structure** (DB-G4, `TableStructure`, pure;
   `DatabaseSession.loadStructure`): PostgreSQL's `pg_attribute`,
   `pg_constraint` and `pg_indexes` (its DDL built from them — it keeps no

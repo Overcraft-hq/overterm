@@ -7,11 +7,13 @@ package enum ResultSearch {
     /// The rows any of whose cells holds every word of `text`, case
     /// ignored — all of them for no text. Only the rows fetched: the
     /// database isn't asked.
-    package static func matching(_ rows: [[String?]], _ text: String) -> [Int] {
+    /// `columns`: those shown, a hidden one not searched; nil for all.
+    package static func matching(_ rows: [[String?]], _ text: String, columns: [Int]? = nil) -> [Int] {
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return Array(rows.indices) }
         return rows.indices.filter { index in
-            words.allSatisfy { word in rows[index].contains { $0?.localizedCaseInsensitiveContains(word) == true } }
+            let cells = columns.map { $0.map { rows[index][safe: $0] ?? nil } } ?? rows[index]
+            return words.allSatisfy { word in cells.contains { $0?.localizedCaseInsensitiveContains(word) == true } }
         }
     }
 }
@@ -21,11 +23,18 @@ package struct ResultSelection: Equatable, Sendable {
     package var columns: [String]
     package var rows: [[String?]]
     package var column: Int?
+    /// The first selected row's cells as they stand: NULL, a new row's
+    /// default (nil) and a field removed are three things.
+    package var record: [CellValue?] = []
+    /// Its place on screen, from 0; nil with none selected.
+    package var place: Int?
 
-    package init(columns: [String], rows: [[String?]], column: Int?) {
+    package init(columns: [String], rows: [[String?]], column: Int?, record: [CellValue?] = [], place: Int? = nil) {
         self.columns = columns
         self.rows = rows
         self.column = column
+        self.record = record
+        self.place = place
     }
 
     /// The status bar's words: how many rows, and — when the clicked

@@ -36,6 +36,11 @@ extension EditorViewController {
             guard let window = self?.view.window else { return false }
             return await Self.askDiscardRowEdits(edits, on: window)
         }
+        // A filter or a header's sort, once the server answered, is an edit to the text: Undo gives the old statement back.
+        console.rewrite = { [weak self, weak buffer] old, new in
+            guard let self, let buffer else { return }
+            self.rewriteConsole(buffer, old: old, new: new)
+        }
         buffer.sqlConsole = console
         if let session = console.session { Task { await session.open() } }
     }
@@ -113,6 +118,35 @@ extension EditorViewController {
         textView.setSelectedRange(NSRange(location: at + (lead as NSString).length, length: 0))
         textView.scrollRangeToVisible(textView.selectedRange())
         focus()
+    }
+
+    /// The statement a result's bar or header wrote again, in the text where
+    /// the old one is; one changed by hand since is left, the new one put
+    /// at the end. One undoable edit, the caret where it was.
+    package func rewriteConsole(_ buffer: EditorBuffer, old: [String], new: String) {
+        let isActive = buffer === active
+        guard !isActive || textView.isEditable else { return }
+        let text = buffer.storage.string as NSString
+        let selection = isActive ? textView.selectedRange() : NSRange(location: 0, length: 0)
+        let kind = buffer.sqlConsole?.connection?.kind ?? .postgres
+        if isActive { textView.breakUndoCoalescing() }
+        guard let place = SQLConsole.place(of: old, in: text as String, statements: kind.statements(in: text as String), caret: selection.location) else {
+            let end = text.length
+            let lead = end == 0 ? "" : text.character(at: end - 1) == 0x0A ? "\n" : "\n\n"
+            replaceText(of: buffer, with: (text as String) + lead + new + ";\n")
+            if isActive { textView.setSelectedRange(selection) }
+            return
+        }
+        let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        replaceText(of: buffer, with: text.replacingCharacters(in: place, with: new))
+        guard isActive else { return }
+        let length = (new as NSString).length
+        let caret =
+            selection.location <= place.location
+            ? selection.location
+            : selection.location > NSMaxRange(place) ? selection.location - place.length + length : min(selection.location, place.location + length)
+        textView.setSelectedRange(NSRange(location: caret, length: 0))
+        textView.breakUndoCoalescing()
     }
 
     /// The selection, else the statement at the caret.

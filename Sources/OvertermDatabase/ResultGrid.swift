@@ -3,8 +3,10 @@ import SwiftUI
 
 /// A result's rows in a grid: NSTableView, because a SwiftUI list of a few
 /// thousand rows and dozens of columns isn't one that scrolls. Columns are
-/// made from the result; a header click sorts; ⌘C copies the selected rows
-/// as tab-separated text, the menu in the other formats.
+/// made from the result; a header click sorts — on the server where the
+/// console can write its statement again (`SQLConsole.browsed`), else the
+/// rows fetched; ⌘C copies the selected rows as tab-separated text, the menu
+/// in the other formats — the columns shown, in their order on screen.
 ///
 /// With an editor whose rows can be edited (`ResultEditor`), a cell is
 /// edited in place (a double-click; a value of several lines in a sheet),
@@ -31,6 +33,14 @@ package struct ResultGrid: NSViewRepresentable {
     /// they make in a result tab of its own.
     package var relations: ResultRelations? = nil
     package var open: ((String) -> Void)? = nil
+    /// The console it is a result of, and which: a header click sorts on its
+    /// server, a cell filters, columns hide. Nil (a file's rows): none of it.
+    package var console: SQLConsole? = nil
+    package var run: SQLConsole.Run? = nil
+    /// The columns shown, so hiding one redraws the grid.
+    package var shown: [Int]? = nil
+    /// The fetched rows sorted here, not on the server: said by the status bar.
+    package var sortedHere: ((GridSort?) -> Void)? = nil
 
     package func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -54,6 +64,10 @@ package struct ResultGrid: NSViewRepresentable {
         let menu = NSMenu()
         menu.delegate = context.coordinator
         table.menu = menu
+        let header = GridHeaderView()
+        header.coordinator = context.coordinator
+        header.frame.size.height = table.headerView?.frame.height ?? 24
+        table.headerView = header
         table.setAccessibilityIdentifier("resultGrid")
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -72,8 +86,19 @@ package struct ResultGrid: NSViewRepresentable {
         context.coordinator.selectionChanged = selectionChanged
         context.coordinator.relations = relations
         context.coordinator.open = open
+        context.coordinator.console = console
+        context.coordinator.run = run
+        context.coordinator.sortedHere = sortedHere
         context.coordinator.update(result, editor: editor, edits: edits ?? PendingEdits(), editable: editable)
+        context.coordinator.layOut(shown: shown)
         context.coordinator.apply(search: search)
+        if let browse = console?.browse {
+            let reveal = browse.reveal
+            if browse.takes(.grid) {
+                if let reveal { context.coordinator.pick(column: reveal) }
+                context.coordinator.takeKeyboard()
+            }
+        }
     }
 
     @MainActor
@@ -90,6 +115,15 @@ package struct ResultGrid: NSViewRepresentable {
         package private(set) var order: [Int] = []
         /// The rows' order, sorted, before the search.
         private var sorted: [Int] = []
+        package weak var console: SQLConsole?
+        package var run: SQLConsole.Run?
+        package var sortedHere: ((GridSort?) -> Void)?
+        /// The columns' names, told apart (`ResultBrowse.names`).
+        private var names: [String] = []
+        /// Whose layout the columns were made with.
+        private var laidOut: String?
+        /// The columns being made: their moves and widths aren't the person's.
+        private var laying = false
         package private(set) var search = ""
         package var selectionChanged: ((ResultSelection) -> Void)?
         package var relations: ResultRelations?
@@ -116,31 +150,273 @@ package struct ResultGrid: NSViewRepresentable {
             if result != shown {
                 show(result)
             } else if changed, editing == nil {
-                table?.reloadData()
+                reload()
             }
+        }
+
+        /// The rows drawn again, those selected still selected: a reload alone may drop them, and tells nobody.
+        private func reload() {
+            guard let table else { return }
+            let selected = table.selectedRowIndexes
+            table.reloadData()
+            let kept = selected.filteredIndexSet { $0 < numberOfRows(in: table) }
+            if table.selectedRowIndexes != kept { table.selectRowIndexes(kept, byExtendingSelection: false) }
         }
 
         package func show(_ result: QueryResult) {
             guard let table else { return }
+            let layout = layoutKey
+            // The same table's columns: only its rows changed, the columns stay as they were laid out.
+            let same = result.columns == columns && result.types == shown?.types && layout == laidOut && !table.tableColumns.isEmpty
+            // More rows of the same read keep the selection; other rows, their first is picked.
+            let selected = table.selectedRowIndexes
+            let grown = source.count <= result.rows.count && source.first == result.rows.first && source.last == result.rows[safe: source.count - 1]
             shown = result
             columns = result.columns
             source = result.rows
+            names = ResultBrowse.names(result.columns)
+            laidOut = layout
+            if same {
+                resort()
+                markSort()
+                table.reloadData()
+                let kept = grown ? selected.filteredIndexSet { $0 < order.count } : selected.isEmpty || order.isEmpty ? [] : [0]
+                table.selectRowIndexes(kept, byExtendingSelection: false)
+                if !grown { table.scrollRowToVisible(0) }
+                report()
+                return
+            }
+            keyColumn = nil
+            laying = true
+            defer { laying = false }
+            table.sortDescriptors = []
             sorted = Array(result.rows.indices)
+            tellSort(nil)
             order = searched(sorted)
             for column in table.tableColumns.reversed() { table.removeTableColumn(column) }
-            let font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-            for (index, name) in result.columns.enumerated() {
+            let hidden = layout.map { key in Set(result.columns.indices).subtracting(console?.browse.shown(result.columns, key: key) ?? []) } ?? []
+            for index in layout.flatMap({ console?.browse.order(result.columns, key: $0) }) ?? Array(result.columns.indices) {
+                let name = result.columns[index]
                 let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("\(index)"))
                 column.title = name
                 column.headerToolTip = index < result.types.count ? "\(name) — \(result.types[index])" : name
-                column.sortDescriptorPrototype = NSSortDescriptor(key: "\(index)", ascending: true)
-                // As wide as its widest of the first rows, within reason.
-                let sample = result.rows.prefix(200).map { ($0[safe: index] ?? nil) ?? "NULL" } + [name]
-                let widest = sample.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 60
-                column.width = min(max(widest + 18, 50), 420)
+                column.width = layout.flatMap { console?.browse.width(names[index], key: $0) }.map { CGFloat($0) } ?? fitting(index, rows: 200, most: 420)
+                column.isHidden = hidden.contains(index)
                 table.addTableColumn(column)
             }
+            markSort()
             table.reloadData()
+        }
+
+        // MARK: Columns
+
+        /// As wide as its widest of the first `rows`, within reason.
+        private func fitting(_ index: Int, rows: Int, most: CGFloat) -> CGFloat {
+            let font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
+            // A cell shows one line of a value: past a few hundred letters it is wider than `most`.
+            let sample = source.prefix(rows).map { String((($0[safe: index] ?? nil) ?? "NULL").prefix(400)) }
+            let widest = sample.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+            // The header's name, with room for its arrow.
+            let title = ((columns[safe: index] ?? "") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)]).width + 16
+            return min(max(widest, title) + 18, most).rounded(.up)
+        }
+
+        private var layoutKey: String? {
+            guard let console, let run else { return nil }
+            return console.layoutKey(run)
+        }
+
+        /// A column's index in the result, from the table's own column.
+        private func index(of column: NSTableColumn) -> Int? { Int(column.identifier.rawValue) }
+
+        private func column(_ index: Int) -> NSTableColumn? { table?.tableColumns.first { $0.identifier.rawValue == "\(index)" } }
+
+        /// The columns on screen, as indexes into the result's own.
+        package var visible: [Int] { table?.tableColumns.filter { !$0.isHidden }.compactMap(index(of:)) ?? Array(columns.indices) }
+
+        /// The columns hidden elsewhere (the list, another result of the table) follow here.
+        package func layOut(shown: [Int]?) {
+            guard let table, let shown else { return }
+            var changed = false
+            for column in table.tableColumns {
+                guard let index = index(of: column) else { continue }
+                let hide = !shown.contains(index)
+                if column.isHidden != hide {
+                    column.isHidden = hide
+                    changed = true
+                }
+            }
+            markSort()
+            guard changed else { return }
+            if let keyColumn, !shown.contains(keyColumn) { self.keyColumn = nil }
+            if !search.isEmpty {
+                order = searched(sorted)
+                reload()
+            }
+            markKeyColumn()
+            report()
+        }
+
+        package func tableViewColumnDidMove(_ notification: Notification) {
+            guard !laying, let table, let layoutKey else { return }
+            console?.browse.keep(order: table.tableColumns.compactMap(index(of:)).compactMap { names[safe: $0] }, key: layoutKey)
+        }
+
+        package func tableViewColumnDidResize(_ notification: Notification) {
+            guard !laying, let column = notification.userInfo?["NSTableColumn"] as? NSTableColumn, !column.isHidden, let layoutKey, let index = index(of: column),
+                let name = names[safe: index]
+            else { return }
+            console?.browse.keep(width: column.width, of: name, key: layoutKey)
+        }
+
+        /// Fit to Content: one column, or every one shown.
+        package func fit(_ picked: Int?) {
+            for index in picked.map({ [$0] }) ?? visible { column(index)?.width = fitting(index, rows: 5000, most: 900) }
+        }
+
+        package func hide(_ index: Int) {
+            guard let console, let layoutKey else { return }
+            let next = visible.firstIndex(of: index).flatMap { at in visible[safe: at + 1] ?? (at > 0 ? visible[at - 1] : nil) }
+            guard console.browse.setHidden(true, index, of: columns, key: layoutKey) else { return }
+            layOut(shown: console.browse.shown(columns, key: layoutKey))
+            pick(column: next)
+        }
+
+        /// The keyboard to the rows, the first picked when none is.
+        func takeKeyboard() {
+            Task { @MainActor [weak table] in
+                guard let table, let window = table.window else { return }
+                if table.selectedRow < 0, table.numberOfRows > 0 { table.selectRowIndexes([0], byExtendingSelection: false) }
+                window.makeFirstResponder(table)
+            }
+        }
+
+        /// The column the keys act on, shown: brought into view, its cell in the selected row framed.
+        package func pick(column: Int?) {
+            keyColumn = column
+            if let table, let column, let at = table.tableColumns.firstIndex(where: { $0.identifier.rawValue == "\(column)" }) { table.scrollColumnToVisible(at) }
+            markKeyColumn()
+            report()
+        }
+
+        /// Frames the current cell of the first selected row.
+        private func markKeyColumn() {
+            guard let table else { return }
+            let row = table.selectedRowIndexes.first
+            table.enumerateAvailableRowViews { [weak self] rowView, at in
+                for position in 0..<rowView.numberOfColumns {
+                    guard let self, let cell = rowView.view(atColumn: position) as? GridCell else { continue }
+                    cell.isCurrent = at == row && self.keyColumn != nil && table.tableColumns[safe: position].flatMap(self.index(of:)) == self.keyColumn
+                }
+            }
+        }
+
+        // MARK: Sorting
+
+        /// The statement's WHERE and ORDER BY, when the server can sort these rows.
+        private var browsed: TableBrowse? { currentRun.flatMap { console?.browsed($0) } }
+
+        /// The run as the console has it now: a second click may come before the grid is drawn again.
+        private var currentRun: SQLConsole.Run? { run.flatMap { run in console?.runs.first { $0.id == run.id } ?? run } }
+
+        /// The header's arrows: the server's in the accent colour; the
+        /// fetched rows' are the system's own.
+        private func markSort() {
+            guard let table else { return }
+            let read = browsed
+            let onServer = read != nil
+            if onServer, !table.sortDescriptors.isEmpty {
+                table.sortDescriptors = []
+                resort()
+            }
+            for column in table.tableColumns {
+                guard let index = index(of: column), let name = columns[safe: index] else { continue }
+                let type = shown?.types[safe: index].map { $0.isEmpty ? "" : " — \($0)" } ?? ""
+                if let read {
+                    column.sortDescriptorPrototype = nil
+                    let at = read.sortIndex(of: name)
+                    let ascending = at.map { read.sort[$0].ascending }
+                    table.setIndicatorImage(ascending.flatMap { Self.arrow(ascending: $0, color: NSColor(theme?.accentText ?? .accentColor)) }, in: column)
+                    let now = ascending.map { ", sorted \($0 ? "ascending" : "descending") by the server\((at ?? 0) > 0 ? ", after \(at ?? 0) other\(at == 1 ? "" : "s")" : "")" } ?? ""
+                    column.headerToolTip = "\(name)\(type)\(now)\nA click sorts on the server, over the whole table"
+                } else {
+                    if column.sortDescriptorPrototype == nil { column.sortDescriptorPrototype = NSSortDescriptor(key: "\(index)", ascending: true) }
+                    if table.sortDescriptors.isEmpty { table.setIndicatorImage(nil, in: column) }
+                    column.headerToolTip = "\(name)\(type)\nA click sorts the rows fetched here; the database isn't asked"
+                }
+            }
+        }
+
+        private static func arrow(ascending: Bool, color: NSColor) -> NSImage? {
+            NSImage(systemSymbolName: ascending ? "arrow.up" : "arrow.down", accessibilityDescription: ascending ? "Sorted ascending by the server" : "Sorted descending by the server")?
+                .withSymbolConfiguration(.init(pointSize: 9, weight: .bold).applying(.init(paletteColors: [color])))
+        }
+
+        /// The rows in the order the header asked for here — none: as the server gave them.
+        private func resort() {
+            let descriptor = table?.sortDescriptors.first
+            if let descriptor, let column = descriptor.key.flatMap(Int.init), columns.indices.contains(column) {
+                sorted = ResultExport.sortedIndexes(source, by: column, ascending: descriptor.ascending)
+                tellSort(GridSort(column: columns[column], ascending: descriptor.ascending))
+            } else {
+                sorted = Array(source.indices)
+                tellSort(nil)
+            }
+            order = searched(sorted)
+        }
+
+        private func tellSort(_ sort: GridSort?) {
+            guard let sortedHere else { return }
+            Task { @MainActor in sortedHere(sort) }
+        }
+
+        /// A header clicked: the server sorts where it can; `sortDescriptorsDidChange` otherwise.
+        package func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
+            guard let index = index(of: tableColumn) else { return }
+            keyColumn = index
+            markKeyColumn()
+            guard browsed != nil else { return }
+            sort(index)
+        }
+
+        /// The next of ascending, descending, none — or the one named.
+        package func sort(_ index: Int, _ direction: TableBrowse.Direction? = nil) {
+            guard let table, let name = columns[safe: index] else { return }
+            if let read = browsed, let console, let run {
+                Task { await console.sort(run.id, column: name, direction ?? read.nextDirection(of: name)) }
+                return
+            }
+            let current = table.sortDescriptors.first.flatMap { $0.key == "\(index)" ? $0.ascending : nil }
+            let next = direction ?? (current == nil ? .ascending : current == true ? .descending : .none)
+            table.sortDescriptors = next == .none ? [] : [NSSortDescriptor(key: "\(index)", ascending: next == .ascending)]
+        }
+
+        /// The header's right-click: its sort, said where it happens, and its columns.
+        package func headerMenu(_ index: Int?) -> NSMenu {
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            let place = browsed != nil ? "on the Server" : "the Fetched Rows"
+            if let index, let name = columns[safe: index] {
+                let words = { (direction: String) in self.browsed != nil ? "Sort \(direction) \(place)" : "Sort \(place) \(direction)" }
+                menu.addItem(ClosureMenuItem(words("Ascending")) { [weak self] in self?.sort(index, .ascending) })
+                menu.addItem(ClosureMenuItem(words("Descending")) { [weak self] in self?.sort(index, .descending) })
+                let sorted = browsed.map { $0.sortIndex(of: name) != nil } ?? (table?.sortDescriptors.first?.key == "\(index)")
+                menu.addItem(ClosureMenuItem("Don't Sort by “\(name)”", enabled: sorted) { [weak self] in self?.sort(index, TableBrowse.Direction.none) })
+                menu.addItem(.separator())
+                if console != nil { menu.addItem(ClosureMenuItem("Hide “\(name)”", enabled: visible.count > 1) { [weak self] in self?.hide(index) }) }
+            }
+            if let console {
+                menu.addItem(ClosureMenuItem("Columns…") { console.browse.listingColumns = true })
+                let hidden = columns.count - visible.count
+                menu.addItem(
+                    ClosureMenuItem(hidden > 0 ? "Show All (\(hidden) Hidden)" : "Show All", enabled: hidden > 0) { [weak self] in
+                        if let key = self?.layoutKey { console.browse.showAll(key: key) }
+                    })
+                menu.addItem(.separator())
+            }
+            if let index { menu.addItem(ClosureMenuItem("Fit to Content") { [weak self] in self?.fit(index) }) }
+            menu.addItem(ClosureMenuItem("Fit All Columns to Content") { [weak self] in self?.fit(nil) })
+            return menu
         }
 
         // MARK: Rows
@@ -168,6 +444,7 @@ package struct ResultGrid: NSViewRepresentable {
             let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? GridCell) ?? GridCell(identifier: id)
             cell.textField?.delegate = self
             cell.show(value(place, column: index), marking: marking(place, column: index))
+            cell.isCurrent = index == keyColumn && row == tableView.selectedRowIndexes.first
             return cell
         }
 
@@ -181,17 +458,17 @@ package struct ResultGrid: NSViewRepresentable {
         }
 
         package func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
-            guard let descriptor = tableView.sortDescriptors.first, let column = descriptor.key.flatMap(Int.init) else { return }
-            sorted = ResultExport.sortedIndexes(source, by: column, ascending: descriptor.ascending)
-            order = searched(sorted)
-            tableView.reloadData()
+            guard !laying else { return }
+            resort()
+            reload()
+            report()
         }
 
         // MARK: Search and selection (DB-G6)
 
         private func searched(_ indexes: [Int]) -> [Int] {
             guard !search.trimmingCharacters(in: .whitespaces).isEmpty else { return indexes }
-            let kept = Set(ResultSearch.matching(source, search))
+            let kept = Set(ResultSearch.matching(source, search, columns: visible))
             return indexes.filter(kept.contains)
         }
 
@@ -205,13 +482,18 @@ package struct ResultGrid: NSViewRepresentable {
             report()
         }
 
-        package func tableViewSelectionDidChange(_ notification: Notification) { report() }
+        package func tableViewSelectionDidChange(_ notification: Notification) {
+            markKeyColumn()
+            report()
+        }
 
         /// The selected rows as they stand, and the column last clicked — told after this turn.
         private func report() {
             guard let table, let selectionChanged else { return }
             let rows = table.selectedRowIndexes.compactMap { row in place(row).map { place in columns.indices.map { value(place, column: $0)?.text } } }
-            let selection = ResultSelection(columns: columns, rows: rows, column: keyColumn)
+            let first = table.selectedRowIndexes.first
+            let record = first.flatMap(place).map { place in columns.indices.map { value(place, column: $0) } } ?? []
+            let selection = ResultSelection(columns: columns, rows: rows, column: keyColumn, record: record, place: first)
             Task { @MainActor in selectionChanged(selection) }
         }
 
@@ -224,11 +506,12 @@ package struct ResultGrid: NSViewRepresentable {
         }
 
         package func copy(_ format: ResultExport.Format, header: Bool = true) {
-            let style = kind?.insertStyle(types: shown?.types ?? [])
-            let text = ResultExport.text(format, columns: columns, rows: selectedRows(), table: tableName, header: header, insert: style)
+            let picked = QueryResult(columns: columns, types: shown?.types ?? [], rows: selectedRows()).only(visible)
+            let style = kind?.insertStyle(types: picked.types)
+            let text = ResultExport.text(format, columns: picked.columns, rows: picked.rows, table: tableName, header: header, insert: style)
             // A column named like a password, the one agents get masked:
             // never kept by a clipboard history (`PasteboardMarks`).
-            PasteboardMarks.write(text, secret: columns.contains(where: Secrets.isSecretColumn))
+            PasteboardMarks.write(text, secret: picked.columns.contains(where: Secrets.isSecretColumn))
         }
 
         // MARK: The menu
@@ -238,6 +521,10 @@ package struct ResultGrid: NSViewRepresentable {
             guard let table else { return }
             let row = table.clickedRow
             let column = table.clickedColumn >= 0 ? Int(table.tableColumns[table.clickedColumn].identifier.rawValue) : nil
+            if visible.count < columns.count {
+                // What is copied is what is shown: said over the copies.
+                menu.addItem(ClosureMenuItem("Copies \(visible.count) of \(columns.count) Columns, Those Shown", enabled: false) {})
+            }
             menu.addItem(ClosureMenuItem("Copy") { [weak self] in self?.copy(.tsv, header: false) })
             menu.addItem(ClosureMenuItem("Copy with Column Names") { [weak self] in self?.copy(.tsv) })
             menu.addItem(
@@ -250,6 +537,7 @@ package struct ResultGrid: NSViewRepresentable {
             for format in [ResultExport.Format.csv, .json, .markdown, .insert] {
                 menu.addItem(ClosureMenuItem("Copy as \(format.title)") { [weak self] in self?.copy(format) })
             }
+            addFilters(to: menu, row: row, column: column)
             addRelations(to: menu, row: row, column: column)
             guard let editable, editor != nil else { return }
             menu.addItem(.separator())
@@ -283,6 +571,42 @@ package struct ResultGrid: NSViewRepresentable {
             menu.addItem(
                 ClosureMenuItem("Revert", enabled: !changed.isEmpty || !added.isEmpty) { [weak self] in self?.editor?.revert(changed, new: added) }
             )
+        }
+
+        /// Filter by This Value and Exclude This Value, on the server — the
+        /// value as it was read, not as it is edited; greyed with why.
+        private func addFilters(to menu: NSMenu, row: Int, column: Int?) {
+            guard browsed != nil, let column, let name = columns[safe: column] else { return }
+            let why = filterRefusal(row: row, column: column)
+            menu.addItem(.separator())
+            for (title, excluding) in [("Filter by This Value", false), ("Exclude This Value", true)] {
+                let item = ClosureMenuItem(title, enabled: why == nil) { [weak self] in self?.filter(row: row, column: column, excluding: excluding) }
+                item.toolTip = why ?? "\(name)\(excluding ? " isn't" : " is") this value: added to the statement's WHERE and run on the server"
+                menu.addItem(item)
+            }
+        }
+
+        /// Why this cell's value isn't filtered by; nil when it can be.
+        private func filterRefusal(row: Int, column: Int) -> String? {
+            guard browsed != nil, let console, let name = columns[safe: column] else { return Self.notOneTable }
+            guard case .read(let index)? = place(row) else { return "A row not saved yet isn't on the server to filter by." }
+            return console.refusal(column: name, value: source[safe: index]?[safe: column] ?? nil, type: shown?.types[safe: column] ?? "")
+        }
+
+        static let notOneTable = "Only one table's rows are filtered on the server: this statement isn't one table's, or can't be written again safely."
+
+        /// The cell's value as a condition, run. False when it can't be, said.
+        @discardableResult
+        package func filter(row: Int, column: Int, excluding: Bool) -> Bool {
+            if let why = filterRefusal(row: row, column: column) {
+                console?.browse.said = why
+                return false
+            }
+            guard let console, let run, case .read(let index)? = place(row), let name = columns[safe: column] else { return false }
+            let value = source[safe: index]?[safe: column] ?? nil
+            let type = shown?.types[safe: column] ?? ""
+            Task { await console.filter(run.id, column: name, value: value, type: type, excluding: excluding) }
+            return true
         }
 
         /// Go to Referenced Row on a foreign key's cell, and Rows Referencing
@@ -341,6 +665,7 @@ package struct ResultGrid: NSViewRepresentable {
         @objc package func clicked(_ sender: Any?) {
             guard let table, table.clickedColumn >= 0 else { return }
             keyColumn = Int(table.tableColumns[table.clickedColumn].identifier.rawValue)
+            markKeyColumn()
             report()
         }
 
@@ -352,6 +677,7 @@ package struct ResultGrid: NSViewRepresentable {
         /// Save is). False when it can't act here: the key goes on.
         @discardableResult
         package func perform(_ key: GridKey) -> Bool {
+            if key.browses { return browse(key) }
             guard let table, let editor, editable != nil else { return false }
             switch key {
             case .edit:
@@ -366,20 +692,63 @@ package struct ResultGrid: NSViewRepresentable {
             case .save:
                 guard !edits.isEmpty, !editor.saving else { return false }
                 Task { await editor.save() }
+            default: return false
+            }
+            return true
+        }
+
+        /// The browsing keys: what one can't do is said in the status bar, never a silent nothing.
+        private func browse(_ key: GridKey) -> Bool {
+            guard let table, let console, run != nil else { return false }
+            console.browse.said = nil
+            func current(_ act: (Int) -> Void) {
+                guard let column = keyColumn ?? visible.first else { return }
+                act(column)
+            }
+            switch key {
+            case .filter:
+                console.openFilter()
+            case .sort: current { sort($0) }
+            case .only, .exclude:
+                guard let row = table.selectedRowIndexes.first, let keyColumn else {
+                    console.browse.said = "Pick a cell first: a row, then ← or → to its column."
+                    return true
+                }
+                filter(row: row, column: keyColumn, excluding: key == .exclude)
+            case .left, .right:
+                let shown = visible
+                let at = keyColumn.flatMap(shown.firstIndex(of:))
+                let next = at.map { key == .left ? max(0, $0 - 1) : min(shown.count - 1, $0 + 1) } ?? 0
+                pick(column: shown[safe: next])
+            case .hide: current(hide)
+            case .columns: console.browse.listingColumns = true
+            case .fit: current { fit($0) }
+            case .fitAll: fit(nil)
+            case .record:
+                if table.selectedRow < 0, table.numberOfRows > 0 { table.selectRowIndexes([0], byExtendingSelection: false) }
+                console.browse.inspecting.toggle()
+            case .toRecord:
+                guard console.browse.inspecting else { return false }
+                console.browse.ask(.record)
+            case .close:
+                guard console.browse.inspecting else { return false }
+                console.browse.inspecting = false
+            default: return false
             }
             return true
         }
 
         /// The column ↩ edits in `row`: the one last clicked when it can be, else the first that can.
         package func editColumn(row: Int) -> Int? {
-            if let keyColumn, canEdit(row: row, column: keyColumn) { return keyColumn }
-            return columns.indices.first { canEdit(row: row, column: $0) }
+            let visible = visible
+            if let keyColumn, visible.contains(keyColumn), canEdit(row: row, column: keyColumn) { return keyColumn }
+            return visible.first { canEdit(row: row, column: $0) }
         }
 
         /// Selects a row and a column, as a click does — the scenarios' way in.
         package func pick(row: Int, column: Int?) {
             table?.selectRowIndexes([row], byExtendingSelection: false)
-            keyColumn = column
+            pick(column: column)
         }
 
         /// A double-click edits the cell in place — or, a value of several
@@ -460,6 +829,16 @@ package struct ResultGrid: NSViewRepresentable {
 /// italic) and the change's tint.
 package final class GridCell: NSTableCellView {
     package enum Marking { case none, edited, deleted, added, addedDefault }
+
+    /// The cell the grid's keys act on: framed.
+    package var isCurrent = false {
+        didSet {
+            guard isCurrent != oldValue else { return }
+            wantsLayer = true
+            layer?.borderWidth = isCurrent ? 1 : 0
+            layer?.borderColor = NSColor.controlAccentColor.cgColor
+        }
+    }
 
     package convenience init(identifier: NSUserInterfaceItemIdentifier) {
         self.init(frame: .zero)
@@ -547,6 +926,20 @@ package enum GridKey: Equatable {
     case delete
     /// ⌘S: the changes saved, asked first.
     case save
+    /// `/` the filter bar; `s` sorts by the current column; `=` filters by its cell, `!` leaves its value out.
+    case filter, sort, only, exclude
+    /// ← → the current column; `h` hides it, `c` lists them, `w` fits it and `W` every one.
+    case left, right, hide, columns, fit, fitAll
+    /// Space: the row as a record, shown or hidden; ⇥ goes into it, Esc closes it.
+    case record, toRecord, close
+
+    /// Not an edit: looking at the rows.
+    package var browses: Bool {
+        switch self {
+        case .edit, .delete, .save: false
+        default: true
+        }
+    }
 
     package init?(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, characters: String?) {
         // fn is ignored: F2 is one.
@@ -557,9 +950,32 @@ package enum GridKey: Equatable {
             self = .delete
         } else if held == .command, characters?.lowercased() == "s" {
             self = .save
+        } else if held.isEmpty, let key = [123: Self.left, 124: .right, 49: .record, 48: .toRecord, 53: .close][keyCode] {
+            self = key
+        } else if held.isEmpty || held == .shift,
+            let key = ["/": Self.filter, "s": .sort, "=": .only, "!": .exclude, "h": .hide, "c": .columns, "w": .fit, "W": .fitAll][characters ?? ""]
+        {
+            self = key
         } else {
             return nil
         }
+    }
+}
+
+/// The fetched rows sorted by a column here, the server not asked.
+package struct GridSort: Equatable, Sendable {
+    package var column: String
+    package var ascending: Bool
+}
+
+/// The header: its right-click is its column's menu.
+final class GridHeaderView: NSTableHeaderView {
+    weak var coordinator: ResultGrid.Coordinator?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let coordinator, let tableView else { return nil }
+        let at = column(at: convert(event.locationInWindow, from: nil))
+        return coordinator.headerMenu(tableView.tableColumns[safe: at].flatMap { Int($0.identifier.rawValue) })
     }
 }
 

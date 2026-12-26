@@ -473,7 +473,7 @@ final class DatabaseUXTests: XCTestCase {
     }
 
     func testTheConsolesCommandsAreBindableAndUnbound() {
-        for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults"] {
+        for id in ["database.runAll", "database.nextResult", "database.previousResult", "database.focusResults", "database.filterRows", "database.columns", "database.record"] {
             let command = KeyCommands.byID[id]
             XCTAssertEqual(command?.editor, true, id)
             XCTAssertNil(command?.defaultKey, "\(id) is bound by the person, never by default")

@@ -46,6 +46,10 @@ package enum DatabaseEditor {
             case "database.nextResult": return console.selectResult(by: 1)
             case "database.previousResult": return console.selectResult(by: -1)
             case "database.focusResults": return editor.focusConsoleResults()
+            case "database.filterRows", "database.columns", "database.record":
+                guard console.current?.result?.hasRows == true else { return false }
+                if id == "database.filterRows" { console.openFilter() } else if id == "database.columns" { console.browse.listingColumns = true } else { console.toggleRecord() }
+                return true
             default: return nil
             }
         }
