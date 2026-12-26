@@ -135,6 +135,20 @@ fn each_screen_has_flags_of_its_own(cx: &mut TestAppContext) {
 
 /// A program that dies with every key an escape leaves the shell unusable but
 /// for what the app can do: Reset.
+/// As Ghostty tells it: at once, and then as it changes.
+#[gpui::test]
+fn a_program_that_begins_to_listen_hears_who_has_the_keyboard(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    written(&pane, cx);
+    feed(&pane, "\x1b[?1004h", cx);
+    assert_eq!(written(&pane, cx), "\x1b[I");
+    cx.update(|window, cx| window.blur(cx));
+    assert_eq!(written(&pane, cx), "\x1b[O");
+    feed(&pane, "\x1b[?1004l", cx);
+    feed(&pane, "\x1b[?1004h", cx);
+    assert_eq!(written(&pane, cx), "\x1b[O");
+}
+
 #[gpui::test]
 fn flags_left_behind_go_with_a_reset(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);

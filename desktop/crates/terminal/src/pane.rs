@@ -446,7 +446,14 @@ impl TerminalPane {
                 if modes.alternate_screen != self.modes.alternate_screen {
                     self.rest();
                 }
+                let asks = modes.focus_reports && !self.modes.focus_reports;
                 self.modes = modes;
+                if asks {
+                    // One that begins to listen is told how it is now.
+                    let focused = self.focused;
+                    let bytes = self.terminal.with(|terminal| terminal.encode_focus(focused));
+                    self.write(bytes);
+                }
                 cx.notify();
             }
             Event::ClipboardWrite { clipboard, text } => {
