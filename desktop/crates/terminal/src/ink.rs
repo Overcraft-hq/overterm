@@ -1,0 +1,350 @@
+//! Rows made ready to draw, and kept: only a row whose content changed is
+//! shaped again.
+
+use crate::metrics::{FontMeasure, Metrics};
+use crate::runs::{self, Line};
+use crate::settings::TerminalSettings;
+use crate::sprites::{Shape, sprite};
+use ghostty_vt::{CellWidth, Colors, Rgb, RowContent};
+use gpui::{Font, FontId, FontStyle, FontWeight, GlyphId, Hsla, Pixels, TextRun, Window, px};
+use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// A character of the font's, where it stands on its row. Places are in the
+/// pixels of the window, from the row's left end and its baseline.
+#[derive(Clone, Copy)]
+pub struct Glyph {
+    pub x: f32,
+    pub y: f32,
+    pub font: FontId,
+    pub id: GlyphId,
+    pub size: Pixels,
+    pub color: Hsla,
+    pub emoji: bool,
+    pub col: u16,
+}
+
+/// A row, ready to draw.
+#[derive(Default)]
+pub struct RowInk {
+    pub backgrounds: Vec<(Range<u16>, Hsla)>,
+    pub glyphs: Vec<Glyph>,
+    /// In pixels of the screen, from the row's corner.
+    pub shapes: Vec<(Shape, Hsla)>,
+    pub lines: Vec<(Range<u16>, Line, Hsla)>,
+}
+
+pub fn color(rgb: Rgb) -> Hsla {
+    gpui::Rgba {
+        r: f32::from(rgb.r) / 255.0,
+        g: f32::from(rgb.g) / 255.0,
+        b: f32::from(rgb.b) / 255.0,
+        a: 1.0,
+    }
+    .into()
+}
+
+/// The font at one size on one screen, and the rows drawn with it.
+pub struct Inks {
+    pub metrics: Metrics,
+    size: Pixels,
+    /// By whether it is bold, and italic after that.
+    fonts: [Font; 4],
+    ids: [FontId; 4],
+    rows: HashMap<u64, Rc<RowInk>>,
+    colors: Arc<Colors>,
+    /// How many rows were shaped since it was made.
+    pub shaped: u64,
+}
+
+impl Inks {
+    pub fn new(settings: &TerminalSettings, colors: &Arc<Colors>, window: &Window) -> Self {
+        let system = window.text_system();
+        let size = px(settings.font_size);
+        let mut asked = settings.fonts.iter().map(|name| gpui::font(name.clone()));
+        // One that isn't there is answered with another.
+        let there = |font: &Font| {
+            let id = system.resolve_font(font);
+            system.get_font_for_id(id).is_some_and(|found| found.family == font.family)
+        };
+        let plain = asked.clone().find(there).or_else(|| asked.next_back()).unwrap_or_default();
+        let made = |weight, style| Font { weight, style, ..plain.clone() };
+        let fonts = [
+            plain.clone(),
+            made(FontWeight::BOLD, FontStyle::Normal),
+            made(FontWeight::NORMAL, FontStyle::Italic),
+            made(FontWeight::BOLD, FontStyle::Italic),
+        ];
+        let ids = [0, 1, 2, 3].map(|index| system.resolve_font(&fonts[index]));
+        let advance = system.advance(ids[0], size, 'M').map_or(size * 0.6, |size| size.width);
+        let measure = FontMeasure {
+            advance: advance.into(),
+            ascent: f32::from(system.ascent(ids[0], size)),
+            descent: f32::from(system.descent(ids[0], size)).abs(),
+            line_gap: 0.0,
+            size: settings.font_size,
+        };
+        Self {
+            metrics: Metrics::new(measure, settings.line_height, window.scale_factor()),
+            size,
+            fonts,
+            ids,
+            rows: HashMap::new(),
+            colors: Arc::clone(colors),
+            shaped: 0,
+        }
+    }
+
+    pub fn family(&self) -> &str {
+        &self.fonts[0].family
+    }
+
+    /// The row's drawing: the one made before, if it is the same row.
+    pub fn row(&mut self, row: &RowContent, colors: &Arc<Colors>, window: &Window) -> Rc<RowInk> {
+        if !Arc::ptr_eq(colors, &self.colors) {
+            self.rows.clear();
+            self.colors = Arc::clone(colors);
+        }
+        if let Some(ink) = self.rows.get(&row.version) {
+            return Rc::clone(ink);
+        }
+        let ink = Rc::new(self.make(row, window));
+        self.shaped += 1;
+        self.rows.insert(row.version, Rc::clone(&ink));
+        ink
+    }
+
+    /// Lets go of rows once there are far more than are shown. Some are worth
+    /// keeping: scrolling back and forth shows them again.
+    pub fn sweep(&mut self, shown: impl Iterator<Item = u64>, count: usize) {
+        if self.rows.len() > count * 4 + 64 {
+            let mut kept = HashMap::with_capacity(count * 2);
+            for version in shown {
+                if let Some(ink) = self.rows.remove(&version) {
+                    kept.insert(version, ink);
+                }
+            }
+            self.rows = kept;
+        }
+    }
+
+    fn make(&self, row: &RowContent, window: &Window) -> RowInk {
+        let behind = self.colors.background;
+        let mut ink = RowInk {
+            backgrounds: runs::backgrounds(row)
+                .into_iter()
+                .map(|(cols, rgb)| (cols, color(rgb)))
+                .collect(),
+            lines: runs::lines(row, behind)
+                .into_iter()
+                .map(|(cols, line, rgb)| (cols, line, color(rgb)))
+                .collect(),
+            ..RowInk::default()
+        };
+        for (col, &cell) in row.cells.iter().enumerate() {
+            let style = row.style(cell);
+            if cell.clustered || cell.char < '\u{2500}' || style.invisible {
+                continue;
+            }
+            let color = color(runs::ink(style, behind));
+            let left = col as f32 * self.metrics.width;
+            for shape in self.sprite(cell.char) {
+                push(&mut ink.shapes, moved(shape, left), color);
+            }
+        }
+        for span in runs::spans(row) {
+            let font = usize::from(span.bold) + 2 * usize::from(span.italic);
+            let glyphs = self.shape(&span.text, font, window, |byte| span.cell(byte));
+            ink.glyphs.extend(glyphs.into_iter().map(|glyph| {
+                let cell = row.cells[usize::from(glyph.col)];
+                Glyph { color: color(runs::ink(row.style(cell), behind)), ..glyph }
+            }));
+        }
+        ink
+    }
+
+    pub fn sprite(&self, char: char) -> Vec<Shape> {
+        sprite(char, self.metrics.width, self.metrics.height, self.metrics.line)
+    }
+
+    /// Shapes text and puts each part of it in the cell `cell` says its bytes
+    /// are in, whatever width the font gives it.
+    fn shape(
+        &self,
+        text: &str,
+        font: usize,
+        window: &Window,
+        cell: impl Fn(usize) -> (u16, u16),
+    ) -> Vec<Glyph> {
+        let run = TextRun {
+            len: text.len(),
+            font: self.fonts[font].clone(),
+            color: Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let layout = window.text_system().layout_line(text, self.size, &[run], None);
+        // What stands in one cell goes together: a letter and its accents.
+        struct Part {
+            col: u16,
+            cols: u16,
+            left: f32,
+            own: bool,
+            from: usize,
+        }
+        let mut parts: Vec<Part> = Vec::new();
+        let mut glyphs: Vec<(FontId, Glyph)> = Vec::new();
+        for run in &layout.runs {
+            for glyph in run.glyphs.iter() {
+                let (col, cols) = cell(glyph.index);
+                let left = f32::from(glyph.position.x);
+                let own = run.font_id == self.ids[font];
+                match parts.last_mut() {
+                    Some(part) if part.col == col => {
+                        part.left = part.left.min(left);
+                        part.own &= own;
+                    }
+                    _ => parts.push(Part { col, cols, left, own, from: glyphs.len() }),
+                }
+                let glyph = Glyph {
+                    x: left,
+                    y: f32::from(glyph.position.y),
+                    font: run.font_id,
+                    id: glyph.id,
+                    size: self.size,
+                    color: Hsla::default(),
+                    emoji: glyph.is_emoji,
+                    col,
+                };
+                glyphs.push((run.font_id, glyph));
+            }
+        }
+        let cell_width = self.metrics.width / self.metrics.scale;
+        for (index, part) in parts.iter().enumerate() {
+            let next = parts.get(index + 1);
+            let end = next.map_or(f32::from(layout.width), |next| next.left);
+            let (scale, inset) = if part.own {
+                (1.0, 0.0)
+            } else {
+                runs::fit(end - part.left, f32::from(part.cols) * cell_width)
+            };
+            let from = f32::from(part.col) * cell_width + inset;
+            let to = next.map_or(glyphs.len(), |next| next.from);
+            for (_, glyph) in &mut glyphs[part.from..to] {
+                glyph.x = from + (glyph.x - part.left) * scale;
+                glyph.y *= scale;
+                glyph.size = self.size * scale;
+            }
+        }
+        glyphs.into_iter().map(|(_, glyph)| glyph).collect()
+    }
+
+    /// Text of an input method's, in the pane's font: its glyphs by the cells
+    /// it will take once it is typed, and how many those are.
+    pub fn composed(&self, text: &str, color: Hsla, window: &Window) -> (Vec<Glyph>, u16) {
+        let mut cells: Vec<(usize, u16, u16)> = Vec::new();
+        let mut col = 0;
+        for (byte, char) in text.char_indices() {
+            let width = cells_of(char);
+            if width > 0 || cells.is_empty() {
+                cells.push((byte, col, width.max(1)));
+                col += width.max(1);
+            }
+        }
+        let span = runs::Span { cells, ..runs::Span::default() };
+        let glyphs = self.shape(text, 0, window, |byte| span.cell(byte));
+        (glyphs.into_iter().map(|glyph| Glyph { color, ..glyph }).collect(), col)
+    }
+}
+
+/// The columns a character takes, near enough for text being composed: what
+/// is typed in the end is the terminal's to measure.
+pub fn cells_of(char: char) -> u16 {
+    match char {
+        '\u{300}'..='\u{36f}' | '\u{3099}'..='\u{309a}' | '\u{200b}'..='\u{200f}' => 0,
+        '\u{1100}'..='\u{115f}'
+        | '\u{2e80}'..='\u{a4cf}'
+        | '\u{ac00}'..='\u{d7a3}'
+        | '\u{f900}'..='\u{faff}'
+        | '\u{fe30}'..='\u{fe6f}'
+        | '\u{ff00}'..='\u{ff60}'
+        | '\u{ffe0}'..='\u{ffe6}'
+        | '\u{1f300}'..='\u{1faff}'
+        | '\u{20000}'..='\u{3fffd}' => 2,
+        _ => 1,
+    }
+}
+
+pub fn moved(shape: Shape, left: f32) -> Shape {
+    match shape {
+        Shape::Rect { x, y, w, h, alpha } => Shape::Rect { x: x + left, y, w, h, alpha },
+        Shape::Polygon(points) => {
+            Shape::Polygon(points.into_iter().map(|(x, y)| (x + left, y)).collect())
+        }
+    }
+}
+
+/// Adds a shape, as part of the last one where the two are one line: a rule
+/// across the screen is then one rectangle.
+fn push(shapes: &mut Vec<(Shape, Hsla)>, shape: Shape, color: Hsla) {
+    if let Shape::Rect { x, y, w, h, alpha } = shape
+        && let Some((Shape::Rect { x: x0, y: y0, w: w0, h: h0, alpha: alpha0 }, color0)) =
+            shapes.last_mut()
+        && *color0 == color
+        && (*y0, *h0, *alpha0) == (y, h, alpha)
+        && (*x0..=*x0 + *w0).contains(&x)
+        // Where shades overlapped they would be darker.
+        && (alpha >= 1.0 || x >= *x0 + *w0)
+    {
+        *w0 = w0.max(x + w - *x0);
+        return;
+    }
+    shapes.push((shape, color));
+}
+
+/// The columns the cell at `col` takes.
+pub fn columns(row: &RowContent, col: u16) -> u16 {
+    let wide = row.cells.get(usize::from(col)).is_some_and(|cell| cell.width == CellWidth::Two);
+    if wide { 2 } else { 1 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(x: f32, w: f32) -> Shape {
+        Shape::Rect { x, y: 3.0, w, h: 1.0, alpha: 1.0 }
+    }
+
+    #[test]
+    fn a_line_over_many_cells_is_one_rectangle() {
+        let white = gpui::white();
+        let mut shapes = Vec::new();
+        for col in 0..10 {
+            for shape in sprite('─', 8.0, 16.0, 1.0) {
+                push(&mut shapes, moved(shape, col as f32 * 8.0), white);
+            }
+        }
+        assert_eq!(shapes.len(), 1);
+        push(&mut shapes, rect(100.0, 8.0), white);
+        assert_eq!(shapes.len(), 2);
+        push(&mut shapes, rect(108.0, 8.0), gpui::black());
+        assert_eq!(shapes.len(), 3);
+        let shade = Shape::Rect { x: 0.0, y: 0.0, w: 8.0, h: 16.0, alpha: 0.5 };
+        let mut shades = Vec::new();
+        push(&mut shades, shade.clone(), white);
+        push(&mut shades, moved(shade.clone(), 8.0), white);
+        push(&mut shades, moved(shade, 12.0), white);
+        assert_eq!(shades.len(), 2);
+    }
+
+    #[test]
+    fn composed_text_takes_the_columns_it_will() {
+        let columns = |text: &str| text.chars().map(cells_of).sum::<u16>();
+        assert_eq!([columns("nihongo"), columns("にほんご"), columns("漢字")], [7, 8, 4]);
+        assert_eq!([columns("e\u{301}"), columns("한"), columns("´")], [1, 2, 1]);
+    }
+}

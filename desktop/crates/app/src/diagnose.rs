@@ -1,0 +1,453 @@
+//! The app looking at itself: it opens its window without taking the
+//! keyboard, fills it from inside, and writes the window's own picture and
+//! what it measured to a folder. docs/rust.md, Looking at the pane.
+//!
+//! `OVERTERM_DIAGNOSE=<folder>` asks for it, `OVERTERM_DIAGNOSE_ONLY` for one
+//! part: `pictures`, `shell` or `measure`. Only in an isolated run: nothing of
+//! the person's is read.
+
+mod scenes;
+
+use ghostty_vt::{Key, Modifiers};
+use gpui::{
+    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, Window,
+    WindowKind, WindowOptions,
+};
+use overterm_platform::Folder;
+use overterm_platform::process::Processes;
+use overterm_terminal::{Launch, PaneEvent, TerminalPane, TerminalSettings};
+use std::cell::OnceCell;
+use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+pub fn asked() -> Option<PathBuf> {
+    std::env::var_os("OVERTERM_DIAGNOSE").map(PathBuf::from)
+}
+
+pub fn run(folder: PathBuf, launch: Launch, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        let result = if launch.platform.is_isolated() {
+            Diagnosis { folder, launch }.run(cx).await
+        } else {
+            Err("it runs only with OVERTERM_ISOLATED set".to_owned())
+        };
+        if let Err(error) = &result {
+            eprintln!("overterm: the diagnosis failed: {error}");
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
+struct Diagnosis {
+    folder: PathBuf,
+    launch: Launch,
+}
+
+struct Shown {
+    window: AnyWindowHandle,
+    pane: Entity<TerminalPane>,
+}
+
+type Result<T> = std::result::Result<T, String>;
+
+impl Diagnosis {
+    async fn run(&self, cx: &mut AsyncApp) -> Result<()> {
+        std::fs::create_dir_all(&self.folder).map_err(|error| error.to_string())?;
+        let only = std::env::var("OVERTERM_DIAGNOSE_ONLY").ok();
+        let wanted = |part: &str| only.as_deref().is_none_or(|only| only == part);
+        if wanted("pictures") {
+            self.pictures(cx).await?;
+        }
+        if wanted("shell") {
+            self.shell(cx).await?;
+        }
+        if wanted("measure") {
+            self.measure(cx).await?;
+        }
+        Ok(())
+    }
+
+    async fn open(
+        &self,
+        size: (f32, f32),
+        kind: WindowKind,
+        cx: &mut AsyncApp,
+        pane: impl FnOnce(
+            &mut Window,
+            &mut App,
+        ) -> std::result::Result<Entity<TerminalPane>, ghostty_vt::Error>
+        + 'static,
+    ) -> Result<Shown> {
+        let options = cx.update(|cx| WindowOptions {
+            window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::centered(
+                None,
+                gpui::size(gpui::px(size.0), gpui::px(size.1)),
+                cx,
+            ))),
+            focus: false,
+            // Shown over the others without being made the active one; a window
+            // that is covered is never drawn, and there would be nothing to
+            // measure.
+            kind,
+            // As in front, though it isn't.
+            inactive_frame_interval: None,
+            ..crate::window_options(cx)
+        });
+        let made = Rc::new(OnceCell::new());
+        let place = Rc::clone(&made);
+        let opened = cx.update(|cx| {
+            cx.open_window(options, move |window, cx| {
+                let pane = pane(window, cx).expect("a terminal");
+                window.focus(&pane.focus_handle(cx), cx);
+                pane.update(cx, TerminalPane::assume_focus);
+                let _ = place.set(pane.clone());
+                cx.new(|_| crate::Workspace { content: pane.into() })
+            })
+        });
+        let window = opened.await.map_err(|error| error.to_string())?;
+        let pane = made.get().cloned().ok_or("the window opened with nothing in it")?;
+        let shown = Shown { window: window.into(), pane };
+        shown.draw(cx);
+        Ok(shown)
+    }
+
+    async fn pictures(&self, cx: &mut AsyncApp) -> Result<()> {
+        for scene in scenes::all() {
+            let settings =
+                if scene.light { TerminalSettings::light() } else { TerminalSettings::default() };
+            let shown = self
+                .open((900., 560.), WindowKind::Normal, cx, |window, cx| {
+                    TerminalPane::scripted(settings, window, cx)
+                })
+                .await?;
+            pause(cx, 300).await;
+            shown.update(cx, |pane, window, cx| pane.feed(scene.bytes.as_bytes(), window, cx));
+            pause(cx, 300).await;
+            (scene.then)(&shown, cx);
+            pause(cx, 300).await;
+            self.picture(&shown, scene.name, cx).await?;
+            shown.close(cx);
+        }
+        Ok(())
+    }
+
+    /// The person's kind of shell, in a home that is empty.
+    async fn shell(&self, cx: &mut AsyncApp) -> Result<()> {
+        let shown = self.open_shell((900., 560.), WindowKind::Normal, cx).await?;
+        let home = self.home()?;
+        let source = include_str!("diagnose.rs");
+        std::fs::write(home.join("diagnose.rs"), source).map_err(|error| error.to_string())?;
+        shown.enter("echo \"$TERM $TERM_PROGRAM $COLORTERM\"; tput colors; stty size", cx);
+        pause(cx, 800).await;
+        shown.enter("printf 'Türkçe: ığüşöçİ 日本語 👩‍💻\\n'; ls -la", cx);
+        pause(cx, 800).await;
+        self.picture(&shown, "shell", cx).await?;
+        shown.enter("vim -u NONE -c 'syntax on' -c 'set number hlsearch' diagnose.rs", cx);
+        pause(cx, 1500).await;
+        shown.keys("/ f n enter j j", cx);
+        pause(cx, 500).await;
+        self.picture(&shown, "shell-vim", cx).await?;
+        shown.keys(": q ! enter", cx);
+        pause(cx, 500).await;
+        self.write("shell.txt", &shown.text(cx))?;
+        shown.close(cx);
+        pause(cx, 500).await;
+        Ok(())
+    }
+
+    async fn open_shell(
+        &self,
+        size: (f32, f32),
+        kind: WindowKind,
+        cx: &mut AsyncApp,
+    ) -> Result<Shown> {
+        let launch = self.launch.clone();
+        let shown = self
+            .open(size, kind, cx, |window, cx| {
+                TerminalPane::open(launch, TerminalSettings::default(), window, cx)
+            })
+            .await?;
+        cx.update(|cx| {
+            cx.subscribe(&shown.pane, |_, event, _| {
+                if matches!(event, PaneEvent::Closed) {
+                    eprintln!("overterm: the shell ended");
+                }
+            })
+            .detach();
+        });
+        pause(cx, 1500).await;
+        Ok(shown)
+    }
+
+    fn home(&self) -> Result<PathBuf> {
+        self.launch.platform.folders().make(Folder::Home).map_err(|error| error.to_string())
+    }
+
+    async fn measure(&self, cx: &mut AsyncApp) -> Result<()> {
+        let home = self.home()?;
+        std::fs::write(home.join("dense.txt"), scenes::dense())
+            .map_err(|error| error.to_string())?;
+        let mut report = String::new();
+        let shown = self.open_shell((1200., 800.), WindowKind::PopUp, cx).await?;
+        shown.enter("exec /bin/sh", cx);
+        pause(cx, 500).await;
+        let (grid, font) = cx.update(|cx| {
+            let pane = shown.pane.read(cx);
+            (pane.grid(), pane.font().unwrap_or_default().to_owned())
+        });
+        let _ = writeln!(report, "grid {}x{}, {font}", grid.cols, grid.rows);
+
+        self.sample("idle, cursor blinking", 6, &shown, &mut report, cx).await;
+        self.latency(&shown, &mut report, cx).await;
+        shown.enter("while :; do cat dense.txt; done", cx);
+        self.sample("dense output, as fast as it comes", 6, &shown, &mut report, cx).await;
+        shown.control_c(cx);
+        pause(cx, 700).await;
+        shown.enter(
+            "printf '\\033[H\\033[2J'; i=0; while :; do i=$((i+1)); printf '\\r%s' $i; done",
+            cx,
+        );
+        self.sample("one row changing", 6, &shown, &mut report, cx).await;
+        shown.control_c(cx);
+        pause(cx, 700).await;
+        shown.enter("printf '\\033[H\\033[2J'", cx);
+        pause(cx, 500).await;
+        self.sample("idle after it, 10,000 lines held", 6, &shown, &mut report, cx).await;
+        let memory = cx.update(|cx| shown.pane.read(cx).memory());
+        let _ = writeln!(report, "lines held take {:.1} MB", memory.lines as f64 / 1e6);
+        print!("{report}");
+        self.write("measure.txt", &report)?;
+        shown.close(cx);
+        Ok(())
+    }
+
+    /// What `seconds` of whatever the pane is doing cost.
+    async fn sample(
+        &self,
+        name: &str,
+        seconds: u64,
+        shown: &Shown,
+        report: &mut String,
+        cx: &mut AsyncApp,
+    ) {
+        pause(cx, 1000).await;
+        let stats = |cx: &mut AsyncApp| cx.update(|cx| shown.pane.read(cx).stats());
+        let histogram = |cx: &mut AsyncApp| {
+            shown.window.update(cx, |_, window, _| {
+                window.frame_duration_snapshot().draw_duration_histogram.clone()
+            })
+        };
+        let (before, drawn) = (stats(cx), histogram(cx));
+        let cpu = usage(&self.launch.processes, cx).await;
+        let begun = Instant::now();
+        // How late the interface's thread is for a timer of its own; seldom
+        // when idle, for the timers not to be what is measured.
+        let every = if name.starts_with("idle") { 500 } else { 20 };
+        let mut late = Vec::new();
+        while begun.elapsed() < Duration::from_secs(seconds) {
+            let asked = Instant::now();
+            pause(cx, every).await;
+            late.push(asked.elapsed().saturating_sub(Duration::from_millis(every)));
+        }
+        let wall = begun.elapsed().as_secs_f64();
+        let after = usage(&self.launch.processes, cx).await;
+        let (now, all) = (stats(cx), histogram(cx));
+        if !shown.window.update(cx, |_, window, _| window.is_visible()).unwrap_or(false) {
+            let _ = writeln!(report, "(nobody could see the window: it drew nothing)");
+        }
+        let frames = now.frames - before.frames;
+        let _ = writeln!(
+            report,
+            "{name}: {:.0} frames/s, {:.1} rows shaped a frame, CPU {:.1}%, memory {:.0} MB",
+            frames as f64 / wall,
+            (now.rows_shaped - before.rows_shaped) as f64 / frames.max(1) as f64,
+            (after.0 - cpu.0) / wall * 100.0,
+            after.1,
+        );
+        if let (Ok(mut all), Ok(drawn)) = (all, drawn) {
+            let _ = all.subtract(&drawn);
+            let at = |quantile| all.value_at_quantile(quantile) as f64 / 1e6;
+            let _ = writeln!(
+                report,
+                "  a frame drawn in {:.1} ms (median), {:.1} (p99), {:.1} (most)",
+                at(0.5),
+                at(0.99),
+                at(1.0)
+            );
+        }
+        late.sort();
+        let at = |part: f64| late[((late.len() - 1) as f64 * part) as usize].as_secs_f64() * 1e3;
+        let _ = writeln!(
+            report,
+            "  the interface's thread late by {:.1} ms (median), {:.1} (p99), {:.1} (most)",
+            at(0.5),
+            at(0.99),
+            at(1.0)
+        );
+    }
+
+    /// From a key to the frame that has what the shell answered.
+    async fn latency(&self, shown: &Shown, report: &mut String, cx: &mut AsyncApp) {
+        let mut took = Vec::new();
+        for _ in 0..60 {
+            pause(cx, 37).await;
+            let before = cx.update(|cx| shown.pane.read(cx).stats().rows_shaped);
+            let begun = Instant::now();
+            shown.keys("x", cx);
+            while begun.elapsed() < Duration::from_millis(500) {
+                pause(cx, 1).await;
+                let stats = cx.update(|cx| shown.pane.read(cx).stats());
+                if stats.rows_shaped > before
+                    && let Some(at) = stats.drawn_at
+                {
+                    took.push(at.saturating_duration_since(begun).as_secs_f64() * 1e3);
+                    break;
+                }
+            }
+        }
+        shown.control_c(cx);
+        took.sort_by(f64::total_cmp);
+        if let (Some(middle), Some(most)) = (took.get(took.len() / 2), took.last()) {
+            let _ = writeln!(
+                report,
+                "from a key to its frame: {middle:.1} ms (median), {most:.1} (most), of {}",
+                took.len()
+            );
+        }
+    }
+
+    async fn picture(&self, shown: &Shown, name: &str, cx: &mut AsyncApp) -> Result<()> {
+        // Twice: an image is made ready after the frame that first has it.
+        shown.draw(cx);
+        pause(cx, 200).await;
+        shown.draw(cx);
+        let taken = shown.window.update(cx, |_, window, _| window.render_to_image());
+        match taken {
+            Ok(Ok(image)) => {
+                let file = self.folder.join(format!("{name}.png"));
+                image.save(&file).map_err(|error| error.to_string())
+            }
+            // GPUI can't on Linux: the screen has to be taken from outside.
+            _ => {
+                std::fs::write(self.folder.join("showing"), name)
+                    .map_err(|error| error.to_string())?;
+                pause(cx, 2500).await;
+                Ok(())
+            }
+        }
+    }
+
+    fn write(&self, name: &str, text: &str) -> Result<()> {
+        std::fs::write(self.folder.join(name), text).map_err(|error| error.to_string())
+    }
+}
+
+impl Shown {
+    /// Draws now: the system asks for no frame of a window that others cover.
+    fn draw(&self, cx: &mut AsyncApp) {
+        let _ = self.window.update(cx, |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    fn update(
+        &self,
+        cx: &mut AsyncApp,
+        act: impl FnOnce(&mut TerminalPane, &mut Window, &mut gpui::Context<TerminalPane>),
+    ) {
+        let _ = self.window.update(cx, |_, window, cx| {
+            self.pane.update(cx, |pane, cx| act(pane, window, cx));
+        });
+    }
+
+    /// Types a line and Return, from inside the app.
+    fn enter(&self, line: &str, cx: &mut AsyncApp) {
+        self.update(cx, |pane, _, cx| {
+            pane.type_text(line, cx);
+            pane.press(Key::Enter, Modifiers::NONE, cx);
+        });
+    }
+
+    fn control_c(&self, cx: &mut AsyncApp) {
+        self.keys("ctrl-c", cx);
+    }
+
+    /// Keys through the window's own handling of them, in GPUI's words. They
+    /// reach this window and nothing else.
+    fn keys(&self, keys: &'static str, cx: &mut AsyncApp) {
+        for key in keys.split_whitespace() {
+            let Ok(mut stroke) = Keystroke::parse(key) else { continue };
+            if stroke.key.chars().count() == 1 && !stroke.modifiers.control {
+                stroke.key_char = Some(stroke.key.clone());
+            }
+            let _ = self.window.update(cx, |_, window, cx| window.dispatch_keystroke(stroke, cx));
+        }
+    }
+
+    /// As an input method shows what it is making.
+    fn compose(&self, text: &str, cx: &mut AsyncApp) {
+        self.update(cx, |pane, window, cx| pane.show_composing(text, window, cx));
+    }
+
+    /// As a trackpad does, in pixels of the window; up when negative.
+    fn scroll(&self, pixels: f32, cx: &mut AsyncApp) {
+        let event = gpui::ScrollEvent {
+            position: gpui::point(gpui::px(100.), gpui::px(100.)),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-pixels))),
+            ..Default::default()
+        };
+        self.update(cx, |pane, _, cx| pane.scroll_by(&event, cx));
+    }
+
+    fn text(&self, cx: &mut AsyncApp) -> String {
+        cx.update(|cx| self.pane.read(cx).text())
+    }
+
+    fn close(&self, cx: &mut AsyncApp) {
+        let _ = self.window.update(cx, |_, window, _| window.remove_window());
+    }
+}
+
+async fn pause(cx: &mut AsyncApp, milliseconds: u64) {
+    cx.background_executor().timer(Duration::from_millis(milliseconds)).await;
+}
+
+/// The seconds of processor this program has used, and its memory in MB.
+async fn usage(processes: &Processes, cx: &mut AsyncApp) -> (f64, f64) {
+    let processes = processes.clone();
+    cx.background_executor().spawn(async move { read_usage(&processes) }).await.unwrap_or_default()
+}
+
+#[cfg(target_os = "linux")]
+fn read_usage(_: &Processes) -> Option<(f64, f64)> {
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let fields: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
+    let ticks: f64 = fields.get(11)?.parse::<f64>().ok()? + fields.get(12)?.parse::<f64>().ok()?;
+    let pages: f64 = fields.get(21)?.parse().ok()?;
+    Some((ticks / 100.0, pages * 4096.0 / 1e6))
+}
+
+#[cfg(target_os = "macos")]
+fn read_usage(processes: &Processes) -> Option<(f64, f64)> {
+    use overterm_platform::process::{Cancel, Command, Environment, Run};
+    let command = Command::new("/bin/ps", Environment::empty())
+        .args(["-o", "time=,rss=", "-p"])
+        .arg(std::process::id().to_string());
+    let finished = processes.run(Run::new(command), &Cancel::new()).ok()?;
+    let said = String::from_utf8_lossy(&finished.stdout).into_owned();
+    let mut words = said.split_whitespace();
+    let time = words
+        .next()?
+        .split(':')
+        .fold(0.0, |sum, part| sum * 60.0 + part.parse::<f64>().unwrap_or_default());
+    Some((time, words.next()?.parse::<f64>().ok()? * 1024.0 / 1e6))
+}
+
+#[cfg(windows)]
+fn read_usage(_: &Processes) -> Option<(f64, f64)> {
+    None
+}

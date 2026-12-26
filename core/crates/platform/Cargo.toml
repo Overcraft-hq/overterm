@@ -29,7 +29,7 @@ core-foundation = "0.10"
 dispatch2 = "0.3"
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFString"] }
 objc2-core-services = { version = "0.3", default-features = false, features = ["std", "dispatch2", "FSEvents"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
+objc2-foundation = { workspace = true, features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
 security-framework = "3"
 
 # What the tests run as the app: a program they can kill (tests/warden.rs).

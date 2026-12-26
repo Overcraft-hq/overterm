@@ -1,0 +1,428 @@
+//! The pane drawn, and its mouse.
+
+use crate::accessible;
+use crate::ink::{Glyph, Inks, RowInk, color, columns};
+use crate::input::PaneInput;
+use crate::metrics::Metrics;
+use crate::pane::TerminalPane;
+use crate::pictures::Picture;
+use crate::runs::Line;
+use crate::sprites::Shape;
+use ghostty_vt::{CursorShape, Frame, Layer, Rgb, Underline};
+use gpui::{
+    A11ySubtreeBuilder, App, Bounds, ContentMask, CursorStyle, DispatchPhase, Element, ElementId,
+    Entity, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point,
+    ScrollEvent, Size, Style, UnderlineStyle, Window, accesskit, fill, point, px, relative, size,
+};
+use std::ops::Range;
+use std::panic::Location;
+use std::rc::Rc;
+use std::sync::Arc;
+
+pub struct TerminalElement {
+    pub pane: Entity<TerminalPane>,
+    pub focus: FocusHandle,
+}
+
+/// Everything a frame draws, gathered from the pane at once.
+pub struct Drawing {
+    pub frame: Arc<Frame>,
+    pub metrics: Metrics,
+    /// Each row, and how far down it stands, in pixels of the screen.
+    pub rows: Vec<(f32, Rc<RowInk>, Option<Range<u16>>)>,
+    /// How far down the first row of the frame stands: the pixels a trackpad
+    /// scrolled past a line.
+    pub shift: f32,
+    /// None while it is out of view, or between two blinks.
+    pub cursor: Option<CursorShape>,
+    pub composed: Option<Composed>,
+    /// The columns of the link under the pointer, by the frame's rows.
+    pub link: Vec<(u16, Range<u16>)>,
+    pub pictures: Vec<Picture>,
+    pub selection: Rgb,
+    pub padding: f32,
+    pub pointer: CursorStyle,
+}
+
+/// Text an input method is still making.
+pub struct Composed {
+    pub glyphs: Vec<Glyph>,
+    pub cols: u16,
+}
+
+pub struct Prepared {
+    drawing: Drawing,
+    hitbox: Hitbox,
+}
+
+impl Element for TerminalElement {
+    type RequestLayoutState = ();
+    type PrepaintState = Prepared;
+
+    fn id(&self) -> Option<ElementId> {
+        Some("terminal".into())
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn a11y_role(&self) -> Option<accesskit::Role> {
+        Some(accesskit::Role::Terminal)
+    }
+
+    fn write_a11y_info(&self, node: &mut accesskit::Node) {
+        node.set_label("Terminal");
+        node.set_read_only();
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        prepared: &mut Prepared,
+        builder: &mut A11ySubtreeBuilder,
+    ) {
+        let drawing = &prepared.drawing;
+        let origin = corner(prepared.hitbox.bounds, drawing);
+        accessible::describe(&drawing.frame, &drawing.metrics, origin, builder);
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let size = Size { width: relative(1.0).into(), height: relative(1.0).into() };
+        (window.request_layout(Style { size, ..Style::default() }, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (): &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Prepared {
+        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+        let drawing = self.pane.update(cx, |pane, cx| pane.draw(bounds, window, cx));
+        Prepared { drawing, hitbox }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (): &mut (),
+        prepared: &mut Prepared,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Prepared { drawing, hitbox } = prepared;
+        window.set_cursor_style(drawing.pointer, hitbox);
+        window.handle_input(&self.focus, PaneInput::new(&self.pane), cx);
+        window.paint_quad(fill(bounds, color(drawing.frame.colors.background)));
+        let mask = ContentMask { bounds: self.grid(bounds, drawing) };
+        window.with_content_mask(Some(mask), |window| {
+            Painter { origin: corner(bounds, drawing), drawing }.paint(window);
+        });
+        self.listen(hitbox, window);
+    }
+}
+
+/// Where the grid begins, on a pixel of the screen.
+fn corner(bounds: Bounds<Pixels>, drawing: &Drawing) -> Point<Pixels> {
+    let scale = drawing.metrics.scale;
+    let whole = |at: Pixels| px(((f32::from(at) + drawing.padding) * scale).round() / scale);
+    point(whole(bounds.origin.x), whole(bounds.origin.y))
+}
+
+impl TerminalElement {
+    /// The part of the pane that is cells: with a line half scrolled in, the
+    /// rest of it stays under the edge.
+    fn grid(&self, bounds: Bounds<Pixels>, drawing: &Drawing) -> Bounds<Pixels> {
+        let metrics = &drawing.metrics;
+        let rows = drawing.frame.rows.len() as f32;
+        let wide = f32::from(drawing.frame.cols) * metrics.width / metrics.scale;
+        let high = rows * metrics.height / metrics.scale;
+        Bounds { origin: corner(bounds, drawing), size: size(px(wide), px(high)) }
+    }
+
+    fn listen(&self, hitbox: &Hitbox, window: &mut Window) {
+        let (pane, over) = (self.pane.clone(), hitbox.clone());
+        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+            if phase == DispatchPhase::Bubble && over.is_hovered(window) {
+                pane.update(cx, |pane, cx| pane.mouse_down(event, window, cx));
+                cx.stop_propagation();
+            }
+        });
+        let pane = self.pane.clone();
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+            if phase == DispatchPhase::Bubble {
+                pane.update(cx, |pane, cx| pane.mouse_up(event, window, cx));
+            }
+        });
+        let (pane, over) = (self.pane.clone(), hitbox.clone());
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            if phase == DispatchPhase::Bubble {
+                let inside = over.is_hovered(window);
+                pane.update(cx, |pane, cx| pane.mouse_moved(event, inside, window, cx));
+            }
+        });
+        let (pane, over) = (self.pane.clone(), hitbox.clone());
+        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+            if phase == DispatchPhase::Bubble && over.should_handle_scroll(window) {
+                pane.update(cx, |pane, cx| pane.wheel(event, cx));
+                cx.stop_propagation();
+            }
+        });
+    }
+}
+
+struct Painter<'a> {
+    origin: Point<Pixels>,
+    drawing: &'a Drawing,
+}
+
+impl Painter<'_> {
+    /// A place of the grid's, given in pixels of the screen.
+    fn at(&self, x: f32, y: f32) -> Point<Pixels> {
+        let scale = self.drawing.metrics.scale;
+        self.origin + point(px(x / scale), px(y / scale))
+    }
+
+    fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
+        Bounds::from_corners(self.at(x, y), self.at(x + w, y + h))
+    }
+
+    /// Cells of one row, `y` pixels of the screen down.
+    fn cells(&self, cols: &Range<u16>, y: f32) -> Bounds<Pixels> {
+        let Metrics { width, height, .. } = self.drawing.metrics;
+        let count = f32::from(cols.end.saturating_sub(cols.start));
+        self.rect(f32::from(cols.start) * width, y, count * width, height)
+    }
+
+    fn paint(&self, window: &mut Window) {
+        let drawing = self.drawing;
+        let metrics = &drawing.metrics;
+        self.pictures(Layer::BelowBackgrounds, window);
+        // The selection is under the cells' own backgrounds and once more, half
+        // seen through, over them: text on a background of its own, inverse
+        // text above all, was chosen for that one and has to stay readable.
+        let selection = color(drawing.selection);
+        self.selection(selection, window);
+        for (y, ink, _) in &drawing.rows {
+            for (cols, color) in &ink.backgrounds {
+                window.paint_quad(fill(self.cells(cols, *y), *color));
+            }
+        }
+        self.pictures(Layer::BelowText, window);
+        self.selection(selection.opacity(0.5), window);
+        for (y, ink, _) in &drawing.rows {
+            for (cols, line, color) in &ink.lines {
+                self.line(cols, *line, *color, *y, window);
+            }
+            for (shape, color) in &ink.shapes {
+                self.shape(shape, *y, *color, window);
+            }
+            for glyph in &ink.glyphs {
+                self.glyph(glyph, 0.0, *y, glyph.color, window);
+            }
+        }
+        for (row, cols) in &drawing.link {
+            let y = f32::from(*row) * metrics.height + drawing.shift;
+            let text = color(drawing.frame.colors.foreground);
+            self.line(cols, Line::Under(Underline::Single), text, y, window);
+        }
+        self.cursor(window);
+        self.pictures(Layer::AboveText, window);
+    }
+
+    fn selection(&self, color: Hsla, window: &mut Window) {
+        for (y, _, selected) in &self.drawing.rows {
+            if let Some(cols) = selected {
+                window.paint_quad(fill(self.cells(cols, *y), color));
+            }
+        }
+    }
+
+    fn glyph(&self, glyph: &Glyph, left: f32, y: f32, color: Hsla, window: &mut Window) {
+        let place =
+            self.at(left, y + self.drawing.metrics.baseline) + point(px(glyph.x), px(glyph.y));
+        // A glyph that can't be drawn leaves its cell empty.
+        let _ = if glyph.emoji {
+            window.paint_emoji(place, glyph.font, glyph.id, glyph.size)
+        } else {
+            window.paint_glyph(place, glyph.font, glyph.id, glyph.size, color)
+        };
+    }
+
+    fn shape(&self, shape: &Shape, y: f32, color: Hsla, window: &mut Window) {
+        match shape {
+            Shape::Rect { x, y: top, w, h, alpha } => {
+                window.paint_quad(fill(self.rect(*x, y + top, *w, *h), color.opacity(*alpha)));
+            }
+            Shape::Polygon(points) => {
+                let points: Vec<_> = points.iter().map(|(x, top)| self.at(*x, y + top)).collect();
+                let mut path = PathBuilder::fill();
+                path.add_polygon(&points, true);
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, color);
+                }
+            }
+        }
+    }
+
+    fn line(&self, cols: &Range<u16>, line: Line, color: Hsla, y: f32, window: &mut Window) {
+        let Metrics { width, height, line: thick, underline, strikethrough, scale, .. } =
+            self.drawing.metrics;
+        let (from, to) = (f32::from(cols.start) * width, f32::from(cols.end) * width);
+        let mut bar = |x: f32, top: f32, w: f32| {
+            window.paint_quad(fill(self.rect(x, y + top, w, thick), color));
+        };
+        match line {
+            Line::Through => bar(from, strikethrough, to - from),
+            Line::Over => bar(from, 0.0, to - from),
+            Line::Under(Underline::None) => {}
+            Line::Under(Underline::Single) => bar(from, underline, to - from),
+            Line::Under(Underline::Double) => {
+                let lower = (underline + thick).min(height - thick);
+                bar(from, lower - thick * 2.0, to - from);
+                bar(from, lower, to - from);
+            }
+            Line::Under(Underline::Dotted) => {
+                let mut x = from;
+                while x < to {
+                    bar(x, underline, thick.min(to - x));
+                    x += thick * 2.0;
+                }
+            }
+            Line::Under(Underline::Dashed) => {
+                // Two a cell, so that they are even over any number of them.
+                let (step, dash) = (width / 2.0, (width / 3.0).round());
+                let mut x = from;
+                while x < to {
+                    bar(x.round(), underline, dash);
+                    x += step;
+                }
+            }
+            Line::Under(Underline::Curly) => {
+                let style =
+                    UnderlineStyle { thickness: px(thick / scale), color: Some(color), wavy: true };
+                let top = underline.min(height - thick * 3.0);
+                window.paint_underline(self.at(from, y + top), px((to - from) / scale), &style);
+            }
+        }
+    }
+
+    fn cursor(&self, window: &mut Window) {
+        let drawing = self.drawing;
+        let Metrics { width, height, line, underline, .. } = drawing.metrics;
+        let Some((col, row)) = drawing.frame.cursor.at else { return };
+        let y = f32::from(row) * height + drawing.shift;
+        let colors = &drawing.frame.colors;
+        let (text, behind) = (color(colors.foreground), color(colors.background));
+        if let Some(composed) = &drawing.composed {
+            // Moved left when it would end outside.
+            let col = col.min(drawing.frame.cols.saturating_sub(composed.cols));
+            let cols = col..col.saturating_add(composed.cols);
+            window.paint_quad(fill(self.cells(&cols, y), behind));
+            for glyph in &composed.glyphs {
+                self.glyph(glyph, f32::from(col) * width, y, text, window);
+            }
+            self.line(&cols, Line::Under(Underline::Single), text, y, window);
+            return;
+        }
+        let Some(shape) = drawing.cursor else { return };
+        let ink = drawing.frame.cursor.color.map_or(text, color);
+        let left = f32::from(col) * width;
+        let wide = if drawing.frame.cursor.wide { width * 2.0 } else { width };
+        let mut bar = |x, top, w, h| window.paint_quad(fill(self.rect(x, y + top, w, h), ink));
+        match shape {
+            CursorShape::Bar => bar(left, 0.0, line * 2.0, height),
+            CursorShape::Underline => {
+                bar(left, underline.min(height - line * 2.0), wide, line * 2.0);
+            }
+            CursorShape::Hollow => {
+                bar(left, 0.0, wide, line);
+                bar(left, height - line, wide, line);
+                bar(left, line, line, height - line * 2.0);
+                bar(left + wide - line, line, line, height - line * 2.0);
+            }
+            CursorShape::Block => {
+                bar(left, 0.0, wide, height);
+                let Some((_, inks, _)) = drawing.rows.iter().find(|(top, ..)| *top == y) else {
+                    return;
+                };
+                // What stands under it again, in the colour behind the text.
+                let bounds = self.rect(left, y, wide, height);
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    let end = col + if drawing.frame.cursor.wide { 2 } else { 1 };
+                    for glyph in inks.glyphs.iter().filter(|glyph| (col..end).contains(&glyph.col))
+                    {
+                        self.glyph(glyph, 0.0, y, behind, window);
+                    }
+                    for (shape, _) in &inks.shapes {
+                        let under = match shape {
+                            Shape::Rect { x, w, .. } => *x < left + wide && x + w > left,
+                            Shape::Polygon(points) => {
+                                points.iter().any(|(x, _)| (left..=left + wide).contains(x))
+                            }
+                        };
+                        if under {
+                            self.shape(shape, y, behind, window);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    fn pictures(&self, layer: Layer, window: &mut Window) {
+        for picture in self.drawing.pictures.iter().filter(|picture| picture.layer == layer) {
+            let place =
+                |(x, y, w, h): (f32, f32, f32, f32)| self.rect(x, y + self.drawing.shift, w, h);
+            let image = Arc::clone(&picture.image);
+            let _ = window.paint_image(
+                place(picture.seen),
+                place(picture.whole),
+                gpui::Corners::default(),
+                image,
+                0,
+                false,
+            );
+        }
+    }
+}
+
+/// The rows of a frame made ready, with the one above it that a half scrolled
+/// line shows.
+pub fn rows(
+    inks: &mut Inks,
+    frame: &Frame,
+    above: Option<&ghostty_vt::Row>,
+    shift: f32,
+    window: &Window,
+) -> Vec<(f32, Rc<RowInk>, Option<Range<u16>>)> {
+    let height = inks.metrics.height;
+    let first = above.map(|row| (shift - height, row));
+    let shown =
+        frame.rows.iter().enumerate().map(|(index, row)| (index as f32 * height + shift, row));
+    let mut rows = Vec::with_capacity(frame.rows.len() + 1);
+    for (y, row) in first.into_iter().chain(shown) {
+        let ink = inks.row(&row.content, &frame.colors, window);
+        // To the end of a wide character it is in the middle of.
+        let selected = row.selected.clone().map(|cols| {
+            let last = cols.end.saturating_sub(1).max(cols.start);
+            cols.start..last + columns(&row.content, last)
+        });
+        rows.push((y, ink, selected));
+    }
+    let versions = frame.rows.iter().map(|row| row.content.version);
+    inks.sweep(versions, frame.rows.len());
+    rows
+}
