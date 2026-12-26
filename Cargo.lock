@@ -3883,12 +3883,15 @@ dependencies = [
 name = "overterm-app"
 version = "0.0.0"
 dependencies = [
+ "futures",
+ "ghostty-config",
  "ghostty-vt",
  "gpui",
  "gpui_platform",
  "image",
  "overterm-platform",
  "overterm-terminal",
+ "tempfile",
 ]
 
 [[package]]

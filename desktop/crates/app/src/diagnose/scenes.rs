@@ -44,6 +44,33 @@ pub fn all() -> Vec<Scene> {
     ]
 }
 
+/// A light theme, another font, and a line that has no effect.
+pub const CONFIGURED: &str = "\
+theme = Catppuccin Latte
+font-family = Courier New
+font-size = 17
+adjust-cell-height = 20%
+window-padding-x = 40,10
+window-padding-y = 24
+cursor-style = bar
+cursor-color = #ff0000
+minimum-contrast = 3
+window-decoration = none
+";
+
+pub const CONFIGURED_AFTER: &str = "\
+theme = Dracula
+font-family = Menlo
+font-size = 12
+cursor-style = block
+cursor-color = cell-foreground
+cursor-text = cell-background
+";
+
+pub fn configured() -> String {
+    text() + "\x1b[38;5;11myellow, which a light background hides\x1b[0m \x1b[32mc\x1b[D"
+}
+
 fn text() -> String {
     let mut out = String::new();
     let mut line = |text: &str| {

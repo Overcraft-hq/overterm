@@ -19,6 +19,8 @@ diagnose = [
 ]
 
 [dependencies]
+futures.workspace = true
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
 ghostty-vt = { path = "../../../core/crates/ghostty-vt", optional = true }
 gpui.workspace = true
 # runtime_shaders: macOS compiles the shaders as the app starts, so a build
@@ -27,6 +29,11 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders",
 image = { workspace = true, features = ["png"], optional = true }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-terminal = { path = "../terminal" }
+
+[dev-dependencies]
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
+gpui = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
 
 [lints]
 workspace = true

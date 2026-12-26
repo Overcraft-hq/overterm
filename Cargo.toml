@@ -15,6 +15,7 @@ publish = false
 # `name.workspace = true`. One crate's own dependency stays in its Cargo.toml
 # until a second needs it (core/crates/workspace-rules checks both).
 [workspace.dependencies]
+futures = { version = "0.3", default-features = false, features = ["std"] }
 # Exact: before 1.0, any release may change what we use. gpui_platform, the
 # app's, goes with it.
 gpui = "=0.3.0"
