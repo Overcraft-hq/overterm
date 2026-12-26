@@ -11,6 +11,8 @@ mod asked;
 #[cfg(windows)]
 mod cmd;
 #[cfg(windows)]
+mod git_bash;
+#[cfg(windows)]
 mod powershell;
 mod protocols;
 #[cfg(unix)]

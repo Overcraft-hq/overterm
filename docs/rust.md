@@ -311,10 +311,11 @@ crate; its `lib.rs` says which module does what. What holds it together:
   - After each command the shell takes the keyboard back from a program that
     asked for Kitty's keys and died.
   - `shell/` is tried with real shells in empty homes (`pane::tests::shells`,
-    `powershell`, `cmd`), those the machine has. Git's bash has only been tried
-    by the layout of its files and a stand-in for its answers. PowerShell finds
-    a profile by the registry, whatever home it is given: an isolated run's
-    starts without the person's and reads `profile.ps1` in its own home.
+    `powershell`, `cmd`), those the machine has. Git's bash is looked for
+    in its usual places (`git_bash`), and elsewhere has a stand-in for its
+    answers; MSYS2's and Cygwin's have only that. PowerShell finds a profile by
+    the registry, whatever home it is given: an isolated run's starts without
+    the person's and reads `profile.ps1` in its own home.
 
 ### On Windows
 
@@ -658,6 +659,7 @@ prompt unless it says otherwise.
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 | Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
+| Windows with Git, `command = "C:\Program Files\Git\bin\bash.exe" -l`: `cd` to a folder with a space, then a new tab; a click in what is typed; `less` of a long file; `ping 127.0.0.1`, then close the tab | The prompt is as in Git Bash and `~/.bash_profile` was read. The new tab is in the same folder, the click moves the cursor, `less` fills the window and leaves it as it was, and nothing is left running |
 
 ## The editor
 

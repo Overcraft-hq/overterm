@@ -852,6 +852,63 @@ fn a_shell_that_only_starts_another_is_not_behind_it() {
     }
 }
 
+/// The one that people start, in Git's usual places.
+fn gits_bash() -> Option<PathBuf> {
+    let places = [
+        ("ProgramFiles", r"Git\bin\bash.exe"),
+        ("ProgramFiles(x86)", r"Git\bin\bash.exe"),
+        ("LocalAppData", r"Programs\Git\bin\bash.exe"),
+    ];
+    let found = places.into_iter().find_map(|(folder, rest)| {
+        let program = PathBuf::from(std::env::var_os(folder)?).join(rest);
+        program.is_file().then_some(program)
+    });
+    // GitHub's machines have it: there a test that did nothing would say that
+    // all is well.
+    let must = std::env::var_os("GITHUB_ACTIONS").is_some();
+    assert!(found.is_some() || !must, "Git isn't in its usual places");
+    found
+}
+
+#[test]
+fn gits_bash_is_in_front_at_its_prompt_and_a_program_while_it_runs() {
+    let Some(bash) = gits_bash() else {
+        eprintln!("skipped: Git for Windows isn't here");
+        return;
+    };
+    let folder = Desk::new();
+    let processes = processes();
+    let environment = environment().with("PS1", "$ ").with("HOME", folder.path());
+    let command = Command::new(bash, environment).args(["--noprofile", "--norc", "-i"]);
+    let command = command.directory(folder.path());
+    let pty = processes.open_pty(command, PtySize::cells(24, 100)).unwrap();
+    let (mut reader, mut writer) = (pty.reader(), pty.writer());
+    let mut say = |text: &str| writer.write_all(text.as_bytes()).unwrap();
+    read_until(&mut reader, "$ ");
+    assert_eq!(pty.foreground(), Some(pty.id().pid()));
+
+    let [helper, file] = [HELPER.into(), folder.path().join("pid")]
+        .map(|path: PathBuf| path.to_str().unwrap().replace('\\', "/"));
+    say(&format!("'{helper}' asked '{file}' 6\r"));
+    let program = written(folder.path(), "pid");
+    assert_eq!(pty.foreground(), Some(program.pid()));
+    say("\x03");
+    read_until(&mut reader, "interrupt");
+    eventually("it ended", || !program.is_running());
+    eventually("the shell again", || pty.foreground() == Some(pty.id().pid()));
+
+    // Its own programs are started through one that has ended by then, so
+    // nothing says any more whose they are.
+    say("sed -u s/h/w/\r");
+    say("hello\r");
+    read_until(&mut reader, "wello");
+    assert_eq!(pty.foreground(), Some(pty.id().pid()));
+    say("\x04");
+    say("exit 9\r");
+    reader.read_to_end(&mut Vec::new()).unwrap();
+    assert_eq!((pty.wait(), pty.foreground()), (Exit::Code(9), None));
+}
+
 #[test]
 fn hanging_up_ends_the_shell_what_it_started_and_whoever_waits() {
     let folder = Desk::new();
