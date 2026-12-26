@@ -1,6 +1,7 @@
 # Weekly: have the dependencies pinned here had a release newer than their
 # pin — the web libraries bundled into the app (the notes' reading view's,
-# Excalidraw's) and the Swift packages Package.swift names? If so, open an
+# Excalidraw's), the Swift packages Package.swift names, the crates the Rust
+# code names and Rust itself? If so, open an
 # issue per dependency (once per release); the bump itself is by hand.
 # Logic: Scripts/check-dependencies.sh.
 #
@@ -32,3 +33,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: ./Scripts/check-dependencies.sh
+
+  # A vulnerability can be found in a crate nobody has touched: the Rust
+  # workflow would say so only at the next change. A failed run is the notice.
+  advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # cargo-deny, at mise.toml's version.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: cargo-deny
+      - name: Known vulnerabilities in the crates (deny.toml)
+        run: cargo deny --locked check advisories
