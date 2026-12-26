@@ -105,13 +105,13 @@ jobs:
         with:
           install_args: zig
 
-      # The dependencies' builds, and Ghostty's terminal core, which
-      # ghostty-vt-sys keeps in Cargo's home; not our own crates'. Saved by
+      # The dependencies' builds, and Ghostty's terminal core and the editor's
+      # grammars, which their crates keep in Cargo's home; not our own crates'. Saved by
       # pushes to `rust` alone: pull requests read those, and don't fill the
       # repository's 10 GB with one each.
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ hashFiles('core/crates/ghostty-vt-sys/**', 'mise.toml') }}
+          key: ${{ hashFiles('core/crates/ghostty-vt-sys/**', 'core/crates/syntax/build.rs', 'core/crates/syntax/grammars/**', 'mise.toml') }}
           cache-directories: ~/.cargo/overterm
           save-if: ${{ github.event_name == 'push' }}
 
