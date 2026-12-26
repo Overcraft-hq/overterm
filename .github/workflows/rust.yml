@@ -124,4 +124,4 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: Build the app
-        run: cargo build --package overterm-app --locked ${{ github.event_name == 'push' && '--release' || '' }}
+        run: cargo build --package overterm-app --package overterm-model3d --bins --locked ${{ github.event_name == 'push' && '--release' || '' }}

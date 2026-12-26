@@ -4,13 +4,14 @@
 //!
 //! `OVERTERM_DIAGNOSE=<folder>` asks for it, `OVERTERM_DIAGNOSE_ONLY` for one
 //! part: `pictures`, `recorded`, `configured`, `shell`, `measure`, `busy`,
-//! `icons`, `images` or `editor`.
+//! `icons`, `images`, `editor` or `preview`.
 //! Only in an isolated run: nothing of the person's is read.
 
 mod busy;
 mod editor;
 mod icons;
 mod images;
+mod preview;
 mod scenes;
 
 use crate::config::Configuration;
@@ -103,6 +104,9 @@ impl Diagnosis {
         if wanted("editor") {
             self.editor(cx).await?;
         }
+        if wanted("preview") {
+            self.preview(cx).await?;
+        }
         Ok(())
     }
 
@@ -147,7 +151,7 @@ impl Diagnosis {
                 let _ = place.set(pane.clone());
                 cx.new(|cx| {
                     let background = crate::background(pane.read(cx).settings());
-                    crate::Workspace { content: pane.into(), background, editor: None }
+                    crate::Workspace { content: pane.into(), background, document: None }
                 })
             })
         });
