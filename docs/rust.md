@@ -13,8 +13,10 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/*` | what has no interface: files, processes, protocols, rules. Never GPUI, never a desktop crate |
 | `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
 | `core/crates/workspace-rules` | the rules below, as tests |
+| `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
-| `core/crates/ghostty-vt` | A terminal over that core: output, frames, events, input, scrollback, images |
+| `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
+| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
 | `deny.toml` | which licences a dependency may have |
@@ -52,6 +54,34 @@ manifests and `Cargo.lock`, which holds every platform's dependencies at once:
 itself, with the reason, and each block says why it is sound
 (`// SAFETY: …`, which clippy asks for).
 
+## The system goes through `overterm-platform`
+
+`main` calls `process::warden::run_if_asked()` first, makes one `Platform` and
+one `Processes`, and hands them on; there is no global of either. The crate's
+documentation has the interface and what each system does
+(`cargo doc -p overterm-platform --open`). On Windows it compiles, and most of
+it still answers "not yet". Code over it does not:
+
+- **use `std::process`, `HOME` or `env::temp_dir()`**, but `Processes`,
+  `Platform::environment()` and `Platform::folders()`;
+- **call it on the interface's thread**: it blocks. `Runner` gives futures;
+- **leave a `Pty` unread** before its end: on macOS its program then never
+  finishes exiting;
+- **take a `SecretError` for "no password"**, or keep a secret anywhere else;
+- **pass over a watcher's `Rescan` or `Unwatched`**: changes were lost, or will be;
+- **name a socket in the runtime folder** with more than 30 bytes;
+- **ask for `Platform::the_persons` in a test**: it is refused there.
+
+**Isolated runs.** A test makes `Platform::isolated`. The app is isolated by
+`OVERTERM_ISOLATED`: `1` for a folder that goes with the run, a full path for
+one that stays. Folders, trash and secrets are then the run's own, and a child
+gets only the variables on the list in `platform/src/environment.rs`. One more
+is set by name, `platform.environment().with("KUBECONFIG", …)`. A mise or rustup
+shim finds nothing in the new home: use the tool's own folder.
+
+One test is ignored by default, since it mounts a disk image to try the real
+macOS Trash: `cargo test -p overterm-platform -- --ignored`.
+
 ## Building
 
 ```sh
@@ -59,6 +89,7 @@ make rust-run     # build in debug and open the window
 make rust-test    # every crate's tests
 make rust-lint    # formatting and clippy as CI has them; FIX=1 formats
 make rust-deny    # licences and known vulnerabilities
+make rust-licenses # the licence texts the app shows; CHECK=1 only checks
 make rust         # the release build; CONFIG=debug the debug one
 make rust-clean   # this checkout's Rust builds
 ```
@@ -153,10 +184,45 @@ against crates that haven't moved. GitHub runs scheduled workflows from `main`
 only, so both begin when `rust` is merged; until then CI's own check is the
 only one, at each change.
 
+### Acknowledgements
+
+`make rust-licenses` writes `target/licenses`: `index.json` and the texts it
+names, for the app to ship beside itself and show offline. An entry has the
+Swift app's fields (`group`, `name`, `version`, `license`, `url`), with
+
+- `systems`: which of macOS, Linux and Windows ship it;
+- `texts`: each a `title` and a `file`, since a crate often has two and many
+  crates share one, which is written once;
+- `note`: said when the authors gave no text. None is ever made up.
+
+It holds the crates in `overterm-app` for `deny.toml`'s targets, not those that
+only run in a build or a test (build scripts', procedural macros'), then
+Ghostty's terminal core, what is linked into it, and Zig's and Rust's own
+libraries.
+
+**The list isn't checked in.** It is made from `Cargo.lock` and the crates' own
+sources, so it can't fall behind and two people can't conflict over it: a
+dependency that carries its licence, as most do, needs nothing. What is checked
+in is only what can't be read there, a folder each in `core/crates/licenses`,
+and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
+
+- `upstream/<project>`: the texts of crates published without theirs, copied
+  from their repository at the commit they were published from
+  (`.cargo_vcs_info.json` in the crate names it). `source.toml` says which
+  crates, each at a version: `"0.24"` takes every 0.24.x, so patch releases
+  pass and a new series is looked at. Where the authors gave no text, `note`
+  says so. A line whose crate is gone or has its own text now is refused.
+- `pinned/<part>`: what isn't a crate. `pin` is a line that has to stand in
+  `pin_file`: a new Ghostty, Zig or Rust asks for its texts to be looked at.
+
+cargo-about was tried in its place (0.9.3). For a crate without a text it fills
+in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one
+crate's copyright line under another's name, and it lists procedural macros.
+
 ## CI
 
 `.github/workflows/rust.yml` runs for pull requests into `rust` and pushes to
-it: formatting, licences and advisories on Linux; clippy with warnings refused,
+it: formatting, licences, their texts and advisories on Linux; clippy with warnings refused,
 the tests and the app's build on macOS, Linux and Windows. A push builds the
 app in release. The Swift app's CI (`ci.yml`), its version rule with it, is for
 `main` alone and doesn't run for `rust`.

@@ -1,0 +1,6 @@
+name = "uucode"
+version = "0.2.0, in Ghostty 1.4.0"
+license = "MIT AND Unicode-3.0"
+url = "https://github.com/jacobsandlund/uucode"
+pin_file = "core/crates/ghostty-vt-sys/ghostty/build.zig.zon"
+pin = "ghostty-1.4.0-5UdBC-qohwWqLS0BImOz05t4hVyTwbaKslyTPvKYvAtE"

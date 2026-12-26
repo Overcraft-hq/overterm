@@ -1,0 +1,6 @@
+name = "Wuffs"
+version = "in Ghostty 1.4.0"
+license = "Apache-2.0 OR MIT"
+url = "https://github.com/google/wuffs"
+pin_file = "core/crates/ghostty-vt-sys/ghostty/build.zig.zon"
+pin = "ghostty-1.4.0-5UdBC-qohwWqLS0BImOz05t4hVyTwbaKslyTPvKYvAtE"
