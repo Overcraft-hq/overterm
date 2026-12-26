@@ -17,6 +17,12 @@ pub const SYMBOLS: &str = "Symbols Nerd Font";
 /// Every weight from 100 to 800.
 pub const TEXT_UPRIGHT: &[u8] = include_bytes!("../files/JetBrainsMono[wght].ttf");
 pub const TEXT_ITALIC: &[u8] = include_bytes!("../files/JetBrainsMono-Italic[wght].ttf");
+/// Weight 700 alone, for Linux: GPUI draws a file only at the weight it opens
+/// with there.
+#[cfg(target_os = "linux")]
+pub const TEXT_BOLD: &[u8] = include_bytes!("../files/JetBrainsMono-Bold.ttf");
+#[cfg(target_os = "linux")]
+pub const TEXT_BOLD_ITALIC: &[u8] = include_bytes!("../files/JetBrainsMono-BoldItalic.ttf");
 /// Icons and nothing else, most of them in the private use areas.
 pub const SYMBOL: &[u8] = include_bytes!("../files/SymbolsNerdFont-Regular.ttf");
 
@@ -40,7 +46,15 @@ pub fn register<E: Display>(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let fonts = [TEXT_UPRIGHT, TEXT_ITALIC, SYMBOL].map(Cow::Borrowed);
-        add(fonts.into()).map_err(|error| format!("{error:#}"))
+        let fonts = [
+            TEXT_UPRIGHT,
+            TEXT_ITALIC,
+            #[cfg(target_os = "linux")]
+            TEXT_BOLD,
+            #[cfg(target_os = "linux")]
+            TEXT_BOLD_ITALIC,
+            SYMBOL,
+        ];
+        add(fonts.map(Cow::Borrowed).into()).map_err(|error| format!("{error:#}"))
     }
 }

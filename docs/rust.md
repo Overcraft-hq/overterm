@@ -244,7 +244,8 @@ What holds it together:
 
 `desktop/crates/fonts` has what Ghostty has inside it: JetBrains Mono, upright
 and italic, each a file with every weight from 100 to 800, and the Nerd Fonts'
-symbols. `register` makes them known as the app starts, from the program's own
+symbols; on Linux the Bold and Bold Italic files of the same package too.
+`register` makes them known as the app starts, from the program's own
 memory; nothing is installed, and no other program sees them.
 
 - **JetBrains Mono is what is drawn when no `font-family` is set**, and stands
@@ -258,17 +259,19 @@ memory; nothing is installed, and no other program sees them.
 | | Regular, italic | Bold | Icons, and standing in |
 |---|---|---|---|
 | macOS | yes | the file's 700 | yes |
-| Linux | yes | regular: GPUI 0.3.0 draws a file only at the weight it opens with | icons through the system's own search; JetBrains Mono yes |
-| Windows, not yet looked at | yes | DirectWrite is asked for the file's 700 | icons by a run of their own; for text the system's choice: GPUI gives DirectWrite only installed fonts to stand in |
+| Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons through the system's own search; JetBrains Mono yes |
+| Windows | yes | the file's 700 | icons by a run of their own; for text the system's choice: GPUI gives DirectWrite only installed fonts to stand in |
 
 On macOS the fonts go to the system for this process
 (`CTFontManagerRegisterGraphicsFont`) and not to GPUI's `add_fonts`: GPUI takes
 one weight of a font from memory, and can't have it stand in for another. The
 system doesn't find a font's other weights from memory either, so the bold is
-registered beside the regular. `tests/drawn.rs` measures the ink of each style,
-and says when GPUI on Linux learns the weights.
+registered beside the regular. On Linux the static files share the family's name
+with the variable ones, and GPUI tells them apart by weight; only that build has
+them, half a megabyte. `tests/drawn.rs` lays out a line in each style with the
+system's own text drawing, on all three systems, and measures its ink.
 
-**The files are checked in**, 3 MB, as what the notes' reading view and the
+**The files are checked in**, 3.6 MB, as what the notes' reading view and the
 drawings need is (`Resources/notes`): they change with a version of the fonts,
 a build needs no network for them, and what ships can be seen in the
 repository. Ghostty's source is fetched instead because it is 700 MB unpacked

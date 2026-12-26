@@ -25,6 +25,8 @@ text="$(package jetbrains_mono)"
 symbols="$(package nerd_fonts_symbols_only)"
 install -m 644 "$text/fonts/variable/JetBrainsMono[wght].ttf" \
   "$text/fonts/variable/JetBrainsMono-Italic[wght].ttf" \
+  "$text/fonts/ttf/JetBrainsMono-Bold.ttf" \
+  "$text/fonts/ttf/JetBrainsMono-BoldItalic.ttf" \
   "$symbols/SymbolsNerdFont-Regular.ttf" "$FONTS/files/"
 install -m 644 "$text/OFL.txt" "$LICENSES/jetbrains-mono/"
 install -m 644 "$symbols/LICENSE" "$LICENSES/symbols-nerd-font/"

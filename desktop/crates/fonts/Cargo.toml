@@ -22,5 +22,8 @@ gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "runtime_sha
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_renderer_wgpu = "=0.3.0"
 
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows = "=0.3.0"
+
 [lints]
 workspace = true
