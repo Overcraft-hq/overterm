@@ -277,7 +277,7 @@ impl TerminalPane {
 
     /// Another font size for this pane alone, in points; none for the
     /// person's own again.
-    fn zoom(&mut self, points: Option<f32>, cx: &mut Context<Self>) {
+    pub(super) fn zoom(&mut self, points: Option<f32>, cx: &mut Context<Self>) {
         self.zoomed = points.map(|points| points.clamp(1.0, 255.0) * POINT);
         self.inks = None;
         cx.notify();

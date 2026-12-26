@@ -1,9 +1,10 @@
 //! The person's shell: which program, and what it finds in its environment.
 
+use crate::integration::{self, Integration, write_whole};
 use overterm_platform::process::{Command, Environment};
 use overterm_platform::{Folder, Platform};
 use std::ffi::OsStr;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// What Ghostty calls itself to programs. They know it by this name, and the
@@ -18,20 +19,22 @@ const TERMINFO: &[u8] = include_bytes!("../terminfo/xterm-ghostty");
 
 /// A login shell, as a person's terminal starts one, in `directory` or at home.
 /// Blocks: it reads the disk.
-pub fn login_shell(platform: &Platform, directory: Option<PathBuf>) -> Command {
+pub fn login_shell(
+    platform: &Platform,
+    program: Option<PathBuf>,
+    directory: Option<PathBuf>,
+    integration: Integration,
+) -> Command {
     let home = platform.folders().path(Folder::Home).to_owned();
     let mut environment = platform.environment();
-    let shell = shell(environment.get("SHELL"));
+    let shell = shell(program.as_deref().map(Path::as_os_str).or(environment.get("SHELL")));
     let terminfo = write_terminfo(platform);
     prepare(&mut environment, terminfo.ok().as_deref());
     environment.set("SHELL", &shell);
     let directory = directory.filter(|folder| folder.is_dir()).unwrap_or(home);
     environment.set("PWD", &directory);
-    let name = shell.file_name().unwrap_or(OsStr::new("sh")).to_owned();
-    // A dash before its name is how a shell is told it is a login's.
-    let mut login = std::ffi::OsString::from("-");
-    login.push(name);
-    Command::new(shell, environment).named(login).directory(directory)
+    let support = platform.folders().make(Folder::Support);
+    integration::command(shell, environment, integration, support).directory(directory)
 }
 
 fn shell(asked: Option<&OsStr>) -> PathBuf {
@@ -81,18 +84,7 @@ fn prepare(environment: &mut Environment, terminfo: Option<&Path>) {
 fn write_terminfo(platform: &Platform) -> io::Result<PathBuf> {
     let root = platform.folders().make(Folder::Support)?.join("terminfo");
     for letter in ["78", "x"] {
-        let folder = root.join(letter);
-        let file = folder.join(TERM);
-        if std::fs::read(&file).is_ok_and(|bytes| bytes == TERMINFO) {
-            continue;
-        }
-        std::fs::create_dir_all(&folder)?;
-        // Whole at once: a shell of another window may be reading it.
-        let part = folder.join(format!(".{TERM}.{}", std::process::id()));
-        let mut out = std::fs::File::create(&part)?;
-        out.write_all(TERMINFO)?;
-        drop(out);
-        std::fs::rename(&part, &file)?;
+        write_whole(&root.join(letter), TERM, TERMINFO)?;
     }
     Ok(root)
 }

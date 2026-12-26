@@ -2,7 +2,8 @@
 
 use ghostty_config::{
     Action, Adjustment, Appearance, Binding, CellColor, ClipboardAccess, CopyOnSelect, CursorStyle,
-    Keybinds, Loaded, OptionAsAlt, Places, Reader, Reason, Rgb, ScrollMultiplier, Theme,
+    Keybinds, Loaded, OptionAsAlt, Places, Reader, Reason, Rgb, ScrollMultiplier, ShellIntegration,
+    Theme,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -198,6 +199,34 @@ fn a_wrong_line_is_told_of_and_stops_nothing() {
     assert_eq!(command.value, "/bin/sh -c 'touch ran'");
     assert!(matches!(command.reason, Reason::NotSupported(_)));
     assert!(command.file.ends_with("config.ghostty"));
+}
+
+#[test]
+fn a_shells_features_are_read_as_ghostty_reads_them() {
+    let of = |lines: &str| {
+        let home = Home::with(lines);
+        let loaded = home.read();
+        let whys: Vec<_> = refused(&loaded).into_iter().map(|(_, _, why)| why).collect();
+        let features = loaded.config.shell_features;
+        (features.map(|f| (f.cursor, f.title)), whys)
+    };
+    let key = "shell-integration-features";
+    assert_eq!(of(&format!("{key} = no-cursor")), (Some((false, true)), vec![]));
+    assert_eq!(of(&format!("{key} = no-title, no-sudo,path")), (Some((true, false)), vec![]));
+    assert_eq!(of(&format!("{key} = false")), (Some((false, false)), vec![]));
+    // The later line begins again from the defaults.
+    let twice = format!("{key} = no-cursor\n{key} = no-title");
+    assert_eq!(of(&twice), (Some((true, false)), vec![]));
+    let lacks = |what: &str| vec![format!("Overterm doesn't have {what} yet")];
+    assert_eq!(of(&format!("{key} = no-title,sudo")), (Some((true, false)), lacks("sudo")));
+    let all = lacks("sudo, ssh-env, ssh-terminfo");
+    assert_eq!(of(&format!("{key} = true")), (Some((true, true)), all));
+    let wrong = vec!["prompt is no feature of it".to_owned()];
+    assert_eq!(of(&format!("{key} = no-cursor,prompt")), (None, wrong));
+
+    let loaded = Home::with("shell-integration = zsh\nshell-integration = nushell\n").read();
+    assert_eq!(loaded.config.shell_integration, Some(ShellIntegration::Zsh));
+    assert_eq!(refused(&loaded)[0].2, "Overterm has none for nushell yet");
 }
 
 #[test]

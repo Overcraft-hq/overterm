@@ -29,6 +29,7 @@ mod element;
 mod field;
 mod ink;
 mod input;
+mod integration;
 mod keys;
 mod metrics;
 mod pane;

@@ -8,6 +8,7 @@ use ghostty_vt::{
     Progress, PromptKind, Rgb, Size, Status, StatusState, Terminal,
 };
 use std::path::PathBuf;
+use std::time::Duration;
 
 #[test]
 fn titles_folders_and_bells() {
@@ -51,14 +52,18 @@ fn a_command_from_its_prompt_to_its_exit_code() {
     let mut places = Vec::new();
     for event in &said {
         let Event::Command(mark) = event else { panic!("{event:?}") };
-        steps.push(mark.step.clone());
+        let mut step = mark.step.clone();
+        if let CommandStep::End { ran, .. } = &mut step {
+            assert!(ran.take().expect("a time") < Duration::from_secs(5));
+        }
+        steps.push(step);
         places.push(terminal.position(mark.at.as_ref().expect("a place")).expect("held"));
     }
     let expected = [
         CommandStep::Prompt(PromptKind::Primary),
         CommandStep::Input,
         CommandStep::Output { command: Some("ls -l".into()) },
-        CommandStep::End { exit_code: Some(3) },
+        CommandStep::End { exit_code: Some(3), ran: None },
     ];
     assert_eq!(steps, expected);
     assert_eq!(places, [at(0, 0), at(2, 0), at(0, 1), at(0, 2)]);
@@ -70,7 +75,7 @@ fn a_command_from_its_prompt_to_its_exit_code() {
     // Without an exit code there is none, and none is made up.
     let said = events(&mut terminal, "\x1b]133;D\x07");
     let Event::Command(mark) = &said[0] else { panic!("{said:?}") };
-    assert_eq!(mark.step, CommandStep::End { exit_code: None });
+    assert_eq!(mark.step, CommandStep::End { exit_code: None, ran: None });
     // The alternate screen's are not kept places.
     let said = events(&mut terminal, "\x1b[?1049h\x1b]133;A\x07");
     let command = said.iter().find_map(|event| match event {

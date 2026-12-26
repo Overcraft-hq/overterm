@@ -3,6 +3,7 @@
 use crate::clipboard::Clipboards;
 use crate::element::{Composed, Drawing, TerminalElement, rows};
 use crate::ink::{Inks, cells_of, color};
+use crate::integration::Integration;
 use crate::keys::{self, Stroke};
 use crate::metrics::Metrics;
 use crate::pictures::{self, Name, Picture};
@@ -57,6 +58,8 @@ pub struct Launch {
     pub processes: Processes,
     /// Home when none.
     pub directory: Option<PathBuf>,
+    /// The person's own when none.
+    pub shell: Option<PathBuf>,
 }
 
 /// What the rest of the app may want to know. Text in these is the program's.
@@ -128,7 +131,10 @@ pub struct TerminalPane {
     lit: bool,
     blinking: Option<Task<()>>,
     again: Option<(Instant, Task<()>)>,
-    held: gpui::Modifiers,
+    held: keys::Held,
+    /// Keys a program was told are down with Command. A Mac doesn't say when
+    /// such a key is let go: it is told so with Command itself.
+    commanded: Vec<Stroke>,
     /// Keys that did something of the app's: the program doesn't hear of their
     /// being let go either.
     swallowed: Vec<Key>,
@@ -176,7 +182,7 @@ impl TerminalPane {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<Self>, Error> {
-        let terminal = SharedTerminal::new(&options(&settings))?;
+        let terminal = SharedTerminal::new(&options(&settings, Some(&launch)))?;
         Ok(cx.new(|cx| Self::new(terminal, Some(launch), settings, window, cx)))
     }
 
@@ -187,7 +193,7 @@ impl TerminalPane {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<Self>, Error> {
-        let terminal = SharedTerminal::new(&options(&settings))?;
+        let terminal = SharedTerminal::new(&options(&settings, None))?;
         Ok(cx.new(|cx| Self::new(terminal, None, settings, window, cx)))
     }
 
@@ -250,7 +256,8 @@ impl TerminalPane {
             lit: true,
             blinking: None,
             again: None,
-            held: gpui::Modifiers::default(),
+            held: (gpui::Modifiers::default(), window.capslock().on),
+            commanded: Vec::new(),
             swallowed: Vec::new(),
             composing: String::new(),
             composing_selection: 0..0,
@@ -439,7 +446,14 @@ impl TerminalPane {
                 if modes.alternate_screen != self.modes.alternate_screen {
                     self.rest();
                 }
+                let asks = modes.focus_reports && !self.modes.focus_reports;
                 self.modes = modes;
+                if asks {
+                    // One that begins to listen is told how it is now.
+                    let focused = self.focused;
+                    let bytes = self.terminal.with(|terminal| terminal.encode_focus(focused));
+                    self.write(bytes);
+                }
                 cx.notify();
             }
             Event::ClipboardWrite { clipboard, text } => {
@@ -628,6 +642,10 @@ impl TerminalPane {
         if command && !bytes.starts_with(b"\x1b") {
             return;
         }
+        if command && cfg!(target_os = "macos") {
+            self.commanded.retain(|one| one.key != stroke.key);
+            self.commanded.push(stroke);
+        }
         cx.stop_propagation();
         self.typed(bytes, cx);
     }
@@ -638,6 +656,7 @@ impl TerminalPane {
             self.swallowed.swap_remove(at);
             return;
         }
+        self.commanded.retain(|one| one.key != stroke.key);
         if !self.composing.is_empty() {
             return;
         }
@@ -654,15 +673,24 @@ impl TerminalPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let before = std::mem::replace(&mut self.held, event.modifiers);
+        let now = (event.modifiers, event.capslock.on);
+        let before = std::mem::replace(&mut self.held, now);
+        if !event.modifiers.platform {
+            for stroke in std::mem::take(&mut self.commanded) {
+                let bytes = self.encode(&stroke, KeyAction::Release);
+                self.write(bytes);
+                // It may be down still, and be let go of like any other.
+                self.swallowed.push(stroke.key);
+            }
+        }
         // Only the Kitty protocol has a word for a modifier alone.
         if self.modes.kitty_keyboard != 0 && self.composing.is_empty() && self.focused {
-            for (key, down) in keys::changed(before, event.modifiers) {
+            for (key, down) in keys::changed(before, now) {
                 #[cfg(target_os = "macos")]
                 let (key, modifiers) =
-                    keys::native::modifier().unwrap_or((key, keys::modifiers(event.modifiers)));
+                    keys::native::modifier().unwrap_or((key, keys::modifiers(now)));
                 #[cfg(not(target_os = "macos"))]
-                let modifiers = keys::modifiers(event.modifiers);
+                let modifiers = keys::modifiers(now);
                 let action = if down { KeyAction::Press } else { KeyAction::Release };
                 let press = KeyPress { key, action, modifiers, ..KeyPress::default() };
                 let bytes = self.terminal.with(|terminal| terminal.encode_key(&press));
@@ -834,7 +862,7 @@ impl TerminalPane {
         let event = MouseEvent {
             action,
             button,
-            modifiers: keys::modifiers(modifiers),
+            modifiers: keys::modifiers((modifiers, false)),
             x: x * size.cell_width as f32,
             y: y * size.cell_height as f32,
         };
@@ -1203,9 +1231,14 @@ impl TerminalPane {
         if let Some(launch) = self.launch.take() {
             self.terminal.with(|terminal| terminal.resize(self.wanted)).ok();
             self.size = self.wanted;
-            let Launch { platform, processes, directory } = launch;
+            let Launch { platform, processes, directory, shell } = launch;
             if let Some(wake) = self.wake.take() {
-                let command = move || shell::login_shell(&platform, directory);
+                let integration = Integration {
+                    shell: self.settings.shell_integration,
+                    features: self.settings.shell_features,
+                    blinks: self.settings.cursor_blinks,
+                };
+                let command = move || shell::login_shell(&platform, shell, directory, integration);
                 let terminal = self.terminal.clone();
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));
             }
@@ -1376,9 +1409,9 @@ impl TerminalPane {
         if frame.images.is_empty() && self.pictures.is_empty() {
             return;
         }
-        let shown =
-            |name: &Name| frame.images.iter().any(|one| pictures::name(&one.image) == *name);
-        let gone: Vec<Name> = self.pictures.keys().filter(|name| !shown(name)).copied().collect();
+        let shown: Vec<Name> = frame.images.iter().map(|one| pictures::name(&one.image)).collect();
+        let gone: Vec<Name> =
+            self.pictures.keys().filter(|name| !self.stays(**name, &shown)).copied().collect();
         for name in gone {
             if let Some(Some(image)) = self.pictures.remove(&name) {
                 let _ = window.drop_image(image);
@@ -1406,12 +1439,36 @@ impl TerminalPane {
         }
     }
 
+    /// Whether a picture is still of use: one that is shown, and while the next
+    /// pixels of the same image are not ready, the last that are. A step of an
+    /// animation would be blank for a moment otherwise.
+    fn stays(&self, name: Name, shown: &[Name]) -> bool {
+        let ready = |name: &Name| matches!(self.pictures.get(name), Some(Some(_)));
+        shown.contains(&name)
+            || (shown.iter().any(|next| next.0 == name.0 && !ready(next))
+                && (!ready(&name) || self.last_of(name.0) == Some(name)))
+    }
+
+    /// The newest pixels of an image that are ready.
+    fn last_of(&self, id: u32) -> Option<Name> {
+        let ready = self.pictures.iter().filter(|(name, made)| name.0 == id && made.is_some());
+        ready.map(|(name, _)| *name).max()
+    }
+
     fn placed(&self, frame: &Frame, metrics: &Metrics) -> Vec<Picture> {
         frame
             .images
             .iter()
             .filter_map(|placement| {
-                let image = self.pictures.get(&pictures::name(&placement.image))?.clone()?;
+                let name = pictures::name(&placement.image);
+                let last = || self.pictures.get(&self.last_of(name.0)?)?.clone();
+                let image = self.pictures.get(&name).cloned().flatten().or_else(|| {
+                    let (wide, high) = (placement.image.width, placement.image.height);
+                    last().filter(|last| {
+                        let size = last.size(0);
+                        (size.width.0, size.height.0) == (wide as i32, high as i32)
+                    })
+                })?;
                 let (seen, whole) = pictures::place(placement, metrics)?;
                 Some(Picture { image, layer: placement.layer, seen, whole })
             })
@@ -1431,7 +1488,14 @@ fn cell_color(color: CellColor, at: Option<(&RowContent, u16)>, colors: &Colors)
     }
 }
 
-fn options(settings: &TerminalSettings) -> Options {
+/// `launch` is what a program will be started by: it says where that may leave
+/// an image.
+fn options(settings: &TerminalSettings, launch: Option<&Launch>) -> Options {
+    let folder = launch.map(|launch| {
+        let environment = launch.platform.environment();
+        let named = environment.get(if cfg!(windows) { "TEMP" } else { "TMPDIR" });
+        named.map_or_else(std::env::temp_dir, PathBuf::from)
+    });
     Options {
         colors: settings.colors.clone(),
         cursor: settings.cursor,
@@ -1440,6 +1504,7 @@ fn options(settings: &TerminalSettings) -> Options {
         scrollback_bytes: settings.scrollback_bytes,
         option_as_alt: settings.option_as_alt,
         terminfo: shell::TERM.to_owned(),
+        image_folder: folder,
         ..Options::default()
     }
 }

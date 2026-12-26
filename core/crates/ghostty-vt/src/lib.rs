@@ -10,6 +10,7 @@
 //! [`Terminal`] is the same thing on one thread.
 #![allow(unsafe_code)] // Calls into libghostty-vt.
 
+mod dump;
 mod event;
 mod frame;
 mod image;

@@ -1,0 +1,400 @@
+== size 80x24 total 110
+== answers 426
+[24;1R[?24;1;1RP1$r0m\P1$r1 q\P1$r1;24r\[?0u[?1;2$y[?5;2$y[?6;2$y[?7;1$y[?9;2$y[?12;1$y[?25;1$y[?45;2$y[?47;2$y[?66;2$y[?69;2$y[?1000;2$y[?1002;2$y[?1003;2$y[?1004;2$y[?1005;2$y[?1006;2$y[?1007;1$y[?1015;2$y[?1016;2$y[?1035;1$y[?1036;1$y[?1039;2$y[?1045;2$y[?1047;2$y[?1048;2$y[?1049;2$y[?2004;2$y[?2026;2$y[?2027;1$y[?2031;2$y[?2048;2$y[4;2$y[20;2$y[8;24;80t[?62;22;52c[?9999;0$y
+== plain 3571
+* commit 119cc0ab3202639d4d2e0a19d419348e584cccfa (HEAD -> main)
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:31:40 2023 +0000
+| 
+|     area: change 11, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit ae9da06532178a605a16c805b431f53ebf6a919b
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:30:00 2023 +0000
+| 
+|     area: change 10, with a subject that is long enough to be wrapped or cut at the side
+|   
+*   commit 94ca9016979a7ad11f338c5fdb07c50619b4cc48
+|\  Merge: 3730190 c06d96f
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:28:40 2023 +0000
+| | 
+| |     Merge topic-6
+| | 
+| * commit c06d96f3c946bb4bcd52a0047363364d5f5c5496 (topic-6)
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:28:30 2023 +0000
+| | 
+| |     topic-6: düzeltme 修正
+| | 
+* | commit 3730190defbe4ad7c83a28bc232856ea60bd721e
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:28:20 2023 +0000
+| | 
+| |     area: change 9, with a subject that is long enough to be wrapped or cut at the side
+| | 
+* | commit a4e8bd4910a4b4ddd1226d73b84f420d01d42291
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:26:40 2023 +0000
+| | 
+| |     area: change 8, with a subject that is long enough to be wrapped or cut at the side
+| | 
+* | commit 8835fd512ed8321d7bd5ab2069a65bd48cddb1d5
+|/  Author: Someone <someone@example.com>
+|   Date:   Tue Nov 14 22:25:00 2023 +0000
+|   
+|       area: change 7, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit cb83a29a08f8aca3210300cdc1441f09155cf76d
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:23:20 2023 +0000
+| 
+|     area: change 6, with a subject that is long enough to be wrapped or cut at the side
+|   
+*   commit 11104b191967c629892cc67dfac3f19f67c503fc
+|\  Merge: 4edb1eb cb14088
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:22:00 2023 +0000
+| | 
+| |     Merge topic-3
+| | 
+| * commit cb140887fa4d717dfc8940ba5cb8dee1577167e4 (topic-3)
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:21:50 2023 +0000
+| | 
+| |     topic-3: düzeltme 修正
+| | 
+* | commit 4edb1eb747359134ecf4740cf64d7a32919df6e7
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:21:40 2023 +0000
+| | 
+| |     area: change 5, with a subject that is long enough to be wrapped or cut at the side
+| | 
+* | commit b0d45d752af5e3c10b69b90e7d580337237ae4ea
+|/  Author: Someone <someone@example.com>
+|   Date:   Tue Nov 14 22:20:00 2023 +0000
+|   
+|       area: change 4, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit 328333e192f15947749f4d331071498b26771c64
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:18:20 2023 +0000
+| 
+|     area: change 3, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit 2b95e3d2efe7b08a0110664e3238917c9a96331f
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:16:40 2023 +0000
+| 
+|     area: change 2, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit fd876001dc49b626e14ceb70d8232374b1de60ce
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:15:00 2023 +0000
+| 
+|     area: change 1, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit fce2eefa7763aca4c8d76f8ef2deca79c5014301
+  Author: Someone <someone@example.com>
+  Date:   Tue Nov 14 22:13:20 2023 +0000
+  
+      area: change 0, with a subject that is long enough to be wrapped or cut at the side
+== vt 7598
+]10;rgb:ff/ff/ff\]11;rgb:28/2c/34\* [0m[38;2;240;198;116mcommit 119cc0ab3202639d4d2e0a19d419348e584cccfa ([0m[1m[38;2;138;190;183mHEAD[0m[38;2;240;198;116m -> [0m[1m[38;2;181;189;104mmain[0m[38;2;240;198;116m)[0m
+[0m[38;2;204;102;102m|[0m Author: Someone <someone@example.com>
+[0m[38;2;204;102;102m|[0m Date:   Tue Nov 14 22:31:40 2023 +0000
+[0m[38;2;204;102;102m|[0m 
+[0m[38;2;204;102;102m|[0m     area: change 11, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;204;102;102m|[0m 
+* [0m[38;2;240;198;116mcommit ae9da06532178a605a16c805b431f53ebf6a919b[0m
+[0m[38;2;204;102;102m|[0m Author: Someone <someone@example.com>
+[0m[38;2;204;102;102m|[0m Date:   Tue Nov 14 22:30:00 2023 +0000
+[0m[38;2;204;102;102m|[0m 
+[0m[38;2;204;102;102m|[0m     area: change 10, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;204;102;102m|[0m   
+*   [0m[38;2;240;198;116mcommit 94ca9016979a7ad11f338c5fdb07c50619b4cc48[0m
+[0m[38;2;181;189;104m|[0m[38;2;240;198;116m\[0m  Merge: 3730190 c06d96f
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:28:40 2023 +0000
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m     Merge topic-6
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;181;189;104m|[0m * [0m[38;2;240;198;116mcommit c06d96f3c946bb4bcd52a0047363364d5f5c5496 ([0m[1m[38;2;181;189;104mtopic-6[0m[38;2;240;198;116m)[0m
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:28:30 2023 +0000
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m     topic-6: düzeltme 修正
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m 
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116mcommit 3730190defbe4ad7c83a28bc232856ea60bd721e[0m
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:28:20 2023 +0000
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m     area: change 9, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m 
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116mcommit a4e8bd4910a4b4ddd1226d73b84f420d01d42291[0m
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:26:40 2023 +0000
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m     area: change 8, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m 
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116mcommit 8835fd512ed8321d7bd5ab2069a65bd48cddb1d5[0m
+[0m[38;2;240;198;116m|/[0m  Author: Someone <someone@example.com>
+[0m[38;2;240;198;116m|[0m   Date:   Tue Nov 14 22:25:00 2023 +0000
+[0m[38;2;240;198;116m|[0m   
+[0m[38;2;240;198;116m|[0m       area: change 7, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;240;198;116m|[0m 
+* [0m[38;2;240;198;116mcommit cb83a29a08f8aca3210300cdc1441f09155cf76d[0m
+[0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:23:20 2023 +0000
+[0m[38;2;240;198;116m|[0m 
+[0m[38;2;240;198;116m|[0m     area: change 6, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;240;198;116m|[0m   
+*   [0m[38;2;240;198;116mcommit 11104b191967c629892cc67dfac3f19f67c503fc[0m
+[0m[38;2;129;162;190m|[0m[38;2;178;148;187m\[0m  Merge: 4edb1eb cb14088
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:22:00 2023 +0000
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m 
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m     Merge topic-3
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m 
+[0m[38;2;129;162;190m|[0m * [0m[38;2;240;198;116mcommit cb140887fa4d717dfc8940ba5cb8dee1577167e4 ([0m[1m[38;2;181;189;104mtopic-3[0m[38;2;240;198;116m)[0m
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:21:50 2023 +0000
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m 
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m     topic-3: düzeltme 修正
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m 
+* [0m[38;2;178;148;187m|[0m [0m[38;2;240;198;116mcommit 4edb1eb747359134ecf4740cf64d7a32919df6e7[0m
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:21:40 2023 +0000
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m 
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m     area: change 5, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m 
+* [0m[38;2;178;148;187m|[0m [0m[38;2;240;198;116mcommit b0d45d752af5e3c10b69b90e7d580337237ae4ea[0m
+[0m[38;2;178;148;187m|/[0m  Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m   Date:   Tue Nov 14 22:20:00 2023 +0000
+[0m[38;2;178;148;187m|[0m   
+[0m[38;2;178;148;187m|[0m       area: change 4, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m 
+* [0m[38;2;240;198;116mcommit 328333e192f15947749f4d331071498b26771c64[0m
+[0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:18:20 2023 +0000
+[0m[38;2;178;148;187m|[0m 
+[0m[38;2;178;148;187m|[0m     area: change 3, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m 
+* [0m[38;2;240;198;116mcommit 2b95e3d2efe7b08a0110664e3238917c9a96331f[0m
+[0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:16:40 2023 +0000
+[0m[38;2;178;148;187m|[0m 
+[0m[38;2;178;148;187m|[0m     area: change 2, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m 
+* [0m[38;2;240;198;116mcommit fd876001dc49b626e14ceb70d8232374b1de60ce[0m
+[0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:15:00 2023 +0000
+[0m[38;2;178;148;187m|[0m 
+[0m[38;2;178;148;187m|[0m     area: change 1, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m 
+* [0m[38;2;240;198;116mcommit fce2eefa7763aca4c8d76f8ef2deca79c5014301[0m
+  Author: Someone <someone@example.com>
+  Date:   Tue Nov 14 22:13:20 2023 +0000
+  
+      area: change 0, with a subject that is long enough to be wrapped or cut at the side
+
+== size 57x18 total 113
+== answers 426
+[18;1R[?18;1;1RP1$r0m\P1$r1 q\P1$r1;18r\[?0u[?1;2$y[?5;2$y[?6;2$y[?7;1$y[?9;2$y[?12;1$y[?25;1$y[?45;2$y[?47;2$y[?66;2$y[?69;2$y[?1000;2$y[?1002;2$y[?1003;2$y[?1004;2$y[?1005;2$y[?1006;2$y[?1007;1$y[?1015;2$y[?1016;2$y[?1035;1$y[?1036;1$y[?1039;2$y[?1045;2$y[?1047;2$y[?1048;2$y[?1049;2$y[?2004;2$y[?2026;2$y[?2027;1$y[?2031;2$y[?2048;2$y[4;2$y[20;2$y[8;18;57t[?62;22;52c[?9999;0$y
+== plain 3571
+* commit 119cc0ab3202639d4d2e0a19d419348e584cccfa (HEAD -> main)
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:31:40 2023 +0000
+| 
+|     area: change 11, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit ae9da06532178a605a16c805b431f53ebf6a919b
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:30:00 2023 +0000
+| 
+|     area: change 10, with a subject that is long enough to be wrapped or cut at the side
+|   
+*   commit 94ca9016979a7ad11f338c5fdb07c50619b4cc48
+|\  Merge: 3730190 c06d96f
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:28:40 2023 +0000
+| | 
+| |     Merge topic-6
+| | 
+| * commit c06d96f3c946bb4bcd52a0047363364d5f5c5496 (topic-6)
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:28:30 2023 +0000
+| | 
+| |     topic-6: düzeltme 修正
+| | 
+* | commit 3730190defbe4ad7c83a28bc232856ea60bd721e
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:28:20 2023 +0000
+| | 
+| |     area: change 9, with a subject that is long enough to be wrapped or cut at the side
+| | 
+* | commit a4e8bd4910a4b4ddd1226d73b84f420d01d42291
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:26:40 2023 +0000
+| | 
+| |     area: change 8, with a subject that is long enough to be wrapped or cut at the side
+| | 
+* | commit 8835fd512ed8321d7bd5ab2069a65bd48cddb1d5
+|/  Author: Someone <someone@example.com>
+|   Date:   Tue Nov 14 22:25:00 2023 +0000
+|   
+|       area: change 7, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit cb83a29a08f8aca3210300cdc1441f09155cf76d
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:23:20 2023 +0000
+| 
+|     area: change 6, with a subject that is long enough to be wrapped or cut at the side
+|   
+*   commit 11104b191967c629892cc67dfac3f19f67c503fc
+|\  Merge: 4edb1eb cb14088
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:22:00 2023 +0000
+| | 
+| |     Merge topic-3
+| | 
+| * commit cb140887fa4d717dfc8940ba5cb8dee1577167e4 (topic-3)
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:21:50 2023 +0000
+| | 
+| |     topic-3: düzeltme 修正
+| | 
+* | commit 4edb1eb747359134ecf4740cf64d7a32919df6e7
+| | Author: Someone <someone@example.com>
+| | Date:   Tue Nov 14 22:21:40 2023 +0000
+| | 
+| |     area: change 5, with a subject that is long enough to be wrapped or cut at the side
+| | 
+* | commit b0d45d752af5e3c10b69b90e7d580337237ae4ea
+|/  Author: Someone <someone@example.com>
+|   Date:   Tue Nov 14 22:20:00 2023 +0000
+|   
+|       area: change 4, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit 328333e192f15947749f4d331071498b26771c64
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:18:20 2023 +0000
+| 
+|     area: change 3, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit 2b95e3d2efe7b08a0110664e3238917c9a96331f
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:16:40 2023 +0000
+| 
+|     area: change 2, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit fd876001dc49b626e14ceb70d8232374b1de60ce
+| Author: Someone <someone@example.com>
+| Date:   Tue Nov 14 22:15:00 2023 +0000
+| 
+|     area: change 1, with a subject that is long enough to be wrapped or cut at the side
+| 
+* commit fce2eefa7763aca4c8d76f8ef2deca79c5014301
+  Author: Someone <someone@example.com>
+  Date:   Tue Nov 14 22:13:20 2023 +0000
+  
+      area: change 0, with a subject that is long enough to be wrapped or cut at the side
+== vt 7598
+]10;rgb:ff/ff/ff\]11;rgb:28/2c/34\* [0m[38;2;240;198;116mcommit 119cc0ab3202639d4d2e0a19d419348e584cccfa ([0m[1m[38;2;138;190;183mHEAD[0m[38;2;240;198;116m -> [0m[1m[38;2;181;189;104mmain[0m[38;2;240;198;116m)[0m
+[0m[38;2;204;102;102m|[0m Author: Someone <someone@example.com>
+[0m[38;2;204;102;102m|[0m Date:   Tue Nov 14 22:31:40 2023 +0000
+[0m[38;2;204;102;102m|[0m 
+[0m[38;2;204;102;102m|[0m     area: change 11, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;204;102;102m|[0m 
+* [0m[38;2;240;198;116mcommit ae9da06532178a605a16c805b431f53ebf6a919b[0m
+[0m[38;2;204;102;102m|[0m Author: Someone <someone@example.com>
+[0m[38;2;204;102;102m|[0m Date:   Tue Nov 14 22:30:00 2023 +0000
+[0m[38;2;204;102;102m|[0m 
+[0m[38;2;204;102;102m|[0m     area: change 10, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;204;102;102m|[0m   
+*   [0m[38;2;240;198;116mcommit 94ca9016979a7ad11f338c5fdb07c50619b4cc48[0m
+[0m[38;2;181;189;104m|[0m[38;2;240;198;116m\[0m  Merge: 3730190 c06d96f
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:28:40 2023 +0000
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m     Merge topic-6
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;181;189;104m|[0m * [0m[38;2;240;198;116mcommit c06d96f3c946bb4bcd52a0047363364d5f5c5496 ([0m[1m[38;2;181;189;104mtopic-6[0m[38;2;240;198;116m)[0m
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:28:30 2023 +0000
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m     topic-6: düzeltme 修正
+[0m[38;2;181;189;104m|[0m [0m[38;2;240;198;116m|[0m 
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116mcommit 3730190defbe4ad7c83a28bc232856ea60bd721e[0m
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:28:20 2023 +0000
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m     area: change 9, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m 
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116mcommit a4e8bd4910a4b4ddd1226d73b84f420d01d42291[0m
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:26:40 2023 +0000
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m 
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m     area: change 8, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m|[0m 
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116mcommit 8835fd512ed8321d7bd5ab2069a65bd48cddb1d5[0m
+[0m[38;2;240;198;116m|/[0m  Author: Someone <someone@example.com>
+[0m[38;2;240;198;116m|[0m   Date:   Tue Nov 14 22:25:00 2023 +0000
+[0m[38;2;240;198;116m|[0m   
+[0m[38;2;240;198;116m|[0m       area: change 7, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;240;198;116m|[0m 
+* [0m[38;2;240;198;116mcommit cb83a29a08f8aca3210300cdc1441f09155cf76d[0m
+[0m[38;2;240;198;116m|[0m Author: Someone <someone@example.com>
+[0m[38;2;240;198;116m|[0m Date:   Tue Nov 14 22:23:20 2023 +0000
+[0m[38;2;240;198;116m|[0m 
+[0m[38;2;240;198;116m|[0m     area: change 6, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;240;198;116m|[0m   
+*   [0m[38;2;240;198;116mcommit 11104b191967c629892cc67dfac3f19f67c503fc[0m
+[0m[38;2;129;162;190m|[0m[38;2;178;148;187m\[0m  Merge: 4edb1eb cb14088
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:22:00 2023 +0000
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m 
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m     Merge topic-3
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m 
+[0m[38;2;129;162;190m|[0m * [0m[38;2;240;198;116mcommit cb140887fa4d717dfc8940ba5cb8dee1577167e4 ([0m[1m[38;2;181;189;104mtopic-3[0m[38;2;240;198;116m)[0m
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:21:50 2023 +0000
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m 
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m     topic-3: düzeltme 修正
+[0m[38;2;129;162;190m|[0m [0m[38;2;178;148;187m|[0m 
+* [0m[38;2;178;148;187m|[0m [0m[38;2;240;198;116mcommit 4edb1eb747359134ecf4740cf64d7a32919df6e7[0m
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:21:40 2023 +0000
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m 
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m     area: change 5, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m [0m[38;2;178;148;187m|[0m 
+* [0m[38;2;178;148;187m|[0m [0m[38;2;240;198;116mcommit b0d45d752af5e3c10b69b90e7d580337237ae4ea[0m
+[0m[38;2;178;148;187m|/[0m  Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m   Date:   Tue Nov 14 22:20:00 2023 +0000
+[0m[38;2;178;148;187m|[0m   
+[0m[38;2;178;148;187m|[0m       area: change 4, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m 
+* [0m[38;2;240;198;116mcommit 328333e192f15947749f4d331071498b26771c64[0m
+[0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:18:20 2023 +0000
+[0m[38;2;178;148;187m|[0m 
+[0m[38;2;178;148;187m|[0m     area: change 3, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m 
+* [0m[38;2;240;198;116mcommit 2b95e3d2efe7b08a0110664e3238917c9a96331f[0m
+[0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:16:40 2023 +0000
+[0m[38;2;178;148;187m|[0m 
+[0m[38;2;178;148;187m|[0m     area: change 2, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m 
+* [0m[38;2;240;198;116mcommit fd876001dc49b626e14ceb70d8232374b1de60ce[0m
+[0m[38;2;178;148;187m|[0m Author: Someone <someone@example.com>
+[0m[38;2;178;148;187m|[0m Date:   Tue Nov 14 22:15:00 2023 +0000
+[0m[38;2;178;148;187m|[0m 
+[0m[38;2;178;148;187m|[0m     area: change 1, with a subject that is long enough to be wrapped or cut at the side
+[0m[38;2;178;148;187m|[0m 
+* [0m[38;2;240;198;116mcommit fce2eefa7763aca4c8d76f8ef2deca79c5014301[0m
+  Author: Someone <someone@example.com>
+  Date:   Tue Nov 14 22:13:20 2023 +0000
+  
+      area: change 0, with a subject that is long enough to be wrapped or cut at the side
+

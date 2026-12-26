@@ -13,6 +13,7 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// What came out of the bytes fed in.
 #[derive(Debug, Default)]
@@ -128,6 +129,9 @@ pub enum CommandStep {
     /// The command ended.
     End {
         exit_code: Option<i32>,
+        /// How long it ran, by when both words of it were read; None when it
+        /// wasn't said to start: Return on an empty line, or Control-C.
+        ran: Option<Duration>,
     },
 }
 
@@ -198,6 +202,8 @@ pub(crate) struct State {
     pub aside: Option<Vec<u8>>,
     /// What the person last pasted, for the read a paste event leads to.
     pub pasted: Vec<u8>,
+    /// When the command that runs now started.
+    started: Option<Instant>,
     pub size: Size,
     pub background: Rgb,
     pub version: Vec<u8>,
@@ -221,6 +227,7 @@ impl State {
             held: 0,
             aside: None,
             pasted: Vec::new(),
+            started: None,
             size,
             background: Rgb::default(),
             version,
@@ -608,11 +615,22 @@ unsafe extern "C" fn on_command(
                 CommandStep::Output { command: (!command.is_empty()).then(|| text(command)) }
             }
             sys::GHOSTTY_SEMANTIC_PROMPT_COMMAND_END => {
-                CommandStep::End { exit_code: event.has_exit_code.then_some(event.exit_code) }
+                let exit_code = event.has_exit_code.then_some(event.exit_code);
+                CommandStep::End { exit_code, ran: None }
             }
             _ => return,
         };
         with(userdata, (), |state| {
+            let mut step = step;
+            match &mut step {
+                CommandStep::Output { .. } => state.started = Some(Instant::now()),
+                CommandStep::End { ran, .. } => {
+                    *ran = state.started.take().map(|started| started.elapsed());
+                }
+                // Its end went unsaid.
+                CommandStep::Prompt(PromptKind::Primary) => state.started = None,
+                CommandStep::Prompt(_) | CommandStep::Input => {}
+            }
             let at = state.marks.at_cursor(terminal);
             state.push(Event::Command(CommandMark { step, at }));
         });

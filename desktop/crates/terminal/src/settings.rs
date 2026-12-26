@@ -4,7 +4,7 @@
 use crate::pane::performs;
 use ghostty_config::{
     Action, Adjustment, CellColor, ClipboardAccess, Config, CopyOnSelect, CursorStyle, Keybinds,
-    OptionAsAlt as Alt, ScrollMultiplier,
+    OptionAsAlt as Alt, ScrollMultiplier, ShellFeatures, ShellIntegration,
 };
 use ghostty_vt::{Colors, CursorShape, OptionAsAlt, Rgb};
 use gpui::{Pixels, Point, point, px};
@@ -79,6 +79,9 @@ pub struct TerminalSettings {
     /// Whether what is typed at a password prompt is kept from other programs,
     /// where the system can.
     pub auto_secure_input: bool,
+    /// For the next shell started.
+    pub shell_integration: ShellIntegration,
+    pub shell_features: ShellFeatures,
     pub keybinds: Keybinds,
 }
 
@@ -144,6 +147,8 @@ impl Default for TerminalSettings {
             scroll: ScrollMultiplier { precision: 1.0, discrete: 3.0 },
             plain_links: true,
             auto_secure_input: true,
+            shell_integration: ShellIntegration::default(),
+            shell_features: ShellFeatures::default(),
             keybinds,
         }
     }
@@ -243,6 +248,8 @@ impl TerminalSettings {
         set_to(&mut settings.scroll, config.scroll_multiplier);
         set_to(&mut settings.plain_links, config.link_url);
         set_to(&mut settings.auto_secure_input, config.auto_secure_input);
+        set_to(&mut settings.shell_integration, config.shell_integration);
+        set_to(&mut settings.shell_features, config.shell_features);
         settings.keybinds.clone_from(&config.keybinds);
         settings.keybinds.retain(performs);
         settings
