@@ -9,6 +9,7 @@ use crate::process::Environment;
 use crate::secrets::{MemorySecrets, SecretStore, system_secrets};
 use crate::secure_input::SecureInput;
 use crate::trash::Trash;
+use crate::watch::Watchers;
 
 /// Set to anything but `0`, this run is isolated: `1` in a folder of its own
 /// that goes with it, or a full path in that folder, which stays. An isolated
@@ -30,13 +31,31 @@ struct Inner {
     secrets: OnceLock<Arc<dyn SecretStore>>,
     /// None in an isolated run, and where there is none.
     secure_input: Option<SecureInput>,
+    watchers: Watchers,
     isolated: Option<Isolated>,
 }
 
 struct Isolated {
     root: PathBuf,
     /// Removes `root` at the end, when it was made here.
-    _own: Option<tempfile::TempDir>,
+    own: Option<tempfile::TempDir>,
+}
+
+/// Windows removes no folder that a program was started in or has a file open
+/// in, and one that was told to end a moment ago takes another to be gone.
+impl Drop for Isolated {
+    fn drop(&mut self) {
+        let Some(own) = self.own.take_if(|_| cfg!(windows)) else { return };
+        let folder = own.keep();
+        for _ in 0..250 {
+            match std::fs::remove_dir_all(&folder) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                _ => return,
+            }
+        }
+    }
 }
 
 impl Platform {
@@ -68,6 +87,7 @@ impl Platform {
             folders,
             secrets: OnceLock::new(),
             secure_input: SecureInput::system(),
+            watchers: Watchers::default(),
             isolated: None,
         })))
     }
@@ -95,7 +115,8 @@ impl Platform {
             folders,
             secrets: OnceLock::new(),
             secure_input: None,
-            isolated: Some(Isolated { root, _own: own }),
+            watchers: Watchers::default(),
+            isolated: Some(Isolated { root, own }),
         })))
     }
 
@@ -134,6 +155,11 @@ impl Platform {
     /// person is using.
     pub fn secure_input(&self) -> Option<&SecureInput> {
         self.0.secure_input.as_ref()
+    }
+
+    /// The watchers that whoever follows the same folder shares.
+    pub fn watchers(&self) -> &Watchers {
+        &self.0.watchers
     }
 
     /// The system's trash, or in an isolated run a folder of its own.

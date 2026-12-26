@@ -12,6 +12,7 @@ publish.workspace = true
 diagnose = [
     "dep:ghostty-vt",
     "dep:image",
+    "dep:windows",
     "gpui/profiler",
     "gpui/test-support",
     "gpui_platform/test-support",
@@ -40,6 +41,10 @@ objc2-core-graphics = { workspace = true, features = ["CGColorSpace"] }
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"] }
 raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+# What the app uses of the machine, for `diagnose`.
+windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_Threading"], optional = true }
 
 [dev-dependencies]
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }

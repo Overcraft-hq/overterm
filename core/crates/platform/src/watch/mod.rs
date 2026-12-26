@@ -10,8 +10,16 @@
 //!   [`WatchError::TooManyFolders`] at the start, [`Change::Unwatched`] later.
 //!   What another computer changes on a network disk isn't seen, nor is a
 //!   folder above a root being renamed.
-//! - **Windows**: not yet. It will be `ReadDirectoryChangesW`, one handle a
-//!   root, whose full buffer is a [`Change::Rescan`].
+//! - **Windows**: `ReadDirectoryChangesW`, one of them a root, whatever is
+//!   below it. More than it has room for between two readings is a
+//!   [`Change::Rescan`]. A root, and all below it, can be renamed, deleted and
+//!   replaced as if nobody watched. **No folder above it can be renamed**, by
+//!   whoever tries, until shortly after the watcher is dropped: watch a
+//!   worktree from its top, not a folder in it. Something moved to
+//!   another folder is told as removed there and created here, and a change of
+//!   attributes or permissions as modified; a folder's own aren't told.
+//!
+//! Those who follow the same folder share one watcher: [`Watchers`].
 //!
 //! A change is a hint, on every system: look at the disk for what is there
 //! now. Several changes to one thing are told as one, FSEvents repeats old
@@ -23,12 +31,19 @@ mod system;
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
 mod system;
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod system;
+
+mod shared;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+
+pub use shared::{Following, Reach, Watchers};
 
 /// More things than this between two tellings are told as a rescan: whoever
 /// listens reads the folder faster than the list.
@@ -53,6 +68,9 @@ pub struct Watch {
     /// Plays the system's limit in a test: the real one is the person's.
     #[cfg(all(test, target_os = "linux"))]
     most_folders: usize,
+    /// Plays a disk that only knows the older way of telling.
+    #[cfg(all(test, windows))]
+    is_told_less: bool,
 }
 
 impl Watch {
@@ -65,6 +83,8 @@ impl Watch {
             skip: None,
             #[cfg(all(test, target_os = "linux"))]
             most_folders: usize::MAX,
+            #[cfg(all(test, windows))]
+            is_told_less: false,
         }
     }
 
@@ -103,7 +123,8 @@ impl fmt::Debug for Watch {
 }
 
 /// Paths are real ones, every link on the way resolved (`/private/var` on
-/// macOS): compare them with [`std::fs::canonicalize`]'s.
+/// macOS, `\\\\?\\C:\\` on Windows): compare them with
+/// [`std::fs::canonicalize`]'s.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     /// Something directly in this folder changed. Only with [`Detail::Folders`].
@@ -118,6 +139,51 @@ pub enum Change {
     /// A root was deleted, renamed or replaced: nothing more is told of it.
     /// Watch it again once it is back.
     RootGone(PathBuf),
+}
+
+/// What a [`Change`] says of one file or folder; of several, the greatest
+/// counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Concern {
+    /// Nothing.
+    None,
+    /// Something was lost: it may have changed. Whoever asks looks at its date
+    /// before others hear of it.
+    Perhaps,
+    /// It changed, or what it is in was moved, deleted or replaced.
+    Itself,
+    /// Nothing more is told of it.
+    Lost,
+}
+
+impl Change {
+    /// What this says of `path`, a real path like those told of. What changed
+    /// inside a folder is not said of the folder.
+    pub fn concerns(&self, path: &Path) -> Concern {
+        let (changed, says) = match self {
+            // A folder is modified as well when something in it comes or goes.
+            Self::Item(item)
+                if item.path != path && !(item.created || item.removed || item.renamed) =>
+            {
+                return Concern::None;
+            }
+            Self::Item(item) => (&item.path, Concern::Itself),
+            Self::In(folder) | Self::Rescan(folder) => (folder, Concern::Perhaps),
+            Self::Unwatched { folder, .. } | Self::RootGone(folder) => (folder, Concern::Lost),
+        };
+        if is_at_or_in(path, changed) { says } else { Concern::None }
+    }
+}
+
+/// `path.starts_with(folder)`, asked of ten thousand at a time: by the bytes,
+/// as both are written alike.
+fn is_at_or_in(path: &Path, folder: &Path) -> bool {
+    let (path, folder) = (path.as_os_str().as_encoded_bytes(), folder.as_os_str());
+    path.strip_prefix(folder.as_encoded_bytes()).is_some_and(|rest| {
+        let is_parted = |byte: u8| std::path::is_separator(char::from(byte));
+        rest.first().is_none_or(|byte| is_parted(*byte))
+            || folder.as_encoded_bytes().last().is_some_and(|byte| is_parted(*byte))
+    })
 }
 
 /// What happened to a file or a folder since it was last told of; several at
@@ -137,7 +203,6 @@ pub struct Item {
 }
 
 impl Item {
-    #[cfg_attr(windows, allow(dead_code, reason = "nothing is watched there yet"))]
     fn new(path: PathBuf, is_folder: bool) -> Self {
         Self {
             path,
@@ -171,13 +236,10 @@ pub enum WatchError {
     TooManyWatchers,
     #[error("folders can't be watched: {0}")]
     Failed(String),
-    #[error("folders can't be watched on Windows yet")]
-    NotYet,
 }
 
 /// Watches until it is dropped.
 pub struct Watcher {
-    #[cfg(unix)]
     _system: system::System,
 }
 
@@ -192,16 +254,8 @@ impl Watcher {
         watch: Watch,
         tell: impl FnMut(Vec<Change>) + Send + 'static,
     ) -> Result<Self, WatchError> {
-        #[cfg(windows)]
-        {
-            let _ = (watch, tell);
-            Err(WatchError::NotYet)
-        }
-        #[cfg(unix)]
-        {
-            let roots = roots(&watch.roots)?;
-            Ok(Self { _system: system::System::start(roots, &watch, Box::new(tell))? })
-        }
+        let roots = roots(&watch.roots)?;
+        Ok(Self { _system: system::System::start(roots, &watch, Box::new(tell))? })
     }
 }
 
@@ -212,7 +266,6 @@ impl fmt::Debug for Watcher {
 }
 
 /// The roots' real paths, without those inside another.
-#[cfg(unix)]
 fn roots(given: &[PathBuf]) -> Result<Vec<PathBuf>, WatchError> {
     let mut roots: Vec<PathBuf> = Vec::new();
     for root in given {
@@ -230,7 +283,6 @@ fn roots(given: &[PathBuf]) -> Result<Vec<PathBuf>, WatchError> {
 }
 
 /// What is to be told.
-#[cfg_attr(windows, allow(dead_code, reason = "nothing is watched there yet"))]
 #[derive(Default)]
 struct Pending {
     folders: BTreeSet<PathBuf>,
@@ -240,7 +292,6 @@ struct Pending {
     gone: BTreeSet<PathBuf>,
 }
 
-#[cfg_attr(windows, allow(dead_code, reason = "nothing is watched there yet"))]
 impl Pending {
     fn is_empty(&self) -> bool {
         self.folders.is_empty()
@@ -315,5 +366,5 @@ impl Pending {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;

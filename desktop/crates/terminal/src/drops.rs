@@ -2,12 +2,65 @@
 
 use std::path::Path;
 
+/// How a shell is told that a word is one word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quotes {
+    /// What every other system's shells have.
+    Unix,
+    PowerShell,
+    Cmd,
+}
+
+impl Quotes {
+    /// The ones of the shell a pane was asked for; the person's own when none.
+    pub fn of(shell: Option<&Path>) -> Self {
+        let name = shell.and_then(Path::file_stem).map(|name| name.to_ascii_lowercase());
+        match name.as_deref().and_then(|name| name.to_str()) {
+            Some("cmd") => Self::Cmd,
+            Some("pwsh" | "powershell") => Self::PowerShell,
+            None if cfg!(windows) => Self::PowerShell,
+            _ => Self::Unix,
+        }
+    }
+
+    fn put(self, word: &str) -> String {
+        let plain = |char: char| char.is_alphanumeric() || r"\/._-+:".contains(char);
+        let is_plain = !word.is_empty() && word.chars().all(plain);
+        match self {
+            Self::Unix => quoted(word),
+            _ if is_plain => word.to_owned(),
+            // PowerShell takes the curly ones for quotes too.
+            Self::PowerShell => {
+                let mut text = String::from("'");
+                for char in word.chars().map(shown) {
+                    text.push(char);
+                    if matches!(char, '\'' | '\u{2018}'..='\u{201b}') {
+                        text.push(char);
+                    }
+                }
+                text + "'"
+            }
+            // No name can have a quote in it, and nothing is said of `%` in
+            // them that every program would take back.
+            Self::Cmd => {
+                format!("\"{}\"", word.replace('"', "").chars().map(shown).collect::<String>())
+            }
+        }
+    }
+}
+
+/// These two have no way to write a character out. A name with such a one is
+/// shown to be another, and isn't found.
+fn shown(char: char) -> char {
+    if acts(char) { char::REPLACEMENT_CHARACTER } else { char }
+}
+
 /// The paths as words of a command line, a blank after the last so that the
 /// next thing typed is a word of its own.
-pub fn typed<P: AsRef<Path>>(paths: impl IntoIterator<Item = P>) -> String {
+pub fn typed<P: AsRef<Path>>(paths: impl IntoIterator<Item = P>, quotes: Quotes) -> String {
     let mut text = String::new();
     for path in paths {
-        text.push_str(&quoted(&path.as_ref().to_string_lossy()));
+        text.push_str(&quotes.put(&path.as_ref().to_string_lossy()));
         text.push(' ');
     }
     text
@@ -52,6 +105,27 @@ pub(crate) fn acts(char: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn typed<P: AsRef<Path>>(paths: impl IntoIterator<Item = P>) -> String {
+        super::typed(paths, Quotes::Unix)
+    }
+
+    #[test]
+    fn windows_shells_quote_in_their_own_ways() {
+        let put = |quotes, path: &str| super::typed([path], quotes);
+        for quotes in [Quotes::PowerShell, Quotes::Cmd] {
+            assert_eq!(put(quotes, r"C:\a\şğı日本.txt"), "C:\\a\\şğı日本.txt ");
+            assert!(!put(quotes, "C:\\a\r\u{202e}b").chars().any(acts));
+        }
+        let powershell = |path| put(Quotes::PowerShell, path);
+        assert_eq!(powershell(r"C:\two words"), r"'C:\two words' ");
+        assert_eq!(powershell(r"C:\$(id);`&"), r"'C:\$(id);`&' ");
+        assert_eq!(powershell("C:\\it's ’;id;’"), "'C:\\it''s ’’;id;’’' ");
+        assert_eq!(put(Quotes::Cmd, r"C:\a&calc"), r#""C:\a&calc" "#);
+        let of = |path: &str| Quotes::of(Some(Path::new(path)));
+        assert_eq!((of("cmd.exe"), of("PWSH.EXE")), (Quotes::Cmd, Quotes::PowerShell));
+        assert_eq!(of("/bin/zsh"), Quotes::Unix);
+    }
 
     #[test]
     fn paths_are_words_of_a_command_line() {

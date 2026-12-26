@@ -172,6 +172,24 @@ fn a_settled_file_is_told_by_the_system_alone() {
 }
 
 #[test]
+fn another_file_in_its_place_is_seen_even_of_the_same_length_and_time() {
+    let folder = folder();
+    let (path, other) = (folder.path().join("a.txt"), folder.path().join("b.txt"));
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let write = |path: &Path, text| {
+        fs::write(path, text).unwrap();
+        fs::File::options().write(true).open(path).unwrap().set_modified(old).unwrap();
+    };
+    write(&path, "one");
+    let mut document = Document::open(&path).unwrap();
+    // As an archive unpacked, or a copy that keeps the times.
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    write(&other, "two");
+    fs::rename(&other, &path).unwrap();
+    assert!(matches!(look(&mut document), Outcome::Reloaded(_)));
+}
+
+#[test]
 fn save_as_goes_to_the_new_file_and_follows_it() {
     let folder = folder();
     let (path, copy) = (folder.path().join("a.txt"), folder.path().join("b.md"));

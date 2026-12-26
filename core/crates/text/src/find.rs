@@ -6,6 +6,7 @@
 //! stops within one; a pattern that can (`\s+`, `[^"]*`) needs the text whole,
 //! and stops between two matches.
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -101,6 +102,18 @@ impl Finder {
         found
     }
 
+    /// The matches in `range` one after another, until `visit` says false:
+    /// for whoever counts them, or keeps only the last.
+    pub fn visit(
+        &self,
+        text: &Rope,
+        range: Selection,
+        cancel: &Cancel,
+        mut visit: impl FnMut(Selection) -> bool,
+    ) {
+        self.scan(text, range, cancel, |_, _, place| visit(place));
+    }
+
     /// The next match from `at`, from the start again past the end.
     pub fn find_next(&self, text: &Rope, at: usize, cancel: &Cancel) -> Option<Selection> {
         let at = position::clamp(text, at);
@@ -134,6 +147,49 @@ impl Finder {
             true
         });
         (!cancel.is_cancelled()).then_some(changes)
+    }
+
+    /// What replaces the first match in each of `lines`, or with `all` every
+    /// one, as Vim's `:s` does: a line is matched by itself, whatever the
+    /// pattern, and nothing at its end counts once the line had a match.
+    /// `with` is as for [`Self::replace_all`].
+    pub fn replace_in_lines(
+        &self,
+        text: &Rope,
+        lines: Range<usize>,
+        all: bool,
+        with: &str,
+    ) -> Vec<Change> {
+        let scan = Scanner(text);
+        let template = if self.is_pattern { template(with) } else { with.to_owned() };
+        let mut changes = Vec::new();
+        let mut piece = String::new();
+        for line in lines.start..lines.end.min(position::lines(text)) {
+            let line = scan.numbered(line);
+            piece.clear();
+            text.slice(line.start..line.text_end).chunks().for_each(|chunk| piece.push_str(chunk));
+            let mut had = false;
+            for groups in self.regex.captures_iter(&piece) {
+                let found = groups.get_match();
+                let place = line.start + found.start()..line.start + found.end();
+                let at_the_end = found.is_empty() && found.start() == piece.len();
+                if (had && at_the_end) || (self.whole_word && !scan.is_whole_word(&place)) {
+                    continue;
+                }
+                let mut new = String::new();
+                if self.is_pattern {
+                    groups.expand(&template, &mut new);
+                } else {
+                    new.push_str(&template);
+                }
+                changes.push(Change::new(place, new));
+                had = true;
+                if !all {
+                    break;
+                }
+            }
+        }
+        changes
     }
 
     /// Each match to `visit`, with the piece read and where in it the match
