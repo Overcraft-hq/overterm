@@ -4,7 +4,7 @@
 //!
 //! | | What | macOS | Linux | Windows |
 //! |---|---|---|---|---|
-//! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | not yet: job objects, `ConPTY` |
+//! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | job objects, `ConPTY` |
 //! | [`watch`] | changes in folders | `FSEvents` | inotify | not yet: `ReadDirectoryChangesW` |
 //! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | not yet: the Credential Manager |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | not yet: `IFileOperation` |

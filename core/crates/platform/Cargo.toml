@@ -32,6 +32,21 @@ objc2-core-services = { version = "0.3", default-features = false, features = ["
 objc2-foundation = { workspace = true, features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
 security-framework = "3"
 
+[target.'cfg(windows)'.dependencies]
+# GPUI's own version of it.
+windows = { version = "0.62", features = [
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }
+
 # What the tests run as the app: a program they can kill (tests/warden.rs).
 [[bin]]
 name = "overterm-platform-helper"
