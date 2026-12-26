@@ -1,0 +1,16 @@
+[package]
+name = "overterm-activity"
+description = "What runs on the computer: whose it is, what it uses, which ports it holds, how it is stopped"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# What a row says of time is said in the person's.
+jiff.workspace = true
+# Command lines hold passwords until they are masked.
+zeroize.workspace = true

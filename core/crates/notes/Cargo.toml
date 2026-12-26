@@ -15,7 +15,7 @@ workspace = true
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 # Daily notes, templates and bases reckon in the person's days, which needs
 # their time zone. In the program already, by way of the editor's view.
-jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+jiff.workspace = true
 overterm-platform = { path = "../platform" }
 overterm-text = { path = "../text" }
 serde_json.workspace = true

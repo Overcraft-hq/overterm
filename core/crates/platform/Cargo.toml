@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 tempfile.workspace = true
 thiserror = "2"
-zeroize = "1"
+zeroize.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

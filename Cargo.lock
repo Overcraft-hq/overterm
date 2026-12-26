@@ -4125,6 +4125,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-activity"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-app"
 version = "0.0.0"
 dependencies = [
