@@ -123,7 +123,8 @@ package actor MySQLDriver: DatabaseCancelling {
                 }
             }
         } catch {
-            throw DatabaseError.failed(Self.describe(error))
+            let message = Self.describe(error)
+            throw DatabaseError.failed(message, at: SQLErrorPlace.mysql(message: message, in: sql))
         }
         var result = collected.result
         if !result.hasRows { result.message = "Done" }

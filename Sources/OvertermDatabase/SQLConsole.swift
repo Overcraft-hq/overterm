@@ -24,6 +24,8 @@ package final class SQLConsole: ObservableObject {
         package var written: String?
         /// The connection it ran on: another picked since, it isn't run again there.
         var connection: UUID?
+        /// Where its statement is in the text (`ConsolePlaces`); nil when it wasn't run from there.
+        var place: UUID?
     }
 
     package private(set) var file: URL
@@ -57,6 +59,10 @@ package final class SQLConsole: ObservableObject {
     /// The console's text rewritten: the statement as it was last written
     /// (and before that, newest first), and as it is now.
     package var rewrite: ((_ old: [String], _ new: String) -> Void)?
+    /// The statements run from the text, where they are in it now and where
+    /// they failed. Its errors came, moved or went: `placesChanged`.
+    package private(set) var places = ConsolePlaces()
+    package var placesChanged: (() -> Void)?
     /// The result run again in place, its rows still showing (`browse(_:…)`).
     var browsingRun: UUID?
     /// Each run's rows as edited (`ResultEditor`), made when its grid first shows.
@@ -85,6 +91,8 @@ package final class SQLConsole: ObservableObject {
 
     package func use(_ connection: DatabaseConnection?) {
         for run in runs { run.tail?.stop() }
+        // Another server says nothing of these.
+        if connection?.id != self.connection?.id { change { $0.removeAll() } }
         self.connection = connection
         model.attach(file, to: connection?.id)
         observeSession()
@@ -132,30 +140,92 @@ package final class SQLConsole: ObservableObject {
     /// Database says; a read-only connection refuses a write.
     /// `:name` placeholders are asked for first (DB-G7), their values
     /// written in as the connection's SQL writes values.
-    package func run(_ statements: [String]) {
+    /// `starts`: where each is in the console's text, for an error to be marked at.
+    package func run(_ statements: [String], at starts: [Int]? = nil) {
         guard let session, !statements.isEmpty, !isRunning else { return }
+        let placed = starts.map { place(statements, at: $0) }
         let names = SQLParameters.names(in: statements, kind: session.connection.kind)
         guard names.isEmpty else {
             Task { @MainActor in
-                guard let values = await askParameters(names, parameterValues) else { return }
+                guard let values = await askParameters(names, parameterValues) else { return forget(placed) }
                 parameterValues.merge(values) { $1 }
-                guard let filled = SQLParameters.filled(statements, values: parameterValues, kind: session.connection.kind) else { return }
-                send(filled, written: statements)
+                guard !isRunning, let filled = SQLParameters.filled(statements, values: parameterValues, kind: session.connection.kind) else { return forget(placed) }
+                send(filled, written: statements, placed: placed)
             }
             return
         }
-        send(statements)
+        send(statements, placed: placed)
+    }
+
+    // MARK: An error at its place
+
+    private func change(_ edit: (inout ConsolePlaces) -> Void) {
+        let before = places.errors
+        edit(&places)
+        let after = places.errors
+        guard before.map(\.id) != after.map(\.id) || before.map(\.range) != after.map(\.range) else { return }
+        // Its button comes and goes; a move alone draws nothing here.
+        if before.map(\.id) != after.map(\.id) { objectWillChange.send() }
+        placesChanged?()
+    }
+
+    private func place(_ statements: [String], at starts: [Int]) -> [UUID] {
+        let ids = statements.map { _ in UUID() }
+        change { places in for (index, id) in ids.enumerated() where starts.indices.contains(index) { places.add(id, at: starts[index], text: statements[index]) } }
+        return ids
+    }
+
+    private func forget(_ placed: [UUID]?) {
+        guard let placed else { return }
+        change { places in placed.forEach { places.remove($0) } }
+    }
+
+    /// The text changed: said by its buffer while it processes the edit.
+    package func textEdited(at location: Int, oldLength: Int, newLength: Int) {
+        guard !places.places.isEmpty else { return }
+        let before = places
+        places.edited(at: location, oldLength: oldLength, newLength: newLength)
+        guard before != places else { return }
+        // Once the edit is over: what draws the marks reads the text.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if before.errors.count != self.places.errors.count { self.objectWillChange.send() }
+                self.placesChanged?()
+            }
+        }
+    }
+
+    /// Where the run's statement failed, in the text as it is now.
+    package func errorRange(of run: Run) -> NSRange? { run.place.flatMap { places.places[$0]?.error } }
+
+    /// What a server said of the place, mapped into the statement as written.
+    private func mark(_ run: Run, _ error: Error) {
+        guard let id = run.place else { return }
+        var place: NSRange?
+        if case .failed(_, let at?)? = error as? DatabaseError {
+            if let written = run.written {
+                place = dialect.flatMap { SQLErrorPlace.written(at, statement: written, values: parameterValues, dialect: $0, sent: run.sql) }
+            } else {
+                place = at
+            }
+        }
+        change { $0.fail(id, at: place, message: error.localizedDescription) }
     }
 
     /// `written`: the statements as the console has them, when `:name`s were filled in.
-    private func send(_ statements: [String], written: [String]? = nil) {
+    private func send(_ statements: [String], written: [String]? = nil, placed: [UUID]? = nil) {
         guard let session, !statements.isEmpty, !isRunning else { return }
         // Running from the first question on — a count, a preview, what is
         // asked —: Stop shows, and Run, Commit and Roll Back wait, so two
         // never go at once.
         let mine = beginRun()
         task = Task { @MainActor in
-            defer { endRun(mine) }
+            defer {
+                endRun(mine)
+                // Not followed any more but where it failed.
+                forget(placed?.filter { places.places[$0]?.error == nil })
+            }
             // A stopped count's ROLLBACK goes first.
             _ = await countTask?.value
             for (index, sql) in statements.enumerated() {
@@ -213,7 +283,7 @@ package final class SQLConsole: ObservableObject {
             }
             guard !Task.isCancelled else { return }
             let first = runs.count
-            runs += statements.enumerated().map { Run(sql: $1, running: true, written: written?[safe: $0], connection: session.connection.id) }
+            runs += statements.enumerated().map { Run(sql: $1, running: true, written: written?[safe: $0], connection: session.connection.id, place: placed?[safe: $0]) }
             selected = runs[first].id
             // What ran, for the transaction's state: those that answered,
             // and the one that failed — whatever came after never ran.
@@ -240,6 +310,7 @@ package final class SQLConsole: ObservableObject {
                     if result.hasRows { self.selected = self.runs[at].id }
                 case .failure(let error):
                     self.runs[at].error = error.localizedDescription
+                    self.mark(self.runs[at], error)
                     self.selected = self.runs[at].id
                     self.model.record(statements[index], on: session.connection.id, rows: nil, error: error.localizedDescription)
                 }
@@ -253,6 +324,7 @@ package final class SQLConsole: ObservableObject {
                 runs[old].tail?.stop()
                 editors[runs[old].id] = nil
                 browse.forget(runs[old].id)
+                forget(runs[old].place.map { [$0] })
                 runs.remove(at: old)
             }
             if !runs.contains(where: { $0.id == selected }) { selected = runs.last?.id }
@@ -472,6 +544,7 @@ package final class SQLConsole: ObservableObject {
         editors[run.id] = nil
         if browsingRun == run.id { stop() }
         browse.forget(run.id)
+        forget(run.place.map { [$0] })
         runs.removeAll { $0.id == run.id }
         if selected == run.id { selected = runs.last?.id }
     }

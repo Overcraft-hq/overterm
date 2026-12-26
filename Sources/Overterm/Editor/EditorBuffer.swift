@@ -86,9 +86,9 @@ package final class EditorBuffer {
     package var terraformValidatesOnSave = false
 
     /// The language server's problems, the fields a Kubernetes manifest's
-    /// cluster doesn't know (3.15), and `terraform validate`'s: shown together.
+    /// cluster doesn't know (3.15), `terraform validate`'s, a console's: shown together.
     package var diagnostics: [EditorDiagnostic] {
-        get { serverDiagnostics + kubeDiagnostics + terraformDiagnostics + dockerfileDiagnostics }
+        get { serverDiagnostics + kubeDiagnostics + terraformDiagnostics + dockerfileDiagnostics + consoleDiagnostics }
         set { serverDiagnostics = newValue }
     }
     package var serverDiagnostics: [EditorDiagnostic] = [] { didSet { problemsChanged(from: oldValue, to: serverDiagnostics) } }
@@ -100,6 +100,10 @@ package final class EditorBuffer {
     /// A Dockerfile's: BuildKit's check, asked by its bar's button
     /// (DOCK-N5); dropped at the next edit, which they no longer describe.
     package var dockerfileDiagnostics: [EditorDiagnostic] = [] { didSet { problemsChanged(from: oldValue, to: dockerfileDiagnostics) } }
+
+    /// A SQL console's: where a statement's server says it failed, until
+    /// the text there changes or the statement runs again.
+    package var consoleDiagnostics: [EditorDiagnostic] = [] { didSet { problemsChanged(from: oldValue, to: consoleDiagnostics) } }
 
     /// Whoever set them: an open problems list hears and lists them again (EDIT-N9).
     private func problemsChanged(from old: [EditorDiagnostic], to new: [EditorDiagnostic]) {
@@ -206,6 +210,7 @@ package final class EditorBuffer {
     package func noteEdit(location: Int, oldLength: Int, newLength: Int) {
         version += 1
         painted = IndexSet()
+        consolePart?.textEdited(at: location, oldLength: oldLength, newLength: newLength)
         // Before the layout managers hear of the edit: they lay it out with the folds moved.
         let unfolded = folds.edit(location: location, oldLength: oldLength, newLength: newLength, in: storage.string as NSString)
         if !unfolded.isEmpty {

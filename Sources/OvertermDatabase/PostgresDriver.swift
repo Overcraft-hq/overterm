@@ -128,7 +128,7 @@ package actor PostgresDriver: DatabaseCancelling {
         do {
             try await connection.simpleQuery(sql) { row in collected.add(row) }.get()
         } catch {
-            throw DatabaseError.failed(Self.describe(error))
+            throw DatabaseError.failed(Self.describe(error), at: SQLErrorPlace.postgres(position: (error as? PSQLError)?.serverInfo?[.position], in: sql))
         }
         var result = collected.result
         // No rows, no row description to read the columns from: for a read,

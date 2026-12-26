@@ -143,7 +143,10 @@ package actor DuckDBDriver: DatabaseDriver {
                 defer { duckdb_destroy_prepare(&prepared) }
                 var answer = duckdb_result()
                 defer { duckdb_destroy_result(&answer) }
-                guard duckdb_execute_prepared(prepared, &answer) == DuckDBSuccess else { throw Self.failure(&answer) }
+                guard duckdb_execute_prepared(prepared, &answer) == DuckDBSuccess else {
+                    // What ran is the statement in a wrapper: its place there, moved back.
+                    throw Self.failure(&answer, sent: DuckDBOps.asText(sql, limit: limit + 1)) { DuckDBOps.unwrapped($0, statement: sql) }
+                }
                 var result = QueryResult()
                 // The wrapper's columns are the statement's, one for one;
                 // should they not be, its own names, never a second run.
@@ -160,7 +163,7 @@ package actor DuckDBDriver: DatabaseDriver {
         }
         var answer = duckdb_result()
         defer { duckdb_destroy_result(&answer) }
-        guard duckdb_query(handle, sql, &answer) == DuckDBSuccess else { throw Self.failure(&answer) }
+        guard duckdb_query(handle, sql, &answer) == DuckDBSuccess else { throw Self.failure(&answer, sent: sql) }
         return Self.result(&answer, limit: limit)
     }
 
@@ -194,9 +197,9 @@ package actor DuckDBDriver: DatabaseDriver {
         return statement
     }
 
-    private static func failure(_ result: inout duckdb_result) -> DatabaseError {
+    private static func failure(_ result: inout duckdb_result, sent: String, place: (NSRange) -> NSRange? = { $0 }) -> DatabaseError {
         let message = duckdb_result_error(&result).map { String(cString: $0) } ?? "DuckDB failed."
-        return DatabaseError.failed(DuckDBOps.trimmed(message))
+        return DatabaseError.failed(DuckDBOps.trimmed(message), at: SQLErrorPlace.duckdb(message: message, in: sent).flatMap(place))
     }
 
     /// The rows of a result, every value as text: at most `limit`, and
@@ -309,7 +312,7 @@ package actor DuckDBDriver: DatabaseDriver {
         func exec(_ sql: String) throws -> Int {
             var answer = duckdb_result()
             defer { duckdb_destroy_result(&answer) }
-            guard duckdb_query(handle, sql, &answer) == DuckDBSuccess else { throw Self.failure(&answer) }
+            guard duckdb_query(handle, sql, &answer) == DuckDBSuccess else { throw Self.failure(&answer, sent: sql) }
             return Int(duckdb_rows_changed(&answer))
         }
         _ = try exec("BEGIN TRANSACTION")
@@ -323,7 +326,7 @@ package actor DuckDBDriver: DatabaseDriver {
             _ = try exec("COMMIT")
         } catch {
             _ = try? exec("ROLLBACK")
-            if case DatabaseError.failed(let message) = error, !message.contains("Nothing was saved") {
+            if case DatabaseError.failed(let message, _) = error, !message.contains("Nothing was saved") {
                 throw DatabaseError.failed(message + " — nothing was saved.")
             }
             throw error

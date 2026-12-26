@@ -67,6 +67,33 @@ final class DatabaseDriverTests: XCTestCase {
         await driver.close()
     }
 
+    /// Where a statement fails, as each server says it: PostgreSQL's
+    /// position, MySQL's and MariaDB's rest of the statement, ClickHouse's bytes.
+    func testServersSayWhereAStatementFails() async throws {
+        try XCTSkipUnless(servers, "OVERTERM_DB_TESTS=1 with Scripts/database-test-servers.sh")
+        for (kind, port) in [(DatabaseKind.postgres, 55432), (.mysql, 53306), (.mariadb, 53307), (.clickhouse, 58123)] {
+            let driver = DatabaseDrivers.make(connection(kind, port: port), password: "otpass", serviceAccount: nil)
+            do {
+                try await driver.connect()
+            } catch {
+                XCTFail("\(kind): \(error)")
+                continue
+            }
+            for newline in ["\n", "\r\n"] {
+                let sql = "SELECT 'é👍',\(newline) 1\(newline)  FORM orders WHERE"
+                do {
+                    _ = try await driver.execute(sql, limit: 1)
+                    XCTFail("\(kind) ran it")
+                } catch DatabaseError.failed(let message, let place) {
+                    let word = place.map { (sql as NSString).substring(with: $0) }
+                    // The word it stumbles on: FORM read as an alias, orders after it.
+                    XCTAssertTrue(["FORM", "orders"].contains(word), "\(kind): \(message) — \(word ?? "no place")")
+                }
+            }
+            await driver.close()
+        }
+    }
+
     func testSQLite() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("ot-\(UUID().uuidString).sqlite")
         defer { try? FileManager.default.removeItem(at: file) }

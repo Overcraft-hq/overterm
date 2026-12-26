@@ -194,7 +194,7 @@ extension EditorViewController: CodeTextViewHost {
             guard let url = buffer.url, let onNotesMentioning else { return false }
             onNotesMentioning(NoteCodeReference.relativePath(of: url, in: workspaceRoot?()) ?? url.lastPathComponent)
         case "terraform.validate", "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults",
-            "database.filterRows", "database.columns", "database.record":
+            "database.filterRows", "database.columns", "database.record", "database.goToError":
             return Self.hooks.command.firstAnswer({ $0(self, id, buffer) }) ?? false
         case "editor.markdownPreview":
             guard buffer.language?.id == "markdown" else { return false }
@@ -261,7 +261,7 @@ extension EditorViewController: CodeTextViewHost {
             case "terraform.validate": return buffer.terraformPart != nil
             // A console's: only under a `.sql` file's console.
             case "database.runAll", "database.nextResult", "database.previousResult", "database.focusResults", "database.filterRows", "database.columns",
-                "database.record":
+                "database.record", "database.goToError":
                 return buffer.consolePart != nil
             case "editor.nextFile", "editor.previousFile", "editor.recentFile": return buffers.count > 1
             case "editor.nextProblem", "editor.previousProblem": return !buffer.diagnostics.isEmpty

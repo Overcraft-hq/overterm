@@ -40,13 +40,14 @@ package struct CatalogColumn: Equatable, Hashable, Sendable {
 package enum DatabaseError: LocalizedError, Equatable {
     case notConnected
     case readOnly(String)
-    case failed(String)
+    /// `at`: where in the statement sent, when the server says (`SQLErrorPlace`).
+    case failed(String, at: NSRange? = nil)
 
     package var errorDescription: String? {
         switch self {
         case .notConnected: "Not connected."
         case .readOnly(let verb): "This connection only reads: \(verb.isEmpty ? "the statement" : verb) was not sent."
-        case .failed(let message): message
+        case .failed(let message, _): message
         }
     }
 }

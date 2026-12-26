@@ -56,7 +56,10 @@ package actor SQLiteDriver: DatabaseCancelling {
         let started = Date()
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
-            throw DatabaseError.failed(String(cString: sqlite3_errmsg(db)))
+            // Read before anything else is asked of the connection.
+            let offset = Int(sqlite3_error_offset(db))
+            let message = String(cString: sqlite3_errmsg(db))
+            throw DatabaseError.failed(message, at: SQLErrorPlace.sqlite(offset: offset, message: message, in: sql))
         }
         defer { sqlite3_finalize(statement) }
         var result = QueryResult()

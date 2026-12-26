@@ -87,7 +87,7 @@ package actor KafkaDriver: DatabaseDriver {
             } catch let error as DatabaseError {
                 await close()
                 // A password refused is refused by every broker: said at once.
-                if case .failed(let message) = error, message.hasPrefix("Authentication failed") { throw error }
+                if case .failed(let message, _) = error, message.hasPrefix("Authentication failed") { throw error }
                 failures.append(error.localizedDescription)
             } catch {
                 await close()

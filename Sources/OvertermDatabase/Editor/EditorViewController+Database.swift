@@ -41,6 +41,10 @@ extension EditorViewController {
             guard let self, let buffer else { return }
             self.rewriteConsole(buffer, old: old, new: new)
         }
+        console.placesChanged = { [weak self, weak buffer] in
+            guard let self, let buffer else { return }
+            self.showConsoleErrors(buffer)
+        }
         buffer.sqlConsole = console
         if let session = console.session { Task { await session.open() } }
     }
@@ -70,7 +74,8 @@ extension EditorViewController {
                     insert: { [weak self] sql in self?.insertIntoConsole(sql) },
                     openTrace: { id in Self.onOpenTrace?(id) },
                     statement: { [weak self] in self?.consoleStatementText() },
-                    format: { [weak self] in _ = self?.formatConsoleStatement() })
+                    format: { [weak self] in _ = self?.formatConsoleStatement() },
+                    goToError: { [weak self] id in _ = self?.goToConsoleError(of: id) })
             })
         // Results arriving make room for them; the toolbar alone is a strip.
         consoleObserver = console.$runs.map(\.isEmpty).removeDuplicates().sink { [weak self] empty in
@@ -158,9 +163,10 @@ extension EditorViewController {
         let kind = console.connection?.kind ?? .postgres
         if selection.length > 0 {
             let picked = text.substring(with: selection)
-            console.run(kind.statements(in: picked).map { (picked as NSString).substring(with: $0) })
+            let ranges = kind.statements(in: picked)
+            console.run(ranges.map { (picked as NSString).substring(with: $0) }, at: ranges.map { selection.location + $0.location })
         } else if let range = kind.statement(at: selection.location, in: text as String) {
-            console.run([text.substring(with: range)])
+            console.run([text.substring(with: range)], at: [range.location])
             // The statement run, marked a moment, as DataGrip does.
             textView.showFindIndicator(for: range)
         }
@@ -215,7 +221,42 @@ extension EditorViewController {
     package func runConsoleAll() {
         guard let console = active?.sqlConsole else { return }
         let text = textView.string as NSString
-        console.run((console.connection?.kind ?? .postgres).statements(in: text as String).map(text.substring))
+        let ranges = (console.connection?.kind ?? .postgres).statements(in: text as String)
+        console.run(ranges.map(text.substring), at: ranges.map(\.location))
+    }
+
+    // MARK: Errors at their place
+
+    /// The places its statements failed at, drawn as any problem is.
+    private func showConsoleErrors(_ buffer: EditorBuffer) {
+        guard let console = buffer.sqlConsole else { return }
+        buffer.consoleDiagnostics = console.places.errors.map {
+            EditorDiagnostic(range: $0.range, severity: .error, message: DatabaseAgentBrief.masked($0.message), source: console.connection?.name)
+        }
+        guard buffer === active, isViewLoaded else { return }
+        textView.diagnostics = buffer.diagnostics
+        updateProblemLines()
+        updateStatus()
+    }
+
+    /// The caret to where a run's statement failed — the shown result's,
+    /// else the first in the text —, the keyboard in the text.
+    @discardableResult
+    package func goToConsoleError(of id: SQLConsole.Run.ID? = nil) -> Bool {
+        guard let console = active?.sqlConsole else { return false }
+        let run = id.map { id in console.runs.first { $0.id == id } } ?? console.current
+        guard let range = run.flatMap(console.errorRange) ?? console.places.errors.first?.range else {
+            // Why there is nowhere to go.
+            tell(
+                run?.error == nil ? "No statement of this console has failed at a place its server gave." : "The server didn't say where, or the statement has changed since.",
+                at: textView.selectedRange().location)
+            return true
+        }
+        recordPosition()
+        reveal(NSRange(location: range.location, length: 0), flash: false)
+        focus()
+        showHover(at: range.location, fromKeyboard: true)
+        return true
     }
 
     /// DROP, TRUNCATE, an UPDATE or DELETE with no WHERE: asked first.
