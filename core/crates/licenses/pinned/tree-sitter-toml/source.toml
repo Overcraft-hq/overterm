@@ -1,0 +1,6 @@
+name = "tree-sitter-toml"
+version = "7cff70bbcbbc"
+license = "MIT"
+url = "https://github.com/ikatyang/tree-sitter-toml"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "7cff70bbcbbc62001b465603ca1ea88edd668704"

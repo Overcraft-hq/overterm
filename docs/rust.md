@@ -17,6 +17,8 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
 | `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
+| `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
+| `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
@@ -397,11 +399,17 @@ GPUI doesn't do on a Mac (`app/src/appearance.rs`):
 - **Colours that are sRGB.** GPUI's layer doesn't say what its colours are, and
   the system then shows them as the screen's own, too vivid on most Macs.
 
-What is still different: a wide character stands in the middle of its two cells
-and Ghostty's at their left; one the font lacks is made smaller when it is
+**Chinese, Japanese and Korean** from another font are as large as Ghostty has
+them, and at the left of their cells: the other font is drawn so much larger
+that its ideographs are as wide as the person's font would have them, which is
+its letters' height and no more than two cells (`ink::ideograph`). A Korean font
+whose characters are narrower than its size isn't made larger than others are.
+Emoji stay in the middle, where Ghostty has them too.
+
+What is still different: a character the font lacks is made smaller when it is
 wider than its cell and something follows it, where Ghostty lets it lie over
-that; Arabic is joined at other places (neither is right); some symbols come
-from another of the system's fonts.
+that; bold ideographs are bold, and Ghostty's are not; Arabic is joined at other
+places (neither is right); some symbols come from another of the system's fonts.
 
 ### The person's configuration
 
@@ -465,13 +473,45 @@ memory; nothing is installed, and no other program sees them.
 | | Regular, italic | Bold | Icons, and standing in |
 |---|---|---|---|
 | macOS | yes | the file's 700 | yes |
-| Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons through the system's own search; JetBrains Mono yes |
+| Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons drawn by us from the file's outlines; JetBrains Mono yes |
 | Windows | yes | the file's 700 | icons by a run of their own; for text the system's choice: GPUI gives DirectWrite only installed fonts to stand in |
 
 On Linux GPUI takes no font without an "m", and the symbols have none: neither
-by name nor to stand in. An icon is found by the system's search instead, where
-an installed font may come first. DejaVu Sans does for some of GitHub's icons
-(U+F400 to U+F441, U+EF00 to U+EF19), and has other pictures there.
+by name nor to stand in. The system's search would find an icon in whatever is
+installed: DejaVu Sans has other pictures at some of GitHub's (U+F400 to U+F441,
+U+EF00 to U+EF19). So the pane reads the icon's outline from the file
+(`fonts/src/outline.rs`) and gives it to GPUI as a small SVG (`icons.rs`). GPUI
+keeps one mask of it for every size, as of a glyph, and the colour is the
+text's.
+
+A window full of different icons, each in a colour, on Linux with a graphics
+card at 120 frames a second (the diagnosis `icons`):
+
+| | 81x24 cells: a frame made in | 199x55 | |
+|---|---|---|---|
+| the system's glyphs | 1.1 ms | 5.0 ms | 120 frames/s |
+| pictures, as it is | 1.0 ms | 6.0 ms | 120, and 113 to 119 frames/s |
+| paths in every frame | 11.8 ms | 57.8 ms | 59 and 10 frames/s |
+
+The slowest frame of the large one took 9 ms. They are as sharp as the text
+beside them, without the colours at its edges.
+
+**Emoji on Linux.** GPUI leaves a character the font lacks to cosmic-text there,
+which asks DejaVu Sans and Noto Sans Symbols2 before Noto Color Emoji: 😀 and ⌚
+came out in one colour. A font of colours can't be named, for it has no "m". But
+cosmic-text asks those of its list only in the weight of the text, and after
+them every font there is, first those with "Emoji" in their names. So emoji are
+runs of their own (`runs::is_emoji`, `ink::Inks::is_emoji`) in a font of ours,
+`OvertermEmoji.ttf`: an empty "m", no emoji, and weight 1, which no other has.
+What is an emoji is Ghostty's rule: U+FE0F asks for colour and U+FE0E for text,
+and without them it is as Unicode has it, so ❤ is text. The person's own font
+comes first for one that says nothing.
+
+This rests on cosmic-text 0.19's order, which nobody promises: a test with the
+system's fonts fails if it changes, and says it was skipped where no font of
+colours is installed. Without one, or with one that hasn't "Emoji" in its
+PostScript name, everything is as the system's search has it. One that asks to
+be text is still in colour if no other font has it.
 
 On macOS the fonts go to the system for this process
 (`CTFontManagerRegisterGraphicsFont`) and not to GPUI's `add_fonts`: GPUI takes
@@ -492,6 +532,10 @@ their hashes; a test has the files' own. They are never changed: the Open Font
 License asks another name for a font that is. A change of Ghostty's pin asks for
 these to be compared.
 
+`OvertermEmoji.ttf`, 748 bytes, is ours and has no notice to carry:
+`Scripts/make-emoji-asks.py` writes it, and the same test has its hash. Only the
+Linux build has it.
+
 ### Looking at the pane
 
 Its checks run in GPUI's test window (`src/pane/tests.rs`), and what they can't
@@ -505,24 +549,24 @@ OVERTERM_ISOLATED=1 OVERTERM_DIAGNOSE=/tmp/look OVERTERM_DIAGNOSE_ONLY=pictures 
 
 The app opens its window without activating it, types from inside, and writes to
 the folder: `recorded` what programs wrote, for a look beside Ghostty's drawing
-of it, `pictures` made-up screens (text in many scripts, the fonts' styles
-and icons, boxes, a process monitor, an agent's prompt, images), `configured` a configuration read by the
-app and changed while the window is open, `shell` a real shell and vim in an
-empty home, `measure` what frames, output and idling cost,
-`busy` whether two panes full of output and a table scrolled beside them keep
-the screen's rate, `images` what a pane costs when its images are at their
-limit (on a Mac with `MallocLargeCache=0`: its malloc keeps large blocks that
-were freed, and they count as the app's until the system wants them). Each run says first how
-long the first text took from the program's start. It never sends a key
-or a click to the system. On Linux GPUI can't take the picture: the file
+of it, `pictures` made-up screens (text in many scripts, the fonts' styles and
+icons, boxes, a process monitor, an agent's prompt, images), `configured` a
+configuration read by the app and changed while the window is open, `shell` a
+real shell and vim in an empty home, `measure` what frames, output and idling
+cost, `busy` whether two panes full of output and a table scrolled beside them
+keep the screen's rate, `icons` what a window full of icons costs, `images`
+what a pane costs when its images are at their limit (on a Mac with
+`MallocLargeCache=0`: its malloc keeps large blocks that were freed, and they
+count as the app's until the system wants them). Each run says first how long
+the first text took from the program's start. It never sends a key or a click
+to the system. On Linux GPUI can't take the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
 `measure` says which card drew, or that software did, whose numbers say nothing
 of a card's.
 
 On Linux GPUI gives a font whose weights are all in one file (Ubuntu Mono) its
 plain weight only: the pane draws bold itself where a family has none
-(`ink::twice`), which the app's own font has. An emoji that DejaVu Sans has too (😀, ❤️) comes out in one
-colour there: GPUI asks fonts in an order of its own and takes no emoji font.
+(`ink::twice`), which the app's own font has.
 
 A window others cover isn't drawn, which is the point of it; `measure`
 and `busy` keep theirs above them, for half a minute and for some fifteen
@@ -549,6 +593,78 @@ prompt unless it says otherwise.
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 | Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
+
+## The editor
+
+Two cores without an interface, and a view that is still to come.
+
+### The text (`overterm-text`)
+
+- **The rope is `ropey` 2.0.0-beta.1**, pinned exactly: it counts bytes,
+  characters, UTF-16 units and lines in the tree itself, a copy costs nothing,
+  and it is the rope of the view below, so the two share one text. It is a
+  beta: `tests/random.rs` holds random edits, undo and commands against a plain
+  `String` (`PROPTEST_CASES=60000 cargo test --release -p overterm-text --test
+  random` for a long run).
+- **Places are bytes**; `position` turns them into the other three.
+- **`Buffer`** is the text with its undo, a run of typing or of deleting one
+  step. Every edit gives back `Splice`s: what the syntax and the view follow.
+- **`Document`** is a buffer and its file. Saving is a value to run on another
+  thread. It writes a file beside the old one and renames it into place,
+  keeping permissions, links, line endings, a byte order mark and UTF-16. A
+  file changed outside is never written over: the save, or `Outcome`, gives a
+  `Conflict` back, and the person chooses its `Resolution`. A file that isn't
+  text is refused, one that isn't Unicode opens read only, and past 256 MB
+  nothing opens.
+- **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
+
+### The syntax (`overterm-syntax`)
+
+- **The pin** is `grammars/build.zig.zon`: Helix's release, each grammar at the
+  revision that release names, each with the hash Zig checks. They are one set:
+  bump them together, from Helix's `languages.toml`, then the revisions in the
+  licences' `source.toml`. A test compiles every query. Of two patterns for the
+  same node, the later wins.
+- **Built once a machine**, as Ghostty's core is, in `~/.cargo/overterm/syntax`
+  (25 MB, some seconds), always optimised, by the system's C and C++ compiler.
+  The program is about 25 MB larger for them, 4 MB compressed.
+- **`Syntax` stays with the interface.** `edit` moves what it knew with the
+  text; `parse` gives work for another thread, which `finish` takes back. Past
+  8 MB, or ten seconds, a text stays plain.
+- **`Tree::highlights`** says what is in some lines, the languages inside them
+  too, and `paint` makes one style a place of it.
+
+On an M1 Max, in release:
+
+| | |
+|---|---|
+| A 50 MB file opened, saved | 48 ms, 92 ms; 120 MB of memory |
+| A key in it, and all its matches of a word | 1 µs, 15 ms |
+| 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
+| 80 lines' highlights | 0.6 ms |
+
+### The view
+
+**It is built on the editor of `gpui-base` 1.1.0** (Apache-2.0, part of
+gpui-kit; not the styled `gpui-component`), pinned exactly: it draws, scrolls,
+wraps, takes the keyboard and an input method's text, and tells a screen reader.
+It is made for our GPUI and has our rope. In a 50 MB file a key took it 0.5 ms
+and a frame as much. What it does less well stays ours:
+
+- Undo: it forgets all but 1,000 steps. Its commands for it are taken over and
+  a `Buffer`'s splices applied to it; the `Buffer` is what is right.
+- Search: its own runs on the interface's thread and knows no patterns. A
+  `Finder` on another thread, its matches drawn as decorations.
+- Colours: its `InputHighlighter`, answered from the last spans a `Tree` gave
+  for the lines on screen, through `paint` and the theme's names.
+- Commands on lines, pairs and comments: it has none; `commands` gives edits.
+- Files, encodings and conflicts: a `Document`.
+- Wrapping is off for a text with a very long line: at 5 MB in one line a key
+  took 160 ms wrapped, 9 ms not. A screen reader is given the whole text up to
+  1 MB, and what is around the caret past that.
+
+A page that holds an editor (a database's console, a request, a resource's
+YAML) gives it a `Buffer` with no file.
 
 ## Licences and advisories
 
@@ -582,8 +698,8 @@ Swift app's fields (`group`, `name`, `version`, `license`, `url`), with
 
 It holds the crates in `overterm-app` for `deny.toml`'s targets, not those that
 only run in a build or a test (build scripts', procedural macros'), then
-Ghostty's terminal core, what is linked into it, the fonts, and Zig's and
-Rust's own libraries.
+Ghostty's terminal core, what is linked into it, the fonts, tree-sitter's
+grammars and Helix's queries, and Zig's and Rust's own libraries.
 
 **The list isn't checked in.** It is made from `Cargo.lock` and the crates' own
 sources, so it can't fall behind and two people can't conflict over it: a
@@ -643,7 +759,7 @@ place in the workspace, the same in every worktree, and trusts the files'
 dates. `cargo clean` in one also emptied it for both.
 
 What worktrees do share safely, with nothing to set: the crates' sources
-(`~/.cargo/registry`) and Ghostty's terminal core.
+(`~/.cargo/registry`), Ghostty's terminal core and the grammars.
 
 To begin a new worktree without the first build and its GB:
 

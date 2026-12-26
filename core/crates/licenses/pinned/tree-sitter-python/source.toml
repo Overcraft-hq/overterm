@@ -1,0 +1,6 @@
+name = "tree-sitter-python"
+version = "4bfdd9033a22"
+license = "MIT"
+url = "https://github.com/tree-sitter/tree-sitter-python"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "4bfdd9033a2225cc95032ce77066b7aeca9e2efc"

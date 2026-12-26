@@ -1,0 +1,23 @@
+[package]
+name = "overterm-syntax"
+description = "What a text's language makes of it: tree-sitter's grammars, Helix's queries, highlights by line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "overterm-grammars"
+
+[dependencies]
+overterm-text = { path = "../text" }
+# Exact: the runtime the grammars and queries are tried with (grammars/).
+tree-sitter = "=0.25.10"
+tree-sitter-language = "0.1"
+
+[dev-dependencies]
+proptest.workspace = true
+
+[build-dependencies]
+cc = { version = "1", features = ["parallel"] }
+
+[lints]
+workspace = true

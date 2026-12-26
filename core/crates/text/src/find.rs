@@ -1,0 +1,244 @@
+//! Finding in a text, and replacing what was found.
+//!
+//! Made to run on a thread of its own over a copy of the rope: a search of a
+//! large file is stopped when the query changes ([`Cancel`]). Where a pattern
+//! can't match past a line's end the text is read a piece at a time, so it
+//! stops within one; a pattern that can (`\s+`, `[^"]*`) needs the text whole,
+//! and stops between two matches.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use regex::{Regex, RegexBuilder};
+use regex_syntax::hir::{Class, Hir, HirKind, Look};
+use ropey::Rope;
+
+use crate::edit::{Change, Selection};
+use crate::lines::Scanner;
+use crate::position;
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Query {
+    pub text: String,
+    /// `text` is a regular expression, `^` and `$` a line's.
+    pub regex: bool,
+    pub match_case: bool,
+    pub whole_word: bool,
+}
+
+/// Stops a search from another thread.
+#[derive(Debug, Clone, Default)]
+pub struct Cancel(Arc<AtomicBool>);
+
+impl Cancel {
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// What a search found, in the text's order.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Found {
+    pub matches: Vec<Selection>,
+    /// There may be more: it was cancelled, or found as many as it was asked.
+    pub stopped: bool,
+}
+
+/// A query ready to search with.
+#[derive(Debug, Clone)]
+pub struct Finder {
+    regex: Regex,
+    whole_word: bool,
+    is_pattern: bool,
+    needs_whole_text: bool,
+}
+
+/// How much is read at once, to the end of its last line.
+const PIECE: usize = 1 << 20;
+
+impl Finder {
+    /// None for an empty query; an error is the pattern's, to show.
+    pub fn new(query: &Query) -> Result<Option<Self>, String> {
+        if query.text.is_empty() {
+            return Ok(None);
+        }
+        let pattern = if query.regex { query.text.clone() } else { regex::escape(&query.text) };
+        let insensitive = !query.match_case;
+        let regex = RegexBuilder::new(&pattern)
+            .case_insensitive(insensitive)
+            .multi_line(true)
+            .crlf(true)
+            .build()
+            .map_err(|error| match error {
+                regex::Error::CompiledTooBig(_) => "The pattern is too large".to_owned(),
+                error => error.to_string(),
+            })?;
+        let parsed = regex_syntax::ParserBuilder::new()
+            .case_insensitive(insensitive)
+            .multi_line(true)
+            .crlf(true)
+            .build()
+            .parse(&pattern);
+        Ok(Some(Self {
+            regex,
+            whole_word: query.whole_word,
+            is_pattern: query.regex,
+            needs_whole_text: parsed.map_or(true, |parsed| leaves_a_line(&parsed)),
+        }))
+    }
+
+    /// Every match in `range`, up to `limit`.
+    pub fn find_all(&self, text: &Rope, range: Selection, limit: usize, cancel: &Cancel) -> Found {
+        let mut found = Found::default();
+        found.stopped = self.scan(text, range, cancel, |_, _, place| {
+            found.matches.push(place);
+            found.matches.len() < limit
+        });
+        found
+    }
+
+    /// The next match from `at`, from the start again past the end.
+    pub fn find_next(&self, text: &Rope, at: usize, cancel: &Cancel) -> Option<Selection> {
+        let at = position::clamp(text, at);
+        let first = |range| self.find_all(text, range, 1, cancel).matches.pop();
+        first(at..text.len()).or_else(|| first(0..text.len()))
+    }
+
+    /// What replaces every match in `range`, as one edit's changes. For a
+    /// pattern `$1` and `${name}` are its groups, `$0` all of it, `$$` a
+    /// dollar, and `\n` and `\t` what they say. None when cancelled: half of
+    /// them replaced is nothing anyone asked for.
+    pub fn replace_all(
+        &self,
+        text: &Rope,
+        range: Selection,
+        with: &str,
+        cancel: &Cancel,
+    ) -> Option<Vec<Change>> {
+        let template = if self.is_pattern { template(with) } else { with.to_owned() };
+        let mut changes: Vec<Change> = Vec::new();
+        self.scan(text, range, cancel, |piece, start, place| {
+            let new = if self.is_pattern {
+                let groups = self.regex.captures_at(piece, start).expect("it matched there");
+                let mut new = String::new();
+                groups.expand(&template, &mut new);
+                new
+            } else {
+                template.clone()
+            };
+            changes.push(Change::new(place, new));
+            true
+        });
+        (!cancel.is_cancelled()).then_some(changes)
+    }
+
+    /// Each match to `visit`, with the piece read and where in it the match
+    /// begins; false stops. Whether it was stopped.
+    fn scan(
+        &self,
+        text: &Rope,
+        range: Selection,
+        cancel: &Cancel,
+        mut visit: impl FnMut(&str, usize, Selection) -> bool,
+    ) -> bool {
+        let range = position::clamp(text, range.start)..position::clamp(text, range.end);
+        let scan = Scanner(text);
+        let mut from = range.start;
+        // From a line's start, for `^` and `\b` to see what is before.
+        let mut piece_start = if self.needs_whole_text { 0 } else { scan.line_start(from) };
+        loop {
+            if cancel.is_cancelled() {
+                return true;
+            }
+            let piece_end = if self.needs_whole_text {
+                text.len()
+            } else {
+                scan.line(piece_start.saturating_add(PIECE).min(text.len())).end
+            };
+            let piece = text.slice(piece_start..piece_end).to_string();
+            let mut at = from.max(piece_start) - piece_start;
+            while let Some(found) = self.regex.find_at(&piece, at) {
+                let place = piece_start + found.start()..piece_start + found.end();
+                // An empty match at a piece's end is the next one's start.
+                if place.end > range.end || (place.start == piece_end && piece_end < text.len()) {
+                    break;
+                }
+                let next_char = || piece[found.start()..].chars().next().map_or(1, char::len_utf8);
+                if self.whole_word && !scan.is_whole_word(&place) {
+                    at = found.start() + next_char();
+                } else {
+                    if !visit(&piece, at, place) {
+                        return true;
+                    }
+                    at = found.end() + if found.is_empty() { next_char() } else { 0 };
+                }
+                if cancel.is_cancelled() {
+                    return true;
+                }
+                if at > piece.len() {
+                    break;
+                }
+            }
+            if piece_end >= range.end.min(text.len()) {
+                return false;
+            }
+            piece_start = piece_end;
+            from = piece_end;
+        }
+    }
+}
+
+/// Whether a match may hold a line's end, or the pattern asks where the text
+/// begins or ends.
+fn leaves_a_line(pattern: &Hir) -> bool {
+    match pattern.kind() {
+        HirKind::Empty => false,
+        HirKind::Look(look) => matches!(look, Look::Start | Look::End),
+        HirKind::Literal(literal) => literal.0.contains(&b'\n'),
+        HirKind::Class(Class::Unicode(class)) => {
+            class.iter().any(|range| range.start() <= '\n' && '\n' <= range.end())
+        }
+        HirKind::Class(Class::Bytes(class)) => {
+            class.iter().any(|range| range.start() <= b'\n' && b'\n' <= range.end())
+        }
+        HirKind::Repetition(repetition) => leaves_a_line(&repetition.sub),
+        HirKind::Capture(capture) => leaves_a_line(&capture.sub),
+        HirKind::Concat(parts) | HirKind::Alternation(parts) => parts.iter().any(leaves_a_line),
+    }
+}
+
+/// `$1st` is group 1 and `st`, as editors have it: the regex crate would look
+/// for a group named `1st`.
+fn template(with: &str) -> String {
+    let mut result = String::with_capacity(with.len());
+    let mut chars = with.chars().peekable();
+    while let Some(char) = chars.next() {
+        match (char, chars.peek().copied()) {
+            ('\\', Some(next @ ('n' | 't' | '\\'))) => {
+                chars.next();
+                result.push(match next {
+                    'n' => '\n',
+                    't' => '\t',
+                    other => other,
+                });
+            }
+            ('$', Some('$')) => {
+                chars.next();
+                result.push_str("$$");
+            }
+            ('$', Some('0'..='9')) => {
+                result.push_str("${");
+                while let Some(digit) = chars.next_if(char::is_ascii_digit) {
+                    result.push(digit);
+                }
+                result.push('}');
+            }
+            _ => result.push(char),
+        }
+    }
+    result
+}

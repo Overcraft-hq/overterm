@@ -1,0 +1,6 @@
+name = "tree-sitter-hcl"
+version = "9e3ec9848f28"
+license = "Apache-2.0"
+url = "https://github.com/tree-sitter-grammars/tree-sitter-hcl"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "9e3ec9848f28d26845ba300fd73c740459b83e9b"

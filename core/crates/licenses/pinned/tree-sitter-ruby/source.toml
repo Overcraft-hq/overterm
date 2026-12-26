@@ -1,0 +1,6 @@
+name = "tree-sitter-ruby"
+version = "206c70771643"
+license = "MIT"
+url = "https://github.com/tree-sitter/tree-sitter-ruby"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "206c7077164372c596ffa8eaadb9435c28941364"

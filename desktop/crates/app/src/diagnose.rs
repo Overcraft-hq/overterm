@@ -3,11 +3,12 @@
 //! what it measured to a folder. docs/rust.md, Looking at the pane.
 //!
 //! `OVERTERM_DIAGNOSE=<folder>` asks for it, `OVERTERM_DIAGNOSE_ONLY` for one
-//! part: `pictures`, `recorded`, `configured`, `shell`, `measure`, `busy` or
-//! `images`.
+//! part: `pictures`, `recorded`, `configured`, `shell`, `measure`, `busy`,
+//! `icons`, `images`.
 //! Only in an isolated run: nothing of the person's is read.
 
 mod busy;
+mod icons;
 mod images;
 mod scenes;
 
@@ -91,6 +92,9 @@ impl Diagnosis {
         }
         if wanted("busy") {
             self.busy(cx).await?;
+        }
+        if wanted("icons") {
+            self.icons(cx).await?;
         }
         if wanted("images") {
             self.images(cx).await?;
@@ -195,8 +199,16 @@ impl Diagnosis {
     /// drawing). The made-up ones are left in the folder for it to play.
     async fn recorded(&self, cx: &mut AsyncApp) -> Result<()> {
         let mut size = (900., 560.);
-        let made =
-            ["text", "boxes", "monitor", "prompt", "fonts", "cursor-bar", "cursor-underline"];
+        let made = [
+            "text",
+            "boxes",
+            "monitor",
+            "prompt",
+            "east",
+            "fonts",
+            "cursor-bar",
+            "cursor-underline",
+        ];
         let made: Vec<_> =
             scenes::all().into_iter().filter(|scene| made.contains(&scene.name)).collect();
         for scene in &made {
