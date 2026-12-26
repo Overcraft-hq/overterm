@@ -37,7 +37,10 @@ impl Theme {
     }
 
     pub(crate) fn parse(text: &str) -> Result<Self, Reason> {
-        if !text.contains([',', '=', ':']) {
+        // `C:\…`, a full path on Windows: that colon parts nothing.
+        let drive = matches!(text.as_bytes(), [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic());
+        let rest = if drive { &text[2..] } else { text };
+        if !rest.contains([',', '=', ':']) {
             return Ok(Self::One(text.to_owned()));
         }
         let wrong = || Reason::bad("written as one name, or light:NAME,dark:NAME");
@@ -118,7 +121,13 @@ mod tests {
         let two = Theme::parse("dark: \"Rose Pine\" , light:Rose Pine Dawn").unwrap();
         assert_eq!(two.name(Appearance::Light), "Rose Pine Dawn");
         assert_eq!(two.name(Appearance::Dark), "Rose Pine");
-        for wrong in ["light:a", "light:a,dark:", "light:a,dark:b,dusk:c", "a,b", "a=b"] {
+        for path in [r"C:\themes\Mine", "c:/themes/Mine"] {
+            assert_eq!(Theme::parse(path), Ok(Theme::One(path.into())));
+        }
+        let two = Theme::parse(r"light:C:\a,dark:D:\b").unwrap();
+        assert_eq!((two.name(Appearance::Light), two.name(Appearance::Dark)), (r"C:\a", r"D:\b"));
+        for wrong in [r"C:\a,b", "light:a", "light:a,dark:", "light:a,dark:b,dusk:c", "a,b", "a=b"]
+        {
             assert!(Theme::parse(wrong).is_err(), "{wrong}");
         }
     }
