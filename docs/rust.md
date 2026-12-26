@@ -77,6 +77,8 @@ documentation has the interface and what each system does
 - **start a watcher of its own** for a folder others follow too, as a checkout:
   `Platform::watchers()` has one for all, gone with the last;
 - **name a socket in the runtime folder** with more than 30 bytes;
+- **leave a program that reads others' files open on Windows**: there one can't
+  close itself off, it is started so, with `Command::confined`;
 - **ask for `Platform::the_persons` in a test**: it is refused there.
 
 **Isolated runs.** A test makes `Platform::isolated`. The app is isolated by

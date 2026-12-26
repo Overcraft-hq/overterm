@@ -61,6 +61,8 @@
 //!   for the C runtime's rules; `cmd.exe` has others (`Command::raw`). A
 //!   `.bat` or `.cmd` is refused as a program for the same reason.
 //! - No numbered descriptors, and no name other than the program's path.
+//! - **A program can't close itself off** from the person's files and from the
+//!   network, as one can elsewhere: it is started so ([`Command::confined`]).
 //! - A child gets no variable but its own here too, and many programs fail
 //!   without `SystemRoot`.
 
@@ -86,7 +88,7 @@ use std::io;
 use std::path::PathBuf;
 
 pub use cancel::Cancel;
-pub use command::{Command, Environment, Stream, find_program};
+pub use command::{Command, Confined, Environment, Stream, find_program};
 pub use id::{NotAProcessId, ProcessId};
 pub use run::{Finished, Keep, Leftovers, Run, Stopped};
 pub use runner::{Runner, Running};

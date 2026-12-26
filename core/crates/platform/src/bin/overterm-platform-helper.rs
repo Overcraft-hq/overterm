@@ -294,6 +294,17 @@ mod windows {
                 println!("{}", unsafe { GetFileType(handle) } == FILE_TYPE_DISK);
             }
             ["keys"] => keys(),
+            ["ways-out", folder, port] => ways_out(Path::new(folder), port.parse().unwrap()),
+            ["take", megabytes] => {
+                let bytes = megabytes.parse::<usize>().unwrap() << 20;
+                let mut taken = Vec::<u8>::new();
+                let given = taken.try_reserve_exact(bytes).is_ok();
+                std::hint::black_box(&taken);
+                println!("{}", if given { "given" } else { "refused" });
+            }
+            ["busy"] => loop {
+                std::hint::spin_loop();
+            },
             ["app", folder] => app(Path::new(folder), false),
             ["quitting-app", folder] => app(Path::new(folder), true),
             ["storm", marker] => storm(marker),
@@ -302,6 +313,25 @@ mod windows {
                 std::process::exit(2);
             }
         }
+    }
+
+    /// Tries each and says whether it was open. `folder` has a file `file`,
+    /// and at `port` somebody listens.
+    fn ways_out(folder: &Path, port: u16) {
+        use std::net::{TcpStream, UdpSocket};
+        let says = |what: &str, open: bool| {
+            println!("{what}: {}", if open { "open" } else { "refused" });
+        };
+        let place = ([127, 0, 0, 1], port).into();
+        says("reading", std::fs::read(folder.join("file")).is_ok());
+        says("listing", std::fs::read_dir(folder).is_ok());
+        says("writing", std::fs::write(folder.join("written"), "out").is_ok());
+        says("connecting", TcpStream::connect_timeout(&place, Duration::from_secs(2)).is_ok());
+        let sent = UdpSocket::bind(("127.0.0.1", 0)).and_then(|own| own.send_to(b"out", place));
+        says("sending", sent.is_ok());
+        let program = std::env::current_exe().unwrap();
+        let other = std::process::Command::new(program).args(["say", "", "", "0"]).status();
+        says("programs", other.is_ok_and(|exit| exit.success()));
     }
 
     /// The number is there whole or not at all.

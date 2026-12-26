@@ -12,9 +12,9 @@ use std::time::{Duration, Instant};
 
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{
-    Cancel, Command, Environment, Exit, Finished, Keep, Leftovers, ProcessError, ProcessId,
-    Processes, PtyReader, PtySize, Ready, Run, Runner, Service, ServiceError, ServiceStart, Signal,
-    Stopped, Stream, find_program,
+    Cancel, Command, Confined, Environment, Exit, Finished, Keep, Leftovers, ProcessError,
+    ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service, ServiceError,
+    ServiceStart, Signal, Stopped, Stream, find_program,
 };
 
 const HELPER: &str = env!("CARGO_BIN_EXE_overterm-platform-helper");
@@ -346,6 +346,69 @@ fn a_child_is_talked_to_while_it_runs() {
     drop(stdin);
     assert_eq!(child.wait(), Exit::Code(0));
     assert!(lines.next().is_none());
+}
+
+/// As much as a small program needs.
+const BOUNDS: Confined = Confined { memory: 256 << 20, processor: Duration::from_secs(60) };
+
+#[test]
+fn a_confined_program_has_its_streams_and_no_way_out() {
+    let folder = Desk::new();
+    fs::write(folder.path().join("file"), "in").unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    // It has the `SystemRoot` that the network asks for.
+    let command = || helper(&["ways-out", folder.path().to_str().unwrap(), &port]);
+    let ways = ["reading", "listing", "writing", "connecting", "sending", "programs"];
+    let all = |answer| ways.map(|way| format!("{way}: {answer}")).join("\n");
+    let said = |command| {
+        let done = run(Run::new(command));
+        assert_eq!(done.exit, Exit::Code(0), "{}", text(&done.stderr));
+        text(&done.stdout).to_owned()
+    };
+    assert_eq!(said(command()), all("open"), "without it");
+    fs::remove_file(folder.path().join("written")).unwrap();
+    assert_eq!(said(command().confined(BOUNDS)), all("refused"));
+    assert!(!folder.path().join("written").exists());
+
+    let input = vec![b'x'; 1 << 20];
+    let done = run(Run::new(helper(&["cat"]).confined(BOUNDS)).input(input.clone()));
+    assert_eq!(done.stdout, input);
+    // Its folder is named and not made.
+    let packages =
+        std::env::var_os("LOCALAPPDATA").map(|folder| Path::new(&folder).join("Packages"));
+    for entry in packages.and_then(|folder| fs::read_dir(folder).ok()).into_iter().flatten() {
+        let name = entry.unwrap().file_name().to_string_lossy().to_lowercase();
+        assert!(!name.starts_with("overterm.confined"), "{name} is left");
+    }
+}
+
+#[test]
+fn a_confined_program_has_no_more_than_its_bounds() {
+    let take = |megabytes| {
+        let done = run(Run::new(helper(&["take", megabytes]).confined(BOUNDS)));
+        text(&done.stdout).to_owned()
+    };
+    assert_eq!((take("100"), take("300")), ("given".to_owned(), "refused".to_owned()));
+    let processes = processes();
+    let short = Confined { processor: Duration::from_millis(200), ..BOUNDS };
+    let child = processes.spawn(helper(&["busy"]).confined(short)).unwrap();
+    // `STATUS_QUOTA_EXCEEDED`.
+    let ended = Exit::Code(0xC000_0044_u32.cast_signed());
+    assert_eq!(child.wait_for(Duration::from_secs(60)), Some(ended));
+}
+
+#[test]
+fn a_confined_program_is_killed_when_it_is_closed_and_nothing_else_than_a_child() {
+    let processes = processes();
+    let command = || helper(&["ready", "word"]).confined(BOUNDS);
+    let child = processes.spawn(command()).unwrap();
+    assert!(child.signal(Signal::Terminate).is_err());
+    child.close();
+    assert_eq!(child.wait_for(Duration::from_secs(10)), Some(KILLED));
+    let size = PtySize::cells(24, 80);
+    assert!(matches!(processes.open_pty(command(), size), Err(ProcessError::Refused(_))));
+    assert!(matches!(processes.hold_detached(command()), Err(ProcessError::Refused(_))));
 }
 
 const FAMILY: [&str; 4] = ["family", "orphan", "stubborn", "console"];

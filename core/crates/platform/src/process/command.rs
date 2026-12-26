@@ -3,6 +3,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[cfg(windows)]
 use super::windows::line::Word;
@@ -130,6 +131,17 @@ pub enum Stream {
     File(File),
 }
 
+/// What a [confined](Command::confined) child may use at most.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Confined {
+    /// In bytes, all of the program's own. More isn't given.
+    pub memory: u64,
+    /// Of the processor's time, without what the system spends for it. The
+    /// system ends what has had it, within some ten seconds: that is how often
+    /// it looks.
+    pub processor: Duration,
+}
+
 /// What to start: a program by its full path, its arguments, its whole
 /// environment and its folder.
 pub struct Command {
@@ -144,6 +156,8 @@ pub struct Command {
     pub(crate) stdin: Stream,
     pub(crate) stdout: Stream,
     pub(crate) stderr: Stream,
+    #[cfg(windows)]
+    pub(crate) confined: Option<Confined>,
     #[cfg(unix)]
     pub(crate) descriptors: Vec<(i32, std::os::fd::OwnedFd)>,
 }
@@ -160,6 +174,8 @@ impl Command {
             stdin: Stream::Null,
             stdout: Stream::Null,
             stderr: Stream::Null,
+            #[cfg(windows)]
+            confined: None,
             #[cfg(unix)]
             descriptors: Vec::new(),
         }
@@ -223,6 +239,29 @@ impl Command {
     #[must_use]
     pub fn stderr(mut self, stream: Stream) -> Self {
         self.stderr = stream;
+        self
+    }
+
+    /// For a program that reads what may have been made to harm: on Windows it
+    /// is started in an `AppContainer` without capabilities. It has its three
+    /// streams and what every app of the Store may read, which is the
+    /// system's own files and those of programs installed for everybody. No
+    /// file of the person's, no network, no other program, and no console: it
+    /// can't be asked to end, and is killed at once. Nothing of the container
+    /// stays on the computer. A library beside the program is among what it
+    /// can't read, when the app is installed for one person: link it in.
+    ///
+    /// **On macOS and Linux this does nothing.** There a program can give all
+    /// of that up by itself, and has to, before it reads its first byte.
+    /// Neither does it make up for that on Windows: what a program can give up
+    /// there it gives up all the same, for this leaves open what it says.
+    #[must_use]
+    #[cfg_attr(not(windows), allow(unused_mut, unused_variables, reason = "nothing is done there"))]
+    pub fn confined(mut self, bounds: Confined) -> Self {
+        #[cfg(windows)]
+        {
+            self.confined = Some(bounds);
+        }
         self
     }
 

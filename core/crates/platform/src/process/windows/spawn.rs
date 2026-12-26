@@ -5,6 +5,8 @@
 //!   right then leaves nothing.
 //! - **The handles too** (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`): the child has
 //!   its three streams and no other of ours, whatever else can be inherited.
+//! - **And the container of a confined one**, which could not be put in it
+//!   once it runs.
 //! - **A program on a terminal** gets the terminal and no handle at all; what
 //!   this process has for its own streams would otherwise be passed on.
 
@@ -23,14 +25,15 @@ use windows::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
 use windows::Win32::System::Console::HPCON;
 use windows::Win32::System::Threading::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
-    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
+    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS, DeleteProcThreadAttributeList,
     EXTENDED_STARTUPINFO_PRESENT, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
     PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
-    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
-    UpdateProcThreadAttribute,
+    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
+    PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW, UpdateProcThreadAttribute,
 };
 use windows::core::{PCWSTR, PWSTR};
 
+use super::container::Container;
 use super::job::Job;
 use super::line::{command_line, environment_block, wide};
 use crate::process::{Command, ProcessError, Stream};
@@ -44,6 +47,7 @@ pub(super) struct Plan {
     directory: Option<Vec<u16>>,
     /// Empty for one on a terminal.
     streams: Vec<OwnedHandle>,
+    container: Option<Container>,
 }
 
 /// How it is to run.
@@ -87,6 +91,10 @@ impl Plan {
             let handle = inheritable(&file).map_err(ProcessError::io("prepare a program's files"));
             plan.streams.push(handle?);
         }
+        if command.confined.is_some() {
+            let container = Container::new().map_err(ProcessError::io("confine a program"));
+            plan.container = Some(container?);
+        }
         Ok(plan)
     }
 
@@ -117,6 +125,7 @@ impl Plan {
             environment: environment_block(environment)?,
             directory,
             streams: Vec::new(),
+            container: None,
         })
     }
 
@@ -126,6 +135,8 @@ impl Plan {
         match how {
             // In a group of its own Ctrl-C is off, which a shell needs.
             How::On(_) => {}
+            // A console is another program, and one that talks to it.
+            How::Beside if self.container.is_some() => flags |= DETACHED_PROCESS,
             How::Beside => flags |= CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
             How::Held => {
                 flags |= CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED;
@@ -151,8 +162,14 @@ impl Plan {
     ) -> io::Result<(Started, OwnedHandle)> {
         let jobs = [job.raw()];
         let handles: Vec<HANDLE> = self.streams.iter().map(raw).collect();
-        let mut attributes = Attributes::new(2)?;
+        let capabilities = self.container.as_ref().map(Container::capabilities);
+        let mut attributes = Attributes::new(3)?;
         attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs.as_ptr().cast(), size_of_val(&jobs))?;
+        if let Some(capabilities) = &capabilities {
+            let size = size_of_val(capabilities);
+            let capabilities = (&raw const *capabilities).cast();
+            attributes.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, capabilities, size)?;
+        }
         let mut startup = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
