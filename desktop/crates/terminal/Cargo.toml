@@ -11,11 +11,13 @@ publish.workspace = true
 diagnose = []
 
 [dependencies]
-futures = { version = "0.3", default-features = false, features = ["std"] }
+futures.workspace = true
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
 image.workspace = true
 overterm-platform = { path = "../../../core/crates/platform" }
+unicode-segmentation = "1.12"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Which key it is, and which Option: GPUI gives neither.
@@ -24,7 +26,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 objc2-foundation = { workspace = true, features = ["NSString"] }
 
 [dev-dependencies]
-futures = { version = "0.3", default-features = false, features = ["executor"] }
+futures = { workspace = true, features = ["executor"] }
 gpui = { workspace = true, features = ["test-support"] }
 
 [lints]

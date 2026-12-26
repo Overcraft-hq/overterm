@@ -7,6 +7,7 @@ use crate::environment;
 use crate::folders::{App, Folder, Folders, make_private};
 use crate::process::Environment;
 use crate::secrets::{MemorySecrets, SecretStore, system_secrets};
+use crate::secure_input::SecureInput;
 use crate::trash::Trash;
 
 /// Set to anything but `0`, this run is isolated: `1` in a folder of its own
@@ -27,6 +28,8 @@ struct Inner {
     app: App,
     folders: Folders,
     secrets: OnceLock<Arc<dyn SecretStore>>,
+    /// None in an isolated run, and where there is none.
+    secure_input: Option<SecureInput>,
     isolated: Option<Isolated>,
 }
 
@@ -60,7 +63,13 @@ impl Platform {
             ));
         }
         let folders = Folders::of_the_person(app)?;
-        Ok(Self(Arc::new(Inner { app, folders, secrets: OnceLock::new(), isolated: None })))
+        Ok(Self(Arc::new(Inner {
+            app,
+            folders,
+            secrets: OnceLock::new(),
+            secure_input: SecureInput::system(),
+            isolated: None,
+        })))
     }
 
     /// A folder of its own in the temporary one, removed with the last clone.
@@ -85,6 +94,7 @@ impl Platform {
             app,
             folders,
             secrets: OnceLock::new(),
+            secure_input: None,
             isolated: Some(Isolated { root, _own: own }),
         })))
     }
@@ -117,6 +127,13 @@ impl Platform {
             if self.is_isolated() { Arc::new(MemorySecrets::new()) } else { system_secrets() }
         };
         self.0.secrets.get_or_init(make).clone()
+    }
+
+    /// What keeps typing from other programs, where the system has it. An
+    /// isolated run has none: it would take the keyboard from every app the
+    /// person is using.
+    pub fn secure_input(&self) -> Option<&SecureInput> {
+        self.0.secure_input.as_ref()
     }
 
     /// The system's trash, or in an isolated run a folder of its own.
@@ -215,6 +232,8 @@ mod tests {
             platform.clone().secrets().read(&name).unwrap().is_some(),
             "one store for all its clones"
         );
+
+        assert!(platform.secure_input().is_none());
 
         let file = home.join("note");
         std::fs::write(&file, "x").unwrap();

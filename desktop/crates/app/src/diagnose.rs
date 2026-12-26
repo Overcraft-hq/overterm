@@ -3,15 +3,16 @@
 //! what it measured to a folder. docs/rust.md, Looking at the pane.
 //!
 //! `OVERTERM_DIAGNOSE=<folder>` asks for it, `OVERTERM_DIAGNOSE_ONLY` for one
-//! part: `pictures`, `shell` or `measure`. Only in an isolated run: nothing of
+//! part: `pictures`, `configured`, `shell` or `measure`. Only in an isolated run: nothing of
 //! the person's is read.
 
 mod scenes;
 
+use crate::config::Configuration;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{
-    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, Window,
-    WindowKind, WindowOptions,
+    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, QuitMode,
+    Window, WindowKind, WindowOptions,
 };
 use overterm_platform::Folder;
 use overterm_platform::process::Processes;
@@ -27,6 +28,8 @@ pub fn asked() -> Option<PathBuf> {
 }
 
 pub fn run(folder: PathBuf, launch: Launch, cx: &mut App) {
+    // Between two pictures there is no window, which on Linux ends the app.
+    cx.set_quit_mode(QuitMode::Explicit);
     cx.spawn(async move |cx| {
         let result = if launch.platform.is_isolated() {
             Diagnosis { folder, launch }.run(cx).await
@@ -60,6 +63,9 @@ impl Diagnosis {
         let wanted = |part: &str| only.as_deref().is_none_or(|only| only == part);
         if wanted("pictures") {
             self.pictures(cx).await?;
+        }
+        if wanted("configured") {
+            self.configured(cx).await?;
         }
         if wanted("shell") {
             self.shell(cx).await?;
@@ -104,7 +110,10 @@ impl Diagnosis {
                 window.focus(&pane.focus_handle(cx), cx);
                 pane.update(cx, TerminalPane::assume_focus);
                 let _ = place.set(pane.clone());
-                cx.new(|_| crate::Workspace { content: pane.into() })
+                cx.new(|cx| {
+                    let background = crate::background(pane.read(cx).settings());
+                    crate::Workspace { content: pane.into(), background }
+                })
             })
         });
         let window = opened.await.map_err(|error| error.to_string())?;
@@ -116,8 +125,7 @@ impl Diagnosis {
 
     async fn pictures(&self, cx: &mut AsyncApp) -> Result<()> {
         for scene in scenes::all() {
-            let settings =
-                if scene.light { TerminalSettings::light() } else { TerminalSettings::default() };
+            let settings = if scene.light { scenes::light() } else { TerminalSettings::default() };
             let shown = self
                 .open((900., 560.), WindowKind::Normal, cx, |window, cx| {
                     TerminalPane::scripted(settings, window, cx)
@@ -131,6 +139,53 @@ impl Diagnosis {
             self.picture(&shown, scene.name, cx).await?;
             shown.close(cx);
         }
+        Ok(())
+    }
+
+    /// A Ghostty configuration in the run's own home, read by the app's own
+    /// window, and changed while that is open.
+    async fn configured(&self, cx: &mut AsyncApp) -> Result<()> {
+        let folder = self.home()?.join(".config/ghostty");
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let write = |text: &str| {
+            std::fs::write(folder.join("config.ghostty"), text).map_err(|error| error.to_string())
+        };
+        write(scenes::CONFIGURED)?;
+        let launch = self.launch.clone();
+        let made = Rc::new(OnceCell::new());
+        let place = Rc::clone(&made);
+        let configuration = cx.update(|cx| Configuration::open(&launch.platform, cx));
+        let shown = self
+            .open((900., 560.), WindowKind::Normal, cx, move |window, cx| {
+                let settings = configuration.read(cx).settings().clone();
+                let _ = place.set(configuration);
+                TerminalPane::scripted(settings, window, cx)
+            })
+            .await?;
+        let configuration: Entity<Configuration> = made.get().cloned().ok_or("not read")?;
+        let _ = shown.window.update(cx, |root, window, cx| {
+            if let Ok(root) = root.downcast::<crate::Workspace>() {
+                root.update(cx, |_, cx| crate::follow(&configuration, &shown.pane, window, cx));
+            }
+        });
+        pause(cx, 1000).await;
+        let text = scenes::configured();
+        shown.update(cx, |pane, window, cx| pane.feed(text.as_bytes(), window, cx));
+        pause(cx, 300).await;
+        shown.update(cx, |pane, _, cx| pane.select_all(cx));
+        self.picture(&shown, "configured-selected", cx).await?;
+        shown.update(cx, |pane, _, cx| pane.type_text(" ", cx));
+        self.picture(&shown, "configured", cx).await?;
+        // The lines are parted elsewhere once the font is another.
+        let words = |text: String| text.split_whitespace().collect::<String>();
+        let before = words(shown.text(cx));
+        // Nobody tells the app: it sees the file change.
+        write(scenes::CONFIGURED_AFTER)?;
+        pause(cx, 2000).await;
+        self.picture(&shown, "configured-after", cx).await?;
+        let font = cx.update(|cx| shown.pane.read(cx).font().unwrap_or_default().to_owned());
+        println!("after the change: {font}, the text kept: {}", before == words(shown.text(cx)));
+        shown.close(cx);
         Ok(())
     }
 
@@ -188,6 +243,8 @@ impl Diagnosis {
 
     async fn measure(&self, cx: &mut AsyncApp) -> Result<()> {
         let home = self.home()?;
+        std::fs::write(home.join("prose.txt"), scenes::prose())
+            .map_err(|error| error.to_string())?;
         std::fs::write(home.join("dense.txt"), scenes::dense())
             .map_err(|error| error.to_string())?;
         let mut report = String::new();
@@ -199,6 +256,12 @@ impl Diagnosis {
             (pane.grid(), pane.font().unwrap_or_default().to_owned())
         });
         let _ = writeln!(report, "grid {}x{}, {font}", grid.cols, grid.rows);
+        let drawn_by = shown.window.update(cx, |_, window, _| window.gpu_specs());
+        if let Ok(Some(gpu)) = drawn_by {
+            // Software's numbers say nothing of a graphics card's.
+            let kind = if gpu.is_software_emulated { "software" } else { "a graphics card" };
+            let _ = writeln!(report, "drawn by {kind}: {}, {}", gpu.device_name, gpu.driver_name);
+        }
 
         self.sample("idle, cursor blinking", 6, &shown, &mut report, cx).await;
         self.latency(&shown, &mut report, cx).await;
@@ -215,7 +278,8 @@ impl Diagnosis {
         pause(cx, 700).await;
         shown.enter("printf '\\033[H\\033[2J'", cx);
         pause(cx, 500).await;
-        self.sample("idle after it, 10,000 lines held", 6, &shown, &mut report, cx).await;
+        self.sample("idle after it, the scrollback full", 6, &shown, &mut report, cx).await;
+        self.search(&shown, &mut report, cx).await;
         let memory = cx.update(|cx| shown.pane.read(cx).memory());
         let _ = writeln!(report, "lines held take {:.1} MB", memory.lines as f64 / 1e6);
         print!("{report}");
@@ -309,6 +373,8 @@ impl Diagnosis {
             }
         }
         shown.control_c(cx);
+        // It throws away what the shell has not read yet: the next command too.
+        pause(cx, 700).await;
         took.sort_by(f64::total_cmp);
         if let (Some(middle), Some(most)) = (took.get(took.len() / 2), took.last()) {
             let _ = writeln!(
@@ -316,6 +382,79 @@ impl Diagnosis {
                 "from a key to its frame: {middle:.1} ms (median), {most:.1} (most), of {}",
                 took.len()
             );
+        }
+    }
+
+    /// Looks for a text through every line held, first while nothing else
+    /// happens, then with output pouring in.
+    async fn search(&self, shown: &Shown, report: &mut String, cx: &mut AsyncApp) {
+        for (what, line, texts, wait) in [
+            (
+                "a full scrollback",
+                "i=0; while [ $i -lt 40 ]; do cat prose.txt; i=$((i+1)); done",
+                ["e", "between", "nowhere at all"],
+                6000,
+            ),
+            (
+                "a full scrollback, more coming",
+                "while :; do cat prose.txt; done",
+                ["e", "between", "nowhere at all"],
+                2500,
+            ),
+            (
+                "dense lines",
+                "i=0; while [ $i -lt 3 ]; do cat dense.txt; i=$((i+1)); done",
+                ["abc", "", "nowhere at all"],
+                2500,
+            ),
+            (
+                "dense lines, more coming",
+                "while :; do cat dense.txt; done",
+                ["abc", "", "nowhere at all"],
+                2500,
+            ),
+        ] {
+            shown.enter(line, cx);
+            pause(cx, wait).await;
+            let held = cx.update(|cx| shown.pane.read(cx).lines());
+            for text in texts.into_iter().filter(|text| !text.is_empty()) {
+                shown.find(text, cx);
+                // One is chosen while the rest is still read.
+                shown.keys("enter", cx);
+                let begun = Instant::now();
+                let (mut late, mut read) = (Duration::ZERO, None);
+                while begun.elapsed() < Duration::from_secs(3) {
+                    let asked = Instant::now();
+                    pause(cx, 1).await;
+                    late = late.max(asked.elapsed());
+                    let matches = cx.update(|cx| shown.pane.read(cx).matches());
+                    if let Some(matches) = matches.filter(|matches| matches.complete) {
+                        read = Some((begun.elapsed(), matches));
+                        break;
+                    }
+                }
+                let ms = |time: Duration| time.as_secs_f64() * 1e3;
+                let _ = match read {
+                    Some((took, matches)) => writeln!(
+                        report,
+                        "search, {what}: {held} lines, {text:?} read in {:.0} ms, \
+                         {}{} found, \
+                         the interface's thread late by {:.1} ms at most",
+                        ms(took),
+                        matches.found,
+                        if matches.more { " and more" } else { "" },
+                        ms(late)
+                    ),
+                    None => writeln!(report, "search, {what}: not read to the end in 3 s"),
+                };
+                if text == texts[0] {
+                    self.sample("  open", 3, shown, report, cx).await;
+                }
+            }
+            shown.keys("escape", cx);
+            pause(cx, 100).await;
+            shown.control_c(cx);
+            pause(cx, 1200).await;
         }
     }
 
@@ -369,6 +508,14 @@ impl Shown {
         self.update(cx, |pane, _, cx| {
             pane.type_text(line, cx);
             pane.press(Key::Enter, Modifiers::NONE, cx);
+        });
+    }
+
+    /// Opens the find bar and types into it.
+    fn find(&self, text: &str, cx: &mut AsyncApp) {
+        self.update(cx, |pane, window, cx| {
+            pane.find(window, cx);
+            pane.look_for(text, cx);
         });
     }
 

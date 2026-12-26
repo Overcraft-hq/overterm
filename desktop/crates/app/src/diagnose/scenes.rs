@@ -1,8 +1,9 @@
 //! Screens to look at, as a program would have written them.
 
 use super::Shown;
-use ghostty_vt::{Key, Modifiers};
+use ghostty_vt::{Key, Modifiers, Rgb};
 use gpui::AsyncApp;
+use overterm_terminal::TerminalSettings;
 use std::fmt::Write as _;
 
 pub struct Scene {
@@ -11,6 +12,24 @@ pub struct Scene {
     pub bytes: String,
     /// What the person does then.
     pub then: fn(&Shown, &mut AsyncApp),
+}
+
+/// A light theme of Ghostty's over the defaults.
+pub fn light() -> TerminalSettings {
+    let theme = ghostty_config::bundled_theme("Catppuccin Latte").expect("one of Ghostty's");
+    let mut colors = theme.colors().into_iter().map(|color| Rgb::new(color.r, color.g, color.b));
+    let mut settings = TerminalSettings::default();
+    let mut next = || colors.next().unwrap_or_default();
+    settings.colors.background = next();
+    settings.colors.foreground = next();
+    settings.colors.cursor = Some(next());
+    let _ = next();
+    settings.selection = Some(next());
+    settings.selection_text = Some(next());
+    for color in settings.colors.palette.iter_mut().take(16) {
+        *color = next();
+    }
+    settings
 }
 
 pub fn all() -> Vec<Scene> {
@@ -31,6 +50,27 @@ pub fn all() -> Vec<Scene> {
             ..plain("selected", text())
         },
         Scene {
+            then: |shown, cx| {
+                shown.find("line 8", cx);
+                shown.keys("enter enter enter", cx);
+            },
+            ..plain("found", found())
+        },
+        Scene {
+            light: true,
+            then: |shown, cx| shown.find("şoför", cx),
+            ..plain("found-light", text())
+        },
+        Scene {
+            then: |shown, cx| {
+                shown.update(cx, |pane, _, cx| pane.point_at(3, 1, cx));
+            },
+            ..plain(
+                "address",
+                format!("See (https://example.com/a/{}?ş=1), more.\r\n", "path/".repeat(40)),
+            )
+        },
+        Scene {
             then: |shown, cx| shown.compose("にほんご", cx),
             ..plain("composing", "$ echo 日本\x1b[2 q".into())
         },
@@ -42,6 +82,42 @@ pub fn all() -> Vec<Scene> {
             ..plain("half-scrolled", (0..90).map(|n| format!("line {n}\r\n")).collect())
         },
     ]
+}
+
+/// Matches in every place one can be: over a row's end, on colours, in a line
+/// that is ruled.
+fn found() -> String {
+    let mut out: String = (0..90).map(|n| format!("line {n}\r\n")).collect();
+    let _ = write!(out, "{}line 8 goes over the end of the row\r\n", ".".repeat(122));
+    out.push_str("\x1b[41;97mline 8 on red\x1b[0m \x1b[4mline 8 underlined\x1b[0m │line 8│\r\n");
+    out + "Line 80 and LINE 81 日本 line 82\r\n$ "
+}
+
+/// A light theme, another font, and a line that has no effect.
+pub const CONFIGURED: &str = "\
+theme = Catppuccin Latte
+font-family = Courier New
+font-size = 17
+adjust-cell-height = 20%
+window-padding-x = 40,10
+window-padding-y = 24
+cursor-style = bar
+cursor-color = #ff0000
+minimum-contrast = 3
+window-decoration = none
+";
+
+pub const CONFIGURED_AFTER: &str = "\
+theme = Dracula
+font-family = Menlo
+font-size = 12
+cursor-style = block
+cursor-color = cell-foreground
+cursor-text = cell-background
+";
+
+pub fn configured() -> String {
+    text() + "\x1b[38;5;11myellow, which a light background hides\x1b[0m \x1b[32mc\x1b[D"
 }
 
 fn text() -> String {
@@ -230,6 +306,12 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// Lines with a colour for every few characters, no two alike.
+/// Lines a letter is in many times.
+pub fn prose() -> String {
+    let line = |n: usize| format!("{n} here we see the tree, and the sea between the three\n");
+    (0..5_000).map(line).collect()
+}
+
 pub fn dense() -> String {
     let mut out = String::new();
     let mut seed = 1_u32;

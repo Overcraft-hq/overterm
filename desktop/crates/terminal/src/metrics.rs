@@ -1,6 +1,8 @@
 //! A cell's size, in whole pixels of the screen: every column then begins on
 //! one, and what we draw ourselves meets the next cell's exactly.
 
+use ghostty_config::Adjustment;
+
 /// What a font says of itself, in the pixels of the window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FontMeasure {
@@ -26,11 +28,24 @@ pub struct Metrics {
 }
 
 impl Metrics {
+    #[cfg(test)]
     pub fn new(font: FontMeasure, line_height: f32, scale: f32) -> Self {
+        Self::adjusted(font, line_height, None, scale)
+    }
+
+    /// With the cell's height changed after all else.
+    pub fn adjusted(
+        font: FontMeasure,
+        line_height: f32,
+        adjustment: Option<Adjustment>,
+        scale: f32,
+    ) -> Self {
         let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
         let width = (font.advance * scale).round().max(1.0);
         let natural = font.ascent + font.descent + font.line_gap;
-        let height = (natural * line_height * scale).round().max(1.0);
+        let height = (natural * line_height * scale).round();
+        let height = adjustment.map_or(height, |adjustment| adjustment.apply(height));
+        let height = height.clamp(1.0, 4096.0);
         // What the line has over the letters goes half above, half below.
         let over = height - (font.ascent + font.descent) * scale;
         let baseline = (over / 2.0 + font.ascent * scale).round();
@@ -68,6 +83,16 @@ mod tests {
         let between = Metrics::new(MENLO, 1.2, 1.5);
         assert_eq!((between.width, between.height), (12.0, 27.0));
         assert!(between.underline + between.line <= between.height);
+    }
+
+    #[test]
+    fn a_taller_cell_keeps_its_text_in_the_middle() {
+        let plain = Metrics::new(MENLO, 1.0, 2.0);
+        let with = |adjustment| Metrics::adjusted(MENLO, 1.0, Some(adjustment), 2.0);
+        let taller = with(Adjustment::Pixels(6));
+        assert_eq!((taller.height, taller.baseline), (36.0, plain.baseline + 3.0));
+        assert_eq!(with(Adjustment::Part(0.1)).height, 33.0);
+        assert_eq!(with(Adjustment::Pixels(-500)).height, 1.0);
     }
 
     #[test]
