@@ -24,6 +24,23 @@ macro_rules! recorded {
 
 pub const RECORDED: &[(&str, &[u8])] = recorded!["vim" "less" "top" "git" "wide" "agent"];
 
+/// Chinese, Japanese and Korean with their punctuation, and what is beside it.
+const EAST: &str = "|日本語、「漢字」。カタカナ！？（全角）：；～￥ＡＢＣ１２３|\r\n\
+    |简体中文，“引号”。【标题】《书名》……——|\r\n|繁體中文，臺灣、香港；「引號」|\r\n\
+    |한국어 문장입니다. 「따옴표」・漢字|\r\n|ﾊﾝｶｸ ｶﾀｶﾅ､｡｢｣ ﾡﾢﾣ|\r\n\
+    |\x1b[1m太字の日本語 굵게\x1b[0m \x1b[3m斜体の日本語\x1b[0m \x1b[4m下線の日本語\x1b[0m \x1b[7m反転\x1b[0m|\r\n\
+    |日a本b語c 1日2本3語|\r\n|😀👍🏽👩\u{200d}💻🇯🇵🇹🇷❤\u{fe0f}⌚㊙㊗🈁|日😀本👍語|\r\n|①②③ ㈱ ㎏ ℃ ※ → ★ ○ ●|\r\n";
+
+/// Emoji by default and by what follows them, and what stays text.
+const EMOJI: &str = "|\u{1f600}|\u{1f44d}|\u{2764}\u{fe0f}|\u{231a}|\u{26a1}|\u{2705}|\u{2b50}|\u{1f680}| default or FE0F\r\n\
+|\u{2764}|\u{2714}|\u{2600}|\u{2708}|\u{a9}|\u{2122}|\u{2194}| text by default\r\n\
+|\u{231a}\u{fe0e}|\u{26a1}\u{fe0e}|\u{2705}\u{fe0e}|\u{1f44d}\u{fe0e}| FE0E\r\n\
+|\u{2714}\u{fe0f}|\u{2600}\u{fe0f}|\u{2708}\u{fe0f}|\u{26a0}\u{fe0f}|1\u{fe0f}\u{20e3}|#\u{fe0f}\u{20e3}| FE0F\r\n\
+|\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}|\u{1f469}\u{200d}\u{1f4bb}|\u{2764}\u{fe0f}\u{200d}\u{1f525}|\u{1f62e}\u{200d}\u{1f4a8}|\u{1f3f3}\u{fe0f}\u{200d}\u{1f308}| joined\r\n\
+|\u{1f44d}\u{1f3fd}|\u{1f44b}\u{1f3ff}|\u{1f9d1}\u{1f3fb}\u{200d}\u{1f680}| skin   |\u{1f1ef}\u{1f1f5}|\u{1f1f9}\u{1f1f7}|\u{1f1ea}\u{1f1fa}|\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}| flags\r\n\
+a\u{1f600}b\u{1f44d}c \x1b[1mbold \u{1f600} \u{1f680}bold\x1b[0m \x1b[3mital \u{1f600}ic\x1b[0m \x1b[4mline \u{1f600}\x1b[0m \x1b[7m \u{1f600} \x1b[0m\r\n\
+|\u{1f600}\u{1f601}\u{1f602}\u{1f603}\u{1f604}\u{1f605}|\r\n|xxxxxxxxxxxx|\r\n";
+
 /// A light theme of Ghostty's over the defaults.
 pub fn light() -> TerminalSettings {
     let theme = ghostty_config::bundled_theme("Catppuccin Latte").expect("one of Ghostty's");
@@ -52,6 +69,8 @@ pub fn all() -> Vec<Scene> {
         Scene { light: true, ..plain("monitor-light", monitor()) },
         plain("prompt", prompt()),
         Scene { light: true, ..plain("prompt-light", prompt()) },
+        plain("east", EAST.to_owned()),
+        plain("emoji", EMOJI.to_owned()),
         plain("fonts", fonts()),
         plain("images", images()),
         plain("cursor-bar", "letters\x1b[3D\x1b[6 q".into()),

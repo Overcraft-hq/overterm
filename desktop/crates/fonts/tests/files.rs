@@ -3,13 +3,21 @@
 
 use sha2::{Digest as _, Sha256};
 
+fn hash(name: &str) -> String {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("files");
+    let bytes = std::fs::read(folder.join(name)).unwrap();
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Ours, by `Scripts/make-emoji-asks.py`.
+#[test]
+fn our_own_is_as_its_script_makes_it() {
+    let made = "f9d59c8823fcbdb68afcff3c5d4f7a104ab08afc4ce94b4b4c707c20e2da7b7f";
+    assert_eq!(hash("OvertermEmoji.ttf"), made);
+}
+
 #[test]
 fn the_files_are_as_their_authors_made_them() {
-    let hash = |name: &str| {
-        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("files");
-        let bytes = std::fs::read(folder.join(name)).unwrap();
-        Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect::<String>()
-    };
     // JetBrains Mono 2.304, Nerd Fonts 3.4.0.
     assert_eq!(
         [

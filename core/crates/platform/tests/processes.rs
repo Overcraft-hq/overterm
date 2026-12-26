@@ -569,6 +569,17 @@ fn read_until(reader: &mut impl Read, word: &str) -> String {
     String::from_utf8_lossy(&said).into_owned()
 }
 
+/// Reads until the shell waits at its prompt, `$ `, again. What is written
+/// before that may be lost: it is setting the terminal for its line.
+#[track_caller]
+fn read_to_prompt(reader: &mut impl Read) -> String {
+    let mut said = read_until(reader, "$ ");
+    while !said.ends_with("$ ") {
+        said += &read_until(reader, "$ ");
+    }
+    said
+}
+
 #[test]
 fn a_shell_has_a_terminal_of_its_own() {
     let processes = processes();
@@ -576,18 +587,22 @@ fn a_shell_has_a_terminal_of_its_own() {
     let environment = environment().with("PS1", "$ ").with("TERM", "xterm");
     let pty = processes.open_pty(Command::new("/bin/sh", environment).arg("-i"), size).unwrap();
     let (mut reader, mut writer) = (pty.reader(), pty.writer());
-    read_until(&mut reader, "$ ");
+    read_to_prompt(&mut reader);
     assert_eq!(pty.foreground(), Some(pty.id().pid()), "the shell's own at its prompt");
     assert_eq!(pty.size().unwrap(), size);
 
     writer.write_all(b"stty size; tty\r").unwrap();
-    let said = read_until(&mut reader, "/dev/");
-    assert!(said.contains("30 100"), "{said}");
+    let said = read_to_prompt(&mut reader);
+    assert!(said.contains("30 100") && said.contains("/dev/"), "{said}");
     assert!(pty.device().starts_with("/dev"));
 
     pty.resize(PtySize::cells(40, 120)).unwrap();
     writer.write_all(b"stty size\r").unwrap();
-    read_until(&mut reader, "40 120");
+    // The prompt is written again for the new size, before the answer or not.
+    let said = read_until(&mut reader, "40 120");
+    if !said.ends_with("$ ") {
+        read_to_prompt(&mut reader);
+    }
 
     // A command in front has the terminal; Ctrl-C reaches it, not the shell.
     writer.write_all(b"sleep 1000\r").unwrap();

@@ -335,11 +335,17 @@ GPUI doesn't do on a Mac (`app/src/appearance.rs`):
 - **Colours that are sRGB.** GPUI's layer doesn't say what its colours are, and
   the system then shows them as the screen's own, too vivid on most Macs.
 
-What is still different: a wide character stands in the middle of its two cells
-and Ghostty's at their left; one the font lacks is made smaller when it is
+**Chinese, Japanese and Korean** from another font are as large as Ghostty has
+them, and at the left of their cells: the other font is drawn so much larger
+that its ideographs are as wide as the person's font would have them, which is
+its letters' height and no more than two cells (`ink::ideograph`). A Korean font
+whose characters are narrower than its size isn't made larger than others are.
+Emoji stay in the middle, where Ghostty has them too.
+
+What is still different: a character the font lacks is made smaller when it is
 wider than its cell and something follows it, where Ghostty lets it lie over
-that; Arabic is joined at other places (neither is right); some symbols come
-from another of the system's fonts.
+that; bold ideographs are bold, and Ghostty's are not; Arabic is joined at other
+places (neither is right); some symbols come from another of the system's fonts.
 
 ### The person's configuration
 
@@ -403,13 +409,45 @@ memory; nothing is installed, and no other program sees them.
 | | Regular, italic | Bold | Icons, and standing in |
 |---|---|---|---|
 | macOS | yes | the file's 700 | yes |
-| Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons through the system's own search; JetBrains Mono yes |
+| Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons drawn by us from the file's outlines; JetBrains Mono yes |
 | Windows | yes | the file's 700 | icons by a run of their own; for text the system's choice: GPUI gives DirectWrite only installed fonts to stand in |
 
 On Linux GPUI takes no font without an "m", and the symbols have none: neither
-by name nor to stand in. An icon is found by the system's search instead, where
-an installed font may come first. DejaVu Sans does for some of GitHub's icons
-(U+F400 to U+F441, U+EF00 to U+EF19), and has other pictures there.
+by name nor to stand in. The system's search would find an icon in whatever is
+installed: DejaVu Sans has other pictures at some of GitHub's (U+F400 to U+F441,
+U+EF00 to U+EF19). So the pane reads the icon's outline from the file
+(`fonts/src/outline.rs`) and gives it to GPUI as a small SVG (`icons.rs`). GPUI
+keeps one mask of it for every size, as of a glyph, and the colour is the
+text's.
+
+A window full of different icons, each in a colour, on Linux with a graphics
+card at 120 frames a second (the diagnosis `icons`):
+
+| | 81x24 cells: a frame made in | 199x55 | |
+|---|---|---|---|
+| the system's glyphs | 1.1 ms | 5.0 ms | 120 frames/s |
+| pictures, as it is | 1.0 ms | 6.0 ms | 120, and 113 to 119 frames/s |
+| paths in every frame | 11.8 ms | 57.8 ms | 59 and 10 frames/s |
+
+The slowest frame of the large one took 9 ms. They are as sharp as the text
+beside them, without the colours at its edges.
+
+**Emoji on Linux.** GPUI leaves a character the font lacks to cosmic-text there,
+which asks DejaVu Sans and Noto Sans Symbols2 before Noto Color Emoji: 😀 and ⌚
+came out in one colour. A font of colours can't be named, for it has no "m". But
+cosmic-text asks those of its list only in the weight of the text, and after
+them every font there is, first those with "Emoji" in their names. So emoji are
+runs of their own (`runs::is_emoji`, `ink::Inks::is_emoji`) in a font of ours,
+`OvertermEmoji.ttf`: an empty "m", no emoji, and weight 1, which no other has.
+What is an emoji is Ghostty's rule: U+FE0F asks for colour and U+FE0E for text,
+and without them it is as Unicode has it, so ❤ is text. The person's own font
+comes first for one that says nothing.
+
+This rests on cosmic-text 0.19's order, which nobody promises: a test with the
+system's fonts fails if it changes, and says it was skipped where no font of
+colours is installed. Without one, or with one that hasn't "Emoji" in its
+PostScript name, everything is as the system's search has it. One that asks to
+be text is still in colour if no other font has it.
 
 On macOS the fonts go to the system for this process
 (`CTFontManagerRegisterGraphicsFont`) and not to GPUI's `add_fonts`: GPUI takes
@@ -430,6 +468,10 @@ their hashes; a test has the files' own. They are never changed: the Open Font
 License asks another name for a font that is. A change of Ghostty's pin asks for
 these to be compared.
 
+`OvertermEmoji.ttf`, 748 bytes, is ours and has no notice to carry:
+`Scripts/make-emoji-asks.py` writes it, and the same test has its hash. Only the
+Linux build has it.
+
 ### Looking at the pane
 
 Its checks run in GPUI's test window (`src/pane/tests.rs`), and what they can't
@@ -443,26 +485,26 @@ OVERTERM_ISOLATED=1 OVERTERM_DIAGNOSE=/tmp/look OVERTERM_DIAGNOSE_ONLY=pictures 
 
 The app opens its window without activating it, types from inside, and writes to
 the folder: `recorded` what programs wrote, for a look beside Ghostty's drawing
-of it, `pictures` made-up screens (text in many scripts, the fonts' styles
-and icons, boxes, a process monitor, an agent's prompt, images), `configured` a configuration read by the
-app and changed while the window is open, `shell` a real shell and vim in an
-empty home, `measure` what frames, output and idling cost,
-`busy` whether two panes full of output and a table scrolled beside them keep
-the screen's rate, `images` what a pane costs when its images are at their
-limit (on a Mac with `MallocLargeCache=0`: its malloc keeps large blocks that
-were freed, and they count as the app's until the system wants them), `editor`
-the editor with a file, a search and a conflict, and what a file of 50 MB and
-one of a single line cost. Each run says first how
-long the first text took from the program's start. It never sends a key
-or a click to the system. On Linux GPUI can't take the picture: the file
+of it, `pictures` made-up screens (text in many scripts, the fonts' styles and
+icons, boxes, a process monitor, an agent's prompt, images), `configured` a
+configuration read by the app and changed while the window is open, `shell` a
+real shell and vim in an empty home, `measure` what frames, output and idling
+cost, `busy` whether two panes full of output and a table scrolled beside them
+keep the screen's rate, `icons` what a window full of icons costs, `images`
+what a pane costs when its images are at their limit (on a Mac with
+`MallocLargeCache=0`: its malloc keeps large blocks that were freed, and they
+count as the app's until the system wants them), `editor` the editor with a
+file, a search and a conflict, and what a file of 50 MB and one of a single
+line cost. Each run says first how long the first text took from the program's
+start. It never sends a key or a click to the system. On Linux GPUI can't take
+the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
 `measure` says which card drew, or that software did, whose numbers say nothing
 of a card's.
 
 On Linux GPUI gives a font whose weights are all in one file (Ubuntu Mono) its
 plain weight only: the pane draws bold itself where a family has none
-(`ink::twice`), which the app's own font has. An emoji that DejaVu Sans has too (😀, ❤️) comes out in one
-colour there: GPUI asks fonts in an order of its own and takes no emoji font.
+(`ink::twice`), which the app's own font has.
 
 A window others cover isn't drawn, which is the point of it; `measure`
 and `busy` keep theirs above them, for half a minute and for some fifteen
