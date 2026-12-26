@@ -7,6 +7,8 @@
 //! `icons`, `images` or `editor`.
 //! Only in an isolated run: nothing of the person's is read.
 
+#![cfg_attr(windows, allow(unsafe_code, reason = "no safe wrapper says what this program uses"))]
+
 mod busy;
 mod editor;
 mod icons;
@@ -712,5 +714,42 @@ fn read_usage(processes: &Processes) -> Option<(f64, f64)> {
 
 #[cfg(windows)]
 fn read_usage(_: &Processes) -> Option<(f64, f64)> {
-    None
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    let [mut made, mut ended, mut system, mut own] = [FILETIME::default(); 4];
+    let mut memory = PROCESS_MEMORY_COUNTERS::default();
+    let size = size_of_val(&memory) as u32;
+    // SAFETY: this process's handle is always open, and each place to write to
+    // is as large as is said.
+    unsafe {
+        let process = GetCurrentProcess();
+        GetProcessTimes(process, &mut made, &mut ended, &mut system, &mut own).ok()?;
+        GetProcessMemoryInfo(process, &mut memory, size).ok()?;
+    }
+    // In steps of 100 ns.
+    let seconds = |time: FILETIME| {
+        (f64::from(time.dwHighDateTime) * 2f64.powi(32) + f64::from(time.dwLowDateTime)) / 1e7
+    };
+    Some((seconds(system) + seconds(own), memory.WorkingSetSize as f64 / 1e6))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use overterm_platform::process::warden::Guard;
+
+    #[test]
+    fn the_system_says_what_this_program_uses() {
+        let processes = Processes::new(Guard::Nobody).unwrap();
+        let (_, memory) = read_usage(&processes).unwrap();
+        assert!((1.0..10_000.0).contains(&memory), "{memory} MB");
+        let begun = Instant::now();
+        while begun.elapsed() < Duration::from_secs(1) {
+            std::hint::black_box(begun);
+        }
+        // A Mac's `ps` counts in hundredths of a second.
+        let (computed, _) = read_usage(&processes).unwrap();
+        assert!((0.3..600.0).contains(&computed), "{computed} s");
+    }
 }

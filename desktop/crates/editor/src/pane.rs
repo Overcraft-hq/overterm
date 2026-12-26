@@ -11,6 +11,7 @@ use gpui_base::input::{
     Editor, EditorState, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll, SelectToEnd,
     TabSize,
 };
+use overterm_platform::watch::Watchers;
 use overterm_platform::{Folder, Platform};
 use overterm_syntax::Language;
 use overterm_text::{Document, IndentStyle, OpenError, Rope, Selection, position};
@@ -109,8 +110,8 @@ pub struct EditorPane {
     pub(crate) document: Document,
     pub(crate) options: Options,
     pub(crate) look: Look,
-    /// Whose own folder isn't watched.
-    pub(crate) home: Option<PathBuf>,
+    /// Who watches its file, and the home that isn't watched itself.
+    pub(crate) watchers: Option<(Watchers, PathBuf)>,
     pub(crate) colors: Colors,
     pub(crate) indent: IndentStyle,
     pub(crate) search: Option<Search>,
@@ -174,7 +175,8 @@ impl EditorPane {
     ) -> Self {
         let path = path.into();
         let mut pane = Self::new(Document::default(), options, look, window, cx);
-        pane.home = Some(platform.folders().path(Folder::Home).to_owned());
+        let home = platform.folders().path(Folder::Home).to_owned();
+        pane.watchers = Some((platform.watchers().clone(), home));
         pane.opening = Some(path.clone());
         let language = pane.options.language;
         let read = cx.background_executor().spawn(async move {
@@ -242,7 +244,7 @@ impl EditorPane {
             view,
             document,
             look,
-            home: None,
+            watchers: None,
             colors,
             indent: IndentStyle::Spaces(options.tab_width),
             options,

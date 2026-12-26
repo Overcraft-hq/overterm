@@ -4145,6 +4145,7 @@ dependencies = [
  "overterm-terminal",
  "raw-window-handle",
  "tempfile",
+ "windows 0.62.2",
 ]
 
 [[package]]

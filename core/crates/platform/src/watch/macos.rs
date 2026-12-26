@@ -175,7 +175,9 @@ impl Heard {
                 }
                 continue;
             }
-            if self.is_skipped(path, &roots) {
+            let is_folder =
+                self.detail == Detail::Folders || has(fs::kFSEventStreamEventFlagItemIsDir);
+            if self.is_skipped(path, is_folder, &roots) {
                 continue;
             }
             if has(fs::kFSEventStreamEventFlagMustScanSubDirs) {
@@ -210,10 +212,11 @@ impl Heard {
     }
 
     /// Whether it is in a skipped folder, or is one: below its root only.
-    fn is_skipped(&self, path: &Path, roots: &[PathBuf]) -> bool {
+    fn is_skipped(&self, path: &Path, is_folder: bool, roots: &[PathBuf]) -> bool {
         let Some(skip) = &self.skip else { return false };
         path.ancestors()
             .take_while(|above| !roots.iter().any(|root| root == above))
+            .skip(usize::from(!is_folder))
             .any(|above| skip(above))
     }
 }
