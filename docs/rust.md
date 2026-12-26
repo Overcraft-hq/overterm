@@ -65,8 +65,7 @@ itself, with the reason, and each block says why it is sound
 `main` calls `process::warden::run_if_asked()` first, makes one `Platform` and
 one `Processes`, and hands them on; there is no global of either. The crate's
 documentation has the interface and what each system does
-(`cargo doc -p overterm-platform --open`). On Windows it compiles, and most of
-it still answers "not yet". Code over it does not:
+(`cargo doc -p overterm-platform --open`). Code over it does not:
 
 - **use `std::process`, `HOME` or `env::temp_dir()`**, but `Processes`,
   `Platform::environment()` and `Platform::folders()`;
@@ -269,17 +268,85 @@ crate; its `lib.rs` says which module does what. What holds it together:
   - **Bash isn't started as a login shell**, since such a one reads no file it
     is given: the script reads what a login shell would, and `logout` works,
     but `shopt login_shell` says off.
+  - **PowerShell** gets `overterm.ps1` after the person's profile, as text by
+    `-NoExit -Command`: Windows runs no script files until somebody turns them
+    on, and that setting isn't ours. It goes around their `prompt` and
+    PSReadLine's reader, throws nothing (each error would stay in their
+    `$Error`) and works in strict mode. It names each cmdlet with its module:
+    a name alone is looked for in every module there is, and with hundreds the
+    first prompt took more than 20 s. Without PSReadLine prompts are told
+    and commands aren't. Only signed scripts allowed by an administrator, or
+    PowerShell's constrained language: none of it. `cmd` has no script.
   - A shell starts plain when `shell-integration` is `none`, when it is none of
-    the three, when the scripts can't be written, when `/etc/zshenv` minds
+    these, when the scripts can't be written, when `/etc/zshenv` minds
     `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`. One started inside the
     first (`exec zsh`, ssh, sudo) is plain too.
   - Bash 3.2 has no `PS0`: commands are told by a `DEBUG` trap, only if the
     person has none, and a line that is one `( … )` isn't told.
   - After each command the shell takes the keyboard back from a program that
     asked for Kitty's keys and died.
-  - `shell/` is tried with real shells in empty homes
-    (`pane::tests::shells`), those the machine has. PowerShell has none: panes
-    on Windows start no shell yet.
+  - `shell/` is tried with real shells in empty homes (`pane::tests::shells`,
+    `powershell`), those the machine has. PowerShell finds a profile by the
+    registry, whatever home it is given: an isolated run's starts without the
+    person's and reads `profile.ps1` in its own home.
+
+### On Windows
+
+Between a program and the pane is the system's console, `ConPTY`: it draws what
+the program writes on a screen of its own and tells us of that screen, and it
+turns what we write into key presses. That it does so is the reason for most of
+what is otherwise there.
+
+- **The shell** is PowerShell 7 if it is found, else Windows PowerShell, else
+  `cmd`; the one that was asked for comes first (`Launch.shell`).
+- **Keys go as records** (win32-input-mode, `records.rs`) once the console asked
+  for them, which it does with its first bytes: as text, Ctrl+C and the arrows
+  work, but a lone Escape waits for the next key and is lost with it, and
+  Shift+Enter is Enter. A program that asks for Kitty's keys gets those.
+- **What passes**: colours, styles, titles, links, the marks (OSC 133), the
+  folder, notifications, the clipboard, Kitty's keyboard, bracketed paste,
+  synchronized output. **What it keeps for itself**: images (Kitty's and
+  sixel), questions about the terminal (DA1, DA2, DECRQM, colours), which it
+  answers itself or drops, and the mouse, unless the program asked the console
+  for it as well. A program that reads key events, as PowerShell and
+  `cmd` do, never sees a paste's brackets.
+- **There is no stopping a program for a while**: Suspend Tab has no
+  counterpart, and `Signal::unavailable` says why. Interrupt and Terminate are
+  one signal, Ctrl+Break.
+- **What a pane started ends with it**, by a job object, also when the app is
+  killed. A program that leaves the job on purpose stays.
+- **Heavy output is as fast as the console**, not as the pane:
+  `cargo run --release -p overterm-terminal --example through` writes 16 MB
+  through a pipe and through a terminal, and says how much of the time was
+  ours. On a desktop with Windows 11 (`conhost` 10.0.26100), in MB/s of what
+  the program wrote:
+
+  | | a pipe | the console alone | parsed, with frames |
+  |---|---|---|---|
+  | lines, 64 bytes a write | 42 | 1.9 | 1.9 |
+  | lines, 4 KB a write | 560 | 16 | 14 |
+  | lines, 64 KB a write | 1,184 | 20 | 15 |
+  | colours, 4 KB a write | 217 | 3.7 | 3.7 |
+  | other letters, 4 KB a write | 184 | 1.8 | 1.8 |
+  | whole screens, 4 KB a write | 293 | 58 | 48 |
+
+  Parsing and frames are at most 11 % of that time, and the rest is waiting
+  for the console: a program that writes line by line pays for each write, and
+  colours and other alphabets cost it several times plain text. Of whole
+  screens it tells only the last, so little of them arrives. The pipe's size
+  (`ROOM` in `console.rs`) changes nothing between 4 KB and 1 MB. The same
+  machine gave half of this at another time of the day, both columns alike. A
+  Mac takes 41, 124, 131, 65, 62 and 144 through its own.
+- **A newer console can be shipped** and isn't yet: Microsoft's
+  `Microsoft.Windows.Console.ConPTY` (MIT; 1.25, of December 2026, is a package
+  of 1.7 MB; Windows 10 1809 and later) has the console as rewritten for
+  Windows Terminal 1.22. It hands a program's sequences on as they are instead
+  of telling of a screen, so images would pass; its author measured Windows
+  Terminal to be about 20 times faster on a large text, and names cases that
+  got worse. Not tried here.
+- **WSL**: `overterm_platform::wsl` reads the list of distributions and writes
+  the command line and the paths; nothing starts one yet, and nothing here was
+  tried with one installed.
 
 ### Recordings
 
@@ -514,8 +581,8 @@ seconds, and say when nobody could see it. `images` does the same.
 
 What no test here can show, since it takes a real keyboard, an input method, a
 screen reader or another app. The pane is done when a person has seen each of
-these, on a Mac, on X11 and on Wayland; with the shell at its prompt unless it
-says otherwise.
+these, on a Mac, on X11, on Wayland and on Windows; with the shell at its
+prompt unless it says otherwise.
 
 | Try | What should happen |
 |---|---|
@@ -530,6 +597,7 @@ says otherwise.
 | Mac: `sudo -k true`, and look at the password prompt; then change to another app and back; then Ctrl-C | Secure Keyboard Entry is on only while the prompt waits and this app is in front (`ioreg -l -w 0 \| grep SecureInput` has its process's number); after it, other apps' shortcuts work again. Nothing of it on Linux |
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
+| Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
 
 ## The editor
 

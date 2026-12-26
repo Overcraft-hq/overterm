@@ -74,18 +74,40 @@ fn a_root_given_by_a_link_is_told_by_its_real_path() {
     let desk = Desk::new();
     let sub = desk.folder("sub");
     let link = desk.root.join("link");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&sub, &link).unwrap();
+    // A link of theirs needs rights that not everybody has; this is another.
+    #[cfg(windows)]
+    ask_cmd(&["mklink", "/J", &plain(&link), &plain(&sub)]);
     let mut seen = watch(Watch::new(&link, Detail::Files));
     fs::write(link.join("a"), "").unwrap();
     seen.until_item(&sub.join("a"), "created", |item| item.created);
 }
 
+/// What `cmd` says to a command of its own.
+#[cfg(windows)]
+fn ask_cmd(arguments: &[&str]) -> String {
+    let said = std::process::Command::new("cmd").arg("/c").args(arguments).output().unwrap();
+    assert!(said.status.success(), "{arguments:?}: {said:?}");
+    String::from_utf8_lossy(&said.stdout).trim().to_owned()
+}
+
+/// `cmd` doesn't know the longer way of writing one.
+#[cfg(windows)]
+fn plain(path: &Path) -> String {
+    path.to_str().unwrap().trim_start_matches(r"\\?\").to_owned()
+}
+
 #[test]
 fn each_file_with_what_happened_to_it() {
     let desk = Desk::new();
+    each_file(&desk, Watch::new(&desk.root, Detail::Files));
+}
+
+fn each_file(desk: &Desk, watched: Watch) {
     let folder = desk.folder("envs/prod");
     let (file, second) = (folder.join("main.tf"), folder.join("other.tf"));
-    let mut seen = watch(Watch::new(&desk.root, Detail::Files));
+    let mut seen = watch(watched);
     fs::write(&file, "terraform {}\n").unwrap();
     seen.until_item(&file, "created", |item| item.created && !item.is_folder);
     std::io::Write::write_all(
@@ -235,13 +257,18 @@ fn several_changes_to_one_file_are_one() {
     assert_eq!(pending.take(), [Change::Item(Item { created: true, modified: true, ..item })]);
 }
 
-/// The queue's size can't be made small without rights, so it is filled: the
-/// listener is kept busy while more happens than the queue holds.
-#[cfg(target_os = "linux")]
+/// Its size can't be made small (on Linux not without rights), so it is
+/// filled: the listener is kept busy while more happens than it holds.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn an_overflowing_queue_is_a_rescan_and_the_watching_goes_on() {
+    #[cfg(target_os = "linux")]
     let limit = fs::read_to_string("/proc/sys/fs/inotify/max_queued_events").unwrap();
+    #[cfg(target_os = "linux")]
     let limit: usize = limit.trim().parse().unwrap();
+    // 64 KB, and each is told in more than sixteen.
+    #[cfg(windows)]
+    let limit = 4096;
     if limit > 100_000 {
         eprintln!("not tested: the queue holds {limit}");
         return;
@@ -304,6 +331,47 @@ fn limit_now() -> String {
     fs::read_to_string("/proc/sys/fs/inotify/max_user_watches").unwrap().trim().to_owned()
 }
 
+/// A disk that can't say what is a folder, as an old one or another computer's.
+#[cfg(windows)]
+#[test]
+fn a_disk_that_tells_less_is_watched_as_well() {
+    let desk = Desk::new();
+    let mut watched = Watch::new(&desk.root, Detail::Files);
+    watched.is_told_less = true;
+    each_file(&desk, watched);
+    let mut watched = Watch::new(&desk.root, Detail::Files);
+    watched.is_told_less = true;
+    let mut seen = watch(watched);
+    let folder = desk.folder("later");
+    seen.until_item(&folder, "a folder", |item| item.created && item.is_folder);
+}
+
+/// What was changed by its short name (`LONGNA~1.TXT`) is told by its own. A
+/// disk may have none.
+#[cfg(windows)]
+#[test]
+fn a_short_name_is_told_in_full() {
+    let desk = Desk::new();
+    let file = desk.root.join("longer than eight.text");
+    fs::write(&file, "").unwrap();
+    let line = format!("for %I in (\"{}\") do @echo %~snxI", plain(&file));
+    let said = std::os::windows::process::CommandExt::raw_arg(
+        std::process::Command::new("cmd").arg("/c"),
+        line,
+    )
+    .output()
+    .unwrap();
+    let short = String::from_utf8_lossy(&said.stdout).trim().to_owned();
+    if !short.contains('~') {
+        eprintln!("not tested: this disk has no short names ({short})");
+        return;
+    }
+    let mut seen = watch(Watch::new(&desk.root, Detail::Files));
+    fs::write(desk.root.join(short), "more").unwrap();
+    seen.until_item(&file, "by its whole name", |item| item.modified);
+}
+
+#[cfg(unix)]
 #[test]
 fn a_folder_that_cannot_be_read_is_said_on_linux() {
     use std::os::unix::fs::PermissionsExt;

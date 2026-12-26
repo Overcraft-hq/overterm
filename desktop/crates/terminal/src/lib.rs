@@ -11,6 +11,7 @@
 //! | `icons` | icons drawn by us, where their font can't be had |
 //! | `runs`, `sprites`, `metrics` | which text, which lines, which cells: no GPUI in them |
 //! | `keys`, `input` | keys, and input methods |
+//! | `records` | keys for a Windows console |
 //! | `settings`, `pane::binds` | the person's configuration, and what their keys do |
 //! | `select`, `drops`, `questions` | selecting, dropped files, what is asked |
 //! | `addresses` | addresses written as plain text |
@@ -37,6 +38,7 @@ mod metrics;
 mod pane;
 mod pictures;
 mod questions;
+mod records;
 mod runs;
 mod select;
 mod session;

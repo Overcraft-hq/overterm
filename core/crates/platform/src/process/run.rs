@@ -208,7 +208,6 @@ impl Kept {
         self.cut |= over > 0;
     }
 
-    #[cfg_attr(windows, allow(dead_code, reason = "nothing is run there yet"))]
     pub(crate) fn finish(mut self) -> (Vec<u8>, bool) {
         if let Keep::Last(limit) = self.keep {
             self.trim(limit);

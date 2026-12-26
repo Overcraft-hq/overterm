@@ -7,9 +7,14 @@ use overterm_platform::secure_input::SecureInput;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(windows)]
+mod powershell;
 mod protocols;
 #[cfg(unix)]
 mod shells;
+mod told;
+#[cfg(windows)]
+mod windows;
 
 type Pane = Entity<TerminalPane>;
 
@@ -555,8 +560,36 @@ fn a_program_that_ends_badly_at_once_is_said(cx: &mut TestAppContext) {
 }
 
 /// A pane with a shell in an empty home.
-fn open_shell(cx: &mut TestAppContext) -> (Pane, &mut VisualTestContext) {
+fn open_shell(cx: &mut TestAppContext) -> (Shell, &mut VisualTestContext) {
     open_shell_in(None, &[], TerminalSettings::default(), cx)
+}
+
+/// A pane with a real shell. GPUI keeps a test's window, and all in it, until
+/// the process ends, which drops nothing: the shell and its home, a folder in
+/// the temporary one, go with this.
+struct Shell {
+    pane: Pane,
+    cx: TestAppContext,
+}
+
+impl std::ops::Deref for Shell {
+    type Target = Pane;
+
+    fn deref(&self) -> &Pane {
+        &self.pane
+    }
+}
+
+impl Drop for Shell {
+    fn drop(&mut self) {
+        // A test that failed may have the app in its hands still.
+        if !std::thread::panicking() {
+            self.pane.update(&mut self.cx, |pane, _| {
+                pane.session = None;
+                (pane.launch, pane._platform) = (None, None);
+            });
+        }
+    }
 }
 
 /// The same with a shell of one's own and files in its home.
@@ -565,7 +598,7 @@ fn open_shell_in<'a>(
     files: &[(&str, &str)],
     settings: TerminalSettings,
     cx: &'a mut TestAppContext,
-) -> (Pane, &'a mut VisualTestContext) {
+) -> (Shell, &'a mut VisualTestContext) {
     use overterm_platform::App as Name;
     use overterm_platform::process::warden::Guard;
     // The shell answers when it does, not when the test's clock says.
@@ -586,7 +619,7 @@ fn open_shell_in<'a>(
         pane
     });
     cx.run_until_parked();
-    (pane, cx)
+    (Shell { pane, cx: cx.cx.clone() }, cx)
 }
 
 /// Types a line and Return.
@@ -597,31 +630,39 @@ fn run(pane: &Pane, line: &str, cx: &mut VisualTestContext) {
     });
 }
 
+/// For a shell to answer, on a slow machine that starts four at once.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 /// Waits for the pane to be as `wanted`.
+#[track_caller]
 fn until(pane: &Pane, cx: &mut VisualTestContext, wanted: impl Fn(&TerminalPane) -> bool) {
     let begun = Instant::now();
     loop {
         cx.run_until_parked();
-        let (there, text) = pane.update(cx, |pane, _| (wanted(pane), pane.text()));
-        if there {
+        if pane.update(cx, |pane, _| wanted(pane)) {
             return;
         }
-        assert!(begun.elapsed() < Duration::from_secs(20), "{text}");
+        if begun.elapsed() > PATIENCE {
+            let seen = pane.update(cx, |pane, _| {
+                let seen = pane.session.as_ref().map_or("No program.".into(), Session::seen);
+                format!("{seen}\nThe screen:\n{}", pane.text().trim_end())
+            });
+            panic!("not so after {} s: {seen}", PATIENCE.as_secs());
+        }
         std::thread::sleep(Duration::from_millis(10));
     }
 }
 
-/// With a real shell where there are terminals for one; where there are none
-/// yet, on Windows, the pane says so and stays.
 #[gpui::test]
-fn a_pane_starts_the_shell_or_says_why_not(cx: &mut TestAppContext) {
+fn a_pane_starts_the_shell(cx: &mut TestAppContext) {
     let (pane, cx) = open_shell(cx);
     if cfg!(windows) {
-        until(&pane, cx, |pane| pane.text().contains("The shell could not be started"));
-        return;
+        run(&pane, "\"$(40 + 2) $env:TERM_PROGRAM\"", cx);
+        until(&pane, cx, |pane| pane.text().contains("\n42 ghostty"));
+    } else {
+        run(&pane, "echo $((40 + 2)) $TERM", cx);
+        until(&pane, cx, |pane| pane.text().contains("42 xterm-ghostty"));
     }
-    run(&pane, "echo $((40 + 2)) $TERM", cx);
-    until(&pane, cx, |pane| pane.text().contains("42 xterm-ghostty"));
     // Ended by the person, it is gone. Well ended: a test is quick enough for
     // a failure to be taken for a shell that never came up.
     let closed = std::rc::Rc::new(std::cell::Cell::new(false));

@@ -4,14 +4,15 @@
 //!
 //! | | What | macOS | Linux | Windows |
 //! |---|---|---|---|---|
-//! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | not yet: job objects, `ConPTY` |
-//! | [`watch`] | changes in folders | `FSEvents` | inotify | not yet: `ReadDirectoryChangesW` |
-//! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | not yet: the Credential Manager |
-//! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | not yet: `IFileOperation` |
+//! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | job objects, `ConPTY` |
+//! | [`watch`] | changes in folders | `FSEvents` | inotify | `ReadDirectoryChangesW` |
+//! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | the Credential Manager |
+//! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
+//! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
 //! | [`Platform`] | folders, and the switch of an isolated run | `~/Library` | XDG | `%APPDATA%` |
 //!
-//! What isn't there yet answers with an error that says so, never a panic.
+//! What a system hasn't got answers with an error that says so, never a panic.
 //!
 //! # Rules
 //!
@@ -31,6 +32,9 @@ pub mod secrets;
 pub mod secure_input;
 pub mod trash;
 pub mod watch;
+#[cfg(windows)]
+mod win32;
+pub mod wsl;
 
 pub use folders::{App, Folder, Folders};
 pub use platform::{ISOLATED, Platform};
