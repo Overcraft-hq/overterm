@@ -17,13 +17,23 @@ pub(crate) fn is_blank(byte: u8) -> bool {
 /// Where a line starts, where its text ends (before `\n` or `\r\n`), and
 /// where the next one starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Line {
+pub struct Line {
     pub start: usize,
     pub text_end: usize,
     pub end: usize,
 }
 
 impl Line {
+    /// The line `at` is on.
+    pub fn at(text: &Rope, at: usize) -> Self {
+        Scanner(text).line(at)
+    }
+
+    /// A line by its number, from 0; past the last one, the end of the text.
+    pub fn numbered(text: &Rope, line: usize) -> Self {
+        Scanner(text).numbered(line)
+    }
+
     pub fn has_ending(self) -> bool {
         self.end > self.text_end
     }

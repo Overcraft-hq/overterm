@@ -5,6 +5,7 @@
 //! brought to the nearest place before it, never a panic.
 
 use ropey::{LineType, Rope};
+use unicode_segmentation::UnicodeSegmentation;
 
 const LF: LineType = LineType::LF;
 
@@ -18,6 +19,36 @@ pub struct Point {
 /// `byte`, or the nearest place between two characters before it.
 pub fn clamp(text: &Rope, byte: usize) -> usize {
     text.floor_char_boundary(byte.min(text.len()))
+}
+
+/// The longest a letter may be said to be, in bytes.
+const MAX_LETTER: usize = 256;
+
+/// Where the letter before `byte` starts: a letter is what a person sees as
+/// one, so an emoji of seven code points, or a `\r\n`, is one.
+pub fn letter_before(text: &Rope, byte: usize) -> usize {
+    let near = text.slice(clamp(text, byte.saturating_sub(MAX_LETTER))..byte).to_string();
+    byte - near.graphemes(true).next_back().map_or(0, str::len)
+}
+
+/// Where the letter that starts at `byte` ends.
+pub fn letter_after(text: &Rope, byte: usize) -> usize {
+    let near = text.slice(byte..clamp(text, byte.saturating_add(MAX_LETTER))).to_string();
+    byte + near.graphemes(true).next().map_or(0, str::len)
+}
+
+/// `byte`, or the start of the letter it is inside of.
+pub fn letter_at(text: &Rope, byte: usize) -> usize {
+    let byte = clamp(text, byte);
+    let start =
+        clamp(text, byte.saturating_sub(MAX_LETTER)).max(line_start(text, line(text, byte)));
+    let near = text.slice(start..clamp(text, byte + MAX_LETTER)).to_string();
+    let starts = near.grapheme_indices(true).map(|(at, _)| start + at);
+    if byte == text.len() {
+        byte
+    } else {
+        starts.take_while(|at| *at <= byte).last().unwrap_or(byte)
+    }
 }
 
 pub fn chars(text: &Rope, byte: usize) -> usize {

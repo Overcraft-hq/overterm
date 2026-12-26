@@ -111,6 +111,60 @@ pub(crate) fn splice(text: &mut Rope, changes: &[Change]) -> Vec<Splice> {
     splices
 }
 
+/// Two lists of changes made one after the other as one: `next` is of the text
+/// as `first` leaves it, what comes back of the text before both. What `next`
+/// takes out of what `first` put in was never there.
+pub fn compose(first: &[Change], next: &[Change]) -> Vec<Change> {
+    let mut made = Vec::with_capacity(first.len().max(next.len()));
+    // How much the text between has grown over the one before, so far.
+    let mut growth = 0isize;
+    let (mut ours, mut theirs) = (first.iter().peekable(), next.iter().peekable());
+    let place = |change: &Change, growth: isize| {
+        let start = change.range.start.saturating_add_signed(growth);
+        start..start + change.text.len()
+    };
+    loop {
+        // One change for all that touch, in the text between.
+        let (one, other) = (ours.peek(), theirs.peek());
+        let starts = one.map(|one| place(one, growth).start).into_iter();
+        let Some(start) = starts.chain(other.map(|other| other.range.start)).min() else { break };
+        let before = start.saturating_add_signed(-growth);
+        let (mut end, mut at) = (start, start);
+        let mut kept: Vec<(Range<usize>, &str)> = Vec::new();
+        let mut text = String::new();
+        loop {
+            if let Some(one) = ours.next_if(|one| place(one, growth).start <= end) {
+                let place = place(one, growth);
+                end = end.max(place.end);
+                growth += one.growth();
+                kept.push((place, &one.text));
+            } else if let Some(other) = theirs.next_if(|other| other.range.start <= end) {
+                keep(&mut kept, at..other.range.start, &mut text);
+                text.push_str(&other.text);
+                at = other.range.end;
+                end = end.max(at);
+            } else {
+                break;
+            }
+        }
+        keep(&mut kept, at..end, &mut text);
+        made.push(Change::new(before..end.saturating_add_signed(-growth), text));
+    }
+    made
+}
+
+/// What is in `range` of the texts put in, each with its place; those before
+/// its end are done with.
+fn keep(texts: &mut Vec<(Range<usize>, &str)>, range: Range<usize>, into: &mut String) {
+    texts.retain(|(place, text)| {
+        let (start, end) = (place.start.max(range.start), place.end.min(range.end));
+        if start < end {
+            into.push_str(&text[start - place.start..end - place.start]);
+        }
+        place.end > range.end
+    });
+}
+
 /// Selections taken through changes: a caret goes along with what is put in
 /// at it; a selection takes in what is put in inside it, not at its edges.
 pub fn carry(selections: &[Selection], changes: &[Change]) -> Vec<Selection> {
