@@ -530,7 +530,7 @@ extension TerminalWindowController {
     /// ⌘K: each connection's Server and Users pages, as far as its kind has them.
     package func databasePaletteItems() -> [PaletteItem] {
         guard Settings.shared.databaseEnabled else { return [] }
-        var items: [PaletteItem] = []
+        var items = databaseReachItems()
         for connection in DatabaseModel.shared.store.connections {
             let features = connection.kind.features
             if features.contains(.monitoring), !connection.kind.isRedis {
@@ -557,6 +557,107 @@ extension TerminalWindowController {
             }
         }
         return items
+    }
+
+    /// Go to Table…, and a new console on each connection — the
+    /// checkout's first. Nothing is read for them, and no connection opens
+    /// until one is picked.
+    private func databaseReachItems() -> [PaletteItem] {
+        let model = DatabaseModel.shared
+        let checkout = databaseCheckout
+        let connections = model.consoleConnections(for: checkout)
+        guard !connections.isEmpty else { return [] }
+        return [goToTableItem()]
+            + connections.map { connection in
+                PaletteItem(
+                    id: "db.console.\(connection.id)", group: .action, title: "New Console: \(connection.name)",
+                    subtitle: Self.databaseWords(connection), symbol: "terminal"
+                ) { [weak self] _, _ in self?.openDatabaseConsole(connection) }
+            }
+    }
+
+    private var databaseCheckout: String? { store.selected?.checkoutSource?.root.path }
+
+    /// What ⌘K says of a connection: its kind, and that it is production —
+    /// never its address.
+    private static func databaseWords(_ connection: DatabaseConnection) -> String {
+        connection.kind.title + (connection.isProduction ? " · production" : "")
+    }
+
+    /// The most tables ⌘K draws for what is typed.
+    package static let tableRows = 200
+
+    private func goToTableItem() -> PaletteItem {
+        let hasTables = DatabaseModel.shared.hasReadTables(for: databaseCheckout)
+        let none = "No tables read yet: open a connection in the Database panel"
+        var item = PaletteItem(
+            id: "db.goToTable", group: .action, title: "Go to Table…", subtitle: hasTables ? "A table's rows, by its name and schema" : none, symbol: "tablecells",
+            command: "database.goToTable"
+        ) { _, _ in }
+        item.keywords = "database schema view"
+        item.prompt = "Table, schema or connection…"
+        item.unavailable = hasTables ? nil : none
+        // Folded once, as the list opens.
+        var finder: DatabaseTableFinder?
+        item.search = { [weak self] query in
+            guard let self else { return [] }
+            let read = finder ?? DatabaseTableFinder(DatabaseModel.shared.readTables(for: self.databaseCheckout))
+            finder = read
+            return self.tableItems(read, matching: query)
+        }
+        return item
+    }
+
+    private func tableItems(_ finder: DatabaseTableFinder, matching query: String) -> [PaletteItem] {
+        let (found, total) = finder.find(query, limit: Self.tableRows)
+        let connections = Dictionary(DatabaseModel.shared.consoleConnections(for: databaseCheckout).map { ($0.id, $0) }) { first, _ in first }
+        var items = found.compactMap { entry -> PaletteItem? in
+            guard let connection = connections[entry.connection] else { return nil }
+            let table = entry.table
+            var item = PaletteItem(
+                id: "db.table.\(connection.id)/\(table.schema)/\(table.name)", group: .action, title: table.name,
+                subtitle: "\(table.schema) · \(connection.name) · \(Self.databaseWords(connection))", symbol: table.isView ? "eye" : "tablecells"
+            ) { [weak self] run, _ in
+                if run, let sql = DatabaseRowMenus.rows(of: table, on: connection) {
+                    self?.runInDatabaseConsole(connection, sql)
+                } else {
+                    self?.showDatabaseTable(table, on: connection)
+                }
+            }
+            item.verb = "show its rows"
+            item.alternate = "its structure in the panel"
+            return item
+        }
+        if total > found.count {
+            var more = PaletteItem(id: "db.table.more", group: .action, title: "\(total - found.count) more", subtitle: "Type more of the name", symbol: "ellipsis") { _, _ in }
+            more.unavailable = "Type more of the name"
+            more.verb = "nothing: type more of the name"
+            items.append(more)
+        }
+        return items
+    }
+
+    /// Go to Table…: ⌘K, already on the tables.
+    @objc package func goToDatabaseTable(_ sender: Any?) {
+        guard Settings.shared.databaseEnabled else { return NSSound.beep() }
+        if paletteView?.isHidden != false { openPalette(countingTip: false) }
+        palette.stopChoosing()
+        let item = goToTableItem()
+        guard item.unavailable == nil else {
+            // The row says why.
+            palette.query = item.title
+            return
+        }
+        palette.choose(item)
+    }
+
+    /// F12 on a table's name, and ⌥↩ on ⌘K's: its structure in the panel.
+    package func showDatabaseTable(_ table: CatalogTable, on connection: DatabaseConnection) {
+        guard Settings.shared.databaseEnabled else { return }
+        openSidebarPanel()
+        sidebarPanel.panel = .database
+        updateDatabaseVisibility(panel: .database)
+        DatabaseModel.shared.reveal(table, on: connection, checkout: databaseCheckout)
     }
 
     /// A saved query into the connection's console, after the caret's

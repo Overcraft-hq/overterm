@@ -181,6 +181,14 @@ final class MainMenuTests: XCTestCase {
         XCTAssertEqual(groups.items.filter { $0.identifier?.rawValue.hasPrefix("groups.goto") == true }.map(\.tag), Array(1...9))
     }
 
+    /// Go to Table…: a command with no key of its own, beside the browser's.
+    func testGoToTableIsACommandWithNoKey() throws {
+        let columns = try XCTUnwrap(menu("View", in: MainMenu.build())?.items.first { $0.title == "Columns" }?.submenu)
+        let item = try XCTUnwrap(columns.items.first { $0.identifier?.rawValue == "database.goToTable" })
+        XCTAssertEqual(item.action, #selector(TerminalWindowController.goToDatabaseTable(_:)))
+        XCTAssertEqual(item.keyEquivalent, "")
+    }
+
     /// View ▸ Develop opens with Safari's inspector rows, in Safari's order,
     /// each a command (so a ⌘K row and bindable); no Web Inspector submenu
     /// of its own any more.

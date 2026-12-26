@@ -228,6 +228,8 @@ package enum MainMenu {
         // default, here so View stays short.
         command(columns, "Browser Panel", #selector(TerminalWindowController.showBrowserPanel(_:)), "browser.panel")
         command(columns, "Browser History", #selector(TerminalWindowController.showBrowserHistory(_:)), "browser.history")
+        // ⌘K over the database's tables; no key by default, here as the two above are.
+        command(columns, "Go to Table…", #selector(TerminalWindowController.goToDatabaseTable(_:)), "database.goToTable")
         command(columns, "Next Column", #selector(TerminalWindowController.focusNextColumn(_:)), "columns.next")
         command(columns, "Previous Column", #selector(TerminalWindowController.focusPreviousColumn(_:)), "columns.previous")
 

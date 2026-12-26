@@ -428,6 +428,8 @@ package enum KeyCommands {
         .init("api.show", "API Client", group: "Panels", key: "alt+cmd+r"),
         .init("notes.show", "Notes", group: "Panels", key: "alt+cmd+n"),
         .init("database.show", "Database", group: "Panels", key: "alt+cmd+b"),
+        // No key by default: in the menu and ⌘K, for the person to bind.
+        .init("database.goToTable", "Go to Table…", group: "Panels"),
         // No key by default (DISC-U8): in the menu, ⌘K and the shortcuts
         // page, for the person to bind.
         .init("files.show", "Files", group: "Panels"),
