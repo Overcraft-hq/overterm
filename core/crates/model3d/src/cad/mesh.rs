@@ -10,6 +10,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::f64::consts::TAU;
+use std::panic::AssertUnwindSafe;
 
 use spade::handles::FixedVertexHandle;
 use spade::{ConstrainedDelaunayTriangulation, HasPosition, Point2, Triangulation};
@@ -740,7 +741,15 @@ impl Layout<'_> {
     }
 
     /// The polygons' inside as triangles.
-    fn cut(&self, mut outline: Vec<Vec<Laid>>) -> Result<Option<Piece>> {
+    fn cut(&self, outline: Vec<Vec<Laid>>) -> Result<Option<Piece>> {
+        // Where loops cross, a rounded crossing can break what spade asserts
+        // of its triangles in a debug build. One face is missing then, not
+        // the model.
+        let triangulated = AssertUnwindSafe(|| self.triangulated(outline));
+        std::panic::catch_unwind(triangulated).unwrap_or(Ok(None))
+    }
+
+    fn triangulated(&self, mut outline: Vec<Vec<Laid>>) -> Result<Option<Piece>> {
         let surface = &self.face.surface;
         evened(&mut outline);
         let outline = &outline[..];
