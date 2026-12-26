@@ -1,0 +1,19 @@
+[package]
+name = "overterm-model3d"
+description = "3D files as meshes, materials and facts, read in a process of their own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+image = { workspace = true, features = ["bmp", "jpeg", "png", "tga", "webp"] }
+miniz_oxide = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

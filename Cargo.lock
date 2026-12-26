@@ -3926,6 +3926,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-model3d"
+version = "0.0.0"
+dependencies = [
+ "image",
+ "miniz_oxide 0.9.1",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-platform"
 version = "0.0.0"
 dependencies = [
