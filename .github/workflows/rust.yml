@@ -71,7 +71,9 @@ jobs:
       matrix:
         include:
           - system: macOS
-            runner: xcode-27  # the Swift app's image (ci.yml), a public preview
+            # Not ci.yml's `xcode-27`: nothing here needs that Xcode, and the
+            # preview has too few machines (the first run here never got one).
+            runner: macos-latest
           - system: Linux
             runner: ubuntu-latest
           - system: Windows
