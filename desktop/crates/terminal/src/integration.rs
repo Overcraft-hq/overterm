@@ -66,74 +66,156 @@ impl Integration {
     }
 }
 
-/// `shell` as a login's, with its script if it is given one. `support` is
-/// where the scripts are written, `home` an isolated run's own.
-pub(crate) fn command(
-    shell: PathBuf,
-    mut environment: Environment,
-    integration: Integration,
-    support: io::Result<PathBuf>,
-    home: Option<&Path>,
-) -> Command {
-    if cfg!(windows) {
-        return on_windows(shell, environment, integration, support, home);
-    }
-    let name = shell.file_name().unwrap_or(OsStr::new("sh")).to_owned();
-    let kind = integration.kind(&name);
-    let given = kind.zip(support.ok()).and_then(|(kind, support)| {
-        environment.set(FEATURES, integration.said());
-        let given = give(kind, &mut environment, &support.join("shell-integration"));
-        if given.is_none() {
-            environment = environment.clone().without(FEATURES);
-        }
-        given
-    });
-    if let Some(Given::Arguments(arguments)) = given {
-        return Command::new(shell, environment).named(name).args(arguments);
-    }
-    // A dash before its name is how a shell is told it is a login's.
-    let mut login = OsString::from("-");
-    login.push(name);
-    Command::new(shell, environment).named(login)
+/// Known by their names: a dash before it is how a shell is told that it is a
+/// login's, and other programs aren't told.
+const SHELLS: &[&str] = &[
+    "ash", "bash", "csh", "dash", "elvish", "fish", "ksh", "mksh", "nu", "pwsh", "sh", "tcsh",
+    "xonsh", "zsh",
+];
+
+/// What is started, and with which arguments.
+pub(crate) struct Shell {
+    pub program: PathBuf,
+    pub arguments: Vec<String>,
+    /// The arguments as they were written, which is how Windows hands them on.
+    #[cfg(windows)]
+    line: Option<String>,
+    pub login: bool,
 }
 
-/// PowerShell has a script there, and other shells none. An isolated run's has
-/// `profile.ps1` of its own home and not the person's, which PowerShell finds
-/// by the registry, whatever home it is told of.
-fn on_windows(
-    shell: PathBuf,
-    mut environment: Environment,
-    integration: Integration,
-    support: io::Result<PathBuf>,
-    home: Option<&Path>,
-) -> Command {
-    let name = shell.file_stem().unwrap_or_default();
-    if !(name.eq_ignore_ascii_case("pwsh") || name.eq_ignore_ascii_case("powershell")) {
-        return Command::new(shell, environment);
+impl Shell {
+    pub fn with(program: PathBuf, arguments: Vec<String>) -> Self {
+        let name = program.file_name().and_then(OsStr::to_str);
+        let login = name.is_some_and(|name| SHELLS.contains(&name));
+        Self {
+            program,
+            arguments,
+            #[cfg(windows)]
+            line: None,
+            login,
+        }
     }
-    let support = support.ok().filter(|_| integration.shell != ShellIntegration::None);
-    let script = support.and_then(|support| {
-        let folder = support.join("shell-integration").join("powershell");
-        write_whole(&folder, "overterm.ps1", POWERSHELL.as_bytes()).ok()
-    });
-    if script.is_some() {
-        environment.set(FEATURES, integration.said());
+
+    pub fn with_line(program: PathBuf, line: &str) -> Self {
+        let words = line.split_whitespace().map(str::to_owned).collect();
+        Self {
+            #[cfg(windows)]
+            line: Some(line.to_owned()),
+            ..Self::with(program, words)
+        }
     }
-    // It begins with its makers' name otherwise.
-    let mut arguments = vec!["-NoLogo"];
-    let mut run = Vec::new();
-    if let Some(home) = home {
-        arguments.push("-NoProfile");
-        let profile = home.join("profile.ps1");
-        run.extend(profile.is_file().then(|| format!(". {}", read(&profile))));
+
+    /// The person's own.
+    pub fn login(program: PathBuf) -> Self {
+        Self { login: true, ..Self::with(program, Vec::new()) }
     }
-    run.extend(script.map(|script| format!("if ({ALLOWED}) {{ & {} }}", read(&script))));
-    let command = Command::new(shell, environment).args(arguments);
-    if run.is_empty() {
-        return command;
+
+    fn name(&self) -> &OsStr {
+        self.program.file_name().unwrap_or(OsStr::new("sh"))
     }
-    // The last: all that comes after it is the command.
-    command.args(["-NoExit".to_owned(), "-Command".to_owned(), run.join("; ")])
+}
+
+/// How shells are given ours.
+pub(crate) struct Scripts {
+    pub integration: Integration,
+    /// Where they are written, if they can be.
+    pub support: Option<PathBuf>,
+    /// An isolated run's own.
+    pub home: Option<PathBuf>,
+}
+
+impl Scripts {
+    pub fn command(&self, shell: Shell, mut environment: Environment) -> Command {
+        if cfg!(windows) {
+            return self.on_windows(shell, environment);
+        }
+        let name = shell.name().to_owned();
+        if let Some(Given::Arguments(arguments)) = self.give(&shell, &mut environment) {
+            return Command::new(shell.program, environment).named(name).args(arguments);
+        }
+        let mut named = OsString::from(if shell.login { "-" } else { "" });
+        named.push(name);
+        Command::new(shell.program, environment).named(named).args(shell.arguments)
+    }
+
+    /// Not to one with arguments that say more than that it is a person's:
+    /// some keep a shell from its files, and it would leave what was meant for
+    /// ours to the programs it starts.
+    pub fn give(&self, shell: &Shell, environment: &mut Environment) -> Option<Given> {
+        let kind = self.integration.kind(shell.name())?;
+        let usual = ["-i", "-l", "-il", "-li", "--interactive", "--login"];
+        if !shell.arguments.iter().all(|argument| usual.contains(&argument.as_str())) {
+            return None;
+        }
+        let root = self.support.as_ref()?.join("shell-integration");
+        let given = give(kind, environment, &root)?;
+        environment.set(FEATURES, self.integration.said());
+        Some(given)
+    }
+
+    /// PowerShell has a script there, and other shells none. An isolated run's
+    /// has `profile.ps1` of its own home and not the person's, which PowerShell
+    /// finds by the registry, whatever home it is told of.
+    fn on_windows(&self, shell: Shell, mut environment: Environment) -> Command {
+        let name = shell.program.file_stem().unwrap_or_default();
+        let powershell =
+            ["pwsh", "powershell"].iter().any(|known| name.eq_ignore_ascii_case(known));
+        // The command is the last argument, and takes in all that follows.
+        let takes = powershell && leave_a_prompt(&shell.arguments);
+        let support = self
+            .support
+            .as_ref()
+            .filter(|_| takes && self.integration.shell != ShellIntegration::None);
+        let script = support.and_then(|support| {
+            let folder = support.join("shell-integration").join("powershell");
+            write_whole(&folder, "overterm.ps1", POWERSHELL.as_bytes()).ok()
+        });
+        if script.is_some() {
+            environment.set(FEATURES, self.integration.said());
+        }
+        let mut command = Command::new(shell.program, environment);
+        if powershell && self.home.is_some() {
+            command = command.arg("-NoProfile");
+        }
+        #[cfg(windows)]
+        if let Some(line) = &shell.line {
+            command = command.raw(line);
+        } else {
+            command = command.args(&shell.arguments);
+        }
+        if !takes {
+            return command;
+        }
+        // It begins with its makers' name otherwise.
+        command = command.arg("-NoLogo");
+        let mut run = Vec::new();
+        if let Some(home) = &self.home {
+            let profile = home.join("profile.ps1");
+            run.extend(profile.is_file().then(|| format!(". {}", read(&profile))));
+        }
+        run.extend(script.map(|script| format!("if ({ALLOWED}) {{ & {} }}", read(&script))));
+        if run.is_empty() {
+            return command;
+        }
+        command.args(["-NoExit".to_owned(), "-Command".to_owned(), run.join("; ")])
+    }
+}
+
+/// Whether PowerShell still asks for commands with these arguments. It takes
+/// them shortened too.
+fn leave_a_prompt(arguments: &[String]) -> bool {
+    let mut arguments = arguments.iter().map(|argument| argument.to_ascii_lowercase());
+    while let Some(argument) = arguments.next() {
+        let is = |known: &str, least: usize| {
+            argument.len() >= least && known.starts_with(argument.as_str())
+        };
+        if is("-executionpolicy", 3) || argument == "-ep" {
+            arguments.next();
+        } else if !["-nologo", "-noprofile", "-noexit", "-login"].iter().any(|word| is(word, 4)) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Not where an administrator lets only signed scripts run: that is said by
@@ -154,11 +236,11 @@ fn read(script: &Path) -> String {
     format!("([ScriptBlock]::Create([IO.File]::ReadAllText('{path}')))")
 }
 
-enum Given {
+pub(crate) enum Given {
     /// By the environment alone: it stays a login shell.
     Environment,
     /// By arguments, to a shell that isn't told it is a login's.
-    Arguments(Vec<OsString>),
+    Arguments(Vec<String>),
 }
 
 fn give(kind: Kind, environment: &mut Environment, root: &Path) -> Option<Given> {
@@ -184,7 +266,10 @@ fn give(kind: Kind, environment: &mut Environment, root: &Path) -> Option<Given>
                 return None;
             }
             let file = write_whole(&root.join("bash"), "overterm.bash", BASH.as_bytes()).ok()?;
-            Some(Given::Arguments(vec!["--rcfile".into(), file.into()]))
+            Some(Given::Arguments(vec![
+                "--rcfile".into(),
+                file.into_os_string().into_string().ok()?,
+            ]))
         }
         Kind::Fish => {
             let share = root.join("share");
@@ -283,8 +368,8 @@ mod tests {
 
     #[test]
     fn a_shell_whose_script_cannot_be_written_starts_plain() {
-        let nowhere = || Err(io::Error::other("full"));
-        let command = command("/bin/bash".into(), Environment::empty(), ALL, nowhere(), None);
+        let scripts = Scripts { integration: ALL, support: None, home: None };
+        let command = scripts.command(Shell::login("/bin/bash".into()), Environment::empty());
         let said = format!("{command:?}");
         assert!(!said.contains("rcfile") && !said.contains(FEATURES), "{said}");
     }

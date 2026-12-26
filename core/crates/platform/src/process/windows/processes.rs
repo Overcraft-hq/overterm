@@ -14,6 +14,7 @@ use super::leader::Leader;
 use super::pty::Pty;
 use super::spawn::{How, Plan, start_error};
 use super::warden::{Guard, Presser};
+use super::windowed;
 use crate::process::{Cancel, Command, Finished, ProcessError, ProcessId, PtySize, Run, Signal};
 
 /// How often a wait for several processes looks again.
@@ -96,7 +97,9 @@ impl Processes {
     /// [`uncancellable`](Run::uncancellable) runs only once `grace` has
     /// passed; what is left at the end of `grace`, or can't be asked, is
     /// killed. Blocks until all are gone: `grace` at most, and half a second
-    /// more where a run was waited for.
+    /// more where a run was waited for. A program made for windows that was
+    /// started in a terminal stays, as when that is
+    /// [closed](Pty::hang_up).
     pub fn shutdown(&self, grace: Duration) {
         self.0.shutdown(grace);
     }
@@ -171,7 +174,7 @@ impl Inner {
     pub(super) fn signal(&self, member: &Member, signal: Signal) -> io::Result<()> {
         match &member.console {
             Some(console) => match signal {
-                Signal::Kill => member.leader.kill(),
+                Signal::Kill => member.kill(),
                 Signal::HangUp => {
                     console.close_beside();
                     Ok(())
@@ -210,22 +213,23 @@ impl Inner {
     pub(super) fn end(&self, member: &Arc<Member>, first: Signal, grace: Duration) {
         let wait = |most: Duration| {
             let deadline = Instant::now() + most;
-            while !member.leader.is_gone() && Instant::now() < deadline {
+            while !member.is_gone() && Instant::now() < deadline {
                 member.drain();
                 std::thread::sleep(LOOK);
             }
         };
-        if !member.leader.is_gone() {
+        if !member.is_gone() {
             // Who can't be asked needs no time to answer.
             if !grace.is_zero() && self.signal(member, first).is_ok() {
                 wait(grace);
             }
-            if !member.leader.is_gone() {
-                let _ = member.leader.kill();
+            if !member.is_gone() {
+                let _ = member.kill();
                 wait(Duration::from_secs(1));
             }
         }
         member.close_console();
+        member.let_windowed_go();
         self.forget(member);
     }
 
@@ -240,8 +244,7 @@ impl Inner {
         }
         let wait = |most: Duration, members: &[&Arc<Member>]| {
             let deadline = Instant::now() + most;
-            while Instant::now() < deadline && !members.iter().all(|member| member.leader.is_gone())
-            {
+            while Instant::now() < deadline && !members.iter().all(|member| member.is_gone()) {
                 members.iter().for_each(|member| member.drain());
                 std::thread::sleep(LOOK);
             }
@@ -261,7 +264,7 @@ impl Inner {
             // has no console has the others' time.
             if !to_press.is_empty() && !self.presser.press(&to_press) {
                 for member in members.iter().filter(|member| member.console.is_none()) {
-                    let _ = member.leader.kill();
+                    let _ = member.kill();
                 }
             }
         };
@@ -276,12 +279,13 @@ impl Inner {
             ask(&late);
             wait(Duration::from_millis(500), &all);
         }
-        for member in members.iter().filter(|member| !member.leader.is_gone()) {
-            let _ = member.leader.kill();
+        for member in members.iter().filter(|member| !member.is_gone()) {
+            let _ = member.kill();
         }
         wait(Duration::from_secs(1), &all);
         for member in &members {
             member.close_console();
+            member.let_windowed_go();
             self.forget(member);
         }
     }
@@ -305,6 +309,30 @@ impl Member {
     fn drain(&self) {
         if let Some(console) = &self.console {
             console.drain();
+        }
+    }
+
+    /// Ends it and everything it started, but for what stays when a terminal
+    /// closes. No error when nothing is left.
+    fn kill(&self) -> io::Result<()> {
+        match self.console {
+            Some(_) => windowed::end_others(&self.leader.job),
+            None => self.leader.kill(),
+        }
+    }
+
+    /// Whether all that [`kill`](Self::kill) ends has ended.
+    fn is_gone(&self) -> bool {
+        self.leader.exit().is_some()
+            && (self.leader.job.is_empty()
+                || self.console.is_some()
+                    && windowed::others(&self.leader.job).is_some_and(|others| others.is_empty()))
+    }
+
+    /// What is still in a terminal's job by now stays there without it.
+    fn let_windowed_go(&self) {
+        if self.console.is_some() && !self.leader.job.is_empty() {
+            let _ = self.leader.job.let_go();
         }
     }
 

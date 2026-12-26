@@ -124,8 +124,8 @@ impl Pty {
         self.member.leader.wait(Some(most))
     }
 
-    /// [`Signal::HangUp`] closes the console, [`Signal::Kill`] ends everything
-    /// in it. The others can't be sent: Ctrl-C is a byte (3) written to it,
+    /// [`Signal::HangUp`] closes the console, [`Signal::Kill`] ends what
+    /// [`hang_up`](Self::hang_up) would. The others can't be sent: Ctrl-C is a byte (3) written to it,
     /// and goes where it should.
     pub fn signal(&self, signal: Signal) -> io::Result<()> {
         self.inner.signal(&self.member, signal)
@@ -135,8 +135,11 @@ impl Pty {
     /// it closes, and everything the shell started, in the console or not, is
     /// ended if it is there two seconds later. Answers at once.
     ///
-    /// Only a program that asked to be apart when it started
-    /// (`CREATE_BREAKAWAY_FROM_JOB`) stays.
+    /// What stays, here and at the app's
+    /// [`shutdown`](super::Processes::shutdown): a program made for windows
+    /// with all it started, since no console was ever its own, and one that
+    /// asked to be apart when it started (`CREATE_BREAKAWAY_FROM_JOB`). When
+    /// the app is killed only the latter does.
     pub fn hang_up(&self) {
         if self.console.hung_up.is_rung() {
             return;

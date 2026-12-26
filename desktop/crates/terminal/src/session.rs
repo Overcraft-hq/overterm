@@ -3,7 +3,7 @@
 
 use futures::channel::mpsc;
 use ghostty_vt::{Event, SharedTerminal, Size};
-use overterm_platform::process::{Command, Exit, ProcessError, Processes, Pty, PtySize};
+use overterm_platform::process::{Command, Exit, Processes, Pty, PtySize};
 use std::io::Read as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc as queue;
@@ -90,12 +90,13 @@ pub struct Session {
 impl Session {
     /// Starts a program and tells `wake` whenever there is news or something
     /// new to draw. Returns at once; what is typed meanwhile waits for it.
-    /// `command` is made on the session's own thread, as it may read the disk.
+    /// `command` is made on the session's own thread, as it may read the disk;
+    /// its error is why there is nothing to start.
     pub fn start(
         terminal: SharedTerminal,
         processes: Processes,
         size: Size,
-        command: impl FnOnce() -> Command + Send + 'static,
+        command: impl FnOnce() -> Result<Command, String> + Send + 'static,
         wake: mpsc::Sender<()>,
     ) -> Self {
         let shared = Arc::new(Shared::default());
@@ -105,12 +106,14 @@ impl Session {
         let started = thread::Builder::new().name("terminal reader".into()).spawn(move || {
             let mut wake = wake;
             let begun = Instant::now();
-            let command = command();
-            #[cfg(test)]
-            if let Some(shared) = weak.upgrade() {
-                command.program().clone_into(&mut lock(&shared.seen).program);
-            }
-            let ended = match processes.open_pty(command, pty_size(size)) {
+            let pty = command().and_then(|command| {
+                #[cfg(test)]
+                if let Some(shared) = weak.upgrade() {
+                    command.program().clone_into(&mut lock(&shared.seen).program);
+                }
+                processes.open_pty(command, pty_size(size)).map_err(|error| error.to_string())
+            });
+            let ended = match pty {
                 Ok(pty) => {
                     let pty = Arc::new(pty);
                     match weak.upgrade() {
@@ -130,7 +133,7 @@ impl Session {
                     read(&pty, &terminal, &typed, &weak, &mut wake);
                     Ended::Exited(pty.wait(), begun.elapsed())
                 }
-                Err(error) => Ended::Failed(describe(&error)),
+                Err(reason) => Ended::Failed(reason),
             };
             if let Some(shared) = weak.upgrade() {
                 lock(&shared.news).ended = Some(ended);
@@ -216,6 +219,20 @@ impl Drop for Session {
 /// `win32-input-mode`.
 const ASKS: &[u8] = b"\x1b[?9001h";
 
+/// Whether the console asks for records, from all it has written so far; none
+/// until that is known. It asks before a program's first word: at once, or in
+/// newer ones after `CSI 1 t`, `CSI c` and `CSI ? 1004 h`. It never takes it
+/// back while a program is in it, and one from before 2020 doesn't ask.
+fn asks_for_records(so_far: &[u8]) -> Option<bool> {
+    const GREETING: usize = 32;
+    let greeting = &so_far[..so_far.len().min(GREETING)];
+    if greeting.windows(ASKS.len()).any(|part| part == ASKS) {
+        return Some(true);
+    }
+    (greeting.len() == GREETING || !greeting.starts_with(&ASKS[..greeting.len().min(2)]))
+        .then_some(false)
+}
+
 /// To the end, whatever comes: a program whose output is not read never ends.
 fn read(
     pty: &Pty,
@@ -226,8 +243,6 @@ fn read(
 ) {
     let mut reader = pty.reader();
     let mut buffer = vec![0; 64 << 10];
-    // A ConPTY asks before anything else it writes, and never takes it back
-    // while a program is in it; one from before 2020 doesn't.
     let mut head = cfg!(windows).then(Vec::new);
     loop {
         let count = match reader.read(&mut buffer) {
@@ -237,12 +252,11 @@ fn read(
             Err(_) => return,
         };
         if let Some(so_far) = &mut head {
-            so_far.extend_from_slice(&buffer[..count.min(ASKS.len())]);
-            let asks = so_far.starts_with(ASKS);
-            if let Some(shared) = shared.upgrade().filter(|_| asks) {
-                shared.records.store(true, Ordering::Relaxed);
-            }
-            if asks || !ASKS.starts_with(so_far) {
+            so_far.extend_from_slice(&buffer[..count]);
+            if let Some(asks) = asks_for_records(so_far) {
+                if let Some(shared) = shared.upgrade() {
+                    shared.records.store(asks, Ordering::Relaxed);
+                }
                 head = None;
             }
         }
@@ -288,10 +302,6 @@ fn write(
     }
 }
 
-fn describe(error: &ProcessError) -> String {
-    error.to_string()
-}
-
 fn pty_size(size: Size) -> PtySize {
     let pixels = |cells: u16, cell: u32| {
         u16::try_from(u32::from(cells).saturating_mul(cell)).unwrap_or(u16::MAX)
@@ -326,6 +336,16 @@ mod tests {
         assert_eq!((size.width, size.height), (u16::MAX, 400));
     }
 
+    #[test]
+    fn a_console_asks_for_records_at_once_or_after_a_few_words() {
+        assert_eq!(asks_for_records(b"\x1b[?9001h\x1b[?1004h"), Some(true));
+        assert_eq!(asks_for_records(b"\x1b[1t\x1b[c\x1b[?1004h\x1b[?9001h"), Some(true));
+        assert_eq!(asks_for_records(b"\x1b[1t\x1b[c\x1b[?10"), None);
+        assert_eq!(asks_for_records(b"\x1b"), None);
+        assert_eq!(asks_for_records(b"C:\\>"), Some(false));
+        assert_eq!(asks_for_records(&[b"\x1b[2J", &[b' '; 40][..]].concat()), Some(false));
+    }
+
     #[cfg(windows)]
     mod with_a_console {
         use super::*;
@@ -345,7 +365,7 @@ mod tests {
             let (wake, mut woken) = mpsc::channel(1);
             let command = move || {
                 let environment = platform.environment().with("PROMPT", "$$ ");
-                Command::new(find_program("cmd", &environment).unwrap(), environment)
+                Ok(Command::new(find_program("cmd", &environment).unwrap(), environment))
             };
             let session = Session::start(terminal.clone(), processes, size, command, wake);
             session.write(b"set /a 40+2\r".to_vec());
@@ -388,7 +408,7 @@ mod tests {
                 move || {
                     let home = platform.folders().path(Folder::Home).to_owned();
                     let environment = platform.environment().with("PS1", "$ ");
-                    Command::new("/bin/sh", environment).arg("-i").directory(home)
+                    Ok(Command::new("/bin/sh", environment).arg("-i").directory(home))
                 },
                 wake,
             );
@@ -426,7 +446,7 @@ mod tests {
                           stty echo; printf after; read go; stty raw -echo; printf raw; read go";
             let command = Command::new("/bin/sh", platform.environment()).args(["-c", script]);
             let size = Size::default();
-            let session = Session::start(terminal.clone(), processes, size, || command, wake);
+            let session = Session::start(terminal.clone(), processes, size, || Ok(command), wake);
             let asks = session.asks_for_password();
             for (words, asked) in
                 [("before", false), ("password", true), ("after", false), ("raw", false)]
@@ -452,7 +472,7 @@ mod tests {
                           printf '\\033]2;named\\007'; read go";
             let command = Command::new("/bin/sh", environment).args(["-c", script]);
             let size = Size::default();
-            let session = Session::start(terminal.clone(), processes, size, || command, wake);
+            let session = Session::start(terminal.clone(), processes, size, || Ok(command), wake);
             session.hush(true);
             session.write(b"\r".to_vec());
             futures::executor::block_on(woken.next());

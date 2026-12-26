@@ -78,6 +78,38 @@ pub struct FontFeature {
     pub value: u32,
 }
 
+/// What a terminal starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// As it would be typed into a shell. Whether it takes one is for whoever
+    /// starts it to see.
+    Line(String),
+    /// `shell:`, by a shell in any case.
+    Shell(String),
+    /// `direct:`, a program and its arguments, never by a shell. Spaces part
+    /// them, and nothing joins them again.
+    Direct(Vec<String>),
+}
+
+impl Command {
+    fn asked(text: &str) -> Result<Self, Reason> {
+        let (kind, rest) = text.split_once(':').unwrap_or_default();
+        let named = |text: &str| match trim(text) {
+            "" => Err(Reason::bad("it names no program")),
+            text => Ok(text.to_owned()),
+        };
+        match kind {
+            "direct" => {
+                let words = named(rest)?;
+                let words = words.split(' ').filter(|word| !word.is_empty());
+                Ok(Self::Direct(words.map(str::to_owned).collect()))
+            }
+            "shell" => named(rest).map(Self::Shell),
+            _ => named(text).map(Self::Line),
+        }
+    }
+}
+
 /// Which shells are told to mark their prompts and commands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ShellIntegration {
@@ -185,6 +217,10 @@ config! {
     link_url: Option<bool> = "link-url",
     /// Whether the keyboard is kept from other programs at a password.
     auto_secure_input: Option<bool> = "macos-auto-secure-input",
+    /// In place of the person's shell.
+    command: Option<Command> = "command",
+    /// The same, for the first terminal of an app that was started.
+    initial_command: Option<Command> = "initial-command",
     shell_integration: Option<ShellIntegration> = "shell-integration",
     shell_features: Option<ShellFeatures> = "shell-integration-features",
     /// The app's own, as the files changed them.
@@ -314,6 +350,8 @@ impl Setting<'_> {
                     .unwrap_or(ScrollMultiplier { precision: 1.0, discrete: 3.0 });
                 one(&mut config.scroll_multiplier, value, |text| multiplier(now, text))
             }
+            "command" => one(&mut config.command, value, Command::asked),
+            "initial-command" => one(&mut config.initial_command, value, Command::asked),
             "shell-integration" => one(&mut config.shell_integration, value, |text| match text {
                 "elvish" | "nushell" => {
                     Err(Reason::unsupported(format!("Overterm has none for {text} yet")))

@@ -33,6 +33,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 actions!(terminal, [Copy, Paste, SelectAll, Find]);
@@ -58,8 +59,12 @@ pub struct Launch {
     pub processes: Processes,
     /// Home when none.
     pub directory: Option<PathBuf>,
-    /// The person's own when none.
+    /// What the configuration says when none, and the person's own when that
+    /// says nothing.
     pub shell: Option<PathBuf>,
+    /// Whether a pane has started its program. One for all panes of an app:
+    /// `initial-command` is for the first.
+    pub started: Arc<AtomicBool>,
 }
 
 /// What the rest of the app may want to know. Text in these is the program's.
@@ -1273,14 +1278,19 @@ impl TerminalPane {
         if let Some(launch) = self.launch.take() {
             self.terminal.with(|terminal| terminal.resize(self.wanted)).ok();
             self.size = self.wanted;
-            let Launch { platform, processes, directory, shell } = launch;
+            let Launch { platform, processes, directory, shell, started } = launch;
             if let Some(wake) = self.wake.take() {
                 let integration = Integration {
                     shell: self.settings.shell_integration,
                     features: self.settings.shell_features,
                     blinks: self.settings.cursor_blinks,
                 };
-                let command = move || shell::login_shell(&platform, shell, directory, integration);
+                let first = !started.swap(true, Ordering::Relaxed);
+                let initial = self.settings.initial_command.as_ref().filter(|_| first);
+                let asked = initial.or(self.settings.command.as_ref()).cloned();
+                let command = move || {
+                    shell::login_shell(&platform, shell, asked.as_ref(), directory, integration)
+                };
                 let terminal = self.terminal.clone();
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));
             }

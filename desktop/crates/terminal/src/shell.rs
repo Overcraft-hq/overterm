@@ -1,6 +1,7 @@
 //! The person's shell: which program, and what it finds in its environment.
 
-use crate::integration::{self, Integration, write_whole};
+use crate::asked;
+use crate::integration::{Integration, Scripts, Shell, write_whole};
 use overterm_platform::process::{Command, Environment};
 use overterm_platform::{Folder, Platform};
 use std::ffi::OsStr;
@@ -17,14 +18,18 @@ pub(crate) const TERM: &str = "xterm-ghostty";
 /// own (MIT, as all we use of it), compiled by its build.
 const TERMINFO: &[u8] = include_bytes!("../terminfo/xterm-ghostty");
 
-/// A login shell, as a person's terminal starts one, in `directory` or at home.
-/// Blocks: it reads the disk.
+/// A login shell, as a person's terminal starts one, or what the configuration
+/// asks for in its place, unless it is `program` that is wanted. In
+/// `directory`, or at home. Blocks: it reads the disk.
+///
+/// An error is a sentence without its full stop.
 pub fn login_shell(
     platform: &Platform,
     program: Option<PathBuf>,
+    asked: Option<&ghostty_config::Command>,
     directory: Option<PathBuf>,
     integration: Integration,
-) -> Command {
+) -> Result<Command, String> {
     let home = platform.folders().path(Folder::Home).to_owned();
     let mut environment = platform.environment();
     let shell = shell(program.as_deref().map(Path::as_os_str), &environment);
@@ -39,9 +44,16 @@ pub fn login_shell(
         environment.set("PWD", &directory);
     }
     prepare(&mut environment, terminfo.as_deref());
-    let support = platform.folders().make(Folder::Support);
-    let own = platform.is_isolated().then(|| platform.folders().path(Folder::Home));
-    integration::command(shell, environment, integration, support, own).directory(directory)
+    let scripts = Scripts {
+        integration,
+        support: platform.folders().make(Folder::Support).ok(),
+        home: platform.is_isolated().then(|| platform.folders().path(Folder::Home).to_owned()),
+    };
+    let command = match asked.filter(|_| program.is_none()) {
+        Some(asked) => asked::command(asked, environment, &directory, &scripts)?,
+        None => scripts.command(Shell::login(shell), environment),
+    };
+    Ok(command.directory(directory))
 }
 
 #[cfg(unix)]

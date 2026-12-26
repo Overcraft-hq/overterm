@@ -8,6 +8,7 @@
 //! | `pipes` | pipes whose reads and writes can be waited for beside other things |
 //! | `job` | what holds a child and everything it starts |
 //! | `spawn` | `CreateProcessW` |
+//! | `windowed` | what stays when its terminal closes |
 //! | `leader` | one child: its end, its job, its Ctrl-Break |
 //! | `processes`, `run`, `child`, `pty`, `detached` | as on the Unix side |
 
@@ -24,6 +25,7 @@ mod pty;
 mod run;
 mod spawn;
 pub mod warden;
+mod windowed;
 
 pub use child::Child;
 pub use detached::{Detached, Held};

@@ -298,9 +298,10 @@ turns what we write into key presses. That it does so is the reason for most of
 what is otherwise there.
 
 - **The shell** is PowerShell 7 if it is found, else Windows PowerShell, else
-  `cmd`; the one that was asked for comes first (`Launch.shell`).
+  `cmd`; the one that was asked for comes first (`Launch.shell`), then the
+  configuration's.
 - **Keys go as records** (win32-input-mode, `records.rs`) once the console asked
-  for them, which it does with its first bytes: as text, Ctrl+C and the arrows
+  for them, which it does in its first words: as text, Ctrl+C and the arrows
   work, but a lone Escape waits for the next key and is lost with it, and
   Shift+Enter is Enter. A program that asks for Kitty's keys gets those.
 - **What passes**: colours, styles, titles, links, the marks (OSC 133), the
@@ -313,8 +314,15 @@ what is otherwise there.
 - **There is no stopping a program for a while**: Suspend Tab has no
   counterpart, and `Signal::unavailable` says why. Interrupt and Terminate are
   one signal, Ctrl+Break.
-- **What a pane started ends with it**, by a job object, also when the app is
-  killed. A program that leaves the job on purpose stays.
+- **What a pane started ends with it**, by a job object: what runs in its
+  console, and helpers without one. A program that leaves the job on purpose
+  stays, and so does **one made for windows** (`code .`, a browser) with all it
+  started, when the tab closes and when the app quits. A program's own file
+  says which it is (`process/windows/windowed.rs`), so a browser that a tool
+  runs without a window stays as well if the tool leaves it, and a second
+  console (`start cmd`) ends, window or not. **When the app is killed or
+  crashes, windows end too**: only the system is left then, and it ends all
+  that is in the job.
 - **Heavy output is as fast as the console**, not as the pane:
   `cargo run --release -p overterm-terminal --example through` writes 16 MB
   through a pipe and through a terminal, and says how much of the time was
@@ -337,13 +345,26 @@ what is otherwise there.
   (`ROOM` in `console.rs`) changes nothing between 4 KB and 1 MB. The same
   machine gave half of this at another time of the day, both columns alike. A
   Mac takes 41, 124, 131, 65, 62 and 144 through its own.
+- **A watched folder is free, those above it aren't.** A worktree watched from
+  its top can be moved (`git worktree move`), removed and checked out over, its
+  folders replaced by files and back. While a folder *in* it is watched, all of
+  that works but one thing: Windows refuses to rename or move the worktree, or
+  any folder above the watched one, whoever asks. It works again some
+  milliseconds after the watcher is dropped, on whose own thread the folder is
+  let go. So a worktree is watched from its top, by one watcher for all who
+  want to know. A shell that stands in a folder holds it as well, as with any
+  terminal there.
 - **A newer console can be shipped** and isn't yet: Microsoft's
-  `Microsoft.Windows.Console.ConPTY` (MIT; 1.25, of December 2026, is a package
-  of 1.7 MB; Windows 10 1809 and later) has the console as rewritten for
-  Windows Terminal 1.22. It hands a program's sequences on as they are instead
-  of telling of a screen, so images would pass; its author measured Windows
-  Terminal to be about 20 times faster on a large text, and names cases that
-  got worse. Not tried here.
+  `Microsoft.Windows.Console.ConPTY` (MIT, a package of 1.7 MB; Windows 10 1809
+  and later) has the console as rewritten for Windows Terminal 1.22. It hands a
+  program's sequences on as they are instead of telling of a screen. Tried with
+  1.25.261218001: 6 to 20 times as fast for lines, colours and other alphabets
+  written in 4 to 64 KB, the same (1.1 times) in 64 bytes, 1.2 times for whole
+  screens. Images and questions about the terminal pass, and its widths of
+  characters agree with ours in 12 of 12 cases, the system's in 5. A
+  pane's console has 2.3 MB of its own instead of 1.4, and 11.9 MB in all
+  instead of 8.2. Our tests pass with it. That build crashes on processors
+  without AVX (microsoft/terminal#21082), so it takes a later one.
 - **WSL**: `overterm_platform::wsl` reads the list of distributions and writes
   the command line and the paths; nothing starts one yet, and nothing here was
   tried with one installed.
@@ -454,8 +475,21 @@ What holds it together:
   so no call of our own is needed.
 - **It is read again** when a file changes, the system turns light or dark, or
   a key asks (`reload_config`); `TerminalPane::apply` changes a pane that is
-  open. Only the limits of the scrollback and the shell's integration wait for
-  the next terminal.
+  open. Only the limits of the scrollback, the shell's integration and what is
+  started wait for the next terminal.
+- **`command` and `initial-command`** (`asked.rs`) come after `Launch.shell` and
+  before the person's shell; the second is for the first pane an app opens
+  (`Launch.started`). A line without a sign the system's shell would read is
+  started as it is, any other by `/bin/sh -c` or `cmd /c`; `shell:` always goes
+  there, `direct:` never. On Windows Ghostty has no `cmd` in between and knows
+  no quotes; here both work, and so do a path with spaces and an npm script's
+  name. A program that isn't found is said in the pane, and no other shell is
+  started for it. Its name is looked for in the app's own `PATH`, which is
+  short when a Mac's Finder started it: a whole path is safer.
+- **Our script goes by the program that is started**, and only when its
+  arguments leave it a person's shell (`-l`, `-i`; PowerShell's `-NoLogo`,
+  `-NoProfile`, `-ExecutionPolicy`). What `cmd` starts gets none, nor does a
+  shell behind another word (`exec zsh`, `env A=1 zsh`).
 
 ### The fonts inside the app
 

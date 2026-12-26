@@ -12,8 +12,10 @@
 //!   folder above a root being renamed.
 //! - **Windows**: `ReadDirectoryChangesW`, one of them a root, whatever is
 //!   below it. More than it has room for between two readings is a
-//!   [`Change::Rescan`]. While a root is watched no folder above it can be
-//!   renamed: Windows refuses that for whoever tries. Something moved to
+//!   [`Change::Rescan`]. A root, and all below it, can be renamed, deleted and
+//!   replaced as if nobody watched. **No folder above it can be renamed**, by
+//!   whoever tries, until shortly after the watcher is dropped: watch a
+//!   worktree from its top, not a folder in it. Something moved to
 //!   another folder is told as removed there and created here, and a change of
 //!   attributes or permissions as modified; a folder's own aren't told.
 //!
