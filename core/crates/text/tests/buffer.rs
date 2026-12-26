@@ -187,3 +187,31 @@ fn joined_to_nothing_it_was_never_there() {
     assert!(buffer.join(since));
     assert!(!buffer.is_edited() && !buffer.can_undo());
 }
+
+#[test]
+fn a_clone_goes_its_own_way() {
+    let mut buffer = Buffer::new("");
+    type_at_end(&mut buffer, "ab");
+    let mut clone = buffer.clone();
+    // It goes on with the step the two share.
+    type_at_end(&mut clone, "cd");
+    assert_eq!((buffer.text().to_string(), clone.text().to_string()), ("ab".into(), "abcd".into()));
+    clone.undo();
+    buffer.undo();
+    buffer.redo();
+    assert_eq!((buffer.text().to_string(), clone.text().to_string()), ("ab".into(), "".into()));
+}
+
+#[test]
+fn what_was_saved_meanwhile_is_known() {
+    let mut buffer = Buffer::new("a");
+    type_at_end(&mut buffer, "b");
+    let mut later = buffer.clone();
+    put(&mut later, 0..0, "x", Kind::Command);
+    buffer.mark_saved(buffer.state());
+    buffer.go_on_as(later);
+    assert_eq!(buffer.text(), "xab");
+    assert!(buffer.is_edited());
+    buffer.undo();
+    assert!(!buffer.is_edited());
+}
