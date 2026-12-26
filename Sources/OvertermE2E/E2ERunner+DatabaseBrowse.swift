@@ -214,9 +214,9 @@ extension E2ERunner {
     }
 
     /// The popover's own window, where pictures are asked for.
-    private func databasePopoverPicture(_ name: String) async {
+    func databasePopoverPicture(_ name: String) async {
         guard let folder = ProcessInfo.processInfo.environment["OVERTERM_E2E_READ_DIR"], !folder.isEmpty else { return }
-        guard let shown = window.childWindows?.first(where: { $0.isVisible && $0.frame.width > 200 }) else { return check("the popover's window", false) }
+        guard let shown = window.childWindows?.first(where: { $0.isVisible && $0.frame.width > 80 }) else { return check("the popover's window", false) }
         app.captureWindow(to: (folder as NSString).appendingPathComponent("docker-db-\(name).png"), window: shown)
     }
 }

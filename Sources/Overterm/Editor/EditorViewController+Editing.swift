@@ -380,7 +380,7 @@ extension EditorViewController: CodeTextViewHost {
     }
 
     package func codeTextView(_ view: CodeTextView, commandClickAt index: Int) -> Bool {
-        guard let buffer = active, server(for: buffer) != nil else { return false }
+        guard let buffer = active, server(for: buffer) != nil || buffer.consolePart?.goesToDefinitions == true else { return false }
         textView.setSelectedRange(NSRange(location: index, length: 0))
         goToDefinition(at: index)
         return true

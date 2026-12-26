@@ -95,6 +95,7 @@ extension TerminalWindowController {
         // The window in front, not the one that set these last (TERM-G3).
         EditorViewController.onNewDatabaseConnection = { WindowList.front?.editDatabaseConnection(nil, kind: nil) }
         EditorViewController.onOpenTrace = { id in WindowList.front?.openTrace(id) }
+        EditorViewController.onShowTable = { connection, table in WindowList.front?.showDatabaseTable(table, on: connection) }
         // Ask an Agent on a failed or slow statement, a slow query, a lock (DB-N1).
         DatabaseAgentBrief.present = { brief in WindowList.front?.presentDatabaseBrief(brief) }
         // A click on a Database row puts the keyboard there (DB-U1): the model is the app's.

@@ -109,7 +109,7 @@ extension EditorViewController {
 
     // MARK: Pickers
 
-    func showPicker(_ picker: EditorPicker) {
+    package func showPicker(_ picker: EditorPicker) {
         self.picker?.dismiss()
         picker.onDismiss = { [weak self, weak picker] in
             guard let self, self.picker === picker else { return }
