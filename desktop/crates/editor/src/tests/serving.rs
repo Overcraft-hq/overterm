@@ -1,0 +1,277 @@
+//! The pane and a language server: the core's tests' one, `overterm-lsp-fake`,
+//! which this test program plays when it is started again.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+use overterm_lsp::{Servers, Status};
+use overterm_platform::Platform;
+use overterm_platform::process::warden::Guard;
+use overterm_platform::process::{Environment, Processes};
+use serde_json::Value;
+
+use super::{APP, select, shown, with};
+use crate::{EditorPane, Look, Options, Permission, Serving};
+
+/// Not a test: the server, in a process of its own. What libtest prints
+/// around it is no message, and passed over by who reads it.
+#[test]
+#[ignore = "the server that the tests here start"]
+fn plays_the_server() {
+    super::fake::main();
+}
+
+/// A checkout in a temporary folder, whose Go server is the fake one.
+pub(super) struct Bench {
+    pub folder: tempfile::TempDir,
+    pub platform: Platform,
+    processes: Processes,
+    pub servers: Arc<Servers>,
+}
+
+/// Nobody guards a test's programs, so one that hangs would outlive it.
+impl Drop for Bench {
+    fn drop(&mut self) {
+        self.processes.shutdown(Duration::ZERO);
+    }
+}
+
+impl Bench {
+    /// With the arguments of the fake; `FILE` in one is the folder.
+    pub fn new(arguments: &[&str]) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        fs::create_dir_all(folder.path().join("repo/.git")).unwrap();
+        let platform = Platform::isolated(APP).unwrap();
+        let processes = Processes::new(Guard::Nobody).unwrap();
+        let windows = std::env::var_os("SystemRoot").map(|folder| ("SystemRoot", folder));
+        let environment = Environment::empty().with("PATH", "");
+        let environment =
+            windows.into_iter().fold(environment, |all, (name, value)| all.with(name, value));
+        let servers = Servers::new(&platform, processes.clone(), environment);
+        let bench = Self { folder, platform, processes, servers: Arc::new(servers) };
+        bench.serve("go", arguments);
+        bench
+    }
+
+    pub fn serve(&self, language: &str, arguments: &[&str]) {
+        let here = format!("{}{}", self.folder.path().display(), std::path::MAIN_SEPARATOR);
+        let plays = ["--exact", "tests::serving::plays_the_server", "--ignored", "--nocapture"];
+        let mut all: Vec<_> = plays.map(str::to_owned).to_vec();
+        all.extend(arguments.iter().map(|one| one.replace("FILE", &here)));
+        all.push(format!("log={here}log"));
+        self.servers.set_program(language, Some((std::env::current_exe().unwrap(), all)));
+    }
+
+    pub fn options(&self) -> Options {
+        Options { servers: Some(Serving::new(self.servers.clone())), ..Options::default() }
+    }
+
+    pub fn write(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.folder.path().join("repo").join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        path
+    }
+
+    /// A file of this text in a pane, when the server has it.
+    pub fn open<'a>(
+        &self,
+        name: &str,
+        text: &str,
+        options: Options,
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<EditorPane>, &'a mut VisualTestContext) {
+        let (pane, cx) = self.open_only(name, text, options, cx);
+        until("the server runs", cx, |cx| status(&pane, cx) == Some(Status::Running));
+        (pane, cx)
+    }
+
+    pub fn open_only<'a>(
+        &self,
+        name: &str,
+        text: &str,
+        options: Options,
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<EditorPane>, &'a mut VisualTestContext) {
+        cx.executor().allow_parking();
+        let (path, platform) = (self.write(name, text), self.platform.clone());
+        with(cx, |window, cx| {
+            EditorPane::open(path, &platform, options, Look::default(), window, cx)
+        })
+    }
+
+    /// Everything the server got, how it was started before it.
+    pub fn log(&self) -> Vec<Value> {
+        let log = fs::read_to_string(self.folder.path().join("log")).unwrap_or_default();
+        // The last line may be on its way.
+        let whole = log.split_inclusive('\n').filter(|line| line.ends_with('\n'));
+        whole.map(|line| serde_json::from_str(line).unwrap()).collect()
+    }
+
+    pub fn told(&self, method: &str) -> usize {
+        self.log().iter().filter(|line| line["method"] == method).count()
+    }
+}
+
+/// Another process answers when it does: this looks until it has.
+#[track_caller]
+pub(super) fn until(
+    what: &str,
+    cx: &mut VisualTestContext,
+    mut is_so: impl FnMut(&mut VisualTestContext) -> bool,
+) {
+    let begun = Instant::now();
+    loop {
+        cx.run_until_parked();
+        if is_so(cx) {
+            return;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(20), "{what}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn status(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<Status> {
+    pane.read_with(cx, |pane, _| pane.service.server.as_ref().map(|server| server.status()))
+}
+
+/// The words under each problem, as it says them.
+fn problems(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Vec<String> {
+    pane.read_with(cx, |pane, _| {
+        let words = |range: std::ops::Range<usize>| pane.text().slice(range).to_string();
+        pane.service.problems.iter().map(|one| words(one.range.clone())).collect()
+    })
+}
+
+fn foot(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<(String, String)> {
+    pane.read_with(cx, |pane, _| pane.server_words())
+}
+
+#[gpui::test]
+fn problems_are_known_and_go_with_the_text(cx: &mut TestAppContext) {
+    let bench = Bench::new(&[]);
+    let (pane, cx) = bench.open("a.go", "a bad one\nand a worst\n", bench.options(), cx);
+    until("two problems", cx, |cx| problems(&pane, cx) == ["bad", "worst"]);
+    cx.simulate_input("not ");
+    // Before the server has looked again.
+    assert_eq!(problems(&pane, cx), ["bad", "worst"]);
+    pane.read_with(cx, |pane, _| {
+        assert_eq!(pane.problem_count().as_deref(), Some("1 error, 1 warning"));
+        assert_eq!(pane.problem_at(6).unwrap().message, "a bad word");
+        assert!(pane.problem_at(1).is_none());
+    });
+    select(&pane, &[0..13], cx);
+    cx.simulate_input("bad bad");
+    until("three problems", cx, |cx| problems(&pane, cx).len() == 3);
+    cx.simulate_keystrokes("cmd-s ctrl-s");
+    until("the save is told", cx, |_| bench.told("textDocument/didSave") > 0);
+    // Another pane takes its place: the file is closed there.
+    pane.update(cx, |pane, cx| pane.set_servers(None, cx));
+    until("closed", cx, |_| bench.told("textDocument/didClose") == 1);
+    assert!(problems(&pane, cx).is_empty());
+    assert_eq!(foot(&pane, cx), None);
+}
+
+#[gpui::test]
+fn from_one_problem_to_the_next(cx: &mut TestAppContext) {
+    let bench = Bench::new(&[]);
+    let (pane, cx) = bench.open("a.go", "bad\n\n worst faint\n", bench.options(), cx);
+    until("three problems", cx, |cx| problems(&pane, cx).len() == 3);
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        cx.simulate_keystrokes("f8");
+        seen.push(shown(&pane, cx).find('|').unwrap());
+    }
+    assert_eq!(seen, [6, 12, 0, 6]);
+    cx.simulate_keystrokes("shift-f8 shift-f8");
+    assert_eq!(shown(&pane, cx), "bad\n\n worst |faint\n");
+
+    let list = if cfg!(target_os = "macos") { "cmd-shift-m" } else { "ctrl-shift-m" };
+    cx.simulate_keystrokes(list);
+    let rows = |cx: &mut VisualTestContext| {
+        pane.read_with(cx, |pane, _| pane.picker.as_ref().map(|picker| picker.texts()))
+    };
+    let (bad, worst) = ("warning|a bad word|Line 1:1", "error|a worst word|Line 3:2");
+    assert_eq!(rows(cx).unwrap(), [bad, worst, "hint|a faint word|Line 3:8"]);
+    cx.simulate_input("RST");
+    assert_eq!(rows(cx).unwrap(), [worst]);
+    cx.simulate_keystrokes("enter");
+    assert_eq!((rows(cx), shown(&pane, cx)), (None, "bad\n\n |worst faint\n".into()));
+    // The text has the keyboard again.
+    cx.simulate_input("x");
+    assert_eq!(shown(&pane, cx), "bad\n\n x|worst faint\n");
+    cx.simulate_keystrokes(list);
+    cx.simulate_keystrokes("down down down up escape");
+    assert_eq!((rows(cx), shown(&pane, cx)), (None, "bad\n\n x|worst faint\n".into()));
+}
+
+#[gpui::test]
+fn how_it_stands_is_said_in_words(cx: &mut TestAppContext) {
+    let bench = Bench::new(&["mute"]);
+    let (pane, cx) = bench.open_only("a.go", "", bench.options(), cx);
+    until("it starts", cx, |_| !bench.log().is_empty());
+    let (short, _) = foot(&pane, cx).unwrap();
+    assert!(short.starts_with("Starting "), "{short}");
+    drop(bench);
+}
+
+#[gpui::test]
+fn a_server_that_isnt_there_is_named(cx: &mut TestAppContext) {
+    let bench = Bench::new(&[]);
+    let (pane, cx) = bench.open_only("a.py", "", bench.options(), cx);
+    until("it is missing", cx, |cx| status(&pane, cx) == Some(Status::Missing));
+    let (short, whole) = foot(&pane, cx).unwrap();
+    assert_eq!(short, "No language server: looked for basedpyright-langserver and others");
+    assert!(whole.contains(", pyright-langserver"), "{whole}");
+    // Of a file that has none, nothing is said and nobody is asked.
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let asks = asked.clone();
+    let serving = Serving::new(bench.servers.clone()).asking(move |_, _| {
+        asks.set(asks.get() + 1);
+        Permission::Given
+    });
+    let path = bench.write("a.txt", "");
+    let platform = bench.platform.clone();
+    let options = Options { servers: Some(serving), ..Options::default() };
+    let other = cx.update(|window, cx| {
+        cx.new(|cx| EditorPane::open(path, &platform, options, Look::default(), window, cx))
+    });
+    until("it is read", cx, |cx| !other.read_with(cx, |pane, _| pane.is_reading()));
+    assert_eq!((foot(&other, cx), asked.get()), (None, 0));
+}
+
+#[gpui::test]
+fn one_that_ends_is_said_to_have_and_why(cx: &mut TestAppContext) {
+    let bench = Bench::new(&["die=textDocument/didOpen"]);
+    let (pane, cx) = bench.open_only("a.go", "bad", bench.options(), cx);
+    // It is started once more, by the next key.
+    until("it stopped", cx, |cx| {
+        cx.simulate_input("x");
+        matches!(status(&pane, cx), Some(Status::Failed(_)))
+    });
+    let (short, _) = foot(&pane, cx).unwrap();
+    assert!(short.contains(" stopped: ") && short.len() > 20, "{short}");
+    assert!(shown(&pane, cx).ends_with("x|bad"));
+}
+
+#[gpui::test]
+fn it_waits_to_be_allowed(cx: &mut TestAppContext) {
+    let bench = Bench::new(&[]);
+    let answer = std::rc::Rc::new(std::cell::Cell::new(Permission::NotYet));
+    let answers = answer.clone();
+    let serving = Serving::new(bench.servers.clone()).asking(move |_, _| answers.get());
+    let options = Options { servers: Some(serving), ..Options::default() };
+    let (pane, cx) = bench.open_only("a.go", "bad", options, cx);
+    until("it is read", cx, |cx| !pane.read_with(cx, |pane, _| pane.is_reading()));
+    assert_eq!(foot(&pane, cx).unwrap().0, "The language server waits to be allowed");
+    answer.set(Permission::Refused);
+    pane.update(cx, |pane, cx| pane.serve(cx));
+    assert_eq!(foot(&pane, cx), None);
+    assert!(bench.log().is_empty(), "nothing was started");
+    answer.set(Permission::Given);
+    pane.update(cx, |pane, cx| pane.serve(cx));
+    until("it runs", cx, |cx| problems(&pane, cx) == ["bad"]);
+}

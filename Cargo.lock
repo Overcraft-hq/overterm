@@ -4159,6 +4159,7 @@ dependencies = [
  "gpui_renderer_wgpu",
  "image",
  "overterm-fonts",
+ "overterm-lsp",
  "overterm-platform",
  "overterm-syntax",
  "overterm-text",

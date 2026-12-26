@@ -28,6 +28,9 @@ actions!(
         SelectNextMatch,
         SelectAllMatches,
         ToggleWrap,
+        NextProblem,
+        PreviousProblem,
+        ListProblems,
     ]
 );
 
@@ -151,6 +154,9 @@ const ALL: &[Command] = commands![
     "editor.addCaretAbove", "Add Caret Above", Text, view::AddCursorAbove, ["cmd-alt-up"], ["ctrl-alt-up"], ["shift-alt-up"];
     "editor.addCaretBelow", "Add Caret Below", Text, view::AddCursorBelow, ["cmd-alt-down"], ["ctrl-alt-down"], ["shift-alt-down"];
     "editor.toggleSoftWrap", "Toggle Soft Wrap", Text, ToggleWrap, ["alt-z"], ["alt-z"], ["alt-z"];
+    "editor.nextProblem", "Next Problem", Text, NextProblem, ["f8"], ["f8"], ["f8"];
+    "editor.previousProblem", "Previous Problem", Text, PreviousProblem, ["shift-f8"], ["shift-f8"], ["shift-f8"];
+    "editor.problems", "Problems in File…", Editor, ListProblems, ["cmd-shift-m"], ["ctrl-shift-m"], ["ctrl-shift-m"];
 
     "editor.newLine", "New Line", Field, Enter { secondary: false, shift: false }, ["enter"], ["enter"], ["enter"];
     "editor.newLineShifted", "New Line", Field, Enter { secondary: false, shift: true }, ["shift-enter"], ["shift-enter"], ["shift-enter"];

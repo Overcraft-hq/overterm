@@ -3,6 +3,10 @@
 #![allow(clippy::single_range_in_vec_init, reason = "one selection is a list of one range")]
 
 mod disk;
+// The language servers' tests have it as a program; here it is this one,
+// started again (`serving.rs`).
+#[path = "../../../../core/crates/lsp/src/bin/overterm-lsp-fake.rs"]
+mod fake;
 mod filling;
 mod finding;
 mod following;
@@ -11,6 +15,7 @@ mod measure;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod random;
+mod serving;
 mod typing;
 mod vim;
 

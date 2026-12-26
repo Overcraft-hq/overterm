@@ -6,17 +6,18 @@ use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext as _, BoxShadow, Context, Div, Entity, Focusable as _, MouseButton,
-    Role, SharedString, Stateful, Subscription, Task, Window, div, point, prelude::*, px,
+    AnyElement, App, AppContext as _, Context, Div, Entity, Focusable as _, MouseButton, Role,
+    SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
 };
 use gpui_base::input::{
-    Enter, Input, InputAccessibility, InputEditorStyle, InputEvent, InputState, RangeDecoration,
+    Enter, Input, InputAccessibility, InputEvent, InputState, RangeDecoration,
     RangeDecorationCollection, RangeDecorationStyle,
 };
 use overterm_text::{Cancel, Finder, Query, Selection, Splice, position};
 
 use crate::bridge::{Moved, moved};
 use crate::pane::EditorPane;
+use crate::picker::{field_style, raised};
 
 /// More are counted as "100000+" and still gone through one by one.
 const LIMIT: usize = 100_000;
@@ -342,14 +343,7 @@ impl EditorPane {
         let search = self.search.as_ref()?;
         let look = &self.look;
         search.field.update(cx, |field, _| {
-            field.set_editor_style(InputEditorStyle {
-                foreground: look.text,
-                muted_foreground: look.dim,
-                background: look.raised,
-                selection: look.selection,
-                caret: look.caret,
-                ..Default::default()
-            });
+            field.set_editor_style(field_style(look));
         });
         let count: SharedString = search.count().into();
         let switch = |id: &'static str, sign: &'static str, name: &'static str, is_on: bool| {
@@ -358,8 +352,7 @@ impl EditorPane {
                 .when(is_on, |button| button.bg(look.selection).text_color(look.text))
         };
         Some(
-            div()
-                .occlude()
+            raised(look)
                 .absolute()
                 .top(px(8.))
                 .right(px(18.))
@@ -368,19 +361,6 @@ impl EditorPane {
                 .gap(px(4.))
                 .px(px(8.))
                 .py(px(6.))
-                .rounded(px(8.))
-                .border_1()
-                .border_color(look.border)
-                .bg(look.raised)
-                .shadow(vec![BoxShadow {
-                    color: gpui::black().opacity(0.35),
-                    offset: point(px(0.), px(4.)),
-                    blur_radius: px(14.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }])
-                .text_size(px(12.))
-                .line_height(px(18.))
                 .on_action(cx.listener(Self::escape))
                 .on_action(cx.listener(|pane, enter: &Enter, window, cx| {
                     pane.choose(!enter.shift, window, cx);

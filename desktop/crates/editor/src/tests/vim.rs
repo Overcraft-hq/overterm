@@ -17,7 +17,7 @@ use proptest::sample::{Index, select as select_of};
 use serde_json::Value;
 
 use super::{APP, of_file, of_text, select};
-use crate::{Command, EditorEvent, EditorPane, Look, Options, VimMemory, VimMode};
+use crate::{Command, EditorEvent, EditorPane, Look, Options, Place, VimMemory, VimMode};
 use model::read;
 
 const ENGINE: &str = include_str!("../../../../../core/crates/vim/tests/cases/engine.json");
@@ -699,9 +699,10 @@ enum Step {
 fn step() -> impl Strategy<Value = Step> {
     let keys = select_of(KEYS.split(' ').map(str::to_owned).collect::<Vec<_>>());
     // Not the ones for other parts of the editor.
-    let skipped = ["editor.save", "editor.find", "editor.characters"];
-    let commands = Command::all().iter().map(|command| command.id);
-    let commands: Vec<_> = commands.filter(|id| !skipped.contains(id)).collect();
+    // Those of the parts around the text take the keyboard.
+    let commands = Command::all().iter().filter(|command| command.place != Place::Editor);
+    let commands: Vec<_> =
+        commands.map(|command| command.id).filter(|id| *id != "editor.characters").collect();
     prop_oneof![
         40 => keys.prop_map(Step::Keys),
         3 => select_of(commands).prop_map(Step::Command),

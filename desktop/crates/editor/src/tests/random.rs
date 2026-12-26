@@ -9,7 +9,7 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 
 use super::of_text;
-use crate::{Command, EditorPane, Options};
+use crate::{Command, EditorPane, Options, Place};
 
 /// What goes wrong first: line endings of all kinds, letters of more than one
 /// byte or unit, letters joined to one, brackets and blanks.
@@ -100,10 +100,9 @@ fn take(step: &Step, pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
             pane.update(cx, |pane, cx| pane.type_text(Some(units(a, b)), text, window, cx));
         }),
         Step::Command(index) => {
-            // Not the ones for other parts of the editor.
-            let skipped = ["editor.save", "editor.find", "editor.characters"];
+            // Not the ones for other parts of the editor: they take the keyboard.
             let command = index.get(Command::all());
-            if !skipped.contains(&command.id) {
+            if command.place != Place::Editor && command.id != "editor.characters" {
                 let action = command.action();
                 cx.update(|window, cx| window.dispatch_action(action, cx));
             }

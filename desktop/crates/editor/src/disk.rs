@@ -234,6 +234,9 @@ impl EditorPane {
                     match saved {
                         Ok(saved) => {
                             pane.document.saved(saved);
+                            if let Some(server) = &pane.service.server {
+                                server.saved();
+                            }
                             pane.disk.notice = None;
                             cx.emit(EditorEvent::Saved);
                             pane.tell_unsaved(cx);

@@ -24,7 +24,9 @@ use crate::filling::{Filling, Going, PIECE};
 use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
+use crate::picker::Picker;
 use crate::search::Search;
+use crate::servers::{Service, Serving};
 use crate::vim::{Modal, Relative};
 
 /// How much room it takes.
@@ -68,6 +70,8 @@ pub struct Options {
     /// Vim's keys, when it is some: what they remember, the same for all the
     /// panes of an app.
     pub vim: Option<Memory>,
+    /// The app's language servers: a file's is started as it is opened.
+    pub servers: Option<Serving>,
 }
 
 impl Default for Options {
@@ -83,6 +87,7 @@ impl Default for Options {
             wraps: Wraps::Prose,
             tab_width: 4,
             vim: None,
+            servers: None,
         }
     }
 }
@@ -136,6 +141,10 @@ pub struct EditorPane {
     pub(crate) colors: Colors,
     pub(crate) indent: IndentStyle,
     pub(crate) search: Option<Search>,
+    /// A list of places, to go to one.
+    pub(crate) picker: Option<Picker>,
+    /// What its file's language server knows.
+    pub(crate) service: Service,
     pub(crate) disk: Disk,
     pub(crate) composing: Option<Composing>,
     /// Vim's keys, when they are on.
@@ -280,6 +289,8 @@ impl EditorPane {
             indent: IndentStyle::Spaces(options.tab_width),
             options,
             search: None,
+            picker: None,
+            service: Service::default(),
             disk: Disk::default(),
             composing: None,
             vim: None,
@@ -311,6 +322,7 @@ impl EditorPane {
             Ok(read) => {
                 self.take(read, window, cx);
                 self.follow_file(window, cx);
+                self.serve(cx);
                 cx.emit(EditorEvent::Opened);
             }
             Err(error) => {
@@ -551,6 +563,7 @@ impl EditorPane {
                     window.handle_input(&focus, input, cx);
                 }
                 Self::see(&pane, window, cx);
+                Self::paint_problems(&pane, window, cx);
                 Self::paint_cursors(&pane, window, cx);
             },
         );
@@ -596,6 +609,8 @@ impl EditorPane {
             .on_action(cx.listener(Self::escape))
             .on_action(cx.listener(Self::select_next_match))
             .on_action(cx.listener(Self::select_all_matches))
+            .on_action(cx.listener(Self::next_problem))
+            .on_action(cx.listener(Self::previous_problem))
             .on_action(cx.listener(|pane, _: &keys::ToggleWrap, window, cx| {
                 pane.set_wraps(!pane.wraps, window, cx);
             }))
@@ -644,6 +659,9 @@ impl Render for EditorPane {
             }))
             .on_action(cx.listener(|pane, _: &keys::FindPrevious, window, cx| {
                 pane.choose(false, window, cx);
+            }))
+            .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
+                pane.list_problems(window, cx);
             }));
         if self.is_line() {
             return pane.h(self.line_height()).child(self.text_area(cx)).into_any_element();
@@ -654,11 +672,16 @@ impl Render for EditorPane {
         };
         pane.size_full()
             .children(self.notice(cx))
-            .child(div().relative().flex_1().min_h_0().map(|area| match failed {
-                Some(failed) => area.child(failed),
-                None => area.child(self.text_area(cx)).children(self.find_bar(cx)),
+            .child(div().relative().flex_1().min_h_0().map(|area| {
+                match failed {
+                    Some(failed) => area.child(failed),
+                    None => area
+                        .child(self.text_area(cx))
+                        .children(self.find_bar(cx))
+                        .children(self.picker_box(cx)),
+                }
             }))
-            .children(self.foot())
+            .children(self.foot(cx))
             .into_any_element()
     }
 }

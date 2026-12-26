@@ -16,6 +16,7 @@ use overterm_editor::EditorPane;
 use super::{Diagnosis, Result, pause, usage};
 use crate::Workspace;
 use crate::config::Configuration;
+use crate::editing::Editing;
 
 const SAMPLE: &str = include_str!("../editing.rs");
 
@@ -69,14 +70,16 @@ impl Diagnosis {
     ) -> Result<Shown> {
         let options = Self::options(size, kind, cx);
         let (platform, file) = (self.launch.platform.clone(), PathBuf::from(file));
+        let servers = self.servers.clone();
         let made = Rc::new(OnceCell::new());
         let place = Rc::clone(&made);
         let opened = cx.update(|cx| {
             let configuration = Configuration::open(&platform, cx);
+            let editing = Editing { platform, configuration, servers };
             cx.open_window(options, move |window, cx| {
                 crate::appearance::true_colors(window);
                 cx.new(|cx| {
-                    let workspace = Workspace::editing(file, &platform, &configuration, window, cx);
+                    let workspace = Workspace::editing(file, &editing, window, cx);
                     let _ = place.set(workspace.editor.clone());
                     workspace
                 })

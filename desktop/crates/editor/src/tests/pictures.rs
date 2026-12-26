@@ -11,6 +11,7 @@ use gpui::{
     size,
 };
 use image::RgbaImage;
+use overterm_lsp::{Diagnostic, Severity};
 use overterm_syntax::Language;
 use overterm_text::{Rope, position};
 
@@ -250,6 +251,83 @@ fn the_parts_of_others() {
     stage.update(|pane, window, cx| pane.type_text(None, "select 1", window, cx));
     stage.settle();
     stage.picture("line");
+}
+
+fn problem(text: &str, words: &str, severity: Severity) -> Diagnostic {
+    let start = text.find(words).unwrap();
+    Diagnostic {
+        range: start..start + words.len(),
+        severity,
+        message: format!("something is wrong\nwith `{words}`"),
+        source: Some("rustc".into()),
+        code: None,
+    }
+}
+
+#[test]
+fn what_is_wrong_is_marked() {
+    let look = Look::default();
+    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
+        EditorPane::with_text(SAMPLE, rust(), Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    let plain = stage.picture("no-problems");
+    let mut problems = vec![
+        problem(SAMPLE, "let mut words", Severity::Error),
+        problem(SAMPLE, "for index", Severity::Warning),
+        problem(SAMPLE, "impl<'a> Greeting<'a> {\n    // 日本語 and", Severity::Information),
+        problem(SAMPLE, "times: usize", Severity::Hint),
+        problem(SAMPLE, "😀", Severity::Error),
+    ];
+    // Between two letters, and at a line's end.
+    let end = SAMPLE.find("\n}").unwrap();
+    problems.push(Diagnostic { range: end..end, ..problems[0].clone() });
+    stage.update(|pane, _, cx| {
+        let at = problems[0].range.start + 2;
+        pane.select(&[at..at], cx);
+        pane.pretend(problems);
+    });
+    stage.settle();
+    let picture = stage.picture("problems");
+    for (color, name) in [(look.error, "error"), (look.caution, "warning"), (look.note, "note")] {
+        assert!(count(&picture, color) > count(&plain, color) + 40, "no {name} is marked");
+    }
+    stage.update(|pane, window, cx| pane.list_problems(window, cx));
+    stage.settle();
+    let picture = stage.picture("problems-list");
+    assert!(count(&picture, look.raised) > 20_000, "there is no list");
+}
+
+/// A line of several rows is underlined in each.
+#[test]
+fn what_is_wrong_in_a_wrapped_line() {
+    let text = format!("start {}end", "wrapped words and more ".repeat(9));
+    let options =
+        Options { wraps: crate::Wraps::Always, line_numbers: false, ..Options::default() };
+    let look = Look::default();
+    let Some(mut stage) = Stage::new((420., 200.), |window, cx| {
+        EditorPane::with_text(&*text, options, Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    let wrong = problem(&text, &text[6..text.len() - 3], Severity::Error);
+    stage.update(|pane, _, _| pane.pretend(vec![wrong]));
+    stage.settle();
+    let picture = stage.picture("problem-wrapped");
+    let scale = picture.width() as f32 / 420.;
+    let height = stage.update(|pane, _, cx| pane.view.read(cx).line_height()).unwrap();
+    for row in 0..4 {
+        let rows = (row as f32 * f32::from(height) * scale) as u32;
+        let of_row = image::imageops::crop_imm(
+            &picture,
+            0,
+            rows,
+            picture.width(),
+            (f32::from(height) * scale) as u32,
+        );
+        assert!(count(&of_row.to_image(), look.error) > 60, "row {row}");
+    }
 }
 
 /// Keys as a person presses them; only plain letters.

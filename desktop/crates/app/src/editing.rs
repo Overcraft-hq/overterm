@@ -3,9 +3,10 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Hsla, Window, prelude::*, rgb};
-use overterm_editor::{EditorEvent, EditorPane, Look, Options, VimMemory};
+use overterm_editor::{EditorEvent, EditorPane, Look, Options, Servers, Serving, VimMemory};
 use overterm_platform::Platform;
 use overterm_terminal::TerminalSettings;
 
@@ -26,13 +27,29 @@ fn named(file: OsString) -> Option<PathBuf> {
     std::path::absolute(file).ok()
 }
 
-/// The settings that are on, by their names in settings.json without the
-/// `editor.`, until they are read from there.
-fn options(asked: &str) -> Options {
-    let is_on = |name: &str| asked.split_whitespace().any(|one| one == name);
+/// What every file's window is made with.
+#[derive(Clone)]
+pub struct Editing {
+    pub platform: Platform,
+    pub configuration: Entity<Configuration>,
+    pub servers: Arc<Servers>,
+}
+
+/// The settings as `asked` has them, by their names in settings.json without
+/// the `editor.`, until they are read from there: `vimMode` is on,
+/// `languageServers=false` is off, and what isn't named is as it is by default.
+fn options(asked: &str, servers: &Arc<Servers>) -> Options {
+    let is_on = |name: &str, by_default: bool| {
+        let said = |word: &str| match word.split_once('=') {
+            Some((one, value)) => (one == name).then_some(value != "false"),
+            None => (word == name).then_some(true),
+        };
+        asked.split_whitespace().rev().find_map(said).unwrap_or(by_default)
+    };
     Options {
-        vim: is_on("vimMode").then(VimMemory::default),
-        relative_line_numbers: is_on("relativeLineNumbers"),
+        vim: is_on("vimMode", false).then(VimMemory::default),
+        relative_line_numbers: is_on("relativeLineNumbers", false),
+        servers: is_on("languageServers", true).then(|| Serving::new(servers.clone())),
         ..Options::default()
     }
 }
@@ -56,14 +73,14 @@ pub fn look(settings: &TerminalSettings) -> Look {
 impl Workspace {
     pub fn editing(
         file: PathBuf,
-        platform: &Platform,
-        configuration: &Entity<Configuration>,
+        editing: &Editing,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let Editing { platform, configuration, servers } = editing;
         let settings = configuration.read(cx).settings().clone();
         let look = look(&settings);
-        let options = options(&std::env::var("OVERTERM_EDITOR").unwrap_or_default());
+        let options = options(&std::env::var("OVERTERM_EDITOR").unwrap_or_default(), servers);
         let editor = cx.new(|cx| EditorPane::open(file, platform, options, look, window, cx));
         window.focus(&editor.focus_handle(cx), cx);
         window.set_window_title(&editor.read(cx).name());
@@ -154,6 +171,8 @@ pub fn quit(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use gpui::{TestAppContext, VisualTestContext};
+    use overterm_platform::process::warden::Guard;
+    use overterm_platform::process::{Environment, Processes};
 
     use super::*;
 
@@ -178,7 +197,7 @@ mod tests {
         let mut inside = VisualTestContext::from_window(window, cx);
         inside.update(|window, cx| {
             let editor = editor(window, cx).unwrap();
-            let memory = options("relativeLineNumbers vimMode").vim;
+            let memory = Some(VimMemory::default());
             editor.update(cx, |editor, cx| editor.set_vim(memory, window, cx));
         });
         inside.simulate_keystrokes("x : q ! enter");
@@ -192,6 +211,26 @@ mod tests {
         assert_eq!(cx.windows().len(), 0);
     }
 
+    /// None of a person's starts in an isolated run.
+    fn servers() -> Arc<Servers> {
+        let platform = Platform::isolated(crate::APP).unwrap();
+        let processes = Processes::new(Guard::Nobody).unwrap();
+        Arc::new(Servers::new(&platform, processes, Environment::empty()))
+    }
+
+    #[test]
+    fn settings_by_their_names() {
+        let servers = servers();
+        let options = |asked: &str| {
+            let one = options(asked, &servers);
+            (one.vim.is_some(), one.relative_line_numbers, one.servers.is_some())
+        };
+        assert_eq!(options(""), (false, false, true));
+        assert_eq!(options("relativeLineNumbers vimMode"), (true, true, true));
+        assert_eq!(options("vimMode languageServers=false"), (true, false, false));
+        assert_eq!(options("vimMode vimMode=false languageServers=true"), (false, false, true));
+    }
+
     fn open(file: PathBuf, cx: &mut TestAppContext) -> AnyWindowHandle {
         // Reading a file is a thread's, which a test's clock doesn't know.
         cx.executor().allow_parking();
@@ -199,7 +238,8 @@ mod tests {
         cx.update(overterm_editor::init);
         let window = cx.add_window(|window, cx| {
             let configuration = Configuration::open(&platform, cx);
-            Workspace::editing(file, &platform, &configuration, window, cx)
+            let editing = Editing { platform, configuration, servers: servers() };
+            Workspace::editing(file, &editing, window, cx)
         });
         cx.run_until_parked();
         window.into()

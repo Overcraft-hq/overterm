@@ -25,23 +25,30 @@ mod disk;
 mod editing;
 mod filling;
 mod folding;
+mod foot;
 mod input;
 mod keys;
 mod look;
 mod pane;
+mod picker;
+mod problems;
 mod search;
+mod servers;
 #[cfg(test)]
 mod tests;
 mod vim;
 
 pub use keys::{
     Command, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
-    InsertLineAbove, InsertLineBelow, JoinLines, MoveLinesDown, MoveLinesUp, Place, Save,
-    SelectAllMatches, SelectNextMatch, ToggleComment, ToggleWrap, bind_keys,
+    InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown, MoveLinesUp,
+    NextProblem, Place, PreviousProblem, Save, SelectAllMatches, SelectNextMatch, ToggleComment,
+    ToggleWrap, bind_keys,
 };
 pub use look::{Look, SyntaxColors};
+pub use overterm_lsp::Servers;
 pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};
 pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
+pub use servers::{Permission, Serving};
 
 /// Once, before the first editor: what the view keeps for all of them, and
 /// every command's keys.

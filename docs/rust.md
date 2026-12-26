@@ -692,9 +692,9 @@ On an M1 Max, in release:
 
 ### The language servers (`overterm-lsp`)
 
-The client of the Language Server Protocol, not joined to the editor yet. The
-crate's documentation says how it will be, and what each server may run of a
-checkout (`cargo doc -p overterm-lsp --open`).
+The client of the Language Server Protocol. The crate's documentation says how
+an editor is joined to it, and what each server may run of a checkout (`cargo
+doc -p overterm-lsp --open`); what comes of it is under What people see.
 
 - **One server for each language and project**, shared by its texts, started by
   the first and ended five minutes after the last. Shut down in the protocol's
@@ -829,13 +829,25 @@ the interface; it is one type, `EditorPane`.
   - `tests/vim.rs` presses all of the engine's cases in a real pane, and any
     keys, clicks, commands and others' edits one after another
     (`PROPTEST_CASES=6000` for a long run).
+- **Language servers** (`servers.rs`) are those of the `Serving` in
+  `Options::servers`; a pane without one starts none. `EditorPane::serve` is the
+  one place that starts one: as a file is opened, if `Serving::asking` has
+  nothing against it. An answer of "not yet" is there for a question to the
+  person: `serve` is called again when they have said yes.
+  - What is wrong is underlined, has a dot beside its line, and is said at the
+    foot when the caret is on it (`problems.rs`). F8 and Shift-F8 go from one
+    to the next, and the count at the foot opens them as a list (`picker.rs`).
+  - The foot also says how it stands with the server: starting, running, which
+    program was looked for and isn't here, or why it stopped (`foot.rs`).
+  - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
+    it when it is started again (`tests/serving.rs`).
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
 
 Until there are tabs, `overterm-app <file>` opens a file in a window of its own;
-until there are settings, `OVERTERM_EDITOR="vimMode relativeLineNumbers"` has
-those that are on, by their names in the Swift app's `settings.json`.
+until there are settings, `OVERTERM_EDITOR="vimMode languageServers=false"` has
+them, by their names in the Swift app's `settings.json`.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
 Vim's keys, a context menu, a middle click's paste on Linux, a file that isn't there yet, or

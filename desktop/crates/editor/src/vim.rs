@@ -7,9 +7,9 @@ use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Bounds, ClipboardItem, ContentMask, Context, Entity, Focusable as _,
-    InputPreference, Keystroke, KeystrokeEvent, Pixels, Role, SharedString, Subscription, Task,
-    TextRun, TextStyle, Window, div, fill, prelude::*, px,
+    App, Bounds, ClipboardItem, ContentMask, Context, Entity, Focusable as _, InputPreference,
+    Keystroke, KeystrokeEvent, Pixels, SharedString, Subscription, Task, TextRun, TextStyle,
+    Window, fill, px,
 };
 use gpui_base::input::{
     self as view, EditorLineNumberRenderer, FoldRange, RangeDecoration, RangeDecorationCollection,
@@ -76,6 +76,18 @@ enum Waiting {
     Key(Keystroke),
     /// An input method's.
     Text(String),
+}
+
+/// What Vim shows on its last line.
+pub(crate) struct LastLine {
+    /// What is being typed there, what was said, or the mode.
+    pub words: SharedString,
+    pub is_typed: bool,
+    pub is_mode: bool,
+    /// The keys that wait for more.
+    pub pending: SharedString,
+    /// For a screen reader.
+    pub label: SharedString,
 }
 
 /// The pane as the engine is told of it, but for the text and the clipboard.
@@ -1063,11 +1075,10 @@ impl EditorPane {
         });
     }
 
-    /// Vim's last line, at the pane's foot: what is being typed there, what
-    /// was said, or the mode, and the keys that wait for more.
-    pub(crate) fn foot(&self) -> Option<AnyElement> {
+    /// Vim's last line, for the pane's foot.
+    pub(crate) fn last_line(&self) -> Option<LastLine> {
         let vim = self.vim.as_ref()?;
-        let (look, engine) = (&self.look, &vim.engine);
+        let engine = &vim.engine;
         let mode = match engine.mode() {
             Mode::Normal | Mode::CommandLine => "NORMAL",
             Mode::Insert => "INSERT",
@@ -1078,52 +1089,19 @@ impl EditorPane {
         let said = if vim.beside.is_some() { Some("Working… Esc stops it") } else { vim.said };
         let line = engine.command_line().filter(|_| said.is_none());
         let words = said.or(line).or(engine.message());
-        let left: SharedString =
-            words.map_or_else(|| format!("-- {mode} --"), str::to_owned).into();
-        let right = engine.pending() + vim.composing.as_deref().unwrap_or_default();
+        let pending = engine.pending() + vim.composing.as_deref().unwrap_or_default();
         let mut label =
             words.map_or_else(|| format!("{} mode", mode.to_lowercase()), str::to_owned);
-        if !right.is_empty() {
-            label = format!("{label}, {right}");
+        if !pending.is_empty() {
+            label = format!("{label}, {pending}");
         }
-        let is_line = line.is_some();
-        Some(
-            div()
-                .id("vim")
-                .role(Role::Status)
-                .aria_label(SharedString::from(label))
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(12.))
-                .h(px(24.))
-                .px(px(12.))
-                .border_t_1()
-                .border_color(look.border)
-                .text_size(px(12.))
-                .line_height(px(18.))
-                .text_color(if words.is_some() { look.text } else { look.dim })
-                // Longer than there is room for, a line shows its end.
-                .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .when(is_line, |line| line.justify_end())
-                                .child(div().flex_none().whitespace_nowrap().child(left)),
-                        )
-                        .when(is_line, |foot| {
-                            foot.child(div().flex_none().w(px(7.)).h(px(16.)).bg(look.caret))
-                        }),
-                )
-                .child(div().flex_none().whitespace_nowrap().child(SharedString::from(right)))
-                .into_any_element(),
-        )
+        Some(LastLine {
+            is_typed: line.is_some(),
+            is_mode: words.is_none(),
+            words: words.map_or_else(|| format!("-- {mode} --"), str::to_owned).into(),
+            pending: pending.into(),
+            label: label.into(),
+        })
     }
 
     #[cfg(test)]
