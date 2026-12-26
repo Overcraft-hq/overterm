@@ -6,6 +6,10 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.4 — 2026-12-26
+
+- Editor: Join Lines over an empty line or one of blanks, Return with two carets among the same blanks, and ⌥↑/⌥↓ on a line selected with its ending could garble the text or the selection
+
 ## 2.0.3 — 2026-12-26
 
 - Editor: a hover opened with a key, or by Go to the Statement's Error, leaves the keyboard in the text — it took it, and what was typed next went nowhere
