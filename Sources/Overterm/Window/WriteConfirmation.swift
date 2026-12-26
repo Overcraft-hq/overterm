@@ -38,6 +38,16 @@ package struct WriteConfirmation {
     /// (`AgentToolGate`). The one pressed is what goes back, as typed;
     /// the first button gives "" as ever. Not with `destroys`.
     package var choices: [String] = []
+    /// Return is Cancel's though it destroys nothing: a sheet an agent
+    /// brings up over a terminal the person is typing in. Its button has no
+    /// key and takes no click for `settles`, and Return answers nothing
+    /// till then, so neither a Return nor a click already on its way
+    /// answers it. Not with `choices`.
+    package var returnCancels = false
+    package nonisolated static let settles: TimeInterval = 0.5
+    /// The agent's own words, under a line that says they are its — apart
+    /// from `detail`, which is Overterm's.
+    package var words: String? = nil
 
     package init(
         title: String, scope: String? = nil, production: Bool = false, detail: String, button: String, cancel: String = "Cancel", typedName: String? = nil, image: String? = nil,
@@ -66,6 +76,9 @@ package struct WriteConfirmation {
     package static let imageField = "write.image"
     /// A detail longer than this goes in a scroll view, all of it.
     package static let shortDetail = 600
+    /// …and `words` of more lines than this, however short.
+    package static let shortLines = 12
+    package static let wordsField = "write.words"
 
     /// A detail whose first line is a production scope ("PRODUCTION ·
     /// fake-prod · namespace shop"): that line as the scope, drawn red.
@@ -113,22 +126,30 @@ package struct WriteConfirmation {
         // All of it, never cut: the first 2,000 characters were shown and
         // all of it ran — `ls` and two thousand spaces hid what came after.
         if detail.count > Self.shortDetail {
-            let scroll = NSTextView.scrollableTextView()
-            scroll.frame = NSRect(x: 0, y: 0, width: 460, height: 220)
-            if let text = scroll.documentView as? NSTextView {
-                text.string = detail
-                text.isEditable = false
-                text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-            }
             alert.informativeText = "\(detail.count) characters — all of it below."
-            views.append(scroll)
-        } else if scope != nil || asker != nil, !detail.isEmpty {
+            views.append(Self.scrolling(detail))
+        } else if scope != nil || asker != nil || words != nil, !detail.isEmpty {
             // Under the scope, so the context is read first.
             let label = NSTextField(wrappingLabelWithString: detail)
             label.font = .systemFont(ofSize: 11.5)
             views.append(label)
         } else {
             alert.informativeText = detail
+        }
+        if let words {
+            let long = words.count > Self.shortDetail || words.split(separator: "\n", omittingEmptySubsequences: false).count > Self.shortLines
+            let note = NSTextField(wrappingLabelWithString: AgentQuestion.wordsNote + (long ? " (\(words.count) characters)" : ""))
+            note.font = .systemFont(ofSize: 11.5, weight: .medium)
+            note.textColor = .secondaryLabelColor
+            views.append(note)
+            if long {
+                views.append(Self.scrolling(words))
+            } else {
+                let label = NSTextField(wrappingLabelWithString: words)
+                label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+                label.setAccessibilityIdentifier(Self.wordsField)
+                views.append(label)
+            }
         }
         var imageField: NSTextField?
         if let image {
@@ -169,8 +190,22 @@ package struct WriteConfirmation {
             alert.accessoryView = stack
             if let first = field ?? imageField { alert.window.initialFirstResponder = first }
         }
-        if destroys, choices.isEmpty { DestructiveKeys.install(on: alert, field: field, name: typedName) }
+        if destroys || returnCancels, choices.isEmpty {
+            DestructiveKeys.install(on: alert, field: field, name: typedName, destroys: destroys, settles: returnCancels ? Self.settles : 0)
+        }
         return (alert, field, imageField)
+    }
+
+    /// A text too long for a label, all of it, to read and not to edit.
+    private static func scrolling(_ string: String) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.frame = NSRect(x: 0, y: 0, width: 460, height: 220)
+        if let text = scroll.documentView as? NSTextView {
+            text.string = string
+            text.isEditable = false
+            text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        }
+        return scroll
     }
 
     /// Asked on `window` as a sheet: `then` gets what was typed ("" when no
@@ -216,6 +251,8 @@ package final class DestructiveKeys: NSObject, NSTextFieldDelegate {
     private weak var action: NSButton?
     private weak var cancel: NSButton?
     private let name: String?
+    /// The button takes no click yet (`WriteConfirmation.settles`).
+    private var settling = false
     private static var key = 0
 
     private init(action: NSButton, cancel: NSButton, name: String?) {
@@ -226,10 +263,13 @@ package final class DestructiveKeys: NSObject, NSTextFieldDelegate {
 
     /// The first button the action, the second Cancel — `alertWithImage`'s
     /// order, which every caller's `alertFirstButtonReturn` reads.
-    package static func install(on alert: NSAlert, field: NSTextField?, name: String?) {
+    /// `destroys: false`: the same keys for a sheet that only mustn't be
+    /// answered by a Return meant for the terminal. `settles`: the button
+    /// takes no click for that long.
+    package static func install(on alert: NSAlert, field: NSTextField?, name: String?, destroys: Bool = true, settles: TimeInterval = 0) {
         guard alert.buttons.count >= 2 else { return }
         let keys = DestructiveKeys(action: alert.buttons[0], cancel: alert.buttons[1], name: name)
-        alert.buttons[0].hasDestructiveAction = true
+        alert.buttons[0].hasDestructiveAction = destroys
         let escape = NSButton(title: "", target: alert.buttons[1], action: #selector(NSButton.performClick(_:)))
         escape.keyEquivalent = "\u{1b}"
         escape.isBordered = false
@@ -240,7 +280,15 @@ package final class DestructiveKeys: NSObject, NSTextFieldDelegate {
         holder.addSubview(escape)
         alert.accessoryView = holder
         if let field, name != nil { field.delegate = keys }
+        keys.settling = settles > 0
         keys.update(field?.stringValue ?? "")
+        if settles > 0 {
+            Task { @MainActor [weak keys, weak field] in
+                try? await Task.sleep(for: .seconds(settles))
+                keys?.settling = false
+                keys?.update(field?.stringValue ?? "")
+            }
+        }
         objc_setAssociatedObject(alert, &key, keys, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
@@ -260,8 +308,10 @@ package final class DestructiveKeys: NSObject, NSTextFieldDelegate {
     private func update(_ typed: String) {
         let armed = Self.arms(typed, name: name)
         action?.keyEquivalent = armed ? "\r" : ""
-        action?.isEnabled = Self.enables(typed, name: name)
-        cancel?.keyEquivalent = armed ? "\u{1b}" : "\r"
+        action?.isEnabled = !settling && Self.enables(typed, name: name)
+        // Set once the sheet is up: AppKit takes it off as the sheet comes
+        // down, and a Return already typed then answers nothing, not even No.
+        cancel?.keyEquivalent = settling ? "" : armed ? "\u{1b}" : "\r"
     }
 
     package func controlTextDidChange(_ notification: Notification) {

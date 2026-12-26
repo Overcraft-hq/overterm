@@ -2144,6 +2144,36 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   one offer a pane (a newer one answers the older Not Now), six calls a
   minute a pane (`AgentShow.Rate`). Tools that type into or read another
   tab were left out on purpose.
+- A second agent proposed: `task_start` (`AgentTaskMCP`, in the shell,
+  behind `agents.startTasks` — off, held) takes a branch, a text and at
+  most a base and an agent; any other argument is refused, so the
+  permission mode, arguments, setup, folders, isolation and repository
+  stay the person's (`AgentTaskProposal`, pure). It starts nothing: a card
+  (`MCPApprovals.request(proposesTask:)`) names the tab and agent, says in
+  Overterm's words what would be made and shows the text under the
+  agent's own label (`WriteConfirmation.words`) with every hidden
+  character and long blank run made visible — that shown form is what is
+  edited and sent. On the sheet Return is Not Now, never its button, and
+  neither answers for the first half second (`returnCancels`). Open New Task… reads the
+  pane's checkout again, then opens the caller's window's New Task filled
+  in (`NewTaskProposal`, `presentNewTask`), in the main checkout of the
+  caller's own repository; Create runs `createTask` as ever, its text sent
+  under "Proposed by … in another worktree and approved by the person:".
+  An untouched text holds Create until its end has been on screen
+  (`ProposedTaskText`). A sandboxed agent's proposal starts in the
+  sandbox, names no agent without one, and a weaker choice is said. No
+  chains: what it makes is marked on the pane
+  (`TerminalView.startedByAgent`, the session's `paneStartedByAgent`) and
+  on its `TaskRecord` (`startedByAgent`), and a pane so marked, or in such
+  a worktree, is neither listed the tool nor told of it
+  (`BrowserMCP.Provider.withheld`) and refused if it calls. One proposal a
+  pane from the call until New Task closes, three such tasks open at most
+  a pane or checkout. A No (Not Now, or New Task cancelled) holds
+  (`AgentTaskHolds`, pure): the same branch or text for the rest of that
+  agent's process, anything for a minute, and three in ten minutes until
+  Allow Again on the pane's header. The caller reads the branch, the
+  folder and which fields changed, by name — no way to reach the other
+  agent. A pane in a container has none of these tools.
 - New Task from This Pull Request… (GIT-G12), Overgit's pull request row:
   the pane's Check Out in a New Worktree (`checkOutPullRequest`) for that
   row — its branch's worktree if there is one, else a new one, a fork's

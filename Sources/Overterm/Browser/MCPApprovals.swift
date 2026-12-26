@@ -39,6 +39,9 @@ package final class MCPApprovals: ObservableObject {
         /// `ui_open_review`, MCP-G13): never a sheet — a sheet would take
         /// the keyboard —, only the card and the tab's mark; Open shows it.
         package var show: AgentShow? = nil
+        /// A task an agent proposes (`task_start`): Allow opens New Task
+        /// filled in, and starts nothing.
+        package var proposesTask = false
 
         package static func == (a: Request, b: Request) -> Bool { a.id == b.id }
 
@@ -80,11 +83,12 @@ package final class MCPApprovals: ObservableObject {
 
     /// The request, answered: by the sheet, the card, or the clock.
     package func request(
-        _ confirmation: WriteConfirmation, pane: String?, question: AgentQuestion? = nil, handBack: AgentHandBack? = nil, show: AgentShow? = nil
+        _ confirmation: WriteConfirmation, pane: String?, question: AgentQuestion? = nil, handBack: AgentHandBack? = nil, show: AgentShow? = nil,
+        proposesTask: Bool = false
     ) async -> Outcome {
         var asked = confirmation
         if asked.asker == nil { asked.asker = await MCPAsker.current() }
-        let request = Request(id: UUID(), pane: pane, confirmation: asked, asked: Date(), question: question, handBack: handBack, show: show)
+        let request = Request(id: UUID(), pane: pane, confirmation: asked, asked: Date(), question: question, handBack: handBack, show: show, proposesTask: proposesTask)
         let timeout = Self.timeout
         MCPCallLog.shared.asked()
         if let pane, MCPAsker.isClosing(pane) {

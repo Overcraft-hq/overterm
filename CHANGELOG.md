@@ -6,6 +6,10 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.3 — 2026-12-26
+
+- Agents: an agent can propose a second one on a new worktree — a card shows its words, New Task opens filled in, and only your Create starts it; off by default (Settings ▸ Agents)
+
 ## 2.0.2 — 2026-12-24
 
 - App: about 100 MB smaller installed, and a smaller download — the release leaves out the names of its functions, which running never reads; they are kept beside each release for reading crash reports
