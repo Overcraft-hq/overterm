@@ -107,6 +107,8 @@ pub enum Kind {
     Canvas,
     Base,
     Image,
+    Audio,
+    Video,
     Pdf,
     Other,
 }
@@ -125,6 +127,8 @@ impl Kind {
             "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "heic" | "avif" => {
                 Self::Image
             }
+            "mp3" | "m4a" | "wav" | "ogg" | "flac" | "aac" => Self::Audio,
+            "mp4" | "m4v" | "mov" | "webm" | "ogv" => Self::Video,
             "pdf" => Self::Pdf,
             _ => Self::Other,
         }

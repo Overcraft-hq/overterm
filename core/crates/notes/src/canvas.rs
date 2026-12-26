@@ -66,6 +66,12 @@ pub enum Color {
     Hex(String),
 }
 
+/// The page a card or an embed of a PDF opens at: `page=3`.
+pub fn page(anchor: &str) -> Option<u32> {
+    let (name, page) = anchor.split_once('=')?;
+    page.parse().ok().filter(|page| name.eq_ignore_ascii_case("page") && *page > 0)
+}
+
 impl Color {
     pub fn parse(text: &str) -> Option<Self> {
         if let [digit @ b'1'..=b'6'] = text.as_bytes() {

@@ -15,7 +15,8 @@
 //!   [`append`], what is put into a note from elsewhere; [`work`], the notes
 //!   about a branch, a pull request, and an agent's; [`tasks`], what is open.
 //! - [`mention`]: a place in the code that a note names.
-//! - [`canvas`]: an Obsidian canvas, read.
+//! - [`canvas`]: an Obsidian canvas, read. [`drawing`]: an Excalidraw drawing,
+//!   read and written as its plugin does.
 //!
 //! A file is named by its path in the vault, with `/` on every system. Places
 //! in a text are bytes, always between two characters; lines count from 0.
@@ -26,6 +27,7 @@ pub mod base;
 pub mod canvas;
 pub mod code;
 pub mod dates;
+pub mod drawing;
 pub mod index;
 pub mod links;
 pub mod mention;
