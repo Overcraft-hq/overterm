@@ -218,6 +218,7 @@ package enum MainMenu {
 
         let columns = submenu(viewMenu, "Columns")
         command(columns, "Focus the Sidebar", #selector(TerminalWindowController.focusSidebarColumn(_:)), "columns.sidebar")
+        command(columns, "Focus the File Tree", #selector(TerminalWindowController.focusFileTree(_:)), "files.focus")
         command(columns, "Focus the Terminal", #selector(TerminalWindowController.focusTerminalColumn(_:)), "columns.terminal")
         command(columns, "Focus the Editor", #selector(TerminalWindowController.focusEditorColumn(_:)), "columns.editor")
         command(columns, "Focus the Right Pane", #selector(TerminalWindowController.focusRightColumn(_:)), "columns.right")

@@ -1,8 +1,9 @@
 #if E2E
 import AppKit
+import QuickLookUI
 
 /// The file tree by keyboard (EDIT-U1): a click gives it the keyboard,
-/// Space types a row's path in, F2 renames and ⌘⌫ asks before the Trash —
+/// Space is Quick Look, ⌥↩ types a row's path in, F2 renames and ⌘⌫ asks before the Trash —
 /// the window asked as the sidebar's key view asks it, never the system's
 /// input; the rows said to VoiceOver; nothing taken while the terminal has
 /// the keyboard.
@@ -35,8 +36,47 @@ extension E2ERunner {
             Self.accessibilityTree(false)
         }
 
-        // Space: its path typed into the terminal, not run.
-        check("Space is the tree's", app.fileTreeKey(.insertPath))
+        // Focus the File Tree: Files shown, a row to stand on, the keyboard — from a closed sidebar too.
+        app.sidebarPanel.panel = .git
+        app.tree.selection = nil
+        app.focusSelectedTerminal()
+        if app.sidebarItem?.isCollapsed == false { app.toggleFileTree(nil) }
+        _ = await eventually(3) { self.app.sidebarItem?.isCollapsed == true }
+        app.focusFileTree(nil)
+        check(
+            "Focus the File Tree opens Files, on a row, with the keyboard",
+            await eventually(3) { self.app.focusedColumn == .sidebar } && app.sidebarPanel.panel == .files && app.tree.selectedRow != nil,
+            "\(app.focusedColumn) \(app.sidebarPanel.panel) \(app.tree.selection?.lastPathComponent ?? "none")")
+
+        // Space: Quick Look on the row stood on, following the arrows, and away again.
+        func treeKey(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) -> NSEvent? {
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: app.window?.windowNumber ?? 0, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+        }
+        app.tree.selection = readme.id
+        if let space = treeKey(49, " ") { check("Space is the tree's", app.sidebarKey(space)) }
+        let previewed = await eventually(5) { self.app.quickLook.isShown && QLPreviewPanel.shared().currentPreviewItem?.previewItemURL?.lastPathComponent == "README.md" }
+        check(
+            "Space shows the file in Quick Look", previewed,
+            "shown \(app.quickLook.isShown), item \(app.quickLook.item?.lastPathComponent ?? "none"), panel \(QLPreviewPanel.sharedPreviewPanelExists() ? "\(QLPreviewPanel.shared().isVisible) \(String(describing: QLPreviewPanel.shared().currentPreviewItem?.previewItemURL))" : "none")"
+        )
+        if previewed, let up = treeKey(126, "\u{F700}"), let space = treeKey(49, " ") {
+            check("↑ in the panel moves the tree", app.quickLook.key(up) && app.tree.selectedRow?.entry.name != "README.md")
+            let now = app.tree.selectedRow?.entry.name
+            check(
+                "and the panel follows it",
+                await eventually(3) { QLPreviewPanel.shared().currentPreviewItem?.previewItemURL?.lastPathComponent == now }, now ?? "none")
+            let taken = app.quickLook.key(space)
+            // It fades out.
+            check("Space in the panel puts it away", await eventually(5) { !self.app.quickLook.isShown } && taken)
+        }
+        check("nothing was typed for it", !(terminal.visibleText ?? "").contains("README.md"))
+        app.focusColumn(.sidebar)
+        app.tree.selection = readme.id
+
+        // ⌥↩: its path typed into the terminal, not run.
+        if let insert = treeKey(36, "\r", .option) { check("⌥↩ is the tree's", app.sidebarKey(insert)) }
         check(
             "and types the row's path into the terminal",
             await eventually(5) { (terminal.visibleText ?? "").contains("README.md") }, String((terminal.visibleText ?? "").suffix(80)).debugDescription)

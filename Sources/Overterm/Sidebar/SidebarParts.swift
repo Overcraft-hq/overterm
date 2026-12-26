@@ -3,6 +3,8 @@ import SwiftUI
 
 /// What the file tree asks the window to do with an entry.
 package struct FileTreeActions {
+    /// Quick Look on the entry.
+    package var quickLook: (URL) -> Void
     /// Type the entry's path into the selected terminal.
     package var insertPath: (URL) -> Void
     /// Show a file in the editor pane.
@@ -34,11 +36,13 @@ package struct FileTreeActions {
     package var run: (URL) -> Void = { _ in }
 
     package init(
+        quickLook: @escaping (URL) -> Void = { _ in },
         insertPath: @escaping (URL) -> Void, openInEditor: @escaping (URL) -> Void, openExternally: @escaping (URL) -> Void, newTab: @escaping (URL) -> Void, relativePath: @escaping (URL) -> String,
         newFile: @escaping (URL) -> Void = { _ in }, newFolder: @escaping (URL) -> Void = { _ in }, rename: @escaping (URL) -> Void = { _ in }, trash: @escaping (URL) -> Void = { _ in },
         fileHistory: @escaping (URL) -> Void = { _ in }, transfer: @escaping (URL, URL, Bool) -> Void = { _, _, _ in },
         duplicate: @escaping (URL) -> Void = { _ in }, run: @escaping (URL) -> Void = { _ in }
     ) {
+        self.quickLook = quickLook
         self.run = run
         self.fileHistory = fileHistory
         self.transfer = transfer

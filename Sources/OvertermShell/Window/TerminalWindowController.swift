@@ -343,6 +343,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// What takes the keyboard in the sidebar's panel on screen (A11Y-U2):
     /// its list's key view; set as the panel shows.
     package var sidebarKeyTarget: (() -> NSView?)?
+    /// Space on a Files or Notes row (`SidebarQuickLook`).
+    package private(set) lazy var quickLook = SidebarQuickLook(window: self)
     /// The note each tab was marked with for an agent's MCP write it asks
     /// (MCPApprovals), until that request is answered.
     package var mcpMarked: [UUID: String] = [:]

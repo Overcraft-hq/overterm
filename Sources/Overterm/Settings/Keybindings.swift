@@ -348,6 +348,8 @@ package enum KeyCommands {
         // The columns, left to right, and the next and previous open one
         // (A11Y-U3, D-21): ⌃⌥⌘ and F6 are none of Ghostty v1.4.0's defaults.
         .init("columns.sidebar", "Focus the Sidebar", group: "Window", key: "ctrl+alt+cmd+1"),
+        // No key by default (D-21): with Files showing, Focus the Sidebar's ⌃⌥⌘1 goes there.
+        .init("files.focus", "Focus the File Tree", group: "Window"),
         .init("columns.terminal", "Focus the Terminal", group: "Window", key: "ctrl+alt+cmd+2"),
         .init("columns.editor", "Focus the Editor", group: "Window", key: "ctrl+alt+cmd+3"),
         .init("columns.right", "Focus the Right Pane", group: "Window", key: "ctrl+alt+cmd+4"),
