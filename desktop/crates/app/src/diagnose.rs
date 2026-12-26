@@ -10,8 +10,8 @@ mod scenes;
 
 use ghostty_vt::{Key, Modifiers};
 use gpui::{
-    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, Window,
-    WindowKind, WindowOptions,
+    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, QuitMode,
+    Window, WindowKind, WindowOptions,
 };
 use overterm_platform::Folder;
 use overterm_platform::process::Processes;
@@ -27,6 +27,8 @@ pub fn asked() -> Option<PathBuf> {
 }
 
 pub fn run(folder: PathBuf, launch: Launch, cx: &mut App) {
+    // Between two pictures there is no window, which on Linux ends the app.
+    cx.set_quit_mode(QuitMode::Explicit);
     cx.spawn(async move |cx| {
         let result = if launch.platform.is_isolated() {
             Diagnosis { folder, launch }.run(cx).await
@@ -199,6 +201,12 @@ impl Diagnosis {
             (pane.grid(), pane.font().unwrap_or_default().to_owned())
         });
         let _ = writeln!(report, "grid {}x{}, {font}", grid.cols, grid.rows);
+        let drawn_by = shown.window.update(cx, |_, window, _| window.gpu_specs());
+        if let Ok(Some(gpu)) = drawn_by {
+            // Software's numbers say nothing of a graphics card's.
+            let kind = if gpu.is_software_emulated { "software" } else { "a graphics card" };
+            let _ = writeln!(report, "drawn by {kind}: {}, {}", gpu.device_name, gpu.driver_name);
+        }
 
         self.sample("idle, cursor blinking", 6, &shown, &mut report, cx).await;
         self.latency(&shown, &mut report, cx).await;
@@ -309,6 +317,8 @@ impl Diagnosis {
             }
         }
         shown.control_c(cx);
+        // It throws away what the shell has not read yet: the next command too.
+        pause(cx, 700).await;
         took.sort_by(f64::total_cmp);
         if let (Some(middle), Some(most)) = (took.get(took.len() / 2), took.last()) {
             let _ = writeln!(

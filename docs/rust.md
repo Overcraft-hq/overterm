@@ -210,6 +210,13 @@ process monitor, an agent's prompt, images), `shell` a real shell and vim in an
 empty home, `measure` what frames, output and idling cost. It never sends a key
 or a click to the system. On Linux GPUI can't take the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
+`measure` says which card drew, or that software did, whose numbers say nothing
+of a card's.
+
+On Linux GPUI gives a font whose weights are all in one file (Ubuntu Mono) its
+plain weight only: the pane draws bold itself where the family has none
+(`ink::twice`). An emoji that DejaVu Sans has too (😀, ❤️) comes out in one
+colour there: GPUI asks fonts in an order of its own and takes no emoji font.
 
 A window others cover isn't drawn, which is the point of it; `measure` keeps
 its own above them for the half minute it takes, and says when nobody could

@@ -156,7 +156,12 @@ impl Inks {
         }
         for span in runs::spans(row) {
             let font = usize::from(span.bold) + 2 * usize::from(span.italic);
-            let glyphs = self.shape(&span.text, font, window, |byte| span.cell(byte));
+            let mut glyphs = self.shape(&span.text, font, window, |byte| span.cell(byte));
+            // A family without a bold face answers with its plain one, and so
+            // does one whose weights are all in one file, on Linux.
+            if span.bold && self.ids[font] == self.ids[font - 1] {
+                glyphs = twice(glyphs, self.metrics.line * 0.6 / self.metrics.scale);
+            }
             ink.glyphs.extend(glyphs.into_iter().map(|glyph| {
                 let cell = row.cells[usize::from(glyph.col)];
                 Glyph { color: color(runs::ink(row.style(cell), behind)), ..glyph }
@@ -260,6 +265,12 @@ impl Inks {
     }
 }
 
+/// Letters drawn once more, a little to the right: bold where the font has none.
+fn twice(glyphs: Vec<Glyph>, right: f32) -> Vec<Glyph> {
+    let again = |glyph: &Glyph| (!glyph.emoji).then(|| Glyph { x: glyph.x + right, ..*glyph });
+    glyphs.into_iter().flat_map(|glyph| [Some(glyph), again(&glyph)]).flatten().collect()
+}
+
 /// The columns a character takes, near enough for text being composed: what
 /// is typed in the end is the terminal's to measure.
 pub fn cells_of(char: char) -> u16 {
@@ -339,6 +350,23 @@ mod tests {
         push(&mut shades, moved(shade.clone(), 8.0), white);
         push(&mut shades, moved(shade, 12.0), white);
         assert_eq!(shades.len(), 2);
+    }
+
+    #[test]
+    fn a_font_without_a_bold_face_is_drawn_twice_but_its_emoji_once() {
+        let letter = Glyph {
+            x: 8.0,
+            y: 0.0,
+            font: FontId(0),
+            id: GlyphId(1),
+            size: px(13.0),
+            color: gpui::white(),
+            emoji: false,
+            col: 1,
+        };
+        let drawn = twice(vec![letter, Glyph { x: 16.0, emoji: true, ..letter }], 0.5);
+        assert_eq!(drawn.iter().map(|glyph| glyph.x).collect::<Vec<_>>(), [8.0, 8.5, 16.0]);
+        assert!(drawn.iter().take(2).all(|glyph| glyph.col == 1));
     }
 
     #[test]
