@@ -496,17 +496,18 @@ impl Vault {
         text
     }
 
+    /// Whether a file is only in the cloud: named here, and not on this disk.
+    pub fn is_away(&self, path: &str) -> bool {
+        self.place(path).is_ok_and(|place| is_away(&place))
+    }
+
     fn fetch(&self, path: &str, place: &Path) -> Result<(), Problem> {
-        let is_away = || match fs::metadata(place) {
-            Ok(about) => access::is_away(&about),
-            Err(_) => fs::symlink_metadata(placeholder(place)).is_ok(),
-        };
-        if !is_away() {
+        if !is_away(place) {
             return Ok(());
         }
         self.access.fetch(place).map_err(Problem::io(path))?;
         let started = Instant::now();
-        while is_away() {
+        while is_away(place) {
             if started.elapsed() > PATIENCE {
                 return Err(Problem::Away(title(path).to_owned()));
             }
@@ -701,6 +702,13 @@ fn resolved(path: &Path) -> PathBuf {
         };
         missing.push(name);
         there = parent;
+    }
+}
+
+fn is_away(place: &Path) -> bool {
+    match fs::metadata(place) {
+        Ok(about) => access::is_away(&about),
+        Err(_) => fs::symlink_metadata(placeholder(place)).is_ok(),
     }
 }
 
