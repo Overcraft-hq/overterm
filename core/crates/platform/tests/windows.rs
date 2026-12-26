@@ -71,6 +71,33 @@ fn written(folder: &Path, name: &str) -> ProcessId {
 
 // Runs
 
+/// A folder of the test's own. Windows removes none that a program was started
+/// in while that is there, and one that is ended takes a moment to be gone.
+struct Desk(PathBuf);
+
+impl Desk {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap().keep())
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        let is_gone = || std::fs::remove_dir_all(&self.0).is_ok();
+        for _ in 0..250 {
+            if is_gone() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        eprintln!("{} is left: a program is still in it", self.0.display());
+    }
+}
+
 #[test]
 fn its_output_and_exit_are_told() {
     let done = run(Run::new(helper(&["say", "out", "err", "3"])));
@@ -83,7 +110,7 @@ fn its_output_and_exit_are_told() {
 
 #[test]
 fn what_cannot_start_is_told_apart() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let start = |command| processes().run(Run::new(command), &Cancel::new()).unwrap_err();
     let missing = start(Command::new(r"C:\nonexistent\program.exe", environment()));
     assert!(matches!(missing, ProcessError::Start { .. }), "{missing:?}");
@@ -124,7 +151,7 @@ fn arguments_arrive_as_they_were_given() {
 
 #[test]
 fn it_has_the_environment_and_folder_it_is_given_and_no_other() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let given = Environment::empty().with("ONLY", "this").with("SystemRoot", r"C:\Windows");
     let command = Command::new(HELPER, given).arg("environment");
     assert_eq!(text(&run(Run::new(command)).stdout), "ONLY=this\nSystemRoot=C:\\Windows");
@@ -150,7 +177,7 @@ fn input_is_written_and_a_program_that_reads_none_is_no_trouble() {
 
 #[test]
 fn a_hung_tool_ends_at_its_time() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let started = Instant::now();
     let command = helper(&["asked", "pid", "0"]).directory(folder.path());
     let done = run(Run::new(command)
@@ -179,7 +206,7 @@ fn a_limit_stops_the_tool_and_keeps_what_came() {
 
 #[test]
 fn output_is_heard_as_it_comes() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let go = folder.path().join("go");
     let heard: Arc<Mutex<Vec<u8>>> = Arc::default();
     let (hears, go_when_heard) = (heard.clone(), go.clone());
@@ -195,7 +222,7 @@ fn output_is_heard_as_it_comes() {
 
 #[test]
 fn a_cancel_stops_it_and_one_before_the_start_lets_nothing_start() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let file = folder.path().join("pid");
     let cancel = Cancel::new();
     let (cancels, seen) = (cancel.clone(), file.clone());
@@ -218,7 +245,7 @@ fn a_cancel_stops_it_and_one_before_the_start_lets_nothing_start() {
 /// Nobody to press Ctrl-Break: it isn't waited for in vain.
 #[test]
 fn what_cannot_be_asked_is_killed_at_once() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let nobody = Processes::new(Guard::Nobody).unwrap();
     let started = Instant::now();
     let command = helper(&["asked", "pid", "4"]).directory(folder.path());
@@ -233,7 +260,7 @@ fn what_cannot_be_asked_is_killed_at_once() {
 /// One that writes, or holds a lock, is never left half done.
 #[test]
 fn an_uncancellable_run_goes_to_its_end() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let cancel = Cancel::new();
     let cancels = cancel.clone();
     std::thread::spawn(move || {
@@ -247,7 +274,7 @@ fn an_uncancellable_run_goes_to_its_end() {
 
 #[test]
 fn what_it_leaves_behind_is_swept_or_left_as_asked() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let left = |name: &str| helper(&["leave", name]).directory(folder.path());
     run(Run::new(left("swept")));
     eventually("swept", || named(folder.path(), "swept").is_none());
@@ -265,7 +292,7 @@ fn what_it_leaves_behind_is_swept_or_left_as_asked() {
 
 #[test]
 fn a_listener_that_panics_leaves_nothing_running() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let command = helper(&["leave", "pid"]).directory(folder.path());
     let panicked = std::panic::catch_unwind(|| {
         let seen = folder.path().join("pid");
@@ -283,7 +310,7 @@ fn a_listener_that_panics_leaves_nothing_running() {
 #[test]
 fn no_handle_leaks() {
     use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let file = fs::File::create(folder.path().join("open")).unwrap();
     // Inheritable, as a library may leave one.
     #[allow(unsafe_code, reason = "making a leak to look for")]
@@ -325,7 +352,7 @@ const FAMILY: [&str; 4] = ["family", "orphan", "stubborn", "console"];
 
 #[test]
 fn what_it_started_ends_with_it() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let processes = processes();
     let child = processes.spawn(helper(&["family", "."]).directory(folder.path())).unwrap();
     written(folder.path(), "family");
@@ -347,7 +374,7 @@ fn what_it_started_ends_with_it() {
 
 #[test]
 fn what_cannot_be_sent_says_why() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let child = processes().spawn(helper(&["asked", "pid", "6"]).directory(folder.path())).unwrap();
     written(folder.path(), "pid");
     let why = Signal::Suspend.unavailable().unwrap();
@@ -362,7 +389,7 @@ fn what_cannot_be_sent_says_why() {
 
 #[test]
 fn quitting_ends_everything_and_lets_nothing_start() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let processes = processes();
     let command = |arguments: &[&str]| helper(arguments).directory(folder.path());
     let child = processes.spawn(command(&["wait", "child", "1000"])).unwrap();
@@ -400,7 +427,7 @@ fn quitting_ends_everything_and_lets_nothing_start() {
 
 #[test]
 fn a_write_past_the_grace_is_interrupted_when_quitting() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let processes = processes();
     let runs = processes.clone();
     let run = Run::new(helper(&["asked", "write", "6"]).directory(folder.path()))
@@ -419,7 +446,7 @@ fn a_write_past_the_grace_is_interrupted_when_quitting() {
 
 #[test]
 fn a_held_one_runs_only_when_let_go_and_is_found_again_by_its_id() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let processes = processes();
     let command = || helper(&["wait", "ran", "1000"]).directory(folder.path());
     let held = processes.hold_detached(command()).unwrap();
@@ -481,7 +508,7 @@ fn a_service_is_ready_by_a_line_and_one_that_never_comes_says_why() {
 
 #[test]
 fn a_dropped_run_stops() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let runner = Runner::new(&processes(), 2);
     let run = runner.run(Run::new(helper(&["wait", "pid", "1000"]).directory(folder.path())));
     let id = written(folder.path(), "pid");
@@ -491,7 +518,7 @@ fn a_dropped_run_stops() {
 
 #[test]
 fn a_program_is_found_by_its_name_in_any_case_of_path() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let system = environment().get("PATH").unwrap().to_owned();
     let mut path = folder.path().as_os_str().to_owned();
     path.push(";");
@@ -548,7 +575,7 @@ fn a_shell_has_a_terminal_of_its_own() {
     read_until(&mut reader, "120");
 
     // Ctrl-C reaches the program in front and not the shell.
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let file = folder.path().join("pid");
     say(&format!("\"{HELPER}\" asked \"{}\" 6\r", file.display()));
     let program = written(folder.path(), "pid");
@@ -565,7 +592,7 @@ fn a_shell_has_a_terminal_of_its_own() {
 
 #[test]
 fn hanging_up_ends_the_shell_what_it_started_and_whoever_waits() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let processes = processes();
     let pty = processes
         .open_pty(helper(&["family", "."]).directory(folder.path()), PtySize::cells(24, 80))
@@ -610,7 +637,7 @@ fn unread_words_keep_nothing_alive() {
 /// What a shell left in its console keeps the terminal, as elsewhere.
 #[test]
 fn a_terminal_ends_with_the_last_program_in_it() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let processes = processes();
     let command = helper(&["leave", "left"]).directory(folder.path());
     let pty = processes.open_pty(command, PtySize::cells(24, 80)).unwrap();
@@ -650,7 +677,7 @@ fn consoles(app: ProcessId, without: &[ProcessId]) -> Vec<ProcessId> {
 
 #[test]
 fn a_killed_app_leaves_nothing_but_the_detached() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let mut app = app(folder.path(), "app");
     eventually("ready", || folder.path().join("ready").exists());
     let ends = FAMILY.iter().chain(&["in-shell", "held"]);
@@ -674,7 +701,7 @@ fn a_killed_app_leaves_nothing_but_the_detached() {
 
 #[test]
 fn a_quitting_app_leaves_nothing_but_the_detached() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Desk::new();
     let mut app = app(folder.path(), "quitting-app");
     assert!(app.wait().unwrap().success());
     for name in FAMILY.iter().chain(&["in-shell", "held"]) {
@@ -690,7 +717,7 @@ fn a_quitting_app_leaves_nothing_but_the_detached() {
 #[test]
 fn an_app_killed_while_it_starts_children_leaves_none() {
     for round in 0..20_u64 {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = Desk::new();
         let mut app = std::process::Command::new(HELPER)
             .arg("storm")
             .arg(folder.path())
