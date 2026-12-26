@@ -33,8 +33,7 @@ objc2-foundation = { workspace = true, features = ["NSError", "NSFileManager", "
 security-framework = "3"
 
 [target.'cfg(windows)'.dependencies]
-# GPUI's own version of it.
-windows = { version = "0.62", features = [
+windows = { workspace = true, features = [
     "Win32_Security",
     "Win32_Security_Credentials",
     "Win32_Storage_FileSystem",
