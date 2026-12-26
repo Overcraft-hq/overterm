@@ -1,0 +1,438 @@
+//! A file that is shown and not edited: read off the interface's thread, read
+//! again when it is written, and kept on the screen while that goes on.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use futures::StreamExt as _;
+use futures::channel::{mpsc, oneshot};
+use gpui::{
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Task, Window, div,
+    prelude::*,
+};
+use overterm_model3d::process::Reader;
+use overterm_model3d::{Cancel, size};
+use overterm_platform::{Folder, Platform};
+
+use crate::kind::{Kind, Preview};
+use crate::look::{Look, control, empty, note};
+use crate::model::{ModelView, Scene};
+use crate::picture::{self, Decoded, PictureView};
+use crate::threads::on_threads;
+use crate::watch::{POLL, Stamp, watch};
+
+/// Reading that takes no longer isn't spoken of.
+const QUICK: Duration = Duration::from_millis(250);
+
+/// After a change, until the file is looked at: whoever writes it writes more.
+const QUIET: Duration = Duration::from_millis(80);
+
+/// A file that can't be shown is still being written, usually: said only if
+/// nothing newer comes.
+const STALE: Duration = Duration::from_millis(800);
+
+pub struct PreviewPane {
+    path: PathBuf,
+    name: SharedString,
+    preview: Preview,
+    reader: Arc<Reader>,
+    home: PathBuf,
+    look: Look,
+    focus: FocusHandle,
+    shown: Shown,
+    /// Why there is nothing to be seen.
+    failed: Option<String>,
+    /// Why what is seen isn't the file as it is.
+    stale: Option<String>,
+    is_unsaved: bool,
+    /// Somebody looks at something else in its place.
+    is_hidden: bool,
+    reading: Option<Reading>,
+    /// The file as it was when it was read last; none, too, when it wasn't
+    /// there.
+    stamp: Option<Stamp>,
+    was_read: bool,
+    looking: Option<Task<()>>,
+    watching: Option<Task<()>>,
+    polling: Option<Task<()>>,
+}
+
+enum Shown {
+    Nothing,
+    Model(Entity<ModelView>),
+    Picture(Entity<PictureView>),
+}
+
+struct Reading {
+    cancel: Cancel,
+    since: Instant,
+    bytes: Option<u64>,
+    _task: Task<()>,
+}
+
+/// Whoever drops it isn't waiting any more.
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
+}
+
+enum Answer {
+    Model(Arc<Scene>),
+    Picture(Decoded),
+}
+
+impl PreviewPane {
+    /// `preview` is what [`Preview::of`] said of the file; `reader` reads 3D
+    /// files.
+    pub fn open(
+        path: PathBuf,
+        preview: Preview,
+        platform: &Platform,
+        reader: Reader,
+        look: Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let mut pane = Self {
+            path,
+            name: name.into(),
+            preview,
+            reader: Arc::new(reader),
+            home: platform.folders().path(Folder::Home).to_owned(),
+            look,
+            focus: cx.focus_handle(),
+            shown: Shown::Nothing,
+            failed: None,
+            stale: None,
+            is_unsaved: false,
+            is_hidden: false,
+            reading: None,
+            stamp: None,
+            was_read: false,
+            looking: None,
+            watching: None,
+            polling: None,
+        };
+        pane.follow(window, cx);
+        pane
+    }
+
+    pub fn name(&self) -> SharedString {
+        self.name.clone()
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        self.look = look;
+        match &self.shown {
+            Shown::Nothing => {}
+            Shown::Model(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
+            Shown::Picture(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
+        }
+        cx.notify();
+    }
+
+    /// The file's text is open too, and changed there: what is shown is the
+    /// file, and says so.
+    pub fn set_unsaved(&mut self, is_unsaved: bool, cx: &mut Context<Self>) {
+        if self.is_unsaved != is_unsaved {
+            self.is_unsaved = is_unsaved;
+            cx.notify();
+        }
+    }
+
+    /// Hidden, it reads nothing and nothing in it moves; seen again, it looks
+    /// whether the file is the same.
+    pub fn set_hidden(&mut self, is_hidden: bool, cx: &mut Context<Self>) {
+        self.is_hidden = is_hidden;
+        if let Shown::Picture(view) = &self.shown {
+            view.update(cx, |view, cx| view.set_hidden(is_hidden, cx));
+        }
+        match is_hidden {
+            true => self.looking = None,
+            false => self.look_at_file(cx),
+        }
+    }
+
+    /// For a check, and for whoever wants to say it: what is shown.
+    pub fn is_ready(&self) -> bool {
+        !matches!(self.shown, Shown::Nothing)
+    }
+
+    /// Why nothing is shown.
+    pub fn failure(&self) -> Option<&str> {
+        self.failed.as_deref()
+    }
+
+    /// As if it had been read from the file.
+    #[cfg(test)]
+    pub(crate) fn show_scene(&mut self, scene: Arc<Scene>, cx: &mut Context<Self>) {
+        self.show(Answer::Model(scene), cx);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn model(&self) -> Option<&Entity<ModelView>> {
+        if let Shown::Model(view) = &self.shown { Some(view) } else { None }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn picture(&self) -> Option<&Entity<PictureView>> {
+        if let Shown::Picture(view) = &self.shown { Some(view) } else { None }
+    }
+
+    /// What was drawn of it.
+    #[cfg(feature = "diagnose")]
+    pub fn seen(&self, cx: &App) -> Option<crate::Seen> {
+        match &self.shown {
+            Shown::Nothing => None,
+            Shown::Model(view) => Some(view.read(cx).surface().read(cx).seen.clone()),
+            Shown::Picture(view) => Some(view.read(cx).surface().read(cx).seen.clone()),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn stale(&self) -> Option<&str> {
+        self.stale.as_deref()
+    }
+
+    /// Reads it, and from now on whenever it changes.
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_at_file(cx);
+        let (file, home) = (self.path.clone(), self.home.clone());
+        let (told, mut changes) = mpsc::unbounded();
+        let started =
+            cx.background_executor().spawn(async move { watch(&file, Some(&home), told) });
+        self.watching = Some(cx.spawn_in(window, async move |pane, cx| {
+            let (_watcher, is_whole) = started.await;
+            let mut is_watched = is_whole;
+            loop {
+                let looked = pane.update_in(cx, |pane, window, cx| {
+                    if !is_watched {
+                        pane.poll(window, cx);
+                    }
+                    // Also for what changed before the watching began.
+                    pane.look_at_file(cx);
+                });
+                if looked.is_err() {
+                    return;
+                }
+                let Some(told) = changes.next().await else { return };
+                is_watched = told;
+            }
+        }));
+    }
+
+    /// The system doesn't tell: the file is asked.
+    fn poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.polling.is_some() {
+            return;
+        }
+        self.polling = Some(cx.spawn_in(window, async move |pane, cx| {
+            loop {
+                cx.background_executor().timer(POLL).await;
+                let looked = pane.update_in(cx, |pane, window, cx| {
+                    if window.is_window_active() {
+                        pane.look_at_file(cx);
+                    }
+                });
+                if looked.is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
+    /// Reads the file if it isn't the one that was read.
+    fn look_at_file(&mut self, cx: &mut Context<Self>) {
+        if self.is_hidden {
+            return;
+        }
+        let is_first = !self.was_read;
+        let path = self.path.clone();
+        self.looking = Some(cx.spawn(async move |pane, cx| {
+            if !is_first {
+                cx.background_executor().timer(QUIET).await;
+            }
+            let stamp = cx.background_executor().spawn(async move { Stamp::of(&path) }).await;
+            let _ = pane.update(cx, |pane, cx| {
+                pane.looking = None;
+                if stamp != pane.stamp || !pane.was_read {
+                    (pane.stamp, pane.was_read) = (stamp, true);
+                    pane.read(cx);
+                }
+            });
+        }));
+    }
+
+    fn read(&mut self, cx: &mut Context<Self>) {
+        let cancel = Cancel::new();
+        let (answer, answered) = oneshot::channel();
+        let (path, preview, reader) = (self.path.clone(), self.preview, Arc::clone(&self.reader));
+        let own = cancel.clone();
+        let work = move || {
+            let _ = answer.send(read(&path, preview.kind, &reader, &own));
+        };
+        // A thread of its own: a large file takes a while, and what else the
+        // app does in the background has only a few.
+        let started = std::thread::Builder::new().name("preview".to_owned()).spawn(work);
+        let task = cx.spawn(async move |pane, cx| {
+            // For the words that it is being read; and again each second.
+            let answered = async {
+                match started {
+                    Ok(_) => answered.await.ok(),
+                    Err(_) => None,
+                }
+                .unwrap_or_else(|| Err("The file can't be read.".to_owned()))
+            };
+            let mut answered = std::pin::pin!(futures::FutureExt::fuse(answered));
+            let mut wait = QUICK;
+            let answer = loop {
+                let mut tick = futures::FutureExt::fuse(cx.background_executor().timer(wait));
+                futures::select_biased! {
+                    answer = answered => break answer,
+                    () = tick => {}
+                }
+                wait = Duration::from_secs(1);
+                if pane.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            };
+            let why = match answer {
+                Ok(answer) => {
+                    let _ = pane.update(cx, |pane, cx| pane.show(answer, cx));
+                    return;
+                }
+                Err(why) => why,
+            };
+            if pane.read_with(cx, |pane, _| pane.is_ready()).unwrap_or(false) {
+                cx.background_executor().timer(STALE).await;
+            }
+            let _ = pane.update(cx, |pane, cx| pane.fail(why, cx));
+        });
+        let bytes = self.stamp.map(|stamp| stamp.bytes());
+        self.reading = Some(Reading { cancel, since: Instant::now(), bytes, _task: task });
+        self.failed = None;
+        cx.notify();
+    }
+
+    fn show(&mut self, answer: Answer, cx: &mut Context<Self>) {
+        self.reading = None;
+        (self.failed, self.stale) = (None, None);
+        let bytes = self.stamp.map_or(0, |stamp| stamp.bytes());
+        let (name, look, focus) = (self.name.clone(), self.look, self.focus.clone());
+        match (answer, &self.shown) {
+            (Answer::Model(scene), Shown::Model(view)) => {
+                view.update(cx, |view, cx| view.replace(scene, bytes, cx));
+            }
+            (Answer::Model(scene), _) => {
+                let view = cx.new(|cx| ModelView::new(name, scene, bytes, look, focus, cx));
+                self.shown = Shown::Model(view);
+            }
+            (Answer::Picture(picture), Shown::Picture(view)) => {
+                view.update(cx, |view, cx| view.replace(picture, cx));
+            }
+            (Answer::Picture(picture), _) => {
+                let view = cx.new(|cx| PictureView::new(name, picture, look, focus, cx));
+                self.shown = Shown::Picture(view);
+            }
+        }
+        if self.is_hidden {
+            // It was being read as it was hidden.
+            self.set_hidden(true, cx);
+        }
+        cx.notify();
+    }
+
+    fn fail(&mut self, why: String, cx: &mut Context<Self>) {
+        self.reading = None;
+        if self.is_ready() {
+            self.stale = Some(format!(
+                "The file as it is now can't be shown: {why} This is the last version that could."
+            ));
+        } else {
+            self.failed = Some(why);
+        }
+        cx.notify();
+    }
+
+    fn stop(&mut self, cx: &mut Context<Self>) {
+        self.reading = None;
+        self.failed = Some("Stopped before it was read.".to_owned());
+        cx.notify();
+    }
+
+    fn nothing(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = &self.look;
+        if let Some(why) = &self.failed {
+            let again = control("again", "Read Again")
+                .press(look, cx.listener(|pane, _, _, cx| pane.read(cx)));
+            return empty(look, why.clone()).child(again).into_any_element();
+        }
+        let since = self.reading.as_ref().map(|reading| reading.since.elapsed());
+        let Some(since) = since.filter(|since| *since >= QUICK) else {
+            return div().size_full().into_any_element();
+        };
+        let bytes = self.reading.as_ref().and_then(|reading| reading.bytes);
+        let bytes = bytes.map_or(String::new(), |bytes| format!(" ({})", size(bytes)));
+        let time = match since.as_secs() {
+            0 | 1 => String::new(),
+            seconds => format!(" {seconds} s"),
+        };
+        let stop = control("stop", "Stop").press(look, cx.listener(|pane, _, _, cx| pane.stop(cx)));
+        empty(look, format!("Reading {}{bytes}…{time}", self.name)).child(stop).into_any_element()
+    }
+}
+
+/// On a thread that may wait.
+fn read(path: &Path, kind: Kind, reader: &Reader, cancel: &Cancel) -> Result<Answer, String> {
+    match kind {
+        Kind::Model(_) => {
+            let model = reader.file(path, cancel).map_err(|error| error.sentence)?;
+            Ok(Answer::Model(Arc::new(on_threads(|| Scene::new(model)))))
+        }
+        Kind::Picture(coding) => {
+            let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+            picture::read(path, &extension, coding).map(Answer::Picture)
+        }
+    }
+}
+
+impl Focusable for PreviewPane {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for PreviewPane {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = self.look;
+        let unsaved = "Your unsaved edits aren't drawn: this is the file as it was saved.";
+        let shown = match &self.shown {
+            Shown::Nothing => self.nothing(cx),
+            Shown::Model(view) => view.clone().into_any_element(),
+            Shown::Picture(view) => view.clone().into_any_element(),
+        };
+        div()
+            .id("preview")
+            // What is shown takes the keys itself.
+            .when(!self.is_ready(), |pane| pane.track_focus(&self.focus))
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(look.background)
+            .text_color(look.text)
+            .children(
+                self.stale.clone().map(|words| note(&look, "stale", words, true).border_b_1()),
+            )
+            .when(self.is_unsaved, |pane| {
+                pane.child(note(&look, "unsaved", unsaved, false).border_b_1())
+            })
+            .child(div().flex_1().min_h_0().child(shown))
+    }
+}
