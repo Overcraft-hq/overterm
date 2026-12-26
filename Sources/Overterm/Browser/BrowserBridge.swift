@@ -59,6 +59,7 @@ package final class BrowserBridge {
         settings.browserAgentControl || settings.simulatorAgentAccess || settings.apiAgentControl || settings.notesAgentAccess || settings.databaseAgentAccess
             || settings.dockerAgentAccess || settings.kubernetesAgentAccess || settings.terraformAgentAccess || settings.activityAgentAccess
             || settings.diskAgentAccess || settings.gitAgentAccess || settings.agentCoordination || settings.agentOpensInFront
+            || settings.agentStartsTasks
     }
 
     private var server: BridgeServer?

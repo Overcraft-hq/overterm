@@ -91,7 +91,7 @@ extension E2ERunner {
             SettingsSchema.all.map(\.key).filter { key in
                 key != "activity.agentAccess"
                     && (key.lowercased().hasSuffix("agentcontrol") || key.lowercased().hasSuffix("agentaccess")
-                        || ["agents.gitAccess", "agents.coordination", "agents.openInFront"].contains(key))
+                        || ["agents.gitAccess", "agents.coordination", "agents.openInFront", "agents.startTasks"].contains(key))
             } + ["agents.hooks"]
         let before = others.map { Settings.shared.fileValue($0) }
         for key in others { Settings.shared.set(key, .bool(false)) }

@@ -25,7 +25,7 @@ extension TerminalWindowController {
     package func createComparison(
         repo: URL, branch: String, base: String, agents: [Agent], kubeContext: String? = nil, task: String = "", setup: TaskSetup = TaskSetup(),
         startAgents: Bool = true, isolation: AgentIsolation = .none,
-        containerNetwork: AgentContainerNetwork? = nil
+        containerNetwork: AgentContainerNetwork? = nil, startedBy: TaskRecord.StartedByAgent? = nil
     ) async throws -> String {
         if let problem = AgentComparison.problem(agents) { throw ComparisonProblem(message: problem) }
         let siblings = AgentComparison.branches(branch, agents: agents)
@@ -47,7 +47,8 @@ extension TerminalWindowController {
             do {
                 let tab = try await createTask(
                     repo: repo, branch: sibling.branch, base: base, agent: sibling.agent, kubeContext: kubeContext, task: task, setup: setup,
-                    comparison: id, startAgent: startAgents, isolation: isolation, containerNetwork: containerNetwork)
+                    comparison: id, startAgent: startAgents, isolation: isolation, containerNetwork: containerNetwork,
+                    startedBy: startedBy)
                 if let tab { tabs.append(tab) }
                 made.append(sibling.branch)
             } catch {

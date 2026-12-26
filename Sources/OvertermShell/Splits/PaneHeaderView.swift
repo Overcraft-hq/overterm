@@ -39,6 +39,8 @@ package struct PaneHeaderActions {
     package var askWhy: (TerminalView) -> Void = { _ in }
     /// Rename Pane: a double-click on the header.
     package var rename: (TerminalView) -> Void = { _ in }
+    /// Allow Again on an agent's proposals held after three No's.
+    package var allowTaskProposals: (TerminalView) -> Void = { _ in }
     /// What the header has to say changed: with headers shown on hover, the
     /// host keeps one that must be read (`PaneHeaderNeed`).
     package var needs: (TerminalView, PaneHeaderNeed) -> Void = { _, _ in }
@@ -262,6 +264,25 @@ package struct PaneHeaderView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(hint.text)
                 .accessibilityIdentifier("pane.bridgeHint")
+                .needsHeader()
+            }
+            if blocks.taskProposalsHeld {
+                // Three of its agent's proposed tasks declined: none is asked until this is pressed.
+                HStack(spacing: 4) {
+                    Image(systemName: "hand.raised").font(.system(size: ChromeMetrics.text(10), weight: .semibold)).accessibilityHidden(true)
+                    Text("Tasks held").font(.system(size: ChromeMetrics.text(11), weight: .medium)).lineLimit(1)
+                    Button("Allow Again") { actions.allowTaskProposals(pane) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: ChromeMetrics.text(11), weight: .semibold))
+                        .foregroundStyle(theme.accentText)
+                        .fixedSize()
+                        .accessibilityIdentifier("pane.tasksHeld.allow")
+                }
+                .foregroundStyle(theme.text2)
+                .help("You declined three tasks this pane’s agent proposed, so it can’t propose more until you allow it again")
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Tasks held")
+                .accessibilityIdentifier("pane.tasksHeld")
                 .needsHeader()
             }
             Spacer(minLength: 4)

@@ -25,6 +25,7 @@ package final class OvertermFeatures: NSObject {
         AgentCoordinationMCP.install()
         AgentHandBackMCP.install()
         AgentShowMCP.install()
+        AgentTaskMCP.install()
         MCPAsker.paneCheckoutStorage = { tag in await TerminalWindowController.paneCheckout(tag) }
     }
 }

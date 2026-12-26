@@ -33,6 +33,10 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
     /// Archived (#61): its worktree removed, its branch and this record
     /// kept, to restore; nil while its worktree is there.
     package var archived: Archived?
+    /// Another agent proposed it (`task_start`) and the person created it:
+    /// an agent in its worktree proposes none itself. Nil for a task of
+    /// the person's own, and in files from before there were any.
+    package var startedByAgent: StartedByAgent?
     package var created: Date
     package var updated: Date
 
@@ -54,6 +58,20 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
 
     package var isArchived: Bool { archived != nil }
 
+    /// The agent that proposed a task: its name, and the pane and checkout
+    /// it ran in — whose open tasks are counted.
+    package struct StartedByAgent: Codable, Equatable, Sendable {
+        package var agent: String
+        package var pane: String
+        package var checkout: String
+
+        package init(agent: String = "", pane: String = "", checkout: String = "") {
+            self.agent = agent
+            self.pane = pane
+            self.checkout = checkout
+        }
+    }
+
     package struct PullRequestRef: Codable, Equatable, Sendable {
         package enum State: String, Codable, Sendable { case open, draft, merged, closed }
         package var number: Int
@@ -67,7 +85,7 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
 
     package init(
         worktree: String, repo: String, branch: String, base: String = "", task: String = "", agent: Agent? = nil, session: String? = nil,
-        pullRequest: PullRequestRef? = nil, comparison: String? = nil, created: Date = Date(), updated: Date? = nil
+        pullRequest: PullRequestRef? = nil, comparison: String? = nil, startedByAgent: StartedByAgent? = nil, created: Date = Date(), updated: Date? = nil
     ) {
         self.worktree = worktree
         self.repo = repo
@@ -78,12 +96,13 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
         self.session = session
         self.pullRequest = pullRequest
         self.comparison = comparison
+        self.startedByAgent = startedByAgent
         self.created = created
         self.updated = updated ?? created
     }
 
     private enum CodingKeys: String, CodingKey {
-        case worktree, repo, branch, base, task, agent, session, pullRequest, comparison, kept, archived, created, updated
+        case worktree, repo, branch, base, task, agent, session, pullRequest, comparison, kept, archived, startedByAgent, created, updated
     }
 
     /// A file edited by hand or written by an older version: what is
@@ -101,6 +120,10 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
         comparison = (try? c.decodeIfPresent(String.self, forKey: .comparison)) ?? nil
         kept = (try? c.decodeIfPresent(Bool.self, forKey: .kept)) ?? false
         archived = (try? c.decodeIfPresent(Archived.self, forKey: .archived)) ?? nil
+        // There but unreadable is still an agent's: never read as the person's own.
+        if c.contains(.startedByAgent), (try? c.decodeNil(forKey: .startedByAgent)) != true {
+            startedByAgent = (try? c.decode(StartedByAgent.self, forKey: .startedByAgent)) ?? StartedByAgent()
+        }
         created = (try? c.decodeIfPresent(Date.self, forKey: .created)) ?? Date(timeIntervalSince1970: 0)
         updated = (try? c.decodeIfPresent(Date.self, forKey: .updated)) ?? created
     }
@@ -177,6 +200,20 @@ package final class TaskRecords: ObservableObject {
     /// The record of the worktree `directory` is in, if it has one.
     package func record(containing directory: String) -> TaskRecord? {
         TaskRecord.worktree(containing: directory, among: records.filter { !$0.isArchived }.map(\.worktree)).flatMap(record(for:))
+    }
+
+    /// Whether any of `directories` is in a worktree an agent's proposal made.
+    package func startedByAgent(anyOf directories: [String?]) -> Bool {
+        directories.contains { $0.flatMap(record(containing:))?.startedByAgent != nil }
+    }
+
+    /// The tasks proposed from `pane`, or from its checkout — a relaunch
+    /// gives the pane another tag —, whose worktree is still there.
+    package func openTasks(proposedFrom pane: String, checkout: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Int {
+        records.count { record in
+            guard !record.isArchived, let by = record.startedByAgent else { return false }
+            return (by.pane == pane || by.checkout == checkout) && exists(record.worktree)
+        }
     }
 
     /// New Task's record: a worktree made again replaces what was kept
