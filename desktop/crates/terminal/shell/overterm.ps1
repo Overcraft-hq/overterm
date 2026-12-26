@@ -7,7 +7,9 @@
 # It is run once the person's profile was, and goes around their own prompt and
 # PSReadLine's reader. No error may be thrown and caught: each would stay in
 # their $Error. Nor may anything ask for a variable that isn't there: their
-# strict mode holds here too.
+# strict mode holds here too. A cmdlet is named with its module, but for
+# Microsoft.PowerShell.Core's: one that isn't loaded yet is looked for in every
+# module there is, which takes seconds where there are hundreds.
 
 if ([Console]::IsOutputRedirected) { return }
 

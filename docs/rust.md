@@ -271,7 +271,9 @@ crate; its `lib.rs` says which module does what. What holds it together:
     `-NoExit -Command`: Windows runs no script files until somebody turns them
     on, and that setting isn't ours. It goes around their `prompt` and
     PSReadLine's reader, throws nothing (each error would stay in their
-    `$Error`) and works in strict mode. Without PSReadLine prompts are told
+    `$Error`) and works in strict mode. It names each cmdlet with its module:
+    a name alone is looked for in every module there is, and with hundreds the
+    first prompt took more than 20 s. Without PSReadLine prompts are told
     and commands aren't. Only signed scripts allowed by an administrator, or
     PowerShell's constrained language: none of it. `cmd` has no script.
   - A shell starts plain when `shell-integration` is `none`, when it is none of

@@ -20,13 +20,20 @@ fn shells() -> Vec<PathBuf> {
 /// Its end is what PSReadLine takes every prompt's for, and draws again.
 const PROMPT: &str = "function prompt { '$ > ' }\n";
 
+/// PowerShell's own modules and no other. A cmdlet of one that isn't loaded is
+/// looked for in all there are, and in a new home nothing is known of any:
+/// where there are hundreds, as on GitHub's machines, one unknown command is
+/// too long a wait.
+pub const MODULES: &str = "$env:PSModulePath = \"$PSHOME\\Modules\"\n";
+
 fn open_with<'a>(
     shell: &std::path::Path,
     profile: &str,
     settings: TerminalSettings,
     cx: &'a mut TestAppContext,
 ) -> (Shell, &'a mut VisualTestContext) {
-    let (pane, cx) = open_shell_in(shell.to_str(), &[("profile.ps1", profile)], settings, cx);
+    let profile = format!("{MODULES}{profile}");
+    let (pane, cx) = open_shell_in(shell.to_str(), &[("profile.ps1", &profile)], settings, cx);
     until(&pane, cx, |pane| prompts(pane, 1));
     (pane, cx)
 }
@@ -161,7 +168,30 @@ fn what_the_persons_profile_does_works_as_before(cx: &mut TestAppContext) {
             assert_eq!(begun, 1, "{set}: {one:?}");
         }
         let file = home(&pane, cx).join("profile.ps1");
-        assert_eq!(std::fs::read_to_string(file).unwrap(), profile);
+        assert!(std::fs::read_to_string(file).unwrap().ends_with(profile));
+    }
+}
+
+/// Where there are hundreds, the first prompt would wait for it.
+#[gpui::test]
+fn nothing_of_ours_makes_powershell_look_through_the_modules(cx: &mut TestAppContext) {
+    let profile = "$global:Looked = [Collections.ArrayList]::new()\n\
+                   $ExecutionContext.InvokeCommand.PreCommandLookupAction =\n\
+                       { param($name) $null = $global:Looked.Add($name) }\n";
+    // A name alone that no command has, or one in a module that need not be
+    // loaded yet.
+    let far = "$seen = @($Looked) -notlike '*\\*'; \
+               $far = $seen | Where-Object { $c = Get-Command $_ -ErrorAction Ignore; -not $c -or \
+               $c.CommandType -eq 'Cmdlet' -and $c.ModuleName -ne 'Microsoft.PowerShell.Core' }";
+    for shell in shells() {
+        let profile = format!("{profile}{PROMPT}");
+        let (pane, cx) = open_with(&shell, &profile, TerminalSettings::default(), cx);
+        run(&pane, "cmd /c exit 3", cx);
+        until(&pane, cx, |pane| prompts(pane, 2));
+        run(&pane, far, cx);
+        until(&pane, cx, |pane| prompts(pane, 3));
+        run(&pane, "\"$($seen.Count -gt 3), far: $far.\"", cx);
+        shows(&pane, "\nTrue, far: .", cx);
     }
 }
 

@@ -630,16 +630,25 @@ fn run(pane: &Pane, line: &str, cx: &mut VisualTestContext) {
     });
 }
 
+/// For a shell to answer, on a slow machine that starts four at once.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 /// Waits for the pane to be as `wanted`.
+#[track_caller]
 fn until(pane: &Pane, cx: &mut VisualTestContext, wanted: impl Fn(&TerminalPane) -> bool) {
     let begun = Instant::now();
     loop {
         cx.run_until_parked();
-        let (there, text) = pane.update(cx, |pane, _| (wanted(pane), pane.text()));
-        if there {
+        if pane.update(cx, |pane, _| wanted(pane)) {
             return;
         }
-        assert!(begun.elapsed() < Duration::from_secs(20), "{text}");
+        if begun.elapsed() > PATIENCE {
+            let seen = pane.update(cx, |pane, _| {
+                let seen = pane.session.as_ref().map_or("No program.".into(), Session::seen);
+                format!("{seen}\nThe screen:\n{}", pane.text().trim_end())
+            });
+            panic!("not so after {} s: {seen}", PATIENCE.as_secs());
+        }
         std::thread::sleep(Duration::from_millis(10));
     }
 }

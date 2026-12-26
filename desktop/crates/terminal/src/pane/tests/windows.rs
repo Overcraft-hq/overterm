@@ -1,18 +1,21 @@
 //! Panes with a real console on Windows: `cmd` and PowerShell, which every
 //! Windows has.
 
+use super::powershell::MODULES;
 use super::*;
 
 const PROMPT: &str = "function prompt { '> ' }\n";
 
 /// What a program reads as its keys, from PowerShell itself: key, character
-/// and modifiers of each press.
+/// and modifiers of each press. Alt is 1, Shift 2 and Control 4: no two
+/// PowerShells have one word for none of them.
 const KEYS: &str = "'reading'; do { $k = [Console]::ReadKey($true); \
-    '<{0} {1} {2}>' -f $k.Key, [int]$k.KeyChar, $k.Modifiers } until ($k.KeyChar -eq 'q')";
+    '<{0} {1} {2}>' -f $k.Key, [int]$k.KeyChar, [int]$k.Modifiers } until ($k.KeyChar -eq 'q')";
 
 /// With the keyboard, as `cmd` or the person's shell.
 fn shell<'a>(name: Option<&str>, cx: &'a mut TestAppContext) -> (Shell, &'a mut VisualTestContext) {
-    let (pane, cx) = open_shell_in(name, &[], TerminalSettings::default(), cx);
+    let files = [("profile.ps1", MODULES)];
+    let (pane, cx) = open_shell_in(name, &files, TerminalSettings::default(), cx);
     cx.update(|window, cx| {
         window.focus(&pane.focus_handle(cx), cx);
         window.activate_window();
@@ -38,12 +41,12 @@ fn a_program_hears_the_keys_that_have_no_bytes(cx: &mut TestAppContext) {
     let text = pane.update(cx, |pane, _| pane.text());
     for key in [
         "<Escape 27 0>",
-        "<Enter 13 Shift>",
-        "<D1 0 Control>",
-        "<Spacebar 32 Control>",
-        "<LeftArrow 0 Control>",
+        "<Enter 13 2>",
+        "<D1 0 4>",
+        "<Spacebar 32 4>",
+        "<LeftArrow 0 4>",
         "<Backspace 8 0>",
-        "<B 98 Alt>",
+        "<B 98 1>",
         " 287 ",
         " 26085 ",
     ] {

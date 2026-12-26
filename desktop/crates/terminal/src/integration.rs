@@ -138,9 +138,14 @@ fn on_windows(
 
 /// Not where an administrator lets only signed scripts run: that is said by
 /// policy, or by a language that is only a part of PowerShell's.
+///
+/// The cmdlet with its module, as in the script: by its name alone PowerShell
+/// reads every module there is until one has it: with hundreds of them, in a
+/// home that has no list of theirs yet, the first prompt took more than 20 s.
 const ALLOWED: &str = "$ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage' -and \
     -not ('MachinePolicy', 'UserPolicy' | \
-    Where-Object { 'AllSigned', 'Restricted' -contains (Get-ExecutionPolicy -Scope $_) })";
+    Where-Object { 'AllSigned', 'Restricted' -contains \
+    (Microsoft.PowerShell.Security\\Get-ExecutionPolicy -Scope $_) })";
 
 /// A script as text: Windows runs no script files until a person turns them
 /// on, and that is theirs to do.

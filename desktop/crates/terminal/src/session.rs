@@ -63,6 +63,18 @@ struct Shared {
     /// When what was typed last had gone to the program.
     #[cfg(feature = "diagnose")]
     wrote: Mutex<Option<Instant>>,
+    /// For a test that waits in vain.
+    #[cfg(test)]
+    seen: Mutex<Seen>,
+}
+
+#[cfg(test)]
+#[derive(Default)]
+struct Seen {
+    program: std::path::PathBuf,
+    bytes: usize,
+    /// The end of what it wrote.
+    last: Vec<u8>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -93,7 +105,12 @@ impl Session {
         let started = thread::Builder::new().name("terminal reader".into()).spawn(move || {
             let mut wake = wake;
             let begun = Instant::now();
-            let ended = match processes.open_pty(command(), pty_size(size)) {
+            let command = command();
+            #[cfg(test)]
+            if let Some(shared) = weak.upgrade() {
+                command.program().clone_into(&mut lock(&shared.seen).program);
+            }
+            let ended = match processes.open_pty(command, pty_size(size)) {
                 Ok(pty) => {
                     let pty = Arc::new(pty);
                     match weak.upgrade() {
@@ -146,6 +163,14 @@ impl Session {
     /// Whether keys go as [`records`](crate::records).
     pub fn takes_records(&self) -> bool {
         self.shared.records.load(Ordering::Relaxed)
+    }
+
+    /// What was started and the end of what it wrote.
+    #[cfg(test)]
+    pub fn seen(&self) -> String {
+        let Seen { program, bytes, last } = &*lock(&self.shared.seen);
+        let last = last.escape_ascii();
+        format!("{} wrote {bytes} bytes, the last of them: {last}", program.display())
     }
 
     #[cfg(feature = "diagnose")]
@@ -226,6 +251,14 @@ fn read(
             let _ = typed.send(output.replies);
         }
         let Some(shared) = shared.upgrade() else { continue };
+        #[cfg(test)]
+        {
+            let mut seen = lock(&shared.seen);
+            seen.bytes += count;
+            seen.last.extend_from_slice(&buffer[..count]);
+            let old = seen.last.len().saturating_sub(1000);
+            seen.last.drain(..old);
+        }
         let quiet = output.events.is_empty();
         if !quiet {
             lock(&shared.news).add(output.events);
