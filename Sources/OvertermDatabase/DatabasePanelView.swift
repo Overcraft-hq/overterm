@@ -577,9 +577,10 @@ package struct TreeRow: View {
             if let dot { dot }
             if let detail {
                 // A short one whole — "3…es" said nothing about 34 bytes; a long
-                // one (a column's type) gives way to the name.
+                // one (a column's type) gives way to the name, and any does to
+                // a name shorter than it: "INTEGER · PK" left nothing of `id`.
                 Text(verbatim: detail).font(.system(size: ChromeMetrics.text(10.5))).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.middle)
-                    .fixedSize(horizontal: detail.count <= 12, vertical: false)
+                    .fixedSize(horizontal: detail.count <= 12 && title.count >= detail.count, vertical: false)
             }
             Spacer(minLength: 0)
         }
