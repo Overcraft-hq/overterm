@@ -1,3 +1,4 @@
+use crate::cad;
 use crate::stl;
 
 /// The formats that open.
@@ -66,6 +67,10 @@ impl Format {
             Some(Self::Usd)
         } else if head.starts_with(b"ply\n") || head.starts_with(b"ply\r") {
             Some(Self::Ply)
+        } else if cad::looks_like_step(bytes) {
+            Some(Self::Step)
+        } else if cad::looks_like_brep(bytes) {
+            Some(Self::Brep)
         } else if named.is_none() && bytes.starts_with(b"PK\x03\x04") {
             // Which of the two zips: a USDZ's first file is its scene.
             let first = &bytes[..bytes.len().min(300)];

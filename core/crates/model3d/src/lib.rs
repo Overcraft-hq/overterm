@@ -13,6 +13,7 @@
 //! why); pictures by `image`, deflate by `miniz_oxide`, JSON by `serde_json`,
 //! and the triangles of exact surfaces are laid out by `spade`.
 
+mod cad;
 mod error;
 mod finish;
 mod format;
@@ -64,7 +65,7 @@ pub fn read_as(format: Format, bytes: &[u8], job: &Job) -> Result<Model> {
     match format {
         Format::Stl => stl::read(bytes, job),
         Format::ThreeMf => threemf::read(bytes, job),
-        Format::Step | Format::Iges | Format::Brep => Err(Error::unsupported("Not read yet.")),
+        Format::Step | Format::Iges | Format::Brep => cad::read(format, bytes, job),
         Format::Obj => obj::read(bytes, job),
         Format::Ply => ply::read(bytes, job),
         Format::Gltf | Format::Glb => gltf::read(bytes, job),
