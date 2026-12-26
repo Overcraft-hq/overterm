@@ -146,7 +146,7 @@ final class MCPApprovalsTests: XCTestCase {
             rows.map(\.feature),
             [
                 "Browser", "iOS Simulator", "API client", "Notes", "Database", "Docker", "Kubernetes", "Activity", "Terraform", "Disk", "Git and GitHub", "Status and questions",
-                "Opening files and reviews for you",
+                "Opening files and reviews for you", "Proposing a task",
             ])
         XCTAssertEqual(rows.first { $0.feature == "Browser" }?.state, "on")
         XCTAssertEqual(rows.first { $0.feature == "Docker" }?.state, "reads; asks to act, each asked")

@@ -74,6 +74,9 @@ package final class TerminalView: NSView {
     /// Whether its agent was started in its own sandbox (`AgentSandbox`):
     /// its header's chip, and what the session keeps for a restore.
     package var sandbox: AgentSandbox.Launch = .none
+    /// Its task was another agent's proposal (`task_start`): the agent here
+    /// is given no `task_start` itself. Kept by the session.
+    package var startedByAgent = false
     /// A container pane's line (`AgentContainerSpec.execLine`): what its
     /// shell was given to run, or — an isolated run, which never reaches a
     /// `docker` — would have been.

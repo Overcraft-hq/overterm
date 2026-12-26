@@ -172,7 +172,7 @@ package enum BrowserMCP {
                     "name": AgentLaunch.serverName, "title": serverTitle,
                     "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
                 ],
-                "instructions": instructions(in: settings),
+                "instructions": instructions(in: settings, pane: pane),
             ])
         case "ping":
             return reply([String: Any]())
@@ -221,6 +221,9 @@ package enum BrowserMCP {
         for provider in features where provider.enabled(settings) { tools += await provider.listed(settings, kubernetes) }
         // A containerised agent gets the browser's and the API client's alone (`AgentContainerTools`).
         if let pane, AgentContainerPanes.shared.contains(pane) { tools = AgentContainerTools.filtered(tools) }
+        // A feature this pane's agent isn't given (`Provider.withheld`).
+        let withheld = features.filter { $0.withheld(pane) }
+        if !withheld.isEmpty { tools.removeAll { tool in (tool["name"] as? String).map { name in withheld.contains { $0.handles(name) } } ?? false } }
         // Each tool says whether it reads, destroys or reaches outside (MCP-U9): one table for every group.
         return tools.map { MCPToolAnnotations.annotated($0) }
     }
@@ -620,16 +623,18 @@ package enum BrowserMCP {
 
     package static var instructions: String { instructions(in: .shared) }
 
-    package static func instructions(in settings: Settings) -> String {
+    /// `pane`: whose agent reads them — a feature it isn't given goes unsaid.
+    package static func instructions(in settings: Settings, pane: String? = nil) -> String {
         var parts: [String] = []
         if settings.browserAgentControl {
             parts.append(
                 "The browser beside your terminal in Overterm (the user sees it). Open a page with browser_navigate, read it with browser_snapshot, act with the refs it lists (click, type, select, hover, press, scroll); browser_wait waits for a selector, text, load or idle network; browser_dialog reads and answers an alert, confirm or prompt; browser_console shows the page's errors, browser_network its requests and browser_network_request one request's body (asked); browser_cookies and browser_storage what the site keeps (cookie values never, stored values asked). Input goes through the page's own script events, not the system's. The tools that act on the page (navigate, click, type, press, evaluate, back, reload, scroll, hover, select, dialog, opening and closing tabs) ask the person in Overterm first, unless they allowed that tool for your session or always: a call may wait for the answer, and a denied one says so — then don't call it again for the same thing; say what you wanted instead. There is no viewport-size or emulated-media tool: the person can turn on Device Mode in the browser column (a phone or tablet size, pixel ratio, colour scheme, print media) and you read the page as it is then."
             )
         }
-        for provider in features where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }
+        let given = features.filter { !$0.withheld(pane) }
+        for provider in given where provider.enabled(settings) { parts.append(provider.instructionText(settings)) }
         if !parts.isEmpty {
-            parts.insert(serverIntroduction(in: settings), at: 0)
+            parts.insert(serverIntroduction(in: settings, without: Set(features.filter { $0.withheld(pane) }.compactMap(\.feature))), at: 0)
             parts.append(MCPArgumentAliases.instructions)
         }
         return parts.joined(separator: " ")
@@ -639,8 +644,8 @@ package enum BrowserMCP {
     /// says only the browser — kept, since agents and people's permission
     /// rules know its tools by it (`mcp__overterm-browser__…`) —, so the
     /// instructions name what it carries now, the groups the settings give.
-    package static func serverIntroduction(in settings: Settings) -> String {
-        let groups = AgentToolsSummary.rows { settings.value($0) }.filter { $0.state != "off" }.map(\.feature)
+    package static func serverIntroduction(in settings: Settings, without: Set<String> = []) -> String {
+        let groups = AgentToolsSummary.rows { settings.value($0) }.filter { $0.state != "off" && !without.contains($0.feature) }.map(\.feature)
         return "This server is Overterm, the terminal you run in — named overterm-browser for history, it carries every tool Overterm gives agents, for this pane: "
             + groups.joined(separator: ", ") + "." + (groups.contains("Activity") ? " Activity's tools are the port_ and proc_ ones." : "")
             + (groups.contains("Disk") ? " Disk's are the disk_ ones." : "")
@@ -654,6 +659,11 @@ package enum BrowserMCP {
         package var enabled: @MainActor @Sendable (Settings) -> Bool
         /// Said when its setting is off.
         package var unavailable: String
+        /// Whether the agent in this pane is given none of it, whatever the
+        /// setting: not listed and not spoken of. Its call refuses too.
+        package var withheld: @MainActor @Sendable (String?) -> Bool = { _ in false }
+        /// Its row in `AgentToolsSummary`, left out where it is withheld.
+        package var feature: String?
         @MainActor package var tools: [[String: Any]] { toolList() }
         package var toolList: @MainActor @Sendable () -> [[String: Any]]
         /// What `tools/list` adds now (Kubernetes' writes while a context allows them).
@@ -679,8 +689,11 @@ package enum BrowserMCP {
             tools: @escaping @MainActor @Sendable () -> [[String: Any]], instructions: @escaping @MainActor @Sendable (Settings) -> String,
             listed: @escaping @MainActor @Sendable (Settings, (any Sendable)?) async -> [[String: Any]] = { _, _ in [] },
             call: @escaping @MainActor @Sendable (String, [String: Any], Context) async throws -> Any,
-            said: @escaping @MainActor @Sendable (Error) -> String = { $0.localizedDescription }
+            said: @escaping @MainActor @Sendable (Error) -> String = { $0.localizedDescription },
+            withheld: @escaping @MainActor @Sendable (String?) -> Bool = { _ in false }, feature: String? = nil
         ) {
+            self.withheld = withheld
+            self.feature = feature
             self.handles = handles
             self.enabled = enabled
             self.unavailable = unavailable

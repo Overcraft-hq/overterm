@@ -63,6 +63,9 @@ package struct NewTaskView: View {
     /// with (⌘K's New Task: <name>).
     package var presets: [TaskPreset] = []
     package var initialPreset: String?
+    /// What an agent proposed (`task_start`): the fields start with it, and
+    /// the sheet says whose it is. Nil: the person's own New Task.
+    package var proposal: NewTaskProposal?
     /// The branch's note in the vault, as the agent's first prompt — its
     /// Brief section, else its text (NOTE-N1); nil when it has none.
     package var branchNoteBrief: ((String) async -> String?)?
@@ -132,6 +135,8 @@ package struct NewTaskView: View {
     @State private var trying = false
     @State private var tried: [Agent] = []
     @State private var cloneDependencies = Settings.shared.cloneDependencies
+    /// The end of a proposal's text has been on screen.
+    @State private var readToEnd = false
 
     private var branchNote: (text: String, isProblem: Bool)? { TaskFields.branchNote(branch, local: Set(localBranches)) }
     private var branchExists: Bool { localBranches.contains(branch.trimmingCharacters(in: .whitespaces)) }
@@ -139,7 +144,23 @@ package struct NewTaskView: View {
         TaskFields.baseNote(base, resolves: baseResolves, branchExists: branchExists)
     }
     private var blocked: Bool {
-        branchNote?.isProblem == true || baseNote?.isProblem == true || (trying && (AgentComparison.problem(tried) != nil || branchExists))
+        branchNote?.isProblem == true || baseNote?.isProblem == true || (trying && (AgentComparison.problem(tried) != nil || branchExists)) || holdsCreate
+    }
+    /// A proposal's own text waits to be read to its end.
+    private var holdsCreate: Bool { proposal?.holdsCreate(text: task, startsAgent: taskAgent != nil, readToEnd: readToEnd) == true }
+    /// The Isolation `agent` starts with: none, but for a sandboxed agent's proposal.
+    private func startingIsolation(_ agent: Agent?) -> AgentIsolation {
+        proposal?.startingIsolation(offered: agent.map(AgentSandbox.offered) ?? false) ?? .none
+    }
+    /// The task would run less kept in than the agent that proposed it.
+    private var weakerNote: String? {
+        guard let proposal else { return nil }
+        if trying {
+            return proposal.weakerNote(requestedIsolation, conflict: tried.contains { !AgentSandbox.offered($0) })
+        }
+        guard let agent else { return nil }
+        return proposal.weakerNote(
+            requestedIsolation, conflict: requestedIsolation == .sandbox && AgentSandbox.conflict(agent, arguments: sandboxArguments(agent)) != nil)
     }
     /// The agent the fields are for: Try with…'s first, else Start's.
     private var taskAgent: Agent? { trying ? tried.first : agent }
@@ -150,6 +171,19 @@ package struct NewTaskView: View {
             Text("A worktree on its own branch, with a tab in it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            if let proposal {
+                Label {
+                    Text(verbatim: proposal.note).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "arrow.triangle.branch").accessibilityHidden(true)
+                }
+                .font(.callout)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.12)))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("newTask.proposal")
+            }
 
             if !presetList.isEmpty {
                 Form {
@@ -204,7 +238,7 @@ package struct NewTaskView: View {
                     }
                     .onChange(of: agent) {
                         permissionMode = nil
-                        isolation = .none
+                        isolation = startingIsolation(agent)
                     }
                 }
                 // ERA-N9: the same task to two or three agents, side by side.
@@ -304,16 +338,34 @@ package struct NewTaskView: View {
                         fieldNote(("Container: " + why + ".", false)).accessibilityIdentifier("newTask.containerWhyNot")
                     }
                 }
+                if let weakerNote { fieldNote((weakerNote, true)).accessibilityIdentifier("newTask.weaker") }
                 if let agent = taskAgent {
                     // GIT-G11: what it is to do, typed into it once it is up.
-                    TextField(
-                        "Task", text: $task,
-                        prompt: Text(verbatim: trying ? "What each agent should do — sent when it starts" : "What \(agent.name) should do — sent when it starts"),
-                        axis: .vertical
-                    )
-                    .lineLimit(3...8)
-                    .help("Typed into \(trying ? "each agent" : agent.name) once it is ready, then Return. Leave it empty to start \(trying ? "them" : agent.name) as before." as String)
-                    .accessibilityIdentifier("newTask.task")
+                    if let proposal {
+                        LabeledContent("Task") {
+                            ProposedTaskText(text: $task) { readToEnd = true }
+                                .frame(height: ProposedTaskText.height)
+                                // The label beside its first line, as the fields' are.
+                                .alignmentGuide(.firstTextBaseline) { _ in 20 }
+                        }
+                        fieldNote(
+                            (
+                                holdsCreate
+                                    ? "\(proposal.by)’s words. Scroll to the end to create the task."
+                                    : task == proposal.text ? "\(proposal.by)’s words, sent to \(agent.name) as they are." : "Changed by you.", false
+                            )
+                        )
+                        .accessibilityIdentifier("newTask.words")
+                    } else {
+                        TextField(
+                            "Task", text: $task,
+                            prompt: Text(verbatim: trying ? "What each agent should do — sent when it starts" : "What \(agent.name) should do — sent when it starts"),
+                            axis: .vertical
+                        )
+                        .lineLimit(3...8)
+                        .help("Typed into \(trying ? "each agent" : agent.name) once it is ready, then Return. Leave it empty to start \(trying ? "them" : agent.name) as before." as String)
+                        .accessibilityIdentifier("newTask.task")
+                    }
                     if let noteBrief, noteBrief != task {
                         HStack(spacing: 6) {
                             Image(systemName: "note.text").foregroundStyle(.secondary)
@@ -412,6 +464,7 @@ package struct NewTaskView: View {
                     .keyboardShortcut(.cancelAction)
                 Button(working ? "Creating…" : "Create") { create() }
                     .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("newTask.create")
                     .disabled(branch.trimmingCharacters(in: .whitespaces).isEmpty || working || blocked)
             }
         }
@@ -430,6 +483,12 @@ package struct NewTaskView: View {
             portVariables = setup.ports.variables.joined(separator: ", ")
             showsSetup = !setup.isEmpty
             presetList = presets
+            if let proposal {
+                branch = proposal.branch
+                agent = proposal.agent
+                isolation = startingIsolation(proposal.agent)
+                task = proposal.text
+            }
             if let initialPreset, presets.contains(where: { $0.name == initialPreset }) { pick(initialPreset) }
         }
         .task {
@@ -675,7 +734,9 @@ package struct NewTaskView: View {
             let picked = layouts.first { $0.name == layout }
             let from = base.isEmpty ? "HEAD" : base
             // A preset's {{branch}} and {{base}}, filled as typed text's are.
-            let text = taskAgent == nil ? "" : TaskPreset.fill(task, branch: branch, base: from)
+            // An agent's own words go as they were read: nothing filled in after.
+            let filled = proposal != nil && preset == nil ? task : TaskPreset.fill(task, branch: branch, base: from)
+            let text = taskAgent == nil ? "" : filled
             error = await onCreate(
                 NewTaskRequest(
                     branch: branch, base: from, agent: taskAgent, arguments: trying || agent == nil ? "" : TaskPreset.argumentsLine(arguments),
