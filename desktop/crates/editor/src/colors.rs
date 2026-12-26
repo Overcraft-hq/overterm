@@ -65,6 +65,27 @@ impl Painted {
     }
 }
 
+/// `bytes`, from a line's start, without the lines the view gives no colours:
+/// looked up, they would only be carried along with every key.
+fn coloured(text: &Rope, bytes: Range<usize>) -> Vec<Range<usize>> {
+    let mut parts: Vec<Range<usize>> = Vec::new();
+    let (first, last) = (position::line(text, bytes.start), position::line(text, bytes.end));
+    for line in first..=last {
+        let start = position::line_start(text, line);
+        let end = position::line_start(text, line + 1);
+        if end - start > LONG_LINE {
+            continue;
+        }
+        let end = end.min(bytes.end);
+        match parts.last_mut() {
+            Some(part) if part.end == start => part.end = end,
+            _ if start < end => parts.push(start..end),
+            _ => {}
+        }
+    }
+    parts
+}
+
 /// What the view asks for colours as it draws. It parses nothing.
 struct Reader {
     painted: Rc<RefCell<Painted>>,
@@ -208,17 +229,20 @@ impl EditorPane {
         let around = seen.len().clamp(2_000, AROUND);
         let start = position::clamp(text, seen.start.saturating_sub(around));
         let end = position::clamp(text, seen.end + around);
-        // From a line's start, unless the line is one of the endless ones.
-        let line = position::line_start(text, position::line(text, start));
-        let bytes = if start - line < LONG_LINE { line } else { start }..end;
+        let bytes = position::line_start(text, position::line(text, start))..end;
+        let text = text.clone();
         let styles = self.look.syntax.clone();
         let wanted = self.colors.wanted;
         let cancel = Cancel::default();
         let painted = cx.background_executor().spawn({
             let bytes = bytes.clone();
             async move {
-                let spans = tree.highlights_within(bytes.clone(), &cancel);
-                paint(&spans, bytes, |name| styles.get(name))
+                let mut runs = Vec::new();
+                for part in coloured(&text, bytes) {
+                    let spans = tree.highlights_within(part.clone(), &cancel);
+                    runs.extend(paint(&spans, part, |name| styles.get(name)));
+                }
+                runs
             }
         });
         self.colors.since.clear();
@@ -256,6 +280,17 @@ mod tests {
         let mut buffer = Buffer::new(text);
         let edit = Edit { changes: vec![change], selections: vec![] };
         painted.follow(&buffer.edit(edit, Kind::Command, &[]).expect("of this text").splices);
+    }
+
+    #[test]
+    fn endless_lines_are_left_out() {
+        let long = "x".repeat(LONG_LINE + 1);
+        let text = Rope::from(format!("a\nb\n{long}\nc\nd").as_str());
+        let after = 4 + long.len() + 1;
+        assert_eq!(coloured(&text, 0..text.len()), [0..4, after..after + 3]);
+        assert_eq!(coloured(&text, 2..after + 1), [2..4, after..after + 1]);
+        assert!(coloured(&Rope::from(long.as_str()), 0..long.len()).is_empty());
+        assert!(coloured(&Rope::new(), 0..0).is_empty());
     }
 
     #[test]
