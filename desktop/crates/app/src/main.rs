@@ -1,4 +1,5 @@
-//! Overterm, the app. For now one window with one terminal in it.
+//! Overterm, the app. For now one window with one terminal in it, or with the
+//! file it was started with: `overterm-app <file>`.
 
 // A release on Windows opens no console beside its window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -7,6 +8,7 @@ mod appearance;
 mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
+mod editing;
 
 use config::Configuration;
 use ghostty_config::Action;
@@ -14,9 +16,11 @@ use gpui::{
     AnyView, App, Bounds, Context, Entity, Focusable as _, IntoElement, KeyBinding, Render, Rgba,
     TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div, prelude::*, px, rgb, size,
 };
+use overterm_editor::EditorPane;
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::{Launch, PaneEvent, TerminalPane, TerminalSettings};
+use std::path::PathBuf;
 use std::time::Duration;
 
 actions!(overterm, [CloseWindow, Quit]);
@@ -29,6 +33,8 @@ struct Workspace {
     content: AnyView,
     /// Behind it: the terminal's own.
     background: Rgba,
+    /// The same, when it is one: it may have something unsaved.
+    editor: Option<Entity<EditorPane>>,
 }
 
 fn background(settings: &TerminalSettings) -> Rgba {
@@ -41,7 +47,7 @@ impl Render for Workspace {
         div()
             .size_full()
             .bg(self.background)
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(|_: &CloseWindow, window, cx| editing::close(window, cx))
             .child(self.content.clone())
     }
 }
@@ -68,7 +74,8 @@ impl Workspace {
             Ok(pane) => pane,
             Err(error) => {
                 let words = format!("The terminal could not be opened: {error}.");
-                return Self { content: cx.new(|_| Failure(words)).into(), background };
+                let content = cx.new(|_| Failure(words)).into();
+                return Self { content, background, editor: None };
             }
         };
         window.focus(&pane.focus_handle(cx), cx);
@@ -91,7 +98,7 @@ impl Workspace {
             PaneEvent::Bell | PaneEvent::Said(_) => {}
         })
         .detach();
-        Self { content: pane.into(), background }
+        Self { content: pane.into(), background, editor: None }
     }
 }
 
@@ -141,7 +148,7 @@ fn window_options(cx: &App) -> WindowOptions {
     }
 }
 
-fn open(launch: Launch, cx: &mut App) {
+fn open(launch: Launch, file: Option<PathBuf>, cx: &mut App) {
     let configuration = Configuration::open(&launch.platform, cx);
     appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
     bind_keys(&configuration, cx);
@@ -156,7 +163,10 @@ fn open(launch: Launch, cx: &mut App) {
     let options = window_options(cx);
     let window = cx.open_window(options, |window, cx| {
         appearance::true_colors(window);
-        cx.new(|cx| Workspace::new(launch, configuration, window, cx))
+        cx.new(|cx| match file {
+            Some(file) => Workspace::editing(file, &launch.platform, &configuration, window, cx),
+            None => Workspace::new(launch, configuration, window, cx),
+        })
     });
     cx.spawn(async move |cx| {
         if let Err(error) = window.await {
@@ -177,6 +187,7 @@ fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     let configuration = configuration.read(cx);
     let (closes, quits) = (configuration.closes(), configuration.quits());
     cx.clear_key_bindings();
+    overterm_editor::bind_keys(cx);
     if closes {
         cx.bind_keys([KeyBinding::new(key("cmd-w", "ctrl-shift-w"), CloseWindow, None)]);
     }
@@ -208,7 +219,8 @@ fn main() {
         if let Err(error) = overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)) {
             eprintln!("overterm: the app's own fonts can't be used: {error}");
         }
-        cx.on_action(|_: &Quit, cx| cx.quit());
+        overterm_editor::init(cx);
+        cx.on_action(|_: &Quit, cx| editing::quit(cx));
         let (closing, secure) = (processes.clone(), platform.secure_input().cloned());
         cx.on_app_quit(move |cx| {
             if let Some(secure) = &secure {
@@ -225,6 +237,6 @@ fn main() {
             diagnose::run(folder, launch, cx);
             return;
         }
-        open(launch, cx);
+        open(launch, editing::asked(), cx);
     });
 }

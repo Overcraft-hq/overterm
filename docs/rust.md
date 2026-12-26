@@ -20,6 +20,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
+| `desktop/crates/editor` | the editor people see, over the two above: a file, or a text others embed |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
@@ -593,9 +594,11 @@ cost, `busy` whether two panes full of output and a table scrolled beside them
 keep the screen's rate, `icons` what a window full of icons costs, `images`
 what a pane costs when its images are at their limit (on a Mac with
 `MallocLargeCache=0`: its malloc keeps large blocks that were freed, and they
-count as the app's until the system wants them). Each run says first how long
-the first text took from the program's start. It never sends a key or a click
-to the system. On Linux GPUI can't take the picture: the file
+count as the app's until the system wants them), `editor` the editor with a
+file, a search and a conflict, and what a file of 50 MB and one of a single
+line cost. Each run says first how long the first text took from the program's
+start. It never sends a key or a click to the system. On Linux GPUI can't take
+the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
 `measure` says which card drew, or that software did, whose numbers say nothing
 of a card's.
@@ -632,7 +635,7 @@ prompt unless it says otherwise.
 
 ## The editor
 
-Two cores without an interface, and a view that is still to come.
+Two cores without an interface, and what people see over them.
 
 ### The text (`overterm-text`)
 
@@ -679,28 +682,103 @@ On an M1 Max, in release:
 | 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
 | 80 lines' highlights | 0.6 ms |
 
-### The view
+### What people see (`overterm-editor`)
 
 **It is built on the editor of `gpui-base` 1.1.0** (Apache-2.0, part of
 gpui-kit; not the styled `gpui-component`), pinned exactly: it draws, scrolls,
-wraps, takes the keyboard and an input method's text, and tells a screen reader.
-It is made for our GPUI and has our rope. In a 50 MB file a key took it 0.5 ms
-and a frame as much. What it does less well stays ours:
+wraps, moves carets, and tells a screen reader. It is made for our GPUI and has
+our rope. Everything else is ours. `cargo doc -p overterm-editor --open` has
+the interface; it is one type, `EditorPane`.
 
-- Undo: it forgets all but 1,000 steps. Its commands for it are taken over and
-  a `Buffer`'s splices applied to it; the `Buffer` is what is right.
-- Search: its own runs on the interface's thread and knows no patterns. A
-  `Finder` on another thread, its matches drawn as decorations.
-- Colours: its `InputHighlighter`, answered from the last spans a `Tree` gave
-  for the lines on screen, through `paint` and the theme's names.
-- Commands on lines, pairs and comments: it has none; `commands` gives edits.
-- Files, encodings and conflicts: a `Document`.
-- Wrapping is off for a text with a very long line: at 5 MB in one line a key
-  took 160 ms wrapped, 9 ms not. A screen reader is given the whole text up to
-  1 MB, and what is around the caret past that.
+- **The view never edits.** It is read-only for good, so its own history never
+  runs: a key goes to a command of ours, that to the `Buffer`, and what the
+  buffer did (its `Splice`s) is done again in the view (`bridge.rs`). What an
+  input method composes goes the same way, for our `InputHandler` is registered
+  after the view's. `tests/random.rs` holds the two texts beside each other
+  after any mix of typing, composing, every command, undo and others' texts
+  (`PROPTEST_CASES=4000` for a long run).
+- **A long text comes in pieces** (`filling.rs`). The view measures every line
+  it is given, on the interface's thread, about 30 ms a MB. It gets as much as
+  fills the window at once and the rest between keys and frames; the buffer has
+  all of it, so what is typed, saved, found or undone meanwhile is the whole
+  text's. So does what replaces more than 1 MB at once.
+- **The keys are one list** (`keys.rs`): each command's name, its keys on each
+  system, and where it works. A shortcut system takes it from there.
+- **Colours are one table**, `Look`, made from the terminal's until the app has
+  a look of its own: `Look::of_terminal`, `EditorPane::set_look`.
+- **Parsing, highlights and finding** are on other threads; the view is given
+  what is on the screen and a little more.
+- **A file is watched** by its folder, never the home folder: there, and where
+  nothing watches, it is asked every two seconds while its window is in front.
+- **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
+  line or a whole area, read-only, no line numbers. `EditorEvent` tells of
+  changes and, for a line, of Return.
 
-A page that holds an editor (a database's console, a request, a resource's
-YAML) gives it a `Buffer` with no file.
+Until there are tabs, `overterm-app <file>` opens a file in a window of its own.
+
+What it doesn't do: replace, compare the two sides of a conflict, fold, a
+context menu, a middle click's paste on Linux, a file that isn't there yet, or
+letting assistive programs change the text (they read it, and type as a
+keyboard does). A line over 10,000 bytes has no colours, and a text with one
+is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
+work as the view has them (Option- or Alt-click, one above or below, the next
+occurrence).
+
+On an M1 Max in release, milliseconds of the interface's thread, half of them
+below the first number and all below the second:
+
+| | 50 MB of source | 7.9 MB in its colours | one line of 5 MB |
+|---|---|---|---|
+| A key and its frame | 0.8, 2.0 | 1.5, 3.8 | 9.4, 15 |
+| Scrolled three lines, a frame | 0.8, 1.2 | 0.8, 1.1 | 0.1, 0.2 |
+| Scrolled five screens, a frame | 2.7, 8.5 | 2.6, 8.0 | 0.1, 0.2 |
+| The next match and its frame | 1.6, 2.8 | 1.6, 2.8 | 0.2, 0.4 |
+| Its beginning given to the view | 17 | 9 | 19 |
+| All its lines indented; taken back | 900; 580 | 240; 95 | 9; 8 |
+| Another text in its place; taken back | 30; 48 | 120; 61 | 150; 100 |
+
+In the app's own window nothing held it over 12 ms: not a file of 50 MB coming
+in, nor keys, scrolling and finding in it. The beginning of one is there 80 ms
+after it was asked for, and it takes 470 MB, since the view keeps a rope and a
+map of the lines of its own. **Over what was aimed at** (8 ms a
+key and a frame, 50 ms for anything) are a key in a line of 5 MB, for the view
+indexes such a line again whole; five screens scrolled at once, at worst; and
+what changes a text of many megabytes all over, a command on every line or
+another text in its place, for a `Buffer` is edited on the interface's thread.
+
+`OVERTERM_MEASURE=<file> cargo test --release -p overterm-editor --lib --
+--ignored --nocapture measure` says them for any file (a copy of it), and the
+app's `diagnose` (`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
+
+#### Pictures without a screen
+
+GPUI draws a window nobody has to see, on macOS (Metal) and on Linux (Vulkan,
+software's too), and gives its picture back. `tests/pictures.rs` does it, and
+any crate's tests can: `HeadlessAppContext::with_platform` with the system's
+text (`AppleTextSystem`, `CosmicTextSystem`) and its headless renderer
+(`MetalHeadlessRenderer`, `WgpuHeadlessRenderer`), both from GPUI's crates with
+their `test-support` feature, then `open_window`, `window.draw`, and
+`capture_screenshot`. `window.activate_window()` first: a window that isn't the
+active one shows no caret and no selection. Windows has no such renderer. A
+test looks for colours, not for a whole picture: fonts differ between
+machines. `OVERTERM_PICTURES=<folder>` keeps them to look at.
+
+### To try by hand in the editor
+
+`cargo run --release -p overterm-app -- <file>`, on a Mac, on X11 and on
+Wayland.
+
+| Try | What should happen |
+|---|---|
+| Turkish Q: `ğ ü ş ı ö ç İ`; dead keys `^` `¨` `~` before `a` | Each letter once; `â ä ã`, the accent underlined while it waits; one undo takes back what was typed at a go |
+| Mac: hold `e`, choose `é` | It takes the `e`'s place |
+| Japanese (`nihongo`, Space, Return), Chinese Pinyin (`nihao`, 1) | Underlined at the caret; the suggestions open right below it, also after a scroll; the text arrives once; one undo takes back the word; Esc while composing leaves the text as it was |
+| The same with two carets (Option-click, or Alt) | It is composed at one and arrives at both |
+| Click elsewhere, or change the window, while composing | What was composed stays, once, and the next key works |
+| VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
+| Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
+| Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
+| Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
 
 ## Licences and advisories
 

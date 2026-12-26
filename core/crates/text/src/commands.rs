@@ -324,6 +324,81 @@ pub fn delete_character(text: &Rope, selections: &[Selection], direction: Direct
     })
 }
 
+/// The word beside each caret, with the blanks between; the selections as
+/// they are. At a line's start (or its end) the line break is a word.
+pub fn delete_word(text: &Rope, selections: &[Selection], direction: Direction) -> Edit {
+    let scan = Scanner(text);
+    delete(selections, |one| match direction {
+        Direction::Up => word_start(scan, one.start)..one.start,
+        Direction::Down => one.start..word_end(scan, one.start),
+    })
+}
+
+/// From each caret to its line's start, or its end; the line break when it is
+/// there already.
+pub fn delete_to_line_edge(text: &Rope, selections: &[Selection], direction: Direction) -> Edit {
+    let scan = Scanner(text);
+    delete(selections, |one| {
+        let (at, line) = (one.start, scan.line(one.start));
+        match direction {
+            Direction::Up if at == line.start => grapheme_before(scan, at),
+            Direction::Up => line.start..at,
+            Direction::Down if at >= line.text_end => at..line.end,
+            Direction::Down => at..line.text_end,
+        }
+    })
+}
+
+/// What characters side by side have to be to go together.
+#[derive(PartialEq)]
+enum Class {
+    Word,
+    Blank,
+    Other,
+}
+
+fn class(char: char) -> Class {
+    match char {
+        _ if is_word(char) => Class::Word,
+        _ if char.is_whitespace() => Class::Blank,
+        // Said over the letter before it, or joining two: never a sign alone.
+        '\u{300}'..='\u{36f}' | '\u{200d}' => Class::Word,
+        _ => Class::Other,
+    }
+}
+
+/// How far a run of blanks and then one of a kind goes, in bytes.
+fn run(chars: impl Iterator<Item = char>) -> usize {
+    let mut chars = chars.peekable();
+    let mut length = 0;
+    while let Some(blank) = chars.next_if(|char| class(*char) == Class::Blank) {
+        length += blank.len_utf8();
+    }
+    let Some(kind) = chars.peek().map(|char| class(*char)) else { return length };
+    length + chars.take_while(|char| class(*char) == kind).map(char::len_utf8).sum::<usize>()
+}
+
+fn word_start(scan: Scanner, at: usize) -> usize {
+    let line = scan.line(at);
+    if at == line.start {
+        return grapheme_before(scan, at).start;
+    }
+    let mut chars = scan.0.chars_at(at);
+    let back = std::iter::from_fn(|| chars.prev());
+    // A letter with its marks is whole, whatever kind they are of.
+    let start = at.saturating_sub(run(back)).max(line.start);
+    start.min(grapheme_before(scan, at).start)
+}
+
+fn word_end(scan: Scanner, at: usize) -> usize {
+    let line = scan.line(at);
+    if at >= line.text_end {
+        return line.end;
+    }
+    let end = (at + run(scan.0.chars_at(at))).min(line.text_end);
+    end.max(grapheme_after(scan, at).end)
+}
+
 fn delete(selections: &[Selection], at_caret: impl Fn(&Selection) -> Selection) -> Edit {
     let mut end = 0;
     let mut changes: Vec<Change> = Vec::new();

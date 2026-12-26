@@ -1,0 +1,610 @@
+//! The editor: the view and all that is around it, put together.
+
+use std::path::{Path, PathBuf};
+
+use gpui::{
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    IntoElement, Pixels, Render, Role, SharedString, Subscription, Task, Window, canvas, div,
+    prelude::*, px, relative,
+};
+use gpui_base::input::{
+    Editor, EditorState, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll, SelectToEnd,
+    TabSize,
+};
+use overterm_platform::{Folder, Platform};
+use overterm_syntax::Language;
+use overterm_text::{Document, IndentStyle, OpenError, Rope, Selection, position};
+
+use crate::bridge::{Place, longest_line, sorted};
+use crate::colors::{Colors, LONG_LINE};
+use crate::disk::Disk;
+use crate::filling::{Filling, Going, PIECE};
+use crate::input::{Composing, Typing};
+use crate::keys;
+use crate::look::Look;
+use crate::search::Search;
+
+/// How much room it takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shape {
+    /// All it is given.
+    #[default]
+    Fills,
+    /// One line, as high as that: a break pasted into it is a space, and
+    /// Return is its owner's ([`EditorEvent::Entered`]).
+    Line,
+}
+
+/// Whether a line longer than the window is broken there. One of more than
+/// ten thousand bytes never is: every key would have to break it again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Wraps {
+    Never,
+    /// In Markdown and in what has no language.
+    #[default]
+    Prose,
+    Always,
+}
+
+#[derive(Clone, Debug)]
+pub struct Options {
+    /// What a screen reader calls it; a file's is the file's name.
+    pub name: SharedString,
+    /// Said where there is no text.
+    pub placeholder: SharedString,
+    /// A file's is told from the file when this is None.
+    pub language: Option<&'static Language>,
+    pub shape: Shape,
+    pub read_only: bool,
+    pub line_numbers: bool,
+    pub wraps: Wraps,
+    /// In columns; also what an indentation is where a text shows none.
+    pub tab_width: usize,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            name: "Editor".into(),
+            placeholder: SharedString::default(),
+            language: None,
+            shape: Shape::Fills,
+            read_only: false,
+            line_numbers: true,
+            wraps: Wraps::Prose,
+            tab_width: 4,
+        }
+    }
+}
+
+/// What the owner is told.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EditorEvent {
+    /// The file is read and can be edited.
+    Opened,
+    /// The file couldn't be read; why is said in its place.
+    NotOpened,
+    /// The text is another.
+    Changed,
+    /// Other places are selected.
+    Selected,
+    /// Whether closing it now would lose something.
+    Unsaved(bool),
+    Saved,
+    /// Return in a field of one line.
+    Entered {
+        shift: bool,
+    },
+}
+
+pub(crate) enum Stage {
+    /// The file is being read.
+    Reading,
+    Ready,
+    Failed(SharedString),
+}
+
+pub struct EditorPane {
+    pub(crate) view: Entity<EditorState>,
+    pub(crate) document: Document,
+    pub(crate) options: Options,
+    pub(crate) look: Look,
+    /// Whose own folder isn't watched.
+    pub(crate) home: Option<PathBuf>,
+    pub(crate) colors: Colors,
+    pub(crate) indent: IndentStyle,
+    pub(crate) search: Option<Search>,
+    pub(crate) disk: Disk,
+    pub(crate) composing: Option<Composing>,
+    /// The selections after the last edit, or as they were last looked at.
+    pub(crate) seen: Vec<Place>,
+    /// Whether the next match added is to be a whole word.
+    pub(crate) whole_word: bool,
+    pub(crate) has_long_lines: bool,
+    wraps: bool,
+    stage: Stage,
+    _reading: Option<Task<()>>,
+    /// While the view has only the beginning of the text.
+    pub(crate) filling: Option<Filling>,
+    /// How much of it the view gets at once.
+    pub(crate) piece: usize,
+    /// The file, until the document has it.
+    opening: Option<PathBuf>,
+    /// What is to be selected when it is read.
+    asked_for: Vec<Selection>,
+    was_unsaved: bool,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// What is read of a file before any of it is shown.
+pub(crate) struct Read {
+    document: Document,
+    language: Option<&'static Language>,
+    indent: IndentStyle,
+    has_long_lines: bool,
+}
+
+impl Read {
+    pub fn of(document: Document, language: Option<&'static Language>) -> Self {
+        let text = document.buffer().text();
+        let language = language.or_else(|| {
+            let line = position::line_start(text, 1).min(1000);
+            let line = text.slice(..position::clamp(text, line)).to_string();
+            Language::of_file(document.file()?.path(), line.trim_end())
+        });
+        Self {
+            language,
+            indent: IndentStyle::detect(text, language.map(|language| language.id)),
+            has_long_lines: longest_line(text, 0..text.len()) > LONG_LINE,
+            document,
+        }
+    }
+}
+
+impl EditorPane {
+    /// A file, read off the interface's thread: until it is here, or if it
+    /// can't be, that is what is shown.
+    pub fn open(
+        path: impl Into<PathBuf>,
+        platform: &Platform,
+        options: Options,
+        look: Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let path = path.into();
+        let mut pane = Self::new(Document::default(), options, look, window, cx);
+        pane.home = Some(platform.folders().path(Folder::Home).to_owned());
+        pane.opening = Some(path.clone());
+        let language = pane.options.language;
+        let read = cx.background_executor().spawn(async move {
+            Document::open(path).map(|document| Read::of(document, language))
+        });
+        pane.stage = Stage::Reading;
+        pane._reading = Some(cx.spawn_in(window, async move |pane, cx| {
+            let read = read.await;
+            let _ = pane.update_in(cx, |pane, window, cx| pane.opened(read, window, cx));
+        }));
+        pane
+    }
+
+    /// A text that is no file's: a console's, a request's, a cluster object's.
+    /// Its owner keeps it, and hears of every change.
+    pub fn with_text(
+        text: impl Into<Rope>,
+        options: Options,
+        look: Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut pane = Self::new(Document::default(), options, look, window, cx);
+        let read = Read::of(Document::without_file(text), pane.options.language);
+        pane.take(read, window, cx);
+        pane
+    }
+
+    fn new(
+        document: Document,
+        options: Options,
+        look: Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let colors = Colors::default();
+        let is_line = options.shape == Shape::Line;
+        let view = cx.new(|cx| {
+            let mut view = EditorState::new(window, cx)
+                .line_number(options.line_numbers && !is_line)
+                .soft_wrap(false)
+                .searchable(false)
+                .auto_close(false)
+                .smart_indent(false)
+                .folding(false)
+                .indent_guides(!is_line)
+                .tab_size(TabSize { tab_size: options.tab_width, hard_tabs: false })
+                .context_menu(false)
+                .scroll_beyond_last_line(is_line.then_some(0))
+                .placeholder(options.placeholder.clone());
+            view.set_highlighter_factory(colors.reader(), cx);
+            // For good: what is typed goes to the buffer, and comes from there.
+            view.set_readonly(true, cx);
+            view
+        });
+        let subscriptions = vec![
+            cx.observe(&view, |pane, _, cx| pane.looked_at(cx)),
+            cx.observe_window_activation(window, |pane, window, cx| {
+                if window.is_window_active() {
+                    pane.look_at_file(window, cx);
+                }
+            }),
+        ];
+        let mut pane = Self {
+            view,
+            document,
+            look,
+            home: None,
+            colors,
+            indent: IndentStyle::Spaces(options.tab_width),
+            options,
+            search: None,
+            disk: Disk::default(),
+            composing: None,
+            seen: Vec::new(),
+            whole_word: false,
+            has_long_lines: false,
+            wraps: false,
+            stage: Stage::Ready,
+            _reading: None,
+            filling: None,
+            piece: PIECE,
+            opening: None,
+            asked_for: Vec::new(),
+            was_unsaved: false,
+            _subscriptions: subscriptions,
+        };
+        pane.dress(cx);
+        pane
+    }
+
+    fn opened(
+        &mut self,
+        read: Result<Read, OpenError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match read {
+            Ok(read) => {
+                self.take(read, window, cx);
+                self.follow_file(window, cx);
+                cx.emit(EditorEvent::Opened);
+            }
+            Err(error) => {
+                self.stage = Stage::Failed(format!("{} {error}", self.name()).into());
+                cx.emit(EditorEvent::NotOpened);
+            }
+        }
+        cx.notify();
+    }
+
+    /// A whole new text, with no past.
+    pub(crate) fn take(&mut self, read: Read, window: &mut Window, cx: &mut Context<Self>) {
+        self.document = read.document;
+        self.indent = read.indent;
+        self.has_long_lines = read.has_long_lines;
+        self.opening = None;
+        let text = self.document.buffer().text().clone();
+        self.view.update(cx, |view, cx| view.set_value("", window, cx));
+        self.stage = Stage::Ready;
+        self.colors.reset(read.language, &text);
+        self.set_wraps(self.wants_wrap(read.language), window, cx);
+        let asked_for = std::mem::take(&mut self.asked_for);
+        let places = self.valid(&asked_for);
+        self.fill(Going { places, scrolled: None }, window, cx);
+        self.seen = self.places(cx);
+        self.dress(cx);
+        self.parse(cx);
+    }
+
+    fn wants_wrap(&self, language: Option<&'static Language>) -> bool {
+        match self.options.wraps {
+            Wraps::Never => false,
+            Wraps::Always => true,
+            Wraps::Prose => language.is_none_or(|language| language.id == "markdown"),
+        }
+    }
+
+    /// The view as the look has it, and as a screen reader is told of it.
+    fn dress(&mut self, cx: &mut Context<Self>) {
+        let look = &self.look;
+        let style = InputEditorStyle {
+            foreground: look.text,
+            muted_foreground: look.dim,
+            background: look.background,
+            border: look.border,
+            selection: look.selection,
+            caret: look.caret,
+            editor_active_line: (!self.is_line()).then_some(look.line),
+            editor_gutter_background: Some(look.background),
+            ..Default::default()
+        };
+        let mut name = self.name();
+        if self.is_read_only() {
+            name = format!("{name}, read only").into();
+        }
+        let role = if self.is_line() { Role::TextInput } else { Role::MultilineTextInput };
+        let accessibility = InputAccessibility::new(Some(role)).with_label(Some(name));
+        self.view.update(cx, |view, cx| {
+            view.set_editor_style(style);
+            view.set_accessibility(accessibility);
+            cx.notify();
+        });
+    }
+
+    // What its owner asks and says
+
+    pub fn text(&self) -> &Rope {
+        self.document.buffer().text()
+    }
+
+    /// Another text in this one's place, as one step to undo. For a cluster's
+    /// object that changed, an answer that came.
+    pub fn set_text(&mut self, text: impl Into<Rope>, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_composing(window, cx);
+        let selections = sorted(&self.places(cx));
+        let applied = self.document.buffer_mut().replace_all(&text.into(), &selections);
+        self.follow(applied, window, cx);
+    }
+
+    /// In the text's order, in bytes.
+    pub fn selections(&self, cx: &App) -> Vec<Selection> {
+        sorted(&self.places(cx))
+    }
+
+    /// Selects these, the first of them the active one, and goes there; when
+    /// the file isn't read yet, once it is.
+    pub fn select(&mut self, selections: &[Selection], cx: &mut Context<Self>) {
+        if self.is_reading() {
+            self.asked_for = selections.to_vec();
+        } else {
+            self.go(self.valid(selections), cx);
+        }
+    }
+
+    pub fn file(&self) -> Option<&Path> {
+        self.document.file().map(|file| file.path()).or(self.opening.as_deref())
+    }
+
+    pub fn name(&self) -> SharedString {
+        let name = self.file().and_then(Path::file_name);
+        name.map_or(self.options.name.clone(), |name| name.to_string_lossy().into_owned().into())
+    }
+
+    pub fn language(&self) -> Option<&'static Language> {
+        self.colors.language()
+    }
+
+    pub fn set_language(&mut self, language: Option<&'static Language>, cx: &mut Context<Self>) {
+        self.options.language = language;
+        self.colors.reset(language, self.document.buffer().text());
+        self.parse(cx);
+        cx.notify();
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.options.read_only || self.document.read_only().is_some()
+    }
+
+    pub fn set_read_only(&mut self, read_only: bool, cx: &mut Context<Self>) {
+        self.options.read_only = read_only;
+        self.dress(cx);
+        cx.notify();
+    }
+
+    /// Whether closing it would lose something. Never so without a file: what
+    /// is typed there is its owner's to keep.
+    pub fn is_unsaved(&self) -> bool {
+        self.document.is_unsaved()
+    }
+
+    pub fn is_reading(&self) -> bool {
+        matches!(self.stage, Stage::Reading)
+    }
+
+    pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        if look != self.look {
+            self.look = look;
+            self.colors.repaint();
+            if let Some(search) = &mut self.search {
+                search.forget_marks();
+            }
+            self.dress(cx);
+            cx.notify();
+        }
+    }
+
+    // Among themselves
+
+    /// As places in this text, whoever they are from.
+    fn valid(&self, selections: &[Selection]) -> Vec<Place> {
+        let text = self.document.buffer().text();
+        let place = |one: &Selection| {
+            let start = position::clamp(text, one.start);
+            (start..position::clamp(text, one.end).max(start), false)
+        };
+        if selections.is_empty() {
+            return vec![(0..0, false)];
+        }
+        selections.iter().map(place).collect()
+    }
+
+    pub(crate) fn can_edit(&self) -> bool {
+        matches!(self.stage, Stage::Ready) && !self.is_read_only()
+    }
+
+    pub(crate) fn is_line(&self) -> bool {
+        self.options.shape == Shape::Line
+    }
+
+    pub(crate) fn language_id(&self) -> Option<&'static str> {
+        self.colors.language().map(|language| language.id)
+    }
+
+    pub(crate) fn tell_unsaved(&mut self, cx: &mut Context<Self>) {
+        let is_unsaved = self.is_unsaved();
+        if is_unsaved != self.was_unsaved {
+            self.was_unsaved = is_unsaved;
+            cx.emit(EditorEvent::Unsaved(is_unsaved));
+        }
+    }
+
+    /// What is being composed stays, as if it had been typed.
+    pub(crate) fn end_composing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.composing.take().is_some() {
+            self.view.update(cx, |view, cx| {
+                gpui::EntityInputHandler::unmark_text(view, window, cx);
+            });
+        }
+    }
+
+    pub(crate) fn set_wraps(&mut self, wraps: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let wraps = wraps && !self.has_long_lines && !self.is_line();
+        if wraps != self.wraps {
+            self.wraps = wraps;
+            self.view.update(cx, |view, cx| view.set_soft_wrap(wraps, window, cx));
+        }
+    }
+
+    fn line_height(&self) -> Pixels {
+        px((self.look.font_size * self.look.line_height).round())
+    }
+
+    /// After a frame: whether what is seen now lacks its colours or marks.
+    /// They are got when the frame is done.
+    fn see(pane: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let this = pane.read(cx);
+        let Some(seen) = this.seen(cx) else { return };
+        if this.lacks_colors(&seen) || this.lacks_marks(&seen) {
+            let pane = pane.clone();
+            window.defer(cx, move |_, cx| {
+                pane.update(cx, |pane, cx| {
+                    pane.look_up_colors(seen.clone(), cx);
+                    pane.mark(&seen, cx);
+                });
+            });
+        }
+    }
+
+    fn text_area(&self, cx: &mut Context<Self>) -> AnyElement {
+        let pane = cx.entity();
+        let typing = self.can_edit();
+        let view = self.view.clone();
+        let over = canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                if typing {
+                    let focus = view.focus_handle(cx);
+                    let input = Typing::new(pane.clone(), bounds, view.clone());
+                    window.handle_input(&focus, input, cx);
+                }
+                Self::see(&pane, window, cx);
+            },
+        );
+        div()
+            .key_context(keys::TEXT)
+            .size_full()
+            .when(typing, |area| {
+                area.on_action(cx.listener(Self::undo))
+                    .on_action(cx.listener(Self::redo))
+                    .on_action(cx.listener(Self::cut))
+                    .on_action(cx.listener(Self::paste))
+                    .on_action(cx.listener(Self::enter))
+                    .on_action(cx.listener(Self::backspace))
+                    .on_action(cx.listener(Self::delete_forward))
+                    .on_action(cx.listener(Self::delete_word_back))
+                    .on_action(cx.listener(Self::delete_word_forward))
+                    .on_action(cx.listener(Self::delete_to_line_start))
+                    .on_action(cx.listener(Self::delete_to_line_end))
+                    .on_action(cx.listener(Self::indent))
+                    .on_action(cx.listener(Self::outdent))
+                    .on_action(cx.listener(Self::insert_line_below))
+                    .on_action(cx.listener(Self::insert_line_above))
+                    .on_action(cx.listener(Self::toggle_comment))
+                    .on_action(cx.listener(Self::move_lines_up))
+                    .on_action(cx.listener(Self::move_lines_down))
+                    .on_action(cx.listener(Self::copy_lines_up))
+                    .on_action(cx.listener(Self::copy_lines_down))
+                    .on_action(cx.listener(Self::delete_lines))
+                    .on_action(cx.listener(Self::join_lines))
+            })
+            // The view would take what it has for all there is.
+            .capture_action(cx.listener(|pane, _: &SelectAll, window, cx| {
+                pane.fill_whole(window, cx);
+            }))
+            .capture_action(cx.listener(|pane, _: &MoveToEnd, window, cx| {
+                pane.fill_whole(window, cx);
+            }))
+            .capture_action(cx.listener(|pane, _: &SelectToEnd, window, cx| {
+                pane.fill_whole(window, cx);
+            }))
+            .on_action(cx.listener(Self::tab))
+            .on_action(cx.listener(Self::back_tab))
+            .on_action(cx.listener(Self::escape))
+            .on_action(cx.listener(Self::select_next_match))
+            .on_action(cx.listener(Self::select_all_matches))
+            .on_action(cx.listener(|pane, _: &keys::ToggleWrap, window, cx| {
+                pane.set_wraps(!pane.wraps, window, cx);
+            }))
+            .child(Editor::new(&self.view))
+            // After the view: the last to take the keyboard has it.
+            .child(over.absolute().top_0().left_0().size_full())
+            .into_any_element()
+    }
+}
+
+impl EventEmitter<EditorEvent> for EditorPane {}
+
+impl Focusable for EditorPane {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.view.focus_handle(cx)
+    }
+}
+
+impl Render for EditorPane {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = &self.look;
+        let pane = div()
+            .key_context(keys::EDITOR)
+            .flex()
+            .flex_col()
+            .w_full()
+            .bg(look.background)
+            .text_color(look.text)
+            .font(look.font.clone())
+            .text_size(px(look.font_size))
+            .line_height(relative(look.line_height))
+            .on_action(cx.listener(|pane, _: &keys::Save, window, cx| {
+                pane.save(window, cx).detach();
+            }))
+            .on_action(cx.listener(|pane, _: &keys::Find, window, cx| pane.find(window, cx)))
+            .on_action(cx.listener(|pane, _: &keys::FindNext, window, cx| {
+                pane.choose(true, window, cx);
+            }))
+            .on_action(cx.listener(|pane, _: &keys::FindPrevious, window, cx| {
+                pane.choose(false, window, cx);
+            }));
+        if self.is_line() {
+            return pane.h(self.line_height()).child(self.text_area(cx)).into_any_element();
+        }
+        let failed = match &self.stage {
+            Stage::Failed(why) => Some(div().p(px(16.)).text_color(look.dim).child(why.clone())),
+            Stage::Reading | Stage::Ready => None,
+        };
+        pane.size_full()
+            .children(self.notice(cx))
+            .child(div().relative().flex_1().min_h_0().map(|area| match failed {
+                Some(failed) => area.child(failed),
+                None => area.child(self.text_area(cx)).children(self.find_bar(cx)),
+            }))
+            .into_any_element()
+    }
+}

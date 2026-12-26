@@ -1,0 +1,230 @@
+//! What the editor's keys do, in one list: the shortcuts of the whole app will
+//! read it, and give each command the key the person chose.
+//!
+//! On macOS they are the ones of the app people have now; elsewhere VS Code's.
+
+use std::rc::Rc;
+
+use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, actions};
+use gpui_base::actions as moves;
+use gpui_base::input::{self as view, Enter};
+
+actions!(
+    editor,
+    [
+        Save,
+        Find,
+        FindNext,
+        FindPrevious,
+        InsertLineBelow,
+        InsertLineAbove,
+        ToggleComment,
+        MoveLinesUp,
+        MoveLinesDown,
+        CopyLinesUp,
+        CopyLinesDown,
+        DeleteLines,
+        JoinLines,
+        SelectNextMatch,
+        SelectAllMatches,
+        ToggleWrap,
+    ]
+);
+
+/// Where a key means it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// In any field, the text among them.
+    Field,
+    /// In the text.
+    Text,
+    /// In the text and in what is around it: the find bar.
+    Editor,
+}
+
+/// The names the parts of the editor have for the keyboard.
+pub(crate) const EDITOR: &str = "OvertermEditor";
+pub(crate) const TEXT: &str = "OvertermEditorText";
+
+impl Place {
+    fn predicate(self) -> &'static str {
+        match self {
+            Self::Field => "Input",
+            Self::Text => "OvertermEditorText > Input",
+            Self::Editor => EDITOR,
+        }
+    }
+}
+
+pub struct Command {
+    pub id: &'static str,
+    /// As a menu would have it.
+    pub title: &'static str,
+    pub place: Place,
+    pub macos: &'static [&'static str],
+    pub windows: &'static [&'static str],
+    pub linux: &'static [&'static str],
+    action: fn() -> Box<dyn Action>,
+}
+
+impl Command {
+    pub fn action(&self) -> Box<dyn Action> {
+        (self.action)()
+    }
+
+    /// The keys it has on this system.
+    pub fn keys(&self) -> &'static [&'static str] {
+        if cfg!(target_os = "macos") {
+            self.macos
+        } else if cfg!(windows) {
+            self.windows
+        } else {
+            self.linux
+        }
+    }
+
+    pub fn all() -> &'static [Self] {
+        ALL
+    }
+}
+
+/// The keys of every command. The app calls it again after it has cleared its
+/// own: GPUI only clears all of them at once.
+pub fn bind_keys(cx: &mut App) {
+    let mut bindings = Vec::new();
+    for command in ALL {
+        let place = KeyBindingContextPredicate::parse(command.place.predicate())
+            .map(Rc::new)
+            .expect("written above");
+        for keys in command.keys() {
+            // A key named by its sign (`cmd-/`) is where the system has it on
+            // the keyboard in use.
+            match KeyBinding::load(keys, command.action(), Some(place.clone()), true, None, cx) {
+                Ok(binding) => bindings.push(binding),
+                Err(error) => debug_assert!(false, "{keys}: {error}"),
+            }
+        }
+    }
+    cx.bind_keys(bindings);
+}
+
+macro_rules! commands {
+    ($($id:literal, $title:literal, $place:ident, $action:expr,
+       $macos:expr, $windows:expr, $linux:expr;)*) => {
+        &[$(Command {
+            id: $id,
+            title: $title,
+            place: Place::$place,
+            macos: &$macos,
+            windows: &$windows,
+            linux: &$linux,
+            action: || Box::new($action),
+        }),*]
+    };
+}
+
+#[rustfmt::skip]
+const ALL: &[Command] = commands![
+    "editor.save", "Save", Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
+    "editor.undo", "Undo", Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
+    "editor.redo", "Redo", Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
+    "editor.cut", "Cut", Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
+    "editor.copy", "Copy", Field, view::Copy, ["cmd-c"], ["ctrl-c", "ctrl-insert"], ["ctrl-c", "ctrl-insert"];
+    "editor.paste", "Paste", Field, view::Paste, ["cmd-v"], ["ctrl-v", "shift-insert"], ["ctrl-v", "shift-insert"];
+    "editor.selectEverything", "Select All", Field, view::SelectAll, ["cmd-a"], ["ctrl-a"], ["ctrl-a"];
+    "editor.find", "Find…", Editor, Find, ["cmd-f"], ["ctrl-f"], ["ctrl-f"];
+    "editor.findNext", "Find Next", Editor, FindNext, ["cmd-g", "f3"], ["f3"], ["f3"];
+    "editor.findPrevious", "Find Previous", Editor, FindPrevious, ["cmd-shift-g", "shift-f3"], ["shift-f3"], ["shift-f3"];
+    "editor.toggleComment", "Toggle Line Comment", Text, ToggleComment, ["cmd-/"], ["ctrl-/"], ["ctrl-/"];
+    "editor.moveLineUp", "Move Line Up", Text, MoveLinesUp, ["alt-up"], ["alt-up"], ["alt-up"];
+    "editor.moveLineDown", "Move Line Down", Text, MoveLinesDown, ["alt-down"], ["alt-down"], ["alt-down"];
+    "editor.duplicateLineUp", "Duplicate Line Up", Text, CopyLinesUp, ["shift-alt-up"], ["shift-alt-up"], ["ctrl-shift-alt-up"];
+    "editor.duplicateLineDown", "Duplicate Line Down", Text, CopyLinesDown, ["shift-alt-down"], ["shift-alt-down"], ["ctrl-shift-alt-down"];
+    "editor.deleteLine", "Delete Line", Text, DeleteLines, ["cmd-shift-k"], ["ctrl-shift-k"], ["ctrl-shift-k"];
+    "editor.insertLineBelow", "Insert Line Below", Text, InsertLineBelow, ["cmd-enter"], ["ctrl-enter"], ["ctrl-enter"];
+    "editor.insertLineAbove", "Insert Line Above", Text, InsertLineAbove, ["cmd-shift-enter"], ["ctrl-shift-enter"], ["ctrl-shift-enter"];
+    "editor.joinLines", "Join Lines", Text, JoinLines, ["ctrl-j"], ["ctrl-j"], ["ctrl-j"];
+    "editor.indent", "Indent", Text, view::Indent, ["cmd-]"], ["ctrl-]"], ["ctrl-]"];
+    "editor.outdent", "Outdent", Text, view::Outdent, ["cmd-["], ["ctrl-["], ["ctrl-["];
+    "editor.selectNext", "Add Next Match to Selection", Text, SelectNextMatch, ["cmd-d"], ["ctrl-d"], ["ctrl-d"];
+    "editor.selectAll", "Select All Matches", Text, SelectAllMatches, ["cmd-shift-l"], ["ctrl-shift-l"], ["ctrl-shift-l"];
+    "editor.addCaretAbove", "Add Caret Above", Text, view::AddCursorAbove, ["cmd-alt-up"], ["ctrl-alt-up"], ["shift-alt-up"];
+    "editor.addCaretBelow", "Add Caret Below", Text, view::AddCursorBelow, ["cmd-alt-down"], ["ctrl-alt-down"], ["shift-alt-down"];
+    "editor.toggleSoftWrap", "Toggle Soft Wrap", Text, ToggleWrap, ["alt-z"], ["alt-z"], ["alt-z"];
+
+    "editor.newLine", "New Line", Field, Enter { secondary: false, shift: false }, ["enter"], ["enter"], ["enter"];
+    "editor.newLineShifted", "New Line", Field, Enter { secondary: false, shift: true }, ["shift-enter"], ["shift-enter"], ["shift-enter"];
+    "editor.tab", "Tab", Text, view::IndentInline, ["tab"], ["tab"], ["tab"];
+    "editor.backTab", "Back Tab", Text, view::OutdentInline, ["shift-tab"], ["shift-tab"], ["shift-tab"];
+    "editor.escape", "Leave", Field, view::Escape, ["escape"], ["escape"], ["escape"];
+    "editor.characters", "Emoji & Symbols", Field, view::ShowCharacterPalette, ["ctrl-cmd-space"], [], [];
+
+    "editor.deleteBack", "Delete Back", Field, view::Backspace, ["backspace", "shift-backspace", "ctrl-h"], ["backspace", "shift-backspace"], ["backspace", "shift-backspace"];
+    "editor.deleteForward", "Delete Forward", Field, view::Delete, ["delete", "shift-delete", "ctrl-d"], ["delete"], ["delete"];
+    "editor.deleteWordBack", "Delete Word Back", Field, view::DeleteToPreviousWordStart, ["alt-backspace"], ["ctrl-backspace"], ["ctrl-backspace"];
+    "editor.deleteWordForward", "Delete Word Forward", Field, view::DeleteToNextWordEnd, ["alt-delete"], ["ctrl-delete"], ["ctrl-delete"];
+    "editor.deleteToLineStart", "Delete to Line Start", Field, view::DeleteToBeginningOfLine, ["cmd-backspace"], [], [];
+    "editor.deleteToLineEnd", "Delete to Line End", Field, view::DeleteToEndOfLine, ["cmd-delete", "ctrl-k"], [], [];
+
+    "editor.left", "Left", Field, view::MoveLeft, ["left", "ctrl-b"], ["left"], ["left"];
+    "editor.right", "Right", Field, view::MoveRight, ["right", "ctrl-f"], ["right"], ["right"];
+    "editor.up", "Up", Field, view::MoveUp, ["up", "ctrl-p"], ["up"], ["up"];
+    "editor.down", "Down", Field, view::MoveDown, ["down", "ctrl-n"], ["down"], ["down"];
+    "editor.wordLeft", "Word Left", Field, view::MoveToPreviousWord, ["alt-left"], ["ctrl-left"], ["ctrl-left"];
+    "editor.wordRight", "Word Right", Field, view::MoveToNextWord, ["alt-right"], ["ctrl-right"], ["ctrl-right"];
+    "editor.lineStart", "Line Start", Field, view::MoveHome, ["home", "cmd-left", "ctrl-a"], ["home"], ["home"];
+    "editor.lineEnd", "Line End", Field, view::MoveEnd, ["end", "cmd-right", "ctrl-e"], ["end"], ["end"];
+    "editor.start", "Start of Text", Field, view::MoveToStart, ["cmd-up"], ["ctrl-home"], ["ctrl-home"];
+    "editor.end", "End of Text", Field, view::MoveToEnd, ["cmd-down"], ["ctrl-end"], ["ctrl-end"];
+    "editor.pageUp", "Page Up", Field, view::MovePageUp, ["pageup"], ["pageup"], ["pageup"];
+    "editor.pageDown", "Page Down", Field, view::MovePageDown, ["pagedown"], ["pagedown"], ["pagedown"];
+
+    "editor.selectLeft", "Select Left", Field, moves::SelectLeft, ["shift-left"], ["shift-left"], ["shift-left"];
+    "editor.selectRight", "Select Right", Field, moves::SelectRight, ["shift-right"], ["shift-right"], ["shift-right"];
+    "editor.selectUp", "Select Up", Field, moves::SelectUp, ["shift-up"], ["shift-up"], ["shift-up"];
+    "editor.selectDown", "Select Down", Field, moves::SelectDown, ["shift-down"], ["shift-down"], ["shift-down"];
+    "editor.selectWordLeft", "Select Word Left", Field, view::SelectToPreviousWordStart, ["shift-alt-left"], ["ctrl-shift-left"], ["ctrl-shift-left"];
+    "editor.selectWordRight", "Select Word Right", Field, view::SelectToNextWordEnd, ["shift-alt-right"], ["ctrl-shift-right"], ["ctrl-shift-right"];
+    "editor.selectToLineStart", "Select to Line Start", Field, view::SelectToStartOfLine, ["shift-home", "cmd-shift-left", "ctrl-shift-a"], ["shift-home"], ["shift-home"];
+    "editor.selectToLineEnd", "Select to Line End", Field, view::SelectToEndOfLine, ["shift-end", "cmd-shift-right", "ctrl-shift-e"], ["shift-end"], ["shift-end"];
+    "editor.selectToStart", "Select to Start of Text", Field, view::SelectToStart, ["cmd-shift-up"], ["ctrl-shift-home"], ["ctrl-shift-home"];
+    "editor.selectToEnd", "Select to End of Text", Field, view::SelectToEnd, ["cmd-shift-down"], ["ctrl-shift-end"], ["ctrl-shift-end"];
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{HashMap, HashSet};
+
+    #[gpui::test]
+    fn every_key_can_be_bound(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            for command in ALL {
+                for keys in [command.macos, command.windows, command.linux].concat() {
+                    let bound = KeyBinding::load(keys, command.action(), None, true, None, cx);
+                    assert!(bound.is_ok(), "{}: {keys}", command.id);
+                }
+            }
+            bind_keys(cx);
+        });
+    }
+
+    #[test]
+    fn no_key_means_two_things_and_no_name_is_twice() {
+        let mut ids = HashSet::new();
+        assert!(ALL.iter().all(|command| ids.insert(command.id)));
+        for keys_of in
+            [|one: &Command| one.macos, |one: &Command| one.windows, |one: &Command| one.linux]
+        {
+            let mut keys = HashMap::new();
+            for command in ALL {
+                for key in keys_of(command) {
+                    let mut parts: Vec<_> = key.split('-').collect();
+                    parts.sort_unstable();
+                    let other = keys.insert(parts, command.id);
+                    assert_eq!(other, None, "{key} is {} too", command.id);
+                }
+            }
+        }
+    }
+}
