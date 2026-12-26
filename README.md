@@ -281,6 +281,7 @@ The defaults; every one is rebindable in Settings ▸ Keyboard Shortcuts (or
 | ⌃⌘1…9 | Go to a group · ⌃⌘F focus · ⌃⌘S stash · ⌃⌘B broadcast · ⌃⌘M mirror keys to the panes or group |
 | ⌘R / ⇧⌘C | Run the last command again / copy its output |
 | ⇧⌘H | Every command the pane ran: jump to one, rerun, copy its output, ask an agent |
+| ⇧⌘X | Copy mode: move, select, search and copy the pane's output from the keyboard |
 | ⌘L | Ask an agent about the selection |
 | ⌘F · ⌥⌘F | Search the terminal and the files: ⌘F in the terminal, ⌥⌘F from anywhere — the editor's selection is the query |
 | ⇧⌘R | Review the branch |

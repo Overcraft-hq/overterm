@@ -168,6 +168,24 @@ package struct PaneHeaderView: View {
                 .accessibilityIdentifier("pane.mirroring")
                 .needsHeader()
             }
+            if let copyMode = pane.copyMode {
+                // Says why nothing typed arrives; a click leaves.
+                Button {
+                    copyMode.press(.leave)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "text.cursor").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                        Text("Copy Mode").font(.system(size: ChromeMetrics.text(11), weight: .medium))
+                    }
+                    .foregroundStyle(theme.orangeText)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Copy mode: keys move and select here, none reach the shell — click to leave")
+                .accessibilityLabel("Copy Mode")
+                .accessibilityIdentifier("pane.copyMode")
+                .needsHeader()
+            }
             if pane.inputLocked {
                 // Says why nothing typed arrives; a click unlocks.
                 Button {
