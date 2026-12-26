@@ -153,13 +153,27 @@ fn what_the_persons_profile_does_works_as_before(cx: &mut TestAppContext) {
         let text = pane.update(cx, |pane, _| pane.text());
         assert!(!text.contains("wrong") && !text.contains("never shown"), "{text}");
         // One around ours, as a tool's script makes it, and one in its place.
-        for (set, shown) in [
-            ("$old = $function:prompt; function prompt { '$ around ' + (& $old) }", "$ around $ >"),
-            ("function prompt { '$ another > ' }", "$ another >"),
+        for (set, shown, is_told) in [
+            (
+                "$old = $function:prompt; function prompt { '$ around ' + (& $old) }",
+                "$ around $ >",
+                true,
+            ),
+            // Marked from the one after.
+            ("function prompt { '$ another > ' }", "$ another >", false),
         ] {
+            all.lock().unwrap().clear();
             run(&pane, set, cx);
-            until(&pane, cx, |pane| pane.text().trim_end().ends_with(shown));
-            // Marked from the one after: nothing may have been told yet.
+            // The whole of the last line: the one that sets it, half drawn,
+            // ends as the prompt does.
+            until(&pane, cx, |pane| {
+                let is_there = match all.lock().unwrap().last() {
+                    Some(CommandStep::Input) => is_told,
+                    Some(CommandStep::Output { .. }) => !is_told,
+                    _ => false,
+                };
+                is_there && pane.text().trim_end().lines().last() == Some(shown)
+            });
             all.lock().unwrap().push(CommandStep::Input);
             told(&pane, "'between'", &all, cx);
             let one = told(&pane, "cmd /c exit 6", &all, cx);
