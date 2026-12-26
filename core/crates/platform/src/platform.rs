@@ -1,0 +1,265 @@
+use std::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use crate::folders::{App, Folder, Folders, make_private};
+use crate::process::Environment;
+use crate::secrets::{MemorySecrets, SecretStore, system_secrets};
+use crate::trash::Trash;
+
+/// Set to anything but `0`, this run is isolated: `1` in a folder of its own
+/// that goes with it, or a full path in that folder, which stays.
+pub const ISOLATED: &str = "OVERTERM_ISOLATED";
+
+/// What is the person's: their folders, their secrets, their trash and their
+/// environment. Or, isolated, none of it: one switch turns all of them, so a
+/// test or a scenario can't reach the person's by forgetting one.
+///
+/// Every crate is handed this (or one of its parts) and asks nothing else:
+/// not `HOME`, not `env::temp_dir()`. Clones are the same one.
+#[derive(Clone)]
+pub struct Platform(Arc<Inner>);
+
+struct Inner {
+    app: App,
+    folders: Folders,
+    secrets: OnceLock<Arc<dyn SecretStore>>,
+    isolated: Option<Isolated>,
+}
+
+struct Isolated {
+    root: PathBuf,
+    /// Removes `root` at the end, when it was made here.
+    _own: Option<tempfile::TempDir>,
+}
+
+impl Platform {
+    /// What the app's `main` calls: isolated if [`ISOLATED`] says so, else
+    /// the person's.
+    pub fn from_environment(app: App) -> io::Result<Self> {
+        match std::env::var_os(ISOLATED) {
+            Some(value) if value == "0" || value.is_empty() => Self::the_persons(app),
+            Some(value) if Path::new(&value).is_absolute() => {
+                Self::isolated_in(app, Path::new(&value))
+            }
+            Some(_) => Self::isolated(app),
+            None => Self::the_persons(app),
+        }
+    }
+
+    /// The person's own. Refused in a test (`cargo test` runs programs from
+    /// the build folder's `build` or `deps`), whatever crate's it is.
+    pub fn the_persons(app: App) -> io::Result<Self> {
+        if is_a_test() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "a test may not use the person's folders and secrets: Platform::isolated",
+            ));
+        }
+        let folders = Folders::of_the_person(app)?;
+        Ok(Self(Arc::new(Inner { app, folders, secrets: OnceLock::new(), isolated: None })))
+    }
+
+    /// A folder of its own in the temporary one, removed with the last clone.
+    pub fn isolated(app: App) -> io::Result<Self> {
+        let own = tempfile::Builder::new().prefix("ot-").tempdir()?;
+        let root = own.path().to_owned();
+        Self::in_a_folder(app, root, Some(own))
+    }
+
+    /// In `root`, which stays: a harness prepared it, or looks into it after.
+    pub fn isolated_in(app: App, root: &Path) -> io::Result<Self> {
+        make_private(root)?;
+        Self::in_a_folder(app, root.to_owned(), None)
+    }
+
+    fn in_a_folder(app: App, root: PathBuf, own: Option<tempfile::TempDir>) -> io::Result<Self> {
+        // The real path: what a watcher reports.
+        let root = if cfg!(windows) { root } else { root.canonicalize()? };
+        let folders = Folders::under(&root, app);
+        make_private(folders.path(Folder::Home))?;
+        Ok(Self(Arc::new(Inner {
+            app,
+            folders,
+            secrets: OnceLock::new(),
+            isolated: Some(Isolated { root, _own: own }),
+        })))
+    }
+
+    pub fn app(&self) -> App {
+        self.0.app
+    }
+
+    pub fn is_isolated(&self) -> bool {
+        self.0.isolated.is_some()
+    }
+
+    pub fn folders(&self) -> &Folders {
+        &self.0.folders
+    }
+
+    /// Another app's, to read: the Swift app's, from a preview beside it. In
+    /// an isolated run they are in its folder too.
+    pub fn folders_of(&self, app: App) -> io::Result<Folders> {
+        match &self.0.isolated {
+            Some(isolated) => Ok(Folders::under(&isolated.root, app)),
+            None => Folders::of_the_person(app),
+        }
+    }
+
+    /// The system's store, or in an isolated run one in memory, empty at its
+    /// start. Nothing is asked of the system before the first secret is.
+    pub fn secrets(&self) -> Arc<dyn SecretStore> {
+        let make = || -> Arc<dyn SecretStore> {
+            if self.is_isolated() { Arc::new(MemorySecrets::new()) } else { system_secrets() }
+        };
+        self.0.secrets.get_or_init(make).clone()
+    }
+
+    /// The system's trash, or in an isolated run a folder of its own.
+    pub fn trash(&self) -> Trash {
+        match &self.0.isolated {
+            Some(isolated) => Trash::folder(isolated.root.join("trash")),
+            None => Trash::system(),
+        }
+    }
+
+    /// This process's environment for a child to start from. In an isolated
+    /// run it points at the run's own folders and at no session bus, so a
+    /// program started there finds none of the person's either.
+    ///
+    /// It is a start, not a sandbox: a program that asks the system for the
+    /// user's home (OpenSSH does) goes to the real one.
+    pub fn environment(&self) -> Environment {
+        let mut environment = Environment::inherited();
+        let Some(isolated) = &self.0.isolated else { return environment };
+        environment.retain(|name, _| {
+            let name = name.to_string_lossy();
+            !name.starts_with("XDG_")
+                && name != "DBUS_SESSION_BUS_ADDRESS"
+                && name != "SSH_AUTH_SOCK"
+        });
+        let folders = &self.0.folders;
+        environment.set("HOME", folders.path(Folder::Home));
+        environment.set("TMPDIR", folders.path(Folder::Temporary));
+        environment.set(ISOLATED, &isolated.root);
+        if cfg!(windows) {
+            environment.set("USERPROFILE", folders.path(Folder::Home));
+            environment.set("APPDATA", folders.path(Folder::Settings));
+            environment.set("LOCALAPPDATA", folders.path(Folder::Support));
+            environment.set("TEMP", folders.path(Folder::Temporary));
+            environment.set("TMP", folders.path(Folder::Temporary));
+        }
+        // A program given a TMPDIR that isn't there fails at its first file.
+        let _ = folders.make(Folder::Temporary);
+        environment
+    }
+}
+
+impl fmt::Debug for Platform {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Platform")
+            .field("app", &self.0.app.name)
+            .field("isolated", &self.0.isolated.as_ref().map(|isolated| &isolated.root))
+            .finish_non_exhaustive()
+    }
+}
+
+/// Whether this program is a test Cargo built: they are run from the folder
+/// they were compiled into, and the ones people run are not.
+fn is_a_test() -> bool {
+    std::env::current_exe().is_ok_and(|program| {
+        let mut folders = program.ancestors().skip(1).filter_map(Path::file_name);
+        match folders.next() {
+            Some(name) if name == "deps" => true,
+            // target/debug/build/<crate>/<hash>/out/<test>
+            Some(name) if name == "out" => folders.nth(2).is_some_and(|name| name == "build"),
+            _ => false,
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::secrets::{Secret, SecretName};
+
+    #[test]
+    fn a_test_is_refused_the_persons() {
+        let refused = Platform::the_persons(App::OVERTERM).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn one_switch_moves_all_of_it() {
+        let platform = Platform::isolated(App::OVERTERM).unwrap();
+        let home = platform.folders().path(Folder::Home).to_owned();
+        let root = home.parent().unwrap().to_owned();
+        assert!(root.file_name().unwrap().to_string_lossy().starts_with("ot-"));
+        let every = [
+            Folder::Settings,
+            Folder::Support,
+            Folder::Cache,
+            Folder::Temporary,
+            Folder::Runtime,
+            Folder::Downloads,
+            Folder::Home,
+        ];
+        let another = App { id: "test.preview", name: "Preview", folder: "preview" };
+        for folders in [platform.folders().clone(), platform.folders_of(another).unwrap()] {
+            for folder in every {
+                assert!(folders.make(folder).unwrap().starts_with(&root), "{folder:?}");
+            }
+        }
+        assert_ne!(
+            platform.folders().path(Folder::Support),
+            platform.folders_of(another).unwrap().path(Folder::Support)
+        );
+
+        let name = SecretName::new("s", "a");
+        platform.secrets().write(&name, "l", &Secret::from("x".to_owned())).unwrap();
+        assert!(
+            platform.clone().secrets().read(&name).unwrap().is_some(),
+            "one store for all its clones"
+        );
+
+        let file = home.join("note");
+        std::fs::write(&file, "x").unwrap();
+        assert!(platform.trash().put(&file).unwrap().starts_with(&root));
+
+        let environment = platform.environment();
+        assert_eq!(environment.get("HOME"), Some(home.as_os_str()));
+        for name in
+            ["DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR"]
+        {
+            assert_eq!(environment.get(name), None, "{name}");
+        }
+        assert!(Path::new(environment.get("TMPDIR").unwrap()).is_dir());
+        assert_eq!(
+            environment.get(ISOLATED),
+            Some(root.as_os_str()),
+            "the app started from it is in it too"
+        );
+
+        drop(platform);
+        assert!(!root.exists(), "its own folder goes with it");
+    }
+
+    /// The longest name that is promised.
+    #[cfg(unix)]
+    #[test]
+    fn a_socket_fits_into_the_runtime_folder() {
+        let platform = Platform::isolated(App::OVERTERM).unwrap();
+        let runtime = platform.folders().make(Folder::Runtime).unwrap();
+        std::os::unix::net::UnixListener::bind(runtime.join("s".repeat(30))).unwrap();
+    }
+
+    #[test]
+    fn a_harness_finds_its_folder_after() {
+        let given = tempfile::tempdir().unwrap();
+        let root = given.path().join("run");
+        drop(Platform::isolated_in(App::OVERTERM, &root).unwrap());
+        assert!(root.join("home").is_dir());
+    }
+}

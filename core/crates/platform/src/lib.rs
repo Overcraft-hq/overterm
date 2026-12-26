@@ -1,9 +1,32 @@
-//! The one crate that knows which system it runs on (being built).
+//! The one crate that knows which system it runs on. Every other one starts
+//! its programs, opens its terminals, watches its files, keeps its secrets,
+//! deletes to the trash and finds its folders through here.
+//!
+//! | | What | macOS | Linux | Windows |
+//! |---|---|---|---|---|
+//! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | not yet: job objects, `ConPTY` |
+//! | [`watch`] | changes in folders | `FSEvents` | inotify | not yet: `ReadDirectoryChangesW` |
+//! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | not yet: the Credential Manager |
+//! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | not yet: `IFileOperation` |
+//! | [`Platform`] | folders, and the switch of an isolated run | `~/Library` | XDG | `%APPDATA%` |
+//!
+//! What isn't there yet answers with an error that says so, never a panic.
+//!
+//! # Rules
+//!
+//! - `main` begins with [`process::warden::run_if_asked`], makes one
+//!   [`Platform`] and one [`process::Processes`], and hands them on. There is
+//!   no global of either.
+//! - Everything here blocks, on purpose ([`process`] says why): none of it on
+//!   the interface's thread. [`process::Runner`] gives futures.
+//! - A test makes [`Platform::isolated`]; the person's is refused to it.
 
 mod folders;
+mod platform;
 pub mod process;
 pub mod secrets;
 pub mod trash;
 pub mod watch;
 
 pub use folders::{App, Folder, Folders};
+pub use platform::{ISOLATED, Platform};
