@@ -151,8 +151,9 @@ final class EditCommandsTests: XCTestCase {
             ("😀 {|}", "😀 {\n    |\n}", nil),
             ("x {|\r\ny", "x {\r\n    |\r\ny", nil),
             ("a|\nb|", "a\n|\nb\n|", nil),
-            // Two carets among the same blanks: only the first takes them.
+            // Two among the same blanks: only the first takes them.
             ("a|  | b", "a\n|\n|b", nil),
+            ("a« » « » b", "a\n|\n|b", nil),
         ]
         for (before, after, language) in cases { check(before, after, newline(language)) }
         check("\tif x {|}", "\tif x {\n\t\t|\n\t}", newline(nil, .tabs))

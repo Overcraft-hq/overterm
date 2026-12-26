@@ -8,7 +8,7 @@ version is tagged `v<version>`.
 
 ## 2.0.4 — 2026-12-26
 
-- Editor: Join Lines over an empty line or one of blanks, Return with two carets among the same blanks, and ⌥↑/⌥↓ on a line selected with its ending could garble the text or the selection
+- Editor: Join Lines over an empty line or one of blanks, Return over two selections among the same blanks, and ⌥↑/⌥↓ on a line selected with its ending could garble the text or the selection
 
 ## 2.0.3 — 2026-12-26
 

@@ -880,7 +880,7 @@ private struct EditBuilder {
     }
 
     mutating func add(_ change: TextChange, selections relative: [NSRange]) {
-        // Two carets among the same blanks both take them: the first does.
+        // Two selections among the same blanks both take them: the first does.
         let taken = changes.last?.range.upperBound ?? 0
         let from = max(change.range.location, taken)
         let change = TextChange(range: NSRange(location: from, length: max(change.range.upperBound, taken) - from), replacement: change.replacement)
