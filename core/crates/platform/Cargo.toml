@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-tempfile = "3"
+tempfile.workspace = true
 thiserror = "2"
 zeroize = "1"
 

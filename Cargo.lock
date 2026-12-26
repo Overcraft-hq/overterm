@@ -1873,6 +1873,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ghostty-config"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "ghostty-vt"
 version = "0.0.0"
 dependencies = [

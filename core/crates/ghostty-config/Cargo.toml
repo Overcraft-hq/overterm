@@ -1,0 +1,13 @@
+[package]
+name = "ghostty-config"
+description = "Reads a person's Ghostty configuration by Ghostty's own rules, and says what of it was not applied"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
