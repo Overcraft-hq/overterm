@@ -2,6 +2,7 @@
 
 #![allow(clippy::single_range_in_vec_init, reason = "one selection is a list of one range")]
 
+use overterm_text::position::Point;
 use overterm_text::{Buffer, Change, Edit, Kind, Rope, Selection};
 
 fn put(buffer: &mut Buffer, range: Selection, text: &str, kind: Kind) {
@@ -144,4 +145,45 @@ fn only_what_differs_is_replaced() {
     let [splice] = &applied.splices[..] else { panic!("one") };
     assert_eq!((splice.start, splice.old_end, splice.new_end), (4, 7, 5));
     assert!(buffer.replace_all(&buffer.text().clone(), &[]).splices.is_empty());
+}
+
+#[test]
+fn steps_joined_are_undone_together() {
+    let mut buffer = Buffer::new("one two\nthree");
+    put(&mut buffer, 0..0, "x", Kind::Command);
+    let since = buffer.state();
+    // What a Vim `cw` is: a word out, typing, a correction, a line.
+    put(&mut buffer, 5..8, "", Kind::Command);
+    type_at_end(&mut buffer, "!?");
+    let end = buffer.text().len();
+    put(&mut buffer, end - 1..end, "", Kind::Deleting);
+    put(&mut buffer, 5..5, "2\n", Kind::Command);
+    assert_eq!(*buffer.text(), "xone 2\n\nthree!");
+    let last = buffer.state();
+    assert!(buffer.join(since));
+    assert_eq!(buffer.state(), last);
+    assert_eq!(buffer.undo().unwrap().selections, [5..8]);
+    assert_eq!((buffer.text().to_string().as_str(), buffer.state()), ("xone two\nthree", since));
+    buffer.redo().unwrap();
+    assert_eq!(*buffer.text(), "xone 2\n\nthree!");
+    assert_eq!(buffer.made_from(), Some(Point { line: 0, column: 5 }));
+    // The next edit is not taken in, and the step before is its own still.
+    type_at_end(&mut buffer, "a");
+    buffer.undo();
+    buffer.undo();
+    buffer.undo();
+    assert_eq!(*buffer.text(), "one two\nthree");
+    // Undone past it, there is nothing to join.
+    assert!(!buffer.join(last));
+}
+
+#[test]
+fn joined_to_nothing_it_was_never_there() {
+    let mut buffer = Buffer::new("a");
+    let since = buffer.state();
+    put(&mut buffer, 1..1, "b", Kind::Command);
+    put(&mut buffer, 1..2, "", Kind::Command);
+    assert!(buffer.is_edited());
+    assert!(buffer.join(since));
+    assert!(!buffer.is_edited() && !buffer.can_undo());
 }

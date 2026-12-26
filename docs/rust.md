@@ -19,10 +19,12 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
 | `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
+| `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
-| `desktop/crates/editor` | the editor people see, over the two above: a file, or a text others embed |
+| `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
+| `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
 | `deny.toml` | which licences a dependency may have |
@@ -643,7 +645,7 @@ prompt unless it says otherwise.
 
 ## The editor
 
-Two cores without an interface, and what people see over them.
+Cores without an interface, and what people see over them.
 
 ### The text (`overterm-text`)
 
@@ -699,6 +701,41 @@ On an M1 Max, in release:
 | A key in it, and all its matches of a word | 1 µs, 15 ms |
 | 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
 | 80 lines' highlights | 0.6 ms |
+
+### Vim's keys (`overterm-vim`)
+
+The Swift app's Vim mode as a core. **The editor isn't joined to it yet**;
+`cargo doc -p overterm-vim --open` says how it will be.
+
+- **A key goes in with the pane as it is, and what to do comes back**, a list of
+  `Do`: an edit with the cursor it leaves, a selection, steps joined, undone or
+  done again, a scroll, a save. The engine holds no text and touches no view.
+- **In insert mode the pane types**, input methods and all. The engine takes
+  only Esc, and hears what was typed from the text's changes.
+- **The answers are data**: `tests/cases/engine.json` has every case of the
+  Swift engine's tests, `tests/cases/vim.json` 1,532 more that Vim itself
+  answered (`cargo test -p overterm-vim --test cases -- --ignored` asks the one
+  installed again). Where the Swift engine isn't as Vim is, this one is, but for
+  the groups named "not as Vim does"; each group says why.
+- `tests/random.rs` presses any keys on any text (`PROPTEST_CASES=300000 cargo
+  test --release -p overterm-vim --test random` for a long run).
+
+It has motions, operators with text objects, registers, marks, visual mode by
+letters and by lines, `.`, search, `:s` and the `:` commands an editor has. A
+pattern is one of Rust's `regex`, as in the find bar, not Vim's. It doesn't
+have macros, blocks (`^V`), sentences, tags, numbered registers, `:g`, `^A`,
+or `^R` while inserting.
+
+On an M1 Max, in release, the engine's part of a key in 50 MB, the slowest of
+its start, its middle and its end:
+
+| | |
+|---|---|
+| A motion, an operator, an insert, `u`, `.` | 27 µs at the most |
+| `*`, a search that finds near by | 0.3 ms |
+| A search through all of it; `yG`, `dG` | 18 ms; 31 ms |
+| `:%s` with 940,000 replacements | 1.6 s |
+| The same keys in one line of 50 MB | 40 µs; a block that isn't there 78 ms |
 
 ### What people see (`overterm-editor`)
 
@@ -810,6 +847,108 @@ Wayland.
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
+
+## 3D files (`overterm-model3d`)
+
+A file's bytes in; meshes, where each stands, colours, pictures, units and
+notes out, or a sentence for a person. Nothing is drawn here.
+
+| Format | What is read | What isn't |
+|---|---|---|
+| STL | text and binary, two makers' colours in it, separate shells counted | |
+| OBJ | groups, polygons, `Kd` colours and `map_Kd` pictures | curves, lines, points |
+| PLY | text and both binaries, colours of points and faces | clouds of points |
+| 3MF | objects in objects, units, colours and materials, what Bambu Studio, OrcaSlicer and PrusaSlicer say of parts | pictures, beam lattices, encrypted ones |
+| glTF, GLB | the scene, strips and fans, sparse and quantised numbers, base colours and pictures | Draco and Meshopt; other maps; skins and animation (as modelled) |
+| STEP | AP203, AP214, AP242: assemblies, names, colours, units, every kind of surface | AP242's own triangles, dimensions (PMI) |
+| IGES | trimmed and bounded surfaces, solids of faces, groups placed again, colours | solids of blocks and cylinders (CSG), drawings |
+| BREP | OpenCASCADE's text form | its binary form |
+| USD | text, bytes and packages; layers, inherits, variants, references, payloads, specializes; meshes and their subsets, solids, instancers, preview materials | value clips; skins and animation (the first moment); curves, points, volumes; MaterialX |
+
+**The readers are ours.** Looked at in December 2026, of what `deny.toml`
+allows:
+
+- STEP: nothing old enough. OpenCASCADE, what the Swift app has, is LGPL, two
+  and a half million lines of C++, or WebAssembly that needs an engine. Of the
+  crates in Rust that make triangles, most younger than half
+  a year, the best (`haecceity`, 0.7) reads what we do, with 420,000 lines
+  behind it and 44 releases in two months. If ours has to be given up,
+  that is the one.
+- USD: `openusd` 0.9 reads more of it than we do, in 160,000 lines, one file of
+  them under Pixar's own licence (TOST 1.0), which `deny.toml` doesn't allow and
+  `cargo deny` doesn't notice.
+- The other five are small, all of them together 2,500 lines here.
+
+What others do is a constrained Delaunay triangulation (`spade`), pictures
+(`image`), deflate (`miniz_oxide`) and JSON.
+
+**Exact surfaces** (`cad`): each face's edges are cut into points once, shared
+by the two faces, then laid out in the surface's own two directions and
+triangulated there, with more points where it bends: enough for a triangle
+to stay within 0.1 % of the body's size of its surface, and for a curve to turn
+20° at most between two points.
+
+**How we know.** The Swift app's test files give the same triangles, sizes and
+colours. Real files were laid beside today's readers by box and area: of the
+377 STEP files OpenCASCADE 7.6.1 reads (KiCad's parts, NIST's and CAx-IF's test
+cases) 376 are alike, and in the last it draws whole balls where the file has
+parts of them; of 100 IGES and BREP files 99, the last with 3.5 % less surface;
+of the 125 USD files ModelIO shows something of, 100 are the same, 24
+differ where ours is finer or keeps to the format, and one is made only of files
+outside its folder, which the Swift app refuses too. `cargo run --release -p
+overterm-model3d --example facts -- <files>` prints what was compared. The files
+aren't checked in.
+
+### The process
+
+The app never reads a 3D file itself. `process::Reader` starts `overterm-model`
+(it has to lie beside the app), writes the file to its standard input and has
+the model back in a form of our own (`wire`), checked again number by number.
+A file beside the model, a texture or a USD layer, is asked for by name; the
+app answers from the model's own folder, never through a link that leads out.
+
+Before the process reads a byte of the file it closes itself off. This needs no
+privileges and no crate:
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | a job, mitigations, low integrity |
+| files | none | none | can't write; **can read** |
+| network | none | none | **open** |
+| other programs | none | none | none |
+| memory (4 GB) | counted | counted, `RLIMIT_AS` | counted, the job's |
+| processor (300 s) | `RLIMIT_CPU` | `RLIMIT_CPU` | the job's |
+| time (180 s), a person's stop | the app's | the app's | the app's |
+
+Memory is counted by the process's allocator: past the limit it says so and
+ends. Where the system won't close it off, nothing is read. `overterm-model
+--check <folder with a file called "file">` tries each way out and says how
+that went. Reading and the network on Windows are for an AppContainer, which
+only who starts a process can put it in: `overterm-platform` has no such start
+yet.
+
+**Damaged files.** `tests/models/hostile.rs` damages every test file from fixed
+seeds, thirty times each in a normal run. No reader panics; `spade` can, at a
+face whose loops cross, and that is caught where the face is made, so the
+program can't be built with `panic = "abort"`. For a long run, or with files of
+your own:
+
+```sh
+OVERTERM_MODEL3D_FUZZ=20000 OVERTERM_MODEL3D_SEED=1 \
+  CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
+  cargo test --release -p overterm-model3d --test models nothing_damaged -- --nocapture
+OVERTERM_MODEL3D_FILES=<folder> …   # its files in place of the tests' own
+```
+
+On an M1 Max, in release, from the file to the model in the app:
+
+| | Time | The process's memory | The app's |
+|---|---|---|---|
+| A bracket, or the tests' STEP and USDZ | 12 ms, nearly all of it the start | | |
+| An STL of 1 million triangles (50 MB) | 130 ms | 157 MB | 21 MB |
+| An STL of 5 million (250 MB) | 640 ms | 470 MB | 93 MB, the model itself |
+
+The program is 3 MB.
 
 ## Licences and advisories
 
