@@ -12,6 +12,7 @@ diagnose = []
 
 [dependencies]
 futures = { version = "0.3", default-features = false, features = ["std"] }
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
 image.workspace = true

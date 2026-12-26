@@ -7,6 +7,7 @@ use crate::metrics::Metrics;
 use crate::pane::TerminalPane;
 use crate::pictures::Picture;
 use crate::runs::Line;
+use crate::settings::Padding;
 use crate::sprites::Shape;
 use ghostty_vt::{CursorShape, Frame, Layer, Rgb, Underline};
 use gpui::{
@@ -41,7 +42,11 @@ pub struct Drawing {
     pub link: Vec<(u16, Range<u16>)>,
     pub pictures: Vec<Picture>,
     pub selection: Rgb,
-    pub padding: f32,
+    /// Text selected is in this one, when it has one of its own.
+    pub selection_text: Option<Rgb>,
+    /// The cursor's, and that of the character under a block.
+    pub cursor_colors: (Rgb, Rgb),
+    pub padding: Padding,
     pub pointer: CursorStyle,
 }
 
@@ -137,8 +142,7 @@ impl Element for TerminalElement {
 /// Where the grid begins, on a pixel of the screen.
 fn corner(bounds: Bounds<Pixels>, drawing: &Drawing) -> Point<Pixels> {
     let scale = drawing.metrics.scale;
-    let whole = |at: Pixels| px(((f32::from(at) + drawing.padding) * scale).round() / scale);
-    point(whole(bounds.origin.x), whole(bounds.origin.y))
+    drawing.padding.corner(bounds.origin, scale)
 }
 
 impl TerminalElement {
@@ -233,6 +237,9 @@ impl Painter<'_> {
                 self.glyph(glyph, 0.0, *y, glyph.color, window);
             }
         }
+        if let Some(text) = drawing.selection_text {
+            self.selected_text(color(text), selection, window);
+        }
         for (row, cols) in &drawing.link {
             let y = f32::from(*row) * metrics.height + drawing.shift;
             let text = color(drawing.frame.colors.foreground);
@@ -247,6 +254,26 @@ impl Painter<'_> {
             if let Some(cols) = selected {
                 window.paint_quad(fill(self.cells(cols, *y), color));
             }
+        }
+    }
+
+    /// What is selected drawn over again, in a colour of its own.
+    fn selected_text(&self, text: Hsla, behind: Hsla, window: &mut Window) {
+        for (y, ink, selected) in &self.drawing.rows {
+            let Some(cols) = selected else { continue };
+            let bounds = self.cells(cols, *y);
+            window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                window.paint_quad(fill(bounds, behind));
+                for (along, line, _) in &ink.lines {
+                    self.line(along, *line, text, *y, window);
+                }
+                for (shape, _) in &ink.shapes {
+                    self.shape(shape, *y, text, window);
+                }
+                for glyph in ink.glyphs.iter().filter(|glyph| cols.contains(&glyph.col)) {
+                    self.glyph(glyph, 0.0, *y, text, window);
+                }
+            });
         }
     }
 
@@ -338,7 +365,7 @@ impl Painter<'_> {
             return;
         }
         let Some(shape) = drawing.cursor else { return };
-        let ink = drawing.frame.cursor.color.map_or(text, color);
+        let (ink, behind) = (color(drawing.cursor_colors.0), color(drawing.cursor_colors.1));
         let left = f32::from(col) * width;
         let wide = if drawing.frame.cursor.wide { width * 2.0 } else { width };
         let mut bar = |x, top, w, h| window.paint_quad(fill(self.rect(x, y + top, w, h), ink));
@@ -358,7 +385,7 @@ impl Painter<'_> {
                 let Some((_, inks, _)) = drawing.rows.iter().find(|(top, ..)| *top == y) else {
                     return;
                 };
-                // What stands under it again, in the colour behind the text.
+                // What stands under it again, in the colour for text there.
                 let bounds = self.rect(left, y, wide, height);
                 window.with_content_mask(Some(ContentMask { bounds }), |window| {
                     let end = col + if drawing.frame.cursor.wide { 2 } else { 1 };

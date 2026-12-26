@@ -43,6 +43,20 @@ pub fn clipboard_read(name: &str, text: &str) -> Question {
     }
 }
 
+pub fn clipboard_write(name: &str, text: &str) -> Question {
+    Question {
+        title: "Allow Clipboard Access?",
+        detail: format!(
+            "A program in “{}” wants to put the text below on the clipboard, in place of what \
+             is there.\n\n{}",
+            short(name),
+            preview(text)
+        ),
+        refuse: "Deny",
+        allow: "Allow",
+    }
+}
+
 fn short(name: &str) -> String {
     let name: String = name.chars().filter(|char| !acts(*char)).collect();
     if name.chars().count() <= NAME {

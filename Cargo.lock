@@ -3922,6 +3922,7 @@ name = "overterm-terminal"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "ghostty-config",
  "ghostty-vt",
  "gpui",
  "image",

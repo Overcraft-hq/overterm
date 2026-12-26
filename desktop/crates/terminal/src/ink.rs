@@ -3,10 +3,13 @@
 
 use crate::metrics::{FontMeasure, Metrics};
 use crate::runs::{self, Line};
-use crate::settings::TerminalSettings;
+use crate::settings::{TerminalSettings, config_color, rgb};
 use crate::sprites::{Shape, sprite};
 use ghostty_vt::{CellWidth, Colors, Rgb, RowContent};
-use gpui::{Font, FontId, FontStyle, FontWeight, GlyphId, Hsla, Pixels, TextRun, Window, px};
+use gpui::{
+    Font, FontFallbacks, FontFeatures, FontId, FontStyle, FontWeight, GlyphId, Hsla, Pixels,
+    TextRun, Window, px,
+};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
@@ -55,27 +58,49 @@ pub struct Inks {
     ids: [FontId; 4],
     rows: HashMap<u64, Rc<RowInk>>,
     colors: Arc<Colors>,
+    contrast: f32,
     /// How many rows were shaped since it was made.
     pub shaped: u64,
 }
 
 impl Inks {
-    pub fn new(settings: &TerminalSettings, colors: &Arc<Colors>, window: &Window) -> Self {
+    /// `size` is the font's, in the pixels of the window.
+    pub fn new(
+        settings: &TerminalSettings,
+        size: f32,
+        colors: &Arc<Colors>,
+        window: &Window,
+    ) -> Self {
         let system = window.text_system();
-        let size = px(settings.font_size);
-        let mut asked = settings.fonts.iter().map(|name| gpui::font(name.clone()));
+        let measured = size;
+        let size = px(size);
+        let features = FontFeatures(Arc::new(settings.font_features.clone()));
+        let fallbacks = (!settings.fallbacks.is_empty())
+            .then(|| FontFallbacks::from_fonts(settings.fallbacks.clone()));
+        let named = |name: &String| Font {
+            features: features.clone(),
+            fallbacks: fallbacks.clone(),
+            ..gpui::font(name.clone())
+        };
+        let mut asked = settings.fonts.iter().map(named);
         // One that isn't there is answered with another.
         let there = |font: &Font| {
             let id = system.resolve_font(font);
-            system.get_font_for_id(id).is_some_and(|found| found.family == font.family)
+            system
+                .get_font_for_id(id)
+                .is_some_and(|found| found.family.eq_ignore_ascii_case(&font.family))
         };
         let plain = asked.clone().find(there).or_else(|| asked.next_back()).unwrap_or_default();
-        let made = |weight, style| Font { weight, style, ..plain.clone() };
+        let made = |own: &[String], weight, style| {
+            let family = own.iter().map(named).find(there).unwrap_or_else(|| plain.clone());
+            Font { weight, style, ..family }
+        };
+        let TerminalSettings { bold, italic, bold_italic, .. } = settings;
         let fonts = [
             plain.clone(),
-            made(FontWeight::BOLD, FontStyle::Normal),
-            made(FontWeight::NORMAL, FontStyle::Italic),
-            made(FontWeight::BOLD, FontStyle::Italic),
+            made(bold, FontWeight::BOLD, FontStyle::Normal),
+            made(italic, FontWeight::NORMAL, FontStyle::Italic),
+            made(bold_italic, FontWeight::BOLD, FontStyle::Italic),
         ];
         let ids = [0, 1, 2, 3].map(|index| system.resolve_font(&fonts[index]));
         let advance = system.advance(ids[0], size, 'M').map_or(size * 0.6, |size| size.width);
@@ -84,15 +109,21 @@ impl Inks {
             ascent: f32::from(system.ascent(ids[0], size)),
             descent: f32::from(system.descent(ids[0], size)).abs(),
             line_gap: 0.0,
-            size: settings.font_size,
+            size: measured,
         };
         Self {
-            metrics: Metrics::new(measure, settings.line_height, window.scale_factor()),
+            metrics: Metrics::adjusted(
+                measure,
+                settings.line_height,
+                settings.cell_height,
+                window.scale_factor(),
+            ),
             size,
             fonts,
             ids,
             rows: HashMap::new(),
             colors: Arc::clone(colors),
+            contrast: settings.minimum_contrast,
             shaped: 0,
         }
     }
@@ -132,6 +163,15 @@ impl Inks {
 
     fn make(&self, row: &RowContent, window: &Window) -> RowInk {
         let behind = self.colors.background;
+        // Lines and blocks a program draws keep the colours it chose for them.
+        let drawn = row;
+        let legible;
+        let row = if self.contrast > 1.0 {
+            legible = legible_row(row, behind, self.contrast);
+            &legible
+        } else {
+            row
+        };
         let mut ink = RowInk {
             backgrounds: runs::backgrounds(row)
                 .into_iter()
@@ -144,7 +184,7 @@ impl Inks {
             ..RowInk::default()
         };
         for (col, &cell) in row.cells.iter().enumerate() {
-            let style = row.style(cell);
+            let style = drawn.style(cell);
             if cell.clustered || cell.char < '\u{2500}' || style.invisible {
                 continue;
             }
@@ -258,6 +298,21 @@ impl Inks {
         let glyphs = self.shape(text, 0, window, |byte| span.cell(byte));
         (glyphs.into_iter().map(|glyph| Glyph { color, ..glyph }).collect(), col)
     }
+}
+
+fn legible_row(row: &RowContent, background: Rgb, least: f32) -> RowContent {
+    let mut row = RowContent {
+        version: row.version,
+        cells: row.cells.clone(),
+        styles: row.styles.clone(),
+        clusters: row.clusters.clone(),
+        wrapped: row.wrapped,
+    };
+    for style in &mut row.styles {
+        let behind = config_color(style.background.unwrap_or(background));
+        style.foreground = rgb(config_color(style.foreground).legible_on(behind, least));
+    }
+    row
 }
 
 /// The columns a character takes, near enough for text being composed: what

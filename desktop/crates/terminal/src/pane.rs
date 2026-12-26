@@ -9,14 +9,15 @@ use crate::pictures::{self, Name, Picture};
 use crate::questions::{self, Question};
 use crate::select::{self, Edge, Unit};
 use crate::session::{Ended, Session};
-use crate::settings::TerminalSettings;
+use crate::settings::{Padding, TerminalSettings, rgb};
 use crate::{drops, shell};
 use futures::StreamExt as _;
 use futures::channel::mpsc;
+use ghostty_config::{Action, CellColor, ClipboardAccess, CopyOnSelect};
 use ghostty_vt::{
     Clipboard, CursorShape, Error, Event, Frame, Key, KeyAction, KeyPress, Link, Mark, Modes,
     Modifiers, MouseAction, MouseButton, MouseEvent, MouseTracking, Options, Output, PointerShape,
-    Row, Scroll, Selection, SharedTerminal, Size, Terminal, TextFormat,
+    Rgb, Row, Scroll, Selection, SharedTerminal, Size, Terminal, TextFormat,
 };
 use gpui::{
     App, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
@@ -31,6 +32,9 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+mod binds;
+pub use binds::performs;
 
 actions!(terminal, [Copy, Paste, SelectAll]);
 
@@ -60,6 +64,8 @@ pub enum PaneEvent {
     Bell,
     /// The program is gone, and the pane may go.
     Closed,
+    /// What a key of the person's asks for, and the pane can't do itself.
+    Asked(Action),
     /// Anything else it said: its folder, notifications, progress, commands.
     Said(Event),
 }
@@ -102,6 +108,8 @@ pub struct TerminalPane {
     _platform: Option<Platform>,
     frame: Arc<Frame>,
     inks: Option<Inks>,
+    /// The font's size, when the person changed it here.
+    zoomed: Option<f32>,
     /// A frame was asked for and is not drawn yet.
     awaiting: bool,
     /// The grid's place in the window, once drawn.
@@ -118,6 +126,9 @@ pub struct TerminalPane {
     blinking: Option<Task<()>>,
     again: Option<(Instant, Task<()>)>,
     held: gpui::Modifiers,
+    /// Keys that did something of the app's: the program doesn't hear of their
+    /// being let go either.
+    swallowed: Vec<Key>,
     composing: String,
     composing_selection: Range<usize>,
     dragging: Option<Dragging>,
@@ -213,6 +224,7 @@ impl TerminalPane {
             session: None,
             frame,
             inks: None,
+            zoomed: None,
             awaiting: false,
             corner: gpui::Point::default(),
             size: Size::default(),
@@ -227,6 +239,7 @@ impl TerminalPane {
             blinking: None,
             again: None,
             held: gpui::Modifiers::default(),
+            swallowed: Vec::new(),
             composing: String::new(),
             composing_selection: 0..0,
             dragging: None,
@@ -398,7 +411,7 @@ impl TerminalPane {
                 cx.notify();
             }
             Event::ClipboardWrite { clipboard, text } => {
-                self.clipboards.write(clipboard, text, cx);
+                self.clipboard_written(clipboard, text, window, cx);
             }
             Event::ClipboardRead { clipboard } => self.clipboard_asked(clipboard, window, cx),
             Event::Reset => {
@@ -416,15 +429,41 @@ impl TerminalPane {
     /// A program wants the clipboard: only the person can say so. A refusal is
     /// an empty answer, so that the program does not wait for one.
     fn clipboard_asked(&mut self, from: Clipboard, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.clipboards.read(from, cx).unwrap_or_default();
-        if text.is_empty() || self.asking {
-            self.answer(from, "", window, cx);
+        let access = self.settings.clipboard_read;
+        let text = match access {
+            ClipboardAccess::Deny => String::new(),
+            _ => self.clipboards.read(from, cx).unwrap_or_default(),
+        };
+        if access == ClipboardAccess::Allow || text.is_empty() || self.asking {
+            let text = if access == ClipboardAccess::Allow { &text } else { "" };
+            self.answer(from, text, window, cx);
             return;
         }
         let question = questions::clipboard_read(self.name(), &text);
         self.question(&question, window, cx, move |pane, allowed, window, cx| {
             pane.answer(from, if allowed { &text } else { "" }, window, cx);
         });
+    }
+
+    fn clipboard_written(
+        &mut self,
+        to: Clipboard,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match self.settings.clipboard_write {
+            ClipboardAccess::Allow => self.clipboards.write(to, text, cx),
+            ClipboardAccess::Ask if !self.asking => {
+                let question = questions::clipboard_write(self.name(), &text);
+                self.question(&question, window, cx, move |pane, allowed, _, cx| {
+                    if allowed {
+                        pane.clipboards.write(to, text, cx);
+                    }
+                });
+            }
+            _ => {}
+        }
     }
 
     fn answer(&mut self, to: Clipboard, text: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -528,13 +567,20 @@ impl TerminalPane {
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let stroke = Self::stroke(&event.keystroke, window);
+        if self.composing.is_empty()
+            && !event.prefer_character_input
+            && self.bound(&stroke, window, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         // The app's own, on every system.
         if event.keystroke.modifiers.platform {
             return;
         }
         // An accent's first half, and on Windows what AltGr types: left alone
         // here, the system makes the text and gives it to the input handler.
-        let stroke = Self::stroke(&event.keystroke, window);
         let alt = self.terminal.with(|terminal| terminal.option_is_alt(stroke.modifiers));
         if (stroke.dead && !alt) || event.prefer_character_input {
             return;
@@ -550,10 +596,14 @@ impl TerminalPane {
     }
 
     fn key_up(&mut self, event: &KeyUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let stroke = Self::stroke(&event.keystroke, window);
+        if let Some(at) = self.swallowed.iter().position(|key| *key == stroke.key) {
+            self.swallowed.swap_remove(at);
+            return;
+        }
         if !self.composing.is_empty() || event.keystroke.modifiers.platform {
             return;
         }
-        let stroke = Self::stroke(&event.keystroke, window);
         let bytes = self.encode(&stroke, KeyAction::Release);
         if !bytes.is_empty() {
             self.write(bytes);
@@ -652,9 +702,13 @@ impl TerminalPane {
     }
 
     pub fn selected_text(&self) -> Option<String> {
+        self.selected(TextFormat::Plain)
+    }
+
+    fn selected(&self, format: TextFormat) -> Option<String> {
         self.terminal.with(|terminal| {
             let selection = terminal.selection()?;
-            Some(terminal.text(&selection, TextFormat::Plain)).filter(|text| !text.is_empty())
+            Some(terminal.text(&selection, format)).filter(|text| !text.is_empty())
         })
     }
 
@@ -673,7 +727,18 @@ impl TerminalPane {
         let put = move |terminal: &mut Terminal, text: &str, sure| {
             if pasted { terminal.paste(text, sure) } else { terminal.insert(text, sure) }
         };
-        match self.terminal.with(|terminal| put(terminal, text, false)) {
+        let settings = &self.settings;
+        let sure = pasted && !settings.paste_protection;
+        // A program that takes pastes whole doesn't make one safe, if the
+        // person says so.
+        let asks = pasted
+            && settings.paste_protection
+            && !settings.paste_bracketed_safe
+            && text.contains(['\n', '\r']);
+        let refused = || Err(ghostty_vt::UnsafePaste);
+        let bytes =
+            if asks { refused() } else { self.terminal.with(|terminal| put(terminal, text, sure)) };
+        match bytes {
             Ok(bytes) => self.typed(bytes, cx),
             // Another question is open: this one waits for the person to try
             // again rather than for a queue they can't see.
@@ -887,10 +952,16 @@ impl TerminalPane {
         }
         if event.button == gpui::MouseButton::Left
             && self.dragging.take().is_some()
-            && self.settings.copy_on_select
+            && self.settings.copy_on_select != CopyOnSelect::None
             && let Some(text) = self.selected_text()
         {
-            self.clipboards.write(Clipboard::Primary, text, cx);
+            let to = self.settings.copy_on_select;
+            if to != CopyOnSelect::Clipboard {
+                self.clipboards.write(Clipboard::Primary, text.clone(), cx);
+            }
+            if to != CopyOnSelect::Primary {
+                self.clipboards.write(Clipboard::Standard, text, cx);
+            }
         }
     }
 
@@ -935,12 +1006,15 @@ impl TerminalPane {
     pub(crate) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let Some(metrics) = self.inks.as_ref().map(|inks| inks.metrics) else { return };
         // Pixels of the screen, down the text when positive.
+        let faster = self.settings.scroll;
         let (delta, smooth) = match event.delta {
-            ScrollDelta::Pixels(delta) => (-f32::from(delta.y) * metrics.scale, true),
+            ScrollDelta::Pixels(delta) => {
+                (-f32::from(delta.y) * metrics.scale * faster.precision, true)
+            }
             ScrollDelta::Lines(delta) => {
                 // Elsewhere GPUI has made three lines of a notch already.
-                let lines = if cfg!(target_os = "macos") { 3.0 } else { 1.0 };
-                (-delta.y * lines * metrics.height, false)
+                let notch = if cfg!(target_os = "macos") { 1.0 } else { 3.0 };
+                (-delta.y / notch * faster.discrete * metrics.height, false)
             }
         };
         if delta == 0.0 || !delta.is_finite() {
@@ -1073,8 +1147,9 @@ impl TerminalPane {
     /// The pane is `bounds` large: starts the program the first time, and
     /// tells it of every change after, though not of each on the way.
     fn fit(&mut self, bounds: Bounds<Pixels>, metrics: &Metrics, cx: &mut Context<Self>) {
-        let room = |side: Pixels| f32::from(side) - self.settings.padding * 2.0;
-        let (cols, rows) = metrics.grid(room(bounds.size.width), room(bounds.size.height));
+        let Padding { left, right, top, bottom } = self.settings.padding;
+        let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (cols, rows) = metrics.grid(width - left - right, height - top - bottom);
         let (cell_width, cell_height) = (metrics.width as u32, metrics.height as u32);
         self.wanted = Size { cols, rows, cell_width, cell_height };
         if let Some(launch) = self.launch.take() {
@@ -1140,14 +1215,13 @@ impl TerminalPane {
     ) -> Drawing {
         let scale = window.scale_factor();
         if self.inks.as_ref().is_none_or(|inks| inks.metrics.scale != scale) {
-            self.inks = Some(Inks::new(&self.settings, &self.frame.colors, window));
+            self.inks =
+                Some(Inks::new(&self.settings, self.font_size(), &self.frame.colors, window));
             self.rest();
         }
         let metrics = self.inks.as_ref().map(|inks| inks.metrics).expect("just made");
         self.fit(bounds, &metrics, cx);
-        let whole =
-            |at: Pixels| px(((f32::from(at) + self.settings.padding) * scale).round() / scale);
-        self.corner = point(whole(bounds.origin.x), whole(bounds.origin.y));
+        self.corner = self.settings.padding.corner(bounds.origin, scale);
         let before = self.frame.scroll;
         // In this order: what comes after the frame is taken wakes the pane.
         self.awaiting = false;
@@ -1184,10 +1258,31 @@ impl TerminalPane {
             link: self.linked(&frame),
             pictures: self.placed(&frame, &metrics),
             selection: self.settings.selection,
+            selection_text: self.settings.selection_text,
+            cursor_colors: self.cursor_colors(&frame),
             padding: self.settings.padding,
             pointer: self.pointer(window, cx),
             frame,
         }
+    }
+
+    /// The cursor's colour, and that of the character under a block.
+    fn cursor_colors(&self, frame: &Frame) -> (Rgb, Rgb) {
+        let colors = &frame.colors;
+        let style = frame.cursor.at.and_then(|(col, row)| {
+            let content = &frame.rows.get(usize::from(row))?.content;
+            Some(*content.style(*content.cells.get(usize::from(col))?))
+        });
+        let one = |color| match color {
+            CellColor::Color(color) => rgb(color),
+            CellColor::Foreground => style.map_or(colors.foreground, |style| style.foreground),
+            CellColor::Background => {
+                style.and_then(|style| style.background).unwrap_or(colors.background)
+            }
+        };
+        let cursor = frame.cursor.color.or_else(|| self.settings.cursor_color.map(one));
+        let text = self.settings.cursor_text.map(one);
+        (cursor.unwrap_or(colors.foreground), text.unwrap_or(colors.background))
     }
 
     /// The cells of the link under the pointer, by the frame's rows.
@@ -1275,6 +1370,7 @@ fn options(settings: &TerminalSettings) -> Options {
         cursor: settings.cursor,
         cursor_blinks: settings.cursor_blinks,
         scrollback_lines: settings.scrollback_lines,
+        scrollback_bytes: settings.scrollback_bytes,
         option_as_alt: settings.option_as_alt,
         terminfo: shell::TERM.to_owned(),
         ..Options::default()

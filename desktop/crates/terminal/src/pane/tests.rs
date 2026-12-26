@@ -9,7 +9,7 @@ type Pane = Entity<TerminalPane>;
 fn open(cx: &mut TestAppContext) -> (Pane, &mut VisualTestContext) {
     let window = cx.add_empty_window();
     let pane = window.update(|window, cx| {
-        let settings = TerminalSettings { copy_on_select: true, ..TerminalSettings::default() };
+        let settings = TerminalSettings::default();
         TerminalPane::scripted(settings, window, cx).unwrap()
     });
     let root = pane.clone();
@@ -551,4 +551,295 @@ fn a_closed_pane_is_let_go_of(cx: &mut TestAppContext) {
     cx.update(|window, _| window.remove_window());
     cx.run_until_parked();
     assert!(left.upgrade().is_none());
+}
+
+fn apply(pane: &Pane, change: impl FnOnce(&mut TerminalSettings), cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        pane.update(cx, |pane, cx| {
+            let mut settings = pane.settings().clone();
+            change(&mut settings);
+            pane.apply(settings, window, cx);
+        });
+    });
+    cx.run_until_parked();
+}
+
+fn bind(pane: &Pane, lines: &[&str], cx: &mut VisualTestContext) {
+    let keys = ghostty_config::Keybinds::of(lines);
+    apply(pane, |settings| settings.keybinds = keys, cx);
+    written(pane, cx);
+}
+
+#[gpui::test]
+fn settings_change_and_the_screen_stays(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let lines: String = (0..60).map(|line| format!("line {line}\r\n")).collect();
+    feed(&pane, &(lines + "\x1b[31mred"), cx);
+    drag(&pane, (0, 1), (3, 1), cx);
+    let look = |cx: &mut VisualTestContext| {
+        pane.update(cx, |pane, _| {
+            let red = pane.frame.rows[usize::from(pane.frame.cursor.at.unwrap().1)].content.clone();
+            (pane.grid(), pane.corner, pane.frame.cursor.shape, red.style(red.cells[0]).foreground)
+        })
+    };
+    let (grid, corner, ..) = look(cx);
+    let held = |cx: &mut VisualTestContext| {
+        pane.update(cx, |pane, _| {
+            pane.terminal.with(|terminal| {
+                let all = terminal.all().unwrap();
+                terminal.text(&all, TextFormat::Plain)
+            })
+        })
+    };
+    let before = held(cx);
+    apply(
+        &pane,
+        |settings| {
+            settings.font_size *= 2.0;
+            settings.padding.left = 40.0;
+            settings.cursor = CursorShape::Bar;
+            settings.cursor_blinks = false;
+            settings.colors.palette[1] = Rgb::new(1, 2, 3);
+            settings.colors.background = Rgb::new(255, 255, 255);
+        },
+        cx,
+    );
+    let (larger, moved, shape, red) = look(cx);
+    assert!(larger.cols < grid.cols && larger.rows < grid.rows, "{larger:?} {grid:?}");
+    assert_eq!(moved.x - corner.x, px(32.));
+    assert_eq!((shape, red), (CursorShape::Bar, Rgb::new(1, 2, 3)));
+    assert_eq!(held(cx), before);
+    assert_eq!(selected(&pane, cx).as_deref(), Some("lin"));
+    let background = pane.update(cx, |pane, _| pane.frame.colors.background);
+    assert_eq!(background, Rgb::new(255, 255, 255));
+    // The same again draws nothing.
+    let frames = pane.update(cx, |pane, _| pane.stats().frames);
+    apply(&pane, |_| {}, cx);
+    assert_eq!(pane.update(cx, |pane, _| pane.stats().frames), frames);
+}
+
+#[gpui::test]
+fn bound_keys_write_what_they_say(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let lines = [
+        r"ctrl+a=text:\x15hi\n",
+        "ctrl+b=csi:17~",
+        "ctrl+c=esc:b",
+        "ctrl+d=ignore",
+        "unconsumed:ctrl+e=text:+",
+        "performable:ctrl+f=copy_to_clipboard",
+        "cmd+k=text:k",
+    ];
+    bind(&pane, &lines, cx);
+    for (keys, bytes) in [
+        ("ctrl-a", "\x15hi\n"),
+        ("ctrl-b", "\x1b[17~"),
+        ("ctrl-c", "\x1bb"),
+        ("ctrl-d", ""),
+        ("ctrl-e", "+\x05"),
+        // Nothing is selected: it is the program's.
+        ("ctrl-f", "\x06"),
+        ("cmd-k", "k"),
+        ("ctrl-g", "\x07"),
+    ] {
+        cx.simulate_keystrokes(keys);
+        assert_eq!(written(&pane, cx), bytes, "{keys}");
+    }
+    // Its letting go is not told of either.
+    feed(&pane, "\x1b[>3u", cx);
+    for (key, told) in [("ctrl-d", false), ("ctrl-g", true)] {
+        let keystroke = gpui::Keystroke::parse(key).unwrap();
+        cx.simulate_event(KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        written(&pane, cx);
+        cx.simulate_event(KeyUpEvent { keystroke });
+        assert_eq!(!written(&pane, cx).is_empty(), told, "{key}");
+    }
+}
+
+#[gpui::test]
+fn bound_keys_move_the_view_and_the_selection(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let lines: String = (0..200).map(|line| format!("line {line}\r\n")).collect();
+    feed(&pane, &lines, cx);
+    let binds = [
+        "ctrl+t=scroll_to_top",
+        "ctrl+b=scroll_to_bottom",
+        "ctrl+r=scroll_to_row:50",
+        "ctrl+d=scroll_page_down",
+        "ctrl+l=scroll_page_lines:-3",
+        "ctrl+a=adjust_selection:right",
+        "ctrl+s=select_all",
+        "ctrl+c=copy_to_clipboard",
+        "ctrl+k=clear_screen",
+    ];
+    bind(&pane, &binds, cx);
+    let first = |cx: &mut VisualTestContext| {
+        pane.update(cx, |pane, _| pane.terminal.with(|terminal| terminal.scroll_position().first))
+    };
+    let rows = u64::from(pane.update(cx, |pane, _| pane.grid().rows));
+    for (keys, at) in [
+        ("ctrl-t", 0),
+        ("ctrl-r", 50),
+        ("ctrl-d", 50 + rows),
+        ("ctrl-l", 47 + rows),
+        ("ctrl-b", 201 - rows),
+    ] {
+        cx.simulate_keystrokes(keys);
+        assert_eq!(first(cx), at, "{keys}");
+    }
+    drag(&pane, (0, 1), (3, 1), cx);
+    cx.simulate_keystrokes("ctrl-a ctrl-c");
+    let copied = cx.update(|_, cx| pane.read(cx).clipboards.read(Clipboard::Standard, cx));
+    assert_eq!(copied.as_deref(), Some("line"));
+    cx.simulate_keystrokes("ctrl-s");
+    assert!(selected(&pane, cx).unwrap().lines().count() >= 200);
+    cx.simulate_keystrokes("ctrl-k");
+    assert_eq!(selected(&pane, cx), None);
+    assert_eq!(pane.update(cx, |pane, _| pane.text()).trim(), "");
+    assert_eq!(written(&pane, cx), "");
+}
+
+#[gpui::test]
+fn the_font_grows_by_keys_and_outlives_a_reload(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let lines = ["ctrl+p=increase_font_size:3", "ctrl+m=decrease_font_size:500"];
+    bind(&pane, &[&lines[..], &["ctrl+0=reset_font_size"]].concat(), cx);
+    let size = |cx: &mut VisualTestContext| pane.update(cx, |pane, _| pane.font_size());
+    let own = size(cx);
+    cx.simulate_keystrokes("ctrl-p");
+    let larger = size(cx);
+    assert!((larger - own - 3.0 * crate::settings::POINT).abs() < 0.01);
+    apply(&pane, |settings| settings.font_size = 20.0, cx);
+    assert_eq!(size(cx), larger);
+    cx.simulate_keystrokes("ctrl-0");
+    assert_eq!(size(cx), 20.0);
+    cx.simulate_keystrokes("ctrl-m");
+    assert_eq!(size(cx), crate::settings::POINT);
+}
+
+#[gpui::test]
+fn what_the_pane_cant_do_is_the_apps(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    bind(&pane, &["ctrl+n=new_split:right"], cx);
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let told = asked.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&pane, move |_, event, _| {
+            if let PaneEvent::Asked(action) = event {
+                told.borrow_mut().push(action.name());
+            }
+        })
+        .detach();
+    });
+    cx.simulate_keystrokes("ctrl-n");
+    assert_eq!(*asked.borrow(), ["new_split"]);
+    assert_eq!(written(&pane, cx), "");
+}
+
+#[gpui::test]
+fn the_clipboard_is_as_open_as_the_person_says(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let clipboard = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| pane.read(cx).clipboards.read(Clipboard::Standard, cx))
+    };
+    let (write, read) = ("\x1b]52;c;c2VjcmV0\x07", "\x1b]52;c;?\x07");
+    apply(&pane, |settings| settings.clipboard_write = ClipboardAccess::Deny, cx);
+    feed(&pane, write, cx);
+    assert_eq!(clipboard(cx), None);
+    apply(&pane, |settings| settings.clipboard_write = ClipboardAccess::Ask, cx);
+    feed(&pane, write, cx);
+    assert!(cx.pending_prompt().unwrap().1.contains("secret"));
+    cx.simulate_prompt_answer("Deny");
+    cx.run_until_parked();
+    assert_eq!(clipboard(cx), None);
+    feed(&pane, write, cx);
+    cx.simulate_prompt_answer("Allow");
+    cx.run_until_parked();
+    assert_eq!(clipboard(cx).as_deref(), Some("secret"));
+
+    written(&pane, cx);
+    apply(&pane, |settings| settings.clipboard_read = ClipboardAccess::Deny, cx);
+    feed(&pane, read, cx);
+    assert_eq!(written(&pane, cx), "\x1b]52;c;\x1b\\");
+    apply(&pane, |settings| settings.clipboard_read = ClipboardAccess::Allow, cx);
+    feed(&pane, read, cx);
+    assert_eq!(written(&pane, cx), "\x1b]52;c;c2VjcmV0\x1b\\");
+    assert!(!cx.has_pending_prompt());
+}
+
+#[gpui::test]
+fn pastes_are_asked_about_as_the_person_says(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    put_on_clipboard(&pane, "one\ntwo", cx);
+    apply(&pane, |settings| settings.paste_protection = false, cx);
+    cx.dispatch_action(Paste);
+    assert_eq!(written(&pane, cx), "one\rtwo");
+    feed(&pane, "\x1b[?2004h", cx);
+    apply(
+        &pane,
+        |settings| {
+            settings.paste_protection = true;
+            settings.paste_bracketed_safe = false;
+        },
+        cx,
+    );
+    cx.dispatch_action(Paste);
+    assert_eq!(written(&pane, cx), "");
+    cx.simulate_prompt_answer("Paste");
+    assert_eq!(written(&pane, cx), "\x1b[200~one\ntwo\x1b[201~");
+}
+
+#[gpui::test]
+fn selecting_and_scrolling_are_the_persons_to_set(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, &"word\r\n".repeat(200), cx);
+    let clipboards = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let clipboards = &pane.read(cx).clipboards;
+            [Clipboard::Standard, Clipboard::Primary].map(|one| clipboards.read(one, cx).is_some())
+        })
+    };
+    apply(&pane, |settings| settings.copy_on_select = CopyOnSelect::None, cx);
+    drag(&pane, (0, 1), (3, 1), cx);
+    assert_eq!(clipboards(cx), [false, false]);
+    apply(&pane, |settings| settings.copy_on_select = CopyOnSelect::Clipboard, cx);
+    drag(&pane, (0, 2), (3, 2), cx);
+    assert_eq!(clipboards(cx), [true, false]);
+
+    let first = |cx: &mut VisualTestContext| {
+        pane.update(cx, |pane, _| pane.terminal.with(|terminal| terminal.scroll_position().first))
+    };
+    let notch = if cfg!(target_os = "macos") { 1.0 } else { 3.0 };
+    let last = first(cx);
+    wheel(&pane, ScrollDelta::Lines(point(0., notch)), cx);
+    assert_eq!(last - first(cx), 3);
+    apply(&pane, |settings| settings.scroll.discrete = 10.0, cx);
+    wheel(&pane, ScrollDelta::Lines(point(0., notch)), cx);
+    assert_eq!(last - first(cx), 13);
+}
+
+#[gpui::test]
+fn the_cursor_may_have_the_cells_colours(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "\x1b[38;2;1;2;3;48;2;4;5;6mx\r", cx);
+    let colors =
+        |cx: &mut VisualTestContext| pane.update(cx, |pane, _| pane.cursor_colors(&pane.frame));
+    let own = pane.update(cx, |pane, _| pane.frame.colors.clone());
+    assert_eq!(colors(cx), (own.foreground, own.background));
+    apply(
+        &pane,
+        |settings| {
+            settings.cursor_color = Some(CellColor::Foreground);
+            settings.cursor_text = Some(CellColor::Background);
+        },
+        cx,
+    );
+    assert_eq!(colors(cx), (Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)));
+    // A program's own is before it.
+    feed(&pane, "\x1b]12;#070809\x07", cx);
+    assert_eq!(colors(cx).0, Rgb::new(7, 8, 9));
 }
