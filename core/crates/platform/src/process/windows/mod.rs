@@ -1,0 +1,33 @@
+//! Windows' side: job objects, `ConPTY`, and one event object for each thing
+//! that is waited for.
+//!
+//! | Module | What |
+//! |---|---|
+//! | `sys` | handles, events, waiting, errors |
+//! | `line` | the command line and the environment, as the system takes them |
+//! | `pipes` | pipes whose reads and writes can be waited for beside other things |
+//! | `job` | what holds a child and everything it starts |
+//! | `spawn` | `CreateProcessW` |
+//! | `windowed` | what stays when its terminal closes |
+//! | `leader` | one child: its end, its job, its Ctrl-Break |
+//! | `processes`, `run`, `child`, `pty`, `detached` | as on the Unix side |
+
+mod child;
+mod console;
+mod detached;
+mod id;
+mod job;
+mod leader;
+pub(super) mod line;
+mod pipes;
+mod processes;
+mod pty;
+mod run;
+mod spawn;
+pub mod warden;
+mod windowed;
+
+pub use child::Child;
+pub use detached::{Detached, Held};
+pub use processes::Processes;
+pub use pty::{Pty, PtyReader, PtyWriter};

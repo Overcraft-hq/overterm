@@ -1,5 +1,6 @@
 //! Passwords and keys, in the system's own store: the login keychain on
-//! macOS, the Secret Service (GNOME Keyring, KWallet) on Linux.
+//! macOS, the Secret Service (GNOME Keyring, KWallet) on Linux, the Credential
+//! Manager on Windows.
 //!
 //! **There is no fallback.** Where there is no store the answer is
 //! [`SecretError::NoStore`], and the page says that nothing can be
@@ -33,6 +34,8 @@ mod memory;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(windows)]
+mod windows;
 
 use std::fmt;
 use std::sync::Arc;
@@ -135,8 +138,6 @@ pub enum SecretError {
     AnotherApps,
     #[error("the password store answered with an error: {0}")]
     Failed(String),
-    #[error("passwords can't be saved on Windows yet")]
-    NotYet,
 }
 
 /// Where secrets are kept. Every call may block for as long as a person takes
@@ -160,32 +161,21 @@ pub(crate) fn system_secrets() -> Arc<dyn SecretStore> {
     #[cfg(target_os = "linux")]
     return Arc::new(linux::SecretService::of_the_session());
     #[cfg(windows)]
-    return Arc::new(NotYet);
+    return Arc::new(windows::CredentialManager::default());
 }
 
-#[cfg(windows)]
-struct NotYet;
-
-#[cfg(windows)]
-impl SecretStore for NotYet {
-    fn read(&self, _: &SecretName) -> Result<Option<Secret>, SecretError> {
-        Err(SecretError::NotYet)
-    }
-
-    fn write(&self, _: &SecretName, _: &str, _: &Secret) -> Result<(), SecretError> {
-        Err(SecretError::NotYet)
-    }
-
-    fn remove(&self, _: &SecretName) -> Result<(), SecretError> {
-        Err(SecretError::NotYet)
-    }
+/// What the tests' own are saved under, so that none is taken for a person's:
+/// two runs on one computer don't meet either.
+#[cfg(test)]
+pub(crate) fn test_service() -> String {
+    format!("overterm-test-{}", std::process::id())
 }
 
 /// What every store has to do, for each one's test.
 #[cfg(test)]
 pub(crate) fn check_a_store(store: &dyn SecretStore) {
-    let name = SecretName::new("io.github.overcraft-hq.overterm.test", "4F0C|password");
-    let other = SecretName::new("io.github.overcraft-hq.overterm.test", "4F0C|ssh");
+    let name = SecretName::new(test_service(), "4F0C|password");
+    let other = SecretName::new(test_service(), "4F0C|ssh");
     assert!(store.read(&name).unwrap().is_none());
     store.write(&name, "Overterm test", &Secret::from("first".to_owned())).unwrap();
     store.write(&name, "Overterm test", &Secret::from("pässwort \n 2".to_owned())).unwrap();

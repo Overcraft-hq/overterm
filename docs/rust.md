@@ -17,7 +17,10 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
 | `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
+| `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
+| `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
+| `desktop/crates/editor` | the editor people see, over the two above: a file, or a text others embed |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
@@ -63,8 +66,7 @@ itself, with the reason, and each block says why it is sound
 `main` calls `process::warden::run_if_asked()` first, makes one `Platform` and
 one `Processes`, and hands them on; there is no global of either. The crate's
 documentation has the interface and what each system does
-(`cargo doc -p overterm-platform --open`). On Windows it compiles, and most of
-it still answers "not yet". Code over it does not:
+(`cargo doc -p overterm-platform --open`). Code over it does not:
 
 - **use `std::process`, `HOME` or `env::temp_dir()`**, but `Processes`,
   `Platform::environment()` and `Platform::folders()`;
@@ -267,17 +269,106 @@ crate; its `lib.rs` says which module does what. What holds it together:
   - **Bash isn't started as a login shell**, since such a one reads no file it
     is given: the script reads what a login shell would, and `logout` works,
     but `shopt login_shell` says off.
+  - **PowerShell** gets `overterm.ps1` after the person's profile, as text by
+    `-NoExit -Command`: Windows runs no script files until somebody turns them
+    on, and that setting isn't ours. It goes around their `prompt` and
+    PSReadLine's reader, throws nothing (each error would stay in their
+    `$Error`) and works in strict mode. It names each cmdlet with its module:
+    a name alone is looked for in every module there is, and with hundreds the
+    first prompt took more than 20 s. Without PSReadLine prompts are told
+    and commands aren't. Only signed scripts allowed by an administrator, or
+    PowerShell's constrained language: none of it. `cmd` has no script.
   - A shell starts plain when `shell-integration` is `none`, when it is none of
-    the three, when the scripts can't be written, when `/etc/zshenv` minds
+    these, when the scripts can't be written, when `/etc/zshenv` minds
     `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`. One started inside the
     first (`exec zsh`, ssh, sudo) is plain too.
   - Bash 3.2 has no `PS0`: commands are told by a `DEBUG` trap, only if the
     person has none, and a line that is one `( … )` isn't told.
   - After each command the shell takes the keyboard back from a program that
     asked for Kitty's keys and died.
-  - `shell/` is tried with real shells in empty homes
-    (`pane::tests::shells`), those the machine has. PowerShell has none: panes
-    on Windows start no shell yet.
+  - `shell/` is tried with real shells in empty homes (`pane::tests::shells`,
+    `powershell`), those the machine has. PowerShell finds a profile by the
+    registry, whatever home it is given: an isolated run's starts without the
+    person's and reads `profile.ps1` in its own home.
+
+### On Windows
+
+Between a program and the pane is the system's console, `ConPTY`: it draws what
+the program writes on a screen of its own and tells us of that screen, and it
+turns what we write into key presses. That it does so is the reason for most of
+what is otherwise there.
+
+- **The shell** is PowerShell 7 if it is found, else Windows PowerShell, else
+  `cmd`; the one that was asked for comes first (`Launch.shell`), then the
+  configuration's.
+- **Keys go as records** (win32-input-mode, `records.rs`) once the console asked
+  for them, which it does in its first words: as text, Ctrl+C and the arrows
+  work, but a lone Escape waits for the next key and is lost with it, and
+  Shift+Enter is Enter. A program that asks for Kitty's keys gets those.
+- **What passes**: colours, styles, titles, links, the marks (OSC 133), the
+  folder, notifications, the clipboard, Kitty's keyboard, bracketed paste,
+  synchronized output. **What it keeps for itself**: images (Kitty's and
+  sixel), questions about the terminal (DA1, DA2, DECRQM, colours), which it
+  answers itself or drops, and the mouse, unless the program asked the console
+  for it as well. A program that reads key events, as PowerShell and
+  `cmd` do, never sees a paste's brackets.
+- **There is no stopping a program for a while**: Suspend Tab has no
+  counterpart, and `Signal::unavailable` says why. Interrupt and Terminate are
+  one signal, Ctrl+Break.
+- **What a pane started ends with it**, by a job object: what runs in its
+  console, and helpers without one. A program that leaves the job on purpose
+  stays, and so does **one made for windows** (`code .`, a browser) with all it
+  started, when the tab closes and when the app quits. A program's own file
+  says which it is (`process/windows/windowed.rs`), so a browser that a tool
+  runs without a window stays as well if the tool leaves it, and a second
+  console (`start cmd`) ends, window or not. **When the app is killed or
+  crashes, windows end too**: only the system is left then, and it ends all
+  that is in the job.
+- **Heavy output is as fast as the console**, not as the pane:
+  `cargo run --release -p overterm-terminal --example through` writes 16 MB
+  through a pipe and through a terminal, and says how much of the time was
+  ours. On a desktop with Windows 11 (`conhost` 10.0.26100), in MB/s of what
+  the program wrote:
+
+  | | a pipe | the console alone | parsed, with frames |
+  |---|---|---|---|
+  | lines, 64 bytes a write | 42 | 1.9 | 1.9 |
+  | lines, 4 KB a write | 560 | 16 | 14 |
+  | lines, 64 KB a write | 1,184 | 20 | 15 |
+  | colours, 4 KB a write | 217 | 3.7 | 3.7 |
+  | other letters, 4 KB a write | 184 | 1.8 | 1.8 |
+  | whole screens, 4 KB a write | 293 | 58 | 48 |
+
+  Parsing and frames are at most 11 % of that time, and the rest is waiting
+  for the console: a program that writes line by line pays for each write, and
+  colours and other alphabets cost it several times plain text. Of whole
+  screens it tells only the last, so little of them arrives. The pipe's size
+  (`ROOM` in `console.rs`) changes nothing between 4 KB and 1 MB. The same
+  machine gave half of this at another time of the day, both columns alike. A
+  Mac takes 41, 124, 131, 65, 62 and 144 through its own.
+- **A watched folder is free, those above it aren't.** A worktree watched from
+  its top can be moved (`git worktree move`), removed and checked out over, its
+  folders replaced by files and back. While a folder *in* it is watched, all of
+  that works but one thing: Windows refuses to rename or move the worktree, or
+  any folder above the watched one, whoever asks. It works again some
+  milliseconds after the watcher is dropped, on whose own thread the folder is
+  let go. So a worktree is watched from its top, by one watcher for all who
+  want to know. A shell that stands in a folder holds it as well, as with any
+  terminal there.
+- **A newer console can be shipped** and isn't yet: Microsoft's
+  `Microsoft.Windows.Console.ConPTY` (MIT, a package of 1.7 MB; Windows 10 1809
+  and later) has the console as rewritten for Windows Terminal 1.22. It hands a
+  program's sequences on as they are instead of telling of a screen. Tried with
+  1.25.261218001: 6 to 20 times as fast for lines, colours and other alphabets
+  written in 4 to 64 KB, the same (1.1 times) in 64 bytes, 1.2 times for whole
+  screens. Images and questions about the terminal pass, and its widths of
+  characters agree with ours in 12 of 12 cases, the system's in 5. A
+  pane's console has 2.3 MB of its own instead of 1.4, and 11.9 MB in all
+  instead of 8.2. Our tests pass with it. That build crashes on processors
+  without AVX (microsoft/terminal#21082), so it takes a later one.
+- **WSL**: `overterm_platform::wsl` reads the list of distributions and writes
+  the command line and the paths; nothing starts one yet, and nothing here was
+  tried with one installed.
 
 ### Recordings
 
@@ -385,8 +476,21 @@ What holds it together:
   so no call of our own is needed.
 - **It is read again** when a file changes, the system turns light or dark, or
   a key asks (`reload_config`); `TerminalPane::apply` changes a pane that is
-  open. Only the limits of the scrollback and the shell's integration wait for
-  the next terminal.
+  open. Only the limits of the scrollback, the shell's integration and what is
+  started wait for the next terminal.
+- **`command` and `initial-command`** (`asked.rs`) come after `Launch.shell` and
+  before the person's shell; the second is for the first pane an app opens
+  (`Launch.started`). A line without a sign the system's shell would read is
+  started as it is, any other by `/bin/sh -c` or `cmd /c`; `shell:` always goes
+  there, `direct:` never. On Windows Ghostty has no `cmd` in between and knows
+  no quotes; here both work, and so do a path with spaces and an npm script's
+  name. A program that isn't found is said in the pane, and no other shell is
+  started for it. Its name is looked for in the app's own `PATH`, which is
+  short when a Mac's Finder started it: a whole path is safer.
+- **Our script goes by the program that is started**, and only when its
+  arguments leave it a person's shell (`-l`, `-i`; PowerShell's `-NoLogo`,
+  `-NoProfile`, `-ExecutionPolicy`). What `cmd` starts gets none, nor does a
+  shell behind another word (`exec zsh`, `env A=1 zsh`).
 
 ### The fonts inside the app
 
@@ -491,9 +595,11 @@ cost, `busy` whether two panes full of output and a table scrolled beside them
 keep the screen's rate, `icons` what a window full of icons costs, `images`
 what a pane costs when its images are at their limit (on a Mac with
 `MallocLargeCache=0`: its malloc keeps large blocks that were freed, and they
-count as the app's until the system wants them). Each run says first how long
-the first text took from the program's start. It never sends a key or a click
-to the system. On Linux GPUI can't take the picture: the file
+count as the app's until the system wants them), `editor` the editor with a
+file, a search and a conflict, and what a file of 50 MB and one of a single
+line cost. Each run says first how long the first text took from the program's
+start. It never sends a key or a click to the system. On Linux GPUI can't take
+the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
 `measure` says which card drew, or that software did, whose numbers say nothing
 of a card's.
@@ -510,8 +616,8 @@ seconds, and say when nobody could see it. `images` does the same.
 
 What no test here can show, since it takes a real keyboard, an input method, a
 screen reader or another app. The pane is done when a person has seen each of
-these, on a Mac, on X11 and on Wayland; with the shell at its prompt unless it
-says otherwise.
+these, on a Mac, on X11, on Wayland and on Windows; with the shell at its
+prompt unless it says otherwise.
 
 | Try | What should happen |
 |---|---|
@@ -526,6 +632,154 @@ says otherwise.
 | Mac: `sudo -k true`, and look at the password prompt; then change to another app and back; then Ctrl-C | Secure Keyboard Entry is on only while the prompt waits and this app is in front (`ioreg -l -w 0 \| grep SecureInput` has its process's number); after it, other apps' shortcuts work again. Nothing of it on Linux |
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
+| Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
+
+## The editor
+
+Two cores without an interface, and what people see over them.
+
+### The text (`overterm-text`)
+
+- **The rope is `ropey` 2.0.0-beta.1**, pinned exactly: it counts bytes,
+  characters, UTF-16 units and lines in the tree itself, a copy costs nothing,
+  and it is the rope of the view below, so the two share one text. It is a
+  beta: `tests/random.rs` holds random edits, undo and commands against a plain
+  `String` (`PROPTEST_CASES=60000 cargo test --release -p overterm-text --test
+  random` for a long run).
+- **Places are bytes**; `position` turns them into the other three.
+- **`Buffer`** is the text with its undo, a run of typing or of deleting one
+  step. Every edit gives back `Splice`s: what the syntax and the view follow.
+- **`Document`** is a buffer and its file. Saving is a value to run on another
+  thread. It writes a file beside the old one and renames it into place,
+  keeping permissions, links, line endings, a byte order mark and UTF-16. A
+  file changed outside is never written over: the save, or `Outcome`, gives a
+  `Conflict` back, and the person chooses its `Resolution`. A file that isn't
+  text is refused, one that isn't Unicode opens read only, and past 256 MB
+  nothing opens.
+- **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
+
+### The syntax (`overterm-syntax`)
+
+- **The pin** is `grammars/build.zig.zon`: Helix's release, each grammar at the
+  revision that release names, each with the hash Zig checks. They are one set:
+  bump them together, from Helix's `languages.toml`, then the revisions in the
+  licences' `source.toml`. A test compiles every query. Of two patterns for the
+  same node, the later wins.
+- **Built once a machine**, as Ghostty's core is, in `~/.cargo/overterm/syntax`
+  (25 MB, some seconds), always optimised, by the system's C and C++ compiler.
+  The program is about 25 MB larger for them, 4 MB compressed.
+- **`Syntax` stays with the interface.** `edit` moves what it knew with the
+  text; `parse` gives work for another thread, which `finish` takes back. Past
+  8 MB, or ten seconds, a text stays plain.
+- **`Tree::highlights`** says what is in some lines, the languages inside them
+  too, and `paint` makes one style a place of it.
+
+On an M1 Max, in release:
+
+| | |
+|---|---|
+| A 50 MB file opened, saved | 48 ms, 92 ms; 120 MB of memory |
+| A key in it, and all its matches of a word | 1 µs, 15 ms |
+| 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
+| 80 lines' highlights | 0.6 ms |
+
+### What people see (`overterm-editor`)
+
+**It is built on the editor of `gpui-base` 1.1.0** (Apache-2.0, part of
+gpui-kit; not the styled `gpui-component`), pinned exactly: it draws, scrolls,
+wraps, moves carets, and tells a screen reader. It is made for our GPUI and has
+our rope. Everything else is ours. `cargo doc -p overterm-editor --open` has
+the interface; it is one type, `EditorPane`.
+
+- **The view never edits.** It is read-only for good, so its own history never
+  runs: a key goes to a command of ours, that to the `Buffer`, and what the
+  buffer did (its `Splice`s) is done again in the view (`bridge.rs`). What an
+  input method composes goes the same way, for our `InputHandler` is registered
+  after the view's. `tests/random.rs` holds the two texts beside each other
+  after any mix of typing, composing, every command, undo and others' texts
+  (`PROPTEST_CASES=4000` for a long run).
+- **A long text comes in pieces** (`filling.rs`). The view measures every line
+  it is given, on the interface's thread, about 30 ms a MB. It gets as much as
+  fills the window at once and the rest between keys and frames; the buffer has
+  all of it, so what is typed, saved, found or undone meanwhile is the whole
+  text's. So does what replaces more than 1 MB at once.
+- **The keys are one list** (`keys.rs`): each command's name, its keys on each
+  system, and where it works. A shortcut system takes it from there.
+- **Colours are one table**, `Look`, made from the terminal's until the app has
+  a look of its own: `Look::of_terminal`, `EditorPane::set_look`.
+- **Parsing, highlights and finding** are on other threads; the view is given
+  what is on the screen and a little more.
+- **A file is watched** by its folder, never the home folder: there, and where
+  nothing watches, it is asked every two seconds while its window is in front.
+- **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
+  line or a whole area, read-only, no line numbers. `EditorEvent` tells of
+  changes and, for a line, of Return.
+
+Until there are tabs, `overterm-app <file>` opens a file in a window of its own.
+
+What it doesn't do: replace, compare the two sides of a conflict, fold, a
+context menu, a middle click's paste on Linux, a file that isn't there yet, or
+letting assistive programs change the text (they read it, and type as a
+keyboard does). A line over 10,000 bytes has no colours, and a text with one
+is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
+work as the view has them (Option- or Alt-click, one above or below, the next
+occurrence).
+
+On an M1 Max in release, milliseconds of the interface's thread, half of them
+below the first number and all below the second:
+
+| | 50 MB of source | 7.9 MB in its colours | one line of 5 MB |
+|---|---|---|---|
+| A key and its frame | 0.8, 2.0 | 1.5, 3.8 | 9.4, 15 |
+| Scrolled three lines, a frame | 0.8, 1.2 | 0.8, 1.1 | 0.1, 0.2 |
+| Scrolled five screens, a frame | 2.7, 8.5 | 2.6, 8.0 | 0.1, 0.2 |
+| The next match and its frame | 1.6, 2.8 | 1.6, 2.8 | 0.2, 0.4 |
+| Its beginning given to the view | 17 | 9 | 19 |
+| All its lines indented; taken back | 900; 580 | 240; 95 | 9; 8 |
+| Another text in its place; taken back | 30; 48 | 120; 61 | 150; 100 |
+
+In the app's own window nothing held it over 12 ms: not a file of 50 MB coming
+in, nor keys, scrolling and finding in it. The beginning of one is there 80 ms
+after it was asked for, and it takes 470 MB, since the view keeps a rope and a
+map of the lines of its own. **Over what was aimed at** (8 ms a
+key and a frame, 50 ms for anything) are a key in a line of 5 MB, for the view
+indexes such a line again whole; five screens scrolled at once, at worst; and
+what changes a text of many megabytes all over, a command on every line or
+another text in its place, for a `Buffer` is edited on the interface's thread.
+
+`OVERTERM_MEASURE=<file> cargo test --release -p overterm-editor --lib --
+--ignored --nocapture measure` says them for any file (a copy of it), and the
+app's `diagnose` (`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
+
+#### Pictures without a screen
+
+GPUI draws a window nobody has to see, on macOS (Metal) and on Linux (Vulkan,
+software's too), and gives its picture back. `tests/pictures.rs` does it, and
+any crate's tests can: `HeadlessAppContext::with_platform` with the system's
+text (`AppleTextSystem`, `CosmicTextSystem`) and its headless renderer
+(`MetalHeadlessRenderer`, `WgpuHeadlessRenderer`), both from GPUI's crates with
+their `test-support` feature, then `open_window`, `window.draw`, and
+`capture_screenshot`. `window.activate_window()` first: a window that isn't the
+active one shows no caret and no selection. Windows has no such renderer. A
+test looks for colours, not for a whole picture: fonts differ between
+machines. `OVERTERM_PICTURES=<folder>` keeps them to look at.
+
+### To try by hand in the editor
+
+`cargo run --release -p overterm-app -- <file>`, on a Mac, on X11 and on
+Wayland.
+
+| Try | What should happen |
+|---|---|
+| Turkish Q: `ğ ü ş ı ö ç İ`; dead keys `^` `¨` `~` before `a` | Each letter once; `â ä ã`, the accent underlined while it waits; one undo takes back what was typed at a go |
+| Mac: hold `e`, choose `é` | It takes the `e`'s place |
+| Japanese (`nihongo`, Space, Return), Chinese Pinyin (`nihao`, 1) | Underlined at the caret; the suggestions open right below it, also after a scroll; the text arrives once; one undo takes back the word; Esc while composing leaves the text as it was |
+| The same with two carets (Option-click, or Alt) | It is composed at one and arrives at both |
+| Click elsewhere, or change the window, while composing | What was composed stays, once, and the next key works |
+| VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
+| Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
+| Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
+| Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
 
 ## 3D files (`overterm-model3d`)
 
@@ -548,8 +802,8 @@ notes out, or a sentence for a person. Nothing is drawn here.
 allows:
 
 - STEP: nothing old enough. OpenCASCADE, what the Swift app has, is LGPL, two
-  and a half million lines of C++, or seven megabytes of WebAssembly that need
-  an engine. Of the crates in Rust that make triangles, most younger than half
+  and a half million lines of C++, or WebAssembly that needs an engine. Of the
+  crates in Rust that make triangles, most younger than half
   a year, the best (`haecceity`, 0.7) reads what we do, with 420,000 lines
   behind it and 44 releases in two months. If ours has to be given up,
   that is the one.
@@ -661,8 +915,8 @@ Swift app's fields (`group`, `name`, `version`, `license`, `url`), with
 
 It holds the crates in `overterm-app` for `deny.toml`'s targets, not those that
 only run in a build or a test (build scripts', procedural macros'), then
-Ghostty's terminal core, what is linked into it, the fonts, and Zig's and
-Rust's own libraries.
+Ghostty's terminal core, what is linked into it, the fonts, tree-sitter's
+grammars and Helix's queries, and Zig's and Rust's own libraries.
 
 **The list isn't checked in.** It is made from `Cargo.lock` and the crates' own
 sources, so it can't fall behind and two people can't conflict over it: a
@@ -722,7 +976,7 @@ place in the workspace, the same in every worktree, and trusts the files'
 dates. `cargo clean` in one also emptied it for both.
 
 What worktrees do share safely, with nothing to set: the crates' sources
-(`~/.cargo/registry`) and Ghostty's terminal core.
+(`~/.cargo/registry`), Ghostty's terminal core and the grammars.
 
 To begin a new worktree without the first build and its GB:
 

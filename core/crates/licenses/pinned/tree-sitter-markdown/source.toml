@@ -1,0 +1,6 @@
+name = "tree-sitter-markdown"
+version = "62516e8c7838"
+license = "MIT"
+url = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "62516e8c78380e3b51d5b55727995d2c511436d8"

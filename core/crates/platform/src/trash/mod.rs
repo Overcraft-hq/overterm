@@ -5,8 +5,9 @@
 //!   remembers where the item was, for the Finder's Put Back.
 //! - **Linux**: the freedesktop.org Trash specification 1.0, written here:
 //!   the `trash` crate is archived and says it is unmaintained (December 2026).
-//! - **Windows**: not yet. It will be `IFileOperation`, whose recycle bin
-//!   refuses what is too large for it, and must not delete it instead.
+//! - **Windows**: `IFileOperation`, the Explorer's own. What has no recycle
+//!   bin (another computer's disk) is refused, and the person asked before
+//!   anything is deleted that is too large for theirs.
 //!
 //! Nothing here ever deletes: what can't go to the trash stays where it is,
 //! and the error says why.
@@ -17,6 +18,8 @@
 mod freedesktop;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(windows)]
+mod windows;
 
 use std::fs;
 use std::io;
@@ -36,8 +39,6 @@ pub enum TrashError {
     NoTrash { path: PathBuf, source: io::Error },
     #[error("{} couldn't go to the trash: {why}", path.display())]
     Failed { path: PathBuf, why: String },
-    #[error("nothing can go to the recycle bin on Windows yet")]
-    NotYet,
 }
 
 /// Where deleted things go. From [`Platform::trash`](crate::Platform::trash).
@@ -75,7 +76,7 @@ impl Trash {
             #[cfg(target_os = "linux")]
             Where::System => freedesktop::put(&path),
             #[cfg(windows)]
-            Where::System => Err(TrashError::NotYet),
+            Where::System => windows::put(&path),
         }
     }
 }

@@ -3,7 +3,7 @@
 //! [`Reader::read`] gives a [`Loaded`]: the [`Config`], in which a key nobody
 //! set is `None`, and [`NotApplied`], every line that has no effect with the
 //! reason. A wrong line never stops the others, and nothing in the files is
-//! run or written.
+//! written. Nothing is run either: `command` is only told of.
 //!
 //! | Module | What |
 //! |---|---|
@@ -33,8 +33,8 @@ pub use action::{
 };
 pub use color::{CellColor, Rgb};
 pub use config::{
-    Adjustment, ClipboardAccess, Config, CopyOnSelect, CursorStyle, FontFeature, OptionAsAlt,
-    ScrollMultiplier, ShellFeatures, ShellIntegration,
+    Adjustment, ClipboardAccess, Command, Config, CopyOnSelect, CursorStyle, FontFeature,
+    OptionAsAlt, ScrollMultiplier, ShellFeatures, ShellIntegration,
 };
 pub use keybind::{Binding, BoundKey, Keybinds, Modifiers, Press, Trigger};
 pub use keys::PhysicalKey;

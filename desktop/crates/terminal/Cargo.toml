@@ -19,7 +19,7 @@ image.workspace = true
 overterm-fonts = { path = "../fonts" }
 overterm-platform = { path = "../../../core/crates/platform" }
 unicode-properties = { version = "0.1", default-features = false, features = ["emoji"] }
-unicode-segmentation = "1.12"
+unicode-segmentation.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Which key it is, and which Option: GPUI gives neither.
@@ -39,6 +39,8 @@ gpui_renderer_wgpu.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
 gpui_platform_windows.workspace = true
+# For `examples/through.rs`.
+windows = { workspace = true, features = ["Win32_System_Console"] }
 
 [lints]
 workspace = true
