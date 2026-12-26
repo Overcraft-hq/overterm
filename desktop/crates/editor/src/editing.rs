@@ -75,7 +75,9 @@ impl EditorPane {
         self.whole_word = false;
         if !splices.is_empty() {
             self.mind_long_lines(splices, window, cx);
-            self.colors.follow(&text, splices);
+            if let Some(old) = self.colors.follow(&text, splices) {
+                cx.background_executor().spawn(async move { drop(old) }).detach();
+            }
             self.parse(cx);
             self.search_followed(splices, cx);
             cx.emit(EditorEvent::Changed);
