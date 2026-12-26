@@ -5,6 +5,7 @@ use futures::channel::mpsc;
 use ghostty_vt::{Event, SharedTerminal, Size};
 use overterm_platform::process::{Command, Exit, ProcessError, Processes, Pty, PtySize};
 use std::io::Read as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc as queue;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -52,8 +53,10 @@ impl News {
     }
 }
 
+#[derive(Default)]
 struct Shared {
     news: Mutex<News>,
+    hushed: AtomicBool,
     pty: Mutex<Option<Arc<Pty>>>,
 }
 
@@ -78,7 +81,7 @@ impl Session {
         command: impl FnOnce() -> Command + Send + 'static,
         wake: mpsc::Sender<()>,
     ) -> Self {
-        let shared = Arc::new(Shared { news: Mutex::default(), pty: Mutex::new(None) });
+        let shared = Arc::new(Shared::default());
         let (typed, to_write) = queue::channel();
         let weak = Arc::downgrade(&shared);
         let session = Self { shared, typed: typed.clone() };
@@ -128,6 +131,12 @@ impl Session {
         std::mem::take(&mut lock(&self.shared.news))
     }
 
+    /// Whether output alone is worth no word: a frame is due already, or nobody
+    /// is looking. Events are told of all the same.
+    pub fn hush(&self, hush: bool) {
+        self.shared.hushed.store(hush, Ordering::SeqCst);
+    }
+
     /// Tells the program its size. Blocks for a moment: not on the interface's
     /// thread.
     pub fn resizer(&self) -> impl Fn(Size) + Send + use<> {
@@ -173,11 +182,16 @@ fn read(
             let _ = typed.send(output.replies);
         }
         let Some(shared) = shared.upgrade() else { continue };
-        if !output.events.is_empty() {
+        let quiet = output.events.is_empty();
+        if !quiet {
             lock(&shared.news).add(output.events);
         }
-        // Full means it has been told and has not looked yet.
-        let _ = wake.try_send(());
+        // Looked at after the terminal has the output: a frame taken since the
+        // hush was lifted has it, or this tells of it.
+        if !quiet || !shared.hushed.load(Ordering::SeqCst) {
+            // Full means it has been told and has not looked yet.
+            let _ = wake.try_send(());
+        }
     }
 }
 
@@ -278,6 +292,29 @@ mod tests {
                 screen(&["echo $((40 + 2)); stty size\r"], |text| text.contains("12 60"));
             assert!(text.contains("42"), "{text}");
             assert_eq!(ended, None);
+        }
+
+        #[test]
+        fn hushed_it_tells_of_events_and_the_end_alone() {
+            let platform = Platform::isolated(App::OVERTERM).unwrap();
+            let processes = Processes::new(Guard::Nobody).unwrap();
+            let terminal = SharedTerminal::new(&Options::default()).unwrap();
+            let (wake, mut woken) = mpsc::channel(1);
+            let environment = platform.environment();
+            let script = "read go; for i in 1 2 3 4 5; do echo $i; sleep 0.02; done; \
+                          printf '\\033]2;named\\007'; read go";
+            let command = Command::new("/bin/sh", environment).args(["-c", script]);
+            let size = Size::default();
+            let session = Session::start(terminal.clone(), processes, size, || command, wake);
+            session.hush(true);
+            session.write(b"\r".to_vec());
+            futures::executor::block_on(woken.next());
+            assert_eq!(session.news().events, [Event::Title("named".into())]);
+            assert!(terminal.frame().text().contains('5'));
+            session.write(b"\r".to_vec());
+            while session.news().ended.is_none() {
+                futures::executor::block_on(woken.next());
+            }
         }
 
         #[test]

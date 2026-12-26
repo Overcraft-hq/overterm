@@ -16,6 +16,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
 | `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
+| `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
@@ -164,6 +165,55 @@ request, a notification or a resize is an event for the pane to answer.
 
 To bump Ghostty: the pin, `GHOSTTY` in `ghostty-vt-sys`, `make rust-bindings`,
 then read the diff of the bindings and run the tests on every platform.
+
+## The terminal pane
+
+`desktop/crates/terminal` is the GPUI view over `ghostty-vt` and the platform
+crate; its `lib.rs` says which module does what. What holds it together:
+
+- **The interface waits for nothing.** A session's threads read the program,
+  parse it, write the replies at once and write what is typed. The interface is
+  woken when there is something new to draw and takes a frame only as it draws
+  one; while a frame is due, or the window can't be seen, output wakes nobody
+  (`Session::hush`). A pty is always read to its end.
+- **Cells are whole pixels of the screen**, measured again when the scale
+  changes. A row is shaped when its version changes and kept (`Inks`).
+- **Box drawing, blocks, braille, sextants and Powerline's separators are
+  drawn by us** (`sprites`), never the font's, so that they join.
+- **Keys go through the terminal's encoder**, whatever they are. On a Mac the
+  system's own event is read (`keys::native`): GPUI's leaves out which Option
+  it was and what the key types without it. A dead key is left to the system,
+  whose input method answers through `PaneInput`. ⌘ is the app's.
+- **The clipboard's rules**: a paste that could run something is asked about,
+  a program's reading always is, and a refusal answers it with nothing. An
+  isolated run has a clipboard of its own.
+- **A link is opened only for `http`, `https` and `mailto`**: the program chose
+  the address.
+- **No shell integration.** Ghostty's scripts for zsh and bash are under the
+  GPL and can't ship with Overterm. Its description of the terminal
+  (`terminfo/xterm-ghostty`, MIT) does, written to the support folder.
+
+### Looking at the pane
+
+Its checks run in GPUI's test window (`src/pane/tests.rs`), and what they can't
+show is looked at with the app's `diagnose` feature, which is in no build that
+ships:
+
+```sh
+OVERTERM_ISOLATED=1 OVERTERM_DIAGNOSE=/tmp/look OVERTERM_DIAGNOSE_ONLY=pictures \
+  cargo run --release -p overterm-app --features diagnose
+```
+
+The app opens its window without activating it, types from inside, and writes
+to the folder: `pictures` made-up screens (text in many scripts, boxes, a
+process monitor, an agent's prompt, images), `shell` a real shell and vim in an
+empty home, `measure` what frames, output and idling cost. It never sends a key
+or a click to the system. On Linux GPUI can't take the picture: the file
+`showing` names the screen that is up, for a picture taken from outside.
+
+A window others cover isn't drawn, which is the point of it; `measure` keeps
+its own above them for the half minute it takes, and says when nobody could
+see it.
 
 ## Licences and advisories
 

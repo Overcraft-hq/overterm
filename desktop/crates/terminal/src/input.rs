@@ -3,14 +3,16 @@
 //! edit: only what is being composed is theirs, the rest is typed.
 
 use crate::pane::TerminalPane;
-use gpui::{App, Bounds, Entity, InputHandler, Pixels, Point, UTF16Selection, Window};
+use gpui::{App, Bounds, Entity, InputHandler, Pixels, Point, UTF16Selection, WeakEntity, Window};
 use std::ops::Range;
 
-pub struct PaneInput(Entity<TerminalPane>);
+/// The system's window keeps this past its closing, so it doesn't hold the
+/// pane, nor the shell in it.
+pub struct PaneInput(WeakEntity<TerminalPane>);
 
 impl PaneInput {
     pub fn new(pane: &Entity<TerminalPane>) -> Self {
-        Self(pane.clone())
+        Self(pane.downgrade())
     }
 }
 
@@ -21,12 +23,12 @@ impl InputHandler for PaneInput {
         _: &mut Window,
         cx: &mut App,
     ) -> Option<UTF16Selection> {
-        let range = self.0.read(cx).composing_selection();
+        let range = self.0.upgrade()?.read(cx).composing_selection();
         Some(UTF16Selection { range, reversed: false })
     }
 
     fn marked_text_range(&mut self, _: &mut Window, cx: &mut App) -> Option<Range<usize>> {
-        let length = self.0.read(cx).composing().encode_utf16().count();
+        let length = self.0.upgrade()?.read(cx).composing().encode_utf16().count();
         (length > 0).then_some(0..length)
     }
 
@@ -37,7 +39,7 @@ impl InputHandler for PaneInput {
         _: &mut Window,
         cx: &mut App,
     ) -> Option<String> {
-        let units: Vec<u16> = self.0.read(cx).composing().encode_utf16().collect();
+        let units: Vec<u16> = self.0.upgrade()?.read(cx).composing().encode_utf16().collect();
         let range = range.start.min(units.len())..range.end.min(units.len());
         *adjusted = Some(range.clone());
         units.get(range).map(String::from_utf16_lossy)
@@ -50,7 +52,7 @@ impl InputHandler for PaneInput {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.0.update(cx, |pane, cx| pane.composed(text, window, cx));
+        let _ = self.0.update(cx, |pane, cx| pane.composed(text, window, cx));
     }
 
     fn replace_and_mark_text_in_range(
@@ -61,12 +63,12 @@ impl InputHandler for PaneInput {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.0.update(cx, |pane, cx| pane.compose(text, selected, window, cx));
+        let _ = self.0.update(cx, |pane, cx| pane.compose(text, selected, window, cx));
     }
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut App) {
         // What was there stays, as typed text.
-        self.0.update(cx, |pane, cx| {
+        let _ = self.0.update(cx, |pane, cx| {
             let text = pane.composing().to_owned();
             pane.composed(&text, window, cx);
         });
@@ -78,7 +80,7 @@ impl InputHandler for PaneInput {
         _: &mut Window,
         cx: &mut App,
     ) -> Option<Bounds<Pixels>> {
-        self.0.read(cx).composing_bounds(range.start)
+        self.0.upgrade()?.read(cx).composing_bounds(range.start)
     }
 
     fn character_index_for_point(

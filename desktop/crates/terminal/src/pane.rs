@@ -188,6 +188,7 @@ impl TerminalPane {
             cx.observe_window_visibility(window, |pane, visibility, _, cx| {
                 pane.visible = visibility == WindowVisibility::Visible;
                 pane.awaiting = false;
+                pane.hush();
                 cx.notify();
             }),
         ];
@@ -325,7 +326,16 @@ impl TerminalPane {
 
     fn redraw(&mut self, cx: &mut Context<Self>) {
         self.awaiting = self.visible;
+        self.hush();
         cx.notify();
+    }
+
+    /// Output says nothing while a frame that will have it is due, nor to a
+    /// pane nobody sees.
+    fn hush(&self) {
+        if let Some(session) = &self.session {
+            session.hush(self.awaiting || !self.visible);
+        }
     }
 
     fn ended(&mut self, ended: Ended, cx: &mut Context<Self>) {
@@ -1139,8 +1149,10 @@ impl TerminalPane {
             |at: Pixels| px(((f32::from(at) + self.settings.padding) * scale).round() / scale);
         self.corner = point(whole(bounds.origin.x), whole(bounds.origin.y));
         let before = self.frame.scroll;
-        self.frame = self.terminal.frame();
+        // In this order: what comes after the frame is taken wakes the pane.
         self.awaiting = false;
+        self.hush();
+        self.frame = self.terminal.frame();
         if self.shift > 0.0 && self.frame.scroll.is_at_bottom() && self.frame.scroll != before {
             // Following the output, the line half scrolled in is another.
             self.rest();

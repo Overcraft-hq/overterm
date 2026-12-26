@@ -20,6 +20,7 @@ publish = false
 gpui = "=0.3.0"
 # GPUI's own, for the type it takes a picture's pixels in.
 image = { version = "0.25", default-features = false }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
 serde_json = "1"
 toml = "1"
 

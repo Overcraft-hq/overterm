@@ -24,7 +24,10 @@ pub struct Stroke {
 
 impl Stroke {
     pub fn press(&self, action: KeyAction, option_is_alt: bool) -> KeyPress<'_> {
-        let text = if option_is_alt { &self.plain } else { &self.text };
+        // Only a Mac's Option changes what a key types: elsewhere the text is
+        // the layout's own, which `plain` can only guess at.
+        let mac = cfg!(target_os = "macos");
+        let text = if mac && option_is_alt { &self.plain } else { &self.text };
         // As Ghostty has it: Control and Command never make text, and the
         // others are taken to have.
         let mut consumed = Modifiers::NONE;
@@ -34,7 +37,7 @@ impl Stroke {
             }
         }
         // Off a Mac, Alt is Alt: it types nothing of its own.
-        let typed_by_option = cfg!(target_os = "macos") && !option_is_alt;
+        let typed_by_option = mac && !option_is_alt;
         if typed_by_option && self.modifiers.contains(Modifiers::ALT) {
             consumed = consumed | Modifiers::ALT;
         }

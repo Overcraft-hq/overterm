@@ -462,3 +462,93 @@ fn a_program_that_ends_badly_at_once_is_said(cx: &mut TestAppContext) {
     let text = pane.update(cx, |pane, _| pane.text());
     assert!(text.contains("The shell could not be started: not here yet."), "{text}");
 }
+
+/// With a real shell where there are terminals for one; where there are none
+/// yet, on Windows, the pane says so and stays.
+#[gpui::test]
+fn a_pane_starts_the_shell_or_says_why_not(cx: &mut TestAppContext) {
+    use overterm_platform::App as Name;
+    use overterm_platform::process::warden::Guard;
+    // The shell answers when it does, not when the test's clock says.
+    cx.executor().allow_parking();
+    let platform = Platform::isolated(Name::OVERTERM).unwrap();
+    let processes = Processes::new(Guard::Nobody).unwrap();
+    let launch = Launch { platform, processes, directory: None };
+    let cx = cx.add_empty_window();
+    let pane = cx.update(|window, cx| {
+        let settings = TerminalSettings::default();
+        let pane = TerminalPane::open(launch, settings, window, cx).unwrap();
+        window.replace_root(cx, |_, _| Root(pane.clone()));
+        pane
+    });
+    cx.run_until_parked();
+    let wanted = if cfg!(windows) {
+        "The shell could not be started"
+    } else {
+        pane.update(cx, |pane, cx| {
+            pane.type_text("echo $((40 + 2)) $TERM", cx);
+            pane.press(Key::Enter, Modifiers::NONE, cx);
+        });
+        "42 xterm-ghostty"
+    };
+    let begun = Instant::now();
+    loop {
+        cx.run_until_parked();
+        let text = pane.update(cx, |pane, _| pane.text());
+        if text.contains(wanted) {
+            break;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(20), "{text}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    if cfg!(windows) {
+        return;
+    }
+    // Ended by the person, it is gone. Well ended: a test is quick enough for
+    // a failure to be taken for a shell that never came up.
+    let closed = std::rc::Rc::new(std::cell::Cell::new(false));
+    let told = closed.clone();
+    let _watching = cx.update(|_, cx| {
+        cx.subscribe(&pane, move |_, event, _| {
+            told.set(told.get() || matches!(event, PaneEvent::Closed));
+        })
+    });
+    pane.update(cx, |pane, cx| {
+        pane.type_text("exit 0", cx);
+        pane.press(Key::Enter, Modifiers::NONE, cx);
+    });
+    while !closed.get() {
+        assert!(
+            begun.elapsed() < Duration::from_secs(40),
+            "{}",
+            pane.update(cx, |pane, _| pane.text())
+        );
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // The isolated run's folder goes with the pane.
+    drop(pane);
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_screen_reader_can_come_while_the_pane_is_open(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "Türkçe 日本語 👩‍💻\r\n$ ", cx);
+    cx.simulate_accessibility_activation();
+    cx.run_until_parked();
+    feed(&pane, "more", cx);
+    assert!(pane.update(cx, |pane, _| pane.frame.text()).contains("$ more"));
+}
+
+#[gpui::test]
+fn a_closed_pane_is_let_go_of(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "\x1b[1 qtext\x1b_Ga=T,f=32,s=1,v=1,i=1,q=2;/wAA/w==\x1b\\", cx);
+    let left = pane.downgrade();
+    drop(pane);
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert!(left.upgrade().is_none());
+}

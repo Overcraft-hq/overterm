@@ -206,11 +206,14 @@ impl Diagnosis {
         self.sample("dense output, as fast as it comes", 6, &shown, &mut report, cx).await;
         shown.control_c(cx);
         pause(cx, 700).await;
-        shown.enter("clear; i=0; while :; do i=$((i+1)); printf '\\r%s' $i; done", cx);
+        shown.enter(
+            "printf '\\033[H\\033[2J'; i=0; while :; do i=$((i+1)); printf '\\r%s' $i; done",
+            cx,
+        );
         self.sample("one row changing", 6, &shown, &mut report, cx).await;
         shown.control_c(cx);
         pause(cx, 700).await;
-        shown.enter("clear", cx);
+        shown.enter("printf '\\033[H\\033[2J'", cx);
         pause(cx, 500).await;
         self.sample("idle after it, 10,000 lines held", 6, &shown, &mut report, cx).await;
         let memory = cx.update(|cx| shown.pane.read(cx).memory());
@@ -240,16 +243,21 @@ impl Diagnosis {
         let (before, drawn) = (stats(cx), histogram(cx));
         let cpu = usage(&self.launch.processes, cx).await;
         let begun = Instant::now();
-        // How late the interface's thread is for a timer of its own.
+        // How late the interface's thread is for a timer of its own; seldom
+        // when idle, for the timers not to be what is measured.
+        let every = if name.starts_with("idle") { 500 } else { 20 };
         let mut late = Vec::new();
         while begun.elapsed() < Duration::from_secs(seconds) {
             let asked = Instant::now();
-            pause(cx, 20).await;
-            late.push(asked.elapsed().saturating_sub(Duration::from_millis(20)));
+            pause(cx, every).await;
+            late.push(asked.elapsed().saturating_sub(Duration::from_millis(every)));
         }
         let wall = begun.elapsed().as_secs_f64();
         let after = usage(&self.launch.processes, cx).await;
         let (now, all) = (stats(cx), histogram(cx));
+        if !shown.window.update(cx, |_, window, _| window.is_visible()).unwrap_or(false) {
+            let _ = writeln!(report, "(nobody could see the window: it drew nothing)");
+        }
         let frames = now.frames - before.frames;
         let _ = writeln!(
             report,
