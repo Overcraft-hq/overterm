@@ -121,6 +121,11 @@ config! {
     palette: BTreeMap<u8, Rgb> = "palette",
     selection_foreground: Option<Rgb> = "selection-foreground",
     selection_background: Option<Rgb> = "selection-background",
+    /// What a search found, and the one of it that is chosen.
+    search_foreground: Option<CellColor> = "search-foreground",
+    search_background: Option<CellColor> = "search-background",
+    search_selected_foreground: Option<CellColor> = "search-selected-foreground",
+    search_selected_background: Option<CellColor> = "search-selected-background",
     cursor_color: Option<CellColor> = "cursor-color",
     cursor_text: Option<CellColor> = "cursor-text",
     cursor_style: Option<CursorStyle> = "cursor-style",
@@ -142,6 +147,10 @@ config! {
     paste_bracketed_safe: Option<bool> = "clipboard-paste-bracketed-safe",
     hide_mouse_while_typing: Option<bool> = "mouse-hide-while-typing",
     scroll_multiplier: Option<ScrollMultiplier> = "mouse-scroll-multiplier",
+    /// Whether an address written as plain text is a link.
+    link_url: Option<bool> = "link-url",
+    /// Whether the keyboard is kept from other programs at a password.
+    auto_secure_input: Option<bool> = "macos-auto-secure-input",
     /// The app's own, as the files changed them.
     keybinds: Keybinds = "keybind",
 }
@@ -182,6 +191,14 @@ impl Setting<'_> {
             "palette" => palette(&mut config.palette, value),
             "selection-foreground" => one(&mut config.selection_foreground, value, selection),
             "selection-background" => one(&mut config.selection_background, value, selection),
+            "search-foreground" => one(&mut config.search_foreground, value, CellColor::asked),
+            "search-background" => one(&mut config.search_background, value, CellColor::asked),
+            "search-selected-foreground" => {
+                one(&mut config.search_selected_foreground, value, CellColor::asked)
+            }
+            "search-selected-background" => {
+                one(&mut config.search_selected_background, value, CellColor::asked)
+            }
             "cursor-color" => one(&mut config.cursor_color, value, CellColor::asked),
             "cursor-text" => one(&mut config.cursor_text, value, CellColor::asked),
             "cursor-invert-fg-bg" => {
@@ -246,6 +263,8 @@ impl Setting<'_> {
             "clipboard-paste-protection" => switch(&mut config.paste_protection, value),
             "clipboard-paste-bracketed-safe" => switch(&mut config.paste_bracketed_safe, value),
             "mouse-hide-while-typing" => switch(&mut config.hide_mouse_while_typing, value),
+            "link-url" => switch(&mut config.link_url, value),
+            "macos-auto-secure-input" => switch(&mut config.auto_secure_input, value),
             "mouse-scroll-multiplier" => {
                 let now = config
                     .scroll_multiplier

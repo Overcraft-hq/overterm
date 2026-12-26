@@ -15,9 +15,10 @@ use futures::StreamExt as _;
 use futures::channel::mpsc;
 use ghostty_config::{Action, CellColor, ClipboardAccess, CopyOnSelect};
 use ghostty_vt::{
-    Clipboard, CursorShape, Error, Event, Frame, Key, KeyAction, KeyPress, Link, Mark, Modes,
-    Modifiers, MouseAction, MouseButton, MouseEvent, MouseTracking, Options, Output, PointerShape,
-    Rgb, Row, Scroll, Selection, SharedTerminal, Size, Terminal, TextFormat,
+    Clipboard, Colors, CursorShape, Error, Event, Frame, Key, KeyAction, KeyPress, Link, Mark,
+    Modes, Modifiers, MouseAction, MouseButton, MouseEvent, MouseTracking, Options, Output,
+    PointerShape, Rgb, Row, RowContent, Scroll, Selection, SharedTerminal, Size, Terminal,
+    TextFormat,
 };
 use gpui::{
     App, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
@@ -1025,7 +1026,7 @@ impl TerminalPane {
             return None;
         }
         let cell = self.frame.rows.get(y as usize)?.content.cells.get(x as usize)?;
-        if !cell.link && !held {
+        if !cell.link && !(held && self.settings.plain_links) {
             return None;
         }
         let point = select::point(x, y, self.size.cols, self.size.rows, self.frame.scroll.first);
@@ -1308,7 +1309,7 @@ impl TerminalPane {
             cursor,
             composed,
             link: self.linked(&frame),
-            marks: self.marks(),
+            marks: self.marks(&frame),
             pictures: self.placed(&frame, &metrics),
             selection: self.selection_colors(&frame),
             cursor_colors: self.cursor_colors(&frame),
@@ -1329,17 +1330,11 @@ impl TerminalPane {
     /// The cursor's colour, and that of the character under a block.
     fn cursor_colors(&self, frame: &Frame) -> (Rgb, Rgb) {
         let colors = &frame.colors;
-        let style = frame.cursor.at.and_then(|(col, row)| {
-            let content = &frame.rows.get(usize::from(row))?.content;
-            Some(*content.style(*content.cells.get(usize::from(col))?))
-        });
-        let one = |color| match color {
-            CellColor::Color(color) => rgb(color),
-            CellColor::Foreground => style.map_or(colors.foreground, |style| style.foreground),
-            CellColor::Background => {
-                style.and_then(|style| style.background).unwrap_or(colors.background)
-            }
-        };
+        let at = frame
+            .cursor
+            .at
+            .and_then(|(col, row)| Some((&*frame.rows.get(usize::from(row))?.content, col)));
+        let one = |color| cell_color(color, at, colors);
         let cursor = frame.cursor.color.or_else(|| self.settings.cursor_color.map(one));
         let text = self.settings.cursor_text.map(one);
         (cursor.unwrap_or(colors.foreground), text.unwrap_or(colors.background))
@@ -1421,6 +1416,18 @@ impl TerminalPane {
                 Some(Picture { image, layer: placement.layer, seen, whole })
             })
             .collect()
+    }
+}
+
+/// A colour of the person's for a cell, which may be the cell's own.
+fn cell_color(color: CellColor, at: Option<(&RowContent, u16)>, colors: &Colors) -> Rgb {
+    let style = || at.and_then(|(row, col)| Some(row.style(*row.cells.get(usize::from(col))?)));
+    match color {
+        CellColor::Color(color) => rgb(color),
+        CellColor::Foreground => style().map_or(colors.foreground, |style| style.foreground),
+        CellColor::Background => {
+            style().and_then(|style| style.background).unwrap_or(colors.background)
+        }
     }
 }
 

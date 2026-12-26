@@ -48,6 +48,10 @@ pub struct TerminalSettings {
     /// The text's colour when none, and the background's for the text in it.
     pub selection: Option<Rgb>,
     pub selection_text: Option<Rgb>,
+    /// Behind what a search found, and of the text in it.
+    pub found: (CellColor, CellColor),
+    /// The same of the one that is chosen.
+    pub chosen: (CellColor, CellColor),
     /// Where no program and not `colors` says it: the text's when none.
     pub cursor_color: Option<CellColor>,
     /// The background's when none.
@@ -69,6 +73,12 @@ pub struct TerminalSettings {
     /// Whether one is safe in a program that takes pastes whole.
     pub paste_bracketed_safe: bool,
     pub scroll: ScrollMultiplier,
+    /// Whether an address written as plain text is opened. A program's own
+    /// links are in any case.
+    pub plain_links: bool,
+    /// Whether what is typed at a password prompt is kept from other programs,
+    /// where the system can.
+    pub auto_secure_input: bool,
     pub keybinds: Keybinds,
 }
 
@@ -90,6 +100,7 @@ impl Default for TerminalSettings {
                 "Liberation Mono",
             ]
         };
+        let hex = |r, g, b| CellColor::Color(ghostty_config::Rgb::new(r, g, b));
         let room = 2.0 * POINT;
         let mut keybinds = Self::keys();
         keybinds.retain(performs);
@@ -111,6 +122,8 @@ impl Default for TerminalSettings {
             },
             selection: None,
             selection_text: None,
+            found: (hex(0xff, 0xe0, 0x82), hex(0, 0, 0)),
+            chosen: (hex(0xf2, 0xa5, 0x7e), hex(0, 0, 0)),
             cursor_color: None,
             cursor_text: None,
             cursor: CursorShape::Block,
@@ -129,6 +142,8 @@ impl Default for TerminalSettings {
             paste_protection: true,
             paste_bracketed_safe: true,
             scroll: ScrollMultiplier { precision: 1.0, discrete: 3.0 },
+            plain_links: true,
+            auto_secure_input: true,
             keybinds,
         }
     }
@@ -167,6 +182,10 @@ impl TerminalSettings {
         }
         settings.selection = config.selection_background.map(rgb);
         settings.selection_text = config.selection_foreground.map(rgb);
+        set_to(&mut settings.found.0, config.search_background);
+        set_to(&mut settings.found.1, config.search_foreground);
+        set_to(&mut settings.chosen.0, config.search_selected_background);
+        set_to(&mut settings.chosen.1, config.search_selected_foreground);
         match config.cursor_color {
             // The terminal's to know: programs ask for it, and change it.
             Some(CellColor::Color(color)) => settings.colors.cursor = Some(rgb(color)),
@@ -222,6 +241,8 @@ impl TerminalSettings {
         set_to(&mut settings.paste_protection, config.paste_protection);
         set_to(&mut settings.paste_bracketed_safe, config.paste_bracketed_safe);
         set_to(&mut settings.scroll, config.scroll_multiplier);
+        set_to(&mut settings.plain_links, config.link_url);
+        set_to(&mut settings.auto_secure_input, config.auto_secure_input);
         settings.keybinds.clone_from(&config.keybinds);
         settings.keybinds.retain(performs);
         settings
@@ -285,6 +306,10 @@ mod tests {
             font_size: Some(12.0),
             padding_x: Some((1, 3)),
             scrollback_bytes: Some(1000),
+            search_background: Some(CellColor::Foreground),
+            search_selected_foreground: Some(CellColor::Background),
+            link_url: Some(false),
+            auto_secure_input: Some(false),
             ..Config::default()
         };
         let settings = of(&config);
@@ -298,6 +323,11 @@ mod tests {
         assert_eq!((left, right, top), (POINT, 3.0 * POINT, 2.0 * POINT));
         assert_eq!((settings.scrollback_bytes, settings.scrollback_lines), (1000, usize::MAX));
         assert_eq!(settings.keybinds, Keybinds::new());
+        let default = TerminalSettings::default();
+        assert_eq!(settings.found, (CellColor::Foreground, default.found.1));
+        assert_eq!(settings.chosen, (default.chosen.0, CellColor::Background));
+        assert!(default.plain_links && !settings.plain_links);
+        assert!(default.auto_secure_input && !settings.auto_secure_input);
     }
 
     #[test]

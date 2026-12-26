@@ -54,7 +54,8 @@ impl TerminalPane {
         if self.guard.input.is_none() {
             return;
         }
-        let Some(asks) = self.asks().filter(|_| self.focused && !self.ended) else {
+        let wanted = self.settings.auto_secure_input && self.focused && !self.ended;
+        let Some(asks) = self.asks().filter(|_| wanted) else {
             if self.guard.let_go() {
                 cx.notify();
             }

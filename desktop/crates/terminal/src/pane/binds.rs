@@ -3,9 +3,11 @@
 use super::{PaneEvent, TerminalPane};
 use crate::keys::Stroke;
 use crate::settings::{POINT, TerminalSettings};
-use ghostty_config::{Action, Adjust, Binding, CopyFormat, Modifiers, PhysicalKey, Press};
+use ghostty_config::{
+    Action, Adjust, Binding, CopyFormat, Modifiers, Neighbour, PhysicalKey, Press,
+};
 use ghostty_vt::{Clipboard, Scroll, TextFormat};
-use gpui::{Context, Window};
+use gpui::{Context, KeyDownEvent, Window};
 
 /// Whether the pane itself does an action. Another that is bound all the same
 /// is given to the app, as [`PaneEvent::Asked`].
@@ -36,7 +38,12 @@ pub fn performs(action: &Action) -> bool {
         | Action::ScrollPages(_)
         | Action::ScrollLines(_)
         | Action::AdjustSelection(_)
-        | Action::JumpToPrompt(_) => true,
+        | Action::JumpToPrompt(_)
+        | Action::StartSearch
+        | Action::SearchSelection
+        | Action::Search(_)
+        | Action::NavigateSearch(_)
+        | Action::EndSearch => true,
         _ => false,
     }
 }
@@ -79,6 +86,55 @@ impl TerminalPane {
         }
         self.swallowed.push(stroke.key);
         true
+    }
+
+    /// A key pressed in the find bar: of those that are bound, the ones about
+    /// the search are done there too. The others are the text's.
+    pub(super) fn bound_in_bar(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let stroke = Self::stroke(&event.keystroke, window);
+        let held = event.keystroke.modifiers;
+        let types = !stroke.text.is_empty()
+            && !stroke.text.chars().any(char::is_control)
+            && !(held.control || held.platform);
+        if types || event.prefer_character_input || self.is_composing_in_bar(cx) {
+            return;
+        }
+        let Some(binding) = self.settings.keybinds.find(&press(&stroke)) else { return };
+        let about_it = |action: &Action| {
+            matches!(
+                action,
+                Action::StartSearch
+                    | Action::SearchSelection
+                    | Action::Search(_)
+                    | Action::NavigateSearch(_)
+                    | Action::EndSearch
+            )
+        };
+        let actions = binding.actions.clone();
+        if !actions.iter().all(about_it) {
+            return;
+        }
+        let mut performed = false;
+        for action in &actions {
+            performed |= self.perform(action, window, cx);
+        }
+        if performed {
+            cx.stop_propagation();
+            self.swallow_after_bar(stroke.key);
+        }
+    }
+
+    /// The bar closed at a key: the pane has the keyboard as it is let go of,
+    /// and the program never heard of its being pressed.
+    pub(super) fn swallow_after_bar(&mut self, key: ghostty_vt::Key) {
+        if self.search.is_none() && !self.swallowed.contains(&key) {
+            self.swallowed.push(key);
+        }
     }
 
     /// Whether there was something to do it to.
@@ -147,6 +203,20 @@ impl TerminalPane {
             Action::ScrollLines(lines) => self.go(Scroll::Lines((*lines).into()), cx),
             Action::AdjustSelection(adjust) => return self.adjust(*adjust, cx),
             Action::JumpToPrompt(count) => self.go(Scroll::Prompts((*count).into()), cx),
+            Action::StartSearch => self.find(window, cx),
+            Action::SearchSelection => {
+                let Some(text) = self.selected(TextFormat::Plain) else { return false };
+                self.find_text(&text, window, cx);
+            }
+            Action::Search(text) if text.is_empty() => return self.stop_finding(window, cx),
+            Action::Search(text) => self.find_text(text, window, cx),
+            Action::NavigateSearch(to) => {
+                if self.search.is_none() {
+                    return false;
+                }
+                self.choose(*to == Neighbour::Next, cx);
+            }
+            Action::EndSearch => return self.stop_finding(window, cx),
             action => cx.emit(PaneEvent::Asked(action.clone())),
         }
         true
@@ -241,6 +311,10 @@ impl TerminalPane {
             }
             terminal.set_option_as_alt(now.option_as_alt);
         });
+        if now.plain_links != before.plain_links {
+            self.link = None;
+        }
+        self.guard_keys(cx);
         // The grid follows as it is drawn.
         self.inks = None;
         self.look(cx);

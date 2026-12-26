@@ -56,13 +56,9 @@ pub struct Drawing {
 pub struct Mark {
     pub row: i32,
     pub cols: Range<u16>,
-    pub chosen: bool,
+    /// Behind them, and of the text in them.
+    pub colors: (Rgb, Rgb),
 }
-
-/// A match, the chosen one and the text on both: Ghostty's own.
-const FOUND: Rgb = Rgb::new(0xff, 0xe0, 0x82);
-const CHOSEN: Rgb = Rgb::new(0xf2, 0xa5, 0x7e);
-const ON_FOUND: Rgb = Rgb::new(0, 0, 0);
 
 /// Text an input method is still making.
 pub struct Composed {
@@ -247,9 +243,9 @@ impl Painter<'_> {
         }
         for mark in &drawing.marks {
             let y = mark.row as f32 * metrics.height + drawing.shift;
-            let behind = if mark.chosen { CHOSEN } else { FOUND };
+            let (behind, text) = mark.colors;
             window.paint_quad(fill(self.cells(&mark.cols, y), color(behind)));
-            self.again(&mark.cols, y, color(ON_FOUND), window);
+            self.again(&mark.cols, y, color(text), window);
         }
         self.selected_text(drawing.selection, window);
         for (row, cols) in &drawing.link {

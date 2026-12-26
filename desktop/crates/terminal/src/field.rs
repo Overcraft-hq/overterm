@@ -161,6 +161,11 @@ impl Field {
         &self.line.text
     }
 
+    /// Whether an input method is making text in it.
+    pub fn is_composing(&self) -> bool {
+        self.line.composing.is_some()
+    }
+
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
         self.line.select(0..self.line.text.len());
         cx.notify();

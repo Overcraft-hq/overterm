@@ -196,19 +196,30 @@ crate; its `lib.rs` says which module does what. What holds it together:
 - **Addresses in plain text** (`addresses`) are found by Ghostty's rules, for
   the same three kinds and only with ⌘ or Ctrl held, in the run of characters
   under the pointer (`Terminal::run_at`, over wrapped rows). Hidden text and
-  cells that hold more than they show end one.
+  cells that hold more than they show end one. `link-url = false` turns them
+  off; a program's own links stay.
 - **Finding text is Ghostty's search** (`pane::search`), read beside the
   interface a millisecond of the terminal at a time and only while the pane is
   drawn; the matches marked are asked for with the frame, under one lock. Which
   match is next is `ghostty-vt`'s: Ghostty 1.4.0's own order is wrong while the
   screen's rows are on two of its pages, and there it also misses a match that
   goes over from one page to the next. a to z match in either case, every other
-  letter as written: ı and İ are never i.
+  letter as written: ı and İ are never i. Its keys are Ghostty's search
+  actions and its colours `search-*`, from the person's configuration; of the
+  bound keys those also work in the bar itself.
+- **A search reads until it has 10,000 matches**, the newest, and the bar then
+  says `3/10240+`: a letter is a million times in a full scrollback, and
+  Ghostty's own time for a step grows with every match kept. Next from the
+  oldest of them goes round to the newest. While a search is open the parser
+  feeds it every 32 KB (`Terminal::keep_up`), and where many of its matches lost
+  their lines at once it begins again. `cargo run --release -p ghostty-vt
+  --example search` measures all of this.
 - **At a password prompt a Mac's Secure Event Input is on** (`pane::secure_input`
   over `overterm_platform::secure_input`): a terminal that takes lines and
   echoes nothing, looked for five times a second while the pane has the
   keyboard. It shuts every other app's shortcuts out, so it is held by a value
-  whose drop ends it, and an isolated run has none.
+  whose drop ends it, and an isolated run has none. `macos-auto-secure-input =
+  false` turns it off, at once.
 - **No shell integration.** Ghostty's scripts for zsh and bash are under the
   GPL and can't ship with Overterm. Its description of the terminal
   (`terminfo/xterm-ghostty`, MIT) does, written to the support folder.

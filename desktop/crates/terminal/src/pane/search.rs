@@ -5,11 +5,12 @@
 //! Case is Ghostty's too: a to z in either, every other letter as it is
 //! written. ı and İ are then never taken for i.
 
-use super::TerminalPane;
-use crate::element::Mark;
+use super::{TerminalPane, cell_color};
+use crate::element;
 use crate::field::{Field, FieldColors, FieldEvent};
 use crate::ink::color;
-use ghostty_vt::{Clipboard, Frame, Matches, Selection, Terminal};
+use ghostty_config::CellColor;
+use ghostty_vt::{Clipboard, Frame, Key, Matches, Selection, Terminal};
 use gpui::{
     AnyElement, App, AppContext as _, BoxShadow, Context, Entity, Focusable as _, Hsla,
     MouseButton, SharedString, Subscription, Task, Window, div, point, prelude::*, px,
@@ -36,17 +37,21 @@ pub(super) struct Search {
     _events: Subscription,
 }
 
-impl Search {
-    /// "3/12", counted from the newest as Ghostty does; "…" until any is
-    /// found or all is read.
-    fn count(&self) -> String {
-        let Matches { found, chosen, complete, .. } = self.matches;
-        match chosen {
-            _ if self.text.is_empty() => String::new(),
-            Some(chosen) => format!("{}/{found}", chosen + 1),
-            None if complete || found > 0 => format!("–/{found}"),
-            None => "…".into(),
-        }
+/// Cells of a match, on one of the frame's rows: -1 is the one above them.
+struct Mark {
+    row: i32,
+    cols: Range<u16>,
+    chosen: bool,
+}
+
+/// "3/12", counted from the newest as Ghostty does; "3/10240+" when there are
+/// more above that were not read; "…" until any is found or all is read.
+fn count(matches: &Matches) -> String {
+    let more = if matches.more { "+" } else { "" };
+    match (matches.chosen, matches.found) {
+        (Some(chosen), found) => format!("{}/{found}{more}", chosen + 1),
+        (None, 0) if !matches.complete => "…".into(),
+        (None, found) => format!("–/{found}{more}"),
     }
 }
 
@@ -73,13 +78,32 @@ impl TerminalPane {
         cx.notify();
     }
 
-    /// Closes it, and the pane has the keyboard again.
-    pub fn stop_finding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.search.take().is_some() {
-            self.terminal.with(|terminal| terminal.find("").ok());
-            window.focus(&self.focus, cx);
-            cx.notify();
+    /// Opens it with a text to look for.
+    pub(super) fn find_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.find(window, cx);
+        if let Some(Search { field, .. }) = &self.search {
+            field.update(cx, |field, cx| {
+                field.insert(text, cx);
+                // To be typed over.
+                field.select_all(cx);
+            });
         }
+    }
+
+    /// Closes it, and the pane has the keyboard again. False when it wasn't
+    /// open.
+    pub fn stop_finding(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.search.take().is_none() {
+            return false;
+        }
+        self.terminal.with(|terminal| terminal.find("").ok());
+        window.focus(&self.focus, cx);
+        cx.notify();
+        true
+    }
+
+    pub(super) fn is_composing_in_bar(&self, cx: &App) -> bool {
+        self.search.as_ref().is_some_and(|search| search.field.read(cx).is_composing())
     }
 
     /// How far the search has come, while there is one.
@@ -111,7 +135,10 @@ impl TerminalPane {
                 self.search_for(text, cx);
             }
             FieldEvent::Entered(back) => self.choose(!back, cx),
-            FieldEvent::Escaped => self.stop_finding(window, cx),
+            FieldEvent::Escaped => {
+                self.stop_finding(window, cx);
+                self.swallow_after_bar(Key::Escape);
+            }
             FieldEvent::Copied(text) => {
                 self.clipboards.write(Clipboard::Standard, text.clone(), cx);
             }
@@ -199,7 +226,7 @@ impl TerminalPane {
     }
 
     /// The next match, up the lines from the newest, or the one before it.
-    fn choose(&mut self, next: bool, cx: &mut Context<Self>) {
+    pub(super) fn choose(&mut self, next: bool, cx: &mut Context<Self>) {
         let Some(search) = &self.search else { return };
         // Return is not made to wait for a short text to settle.
         let text = search.field.read(cx).text().to_owned();
@@ -208,12 +235,7 @@ impl TerminalPane {
         }
         let Some(search) = &mut self.search else { return };
         search.matches = self.terminal.with(|terminal| {
-            let chosen = if next { terminal.choose_older() } else { terminal.choose_newer() };
-            if chosen.is_none() && !terminal.matches().complete {
-                // Nothing yet: what is on the screen is read first.
-                terminal.find_more();
-                let _ = if next { terminal.choose_older() } else { terminal.choose_newer() };
-            }
+            let _ = if next { terminal.choose_older() } else { terminal.choose_newer() };
             terminal.matches()
         });
         self.rest();
@@ -245,8 +267,31 @@ impl TerminalPane {
         self.frame = frame;
     }
 
-    pub(super) fn marks(&self) -> Vec<Mark> {
-        self.search.as_ref().map(|search| search.marks.clone()).unwrap_or_default()
+    /// The matches in a frame, in their colours: cell by cell where those are
+    /// the cells' own.
+    pub(super) fn marks(&self, frame: &Frame) -> Vec<element::Mark> {
+        let mut marks: Vec<element::Mark> = Vec::new();
+        for Mark { row, cols, chosen } in self.search.iter().flat_map(|search| &search.marks) {
+            let (behind, text) = if *chosen { self.settings.chosen } else { self.settings.found };
+            let content = match usize::try_from(*row) {
+                Ok(row) => frame.rows.get(row),
+                Err(_) => self.above.as_ref(),
+            };
+            let content = content.map(|row| &*row.content);
+            let fixed = |color| matches!(color, CellColor::Color(_));
+            let step = if fixed(behind) && fixed(text) { cols.len().max(1) } else { 1 };
+            let from = marks.len();
+            for col in cols.clone().step_by(step) {
+                let at = content.map(|content| (content, col));
+                let one = |color| cell_color(color, at, &frame.colors);
+                let (cols, colors) = (col..col + step as u16, (one(behind), one(text)));
+                match marks[from..].last_mut() {
+                    Some(last) if last.colors == colors => last.cols.end = cols.end,
+                    _ => marks.push(element::Mark { row: *row, cols, colors }),
+                }
+            }
+        }
+        marks
     }
 
     /// The bar, over the pane's top right corner.
@@ -263,10 +308,12 @@ impl TerminalPane {
                 selection: color(self.selection_colors(&self.frame).0).opacity(0.3),
             };
         });
-        let count: SharedString = search.count().into();
+        let count = if search.text.is_empty() { String::new() } else { count(&search.matches) };
+        let count: SharedString = count.into();
         Some(
             div()
                 .key_context("TerminalFind")
+                .capture_key_down(cx.listener(Self::bound_in_bar))
                 .occlude()
                 .absolute()
                 .top(px(8.))
@@ -297,7 +344,9 @@ impl TerminalPane {
                 .child(button("next", "↓", "Next match", text, cx, |pane, _, cx| {
                     pane.choose(true, cx);
                 }))
-                .child(button("close", "×", "Close", text, cx, Self::stop_finding))
+                .child(button("close", "×", "Close", text, cx, |pane, window, cx| {
+                    pane.stop_finding(window, cx);
+                }))
                 .into_any_element(),
         )
     }
@@ -342,4 +391,22 @@ fn on_rows(place: &Selection, frame: &Frame) -> impl Iterator<Item = (i32, Range
         let right = if row(end.row) == index { end.col + 1 } else { cols };
         (index as i32, left..right)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_are_counted_as_far_as_they_are_known() {
+        let mut matches = Matches::default();
+        assert_eq!(count(&matches), "…");
+        matches.found = 12;
+        assert_eq!(count(&matches), "–/12");
+        matches.chosen = Some(2);
+        assert_eq!(count(&matches), "3/12");
+        (matches.complete, matches.more) = (true, true);
+        assert_eq!(count(&matches), "3/12+");
+        assert_eq!(count(&Matches { complete: true, ..Matches::default() }), "–/0");
+    }
 }

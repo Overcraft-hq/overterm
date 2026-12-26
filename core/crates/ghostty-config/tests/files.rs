@@ -87,6 +87,10 @@ fn every_applied_key_is_read() {
         palette = 255=#ffffff
         selection-foreground = white
         selection-background = #283457
+        search-foreground = cell-background
+        search-background = #ffff00
+        search-selected-foreground = black
+        search-selected-background = cell-foreground
         cursor-color = cell-foreground
         cursor-text = #1a1b26
         cursor-style = block_hollow
@@ -103,6 +107,8 @@ fn every_applied_key_is_read() {
         clipboard-paste-protection = false
         clipboard-paste-bracketed-safe = f
         mouse-hide-while-typing
+        link-url = false
+        macos-auto-secure-input = false
         mouse-scroll-multiplier = precision:0.5
         "##,
     );
@@ -123,6 +129,11 @@ fn every_applied_key_is_read() {
     assert_eq!(config.palette[&1], Rgb::new(255, 0, 0));
     assert_eq!(config.selection_foreground, Some(Rgb::new(255, 255, 255)));
     assert_eq!(config.selection_background, Some(Rgb::new(0x28, 0x34, 0x57)));
+    assert_eq!(config.search_foreground, Some(CellColor::Background));
+    assert_eq!(config.search_background, Some(CellColor::Color(Rgb::new(255, 255, 0))));
+    assert_eq!(config.search_selected_foreground, Some(CellColor::Color(Rgb::new(0, 0, 0))));
+    assert_eq!(config.search_selected_background, Some(CellColor::Foreground));
+    assert_eq!((config.link_url, config.auto_secure_input), (Some(false), Some(false)));
     assert_eq!(config.cursor_color, Some(CellColor::Foreground));
     assert_eq!(config.cursor_text, Some(CellColor::Color(Rgb::new(0x1a, 0x1b, 0x26))));
     assert_eq!(config.cursor_style, Some(CursorStyle::HollowBlock));

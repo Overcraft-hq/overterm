@@ -643,7 +643,9 @@ fn a_closed_pane_is_let_go_of(cx: &mut TestAppContext) {
 fn marks(pane: &Pane, cx: &mut VisualTestContext) -> Vec<(i32, Range<u16>, bool)> {
     cx.run_until_parked();
     pane.update(cx, |pane, _| {
-        pane.marks().into_iter().map(|mark| (mark.row, mark.cols, mark.chosen)).collect()
+        let chosen = Rgb::new(0xf2, 0xa5, 0x7e);
+        let marks = pane.marks(&pane.frame).into_iter();
+        marks.map(|mark| (mark.row, mark.cols, mark.colors.0 == chosen)).collect()
     })
 }
 
@@ -745,6 +747,141 @@ fn the_bar_copies_and_pastes_by_the_panes_clipboard(cx: &mut TestAppContext) {
     assert_eq!(marks(&pane, cx), [(0, 0..3, false)]);
 }
 
+/// A key let go of.
+fn release(key: &'static str, cx: &mut VisualTestContext) {
+    let keystroke = gpui::Keystroke::parse(key).expect("a key");
+    cx.simulate_event(KeyUpEvent { keystroke });
+}
+
+#[gpui::test]
+fn the_search_is_moved_by_bound_keys_in_the_bar_too(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "one two one two one", cx);
+    // Ghostty's own, with no search open: the program's.
+    cx.simulate_keystrokes("escape");
+    assert_eq!(written(&pane, cx), "\x1b");
+    let mac = cfg!(target_os = "macos");
+    cx.simulate_keystrokes(if mac { "cmd-f" } else { "ctrl-shift-f" });
+    cx.simulate_input("one");
+    assert_eq!(counted(&pane, cx), (3, None));
+    cx.simulate_keystrokes("escape");
+    pane.update(cx, |pane, _| assert!(pane.matches().is_none()));
+    assert_eq!(written(&pane, cx), "");
+
+    let keys = [
+        "performable:ctrl+n=navigate_search:next",
+        "performable:ctrl+p=navigate_search:previous",
+        "performable:ctrl+q=end_search",
+        "performable:ctrl+s=search_selection",
+        "performable:ctrl+r=search:",
+        "ctrl+t=search:two",
+        "ctrl+a=select_all",
+        "o=end_search",
+    ];
+    bind(&pane, &keys, cx);
+    cx.simulate_keystrokes("ctrl-n ctrl-p ctrl-q ctrl-s ctrl-r");
+    assert_eq!(written(&pane, cx), "\x0e\x10\x11\x13\x12", "nothing to do it to");
+    cx.simulate_keystrokes("ctrl-t");
+    assert_eq!(counted(&pane, cx), (2, None));
+    cx.simulate_keystrokes("ctrl-n");
+    assert_eq!(counted(&pane, cx), (2, Some(0)));
+    cx.simulate_keystrokes("ctrl-n");
+    assert_eq!(counted(&pane, cx), (2, Some(1)));
+    cx.simulate_keystrokes("ctrl-p");
+    assert_eq!(counted(&pane, cx), (2, Some(0)));
+    // The bar opens with what is selected, and a letter is typed in it
+    // whatever it is bound to in the terminal.
+    drag(&pane, (0, 0), (3, 0), cx);
+    assert_eq!(selected(&pane, cx).as_deref(), Some("one"));
+    cx.simulate_keystrokes("ctrl-s");
+    assert_eq!(counted(&pane, cx), (3, None));
+    cx.simulate_input("two o");
+    assert_eq!(counted(&pane, cx), (2, None));
+    // The keyboard is the terminal's, and the search goes on.
+    let place = cell(&pane, 30, 5, cx);
+    cx.simulate_click(place, gpui::Modifiers::none());
+    cx.simulate_keystrokes("ctrl-n");
+    assert_eq!(counted(&pane, cx), (2, Some(0)));
+    cx.simulate_keystrokes("ctrl-r");
+    pane.update(cx, |pane, _| assert!(pane.matches().is_none()));
+    assert_eq!(written(&pane, cx), "");
+}
+
+/// A program that hears of keys let go of hears only of those it had.
+#[gpui::test]
+fn a_key_that_opened_or_closed_the_bar_is_not_the_programs(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "\x1b[>11u", cx);
+    bind(&pane, &["ctrl+f=start_search", "performable:escape=end_search"], cx);
+    cx.simulate_keystrokes("ctrl-f");
+    // Let go of in the bar.
+    release("ctrl-f", cx);
+    cx.simulate_keystrokes("escape");
+    pane.update(cx, |pane, _| assert!(pane.matches().is_none()));
+    release("escape", cx);
+    assert_eq!(written(&pane, cx), "");
+    // The same key again is a key like any.
+    cx.simulate_keystrokes("f");
+    release("f", cx);
+    let heard = written(&pane, cx);
+    assert!(heard.contains(":3u"), "{heard:?}");
+    // The field's own Escape, bound to nothing.
+    bind(&pane, &["ctrl+f=start_search"], cx);
+    cx.simulate_keystrokes("ctrl-f escape");
+    pane.update(cx, |pane, _| assert!(pane.matches().is_none()));
+    release("escape", cx);
+    assert_eq!(written(&pane, cx), "");
+}
+
+#[gpui::test]
+fn matches_have_the_persons_colours(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "o\x1b[38;2;1;2;3mne\x1b[m one", cx);
+    cx.dispatch_action(Find);
+    cx.simulate_input("one");
+    let colors = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        pane.update(cx, |pane, _| {
+            let marks = pane.marks(&pane.frame).into_iter();
+            marks.map(|mark| (mark.cols, mark.colors)).collect::<Vec<_>>()
+        })
+    };
+    let (found, black) = (Rgb::new(0xff, 0xe0, 0x82), Rgb::new(0, 0, 0));
+    assert_eq!(colors(cx), [(0..3, (found, black)), (4..7, (found, black))]);
+    let change = |settings: &mut TerminalSettings| {
+        let red = CellColor::Color(ghostty_config::Rgb::new(255, 0, 0));
+        settings.found = (CellColor::Foreground, CellColor::Background);
+        settings.chosen = (red, CellColor::Foreground);
+    };
+    apply(&pane, change, cx);
+    cx.simulate_keystrokes("enter");
+    let screen = pane.update(cx, |pane, _| pane.frame.colors.clone());
+    let own = Rgb::new(1, 2, 3);
+    let expected = [
+        (0..1, (screen.foreground, screen.background)),
+        (1..3, (own, screen.background)),
+        (4..7, (Rgb::new(255, 0, 0), screen.foreground)),
+    ];
+    assert_eq!(colors(cx), expected);
+}
+
+#[gpui::test]
+fn plain_addresses_are_links_only_as_the_person_says(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "https://plain.example \x1b]8;;https://own.example\x07own\x1b]8;;\x07", cx);
+    let key = cx.update(|_, cx| gpui::Modifiers::secondary_key(cx));
+    let place = cell(&pane, 3, 0, cx);
+    cx.simulate_mouse_move(place, None, key);
+    pane.update(cx, |pane, _| assert!(pane.link.is_some()));
+    apply(&pane, |settings| settings.plain_links = false, cx);
+    pane.update(cx, |pane, _| assert!(pane.link.is_none(), "at once"));
+    cx.simulate_click(place, key);
+    assert_eq!(cx.opened_url(), None);
+    let own = cell(&pane, 23, 0, cx);
+    cx.simulate_click(own, key);
+    assert_eq!(cx.opened_url().as_deref(), Some("https://own.example"));
+}
+
 /// The pane's guard with a system that writes down what it is told, and a
 /// program that asks for a password when the flag says so.
 fn guarded(pane: &Pane, cx: &mut VisualTestContext) -> (Arc<AtomicBool>, Arc<Mutex<Vec<bool>>>) {
@@ -808,6 +945,26 @@ fn the_keyboard_is_guarded_at_a_password_and_nowhere_else(cx: &mut TestAppContex
     a_while(cx);
     assert_eq!(told(), [true, false, true, false, true, false, true, false]);
     pane.update(cx, |pane, _| assert!(!pane.is_guarded()));
+}
+
+#[gpui::test]
+fn the_guard_is_the_persons_to_turn_off(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let (asking, told) = guarded(&pane, cx);
+    let told = || told.lock().unwrap().clone();
+    asking.store(true, Ordering::SeqCst);
+    a_while(cx);
+    assert_eq!(told(), [true]);
+    apply(&pane, |settings| settings.auto_secure_input = false, cx);
+    assert_eq!(told(), [true, false], "at once");
+    a_while(cx);
+    cx.deactivate_window();
+    cx.update(|window, _| window.activate_window());
+    a_while(cx);
+    assert_eq!(told(), [true, false]);
+    apply(&pane, |settings| settings.auto_secure_input = true, cx);
+    a_while(cx);
+    assert_eq!(told(), [true, false, true]);
 }
 
 #[gpui::test]
