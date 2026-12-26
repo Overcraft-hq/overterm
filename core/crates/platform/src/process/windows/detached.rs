@@ -27,6 +27,9 @@ pub struct Held {
 impl Held {
     pub(super) fn start(inner: &Arc<Inner>, command: Command) -> Result<Self, ProcessError> {
         let (program, folder) = (command.program.clone(), command.directory.clone());
+        if command.confined.is_some() {
+            return Err(ProcessError::Refused("a confined program ends with the app"));
+        }
         let plan = Plan::new(command)?;
         if inner.is_quitting() {
             return Err(ProcessError::Quitting);

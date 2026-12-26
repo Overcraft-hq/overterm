@@ -136,6 +136,10 @@ impl Inner {
     ) -> Result<Arc<Member>, ProcessError> {
         let (program, folder) = (command.program.clone(), command.directory.clone());
         let failed = |error| start_error(&program, folder.as_deref(), error);
+        let confined = command.confined;
+        if confined.is_some() && console.is_some() {
+            return Err(ProcessError::Refused("a confined program has no terminal"));
+        }
         let (plan, how) = match &console {
             None => (Plan::new(command)?, How::Beside),
             Some(console) => {
@@ -153,7 +157,8 @@ impl Inner {
         if live.quitting {
             return Err(ProcessError::Quitting);
         }
-        let job = Job::new().map_err(ProcessError::io("make a job for a program"))?;
+        let job = confined.map_or_else(Job::new, Job::confined);
+        let job = job.map_err(ProcessError::io("make a job for a program"))?;
         let (started, _) = plan.start(how, &job).map_err(failed)?;
         let leader = Leader::new(started, job);
         let member = Arc::new(Member { leader, stop, patient, console });

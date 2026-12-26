@@ -10,6 +10,7 @@ use std::time::Duration;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Threading::GetExitCodeProcess;
 
+use super::container::Passing;
 use super::job::Job;
 use super::spawn::Started;
 use crate::process::{Exit, ProcessId};
@@ -31,6 +32,8 @@ pub(super) struct Leader {
     pub(super) job: Job,
     /// Told to end because the app is quitting.
     pub(super) quitting: AtomicBool,
+    /// After the job, whose end is the program's.
+    _passing: Option<Passing>,
 }
 
 impl Leader {
@@ -41,6 +44,7 @@ impl Leader {
             process: started.process,
             job,
             quitting: AtomicBool::new(false),
+            _passing: started.passing,
         }
     }
 

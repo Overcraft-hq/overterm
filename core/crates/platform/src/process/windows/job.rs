@@ -10,8 +10,10 @@ use std::os::windows::io::OwnedHandle;
 
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::JobObjects::{
-    CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
-    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
+    JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+    JOB_OBJECT_LIMIT_PROCESS_TIME, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
     JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList,
     JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
@@ -19,6 +21,7 @@ use windows::Win32::System::JobObjects::{
 };
 use windows::Win32::System::Threading::GetCurrentProcess;
 
+use crate::process::Confined;
 use crate::win32::{error, owned, raw};
 
 /// The code of what was killed here: as a shell says it of a Unix one, 128
@@ -33,9 +36,34 @@ impl Job {
     /// as it starts another (`CREATE_BREAKAWAY_FROM_JOB`) may be: it is what a
     /// daemon or `nohup` is elsewhere, and refused, it would start nothing.
     pub(super) fn new() -> io::Result<Self> {
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags =
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+        Self::with(&limits)
+    }
+
+    /// One for a single program, which starts no other, may not leave, and
+    /// has no more than `bounds`.
+    pub(super) fn confined(bounds: Confined) -> io::Result<Self> {
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+            | JOB_OBJECT_LIMIT_PROCESS_MEMORY
+            | JOB_OBJECT_LIMIT_PROCESS_TIME
+            // No window that says it crashed.
+            | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+        limits.BasicLimitInformation.ActiveProcessLimit = 1;
+        // In steps of 100 ns.
+        limits.BasicLimitInformation.PerProcessUserTimeLimit =
+            i64::try_from(bounds.processor.as_nanos() / 100).unwrap_or(i64::MAX);
+        limits.ProcessMemoryLimit = usize::try_from(bounds.memory).unwrap_or(usize::MAX);
+        Self::with(&limits)
+    }
+
+    fn with(limits: &JOBOBJECT_EXTENDED_LIMIT_INFORMATION) -> io::Result<Self> {
         // SAFETY: no pointer is passed, and the new handle is nobody else's.
         let job = unsafe { Self(owned(CreateJobObjectW(None, None).map_err(error)?)) };
-        job.limit(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK)?;
+        job.limit(limits)?;
         Ok(job)
     }
 
@@ -43,11 +71,9 @@ impl Job {
         raw(&self.0)
     }
 
-    fn limit(&self, flags: JOB_OBJECT_LIMIT) -> io::Result<()> {
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = flags;
-        let size = size_of_val(&limits) as u32;
-        let limits = (&raw const limits).cast::<c_void>();
+    fn limit(&self, limits: &JOBOBJECT_EXTENDED_LIMIT_INFORMATION) -> io::Result<()> {
+        let size = size_of_val(limits) as u32;
+        let limits = (&raw const *limits).cast::<c_void>();
         // SAFETY: the structure is the one this class is of, with its size.
         unsafe {
             SetInformationJobObject(self.raw(), JobObjectExtendedLimitInformation, limits, size)
@@ -57,7 +83,9 @@ impl Job {
 
     /// What is in it stays when the handle closes.
     pub(super) fn let_go(&self) -> io::Result<()> {
-        self.limit(JOB_OBJECT_LIMIT_BREAKAWAY_OK)
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+        self.limit(&limits)
     }
 
     pub(super) fn terminate(&self) -> io::Result<()> {

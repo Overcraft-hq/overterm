@@ -271,3 +271,312 @@ fn looking_changes_nothing() {
     assert!(matches!(file.look(), Ok(Disk::Changed(_))));
     assert!(matches!(file.look(), Ok(Disk::Changed(_))));
 }
+
+/// Rights, streams and those who have a file open: what a save on Windows has
+/// to see to by itself.
+#[cfg(windows)]
+mod on_windows {
+    use std::fs::File;
+    use std::io::{Read, Write};
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use std::process::Command;
+    use std::time::{Duration, SystemTime};
+
+    use super::*;
+
+    const HIDDEN: u32 = 2;
+    /// What a handle leaves others to do.
+    const READ: u32 = 1;
+    const WRITE: u32 = 2;
+    const DELETE: u32 = 4;
+
+    fn icacls(path: &Path, arguments: &[&str]) -> String {
+        let system = std::env::var_os("SystemRoot").unwrap();
+        let program = Path::new(&system).join("System32").join("icacls.exe");
+        let done = Command::new(program).arg(path).args(arguments).output().unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stdout));
+        String::from_utf8_lossy(&done.stdout).replace(path.to_str().unwrap(), "")
+    }
+
+    fn rights(path: &Path) -> String {
+        icacls(path, &[])
+    }
+
+    fn owner(path: &Path) -> String {
+        let mut dir = Command::new("cmd");
+        let listed = dir.args(["/d", "/c", "dir", "/q", "/a"]).arg(path).output().unwrap().stdout;
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let listed = String::from_utf8_lossy(&listed).into_owned();
+        let line = listed.lines().find(|line| line.trim_end().ends_with(name)).unwrap();
+        // The day, the hour, the size, whose it is and the name.
+        line.trim_end().trim_end_matches(name).split_whitespace().skip(3).collect()
+    }
+
+    /// Only for whoever made it: nothing of its folder's.
+    fn make_private(path: &Path) {
+        icacls(path, &["/inheritance:r", "/grant:r", "*S-1-3-4:F"]);
+    }
+
+    /// So old that the system alone says nobody changed it.
+    fn settled(path: &Path, text: &str) -> Document {
+        fs::write(path, text).unwrap();
+        let old = SystemTime::now() - Duration::from_secs(60);
+        File::options().write(true).open(path).unwrap().set_modified(old).unwrap();
+        Document::open(path).unwrap()
+    }
+
+    fn names(folder: &tempfile::TempDir) -> Vec<String> {
+        let entries = fs::read_dir(folder.path()).unwrap();
+        entries.map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect()
+    }
+
+    #[test]
+    fn a_file_keeps_its_rights_its_streams_and_when_it_was_made() {
+        let folder = folder();
+        let path = folder.path().join("a.txt");
+        let note = folder.path().join("a.txt:note");
+        File::options().write(true).create_new(true).attributes(HIDDEN).open(&path).unwrap();
+        // `fs::write` would want to make it again, which isn't done to a hidden one.
+        let mut stream = File::options().write(true).create_new(true).open(&note).unwrap();
+        stream.write_all(b"of its own").unwrap();
+        drop(stream);
+        let made = fs::metadata(&path).unwrap().creation_time();
+        let folders = rights(&path);
+        let mut document = Document::open(&path).unwrap();
+        for (text, is_private) in [("one", false), ("two", true)] {
+            if is_private {
+                make_private(&path);
+                assert_ne!(rights(&path), folders);
+            }
+            let before = rights(&path);
+            set(&mut document, text);
+            save(&mut document).unwrap();
+            holds(&path, text);
+            assert_eq!(rights(&path), before);
+            holds(&note, "of its own");
+            let about = fs::metadata(&path).unwrap();
+            assert_eq!(about.creation_time(), made);
+            assert_eq!(about.file_attributes() & HIDDEN, HIDDEN);
+            assert_eq!(names(&folder), ["a.txt"]);
+        }
+    }
+
+    /// What an administrator makes is all of theirs, unless it is given.
+    #[test]
+    fn a_file_stays_whose_it_was() {
+        let folder = folder();
+        let path = folder.path().join("a.txt");
+        let mut document = settled(&path, "one");
+        let me = Command::new("whoami").output().unwrap().stdout;
+        icacls(&path, &["/setowner", String::from_utf8_lossy(&me).trim()]);
+        make_private(&path);
+        let before = (owner(&path), rights(&path));
+        set(&mut document, "two");
+        save(&mut document).unwrap();
+        holds(&path, "two");
+        assert_eq!((owner(&path), rights(&path)), before);
+        assert_eq!(names(&folder), ["a.txt"]);
+    }
+
+    /// The system works a file's list out anew when another takes its place.
+    /// Some of these would be open to everybody then, whom the folder lets in.
+    #[test]
+    fn a_files_rights_are_the_same_to_the_letter() {
+        let all = folder();
+        let elsewhere = all.path().join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        words::set(&elsewhere, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;OW)");
+        let own = "(A;OICI;FA;;;SY)(A;OICI;FA;;;OW)";
+        let everybody = "(A;OICI;FR;;;WD)";
+        // `AI` is the word that what a folder hands on is marked as such, and
+        // `AR` is what it takes to set that.
+        for (count, folder) in [
+            format!("D:P{own}"),
+            format!("D:P{own}{everybody}"),
+            format!("D:PARAI{own}{everybody}"),
+            format!("D:ARAI{own}{everybody}"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let place = all.path().join(count.to_string());
+            fs::create_dir(&place).unwrap();
+            words::set(&place, folder);
+            for (count, list) in [
+                // As it was made, and as it was made elsewhere.
+                None,
+                Some("moved"),
+                Some("D:P(A;;FA;;;OW)"),
+                Some("D:PARAI(A;;FA;;;OW)"),
+                Some("D:(A;;FA;;;OW)"),
+                Some("D:ARAI(A;;FA;;;OW)"),
+                // More than the folder's.
+                Some("D:(A;;FA;;;SY)(A;;FA;;;OW)(A;;FR;;;WD)(A;;FR;;;AU)"),
+                Some("D:ARAI(A;;FR;;;AU)(A;ID;FA;;;SY)(A;ID;FA;;;OW)(A;ID;FR;;;WD)"),
+                // Not everybody.
+                Some("D:ARAI(D;;FW;;;AN)(A;ID;FA;;;SY)(A;ID;FA;;;OW)(A;ID;FR;;;WD)"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let path = place.join(format!("{count}.txt"));
+                let first = if list == Some("moved") { elsewhere.join("a") } else { path.clone() };
+                fs::write(&first, "one").unwrap();
+                fs::rename(&first, &path).unwrap();
+                if let Some(list) = list.filter(|list| *list != "moved") {
+                    words::set(&path, list);
+                }
+                let before = words::of(&path);
+                let mut document = Document::open(&path).unwrap();
+                set(&mut document, "two");
+                save(&mut document).unwrap();
+                holds(&path, "two");
+                assert_eq!(words::of(&path), before, "{list:?} in {folder}");
+                fs::remove_file(&path).unwrap();
+                assert_eq!(fs::read_dir(&place).unwrap().count(), 0);
+            }
+        }
+    }
+
+    /// Rights in the system's own short text, none of them left out and none
+    /// worked out anew.
+    mod words {
+        #![allow(unsafe_code, reason = "rights as text have no safe wrapper")]
+
+        use std::os::windows::ffi::OsStrExt;
+        use std::path::Path;
+
+        use windows::Win32::Foundation::{HLOCAL, LocalFree};
+        use windows::Win32::Security::Authorization::{
+            ConvertSecurityDescriptorToStringSecurityDescriptorW,
+            ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+        };
+        use windows::Win32::Security::{
+            DACL_SECURITY_INFORMATION, GetFileSecurityW, PSECURITY_DESCRIPTOR, SetFileSecurityW,
+        };
+        use windows::core::{HSTRING, PCWSTR, PWSTR};
+
+        fn wide(path: &Path) -> Vec<u16> {
+            path.as_os_str().encode_wide().chain([0]).collect()
+        }
+
+        pub fn set(path: &Path, rights: &str) {
+            let name = wide(path);
+            let mut kept = PSECURITY_DESCRIPTOR::default();
+            // SAFETY: the texts end with a zero, and what is answered is freed
+            // after its use.
+            unsafe {
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    &HSTRING::from(rights),
+                    SDDL_REVISION_1,
+                    &raw mut kept,
+                    None,
+                )
+                .unwrap();
+                let set = SetFileSecurityW(PCWSTR(name.as_ptr()), DACL_SECURITY_INFORMATION, kept);
+                LocalFree(Some(HLOCAL(kept.0)));
+                set.unwrap();
+            }
+        }
+
+        pub fn of(path: &Path) -> String {
+            let name = wide(path);
+            let mut kept = [0_u64; 256];
+            let into = PSECURITY_DESCRIPTOR(kept.as_mut_ptr().cast());
+            let mut text = PWSTR::null();
+            // SAFETY: the name ends with a zero, there is as much room as is
+            // said, and the text is freed after it was read.
+            unsafe {
+                let room = size_of_val(&kept) as u32;
+                let what = DACL_SECURITY_INFORMATION;
+                GetFileSecurityW(PCWSTR(name.as_ptr()), what.0, Some(into), room, &mut 0).unwrap();
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    into,
+                    SDDL_REVISION_1,
+                    what,
+                    &raw mut text,
+                    None,
+                )
+                .unwrap();
+                let rights = text.to_string().unwrap();
+                LocalFree(Some(HLOCAL(text.0.cast())));
+                rights
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_others_have_open_is_saved_if_they_allow_any_way_to() {
+        let folder = folder();
+        for sharing in 0..8 {
+            let path = folder.path().join(format!("{sharing}.txt"));
+            let mut document = settled(&path, "one");
+            make_private(&path);
+            let before = rights(&path);
+            let mut held = File::options().read(true).share_mode(sharing).open(&path).unwrap();
+            // Longer than it was, and shorter.
+            for text in ["two and more", "3"] {
+                set(&mut document, text);
+                let saved = save(&mut document);
+                // Then the one they have is no longer the one in its place.
+                let in_its_place = sharing & DELETE != 0;
+                if in_its_place || sharing & WRITE != 0 && (sharing & READ != 0 || text != "3") {
+                    assert!(saved.is_ok(), "{sharing}: {saved:?}");
+                } else {
+                    assert!(matches!(saved, Err(SaveError::Io(_))), "{sharing}: {saved:?}");
+                }
+            }
+            let mut seen = String::new();
+            held.read_to_string(&mut seen).unwrap();
+            drop(held);
+            let (theirs, now) = match sharing {
+                // Theirs is the old one still.
+                sharing if sharing & DELETE != 0 => ("one", "3"),
+                sharing if sharing & (READ | WRITE) == READ | WRITE => ("3", "3"),
+                // Ours was written a moment ago, and that it is still ours
+                // can't be read.
+                sharing if sharing & WRITE != 0 => ("two and more", "two and more"),
+                _ => ("one", "one"),
+            };
+            assert_eq!(seen, theirs, "{sharing}");
+            holds(&path, now);
+            assert_eq!(rights(&path), before, "{sharing}");
+        }
+        assert_eq!(names(&folder).len(), 8, "{:?}", names(&folder));
+    }
+
+    #[test]
+    fn a_file_somebody_has_locked_stays_as_it_was() {
+        let folder = folder();
+        let path = folder.path().join("a.txt");
+        let mut document = settled(&path, "one");
+        let theirs =
+            File::options().read(true).write(true).share_mode(READ | WRITE).open(&path).unwrap();
+        theirs.lock().unwrap();
+        set(&mut document, "two and more");
+        assert!(matches!(save(&mut document), Err(SaveError::Io(_))));
+        theirs.unlock().unwrap();
+        holds(&path, "one");
+        assert_eq!(names(&folder), ["a.txt"]);
+        save(&mut document).unwrap();
+        holds(&path, "two and more");
+    }
+
+    #[test]
+    fn a_long_path_is_saved_too() {
+        let folder = folder();
+        let deep = (0..6).fold(folder.path().canonicalize().unwrap(), |path, _| {
+            path.join("a folder with a long name ".repeat(2).trim_end())
+        });
+        fs::create_dir_all(&deep).unwrap();
+        // As it is written elsewhere, without the long form's beginning.
+        let path = deep.join("a.txt").to_str().unwrap().trim_start_matches(r"\\?\").to_owned();
+        assert!(path.len() > 260);
+        fs::write(&path, "one").unwrap();
+        let mut document = Document::open(&path).unwrap();
+        set(&mut document, "two");
+        save(&mut document).unwrap();
+        holds(Path::new(&path), "two");
+        assert_eq!(fs::read_dir(&deep).unwrap().count(), 1);
+    }
+}

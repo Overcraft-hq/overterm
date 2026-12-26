@@ -32,15 +32,16 @@ const GONE: Duration = Duration::from_secs(1);
 /// What a program's file says of one made for windows.
 const WINDOWS: u16 = 2;
 
-struct One {
-    pid: u32,
-    start: u64,
-    is_windowed: bool,
+/// A program in a job.
+pub(super) struct One {
+    pub(super) pid: u32,
+    pub(super) start: u64,
+    pub(super) is_windowed: bool,
     process: OwnedHandle,
 }
 
 impl One {
-    fn of(pid: u32, job: &Job) -> Option<Self> {
+    pub(super) fn of(pid: u32, job: &Job) -> Option<Self> {
         let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
         let process = open(pid, rights)?;
         // The number may be another's since it was read.
@@ -76,7 +77,9 @@ pub(super) fn others(job: &Job) -> Option<Vec<OwnedHandle>> {
         return None;
     }
     // It takes most of the time, and with windows alone nobody asks.
-    let above = LazyCell::new(|| everyone().into_iter().collect::<HashMap<u32, u32>>());
+    let above = LazyCell::new(|| {
+        everyone().into_iter().map(|one| (one.pid, one.parent)).collect::<HashMap<u32, u32>>()
+    });
     let parent = |one: &One| {
         let pid = above.get(&one.pid)?;
         // One younger than its child has the number of the real one.

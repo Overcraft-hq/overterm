@@ -83,7 +83,7 @@ impl Servers {
         let mut programs = lock(&self.host.programs);
         match program {
             Some((program, arguments)) => {
-                programs.insert(language.to_owned(), Launch { program, arguments });
+                programs.insert(language.to_owned(), Launch::new(program, arguments));
             }
             None => {
                 programs.remove(language);

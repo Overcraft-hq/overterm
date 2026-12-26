@@ -200,7 +200,7 @@ mod windows {
     use std::time::Duration;
 
     use overterm_platform::process::warden::Guard;
-    use overterm_platform::process::{Command, Processes, PtySize};
+    use overterm_platform::process::{Command, Confined, Processes, PtySize};
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Storage::FileSystem::{FILE_TYPE_DISK, GetFileType};
     use windows::Win32::System::Console::{
@@ -263,6 +263,18 @@ mod windows {
                 start(&["wait", file, "1000"], 0);
                 wait_for(file);
             }
+            // A shell that waits for one program, and has a newer one in a
+            // console of its own and another with windows.
+            ["shell", window] => {
+                start(&["wait", "front", "1000"], 0);
+                wait_for("front");
+                start(&["wait", "hidden", "1000"], CREATE_NO_WINDOW.0);
+                let console = std::env::current_exe().unwrap();
+                start_as(window, &["window", "window", console.to_str().unwrap()], 0);
+                ["hidden", "window"].iter().for_each(wait_for);
+                write_pid("shell");
+                std::thread::sleep(FOREVER);
+            }
             ["family", folder] => family(Path::new(folder)),
             // A program made for windows, with a helper that has none.
             ["window", file, console] => {
@@ -294,6 +306,34 @@ mod windows {
                 println!("{}", unsafe { GetFileType(handle) } == FILE_TYPE_DISK);
             }
             ["keys"] => keys(),
+            ["ways-out", folder, port, other] => {
+                let [port, other] = [port, other].map(|port| port.parse().unwrap());
+                ways_out(Path::new(folder), port, other);
+            }
+            // Another process with a confined program, until it is killed.
+            ["confine", file] => {
+                // Without it, it would be taken for the app people use.
+                assert!(std::env::var_os("OVERTERM_ISOLATED").is_some_and(|is| is == "1"));
+                let processes = Processes::new(Guard::Nobody).unwrap();
+                let program = std::env::current_exe().unwrap();
+                let bounds = Confined { memory: 256 << 20, processor: Duration::from_secs(60) };
+                let command = Command::new(program, std::env::vars_os().collect())
+                    .args(["ready", "word"])
+                    .confined(bounds);
+                let _child = processes.spawn(command).unwrap();
+                write_pid(file);
+                std::thread::sleep(FOREVER);
+            }
+            ["take", megabytes] => {
+                let bytes = megabytes.parse::<usize>().unwrap() << 20;
+                let mut taken = Vec::<u8>::new();
+                let given = taken.try_reserve_exact(bytes).is_ok();
+                std::hint::black_box(&taken);
+                println!("{}", if given { "given" } else { "refused" });
+            }
+            ["busy"] => loop {
+                std::hint::spin_loop();
+            },
             ["app", folder] => app(Path::new(folder), false),
             ["quitting-app", folder] => app(Path::new(folder), true),
             ["storm", marker] => storm(marker),
@@ -302,6 +342,27 @@ mod windows {
                 std::process::exit(2);
             }
         }
+    }
+
+    /// Tries each and says whether it was open. `folder` has a file `file`,
+    /// and at `port` somebody listens. A datagram goes to `other`, and only who
+    /// is there knows whether it came: Windows drops a confined program's and
+    /// tells it that it was sent.
+    fn ways_out(folder: &Path, port: u16, other: u16) {
+        use std::net::{TcpStream, UdpSocket};
+        let says = |what: &str, open: bool| {
+            println!("{what}: {}", if open { "open" } else { "refused" });
+        };
+        let place = ([127, 0, 0, 1], port).into();
+        says("reading", std::fs::read(folder.join("file")).is_ok());
+        says("listing", std::fs::read_dir(folder).is_ok());
+        says("writing", std::fs::write(folder.join("written"), "out").is_ok());
+        says("connecting", TcpStream::connect_timeout(&place, Duration::from_secs(2)).is_ok());
+        let _ = UdpSocket::bind(("127.0.0.1", 0))
+            .and_then(|own| own.send_to(b"out", ("127.0.0.1", other)));
+        let program = std::env::current_exe().unwrap();
+        let other = std::process::Command::new(program).args(["say", "", "", "0"]).status();
+        says("programs", other.is_ok_and(|exit| exit.success()));
     }
 
     /// The number is there whole or not at all.

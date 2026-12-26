@@ -80,7 +80,13 @@ documentation has the interface and what each system does
 - **pass over a watcher's `Rescan` or `Unwatched`**: changes were lost, or will be;
 - **start a watcher of its own** for a folder others follow too, as a checkout:
   `Platform::watchers()` has one for all, gone with the last;
+- **run a `.cmd` through `cmd /c` itself**: npm's programs are such files on
+  Windows, agents and language servers among them. `find_program` finds them
+  and `Command` starts them, node with its script for those npm, pnpm and yarn
+  made (`Shim`), so that Ctrl+C asks nothing and arguments arrive as they are;
 - **name a socket in the runtime folder** with more than 30 bytes;
+- **leave a program that reads others' files open on Windows**: there one can't
+  close itself off, it is started so, with `Command::confined`;
 - **ask for `Platform::the_persons` in a test**: it is refused there.
 
 **Isolated runs.** A test makes `Platform::isolated`. The app is isolated by
@@ -488,7 +494,7 @@ What holds it together:
   (`Launch.started`). A line without a sign the system's shell would read is
   started as it is, any other by `/bin/sh -c` or `cmd /c`; `shell:` always goes
   there, `direct:` never. On Windows Ghostty has no `cmd` in between and knows
-  no quotes; here both work, and so do a path with spaces and an npm script's
+  no quotes; here both work, and so do a path with spaces and an npm program's
   name. A program that isn't found is said in the pane, and no other shell is
   started for it. Its name is looked for in the app's own `PATH`, which is
   short when a Mac's Finder started it: a whole path is safer.
@@ -660,10 +666,22 @@ Cores without an interface, and what people see over them.
   file changed outside is never written over: the save, or `Outcome`, gives a
   `Conflict` back, and the person chooses its `Resolution`. A file that isn't
   text is refused, one that isn't Unicode opens read only, and past 256 MB
-  nothing opens. **On Windows two things are missing**: rights given to the file
-  alone, and its other streams, go with the old file (the new one has its
-  folder's rights), and a file another program holds open isn't saved, however
-  it shares it: "Access is denied", and the file stays as it was.
+  nothing opens.
+- **Saving on Windows** (`replace.rs`) takes more: a rename gives the file its
+  folder's rights, so that a private one could be read by others, and is refused
+  while anybody has it open. `ReplaceFileW` hands on the rights, the other
+  streams and the time it was made; the new file has the old one's rights before
+  there is any text in it. Where that can't be (a program has the file open and
+  doesn't let it be renamed, or the disk doesn't know how) the file itself is
+  written, once the text is whole beside it: that stays until it is on the disk,
+  and the error names it if the writing fails half way. A program that allows
+  neither, or has locked a part, still stops a save, and nothing has changed.
+  The owner stays too: a new file is whoever's saves, or all administrators' if
+  Overterm runs as one, so a file that belongs to anybody else is always written
+  in place. So is one that has fewer rights than its folder hands on and doesn't
+  say that it is to stay so (moved there, or a tool's doing): `ReplaceFileW`
+  works a file's list out anew, and it would come out open to everybody the
+  folder lets in. What comes out as much is set again as it was, to the letter.
 - **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
 
 ### The syntax (`overterm-syntax`)
@@ -984,13 +1002,15 @@ A file beside the model, a texture or a USD layer, is asked for by name; the
 app answers from the model's own folder, never through a link that leads out.
 
 Before the process reads a byte of the file it closes itself off. This needs no
-privileges and no crate:
+privileges and no crate. On Windows nearly all of it is done as the process is
+started (`Command::confined`, in `overterm-platform`), and one that wasn't
+started so reads nothing:
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
-| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | a job, mitigations, low integrity |
-| files | none | none | can't write; **can read** |
-| network | none | none | **open** |
+| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | an AppContainer without capabilities, a job; by itself, mitigations |
+| files | none | none | none |
+| network | none | none | none |
 | other programs | none | none | none |
 | memory (4 GB) | counted | counted, `RLIMIT_AS` | counted, the job's |
 | processor (300 s) | `RLIMIT_CPU` | `RLIMIT_CPU` | the job's |
@@ -999,9 +1019,24 @@ privileges and no crate:
 Memory is counted by the process's allocator: past the limit it says so and
 ends. Where the system won't close it off, nothing is read. `overterm-model
 --check <folder with a file called "file">` tries each way out and says how
-that went. Reading and the network on Windows are for an AppContainer, which
-only who starts a process can put it in: `overterm-platform` has no such start
-yet.
+that went; from a shell on Windows it says "not closed".
+
+**What stays on a person's computer (Windows).** Windows starts nothing in an
+AppContainer it has no profile of. The app's is made with the first file it
+reads and kept: the folder `%LOCALAPPDATA%\Packages\overterm.confined`, and keys
+under `HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\
+Windows\CurrentVersion\AppContainer`. Nothing is ever put in it. **An uninstaller
+has to take it away**, with `DeleteAppContainerProfile("overterm.confined")`.
+Isolated runs and tests have `overterm.confined.isolated`, deleted when the last
+of them has no such process any more; one that was killed leaves it to the next.
+The tests that need it run only where `OVERTERM_CONFINED_TESTS` is set, as on
+GitHub.
+
+Two readers at once are in the same container, and not closed off from each
+other: one that a file has taken over could read what the other holds, or change
+the model it gives. It can tell nobody, having no files and no network but its
+answer to the app, which is a model and names of files beside its own. So the
+worst is a wrong picture of another file.
 
 **Damaged files.** `tests/models/hostile.rs` damages every test file from fixed
 seeds, thirty times each in a normal run. No reader panics; `spade` can, at a
