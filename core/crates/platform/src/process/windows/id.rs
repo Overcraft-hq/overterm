@@ -20,8 +20,8 @@ use windows::Win32::System::Threading::{
 use windows::core::PWSTR;
 
 use super::job::KILLED;
-use super::sys::{owned, raw, wait_for};
 use crate::process::{ProcessId, Signal};
+use crate::win32::{owned, raw, wait_for};
 
 /// When a process started, in the system's own count.
 pub(super) fn started(process: HANDLE) -> Option<u64> {

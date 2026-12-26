@@ -12,8 +12,8 @@ use super::job::Job;
 use super::leader::Leader;
 use super::processes::Inner;
 use super::spawn::{How, Plan, start_error};
-use super::sys::raw;
 use crate::process::{Command, Exit, ProcessError, ProcessId, Signal};
+use crate::win32::raw;
 
 /// A detached program that hasn't begun: suspended before its first
 /// instruction. Dropped, it ends without ever having run. Until it is let go

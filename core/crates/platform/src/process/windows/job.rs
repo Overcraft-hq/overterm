@@ -18,7 +18,7 @@ use windows::Win32::System::JobObjects::{
 };
 use windows::Win32::System::Threading::GetCurrentProcess;
 
-use super::sys::{error, owned, raw};
+use crate::win32::{error, owned, raw};
 
 /// The code of what was killed here: as a shell says it of a Unix one, 128
 /// and 9. Windows itself tells nobody that a program was killed.

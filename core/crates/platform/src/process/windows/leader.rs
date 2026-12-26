@@ -12,8 +12,8 @@ use windows::Win32::System::Threading::GetExitCodeProcess;
 
 use super::job::Job;
 use super::spawn::Started;
-use super::sys::{raw, wait_for};
 use crate::process::{Exit, ProcessId};
+use crate::win32::{raw, wait_for};
 
 /// The code a process that has ended ended with.
 pub(super) fn code(process: HANDLE) -> Option<u32> {

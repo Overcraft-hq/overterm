@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 
 use super::pipes::{Came, Ours, Reading, Writing, pipe};
 use super::processes::{Inner, Member};
-use super::sys::{Event, wait_for};
 use crate::process::cancel::Wake;
 use crate::process::run::{Hear, Kept};
 use crate::process::{Cancel, Finished, Leftovers, ProcessError, Run, Stopped, Stream};
+use crate::win32::{Event, wait_for};
 
 /// How long the pipes are read after the program has exited: something it
 /// left may hold them open long after (ssh under a killed fetch).

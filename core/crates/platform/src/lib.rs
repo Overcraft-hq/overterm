@@ -5,7 +5,7 @@
 //! | | What | macOS | Linux | Windows |
 //! |---|---|---|---|---|
 //! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | job objects, `ConPTY` |
-//! | [`watch`] | changes in folders | `FSEvents` | inotify | not yet: `ReadDirectoryChangesW` |
+//! | [`watch`] | changes in folders | `FSEvents` | inotify | `ReadDirectoryChangesW` |
 //! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | not yet: the Credential Manager |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | not yet: `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
@@ -32,6 +32,8 @@ pub mod secrets;
 pub mod secure_input;
 pub mod trash;
 pub mod watch;
+#[cfg(windows)]
+mod win32;
 pub mod wsl;
 
 pub use folders::{App, Folder, Folders};

@@ -22,8 +22,8 @@ use windows::Win32::System::Console::{
 
 use super::job::Job;
 use super::spawn::{How, Plan};
-use super::sys::{raw, wait_for};
 use crate::process::{Command, Environment};
+use crate::win32::{raw, wait_for};
 
 const ARGUMENT: &str = "--overterm-break";
 

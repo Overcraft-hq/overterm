@@ -27,8 +27,8 @@ use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::core::{HRESULT, s, w};
 
 use super::pipes::{Ours, Reading, drain, pipe};
-use super::sys::{Event, error, raw};
 use crate::process::PtySize;
+use crate::win32::{Event, error, raw};
 
 /// What a pipe holds before the console waits for us. The system's own
 /// default is 4 KB.

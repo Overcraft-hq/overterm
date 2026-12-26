@@ -32,9 +32,9 @@ use windows::Win32::System::Threading::{
 use windows::core::{PCWSTR, PWSTR};
 
 use super::job::Job;
-use super::line::{command_line, environment_block, plain, wide};
-use super::sys::{error, inheritable, owned, raw};
+use super::line::{command_line, environment_block, wide};
 use crate::process::{Command, ProcessError, Stream};
+use crate::win32::{error, inheritable, owned, plain, raw};
 
 /// Everything a child is given, in the form the system takes.
 pub(super) struct Plan {

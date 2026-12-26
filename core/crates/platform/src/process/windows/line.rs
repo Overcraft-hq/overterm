@@ -9,7 +9,7 @@
 
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::process::{Environment, ProcessError};
 
@@ -114,29 +114,6 @@ pub(crate) fn environment_block(environment: &Environment) -> Result<Vec<u16>, P
     Ok(block)
 }
 
-/// `path` as programs write it. [`Path::canonicalize`] answers `\\?\C:\x` and
-/// `\\?\UNC\server\share`, which `cmd.exe` takes for no folder at all.
-pub(crate) fn plain(path: &Path) -> PathBuf {
-    use std::path::{Component, Prefix};
-    let mut parts = path.components();
-    let Some(Component::Prefix(prefix)) = parts.next() else { return path.to_owned() };
-    let mut start = match prefix.kind() {
-        Prefix::VerbatimDisk(letter) => std::ffi::OsString::from(format!("{}:", letter as char)),
-        Prefix::VerbatimUNC(server, share) => {
-            let mut start = std::ffi::OsString::from(r"\\");
-            start.push(server);
-            start.push(r"\");
-            start.push(share);
-            start
-        }
-        _ => return path.to_owned(),
-    };
-    start.push(r"\");
-    let mut plain = PathBuf::from(start);
-    plain.extend(parts.filter(|part| !matches!(part, Component::RootDir)));
-    plain
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,21 +164,6 @@ mod tests {
         assert_eq!(block(&[]).unwrap(), "\0\0");
         for refused in [("", "x"), ("a=b", "x"), ("a", "x\0y")] {
             assert!(matches!(block(&[refused]), Err(ProcessError::Refused(_))));
-        }
-    }
-
-    #[test]
-    fn a_path_is_written_as_programs_know_it() {
-        for (path, is) in [
-            (r"\\?\C:\a b\c", r"C:\a b\c"),
-            (r"\\?\C:\", r"C:\"),
-            (r"\\?\UNC\server\share\x", r"\\server\share\x"),
-            (r"\\?\UNC\wsl.localhost\Ubuntu\home", r"\\wsl.localhost\Ubuntu\home"),
-            (r"C:\a", r"C:\a"),
-            (r"\\wsl$\Ubuntu", r"\\wsl$\Ubuntu"),
-            (r"\\?\Volume{1}\x", r"\\?\Volume{1}\x"),
-        ] {
-            assert_eq!(plain(Path::new(path)).as_os_str(), is, "{path}");
         }
     }
 }

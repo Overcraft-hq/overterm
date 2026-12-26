@@ -23,7 +23,6 @@ mod processes;
 mod pty;
 mod run;
 mod spawn;
-mod sys;
 pub mod warden;
 
 pub use child::Child;

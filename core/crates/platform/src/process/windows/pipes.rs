@@ -2,36 +2,35 @@
 //! an event that is waited for beside a program's exit, a cancel and the
 //! clock. The other side is an ordinary one, as programs expect.
 
-#![allow(unsafe_code, reason = "overlapped reads and writes have no safe wrapper")]
+#![allow(unsafe_code, reason = "pipes' own calls, reads and writes have no safe wrapper")]
 
 use std::fs::File;
 use std::hash::{BuildHasher, Hasher};
 use std::io;
 use std::os::windows::io::{FromRawHandle, IntoRawHandle, OwnedHandle};
-use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use windows::Win32::Foundation::{
-    ERROR_BROKEN_PIPE, ERROR_IO_INCOMPLETE, ERROR_IO_PENDING, ERROR_NO_DATA,
-    ERROR_PIPE_NOT_CONNECTED, GENERIC_READ, GENERIC_WRITE, HANDLE,
+    ERROR_BROKEN_PIPE, ERROR_NO_DATA, ERROR_PIPE_NOT_CONNECTED, GENERIC_READ, GENERIC_WRITE, HANDLE,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES,
     FILE_SHARE_NONE, OPEN_EXISTING, PIPE_ACCESS_INBOUND, PIPE_ACCESS_OUTBOUND, ReadFile, WriteFile,
 };
-use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Pipes::{
     CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
     PeekNamedPipe,
 };
 use windows::core::PCWSTR;
 
-use super::sys::{Event, error, owned, raw, wait_for};
+use crate::win32::{self, Event, error, owned, raw, wait_for};
 
 /// How much one read or write takes at most.
 pub(super) const PIECE: usize = 64 << 10;
+
+type Transfer = win32::Transfer<PIECE>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Ours {
@@ -86,99 +85,6 @@ pub(super) fn pipe(ours: Ours, room: usize) -> io::Result<(OwnedHandle, File)> {
     }
 }
 
-/// What the system writes to while a read or a write is under way: it stays
-/// where it is until that has ended.
-#[repr(C)]
-struct Io {
-    overlapped: OVERLAPPED,
-    buffer: [u8; PIECE],
-}
-
-/// One read or write at a time on one side of a pipe.
-struct Transfer {
-    pipe: Arc<OwnedHandle>,
-    done: Event,
-    io: NonNull<Io>,
-    /// Begun, and its end not collected.
-    under_way: bool,
-}
-
-// SAFETY: `io` is this value's alone, and the system doesn't mind which thread
-// begins or collects a transfer.
-unsafe impl Send for Transfer {}
-
-impl Transfer {
-    fn new(pipe: Arc<OwnedHandle>) -> io::Result<Self> {
-        let done = Event::new()?;
-        // Not through the stack: it is as large as some threads' whole one.
-        // SAFETY: zeroes are a value of every field of it.
-        let io = unsafe { Box::<Io>::new_zeroed().assume_init() };
-        let io = NonNull::from(Box::leak(io));
-        // SAFETY: just made, and nothing is under way.
-        unsafe { (*io.as_ptr()).overlapped.hEvent = done.raw() };
-        Ok(Self { pipe, done, io, under_way: false })
-    }
-
-    /// Where its bytes are.
-    fn bytes(&self) -> *mut u8 {
-        // SAFETY: it only makes an address; `io` is there while `self` is.
-        unsafe { (&raw mut (*self.io.as_ptr()).buffer).cast() }
-    }
-
-    fn begin(
-        &mut self,
-        start: impl FnOnce(HANDLE, *mut OVERLAPPED) -> windows::core::Result<()>,
-    ) -> io::Result<()> {
-        // SAFETY: as in `bytes`.
-        let overlapped = unsafe { &raw mut (*self.io.as_ptr()).overlapped };
-        match start(raw(&*self.pipe), overlapped) {
-            // Done already: the event is rung all the same.
-            Ok(()) => {}
-            Err(error) if error.code() == ERROR_IO_PENDING.to_hresult() => {}
-            Err(failed) => return Err(error(failed)),
-        }
-        self.under_way = true;
-        Ok(())
-    }
-
-    /// How many bytes it moved, or `None` while it is under way.
-    fn collect(&mut self, wait: bool) -> Option<io::Result<usize>> {
-        let mut count = 0;
-        // SAFETY: the transfer was begun with this structure, which has not
-        // moved since.
-        let ended = unsafe {
-            let overlapped = &raw const (*self.io.as_ptr()).overlapped;
-            GetOverlappedResult(raw(&*self.pipe), overlapped, &raw mut count, wait)
-        };
-        let ended = match ended {
-            Ok(()) => Ok((count as usize).min(PIECE)),
-            Err(error) if error.code() == ERROR_IO_INCOMPLETE.to_hresult() => return None,
-            Err(failed) => Err(error(failed)),
-        };
-        self.under_way = false;
-        Some(ended)
-    }
-
-    /// Stops what is under way, and waits until the system has let go of it.
-    fn cancel(&mut self) {
-        if self.under_way {
-            // SAFETY: as in `collect`. An error says it has ended by itself.
-            let _ = unsafe {
-                CancelIoEx(raw(&*self.pipe), Some(&raw const (*self.io.as_ptr()).overlapped))
-            };
-            self.collect(true);
-        }
-    }
-}
-
-impl Drop for Transfer {
-    fn drop(&mut self) {
-        self.cancel();
-        // SAFETY: made by a box, and nothing is under way.
-        drop(unsafe { Box::from_raw(self.io.as_ptr()) });
-    }
-}
-
 /// Whether it is the other side's being closed: the end, not a failure.
 fn is_the_end(error: &io::Error) -> bool {
     let code = error.raw_os_error().map(i32::cast_unsigned);
@@ -207,7 +113,7 @@ impl Reading {
 
     /// Rung when [`take`](Self::take) has an answer.
     pub(super) fn event(&self) -> HANDLE {
-        self.transfer.done.raw()
+        self.transfer.event()
     }
 
     pub(super) fn has_ended(&self) -> bool {
@@ -216,7 +122,7 @@ impl Reading {
 
     /// Begins a read if none is under way.
     pub(super) fn begin(&mut self) {
-        if self.ended || self.transfer.under_way {
+        if self.ended || self.transfer.is_under_way() {
             return;
         }
         let buffer = self.transfer.bytes();
@@ -237,7 +143,7 @@ impl Reading {
         if self.ended {
             return Came::End;
         }
-        if !self.transfer.under_way {
+        if !self.transfer.is_under_way() {
             return Came::NothingYet;
         }
         match self.transfer.collect(false) {
@@ -287,11 +193,11 @@ impl Writing {
 
     /// Rung when [`take`](Self::take) has an answer.
     pub(super) fn event(&self) -> HANDLE {
-        self.0.done.raw()
+        self.0.event()
     }
 
     pub(super) fn is_under_way(&self) -> bool {
-        self.0.under_way
+        self.0.is_under_way()
     }
 
     /// Begins to write the first of `bytes`, `PIECE` of them at most.
