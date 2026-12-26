@@ -3,7 +3,6 @@
 //! waits for a program it has started, unless told not to.
 
 use super::id::{Running, everyone};
-use super::job::Job;
 use super::windowed::One;
 use crate::process::ProcessId;
 use std::path::Path;
@@ -17,7 +16,9 @@ const CONSOLE: &str = "conhost.exe";
 
 /// The newest program that `first`, the terminal's, waits for if it is a
 /// shell, and so on through shells in shells; else `first` itself.
-pub(super) fn front(first: ProcessId, job: &Job) -> u32 {
+///
+/// Not only what is in the terminal's job: what Git's bash starts isn't.
+pub(super) fn front(first: ProcessId) -> u32 {
     let everyone = everyone();
     let mut front = (first.pid, first.start);
     // The same shell as the terminal's, for which that one only waits.
@@ -35,7 +36,7 @@ pub(super) fn front(first: ProcessId, job: &Job) -> u32 {
             .iter()
             .filter(of_front)
             .filter(|one| !is_elsewhere(one.pid))
-            .filter_map(|one| One::of(one.pid, job))
+            .filter_map(|one| One::of(one.pid))
             // One older than its parent had another, whose number it was.
             .filter(|one| !one.is_windowed && one.start >= front.1)
             .max_by_key(|one| one.start);
