@@ -431,6 +431,23 @@ card at 120 frames a second (the diagnosis `icons`):
 The slowest frame of the large one took 9 ms. They are as sharp as the text
 beside them, without the colours at its edges.
 
+**Emoji on Linux.** GPUI leaves a character the font lacks to cosmic-text there,
+which asks DejaVu Sans and Noto Sans Symbols2 before Noto Color Emoji: 😀 and ⌚
+came out in one colour. A font of colours can't be named, for it has no "m". But
+cosmic-text asks those of its list only in the weight of the text, and after
+them every font there is, first those with "Emoji" in their names. So emoji are
+runs of their own (`runs::is_emoji`, `ink::Inks::is_emoji`) in a font of ours,
+`OvertermEmoji.ttf`: an empty "m", no emoji, and weight 1, which no other has.
+What is an emoji is Ghostty's rule: U+FE0F asks for colour and U+FE0E for text,
+and without them it is as Unicode has it, so ❤ is text. The person's own font
+comes first for one that says nothing.
+
+This rests on cosmic-text 0.19's order, which nobody promises: a test with the
+system's fonts fails if it changes, and says it was skipped where no font of
+colours is installed. Without one, or with one that hasn't "Emoji" in its
+PostScript name, everything is as the system's search has it. One that asks to
+be text is still in colour if no other font has it.
+
 On macOS the fonts go to the system for this process
 (`CTFontManagerRegisterGraphicsFont`) and not to GPUI's `add_fonts`: GPUI takes
 one weight of a font from memory, and can't have it stand in for another. The
@@ -449,6 +466,10 @@ Ghostty's own build pins (`ghostty/build.zig.zon`), which Zig checks against
 their hashes; a test has the files' own. They are never changed: the Open Font
 License asks another name for a font that is. A change of Ghostty's pin asks for
 these to be compared.
+
+`OvertermEmoji.ttf`, 748 bytes, is ours and has no notice to carry:
+`Scripts/make-emoji-asks.py` writes it, and the same test has its hash. Only the
+Linux build has it.
 
 ### Looking at the pane
 
@@ -480,8 +501,7 @@ of a card's.
 
 On Linux GPUI gives a font whose weights are all in one file (Ubuntu Mono) its
 plain weight only: the pane draws bold itself where a family has none
-(`ink::twice`), which the app's own font has. An emoji that DejaVu Sans has too (😀, ❤️) comes out in one
-colour there: GPUI asks fonts in an order of its own and takes no emoji font.
+(`ink::twice`), which the app's own font has.
 
 A window others cover isn't drawn, which is the point of it; `measure`
 and `busy` keep theirs above them, for half a minute and for some fifteen

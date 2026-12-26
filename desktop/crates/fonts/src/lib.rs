@@ -28,6 +28,15 @@ pub const TEXT_BOLD_ITALIC: &[u8] = include_bytes!("../files/JetBrainsMono-BoldI
 /// Icons and nothing else, most of them in the private use areas.
 pub const SYMBOL: &[u8] = include_bytes!("../files/SymbolsNerdFont-Regular.ttf");
 
+/// The family of [`EMOJI_ASKS`].
+pub const EMOJI: &str = "Overterm Emoji";
+/// Ours, by `Scripts/make-emoji-asks.py`: an empty "m" and no emoji, of a
+/// weight no other font has. GPUI takes no colour font by name on Linux, but
+/// what is written in this one is looked for in the system's fonts with "Emoji"
+/// in their names first (docs/rust.md, Emoji on Linux).
+#[cfg(target_os = "linux")]
+pub const EMOJI_ASKS: &[u8] = include_bytes!("../files/OvertermEmoji.ttf");
+
 /// Makes the fonts known to what draws text, before the first of it is drawn:
 /// regular and bold, upright and italic, and the symbols.
 ///
@@ -55,6 +64,8 @@ pub fn register<E: Display>(
             TEXT_BOLD,
             #[cfg(target_os = "linux")]
             TEXT_BOLD_ITALIC,
+            #[cfg(target_os = "linux")]
+            EMOJI_ASKS,
             SYMBOL,
         ];
         add(fonts.map(Cow::Borrowed).into()).map_err(|error| format!("{error:#}"))

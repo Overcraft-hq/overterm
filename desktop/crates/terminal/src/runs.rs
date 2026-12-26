@@ -4,6 +4,7 @@
 use crate::sprites::is_sprite;
 use ghostty_vt::{Cell, CellWidth, Rgb, RowContent, Style, Underline};
 use std::ops::Range;
+use unicode_properties::{EmojiStatus, UnicodeEmoji};
 
 /// Text shaped in one go, and which column each part of it belongs in.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -16,6 +17,8 @@ pub struct Span {
     /// Icons, which have a font of their own to stand in: neither bold nor
     /// italic.
     pub icons: bool,
+    /// Emoji, in a font of colours: neither bold nor italic.
+    pub emoji: bool,
 }
 
 /// Where a character stands.
@@ -56,6 +59,28 @@ pub fn is_icon(char: char) -> bool {
         | '\u{2b58}')
 }
 
+/// Whether a cell's text is an emoji: by what follows its first character, or
+/// else by what Unicode says that one is on its own.
+pub fn is_emoji(text: &str) -> bool {
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else { return false };
+    let presented = matches!(
+        first.emoji_status(),
+        EmojiStatus::EmojiPresentation
+            | EmojiStatus::EmojiPresentationAndModifierBase
+            | EmojiStatus::EmojiPresentationAndEmojiComponent
+            | EmojiStatus::EmojiPresentationAndModifierAndEmojiComponent
+    );
+    match chars.next() {
+        Some('\u{fe0e}') => false,
+        // A digit has to be a key as well.
+        Some('\u{fe0f}') => {
+            first.is_emoji_char() && (!first.is_ascii() || chars.next() == Some('\u{20e3}'))
+        }
+        _ => presented,
+    }
+}
+
 /// The cells an icon may take, as Ghostty has it: the next one too when that
 /// is blank, unless there is an icon before it, for a row of them to be even.
 fn room(row: &RowContent, col: usize) -> u16 {
@@ -81,8 +106,9 @@ fn room_of_text(row: &RowContent, col: usize, width: u16) -> u16 {
 ///
 /// In `ours`, the app's own font, a character that is an emoji unless said
 /// otherwise is one, though the font has it: as in Ghostty, where the person's
-/// font alone is asked before the emoji's.
-pub fn spans(row: &RowContent, ours: bool) -> Vec<Span> {
+/// font alone is asked before the emoji's. `emoji` says which cells' text is to
+/// be looked for in a font of colours by itself.
+pub fn spans(row: &RowContent, ours: bool, emoji: impl Fn(&str) -> bool) -> Vec<Span> {
     let mut spans: Vec<Span> = Vec::new();
     // Whether the last span may go on, and whether it ends in a blank.
     let (mut open, mut blank) = (false, false);
@@ -102,8 +128,16 @@ pub fn spans(row: &RowContent, ours: bool) -> Vec<Span> {
             continue;
         }
         let icons = !cell.clustered && is_icon(cell.char);
-        let (bold, italic) = (style.bold && !icons, style.italic && !icons);
-        let same = |span: &&mut Span| (span.bold, span.italic, span.icons) == (bold, italic, icons);
+        let colored = !icons
+            && !(cell.char.is_ascii() && !cell.clustered)
+            && match row.cluster(col).filter(|_| cell.clustered) {
+                Some(cluster) => emoji(cluster),
+                None => emoji(cell.char.encode_utf8(&mut [0; 4])),
+            };
+        let plain = !icons && !colored;
+        let kind = (style.bold && plain, style.italic && plain, icons, colored);
+        let (bold, italic, ..) = kind;
+        let same = |span: &&mut Span| (span.bold, span.italic, span.icons, span.emoji) == kind;
         let span = match spans.last_mut().filter(|_| open).filter(same) {
             Some(span) => span,
             // A blank in another font begins nothing.
@@ -112,7 +146,7 @@ pub fn spans(row: &RowContent, ours: bool) -> Vec<Span> {
                 continue;
             }
             None => {
-                spans.push(Span { bold, italic, icons, ..Span::default() });
+                spans.push(Span { bold, italic, icons, emoji: colored, ..Span::default() });
                 spans.last_mut().expect("just pushed")
             }
         };
@@ -237,7 +271,7 @@ pub(crate) mod tests {
 
     fn texts(bytes: &str) -> Vec<String> {
         let frame = frame(40, 1, bytes);
-        spans(&frame.rows[0].content, false).into_iter().map(|span| span.text).collect()
+        spans(&frame.rows[0].content, false, |_| false).into_iter().map(|span| span.text).collect()
     }
 
     #[test]
@@ -259,7 +293,7 @@ pub(crate) mod tests {
     fn a_character_may_lie_over_a_blank_but_not_over_text() {
         let room = |bytes: &str, col| {
             let frame = frame(20, 1, bytes);
-            let spans = spans(&frame.rows[0].content, false);
+            let spans = spans(&frame.rows[0].content, false, |_| false);
             let mut cells = spans.iter().flat_map(|span| &span.cells);
             cells.find(|(_, place)| place.col == col).unwrap().1.room
         };
@@ -275,7 +309,7 @@ pub(crate) mod tests {
     #[test]
     fn icons_are_parted_from_text_and_may_take_a_blank_beside_them() {
         let frame = frame(40, 1, "a\u{f015} b \x1b[1m\u{f0a1e}\u{e0a0} \u{f07b}x");
-        let spans = spans(&frame.rows[0].content, false);
+        let spans = spans(&frame.rows[0].content, false, |_| false);
         let icons: Vec<_> = spans.iter().filter(|span| span.icons).collect();
         assert_eq!(icons.len(), 3);
         assert_eq!(rooms(icons[0]), [(0, 1, 2)]);
@@ -289,9 +323,46 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_emoji_is_one_by_default_or_by_what_follows_it() {
+        for text in ["😀", "⌚", "⚡", "✅", "❤\u{fe0f}", "✔\u{fe0f}", "©\u{fe0f}"] {
+            assert!(is_emoji(text), "{text}");
+        }
+        for text in ["❤", "✔", "©", "⌚\u{fe0e}", "😀\u{fe0e}", "a", "1", "#", "é", "日", ""]
+        {
+            assert!(!is_emoji(text), "{text}");
+        }
+        // Keys, and what only asks to be one.
+        assert!(is_emoji("1\u{fe0f}\u{20e3}") && is_emoji("#\u{fe0f}\u{20e3}"));
+        for text in ["1\u{fe0f}", "1\u{20e3}", "a\u{fe0f}", "日\u{fe0f}"] {
+            assert!(!is_emoji(text), "{text}");
+        }
+        // Joined ones, a tone and flags.
+        for text in [
+            "👨\u{200d}👩\u{200d}👧",
+            "❤\u{fe0f}\u{200d}🔥",
+            "🏳\u{fe0f}\u{200d}🌈",
+            "👍\u{1f3fd}",
+            "🇹🇷",
+            "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+        ] {
+            assert!(is_emoji(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn emoji_are_parted_from_text_and_are_neither_bold_nor_italic() {
+        let frame = frame(20, 1, "\x1b[1;3ma😀👍b ❤ c");
+        let spans = spans(&frame.rows[0].content, false, is_emoji);
+        let parts: Vec<_> = spans.iter().map(|s| (&*s.text, s.emoji, s.bold, s.italic)).collect();
+        let text = |text| (text, false, true, true);
+        assert_eq!(parts, [text("a"), ("😀👍", true, false, false), text("b ❤ c")]);
+        assert_eq!(rooms(&spans[1]), [(0, 1, 2), (4, 3, 2)]);
+    }
+
+    #[test]
     fn an_emoji_the_apps_own_font_has_as_text_is_still_one() {
         let frame = frame(10, 1, "⚡a");
-        let text = |ours| spans(&frame.rows[0].content, ours).remove(0);
+        let text = |ours| spans(&frame.rows[0].content, ours, |_| false).remove(0);
         assert_eq!([text(false).text, text(true).text], ["⚡a", "⚡\u{fe0f}a"]);
         assert_eq!(text(true).place("⚡\u{fe0f}".len()).col, 2);
     }
@@ -299,7 +370,7 @@ pub(crate) mod tests {
     #[test]
     fn each_byte_is_in_its_cell() {
         let frame = frame(40, 1, "aş日e\u{301}x👩‍💻y");
-        let spans = spans(&frame.rows[0].content, false);
+        let spans = spans(&frame.rows[0].content, false, |_| false);
         assert_eq!(spans.len(), 1);
         let at = |text: &str| {
             let place = spans[0].place(spans[0].text.find(text).unwrap());

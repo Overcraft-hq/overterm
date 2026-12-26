@@ -91,11 +91,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # And a font of coloured emoji: the test that they come out so skips
+      # without one (docs/rust.md, Emoji on Linux).
       - name: Install what GPUI links on Linux (docs/rust.md, Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends libfontconfig-dev libxkbcommon-x11-dev
+          sudo apt-get install --yes --no-install-recommends libfontconfig-dev libxkbcommon-x11-dev fonts-noto-color-emoji
 
       - name: Install Rust
         run: rustup toolchain install
