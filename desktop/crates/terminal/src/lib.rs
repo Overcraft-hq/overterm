@@ -11,12 +11,13 @@
 //! | `icons` | icons drawn by us, where their font can't be had |
 //! | `runs`, `sprites`, `metrics` | which text, which lines, which cells: no GPUI in them |
 //! | `keys`, `input` | keys, and input methods |
+//! | `records` | keys for a Windows console |
 //! | `settings`, `pane::binds` | the person's configuration, and what their keys do |
 //! | `select`, `drops`, `questions` | selecting, dropped files, what is asked |
 //! | `addresses` | addresses written as plain text |
 //! | `pane::search`, `field` | finding text, and the line it is typed in |
 //! | `pane::secure_input` | the keyboard kept from other programs at a password prompt |
-//! | `session`, `shell` | the program's threads; the person's shell |
+//! | `session`, `shell`, `asked` | the program's threads; the person's shell, or what they start instead |
 //! | `accessible` | the screen for a screen reader |
 //!
 //! Nothing here waits on the interface's thread: a program is read, parsed
@@ -24,6 +25,7 @@
 
 mod accessible;
 mod addresses;
+mod asked;
 mod clipboard;
 mod drops;
 mod element;
@@ -37,6 +39,7 @@ mod metrics;
 mod pane;
 mod pictures;
 mod questions;
+mod records;
 mod runs;
 mod select;
 mod session;

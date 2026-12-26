@@ -183,8 +183,7 @@ impl Configuration {
     }
 
     /// Watches the folders its files are in, others once they are others.
-    /// Where folders can't be watched (Windows, for now), a key or a new start
-    /// reads it again.
+    /// Where folders can't be watched, a key or a new start reads it again.
     fn watch(&mut self, cx: &mut Context<Self>) {
         let folders = folders(self.reader.places(), &self.loaded.files);
         if folders == self.watched {

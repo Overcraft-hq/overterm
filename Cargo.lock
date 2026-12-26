@@ -4215,6 +4215,8 @@ dependencies = [
  "security-framework",
  "tempfile",
  "thiserror 2.0.24",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "zeroize",
 ]
 
@@ -4248,6 +4250,7 @@ dependencies = [
  "overterm-platform",
  "unicode-properties",
  "unicode-segmentation",
+ "windows 0.62.2",
 ]
 
 [[package]]

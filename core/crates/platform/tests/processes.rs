@@ -131,10 +131,11 @@ fn much_of_both_streams_blocks_nothing() {
 
 #[test]
 fn a_limit_stops_the_tool_and_keeps_what_came() {
+    // Inside a line: at the end of one there may be nothing more to cut.
     let done =
-        run(Run::new(shell("while :; do echo line; done")).keep_stdout(Keep::FirstThenStop(1000)));
+        run(Run::new(shell("while :; do echo line; done")).keep_stdout(Keep::FirstThenStop(1001)));
     assert_eq!(done.stopped, Some(Stopped::HadEnough));
-    assert_eq!(done.stdout.len(), 1000);
+    assert_eq!(done.stdout.len(), 1001);
     assert!(done.stdout_cut);
 }
 
