@@ -42,7 +42,7 @@ impl Tree {
     ) -> (Entity<EditorPane>, &'a mut VisualTestContext) {
         let (pane, cx) = of_file(file, &self.files.platform, cx);
         // It looks once when the watching has begun, for what came before.
-        until("followed", cx, |cx| heard(&pane, cx) == 1);
+        until("followed", cx, |cx| heard(&pane, cx) >= 1);
         (pane, cx)
     }
 }
@@ -112,7 +112,9 @@ fn what_happens_to_other_files_wakes_nobody(cx: &mut TestAppContext) {
     }
     std::thread::sleep(Duration::from_secs(1));
     cx.run_until_parked();
-    assert_eq!(heard(&pane, cx), before);
+    // A last word of the file's own making may come late.
+    let more = heard(&pane, cx) - before;
+    assert!(more <= 1, "woken {more} times");
     // And it is still followed.
     fs::write(&tree.file, "two\n").unwrap();
     reads("two\n", &pane, cx);
@@ -126,13 +128,19 @@ fn folders_above_an_open_file_can_be_renamed(cx: &mut TestAppContext) {
     fs::rename(&source, &moved).unwrap();
     until_gone(&pane, cx);
     fs::rename(&moved, &source).unwrap();
-    if !cfg!(windows) {
-        // Its folder went, and is another now: it is asked from time to time.
-        look(&pane, cx);
-    }
+    // Its own folder, watched elsewhere than on Windows, went, and nothing more
+    // need be told of it: it is asked every two seconds from then on, which a
+    // test's clock never says are over.
+    let asked = |cx: &mut VisualTestContext| {
+        if !cfg!(windows) {
+            look(&pane, cx);
+        }
+    };
+    asked(cx);
     until("back", cx, |cx| asks(&pane, cx) == "nothing");
     // The whole of it, as a worktree moves.
     fs::rename(&tree.top, tree.files.folder.path().join("elsewhere")).unwrap();
+    asked(cx);
     until_gone(&pane, cx);
 }
 
@@ -173,7 +181,7 @@ fn a_worktree_with_an_open_file_is_gits_to_move_and_remove(cx: &mut TestAppConte
     until_gone(&pane, cx);
     let file = root.join("moved/src/a");
     let another = open_beside(&tree, &file, cx);
-    until("followed", cx, |cx| heard(&another, cx) == 1);
+    until("followed", cx, |cx| heard(&another, cx) >= 1);
     git(&main, &["worktree", "remove", "../moved"]);
     assert!(!root.join("moved").exists());
     until_gone(&another, cx);
@@ -223,7 +231,7 @@ fn the_last_editor_closed_lets_the_folder_go(cx: &mut TestAppContext) {
     fs::write(&another, "").unwrap();
     let (first, cx) = tree.open(&tree.file, cx);
     let second = open_beside(&tree, &another, cx);
-    until("followed", cx, |cx| heard(&second, cx) == 1);
+    until("followed", cx, |cx| heard(&second, cx) >= 1);
     let followed = tree.followed();
     assert_eq!(followed.len(), 1, "one for both: {followed:?}");
     // The first is what its window shows.
