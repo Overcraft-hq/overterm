@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
+use unicode_segmentation::UnicodeSegmentation as _;
 
 /// A character of the font's, where it stands on its row. Places are in the
 /// pixels of the window, from the row's left end and its baseline.
@@ -57,9 +58,12 @@ pub fn color(rgb: Rgb) -> Hsla {
 pub struct Inks {
     pub metrics: Metrics,
     size: Pixels,
-    /// By whether it is bold, and italic after that; the last is for icons.
-    fonts: [Font; 5],
-    ids: [FontId; 5],
+    /// By whether it is bold, and italic after that; then for icons, and for
+    /// emoji.
+    fonts: [Font; 6],
+    ids: [FontId; 6],
+    /// Whether the last of them finds a font of colours.
+    emoji: bool,
     /// The symbols font by itself, where it can't stand in for another.
     symbols: Option<Font>,
     /// The symbols drawn by us, where that font can't be had at all.
@@ -81,6 +85,8 @@ pub struct Inks {
 
 /// The place of the font for icons.
 const ICONS: usize = 4;
+/// And for emoji.
+const EMOJI: usize = 5;
 
 impl Inks {
     /// `size` is the font's, in the pixels of the window.
@@ -120,15 +126,20 @@ impl Inks {
         // DirectWrite is given only fonts of the system's to stand in.
         let symbols =
             Some(gpui::font(overterm_fonts::SYMBOLS)).filter(|font| cfg!(windows) && there(font));
+        // GPUI panics over a font it finds nothing for: only one that is there.
+        let known = |font: &Font| system.all_font_names().iter().any(|name| *name == font.family);
+        let asks = Some(gpui::font(overterm_fonts::EMOJI))
+            .filter(|font| cfg!(target_os = "linux") && known(font));
         let plain_family = plain.family.clone();
         let fonts = [
             plain.clone(),
             made(bold, FontWeight::BOLD, FontStyle::Normal),
             made(italic, FontWeight::NORMAL, FontStyle::Italic),
             made(bold_italic, FontWeight::BOLD, FontStyle::Italic),
-            Font { fallbacks: Some(FontFallbacks::from_fonts(stand_in)), ..plain },
+            Font { fallbacks: Some(FontFallbacks::from_fonts(stand_in)), ..plain.clone() },
+            asks.unwrap_or(plain),
         ];
-        let ids = [0, 1, 2, 3, 4].map(|index| system.resolve_font(&fonts[index]));
+        let ids = [0, 1, 2, 3, 4, 5].map(|index| system.resolve_font(&fonts[index]));
         let advance = system.advance(ids[0], size, 'M').map_or(size * 0.6, |size| size.width);
         let measure = FontMeasure {
             advance: advance.into(),
@@ -139,6 +150,12 @@ impl Inks {
             // GPUI doesn't say where a font has its underline. This is our
             // own's, clear of the letters that go below the line.
             underline: (plain_family == overterm_fonts::TEXT).then_some(measured * 0.155),
+        };
+        // Without a font of colours there, emoji are found as they were.
+        let emoji = fonts[EMOJI].family == overterm_fonts::EMOJI && {
+            let text = "😀";
+            let line = system.layout_line(text, size, &[text_run(&fonts[EMOJI], text.len())], None);
+            line.runs.iter().any(|run| run.glyphs.iter().any(|glyph| glyph.is_emoji))
         };
         let middle = (measure.ascent - measure.descent) / 2.0;
         let metrics = Metrics::adjusted(
@@ -158,6 +175,7 @@ impl Inks {
             metrics,
             before_icons: before_icons.collect(),
             icons,
+            emoji,
             size,
             fonts,
             ids,
@@ -238,9 +256,14 @@ impl Inks {
                 push(&mut ink.shapes, moved(shape, left), color);
             }
         }
-        for span in runs::spans(row, self.family() == overterm_fonts::TEXT) {
+        let ours = self.family() == overterm_fonts::TEXT;
+        for span in runs::spans(row, ours, |text| self.is_emoji(text, window)) {
             let style = usize::from(span.bold) + 2 * usize::from(span.italic);
-            let font = if span.icons { ICONS } else { style };
+            let font = match (span.icons, span.emoji) {
+                (true, _) => ICONS,
+                (_, true) => EMOJI,
+                _ => style,
+            };
             let span = if span.icons { self.icons(span, row, &mut ink, window) } else { span };
             let mut glyphs = self.shape(&span.text, font, window, |byte| span.place(byte));
             // A family without a bold face answers with its plain one, and so
@@ -254,6 +277,18 @@ impl Inks {
             }));
         }
         ink
+    }
+
+    /// Whether a cell's text is to be looked for in a font of colours. The
+    /// person's own font comes before that, unless the text asks for colour.
+    fn is_emoji(&self, text: &str, window: &Window) -> bool {
+        if !self.emoji || !runs::is_emoji(text) {
+            return false;
+        }
+        let mut chars = text.chars();
+        let (first, alone) = (chars.next().unwrap_or(' '), chars.next().is_none());
+        let has = || window.text_system().typographic_bounds(self.ids[0], self.size, first).is_ok();
+        !alone || self.family() == overterm_fonts::TEXT || !has()
     }
 
     /// Puts the icons drawn by us in the row, and leaves the others.
@@ -295,26 +330,21 @@ impl Inks {
         place: impl Fn(usize) -> Place,
     ) -> Vec<Glyph> {
         let system = window.text_system();
-        let run = |font: &Font, len| TextRun {
-            len,
-            font: font.clone(),
-            color: Hsla::default(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
         let lacks = |char| system.typographic_bounds(self.ids[font], self.size, char).is_err();
         let symbols = self.symbols.as_ref().filter(|_| font == ICONS && text.chars().any(lacks));
         // A line can't begin in a font without a space: one goes before it.
         let before = usize::from(symbols.is_some());
         let layout = match symbols {
             Some(symbols) => {
-                let runs = [run(&self.fonts[font], 1), run(symbols, text.len())];
+                let runs = [text_run(&self.fonts[font], 1), text_run(symbols, text.len())];
                 system.layout_line(format!(" {text}"), self.size, &runs, None)
             }
-            None => {
-                system.layout_line(text, self.size, &[run(&self.fonts[font], text.len())], None)
-            }
+            None => system.layout_line(
+                text,
+                self.size,
+                &[text_run(&self.fonts[font], text.len())],
+                None,
+            ),
         };
         // What stands in one cell goes together: a letter and its accents.
         struct Part {
@@ -412,19 +442,50 @@ impl Inks {
     /// Text of an input method's, in the pane's font: its glyphs by the cells
     /// it will take once it is typed, and how many those are.
     pub fn composed(&self, text: &str, color: Hsla, window: &Window) -> (Vec<Glyph>, u16) {
-        let mut cells: Vec<(usize, Place)> = Vec::new();
+        let mut spans: Vec<Span> = Vec::new();
         let mut col = 0;
-        for (byte, char) in text.char_indices() {
-            let width = cells_of(char);
-            if width > 0 || cells.is_empty() {
-                let width = width.max(1);
-                cells.push((byte, Place { col, width, room: width }));
-                col += width;
+        for part in text.graphemes(true) {
+            let emoji = self.is_emoji(part, window);
+            let span = match spans.last_mut().filter(|span| span.emoji == emoji) {
+                Some(span) => span,
+                None => {
+                    spans.push(Span { emoji, ..Span::default() });
+                    spans.last_mut().expect("just pushed")
+                }
+            };
+            // One picture, of however many characters.
+            if runs::is_emoji(part) {
+                span.cells.push((span.text.len(), Place { col, width: 2, room: 2 }));
+                col += 2;
+            } else {
+                for (byte, char) in part.char_indices() {
+                    let width = cells_of(char);
+                    if width > 0 || span.cells.is_empty() {
+                        let width = width.max(1);
+                        span.cells
+                            .push((span.text.len() + byte, Place { col, width, room: width }));
+                        col += width;
+                    }
+                }
             }
+            span.text.push_str(part);
         }
-        let span = Span { cells, ..Span::default() };
-        let glyphs = self.shape(text, 0, window, |byte| span.place(byte));
-        (glyphs.into_iter().map(|glyph| Glyph { color, ..glyph }).collect(), col)
+        let glyphs = spans.iter().flat_map(|span| {
+            let font = if span.emoji { EMOJI } else { 0 };
+            self.shape(&span.text, font, window, |byte| span.place(byte))
+        });
+        (glyphs.map(|glyph| Glyph { color, ..glyph }).collect(), col)
+    }
+}
+
+fn text_run(font: &Font, len: usize) -> TextRun {
+    TextRun {
+        len,
+        font: font.clone(),
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
     }
 }
 
@@ -582,26 +643,38 @@ mod tests {
         gpui_platform_windows::WindowsPlatform::new(false).unwrap().text_system()
     }
 
-    /// A row as it is drawn in a font, and the width of a cell.
-    fn row(
+    /// What is made with a font at one size.
+    fn with_inks<T>(
         system: &Arc<dyn gpui::PlatformTextSystem>,
         family: &str,
-        bytes: &str,
-    ) -> (Rc<RowInk>, f32) {
+        make: impl FnOnce(&mut Inks, &Window) -> T,
+    ) -> T {
         let mut cx = gpui::HeadlessAppContext::new(Arc::clone(system));
         let settings =
             TerminalSettings { fonts: vec![family.to_owned()], ..TerminalSettings::default() };
-        let frame = runs::tests::frame(20, 1, bytes);
         let size = gpui::size(px(400.0), px(100.0));
         let window = cx.open_window(size, |_, cx| cx.new(|_| gpui::Empty)).unwrap();
         cx.update_window(window.into(), |_, window, _| {
             let colors = Arc::new(Colors::default());
             let mut inks = Inks::new(&settings, 16.0, &colors, window);
             assert_eq!(inks.family(), family);
-            let cell = inks.metrics.width / inks.metrics.scale;
-            (inks.row(&frame.rows[0].content, &colors, window), cell)
+            make(&mut inks, window)
         })
         .unwrap()
+    }
+
+    /// A row as it is drawn in a font, and the width of a cell.
+    fn row(
+        system: &Arc<dyn gpui::PlatformTextSystem>,
+        family: &str,
+        bytes: &str,
+    ) -> (Rc<RowInk>, f32) {
+        let frame = runs::tests::frame(20, 1, bytes);
+        with_inks(system, family, |inks, window| {
+            let (colors, cell) =
+                (Arc::clone(&inks.colors), inks.metrics.width / inks.metrics.scale);
+            (inks.row(&frame.rows[0].content, &colors, window), cell)
+        })
     }
 
     /// How many characters are drawn.
@@ -669,6 +742,81 @@ mod tests {
         }
         assert!(at(8).emoji && at(8).x >= 8.0 * cell);
         assert!(at(8).size <= px(16.0));
+    }
+
+    /// Of different kinds, two cells each: by what they are, by what they ask
+    /// for, a key, one with a tone, joined ones and a flag.
+    #[cfg(target_os = "linux")]
+    const EMOJIS: [&str; 8] = [
+        "😀",
+        "⌚",
+        "❤\u{fe0f}",
+        "1\u{fe0f}\u{20e3}",
+        "👍\u{1f3fd}",
+        "👨\u{200d}👩\u{200d}👧",
+        "❤\u{fe0f}\u{200d}🔥",
+        "🇹🇷",
+    ];
+
+    /// It rests on the order cosmic-text asks the system's fonts in: once this
+    /// fails, a new GPUI may have another (docs/rust.md, Emoji on Linux).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_emoji_is_in_colour_where_the_system_has_a_font_of_them() {
+        use std::io::Write as _;
+        let system: Arc<dyn gpui::PlatformTextSystem> =
+            Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new("none"));
+        overterm_fonts::register(|fonts| system.add_fonts(fonts)).unwrap();
+        // Ours has "Emoji" in its name too.
+        let named = |name: &String| name.contains("Emoji") && name != overterm_fonts::EMOJI;
+        let font_id = system.font_id(&gpui::font(overterm_fonts::TEXT)).unwrap();
+        // One that only a font of colours is likely to have.
+        let runs = [gpui::FontRun { len: "🏽".len(), font_id }];
+        let line = system.layout_line("🏽", px(16.0), &runs);
+        let colored = line.runs.iter().any(|run| run.glyphs.iter().any(|glyph| glyph.is_emoji));
+        if !colored || !system.all_font_names().iter().any(named) {
+            // Not by `eprintln!`, which is shown only of a test that fails.
+            let mut out = std::io::stderr();
+            let _ = writeln!(out, "skipped: no colour emoji font is installed here");
+            return;
+        }
+        for emoji in EMOJIS {
+            let (row, cell) = row(&system, overterm_fonts::TEXT, &format!("a{emoji}b"));
+            let drawn: Vec<_> = row.glyphs.iter().map(|glyph| (glyph.col, glyph.emoji)).collect();
+            assert_eq!(drawn, [(0, false), (1, true), (3, false)], "{emoji}");
+            let picture = &row.glyphs[1];
+            assert!(picture.x >= cell && picture.x < cell * 2.0, "{emoji} {}", picture.x);
+            let (glyphs, cells) = with_inks(&system, overterm_fonts::TEXT, |inks, window| {
+                inks.composed(&format!("a{emoji}b"), gpui::white(), window)
+            });
+            let composed: Vec<_> = glyphs.iter().map(|glyph| (glyph.col, glyph.emoji)).collect();
+            assert_eq!((composed, cells), (drawn, 4), "{emoji} composed");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nothing_changes_where_there_is_no_font_of_colours() {
+        let systems = [true, false].map(|asks| {
+            let system = text_system();
+            overterm_fonts::register(|mut fonts| {
+                fonts.retain(|font| asks || **font != *overterm_fonts::EMOJI_ASKS);
+                system.add_fonts(fonts)
+            })
+            .unwrap();
+            assert_eq!(system.all_font_names().contains(&overterm_fonts::EMOJI.to_owned()), asks);
+            system
+        });
+        for text in EMOJIS.into_iter().chain(["⚡", "a❤b", "⌚\u{fe0e}", "\x1b[1m😀 bold"]) {
+            let [with, without] = systems.each_ref().map(|system| {
+                let (row, _) = row(system, overterm_fonts::TEXT, text);
+                let of = |glyph: &Glyph| {
+                    (glyph.x, glyph.y, glyph.id, glyph.size, glyph.col, glyph.emoji)
+                };
+                row.glyphs.iter().map(of).collect::<Vec<_>>()
+            });
+            assert_eq!(with, without, "{text}");
+        }
     }
 
     #[test]
