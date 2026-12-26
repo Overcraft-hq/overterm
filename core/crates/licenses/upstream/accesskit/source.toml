@@ -1,0 +1,11 @@
+# The crates are published without the texts their repository has.
+url = "https://github.com/AccessKit/accesskit"
+commit = "c88605b96d04431f9c3c792464a0f2f253480e94"
+
+[crates]
+accesskit = "0.24"
+accesskit_atspi_common = "0.19"
+accesskit_consumer = "0.38"
+accesskit_macos = "0.26"
+accesskit_unix = "0.22"
+accesskit_windows = "0.34"

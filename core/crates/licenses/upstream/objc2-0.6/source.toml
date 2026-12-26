@@ -1,0 +1,22 @@
+# At these versions the repository names its licences and holds no text of
+# them; texts came to it on 2026-03-18, after they were published.
+url = "https://github.com/madsmtm/objc2"
+commit = "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+note = "The authors published this version without a licence text. What follows is their own statement of its licences."
+
+[crates]
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-text = "0.3"
+objc2-core-video = "0.3"
+objc2-encode = "4"
+objc2-foundation = "0.3"
+objc2-metal = "0.3"
+objc2-quartz-core = "0.3"
+objc2-security = "0.3"
+objc2-uniform-type-identifiers = "0.3"
+objc2-user-notifications = "0.3"
