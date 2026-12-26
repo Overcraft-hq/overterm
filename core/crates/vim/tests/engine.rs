@@ -206,6 +206,23 @@ fn others_type_in_replace_mode() {
     assert_eq!(editor.shown(), "xy|ßc");
 }
 
+/// The pane types at each caret, and the engine's is one of them.
+#[test]
+fn several_carets_type_at_once() {
+    let mut editor = Editor::new("\n|");
+    editor.keys("i");
+    for letter in ["ş", "ğ", "â"] {
+        let end = editor.buffer.text().len();
+        let first = (end - 1) / 2;
+        let changes = vec![Change::new(first..first, letter), Change::new(end..end, letter)];
+        editor.edit(changes, Kind::Typing);
+    }
+    editor.keys("<esc>");
+    assert_eq!(editor.buffer.text(), "şğâ\nşğâ");
+    editor.keys(".");
+    assert_eq!(editor.buffer.text(), "şğâ\nşğşğââ");
+}
+
 /// Backspace took back the only thing that was typed: there is no step.
 #[test]
 fn an_insert_of_nothing_is_no_step() {
