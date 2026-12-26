@@ -7,5 +7,19 @@ license.workspace = true
 publish.workspace = true
 links = "ghostty-vt"
 
+[features]
+# Writes src/bindings.rs again (examples/bindings.rs); needs libclang.
+generate = ["dep:bindgen"]
+
+[dependencies]
+bindgen = { version = "0.73", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[[example]]
+name = "bindings"
+required-features = ["generate"]
+
 [lints]
 workspace = true

@@ -52,7 +52,52 @@ fn main() {
         println!("cargo::rustc-link-lib=static=ghostty-vt");
     }
     // For the headers (DEP_GHOSTTY_VT_INCLUDE in a dependent's build script).
-    println!("cargo::metadata=include={}", kept.join("include").display());
+    let include = kept.join("include");
+    println!("cargo::metadata=include={}", include.display());
+
+    // The checked-in bindings are of these headers and no others. A function
+    // whose arguments changed would link all the same, and misread memory.
+    println!("cargo::rerun-if-changed=src/bindings.rs");
+    let headers = fingerprint(&include);
+    if env::var_os("CARGO_FEATURE_GENERATE").is_some() {
+        println!("cargo::rustc-env=GHOSTTY_VT_INCLUDE={}", include.display());
+        println!("cargo::rustc-env=GHOSTTY_VT_HEADERS={headers}");
+    } else {
+        let bindings = fs::read_to_string("src/bindings.rs").unwrap_or_default();
+        assert!(
+            bindings.lines().any(|line| line.strip_prefix("// headers: ") == Some(&headers)),
+            "src/bindings.rs is not made from the pinned Ghostty's headers ({headers}). \
+             Write it again with `make rust-bindings` and read what changed (docs/rust.md)."
+        );
+    }
+}
+
+/// What the headers say, whatever the platform's line ends: FNV-1a over their
+/// names and contents, in order.
+fn fingerprint(include: &Path) -> String {
+    let mut files = Vec::new();
+    let mut folders = vec![include.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).expect("the headers are there") {
+            let path = entry.expect("read").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "h") {
+                let name = path.strip_prefix(include).expect("inside").to_string_lossy();
+                files.push((name.replace('\\', "/"), path));
+            }
+        }
+    }
+    files.sort();
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for (name, path) in files {
+        let text = fs::read(path).expect("read");
+        let bytes = name.bytes().chain(text.into_iter().filter(|byte| *byte != b'\r'));
+        for byte in bytes {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    format!("{hash:016x}")
 }
 
 fn library_name(target: &str) -> &'static str {

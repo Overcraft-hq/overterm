@@ -4,7 +4,7 @@ APP := Overterm.app
 -include local.mk
 
 .PHONY: ghosttykit treesitter duckdb icon themes build test test-changed e2e app dmg run install signed-spike clean hooks \
-	rust rust-run rust-test rust-lint rust-deny rust-seed rust-clean
+	rust rust-run rust-test rust-lint rust-deny rust-bindings rust-seed rust-clean
 
 ## ghosttykit: build Frameworks/GhosttyKit.xcframework from the pinned Ghostty
 ghosttykit:
@@ -151,6 +151,13 @@ rust-lint:
 ## rust-deny: the crates' licences and known vulnerabilities (deny.toml)
 rust-deny:
 	$(WITH_TOOLS) cargo deny --locked check
+
+## rust-bindings: write core/crates/ghostty-vt-sys/src/bindings.rs again from
+## the pinned Ghostty's headers, after moving the pin (docs/rust.md); needs
+## libclang, which Xcode has
+rust-bindings:
+	$(WITH_TOOLS) cargo run --package ghostty-vt-sys --features generate --example bindings
+	$(WITH_TOOLS) cargo fmt --package ghostty-vt-sys
 
 ## rust-seed FROM=<worktree>: begin this worktree's Rust builds from another's,
 ## a copy that shares its disk blocks where the file system can (APFS): seconds
