@@ -216,6 +216,20 @@ impl Drop for Session {
 /// `win32-input-mode`.
 const ASKS: &[u8] = b"\x1b[?9001h";
 
+/// Whether the console asks for records, from all it has written so far; none
+/// until that is known. It asks before a program's first word: at once, or in
+/// newer ones after `CSI 1 t`, `CSI c` and `CSI ? 1004 h`. It never takes it
+/// back while a program is in it, and one from before 2020 doesn't ask.
+fn asks_for_records(so_far: &[u8]) -> Option<bool> {
+    const GREETING: usize = 32;
+    let greeting = &so_far[..so_far.len().min(GREETING)];
+    if greeting.windows(ASKS.len()).any(|part| part == ASKS) {
+        return Some(true);
+    }
+    (greeting.len() == GREETING || !greeting.starts_with(&ASKS[..greeting.len().min(2)]))
+        .then_some(false)
+}
+
 /// To the end, whatever comes: a program whose output is not read never ends.
 fn read(
     pty: &Pty,
@@ -226,8 +240,6 @@ fn read(
 ) {
     let mut reader = pty.reader();
     let mut buffer = vec![0; 64 << 10];
-    // A ConPTY asks before anything else it writes, and never takes it back
-    // while a program is in it; one from before 2020 doesn't.
     let mut head = cfg!(windows).then(Vec::new);
     loop {
         let count = match reader.read(&mut buffer) {
@@ -237,12 +249,11 @@ fn read(
             Err(_) => return,
         };
         if let Some(so_far) = &mut head {
-            so_far.extend_from_slice(&buffer[..count.min(ASKS.len())]);
-            let asks = so_far.starts_with(ASKS);
-            if let Some(shared) = shared.upgrade().filter(|_| asks) {
-                shared.records.store(true, Ordering::Relaxed);
-            }
-            if asks || !ASKS.starts_with(so_far) {
+            so_far.extend_from_slice(&buffer[..count]);
+            if let Some(asks) = asks_for_records(so_far) {
+                if let Some(shared) = shared.upgrade() {
+                    shared.records.store(asks, Ordering::Relaxed);
+                }
                 head = None;
             }
         }
@@ -324,6 +335,16 @@ mod tests {
         let size = Size { cols: 4000, rows: 10, cell_width: 20, cell_height: 40 };
         let size = pty_size(size);
         assert_eq!((size.width, size.height), (u16::MAX, 400));
+    }
+
+    #[test]
+    fn a_console_asks_for_records_at_once_or_after_a_few_words() {
+        assert_eq!(asks_for_records(b"\x1b[?9001h\x1b[?1004h"), Some(true));
+        assert_eq!(asks_for_records(b"\x1b[1t\x1b[c\x1b[?1004h\x1b[?9001h"), Some(true));
+        assert_eq!(asks_for_records(b"\x1b[1t\x1b[c\x1b[?10"), None);
+        assert_eq!(asks_for_records(b"\x1b"), None);
+        assert_eq!(asks_for_records(b"C:\\>"), Some(false));
+        assert_eq!(asks_for_records(&[b"\x1b[2J", &[b' '; 40][..]].concat()), Some(false));
     }
 
     #[cfg(windows)]
