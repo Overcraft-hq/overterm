@@ -29,7 +29,8 @@ package enum DatabaseRowMenus {
 
     /// A part that couldn't be read: read again, or its words copied.
     package static func unread(_ row: DatabaseTreeRow, _ unread: DatabaseUnread, model: DatabaseModel) -> [RowMenuEntry] {
-        [.item(unread.verb) { model.retry(row) }, .item("Copy Error") { copy(unread.text) }]
+        [.item(unread.verb) { model.retry(row) }] + unread.steps.map { step in .item(step.title) { model.take(step, on: row) } }
+            + [.item("Copy Error") { copy(unread.text) }]
     }
 
     /// A database found, not connected to: the form filled in, or
@@ -79,22 +80,23 @@ package enum DatabaseRowMenus {
             entries.append(
                 .item(session.lost ? "Reconnect" : "Connect") {
                     model.expanded.insert(connection.id.uuidString)
-                    Task { await session.reconnect() }
+                    Task { await session.reconnect(byPerson: true) }
                 })
         }
         // The checkout's migrations against it (DB-N6): a connection of the window's checkout.
         if let checkout = model.checkout, SQLParameters.dialect(connection.kind) != nil,
-            connection.derivedFrom != nil || model.isBound(connection, to: checkout)
+            connection.derivedFrom != nil || model.isHere(connection, checkout: checkout)
         {
             entries.append(.item("Migrations…") { actions.migrations(connection, checkout) })
         }
-        if model.isUnsaved(connection.id) { return entries + unsaved(connection, actions: actions) }
+        if model.isUnsaved(connection.id) { return entries + from(connection) + unsaved(connection, actions: actions) }
         // Derived for a checkout's moved port (DB-N5): the saved one is edited, not this.
         if let from = connection.derivedFrom {
             let original = model.store.connection(from)
             return entries + [
                 .divider,
-                .unavailable("On this checkout's port \(connection.port.map(String.init) ?? "?"), from “\(original?.name ?? "a saved connection")”"),
+                .unavailable(
+                    "On this checkout's port \(model.located(connection).port.map(String.init) ?? "?"), from “\(original?.name ?? "a saved connection")”"),
             ] + (original.map { saved in [.item("Edit “\(saved.name)”…") { actions.edit(saved, nil) }] } ?? [])
         }
         // Two schemas side by side (DB-N3).
@@ -107,6 +109,7 @@ package enum DatabaseRowMenus {
                 .item(bound ? "Unbind from This Checkout" : "Bind to This Checkout") { model.bind(connection, to: checkout, !bound) },
             ]
         }
+        entries += from(connection)
         entries +=
             [
                 .divider,
@@ -116,6 +119,11 @@ package enum DatabaseRowMenus {
                 .item("Delete Connection…", destructive: true) { actions.delete(connection) }
             ]
         return entries
+    }
+
+    /// Where it came from, said.
+    private static func from(_ connection: DatabaseConnection) -> [RowMenuEntry] {
+        connection.origin.map { [.divider, .unavailable("From \($0.said)")] } ?? []
     }
 
     /// Move Up and Move Down among its group's (DB-G13); one that can't, left out.
@@ -386,6 +394,7 @@ package enum DatabaseRowMenus {
         }
         entries.append(.divider)
         if session.isOpen { entries.append(.item("Disconnect") { model.disconnect(connection) }) }
+        if connection.origin != nil { entries += from(connection).dropFirst() + [.divider] }
         if model.isUnsaved(connection.id) { return entries + unsaved(connection, actions: actions).dropFirst() }
         entries +=
             [

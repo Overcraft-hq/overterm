@@ -330,12 +330,12 @@ package struct SQLConsoleView: View {
                     // The connection went (DB-U7): open it again, then run the statement again.
                     if error.hasPrefix(DatabaseSession.lostPrefix), let session = console.session, session.lost {
                         HStack(spacing: 8) {
-                            Button("Reconnect") { Task { await session.reconnect() } }.controlSize(.small)
+                            Button("Reconnect") { Task { await session.reconnect(byPerson: true) } }.controlSize(.small)
                                 .accessibilityIdentifier("consoleReconnect")
                             Button("Reconnect and Run Again") {
                                 let sql = run.sql
                                 Task {
-                                    await session.reconnect()
+                                    await session.reconnect(byPerson: true)
                                     if session.isOpen { console.run([sql]) }
                                 }
                             }

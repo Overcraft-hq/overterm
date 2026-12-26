@@ -174,6 +174,8 @@ package final class KubeForwards: ObservableObject {
     package static let keptNote = "From your last session — Start Again forwards it again"
 
     private var tasks: [UUID: Task<Void, Never>] = [:]
+    /// When each last began to forward.
+    private var began: [UUID: Date] = [:]
     private var processes: [UUID: any KubeForwardProcess] = [:]
     private var contexts: [UUID: KubeContext] = [:]
     private var watches: [AnyCancellable] = []
@@ -238,8 +240,10 @@ package final class KubeForwards: ObservableObject {
     /// A forward started: can-i, its target resolved, kubectl. Refused at
     /// once (stopped, saying why) where the process check refuses it.
     @discardableResult
-    package func start(_ spec: KubeForwardSpec, in context: KubeContext) -> UUID {
+    /// `preferring`: the pod to pin while it is ready, of those its target has.
+    package func start(_ spec: KubeForwardSpec, in context: KubeContext, preferring pod: String? = nil) -> UUID {
         var forward = KubeForward(spec: spec)
+        forward.pod = pod
         forward.production = context.isProduction
         if let refused = KubeProcessCheck.rule(.portForward, for: context).refused { forward.state = .stopped(refused) }
         if let index = forwards.firstIndex(where: { $0.id == spec.id }) {
@@ -274,6 +278,33 @@ package final class KubeForwards: ObservableObject {
         resume(id, in: context)
     }
 
+    /// Begun again now on the person's word: one stopped, or one waiting
+    /// out its backoff or for the page to show.
+    package func startNow(_ id: UUID) {
+        guard let forward = forward(id), !forward.isForwarding, let context = contexts[id] else { return }
+        end(id)
+        resume(id, in: context)
+    }
+
+    /// The pod a forward is pinned to looked at once, on the person's own
+    /// connect through it: hidden, nothing else says it went, and kubectl
+    /// listens on. One gone, not ready, or made again under its name since
+    /// has the forward begun again. A read that fails says nothing.
+    package func freshen(_ id: UUID) async {
+        guard let forward = forward(id), forward.isForwarding, let pod = forward.pod, let context = contexts[id], let client = client(context) else { return }
+        do {
+            let json = try await Self.objectJSON(client, .pods, forward.spec.namespace, pod)
+            let good = json.map { forward.spec.target.followsEndpoints ? KubeForwardResolve.isReady($0) : KubeForwardResolve.isRunning($0) } ?? false
+            let made = ((json?["metadata"] as? [String: Any])?["creationTimestamp"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
+            let replaced = made.flatMap { made in began[id].map { made > $0 } } ?? false
+            guard !good || replaced, self.forward(id)?.state == forward.state else { return }
+        } catch {
+            return
+        }
+        end(id)
+        resume(id, in: context)
+    }
+
     /// Started again on the context as it is now: its class (production's
     /// red) and the process check read again, not kept from the first start.
     private func resume(_ id: UUID, in context: KubeContext) {
@@ -291,6 +322,7 @@ package final class KubeForwards: ObservableObject {
         end(id)
         forwards.removeAll { $0.id == id }
         contexts[id] = nil
+        began[id] = nil
         persist()
     }
 
@@ -507,6 +539,7 @@ package final class KubeForwards: ObservableObject {
                 update(id) { $0.state = .forwarding(pod: pinned.pod, pid: process.pid) }
                 probeOnce(id)
                 let started = now()
+                began[id] = started
                 why = await watch(id, process, pod: pinned.pod, namespace: forward.spec.namespace, client: client, ready: forward.spec.target.followsEndpoints)
                 ran = now().timeIntervalSince(started)
                 if processes[id] === process { processes[id] = nil }

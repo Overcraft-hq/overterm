@@ -283,7 +283,13 @@ extension KubernetesPageModel {
     /// The context, namespace and target `ref` is, or why not (the page's
     /// `commandProblem`): the process check first.
     package func forwardable(_ ref: KubeObjectRef) -> (KubeContext, String, KubeForwardTarget)? {
-        guard let target = KubeForwardTarget.of(kind: ref.kind, name: ref.name) else { return nil }
+        guard let target = KubeForwardTarget.of(kind: ref.kind, name: ref.name), let (context, namespace) = reachable(ref) else { return nil }
+        return (context, namespace, target)
+    }
+
+    /// The context and namespace of an object a forward goes to, or why
+    /// not, said: the process check first.
+    package func reachable(_ ref: KubeObjectRef) -> (KubeContext, String)? {
         guard let context = model.contexts.context(named: ref.context), let namespace = ref.namespace else {
             commandProblem = "No context called \(ref.context)."
             return nil
@@ -292,6 +298,6 @@ extension KubernetesPageModel {
             commandProblem = refused
             return nil
         }
-        return (context, namespace, target)
+        return (context, namespace)
     }
 }

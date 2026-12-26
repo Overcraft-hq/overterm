@@ -104,10 +104,11 @@ final class DatabaseCheckoutsTests: XCTestCase {
         let elsewhere = ComposePortOverride(
             folder: "/work/shop-fix-2", project: "x", fileName: "x", baseFiles: [], moves: [ComposePortMove(service: "db", target: 5432, proto: "tcp", from: 5432, to: 25432)],
             made: Date())
-        XCTAssertEqual(ComposePortStore.moves(of: [inside, elsewhere], in: "/work/shop-fix"), [DatabasePortMove(from: 5432, to: 15432)])
+        XCTAssertEqual(ComposePortStore.moves(of: [inside, elsewhere], in: "/work/shop-fix").map(\.to), [15432])
+        XCTAssertEqual(ComposePortStore.moves(of: [inside], in: "/work/shop-fix").first?.origin?.said, "shop-fix db")
         let tmp = ComposePortOverride(
             folder: "/private/tmp/shop-fix", project: "t", fileName: "t", baseFiles: [], moves: [ComposePortMove(service: "db", target: 5432, proto: "tcp", from: 5432, to: 35432)],
             made: Date())
-        XCTAssertEqual(ComposePortStore.moves(of: [tmp], in: "/tmp/shop-fix"), [DatabasePortMove(from: 5432, to: 35432)], "/tmp is /private/tmp")
+        XCTAssertEqual(ComposePortStore.moves(of: [tmp], in: "/tmp/shop-fix").map(\.to), [35432], "/tmp is /private/tmp")
     }
 }

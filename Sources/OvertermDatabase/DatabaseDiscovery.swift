@@ -35,8 +35,13 @@ package struct FoundDatabase: Equatable, Identifiable, Sendable {
     /// Its address as published — host, port, tunnel; no user or database,
     /// which only its inspect says. Nil while it can't be reached.
     package let address: DatabaseConnection?
+    /// What a connection made of it remembers.
+    package let origin: DatabaseOrigin?
 
-    package init(id: String, name: String, kind: DatabaseKind, title: String, state: State, folders: [String] = [], address: DatabaseConnection? = nil) {
+    package init(
+        id: String, name: String, kind: DatabaseKind, title: String, state: State, folders: [String] = [], address: DatabaseConnection? = nil,
+        origin: DatabaseOrigin? = nil
+    ) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -44,6 +49,7 @@ package struct FoundDatabase: Equatable, Identifiable, Sendable {
         self.state = state
         self.folders = folders
         self.address = address
+        self.origin = origin
     }
 
     package var detail: String { "\(title) · \(state.word)" }
@@ -68,12 +74,15 @@ package enum DatabaseDiscovery {
         }
     }
 
-    /// Whether a connection is the one of `found`. By its address while it
-    /// has one — unless the connection is named after another found here:
+    /// Whether a connection is the one of `found`: by where it came from,
+    /// whatever it is called now — one from elsewhere never is. Without
+    /// that, by its address while it has one — unless the connection is named after another found here:
     /// two projects' databases take turns on one port. One that isn't
     /// reachable now has only its name and kind to know it by.
     static func stands(_ connection: DatabaseConnection, for found: FoundDatabase, among all: [FoundDatabase]) -> Bool {
         guard connection.kind == found.kind else { return false }
+        if connection.origin?.isSame(as: found.origin) == true { return true }
+        if connection.isFromElsewhere(than: found.origin) { return false }
         if connection.name == found.name { return true }
         guard let address = found.address, connection.isSameServer(as: address) else { return false }
         return !all.contains { $0.id != found.id && $0.kind == connection.kind && $0.name == connection.name }
@@ -116,10 +125,12 @@ extension DatabaseModel {
 
     /// Found Here's rows, by the panel's checkout and connections; the
     /// filter's when the list has one.
-    package func listedFound() -> [FoundDatabase] {
+    package func listedFound() -> [FoundDatabase] { listedFound(for: checkout) }
+
+    package func listedFound(for checkout: String?) -> [FoundDatabase] {
         guard !found.isEmpty else { return [] }
         let all = DatabaseDiscovery.listed(
-            found, known: panelSections().flatMap(\.connections), opened: Set(unsavedOrigins.values), checkout: checkout.map(checkoutKey))
+            found, known: panelSections(for: checkout).flatMap(\.connections), opened: Set(unsavedOrigins.values), checkout: checkout.map(checkoutKey))
         return hasConnections ? all.filter { matches($0.name) || matches($0.title) } : all
     }
 

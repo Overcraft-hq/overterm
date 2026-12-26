@@ -29,7 +29,7 @@ package struct MigrationsView: View {
             Text(verbatim: "Migrations — \(session.connection.name)").font(.system(size: ChromeMetrics.text(13), weight: .semibold))
             Text(verbatim: "The checkout \(URL(fileURLWithPath: checkout).lastPathComponent)'s migration files against what this database applied.")
                 .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
-            Text(verbatim: "Run in a Tab: " + Migrations.reaches(session.connection))
+            Text(verbatim: "Run in a Tab: " + Migrations.reaches(session.address))
                 .font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("databaseMigrationsReaches")
@@ -65,7 +65,7 @@ package struct MigrationsView: View {
                 Text(verbatim: "\(set.tool.title) · \(set.folder)").font(.system(size: ChromeMetrics.text(12), weight: .semibold)).foregroundStyle(theme.text)
                 Spacer()
                 Button("Run in a Tab") {
-                    let url = Migrations.databaseURL(session.connection)
+                    let url = Migrations.databaseURL(session.address)
                     typeInTab(set.tool.command(folder: set.folder), checkout, url.map { ["DATABASE_URL": $0] } ?? [:])
                     close()
                 }
@@ -92,7 +92,7 @@ package struct MigrationsView: View {
         let root = URL(fileURLWithPath: checkout)
         let found = await Task.detached(priority: .userInitiated) { Migrations.scan(root) }.value
         sets = found
-        if !session.isOpen { await session.open() }
+        if !session.isOpen { await session.open(byPerson: true) }
         for set in found { statuses[set.id] = await Migrations.applied(set, session: session) }
     }
 }

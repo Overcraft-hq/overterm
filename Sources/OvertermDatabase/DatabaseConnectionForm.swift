@@ -66,6 +66,18 @@ package struct DatabaseConnectionForm: View {
                 .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(.secondary)
                 .accessibilityIdentifier("databaseFormNote")
             }
+            if let origin = original.origin {
+                let kept = connection.edited(from: original).origin != nil
+                Label {
+                    Text(verbatim: kept ? origin.formNote : "No longer looked up from \(origin.said): it connects to the address here.")
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: kept ? "shippingbox" : "pencil")
+                }
+                .font(.system(size: ChromeMetrics.text(12))).foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("databaseFormOrigin")
+            }
             Form {
                 TextField("Name", text: $connection.name)
                 Picker("Database", selection: $connection.kind) {
@@ -774,7 +786,7 @@ package struct DatabaseConnectionForm: View {
         problem = nil
         testing = true
         tested = nil
-        let connection = self.connection
+        let edited = connection.edited(from: original)
         let password = effectivePassword
         let key = effectiveKey
         let ssh = effectiveSSH
@@ -782,6 +794,7 @@ package struct DatabaseConnectionForm: View {
         Task { @MainActor in
             do {
                 let started = Date()
+                let connection = try await DatabaseOrigin.resolved(edited, byPerson: true)
                 if connection.kind.isStorage {
                     let client = StorageClients.make(connection, secret: password, serviceAccount: key)
                     try await client.connect()
@@ -835,6 +848,7 @@ package struct DatabaseConnectionForm: View {
             self.problem = problem
             return
         }
+        let connection = self.connection.edited(from: original)
         do {
             try store.save(
                 connection, password: password.isEmpty ? nil : password, serviceAccount: serviceAccount.isEmpty ? nil : serviceAccount,

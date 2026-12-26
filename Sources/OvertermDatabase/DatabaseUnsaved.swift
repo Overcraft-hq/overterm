@@ -19,7 +19,11 @@ extension DatabaseModel {
     @discardableResult
     package func addUnsaved(_ connection: DatabaseConnection, password: String?, origin: String? = nil) -> DatabaseConnection {
         // The same server, user and database again: the one there is.
-        if let known = unsaved.first(where: { $0.isSameServer(as: connection) && $0.user == connection.user && $0.database == connection.database }) {
+        if let known = unsaved.first(where: {
+            $0.user == connection.user && $0.database == connection.database && $0.kind == connection.kind
+                && ($0.origin?.isSame(as: connection.origin) == true
+                    || ($0.isSameServer(as: connection) && !$0.isFromElsewhere(than: connection.origin)))
+        }) {
             runSecrets.set(password, .password, for: known.id)
             if let origin { unsavedOrigins[known.id] = origin }
             return known

@@ -158,6 +158,25 @@ package enum DockerDatabaseGuess {
         [container.composeProject, container.composeService].compactMap { $0 }.joined(separator: " ").nonEmpty ?? container.name
     }
 
+    /// Where a connection made of it came from: its compose service and
+    /// project's folder, else its name. None for a one-off or a pod's
+    /// container, which nothing finds again.
+    package static func origin(of container: ContainerSummary, endpoint: DockerEndpoint? = nil) -> DatabaseOrigin? {
+        guard !container.isOneOff, container.labels["io.kubernetes.pod.name"] == nil else { return nil }
+        let engine = endpoint?.remoteHost
+        guard let project = container.composeProject, let service = container.composeService else {
+            return DatabaseOrigin(.container(name: container.name), engine: engine)
+        }
+        return DatabaseOrigin(.compose(project: project, service: service, folder: composeFolder(of: container)), engine: engine)
+    }
+
+    /// Its compose project's working folder — its first file's, when its labels name no other.
+    package static func composeFolder(of container: ContainerSummary) -> String {
+        let file = container.labels["com.docker.compose.project.config_files"]?.split(separator: ",").first.map(String.init)
+        let folder = container.composeWorkingDir ?? file.map { ($0 as NSString).deletingLastPathComponent }
+        return folder.map(DatabaseCheckouts.key) ?? ""
+    }
+
     package static func guess(
         _ container: ContainerSummary, env: [(key: String, value: String)], endpoint: DockerEndpoint? = nil, reference: String? = nil
     ) -> Guess? {
@@ -184,6 +203,7 @@ package enum DockerDatabaseGuess {
             return .failure(.notPublished(kind, port: inside, instead: Array(Set(ports.map(\.containerPort))).sorted()))
         }
         var connection = DatabaseConnection(name: connectionName(container), kind: kind)
+        connection.origin = origin(of: container, endpoint: endpoint)
         // Its addressing and region first: the provider's own endpoint gives way to the port below.
         if kind == .s3 { connection.apply(.minio) }
         connection.host = published.hostIP ?? "127.0.0.1"

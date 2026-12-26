@@ -23,9 +23,51 @@ package struct DatabaseUnread: Equatable {
     /// The read was stopped, not refused: said quietly.
     package var stopped = false
     package var verb = "Retry"
+    /// What can be done about it from here, beside the verb.
+    package var steps: [DatabaseOriginStep] = []
 }
 
 extension DatabaseModel {
+    /// Where a connection is, for its row: at its origin's address as it
+    /// was last opened there, or as its container is listed now; else as saved.
+    package func whereabouts(_ connection: DatabaseConnection) -> String { located(connection).summary }
+
+    package func located(_ connection: DatabaseConnection) -> DatabaseConnection {
+        guard connection.origin?.place != nil else { return connection }
+        if let session = sessions[connection.id], session.connection == connection, session.isOpen { return session.address }
+        if let storage = storageSessions[connection.id], storage.connection == connection, storage.isOpen { return storage.address }
+        guard let address = found(of: connection)?.address else { return connection }
+        var there = connection
+        there.host = address.host
+        there.port = address.port
+        return there
+    }
+
+    /// The database found that a connection came from.
+    package func found(of connection: DatabaseConnection) -> FoundDatabase? {
+        found.first { $0.kind == connection.kind && connection.origin?.isSame(as: $0.origin) == true }
+    }
+
+    /// A row's tooltip: where it is, where it came from, and why it can't be reached.
+    package func help(_ connection: DatabaseConnection) -> String {
+        ["\(connection.name) — \(whereabouts(connection))", came(connection)].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    /// "From shop db", and what stops it from being reached there.
+    package func came(_ connection: DatabaseConnection) -> String? {
+        guard let origin = connection.origin else { return nil }
+        let from = "From \(origin.said)"
+        if case .failed(let words)? = connection.kind.isStorage ? storageSessions[connection.id].map({ Self.state($0) }) : sessions[connection.id]?.state {
+            return "\(from) — not connected: \(words)"
+        }
+        if let found = found(of: connection), found.state != .running { return "\(from) — \(found.state.word)" }
+        return from
+    }
+
+    private static func state(_ session: StorageSession) -> DatabaseSession.State {
+        if case .failed(let words) = session.state { .failed(words) } else { .closed }
+    }
+
     /// The row of a part that couldn't be read, under what it belongs to;
     /// nil when it was read, or is being. The panel draws it and the
     /// keyboard walks it from here alone.
@@ -45,7 +87,8 @@ extension DatabaseModel {
             var said: String?
             if case .failed(let message)? = session?.state { said = message }
             if case .failed(let message)? = storageSessions[connection.id]?.state { said = message }
-            return row(key, said.map { DatabaseUnread(part: part, text: $0, verb: session?.lost == true ? "Reconnect" : "Retry") })
+            let steps = (connection.kind.isStorage ? storageSessions[connection.id]?.steps : session?.steps) ?? []
+            return row(key, said.map { DatabaseUnread(part: part, text: $0, verb: session?.lost == true ? "Reconnect" : "Retry", steps: steps) })
         case .schemas: return row(key, gap(session?.gaps[.schemas]))
         case .tables(let schema): return row("\(key)/\(schema)", gap(session?.gaps[.tables(schema)]))
         case .columns(let table): return row("\(key)/\(table.schema)/\(table.name)", gap(session?.gaps[.columns(table.schema)]))
@@ -75,10 +118,17 @@ extension DatabaseModel {
         }
     }
 
+    /// A step beside the row's Retry, and the connection tried again after
+    /// one that may have made it reachable.
+    package func take(_ step: DatabaseOriginStep, on row: DatabaseTreeRow) {
+        guard !retrying.contains(row.key) else { return }
+        step.perform { [weak self] in self?.retry(row) }
+    }
+
     private func read(_ part: DatabaseUnread.Part, of connection: DatabaseConnection) async {
         switch part {
         case .connection:
-            if connection.kind.isStorage { await storage(connection).open() } else { await session(connection).reconnect() }
+            if connection.kind.isStorage { await storage(connection).open(byPerson: true) } else { await session(connection).reconnect(byPerson: true) }
         case .schemas: await session(connection).readSchemas()
         case .tables(let schema): await session(connection).loadTables(schema)
         case .columns(let table): await session(connection).loadColumns(table.schema)
@@ -86,10 +136,14 @@ extension DatabaseModel {
         case .redisKeys(let db): await session(connection).browser(db).retry()
         case .names: await session(connection).observabilityCatalog().load(force: true)
         case .values(let name): await session(connection).observabilityCatalog().loadValues(name)
-        case .buckets: await storage(connection).readBuckets()
+        case .buckets:
+            let storage = storage(connection)
+            try? await storage.locate(byPerson: true)
+            await storage.readBuckets()
         case .folder(let bucket, let prefix, _):
             // The first page, or the next one after what is listed.
             let storage = storage(connection)
+            try? await storage.locate(byPerson: true)
             await storage.load(bucket, prefix, more: storage.listing(bucket, prefix) != nil)
         }
     }
@@ -119,13 +173,24 @@ package struct DatabaseUnreadView: View {
                         .foregroundStyle(unread.stopped ? theme.text3 : theme.text)
                         .lineLimit(6).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         .help(unread.text)
-                    Button(reading ? "Reading…" : unread.verb) {
-                        model.press(row.key)
-                        model.retry(row)
+                    HStack(spacing: 12) {
+                        Button(reading ? "Reading…" : unread.verb) {
+                            model.press(row.key)
+                            model.retry(row)
+                        }
+                        .accessibilityIdentifier(unread.verb == "Reconnect" ? "reconnect-\(row.connection.name)" : "databaseRetry")
+                        if !reading {
+                            ForEach(unread.steps, id: \.title) { step in
+                                Button(step.title) {
+                                    model.press(row.key)
+                                    model.take(step, on: row)
+                                }
+                                .accessibilityIdentifier("databaseStep-\(step.title)")
+                            }
+                        }
                     }
                     .buttonStyle(.plain).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(reading ? theme.text3 : theme.accentText)
-                    .disabled(reading)
-                    .accessibilityIdentifier(unread.verb == "Reconnect" ? "reconnect-\(row.connection.name)" : "databaseRetry")
+                    .lineLimit(1).disabled(reading)
                 }
                 Spacer(minLength: 0)
             }

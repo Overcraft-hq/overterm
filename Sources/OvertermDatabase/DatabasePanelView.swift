@@ -60,6 +60,10 @@ package struct DatabaseActions {
     /// A connection of this run only: the form that saves it; asked, then let go.
     package var saveUnsaved: (DatabaseConnection) -> Void = { _ in }
     package var forget: (DatabaseConnection) -> Void = { _ in }
+    /// The panel's checkout, as it shows or changes: the app's model takes the front window's.
+    package var showCheckout: @MainActor (String?) -> Void = { checkout in
+        if DatabaseModel.shared.checkout != checkout { DatabaseModel.shared.checkout = checkout }
+    }
 
     package init(
         edit: @escaping (DatabaseConnection?, DatabaseKind?) -> Void, delete: @escaping (DatabaseConnection) -> Void, console: @escaping (DatabaseConnection) -> Void,
@@ -134,7 +138,7 @@ package struct DatabasePanelView: View {
                             // list, not one a group: a connection marked production
                             // moves to another group, and a row moved between two
                             // ForEaches kept drawing the connection as it was.
-                            ForEach(DatabaseConnectionGroups.rows(model.panelSections(), collapsed: model.collapsedGroups, shows: model.shows)) { row in
+                            ForEach(DatabaseConnectionGroups.rows(model.panelSections(for: checkout), collapsed: model.collapsedGroups, shows: model.shows)) { row in
                                 switch row {
                                 case .header(let title, let count, let production): groupHeader(title, count: count, production: production)
                                 case .connection(let connection):
@@ -162,9 +166,9 @@ package struct DatabasePanelView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
-        // The window's checkout's connections first (DB-N5).
-        .onAppear { if model.checkout != checkout { model.checkout = checkout } }
-        .onChange(of: checkout) { _, now in model.checkout = now }
+        // The window's checkout's connections first (DB-N5); the model's is the front window's.
+        .onAppear { actions.showCheckout(checkout) }
+        .onChange(of: checkout) { _, now in actions.showCheckout(now) }
     }
 
     /// What a file of the panel's lost or couldn't say, above the list.
@@ -237,7 +241,7 @@ package struct DatabasePanelView: View {
 
     /// The databases running beside the saved ones, under their own header.
     @ViewBuilder private var foundRows: some View {
-        let found = model.listedFound()
+        let found = model.listedFound(for: checkout)
         if !found.isEmpty {
             groupHeader(DatabaseDiscovery.sectionTitle, count: found.count, production: false)
             if !model.collapsedGroups.contains(DatabaseDiscovery.sectionTitle) {
@@ -248,7 +252,7 @@ package struct DatabasePanelView: View {
 
     /// The "+" menu's first: what was found, each to its form.
     @ViewBuilder private var foundMenu: some View {
-        let found = model.listedFound()
+        let found = model.listedFound(for: checkout)
         if !found.isEmpty {
             Section(DatabaseDiscovery.sectionTitle) {
                 ForEach(found) { one in
@@ -385,11 +389,11 @@ private struct ConnectionTree: View {
 
     var body: some View {
         TreeRow(
-            depth: 0, open: model.isOpen(key), symbol: connection.kind.symbol, title: connection.name, detail: connection.summary,
-            dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor, production: connection.isProduction
+            depth: 0, open: model.isOpen(key), symbol: connection.kind.symbol, title: connection.name, detail: model.whereabouts(connection),
+            help: model.help(connection), dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor, production: connection.isProduction
         ) {
             model.press(key)
-            toggle(key) { await session.open() }
+            toggle(key) { await session.open(byPerson: true) }
         }
         .id(key)
         .contextMenu { RowMenuEntries(DatabaseRowMenus.connection(connection, session: session, model: model, actions: actions)) }
@@ -527,7 +531,7 @@ private struct ConnectionTree: View {
 
     private func open(_ key: String, load: (() async -> Void)? = nil) {
         model.expanded.insert(key)
-        Task { await (load ?? { await session.open() })() }
+        Task { await (load ?? { await session.open(byPerson: true) })() }
     }
 
     @ViewBuilder private func unread(_ part: DatabaseUnread.Part, depth: Int) -> some View {
@@ -548,6 +552,8 @@ package struct TreeRow: View {
     package let symbol: String
     package let title: String
     package let detail: String?
+    /// Its tooltip, where it says more than the row.
+    package var help: String? = nil
     package let dot: StatusDot?
     @ObservedObject package var theme: ChromeTheme
     /// Files from Finder held over it.
@@ -594,7 +600,7 @@ package struct TreeRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: action)
-        .help(detail.map { "\(title) — \($0)" } ?? title)
+        .help(help ?? detail.map { "\(title) — \($0)" } ?? title)
     }
 }
 
@@ -615,7 +621,7 @@ private struct StorageTree: View {
     var body: some View {
         TreeRow(
             depth: 0, open: model.isOpen(key), symbol: connection.kind == .gcs ? "cloud" : "externaldrive.connected.to.line.below",
-            title: connection.name, detail: connection.summary, dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor,
+            title: connection.name, detail: model.whereabouts(connection), help: model.help(connection), dot: dot, theme: theme, keyed: model.keyRow == key, anchor: model.keyAnchor,
             production: connection.isProduction
         ) {
             model.press(key)
@@ -623,7 +629,7 @@ private struct StorageTree: View {
                 model.collapse(key)
             } else {
                 model.expanded.insert(key)
-                Task { await session.open() }
+                Task { await session.open(byPerson: true) }
             }
         }
         .id(key)

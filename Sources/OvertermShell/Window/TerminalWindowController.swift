@@ -2307,6 +2307,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         markSelectedSeen()
         // The Kubernetes list is the app's: the window looked at asks with its filter.
         if kubernetesPage.visible { kubernetesPage.applySelector() }
+        // So are the Database panel's keys and menus: by this window's checkout.
+        bringDatabaseCheckout()
         editor?.reloadIfChangedOnDisk()
         // Catches what the watchers can't see: they cover the checkout and its
         // git state, not all of .git (packed-refs, say).

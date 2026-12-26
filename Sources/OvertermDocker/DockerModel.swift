@@ -153,6 +153,9 @@ package final class DockerModel: ObservableObject {
 
     // MARK: Connecting
 
+    /// The engine it is on, or would connect to; nil while Docker is off.
+    package var target: DockerEndpoint? { override ?? resolve() }
+
     /// Whether it watches an engine (or waits to retry one).
     package var isWatching: Bool { watching != nil }
 

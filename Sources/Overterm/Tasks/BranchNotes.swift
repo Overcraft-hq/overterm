@@ -18,6 +18,10 @@ package final class BranchNotes: ObservableObject {
     /// by standardized path — from the windows' worktree lists.
     @Published package private(set) var repos: [String: String] = [:]
 
+    /// Each known checkout's main checkout, by the same key: two
+    /// repositories may have one name.
+    package private(set) var mains: [String: String] = [:]
+
     /// The note at a vault-relative path, opened in the editor.
     package var open: ((String) -> Void)?
     /// A note's text, read through `NoteFiles` off the main thread.
@@ -36,6 +40,7 @@ package final class BranchNotes: ObservableObject {
         let name = Self.repoName(main: main.path)
         var repos = self.repos
         for worktree in worktrees { repos[TaskRecord.key(worktree.path)] = name }
+        for worktree in worktrees { mains[TaskRecord.key(worktree.path)] = TaskRecord.key(main.path) }
         if repos != self.repos { self.repos = repos }
     }
 

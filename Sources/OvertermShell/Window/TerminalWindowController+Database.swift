@@ -58,6 +58,11 @@ extension TerminalWindowController {
             }
         }
         actions.typeInTab = databaseActionsTypeInTab
+        actions.showCheckout = { [weak self] checkout in
+            // Another window's in front: its own checkout stays the model's.
+            if let front = WindowList.front, front !== self, front.showsDatabasePanel { return }
+            if DatabaseModel.shared.checkout != checkout { DatabaseModel.shared.checkout = checkout }
+        }
         actions.openFound = { [weak self] in self?.openFoundDatabase($0) }
         actions.connectFound = { [weak self] in self?.connectFoundDatabase($0) }
         actions.showFound = { [weak self] in self?.revealOnDockerPage($0.id) }
@@ -101,6 +106,29 @@ extension TerminalWindowController {
             }
             return await DatabaseCheckouts.reuseQuestion(connection, from: saved.name).ask(on: window) != nil
         }
+        // A saved connection's forward, before one is started to production.
+        KubeDatabaseOrigin.askProduction = { what, context in
+            guard let window = WindowList.front?.window else { return false }
+            return await WriteConfirmation(
+                title: "Start a port-forward to \(what)?", scope: WriteConfirmation.productionMark + context.name, production: true,
+                detail: "The connection is reached through it: kubectl port-forward, listening on this Mac alone until it is stopped on Kubernetes' page.",
+                button: "Forward and Connect", critical: true
+            ).ask(on: window) != nil
+        }
+        // Start beside a stopped container's connection: asked as Docker's page asks.
+        DockerDatabaseOrigin.act = { action, container, done in
+            guard let page = WindowList.front?.dockerPage else { return }
+            page.guardedAct(action, on: [container]) { action in
+                Task {
+                    do {
+                        try await DockerModel.shared.perform(action, on: container.Id)
+                        done()
+                    } catch {
+                        page.actions?.alert("\(action.rawValue.capitalized) \(container.name)" as String, error.localizedDescription)
+                    }
+                }
+            }
+        }
     }
 
     /// A database brief in Ask an Agent's sheet (DB-N1): the selected tab's
@@ -127,9 +155,20 @@ extension TerminalWindowController {
     /// Whether this window's sidebar shows the database panel, said to the
     /// app's model (CLAUDE.md: a panel reads nothing while it isn't on screen).
     package func updateDatabaseVisibility(panel: SidebarPanel? = nil) {
-        let shown = sidebarPanelOnScreen && window?.isVisible != false
-        let visible = shown && (panel ?? sidebarPanel.panel) == .database && Settings.shared.databaseEnabled
-        DatabaseModel.shared.setPanelVisible(visible, for: self)
+        DatabaseModel.shared.setPanelVisible(showsDatabasePanel(panel ?? sidebarPanel.panel), for: self)
+    }
+
+    private func showsDatabasePanel(_ panel: SidebarPanel) -> Bool {
+        sidebarPanelOnScreen && window?.isVisible != false && panel == .database && Settings.shared.databaseEnabled
+    }
+
+    package var showsDatabasePanel: Bool { showsDatabasePanel(sidebarPanel.panel) }
+
+    /// The window in front now: its checkout's connections are the ones the keyboard walks.
+    package func bringDatabaseCheckout() {
+        guard showsDatabasePanel else { return }
+        let checkout = store.selected?.checkoutSource?.root.path
+        if DatabaseModel.shared.checkout != checkout { DatabaseModel.shared.checkout = checkout }
     }
 
     package func databaseSettingsChanged() {
@@ -145,7 +184,8 @@ extension TerminalWindowController {
     /// New Connection… (with a kind picked) and Edit Connection…, in a sheet.
     package func editDatabaseConnection(_ connection: DatabaseConnection?, kind: DatabaseKind?) {
         let model = DatabaseModel.shared
-        let start = connection ?? DatabaseConnection(name: kind?.title ?? "PostgreSQL", kind: kind ?? .postgres)
+        // At the address its origin has now: Save keeps it, another is the person's own.
+        let start = connection.map(model.located) ?? DatabaseConnection(name: kind?.title ?? "PostgreSQL", kind: kind ?? .postgres)
         presentSheet { close in
             DatabaseConnectionForm(connection: start, isNew: connection == nil, store: model.store) { saved in
                 close()
@@ -154,9 +194,9 @@ extension TerminalWindowController {
                 if connection != nil { model.disconnect(saved) }
                 model.expanded.insert(saved.id.uuidString)
                 if saved.kind.isStorage {
-                    Task { await model.storage(saved).open() }
+                    Task { await model.storage(saved).open(byPerson: true) }
                 } else {
-                    Task { await model.session(saved).open() }
+                    Task { await model.session(saved).open(byPerson: true) }
                 }
             }
         }
@@ -420,7 +460,7 @@ extension TerminalWindowController {
 
     package func openRedisServer(_ session: DatabaseSession) {
         Task {
-            if !session.isOpen { await session.open() }
+            if !session.isOpen { await session.open(byPerson: true) }
             redisSlot.server.show(session)
             redisSlot.show(.server)
             showRedisSlot()

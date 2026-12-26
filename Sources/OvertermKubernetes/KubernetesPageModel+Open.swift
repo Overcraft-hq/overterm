@@ -62,27 +62,50 @@ extension KubernetesPageModel {
         }
     }
 
-    // MARK: A database pod: `d`, in the Database client
+    // MARK: A database: `d`, in the Database client
 
-    /// The pod `d` acts on: the detail's while it shows a pod, else the
-    /// list's one selected pod.
+    /// What `d` acts on: the detail's pod, Deployment, StatefulSet or
+    /// Service, else the list's one selected of them.
     package var databaseRef: KubeObjectRef? {
-        if let detail { return detail.ref.isPod ? detail.ref : nil }
-        guard isPods, selection.count == 1, let row = rows.first(where: { selection.contains($0.id) }), let ref = ref(for: row.id), ref.isPod else {
+        if let detail { return Self.mayRunDatabase(detail.ref) ? detail.ref : nil }
+        guard selection.count == 1, let row = rows.first(where: { selection.contains($0.id) }), let ref = ref(for: row.id), Self.mayRunDatabase(ref) else {
             return nil
         }
         return ref
     }
 
-    /// Open in Database Client, on a pod whose detail read it runs a
-    /// database the client speaks — greyed with why while a forward can't
+    package static func mayRunDatabase(_ ref: KubeObjectRef) -> Bool {
+        ref.namespace != nil && ["pods", "deployments.apps", "statefulsets.apps", "services"].contains(ref.kind.fullName)
+    }
+
+    /// `pod db-0`, `sts/db`: an object as `d`'s words name it.
+    private static func said(_ ref: KubeObjectRef) -> String {
+        switch ref.kind.fullName {
+        case "deployments.apps": "deploy/\(ref.name)"
+        case "statefulsets.apps": "sts/\(ref.name)"
+        case "services": "svc/\(ref.name)"
+        default: "pod \(ref.name)"
+        }
+    }
+
+    /// Open in Database Client, on a pod or a workload whose detail read
+    /// it runs a database the client speaks, and on a Service with a port
+    /// one of those listens on — greyed with why while a forward can't
     /// start (`kubectl auth can-i create pods/portforward`).
     package func databaseVerb(for ref: KubeObjectRef) -> ResourceVerb? {
-        guard ref.isPod, let detail, detail.ref == ref, let json = detail.object?.json, let target = KubeDatabase.detect(json),
+        guard Self.mayRunDatabase(ref), let detail, detail.ref == ref, let json = detail.object?.json,
             let context = model.contexts.context(named: ref.context), let namespace = ref.namespace
         else { return nil }
+        let title: String
+        if ref.kind.fullName == "services" {
+            guard let kind = KubeDatabase.likely(service: json) else { return nil }
+            title = kind.title
+        } else {
+            guard let target = KubeDatabase.detect(KubeDatabase.podLike(json)) else { return nil }
+            title = target.kind.title
+        }
         return ResourceVerb(
-            title: "Open in Database Client", label: target.kind.title, symbol: "cylinder.split.1x2", place: .button, key: KubernetesKey.database.key,
+            title: "Open in Database Client", label: title, symbol: "cylinder.split.1x2", place: .button, key: KubernetesKey.database.key,
             unavailable: unavailable(.portForward, context, namespace), group: 5
         ) { [weak self] in self?.openInDatabase(ref) }
     }
@@ -95,45 +118,54 @@ extension KubernetesPageModel {
         return true
     }
 
-    /// The pod read (the detail's object, else one GET) and its database
-    /// found by its image (`DockerClient`'s table). What its env takes from
-    /// a Secret is asked about first — Cancel, and nothing starts. Then a
-    /// forward to that port — one already running reused, else one
+    /// The object read (the detail's, else one GET) and its database found
+    /// by its image (`DockerClient`'s table) — a workload's in its
+    /// template, a Service's in one of its ready pods. What its env takes
+    /// from a Secret is asked about first — Cancel, and nothing starts.
+    /// Then a forward to that port — one already running reused, else one
     /// started, after `kubectl auth can-i create pods/portforward` — and,
     /// once it forwards, the Secret read if the user said so (one GET of
     /// it, only the keys named kept, handed to the form, the rest dropped
     /// at once) and the Database client's form filled in: 127.0.0.1 and the
-    /// forward's local port, the user and database its env writes. A
-    /// password written in the spec, or one not read, is left to type.
-    /// Nothing is saved or connected here: the form does that, and keeps a
-    /// password in the keychain only.
+    /// forward's local port, the user and database its env writes, and what
+    /// it is of (`DatabaseOrigin`) — a Deployment's pod is its Deployment's,
+    /// so the next one is found when that pod is gone. A password written
+    /// in the spec, or one not read, is left to type. Nothing is saved or
+    /// connected here: the form does that, and keeps a password in the
+    /// keychain only.
     package func openInDatabase(_ ref: KubeObjectRef) {
         commandProblem = nil
-        guard let (context, namespace, _) = forwardable(ref) else { return }
+        guard Self.mayRunDatabase(ref), let (context, namespace) = reachable(ref) else { return }
         guard let client = model.client(for: ref.context) else {
             commandProblem = "Kubernetes is off, or \(ref.context) is no longer in the kubeconfig."
             return
         }
         let known = detail?.ref == ref ? detail?.object?.json : nil
+        let what = Self.said(ref)
         Task { [weak self] in
-            let pod: [String: Any]
-            if let known {
-                pod = known
-            } else {
-                do {
-                    pod = try await client.object(ref.kind, namespace: namespace, name: ref.name).json
-                } catch {
-                    self?.commandProblem = "Couldn't read pod \(namespace)/\(ref.name): \(KubernetesModel.said(error))"
-                    return
-                }
+            let place: KubeDatabasePlace
+            do {
+                let object: [String: Any]
+                if let known { object = known } else { object = try await client.object(ref.kind, namespace: namespace, name: ref.name).json }
+                place = try await KubeDatabasePlace.find(ref, object, namespace: namespace, client: client)
+            } catch let refusal as DatabaseOriginRefusal {
+                self?.commandProblem = refusal.words
+                return
+            } catch {
+                self?.commandProblem = "Couldn't read \(ref.isPod ? "pod \(namespace)/\(ref.name)" : what): \(KubernetesModel.said(error))"
+                return
             }
             guard let self else { return }
-            guard let target = KubeDatabase.detect(pod) else {
+            guard let target = KubeDatabase.detect(place.pod) else {
                 self.commandProblem =
-                    KubeDatabase.otherClient(pod).map {
-                        "pod \(ref.name) runs \($0.rawValue), which the Database client doesn't speak (\(KubeDatabase.spoken)) — "
-                            + "\(KubernetesKey.shell.key) opens a shell in it, where \($0.program) runs."
-                    } ?? "pod \(ref.name) runs no database the Database client speaks (\(KubeDatabase.spoken))."
+                    KubeDatabase.otherClient(place.pod).map {
+                        "\(what) runs \($0.rawValue), which the Database client doesn't speak (\(KubeDatabase.spoken)) — "
+                            + "\(KubernetesKey.shell.key) opens a shell in \(ref.isPod ? "it" : "its pod"), where \($0.program) runs."
+                    } ?? "\(what) runs no database the Database client speaks (\(KubeDatabase.spoken))."
+                return
+            }
+            guard let end = place.end(for: target, context: context.name, namespace: namespace) else {
+                self.commandProblem = "\(what) has no port that goes to \(target.kind.title)'s \(target.port) in its pods."
                 return
             }
             let answer = await self.model.access.answer(context, namespace: namespace, .portForward)
@@ -142,55 +174,30 @@ extension KubernetesPageModel {
                 return
             }
             // Asked before anything starts: a Cancel leaves no forward behind.
-            self.askForSecrets(target, context: context, namespace: namespace, pod: ref.name) { [weak self] reads in
+            self.askForSecrets(target, context: context, namespace: namespace, of: ref.isPod ? "pod \(namespace)/\(ref.name)" : what) { [weak self] reads in
                 Task { [weak self] in
-                    guard let self, let local = await self.databaseForward(ref.name, target, context: context, namespace: namespace) else { return }
+                    guard let self else { return }
+                    let local: Int
+                    do {
+                        local = try await KubeDatabaseForward.up(
+                            end, context: context, forwards: self.forwards, preferred: target.port, pod: place.podName, tab: self.actions?.currentTab(),
+                            isPortBound: self.isPortBound)
+                    } catch {
+                        self.commandProblem = error.localizedDescription
+                        return
+                    }
                     let read = reads ? await self.readSecrets(target, namespace: namespace, client: client) : KubeSecretValues()
-                    self.actions?.openDatabase(
-                        KubeDatabase.connection(target, pod: ref.name, context: context.name, namespace: namespace, localPort: local, read: read))
+                    var guess = KubeDatabase.connection(
+                        target, pod: place.name, context: context.name, namespace: namespace, localPort: local, read: read)
+                    guess.connection.origin = DatabaseOrigin(
+                        .pod(
+                            DatabaseOrigin.Pod(
+                                context: context.name, namespace: namespace, owner: place.owner, name: place.ownerName,
+                                pod: place.owner == .statefulset ? place.podName : nil, port: end.port)))
+                    self.actions?.openDatabase(guess)
                 }
             }
         }
-    }
-
-    /// A forward to the pod's database port that forwards — one already
-    /// running, else one started on a free local port (the database's own
-    /// where it is free), marked the Database client's so its server is
-    /// never probed for an API — its local port; nil, said, when it
-    /// doesn't come up.
-    private func databaseForward(_ pod: String, _ database: KubeDatabaseTarget, context: KubeContext, namespace: String) async -> Int? {
-        let target = KubeForwardTarget.pod(pod)
-        let id: UUID
-        if let running = forwards.forwards.first(where: {
-            !$0.state.isStopped && $0.spec.context == context.name && $0.spec.namespace == namespace && $0.spec.target == target
-                && $0.spec.remotePort == database.port
-        }) {
-            id = running.id
-        } else {
-            guard let local = freeLocalPort(preferring: database.port) else {
-                commandProblem = "No free local port came up."
-                return nil
-            }
-            id = forwards.start(
-                KubeForwardSpec(
-                    context: context.name, namespace: namespace, target: target, remotePort: database.port, localPort: local, forDatabase: true,
-                    tab: actions?.currentTab()),
-                in: context)
-        }
-        for _ in 0..<300 {
-            guard let forward = forwards.forward(id) else {
-                commandProblem = "The forward to pod/\(pod):\(database.port) was stopped."
-                return nil
-            }
-            if case .stopped(let why) = forward.state {
-                commandProblem = "The forward to pod/\(pod):\(database.port) stopped — \(why)"
-                return nil
-            }
-            if forward.isForwarding { return forward.spec.localPort }
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        commandProblem = "The forward to pod/\(pod):\(database.port) didn't come up in 30 seconds."
-        return nil
     }
 
     /// Whether what the pod's env takes from Secrets is read: asked every
@@ -198,15 +205,15 @@ extension KubernetesPageModel {
     /// words; `then(true)` to read, `then(false)` to type — and on Cancel,
     /// nothing. Nothing wanted: `then(false)` at once.
     private func askForSecrets(
-        _ target: KubeDatabaseTarget, context: KubeContext, namespace: String, pod: String, then: @escaping @MainActor (Bool) -> Void
+        _ target: KubeDatabaseTarget, context: KubeContext, namespace: String, of what: String, then: @escaping @MainActor (Bool) -> Void
     ) {
         let wanted = target.secretKeys
         guard !wanted.isEmpty else { return then(false) }
         let named = wanted.map(\.said).joined(separator: ", ")
-        let what = target.passwordInSecret ? "Its password" : "Its user or database"
+        let field = target.passwordInSecret ? "Its password" : "Its user or database"
         let detail =
             (context.isProduction ? "PRODUCTION · \(context.name) · namespace \(namespace)\n" : "")
-            + "\(what) comes from Secret \(named), as pod \(namespace)/\(pod)'s env says. Reading it is one GET of the Secret, which "
+            + "\(field) comes from Secret \(named), as \(what)'s env says. Reading it is one GET of the Secret, which "
             + "returns every value it holds: only those keys are kept and handed to the connection form — a password saved with the connection "
             + "goes to the keychain, nowhere else. Not read, you type it in the form."
         actions?.choose(

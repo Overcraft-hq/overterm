@@ -250,6 +250,9 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
     package var oauthScope = ""
     /// Kafka's SASL GSSAPI: the brokers' Kerberos service name (empty: kafka).
     package var kerberosService = ""
+    /// Where it was made from — a compose service, a container, a pod's
+    /// owner —: its address is looked up there at each connect.
+    package var origin: DatabaseOrigin?
     /// Not saved: the name TLS checks when `host` is a tunnel's local end.
     package var serverName: String?
     /// Not saved: the saved connection this one was derived from for a
@@ -265,6 +268,12 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         func here(_ host: String) -> String { ["localhost", "127.0.0.1", "::1"].contains(host.lowercased()) ? "localhost" : host.lowercased() }
         guard kind == other.kind, port == other.port, here(host) == here(other.host), usesTunnel == other.usesTunnel else { return false }
         return !usesTunnel || (sshHost.lowercased() == other.sshHost.lowercased() && (sshPort ?? 22) == (other.sshPort ?? 22))
+    }
+
+    /// Whether it says it came from a place that isn't `other`.
+    package func isFromElsewhere(than other: DatabaseOrigin?) -> Bool {
+        guard let origin, origin.place != nil, let other, other.place != nil else { return false }
+        return !origin.isSame(as: other)
     }
 
     package var usesTunnel: Bool { sshEnabled && kind.usesServer && !sshHost.isEmpty }
@@ -297,7 +306,7 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         case id, name, kind, host, port, user, database, sslMode, filePath, project, location, bigQueryAuth, readOnly, provider,
             pathStyle, awsProfile, sshEnabled, sshHost, sshPort, sshUser, sshKeyFile, basePath, authSource, caFile, srv,
             schemaRegistry, registryUser, clientCertificate, clientCertificateFile, tokenURL, oauthScope, kerberosService,
-            isProduction = "production", agentAccess, agentSeesSecrets, group
+            isProduction = "production", agentAccess, agentSeesSecrets, group, origin
     }
 
     package init(from decoder: Decoder) throws {
@@ -344,6 +353,16 @@ package struct DatabaseConnection: Codable, Identifiable, Equatable, Hashable, S
         }
         agentSeesSecrets = try c.decodeIfPresent(Bool.self, forKey: .agentSeesSecrets) ?? false
         group = try c.decodeIfPresent(String.self, forKey: .group) ?? ""
+        // Whatever it holds is kept (`DatabaseOrigin`); it never costs the connection.
+        origin = (try? c.decodeIfPresent(DatabaseOrigin.self, forKey: .origin)) ?? nil
+    }
+
+    /// As the form leaves it: another host, port, kind or tunnel than the
+    /// `original`'s is the person's own address, no longer its origin's.
+    package func edited(from original: DatabaseConnection) -> DatabaseConnection {
+        var now = self
+        if !isSameServer(as: original) { now.origin = nil }
+        return now
     }
 
     /// Whether the file says it was marked production by hand. Versions up
@@ -712,9 +731,12 @@ package final class DatabaseStore: ObservableObject {
 
     /// The one saved for the server `new` is of, with its user and
     /// database. The address alone isn't enough: two projects' databases
-    /// take turns on one port, and the other's would open.
+    /// take turns on one port, and the other's would open — nor is one
+    /// that says it came from somewhere else.
     package func saved(like new: DatabaseConnection) -> DatabaseConnection? {
-        connections.first { $0.isSameServer(as: new) && $0.user == new.user && $0.database == new.database }
+        let login = connections.filter { $0.user == new.user && $0.database == new.database }
+        return login.first { $0.kind == new.kind && $0.origin?.isSame(as: new.origin) == true }
+            ?? login.first { $0.isSameServer(as: new) && !$0.isFromElsewhere(than: new.origin) }
     }
 
     /// One place up (-1) or down (+1) among its group's (DB-G13).

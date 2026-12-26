@@ -16,6 +16,12 @@ extension ComposePortStore {
             let folder = DatabaseCheckouts.key(override.folder)
             return folder == checkout || folder.hasPrefix(inside)
         }
-        return here.flatMap(\.moves).filter { $0.proto == "tcp" }.map { DatabasePortMove(from: $0.from, to: $0.to) }
+        return here.flatMap { override in
+            override.moves.filter { $0.proto == "tcp" }.map { move in
+                DatabasePortMove(
+                    from: move.from, to: move.to,
+                    origin: DatabaseOrigin(.compose(project: override.project, service: move.service, folder: DatabaseCheckouts.key(override.folder))))
+            }
+        }
     }
 }

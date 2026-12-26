@@ -30,7 +30,14 @@ package final class StorageSession: ObservableObject {
     private var running: [UUID: Task<Void, Error>] = [:]
 
     package let connection: DatabaseConnection
-    package let client: any StorageClient
+    /// The client at `address`; made again when its origin moved.
+    package private(set) var client: any StorageClient
+    /// The connection at the address it was last opened at (`DatabaseOrigin`).
+    @Published package private(set) var address: DatabaseConnection
+    /// What can be done where its origin gave no address, beside Retry.
+    @Published package private(set) var steps: [DatabaseOriginStep] = []
+    private let secrets: DatabaseSecrets
+    private let isStandIn: Bool
     @Published package private(set) var state = State.closed
     @Published package private(set) var buckets: [StorageBucket] = []
     /// By `bucket/prefix`.
@@ -43,39 +50,61 @@ package final class StorageSession: ObservableObject {
     @Published package private(set) var bucketsGap: CatalogGap?
     @Published package private(set) var transfers: [Transfer] = []
     private var opening: Task<Void, Never>?
+    private var openingByPerson = false
 
     package init(_ connection: DatabaseConnection, secrets: DatabaseSecrets, client standIn: (any StorageClient)? = nil) {
         self.connection = connection
-        client =
-            standIn
-            ?? StorageClients.make(
-                connection, secret: secrets.value(.password, for: connection.id), serviceAccount: secrets.value(.serviceAccount, for: connection.id))
+        self.secrets = secrets
+        address = connection
+        isStandIn = standIn != nil
+        client = standIn ?? Self.client(connection, secrets)
+    }
+
+    private static func client(_ connection: DatabaseConnection, _ secrets: DatabaseSecrets) -> any StorageClient {
+        StorageClients.make(
+            connection, secret: secrets.value(.password, for: connection.id), serviceAccount: secrets.value(.serviceAccount, for: connection.id))
+    }
+
+    /// Its origin's address now, and a client there when it moved: one kept
+    /// open would ask whatever took the old port.
+    package func locate(byPerson: Bool = false) async throws {
+        guard connection.origin != nil else { return }
+        let now = try await DatabaseOrigin.resolved(connection, byPerson: byPerson)
+        guard now != address else { return }
+        address = now
+        if !isStandIn { client = Self.client(now, secrets) }
     }
 
     package var isOpen: Bool { state == .open }
 
     package static func key(_ bucket: String, _ prefix: String) -> String { "\(bucket)/\(prefix)" }
 
-    package func open() async {
-        if let opening {
-            await opening.value
-            return
+    package func open(byPerson: Bool = false) async {
+        while let current = opening {
+            let wasPersons = openingByPerson
+            await current.value
+            if opening == current { opening = nil }
+            guard byPerson, !wasPersons, connection.origin != nil, case .failed = state else { return }
         }
         guard state != .open else { return }
         let task = Task {
             state = .connecting
+            steps = []
             do {
+                try await locate(byPerson: byPerson)
                 try await client.connect()
                 buckets = try await client.buckets()
                 bucketsGap = nil
                 state = .open
             } catch {
+                steps = (error as? DatabaseOriginRefusal)?.steps ?? []
                 state = .failed(DatabaseSession.said(error))
             }
         }
         opening = task
+        openingByPerson = byPerson
         await task.value
-        opening = nil
+        if opening == task { opening = nil }
     }
 
     package func close() {

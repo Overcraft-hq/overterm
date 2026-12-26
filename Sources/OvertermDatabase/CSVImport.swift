@@ -110,7 +110,7 @@ package enum CSVImportFlow {
     /// The file read and matched, the question made; throws, in the
     /// user's words, when it can't be imported.
     package static func prepare(_ url: URL, table: CatalogTable, session: DatabaseSession) async throws -> Prepared {
-        if !session.isOpen { await session.open() }
+        if !session.isOpen { await session.open(byPerson: true) }
         guard let editing = session.editing else {
             throw DatabaseError.failed(session.connection.readOnly ? "“\(session.connection.name)” is read-only." : "This connection can't add rows here.")
         }
