@@ -312,11 +312,17 @@ GPUI doesn't do on a Mac (`app/src/appearance.rs`):
 - **Colours that are sRGB.** GPUI's layer doesn't say what its colours are, and
   the system then shows them as the screen's own, too vivid on most Macs.
 
-What is still different: a wide character stands in the middle of its two cells
-and Ghostty's at their left; one the font lacks is made smaller when it is
+**Chinese, Japanese and Korean** from another font are as large as Ghostty has
+them, and at the left of their cells: the other font is drawn so much larger
+that its ideographs are as wide as the person's font would have them, which is
+its letters' height and no more than two cells (`ink::ideograph`). A Korean font
+whose characters are narrower than its size isn't made larger than others are.
+Emoji stay in the middle, where Ghostty has them too.
+
+What is still different: a character the font lacks is made smaller when it is
 wider than its cell and something follows it, where Ghostty lets it lie over
-that; Arabic is joined at other places (neither is right); some symbols come
-from another of the system's fonts.
+that; bold ideographs are bold, and Ghostty's are not; Arabic is joined at other
+places (neither is right); some symbols come from another of the system's fonts.
 
 ### The person's configuration
 

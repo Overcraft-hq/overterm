@@ -195,8 +195,16 @@ impl Diagnosis {
     /// drawing). The made-up ones are left in the folder for it to play.
     async fn recorded(&self, cx: &mut AsyncApp) -> Result<()> {
         let mut size = (900., 560.);
-        let made =
-            ["text", "boxes", "monitor", "prompt", "fonts", "cursor-bar", "cursor-underline"];
+        let made = [
+            "text",
+            "boxes",
+            "monitor",
+            "prompt",
+            "east",
+            "fonts",
+            "cursor-bar",
+            "cursor-underline",
+        ];
         let made: Vec<_> =
             scenes::all().into_iter().filter(|scene| made.contains(&scene.name)).collect();
         for scene in &made {

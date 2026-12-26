@@ -9,8 +9,9 @@ use crate::sprites::{Shape, sprite};
 use ghostty_vt::{CellWidth, Colors, Rgb, RowContent};
 use gpui::{
     Font, FontFallbacks, FontFeatures, FontId, FontStyle, FontWeight, GlyphId, Hsla, Pixels,
-    TextRun, Window, px,
+    TextRun, Window, WindowTextSystem, px,
 };
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
@@ -65,6 +66,10 @@ pub struct Inks {
     icons: Option<Icons>,
     /// Those asked for an icon before that.
     before_icons: Vec<FontId>,
+    /// How wide an ideograph would be in the person's font, had it any.
+    ideograph: f32,
+    /// How much larger than that font each other one is drawn, by its own.
+    larger: RefCell<HashMap<FontId, Option<f32>>>,
     /// From the baseline up to the middle of the text.
     middle: f32,
     rows: HashMap<u64, Rc<RowInk>>,
@@ -157,6 +162,8 @@ impl Inks {
             fonts,
             ids,
             symbols,
+            ideograph: ideograph(system, ids[0], size, advance.into()),
+            larger: RefCell::default(),
             middle,
             rows: HashMap::new(),
             colors: Arc::clone(colors),
@@ -314,6 +321,8 @@ impl Inks {
             place: Place,
             left: f32,
             own: bool,
+            /// For East Asian text: how much larger its font is drawn.
+            larger: Option<f32>,
             from: usize,
         }
         let mut parts: Vec<Part> = Vec::new();
@@ -329,7 +338,13 @@ impl Inks {
                         part.left = part.left.min(left);
                         part.own &= own;
                     }
-                    _ => parts.push(Part { place, left, own, from: glyphs.len() }),
+                    _ => {
+                        let char = text[index..].chars().next().unwrap_or(' ');
+                        let east = !glyph.is_emoji && (place.width > 1 || is_half_wide(char));
+                        let larger =
+                            if own || !east { None } else { self.larger(run.font_id, system) };
+                        parts.push(Part { place, left, own, larger, from: glyphs.len() });
+                    }
                 }
                 let glyph = Glyph {
                     x: left,
@@ -352,6 +367,9 @@ impl Inks {
             let advance = end - part.left;
             let (scale, inset) = if part.own {
                 (1.0, 0.0)
+            } else if let Some(larger) = part.larger {
+                // From the left end of its cells, as in Ghostty.
+                (larger.min(f32::from(width) * cell_width / advance.max(1.0)), 0.0)
             } else if width > 1 {
                 runs::fit(advance, f32::from(width) * cell_width)
             } else {
@@ -376,6 +394,21 @@ impl Inks {
         glyphs.into_iter().map(|(_, glyph)| glyph).collect()
     }
 
+    /// How much larger another font is drawn for its ideographs to be as wide
+    /// as the person's font would have them, as Ghostty does it. None for one
+    /// that has no ideographs.
+    fn larger(&self, font: FontId, system: &WindowTextSystem) -> Option<f32> {
+        *self.larger.borrow_mut().entry(font).or_insert_with(|| {
+            let drawn = system.typographic_bounds(font, self.size, '水').ok()?;
+            let advance = system.advance(font, self.size, '水').ok()?.width;
+            // One that says less than it draws is wrong about it.
+            let right = advance > px(0.0) && drawn.size.width <= advance;
+            // Korean ones narrower than their size would come out taller than
+            // the letters beside them.
+            right.then(|| self.ideograph / f32::from(advance.max(self.size)))
+        })
+    }
+
     /// Text of an input method's, in the pane's font: its glyphs by the cells
     /// it will take once it is typed, and how many those are.
     pub fn composed(&self, text: &str, color: Hsla, window: &Window) -> (Vec<Glyph>, u16) {
@@ -393,6 +426,23 @@ impl Inks {
         let glyphs = self.shape(text, 0, window, |byte| span.place(byte));
         (glyphs.into_iter().map(|glyph| Glyph { color, ..glyph }).collect(), col)
     }
+}
+
+/// As wide as the letters are high, all of them together, and no wider than two.
+fn ideograph(system: &WindowTextSystem, font: FontId, size: Pixels, advance: f32) -> f32 {
+    let bounds = (' '..='~').filter_map(|char| system.typographic_bounds(font, size, char).ok());
+    let sides = bounds.filter(|bounds| bounds.size.height > px(0.0)).fold(None, |sides, bounds| {
+        let (top, bottom) = (bounds.origin.y, bounds.origin.y + bounds.size.height);
+        let (first, last) = sides.unwrap_or((top, bottom));
+        Some((first.min(top), last.max(bottom)))
+    });
+    let two = advance * 2.0;
+    sides.map_or(two, |(top, bottom)| f32::from(bottom - top).min(two))
+}
+
+/// Katakana and Hangul letters that take one cell.
+fn is_half_wide(char: char) -> bool {
+    matches!(char, '\u{ff61}'..='\u{ffdc}')
 }
 
 /// Letters drawn once more, a little to the right: bold where the font has none.
@@ -600,6 +650,25 @@ mod tests {
         assert_eq!(row.icons.iter().map(|(col, ..)| *col).collect::<Vec<_>>(), [0, 4]);
         assert_ne!(row.icons[0].2, row.icons[1].2);
         assert_eq!(row.glyphs.iter().map(|glyph| glyph.col).collect::<Vec<_>>(), [2]);
+    }
+
+    /// There the test has only the app's fonts, without an ideograph.
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn an_ideograph_begins_at_the_left_of_its_cells_and_an_emoji_is_in_their_middle() {
+        let system = text_system();
+        overterm_fonts::register(|fonts| system.add_fonts(fonts)).unwrap();
+        let (row, cell) = row(&system, overterm_fonts::TEXT, "a日「한\u{ff8a}😀");
+        let at = |col| row.glyphs.iter().find(|glyph| glyph.col == col).unwrap();
+        for col in [1, 3, 5, 7] {
+            let glyph = at(col);
+            assert_eq!(glyph.x, f32::from(col) * cell, "column {col}");
+            // As large as the letters, and inside two cells of theirs.
+            let size = f32::from(glyph.size);
+            assert!(size >= 16.0 && size <= cell * 2.0 + 0.01, "column {col}: {size}");
+        }
+        assert!(at(8).emoji && at(8).x >= 8.0 * cell);
+        assert!(at(8).size <= px(16.0));
     }
 
     #[test]
