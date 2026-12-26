@@ -1,0 +1,47 @@
+//! The editor (docs/rust.md, The editor). The text, its undo and its file are
+//! `overterm-text`'s and its colours `overterm-syntax`'s; gpui-base's editor
+//! draws it, moves in it and speaks to input methods and screen readers. What
+//! is here is between them: the text goes from the buffer to the view, never
+//! the other way.
+//!
+//! [`EditorPane`] is the whole of it, for a file or for a text that is
+//! somebody else's:
+//!
+//! ```ignore
+//! overterm_editor::init(cx); // once, as the app starts
+//! let console = cx.new(|cx| {
+//!     let options = Options { language: Language::named("sql"), ..Options::default() };
+//!     EditorPane::with_text("select 1", options, look, window, cx)
+//! });
+//! cx.subscribe(&console, |owner, console, event, cx| match event {
+//!     EditorEvent::Changed => owner.keep(console.read(cx).text().clone()),
+//!     _ => {}
+//! });
+//! ```
+
+mod bridge;
+mod colors;
+mod disk;
+mod editing;
+mod input;
+mod keys;
+mod look;
+mod pane;
+mod search;
+#[cfg(test)]
+mod tests;
+
+pub use keys::{
+    Command, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
+    InsertLineAbove, InsertLineBelow, JoinLines, MoveLinesDown, MoveLinesUp, Place, Save,
+    SelectAllMatches, SelectNextMatch, ToggleComment, ToggleWrap, bind_keys,
+};
+pub use look::{Look, SyntaxColors};
+pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
+
+/// Once, before the first editor: what the view keeps for all of them, and
+/// every command's keys.
+pub fn init(cx: &mut gpui::App) {
+    gpui_base::init(cx);
+    bind_keys(cx);
+}
