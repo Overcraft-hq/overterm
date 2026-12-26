@@ -16,7 +16,7 @@ objc2-core-text = { version = "0.3", default-features = false, features = ["std"
 
 [dev-dependencies]
 gpui.workspace = true
-sha2 = "0.11"
+sha2.workspace = true
 
 # The text systems themselves: GPUI's tests have one that draws nothing.
 [target.'cfg(target_os = "macos")'.dev-dependencies]

@@ -1,0 +1,27 @@
+[package]
+name = "overterm-lsp"
+description = "The client of the language servers a person has: finding them, their protocol, and what they say of a text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+overterm-platform = { path = "../platform" }
+overterm-text = { path = "../text" }
+regex.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+# The server of the tests: as good or as bad as its arguments say.
+[[bin]]
+name = "overterm-lsp-fake"
+path = "src/bin/overterm-lsp-fake.rs"
+test = false
+doc = false
+
+[lints]
+workspace = true

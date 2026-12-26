@@ -19,7 +19,9 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
 | `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
+| `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
+| `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
@@ -704,6 +706,43 @@ On an M1 Max, in release:
 | 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
 | 80 lines' highlights | 0.6 ms |
 
+### The language servers (`overterm-lsp`)
+
+The client of the Language Server Protocol, not joined to the editor yet. The
+crate's documentation says how it will be, and what each server may run of a
+checkout (`cargo doc -p overterm-lsp --open`).
+
+- **One server for each language and project**, shared by its texts, started by
+  the first and ended five minutes after the last. Shut down in the protocol's
+  order, then by force, with all it started. `Servers::shutdown` waits for that.
+- **The list is code** (`list.rs`): a language's files, what marks its project's
+  folder, and which programs may be its server, the first that is here. Nothing
+  is downloaded, and nothing in a checkout names a program or its options.
+- **terraform-ls gets no credential**: `environment.rs` has what is taken from
+  its environment, and it lives in an empty home folder.
+- **No async runtime.** Threads of the server's write, read and watch; answers
+  are futures any executor waits for. Dropping one cancels the question.
+- **Changes are the buffer's splices**, sent as they come, in the units settled
+  with the server: UTF-8, or UTF-16 for those that know no other. One that takes
+  only whole texts gets one a quarter of a second after the last key.
+- **Nothing it sends is taken as it is**: `wire.rs`, `documents.rs`, `line.rs`
+  and `hear.rs` have the bounds, `edits.rs` what a rename may touch.
+
+The tests' server is `overterm-lsp-fake`, which misbehaves as it is told to.
+Real ones are asked only by hand: `OVERTERM_LSP_TESTS=1 cargo test -p
+overterm-lsp --test real -- --nocapture`, those of gopls, clangd, sourcekit-lsp
+and rust-analyzer that are installed, in a home of their own, Go without the
+network.
+
+On an M1 Max in release, a key in 10 MB of source (`cargo test --release -p
+overterm-lsp --test speed -- --ignored --nocapture`), half and 99 of 100 below:
+
+| | |
+|---|---|
+| The interface's thread, the buffer's own edit in it | 7 µs, 23 µs |
+| Until what a server that answers at once says of it is here | 70 µs, 0.3 ms |
+| The same for one that takes whole texts, the quarter of a second in it | 0.3 s, 0.4 s |
+
 ### Vim's keys (`overterm-vim`)
 
 The Swift app's Vim mode as a core. **The editor isn't joined to it yet**;
@@ -849,6 +888,56 @@ Wayland.
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
+
+## The notes
+
+`core/crates/notes` (`overterm-notes`) is a vault with no interface.
+`cargo doc -p overterm-notes --open` has all of it; its front page says which
+module does what. Obsidian's documentation decides what a text means, and the
+Swift app where that is silent.
+
+- **The vault is a folder that others write too.** `Vault` compares a file with
+  what was read and replaces it in one step; when it says something else by
+  now, nothing is written and `Problem::Changed` says so. On a Mac the system's
+  file coordinator is asked first, as iCloud and Obsidian expect (`access.rs`),
+  but not to go over the whole vault: it takes a millisecond a note. A note
+  that is only in the cloud is named, never fetched by a search. `.obsidian/`
+  is read and never written.
+- **A file is named by its path in the vault**, with `/` on every system. Names
+  are compared in one case and one Unicode form (`names::key`), since macOS may
+  give `é` as two characters and a link is typed with one. The spelling on the
+  disk stays.
+- **Places are bytes, between two characters; lines count from 0.** A text is
+  changed by `Change`s of `overterm-text`, so an editor applies what `writing`,
+  `completion` or a rename gives it as any other edit, and undoes it.
+- **The disk is read elsewhere, the index is asked here.** `Update::all` and
+  `Update::of` run on another thread, `Index::take` takes what they read, one
+  changed note in less than a millisecond. The same split holds for a search,
+  a rename and the graph's layout: a value is made from the index, then run.
+- **Obsidian's rules are data**, in `tests/data`: a text and what it means.
+  Random texts are held to one rule: nothing panics, and every place is in the
+  text.
+- **What Overterm wrote into closed notes can be put back** for a week
+  (`undo`), from its own folder, while the notes still say it.
+- **`Scope` says which notes agents may reach**, by the path as written and as
+  the disk has it, and `is_withheld` which notes keep themselves out.
+
+Not here: the reading view, Live Preview's attributes, and the agents' tools.
+
+On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
+
+| | |
+|---|---|
+| First index: read, then taken in | 140 ms, 235 ms; 40 MB |
+| One changed note: read, then taken in | 0.1 ms, 0.4 ms |
+| Every note searched for two words | 110 ms |
+| A note by its name; what `[[` offers | 2 ms; 3 ms |
+| A notes table; a base | 3 ms; 5 ms |
+| The graph: made, then laid out | 32 ms, 780 ms |
+| A rename that writes 2,000 notes | 9 s, of the disk having each for certain |
+
+`cargo run --release -p overterm-notes --example measure_notes` says them again, in a
+temporary folder. No test and no measurement opens a person's vault.
 
 ## 3D files (`overterm-model3d`)
 
