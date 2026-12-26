@@ -175,7 +175,9 @@ package struct EditableQuery: Equatable {
         // at the top level that joins, groups or adds rows.
         var depth = 0
         var afterTable = true
+        var previous: SQLTokens.Token?
         while let token = peek() {
+            defer { previous = token }
             at += 1
             switch token {
             case .symbol("("): depth += 1
@@ -187,6 +189,8 @@ package struct EditableQuery: Equatable {
                 return .failure(notOneTable)
             case .word(let text) where depth == 0:
                 let upper = text.uppercased()
+                // `a IS [NOT] DISTINCT FROM b` compares: it is no SELECT DISTINCT.
+                if upper == "DISTINCT", !afterTable, isWord(previous, "IS") || isWord(previous, "NOT") { continue }
                 if SQLTokens.joinsOrGroups.contains(upper) { return .failure(notOneTable) }
                 if afterTable, !["WHERE", "ORDER", "LIMIT", "OFFSET", "FETCH"].contains(upper) { return .failure(notOneTable) }
                 afterTable = false
