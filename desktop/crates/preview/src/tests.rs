@@ -32,10 +32,19 @@ fn program() -> PathBuf {
 }
 
 fn pane(path: &Path, window: &mut Window, cx: &mut Context<PreviewPane>) -> PreviewPane {
+    pane_with(program(), path, window, cx)
+}
+
+fn pane_with(
+    program: PathBuf,
+    path: &Path,
+    window: &mut Window,
+    cx: &mut Context<PreviewPane>,
+) -> PreviewPane {
     let head = std::fs::read(path).unwrap_or_default();
     let preview = Preview::of(path, &head[..head.len().min(crate::HEAD)]).expect("a preview");
     let platform = Platform::isolated(APP).unwrap();
-    let reader = Reader::new(Processes::new(Guard::Nobody).unwrap(), program());
+    let reader = Reader::new(Processes::new(Guard::Nobody).unwrap(), program);
     PreviewPane::open(path.to_owned(), preview, &platform, reader, Look::default(), window, cx)
 }
 

@@ -270,7 +270,7 @@ impl PreviewPane {
         }));
     }
 
-    fn read(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         let cancel = Cancel::new();
         let (answer, answered) = oneshot::channel();
         let (path, preview, reader) = (self.path.clone(), self.preview, Arc::clone(&self.reader));
@@ -361,7 +361,7 @@ impl PreviewPane {
         cx.notify();
     }
 
-    fn stop(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn stop(&mut self, cx: &mut Context<Self>) {
         self.reading = None;
         self.failed = Some("Stopped before it was read.".to_owned());
         cx.notify();

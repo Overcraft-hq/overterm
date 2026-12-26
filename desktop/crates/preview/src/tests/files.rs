@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gpui::TestAppContext;
+use gpui::{AppContext as _, TestAppContext};
 use image::{Rgba, RgbaImage};
 
 use super::{open, program, until};
@@ -125,4 +125,54 @@ fn a_model_is_read_by_the_program_beside_the_app(cx: &mut TestAppContext) {
     std::fs::write(&path, "solid a\nnothing of the kind").unwrap();
     until(cx, "it says so", |cx| pane.read_with(cx, |pane, _| pane.stale().is_some()));
     assert!(line(cx).unwrap().starts_with("30 × 10 × 0 mm"));
+}
+
+/// A reader that never answers is stopped, and so is one nobody waits for.
+#[cfg(unix)]
+#[gpui::test]
+fn reading_is_stopped_by_the_person_and_with_the_pane(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("a.stl");
+    std::fs::write(&path, "solid a\n").unwrap();
+    let (slow, pids) = (folder.path().join("slow"), folder.path().join("pids"));
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/slow.sh");
+    std::os::unix::fs::symlink(script, &slow).unwrap();
+
+    let cx = cx.add_empty_window();
+    let pane = cx.update(|window, cx| {
+        let pane = cx.new(|cx| super::pane_with(slow, &path, window, cx));
+        let shown = pane.clone();
+        window.replace_root(cx, |_, _| super::Shown(shown));
+        pane
+    });
+    let started = |count: usize| {
+        let pids = pids.clone();
+        move |_: &mut gpui::VisualTestContext| {
+            std::fs::read_to_string(&pids).is_ok_and(|pids| pids.lines().count() == count)
+        }
+    };
+    // A signal of 0 asks only whether it is there.
+    let is_gone = |at: usize| {
+        let pids = std::fs::read_to_string(&pids).unwrap();
+        let pid = pids.lines().nth(at).unwrap().to_owned();
+        move |_: &mut gpui::VisualTestContext| {
+            let asked = std::process::Command::new("/bin/kill").args(["-0", &pid]).output();
+            !asked.unwrap().status.success()
+        }
+    };
+    until(cx, "it is started", started(1));
+    pane.update(cx, |pane, cx| pane.stop(cx));
+    pane.read_with(cx, |pane, _| {
+        assert_eq!(pane.failure(), Some("Stopped before it was read."));
+    });
+    until(cx, "it is stopped", is_gone(0));
+
+    pane.update(cx, |pane, cx| pane.read(cx));
+    until(cx, "it is started again", started(2));
+    assert!(pane.read_with(cx, |pane, _| pane.failure().is_none()));
+    drop(pane);
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    until(cx, "it ends with the pane", is_gone(1));
 }
