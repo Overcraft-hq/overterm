@@ -3931,10 +3931,12 @@ version = "0.0.0"
 dependencies = [
  "image",
  "miniz_oxide 0.9.1",
+ "overterm-platform",
  "serde",
  "serde_json",
  "spade",
  "tempfile",
+ "windows 0.62.2",
 ]
 
 [[package]]

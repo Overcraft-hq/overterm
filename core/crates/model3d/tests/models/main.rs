@@ -4,6 +4,7 @@
 mod fixtures;
 mod formats;
 mod hostile;
+mod process;
 mod wire;
 
 use std::path::Path;

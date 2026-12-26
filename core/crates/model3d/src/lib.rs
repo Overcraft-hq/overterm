@@ -23,6 +23,7 @@ mod model;
 mod obj;
 mod pictures;
 mod ply;
+pub mod process;
 mod siblings;
 mod stl;
 mod text;
