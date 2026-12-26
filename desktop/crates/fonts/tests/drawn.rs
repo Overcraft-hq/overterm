@@ -98,3 +98,14 @@ fn an_icon_is_the_symbols_fonts() {
         assert!(glyphs.iter().all(|glyph| ink(&*system, runs[1].0, *glyph) > 0));
     }
 }
+
+/// Why an icon is found by the system's search there, which another font may
+/// answer first. Once this fails, `Inks` can ask for the symbols by name on
+/// Linux as it does on Windows, and docs/rust.md is to say so.
+#[cfg(target_os = "linux")]
+#[test]
+fn gpui_takes_no_font_without_an_m() {
+    let system = system();
+    assert!(system.font_id(&font(TEXT)).is_ok());
+    assert!(system.font_id(&font(SYMBOLS)).is_err());
+}

@@ -262,6 +262,11 @@ memory; nothing is installed, and no other program sees them.
 | Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons through the system's own search; JetBrains Mono yes |
 | Windows | yes | the file's 700 | icons by a run of their own; for text the system's choice: GPUI gives DirectWrite only installed fonts to stand in |
 
+On Linux GPUI takes no font without an "m", and the symbols have none: neither
+by name nor to stand in. An icon is found by the system's search instead, where
+an installed font may come first. DejaVu Sans does for some of GitHub's icons
+(U+F400 to U+F441, U+EF00 to U+EF19), and has other pictures there.
+
 On macOS the fonts go to the system for this process
 (`CTFontManagerRegisterGraphicsFont`) and not to GPUI's `add_fonts`: GPUI takes
 one weight of a font from memory, and can't have it stand in for another. The
