@@ -4252,6 +4252,7 @@ dependencies = [
  "ropey",
  "tempfile",
  "unicode-segmentation",
+ "windows 0.62.2",
 ]
 
 [[package]]

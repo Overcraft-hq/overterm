@@ -658,10 +658,17 @@ Two cores without an interface, and what people see over them.
   file changed outside is never written over: the save, or `Outcome`, gives a
   `Conflict` back, and the person chooses its `Resolution`. A file that isn't
   text is refused, one that isn't Unicode opens read only, and past 256 MB
-  nothing opens. **On Windows two things are missing**: rights given to the file
-  alone, and its other streams, go with the old file (the new one has its
-  folder's rights), and a file another program holds open isn't saved, however
-  it shares it: "Access is denied", and the file stays as it was.
+  nothing opens.
+- **Saving on Windows** (`replace.rs`) takes more: a rename gives the file its
+  folder's rights, so that a private one could be read by others, and is refused
+  while anybody has it open. `ReplaceFileW` hands on the rights, the other
+  streams and the time it was made; the new file has the old one's rights before
+  there is any text in it. Where that can't be (a program has the file open and
+  doesn't let it be renamed, or the disk doesn't know how) the file itself is
+  written, once the text is whole beside it: that stays until it is on the disk,
+  and the error names it if the writing fails half way. A program that allows
+  neither, or has locked a part, still stops a save, and nothing has changed.
+  The owner is whoever saves.
 - **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
 
 ### The syntax (`overterm-syntax`)
