@@ -33,10 +33,10 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{PCWSTR, PWSTR};
 
-use super::container::Container;
+use super::container::{Container, Passing};
 use super::job::Job;
 use super::line::{environment_block, wide};
-use super::script::Start;
+use super::script::{Start, system};
 use crate::process::{Command, ProcessError, Stream};
 use crate::win32::{error, inheritable, owned, plain, raw};
 
@@ -65,11 +65,18 @@ pub(super) enum How {
 pub(super) struct Started {
     pub(super) pid: u32,
     pub(super) process: OwnedHandle,
+    /// Of a confined one that isn't the person's app's.
+    pub(super) passing: Option<Passing>,
 }
 
 impl Plan {
     /// `command`'s streams that are piped must have been replaced by now.
-    pub(super) fn new(command: Command) -> Result<Self, ProcessError> {
+    pub(super) fn new(mut command: Command) -> Result<Self, ProcessError> {
+        // The system puts the container's folder in place of it, and starts
+        // nothing without one to replace.
+        if command.confined.is_some() && command.environment.get("LOCALAPPDATA").is_none() {
+            command.environment.set("LOCALAPPDATA", system());
+        }
         let streams = [(true, command.stdin), (false, command.stdout), (false, command.stderr)];
         let mut plan = Self::on_a_terminal(
             &command.program,
@@ -95,6 +102,10 @@ impl Plan {
         if command.confined.is_some() {
             let container = Container::new().map_err(ProcessError::io("confine a program"));
             plan.container = Some(container?);
+            // It can't read this process's folder.
+            if plan.directory.is_none() {
+                plan.directory = Some(wide(system().as_os_str())?);
+            }
         }
         Ok(plan)
     }
@@ -123,7 +134,7 @@ impl Plan {
     }
 
     /// Starts it in `job`. The second handle is its first thread's.
-    pub(super) fn start(&self, how: How, job: &Job) -> io::Result<(Started, OwnedHandle)> {
+    pub(super) fn start(self, how: How, job: &Job) -> io::Result<(Started, OwnedHandle)> {
         let mut flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
         match how {
             // In a group of its own Ctrl-C is off, which a shell needs.
@@ -144,7 +155,9 @@ impl Plan {
                 }
             }
         }
-        self.create(how, job, flags)
+        let (mut started, thread) = self.create(how, job, flags)?;
+        started.passing = self.container.and_then(Container::passing);
+        Ok((started, thread))
     }
 
     fn create(
@@ -208,7 +221,8 @@ impl Plan {
             )
             .map_err(error)?;
             let thread = owned(started.hThread);
-            Ok((Started { pid: started.dwProcessId, process: owned(started.hProcess) }, thread))
+            let process = owned(started.hProcess);
+            Ok((Started { pid: started.dwProcessId, process, passing: None }, thread))
         }
     }
 }

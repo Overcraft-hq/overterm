@@ -252,9 +252,13 @@ impl Command {
     /// streams and what every app of the Store may read, which is the
     /// system's own files and those of programs installed for everybody. No
     /// file of the person's, no network, no other program, and no console: it
-    /// can't be asked to end, and is killed at once. Nothing of the container
-    /// stays on the computer. A library beside the program is among what it
-    /// can't read, when the app is installed for one person: link it in.
+    /// can't be asked to end, and is killed at once. It starts in the
+    /// system's folder. A library beside the program is among what it can't
+    /// read, when the app is installed for one person: link it in. All of them
+    /// are in one container, so not closed off from each other. The first
+    /// leaves the container's profile on the computer, a folder and keys in the
+    /// registry; an isolated run's and a test's goes when they have none any
+    /// more (`windows/container.rs`).
     ///
     /// **On macOS and Linux this does nothing.** There a program can give all
     /// of that up by itself, and has to, before it reads its first byte.

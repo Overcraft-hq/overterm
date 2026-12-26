@@ -399,43 +399,129 @@ fn a_child_is_talked_to_while_it_runs() {
     assert!(lines.next().is_none());
 }
 
+/// Windows confines a program only with a container's profile in the registry
+/// of whoever runs this, for as long as the test does. So these run where
+/// somebody has said that they may, one at a time.
+fn may_confine() -> Option<Confining> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if std::env::var_os("OVERTERM_CONFINED_TESTS").is_none() {
+        eprintln!("skipped: OVERTERM_CONFINED_TESTS isn't set");
+        return None;
+    }
+    Some(Confining(ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)))
+}
+
+/// The first of a test's, so the last to go: however the test went, nothing is
+/// left when it is over.
+struct Confining(#[expect(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+impl Drop for Confining {
+    fn drop(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while profile() != (false, false) {
+            if Instant::now() > deadline {
+                assert!(std::thread::panicking(), "{:?} of the container is left", profile());
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+/// Whether the container has its folder, and its keys.
+fn profile() -> (bool, bool) {
+    let name = "overterm.confined.isolated";
+    let folder = std::env::var_os("LOCALAPPDATA").unwrap();
+    let folder = Path::new(&folder).join("Packages").join(name);
+    let keys = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings";
+    let asked = std::process::Command::new("reg.exe")
+        .args(["query", keys, "/s", "/d", "/f", name])
+        .output();
+    (folder.exists(), asked.unwrap().status.success())
+}
+
 /// As much as a small program needs.
 const BOUNDS: Confined = Confined { memory: 256 << 20, processor: Duration::from_secs(60) };
 
 #[test]
 fn a_confined_program_has_its_streams_and_no_way_out() {
+    let Some(_one) = may_confine() else { return };
     let folder = Desk::new();
     fs::write(folder.path().join("file"), "in").unwrap();
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port().to_string();
+    let datagrams = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+    datagrams.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+    let other = datagrams.local_addr().unwrap().port().to_string();
+    let came = || datagrams.recv(&mut [0; 8]).is_ok();
     // It has the `SystemRoot` that the network asks for.
-    let command = || helper(&["ways-out", folder.path().to_str().unwrap(), &port]);
-    let ways = ["reading", "listing", "writing", "connecting", "sending", "programs"];
+    let command = || helper(&["ways-out", folder.path().to_str().unwrap(), &port, &other]);
+    let ways = ["reading", "listing", "writing", "connecting", "programs"];
     let all = |answer| ways.map(|way| format!("{way}: {answer}")).join("\n");
     let said = |command| {
         let done = run(Run::new(command));
         assert_eq!(done.exit, Exit::Code(0), "{}", text(&done.stderr));
         text(&done.stdout).to_owned()
     };
-    assert_eq!(said(command()), all("open"), "without it");
+    assert_eq!((said(command()), came()), (all("open"), true), "without it");
     fs::remove_file(folder.path().join("written")).unwrap();
-    assert_eq!(said(command().confined(BOUNDS)), all("refused"));
+    assert_eq!((said(command().confined(BOUNDS)), came()), (all("refused"), false));
     assert!(!folder.path().join("written").exists());
 
     let input = vec![b'x'; 1 << 20];
     let done = run(Run::new(helper(&["cat"]).confined(BOUNDS)).input(input.clone()));
     assert_eq!(done.stdout, input);
-    // Its folder is named and not made.
-    let packages =
-        std::env::var_os("LOCALAPPDATA").map(|folder| Path::new(&folder).join("Packages"));
-    for entry in packages.and_then(|folder| fs::read_dir(folder).ok()).into_iter().flatten() {
-        let name = entry.unwrap().file_name().to_string_lossy().to_lowercase();
-        assert!(!name.starts_with("overterm.confined"), "{name} is left");
-    }
+}
+
+#[test]
+fn a_confined_programs_container_is_there_while_anybody_needs_it() {
+    let Some(_one) = may_confine() else { return };
+    let processes = processes();
+    let start = || processes.spawn(helper(&["ready", "word"]).confined(BOUNDS)).unwrap();
+    let end = |child: overterm_platform::process::Child| {
+        child.close();
+        assert_eq!(child.wait_for(Duration::from_secs(10)), Some(KILLED));
+        drop(child);
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    let (first, second) = (start(), start());
+    assert_eq!(profile(), (true, true));
+    end(first);
+    assert_eq!(profile(), (true, true), "the second runs");
+    // As another process's tests do.
+    let lock = std::env::temp_dir().join("overterm.confined.isolated.lock");
+    let others = fs::File::options().write(true).open(lock).unwrap();
+    others.lock_shared().unwrap();
+    end(second);
+    assert_eq!(profile(), (true, true), "another process has one");
+    drop(others);
+    end(start());
+}
+
+/// Their container comes and goes under them, with every one that ends while
+/// no other runs.
+#[test]
+fn many_confined_programs_start_at_once_and_one_after_the_other() {
+    let Some(_one) = may_confine() else { return };
+    let processes = processes();
+    std::thread::scope(|scope| {
+        for thread in 0..6 {
+            let processes = &processes;
+            scope.spawn(move || {
+                for turn in 0..20 {
+                    let child = processes.spawn(helper(&["ready", "word"]).confined(BOUNDS));
+                    let child = child.unwrap_or_else(|error| panic!("{thread} {turn}: {error:?}"));
+                    std::thread::sleep(Duration::from_millis(thread * 7 + turn));
+                    child.close_within(Duration::ZERO);
+                }
+            });
+        }
+    });
 }
 
 #[test]
 fn a_confined_program_has_no_more_than_its_bounds() {
+    let Some(_one) = may_confine() else { return };
     let take = |megabytes| {
         let done = run(Run::new(helper(&["take", megabytes]).confined(BOUNDS)));
         text(&done.stdout).to_owned()
@@ -451,6 +537,7 @@ fn a_confined_program_has_no_more_than_its_bounds() {
 
 #[test]
 fn a_confined_program_is_killed_when_it_is_closed_and_nothing_else_than_a_child() {
+    let Some(_one) = may_confine() else { return };
     let processes = processes();
     let command = || helper(&["ready", "word"]).confined(BOUNDS);
     let child = processes.spawn(command()).unwrap();

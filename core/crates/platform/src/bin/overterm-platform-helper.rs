@@ -306,7 +306,10 @@ mod windows {
                 println!("{}", unsafe { GetFileType(handle) } == FILE_TYPE_DISK);
             }
             ["keys"] => keys(),
-            ["ways-out", folder, port] => ways_out(Path::new(folder), port.parse().unwrap()),
+            ["ways-out", folder, port, other] => {
+                let [port, other] = [port, other].map(|port| port.parse().unwrap());
+                ways_out(Path::new(folder), port, other);
+            }
             ["take", megabytes] => {
                 let bytes = megabytes.parse::<usize>().unwrap() << 20;
                 let mut taken = Vec::<u8>::new();
@@ -328,8 +331,10 @@ mod windows {
     }
 
     /// Tries each and says whether it was open. `folder` has a file `file`,
-    /// and at `port` somebody listens.
-    fn ways_out(folder: &Path, port: u16) {
+    /// and at `port` somebody listens. A datagram goes to `other`, and only who
+    /// is there knows whether it came: Windows drops a confined program's and
+    /// tells it that it was sent.
+    fn ways_out(folder: &Path, port: u16, other: u16) {
         use std::net::{TcpStream, UdpSocket};
         let says = |what: &str, open: bool| {
             println!("{what}: {}", if open { "open" } else { "refused" });
@@ -339,8 +344,8 @@ mod windows {
         says("listing", std::fs::read_dir(folder).is_ok());
         says("writing", std::fs::write(folder.join("written"), "out").is_ok());
         says("connecting", TcpStream::connect_timeout(&place, Duration::from_secs(2)).is_ok());
-        let sent = UdpSocket::bind(("127.0.0.1", 0)).and_then(|own| own.send_to(b"out", place));
-        says("sending", sent.is_ok());
+        let _ = UdpSocket::bind(("127.0.0.1", 0))
+            .and_then(|own| own.send_to(b"out", ("127.0.0.1", other)));
         let program = std::env::current_exe().unwrap();
         let other = std::process::Command::new(program).args(["say", "", "", "0"]).status();
         says("programs", other.is_ok_and(|exit| exit.success()));

@@ -201,6 +201,17 @@ impl fmt::Debug for Platform {
     }
 }
 
+/// Whether this process is the app somebody uses, and may leave something of
+/// its own on the computer: no isolated run, no test and no example.
+#[cfg(windows)]
+pub(crate) fn is_the_persons_app() -> bool {
+    let isolated =
+        std::env::var_os(ISOLATED).is_some_and(|value| value != "0" && !value.is_empty());
+    let is_an_example = std::env::current_exe()
+        .is_ok_and(|program| program.parent().is_some_and(|folder| folder.ends_with("examples")));
+    !isolated && !is_a_test() && !is_an_example
+}
+
 /// Whether this program is a test Cargo built: they are run from the folder
 /// they were compiled into, and the ones people run are not.
 fn is_a_test() -> bool {

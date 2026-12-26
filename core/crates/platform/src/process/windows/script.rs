@@ -62,6 +62,11 @@ fn is_script(program: &Path) -> bool {
 
 /// The system's own, whatever `ComSpec` says: others read a line differently.
 fn cmd() -> PathBuf {
+    system().join("cmd.exe")
+}
+
+/// The folder of the system's own programs.
+pub(super) fn system() -> PathBuf {
     let system = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-    Path::new(&system).join("System32").join("cmd.exe")
+    Path::new(&system).join("System32")
 }
