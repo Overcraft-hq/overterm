@@ -1,0 +1,14 @@
+[
+  {
+    "name": "new links name a file as shortly as they can",
+    "files": ["Plan.md", "Work/Plan.md", "Work/Deep/Notes.md", "Home/Notes.md", "assets/diagram.png", "Work/Spec.v2.md"],
+    "texts": [
+      ["Work/Spec.v2.md", "Plan.md", "shortest", "Spec.v2"],
+      ["Work/Plan.md", "x.md", "shortest", "Work/Plan"],
+      ["assets/diagram.png", "x.md", "shortest", "diagram.png"],
+      ["Work/Plan.md", "x.md", "absolute", "Work/Plan"],
+      ["Work/Deep/Notes.md", "Work/Plan.md", "relative", "Deep/Notes"],
+      ["Plan.md", "Work/Deep/Notes.md", "relative", "../../Plan"]
+    ]
+  }
+]

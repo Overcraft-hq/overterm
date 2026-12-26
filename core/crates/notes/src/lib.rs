@@ -6,6 +6,9 @@
 //!   [`yaml`] is what properties are written in, [`code`] what is left alone.
 //! - [`index::Index`]: what the vault says, kept up with its files; who links
 //!   to whom. [`links`] has Obsidian's rules of what a link means.
+//! - [`rename::Rename`]: moving a note or a folder, with the links that would
+//!   break written again. [`writing`]: what the keys do to a note; [`slash`],
+//!   what `/` offers; [`sections`], its parts; [`dates`], as Moment writes them.
 //! - [`canvas`]: an Obsidian canvas, read.
 //!
 //! A file is named by its path in the vault, with `/` on every system. Places
@@ -14,10 +17,15 @@
 pub mod access;
 pub mod canvas;
 pub mod code;
+pub mod dates;
 pub mod index;
 pub mod links;
 pub mod names;
 pub mod obsidian;
 pub mod parser;
+pub mod rename;
+pub mod sections;
+pub mod slash;
 pub mod vault;
+pub mod writing;
 pub mod yaml;
