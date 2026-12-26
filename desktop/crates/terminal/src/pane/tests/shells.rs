@@ -21,20 +21,22 @@ fn prompts(pane: &TerminalPane, count: usize) -> bool {
 }
 
 /// Runs a line and gives what the app was told of it, up to the next prompt.
+/// The shell is to be at one: what it said of that is not of this line.
 fn told(
     pane: &Pane,
     line: &str,
     all: &Arc<Mutex<Vec<CommandStep>>>,
     cx: &mut VisualTestContext,
 ) -> Vec<CommandStep> {
+    let waits = |all: &[CommandStep]| all.last() == Some(&CommandStep::Input);
+    until(pane, cx, |_| waits(&all.lock().unwrap()));
     all.lock().unwrap().clear();
     run(pane, line, cx);
     until(pane, cx, |_| {
         let all = all.lock().unwrap();
-        let ended = all.iter().position(|step| matches!(step, CommandStep::End { .. }));
-        ended.is_some_and(|at| all[at..].contains(&CommandStep::Input))
+        waits(&all) && all.iter().any(|step| matches!(step, CommandStep::End { .. }))
     });
-    std::mem::take(&mut *all.lock().unwrap())
+    all.lock().unwrap().clone()
 }
 
 fn ended(steps: &[CommandStep]) -> Option<(i32, Duration)> {
@@ -63,16 +65,16 @@ fn a_shell_marks_its_prompts_and_commands(cx: &mut TestAppContext) {
         assert_eq!(one[0], CommandStep::Output { command }, "{shell}");
         let (code, ran) = ended(&one).expect("an end");
         assert_eq!(code, 7, "{shell}");
-        assert!((Duration::from_millis(50)..Duration::from_secs(10)).contains(&ran), "{ran:?}");
+        // Told by when its marks were read, which is a little after.
+        assert!((Duration::from_millis(25)..Duration::from_secs(10)).contains(&ran), "{ran:?}");
         assert!(one.contains(&CommandStep::Prompt(PromptKind::Primary)), "{one:?}");
         // The shell's own idea of it is unchanged, and `$_` too.
-        run(&pane, "(exit 9)", cx);
-        run(&pane, "echo \"code $?\" last", cx);
-        run(&pane, "echo \"word $_\"", cx);
+        for line in ["sh -c 'exit 9'", "echo \"code $?\" last", "echo \"word $_\""] {
+            told(&pane, line, &all, cx);
+        }
         until(&pane, cx, |pane| pane.text().contains("\nword last"));
         assert!(pane.update(cx, |pane, _| pane.text()).contains("\ncode 9"), "{shell}");
         // What is odd in a command arrives as it was typed.
-        all.lock().unwrap().clear();
         let odd = "echo 'a;b%20c' \"ş\" # ?";
         let one = told(&pane, odd, &all, cx);
         let CommandStep::Output { command } = &one[0] else { panic!("{one:?}") };
