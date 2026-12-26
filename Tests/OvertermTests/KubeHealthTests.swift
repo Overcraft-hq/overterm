@@ -213,7 +213,9 @@ final class KubeHealthTests: XCTestCase {
     }
 
     func testPendingPastAMinute() {
-        let now = Date()
+        // A whole second: the pod's creation time is written in whole
+        // seconds, and a fractional `now` made 600 s read 599.x ("9m59s").
+        let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         let stuck = Self.pod(
             "big-1", owned: true,
             status: [
