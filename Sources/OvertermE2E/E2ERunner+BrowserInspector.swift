@@ -203,8 +203,14 @@ extension E2ERunner {
         // ⌥⌘I in a terminal pane: Ghostty's binding, as before Overterm had
         // a browser — its answer is that the terminal inspector isn't part
         // of Overterm (`GhosttyDefaultKeys`) — never the page's inspector.
+        // In a low window the presses above took the column wide, over the
+        // terminal: a pane nobody sees is sent no key.
+        if browser.isZoomed {
+            app.setZoomed(nil)
+            _ = await columnsSettled()
+        }
         let pane = tab.terminal
-        window.makeFirstResponder(pane)
+        check("the terminal pane takes the keyboard", window.makeFirstResponder(pane) && !pane.isHiddenOrHasHiddenAncestor)
         let blocks = app.blocks(of: pane)
         by = pressKey("i", keyCode: 34, [.command, .option])
         check(
