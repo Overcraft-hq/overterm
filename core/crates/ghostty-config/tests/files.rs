@@ -109,6 +109,8 @@ fn every_applied_key_is_read() {
         clipboard-paste-bracketed-safe = f
         mouse-hide-while-typing
         link-url = false
+        cursor-click-to-move = false
+        image-storage-limit = 4_294_967_295
         font-thicken
         adjust-cursor-thickness = 3
         macos-auto-secure-input = false
@@ -137,6 +139,7 @@ fn every_applied_key_is_read() {
     assert_eq!(config.search_selected_foreground, Some(CellColor::Color(Rgb::new(0, 0, 0))));
     assert_eq!(config.search_selected_background, Some(CellColor::Foreground));
     assert_eq!((config.link_url, config.auto_secure_input), (Some(false), Some(false)));
+    assert_eq!((config.click_to_move, config.image_bytes), (Some(false), Some(u32::MAX)));
     assert_eq!(config.font_thicken, Some(true));
     assert_eq!(config.cursor_thickness, Some(Adjustment::Pixels(3)));
     assert_eq!(config.cursor_color, Some(CellColor::Foreground));

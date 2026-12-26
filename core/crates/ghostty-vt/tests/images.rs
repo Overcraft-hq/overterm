@@ -41,7 +41,8 @@ fn an_image_is_placed_and_moves_with_the_text() {
     assert_eq!((placement.size, placement.source), ((20, 40), (0, 0, 2, 1)));
     let image = &placement.image;
     assert_eq!((image.id, image.width, image.height), (7, 2, 1));
-    assert_eq!(image.pixels[..], [1, 2, 3, 255, 4, 5, 6, 255]);
+    assert_eq!(image.pixels.take().unwrap(), [1, 2, 3, 255, 4, 5, 6, 255]);
+    assert!(image.pixels.take().is_none());
 
     // Scrolled up a line, with the same pixels and no copy of them.
     terminal.feed(b"\x1b[5;1H\r\n");
@@ -62,7 +63,7 @@ fn a_png_is_decoded_and_a_false_one_refused() {
     let send = |bytes: &[u8]| format!("\x1b_Ga=T,f=100,i=1;{}\x1b\\", base64(bytes));
     let whole = png(1, 2, &pixels);
     assert_eq!(replies(&mut terminal, &send(&whole)), "\x1b_Gi=1;OK\x1b\\");
-    assert_eq!(terminal.frame().images[0].image.pixels[..], pixels);
+    assert_eq!(terminal.frame().images[0].image.pixels.take().unwrap(), pixels);
     let mut huge = whole.clone();
     huge[16..24].copy_from_slice(&[0, 0, 0x27, 0x10, 0, 0, 0x27, 0x10]);
     for bad in [&whole[..whole.len() / 2], b"not a png", &huge] {
@@ -82,9 +83,10 @@ fn an_animation_says_when_to_draw_again() {
     let mut seen = Vec::new();
     for _ in 0..10 {
         let frame = terminal.frame();
-        let first = frame.images[0].image.pixels[0];
-        if !seen.contains(&first) {
-            seen.push(first);
+        if let Some(pixels) = frame.images[0].image.pixels.take()
+            && !seen.contains(&pixels[0])
+        {
+            seen.push(pixels[0]);
         }
         let again = frame.again_at.expect("it plays");
         std::thread::sleep(again.saturating_duration_since(std::time::Instant::now()));
@@ -111,6 +113,21 @@ fn images_keep_to_their_limit() {
         assert!(terminal.memory().images <= 1 << 20);
     }
     assert!(!terminal.frame().images.is_empty());
+
+    // Another limit is for what is there too, and for the other screen.
+    terminal.set_image_bytes(300_000).expect("set");
+    let held = terminal.memory().images;
+    assert!((1..=300_000).contains(&held), "{held}");
+    assert_eq!(terminal.frame().images.len(), 1);
+    terminal.set_image_bytes(0).expect("set");
+    assert_eq!(terminal.memory().images, 0);
+    assert_eq!(terminal.frame().images.len(), 0);
+    let one = format!("\x1b_Ga=T,f=24,s=1,v=1,i=1;{}\x1b\\", base64(&[1, 2, 3]));
+    terminal.feed(format!("\x1b[?1049h{one}").as_bytes());
+    assert_eq!(terminal.frame().images.len(), 0);
+    terminal.set_image_bytes(1 << 20).expect("set");
+    terminal.feed(one.as_bytes());
+    assert_eq!(terminal.frame().images.len(), 1);
 
     let none = Options { image_bytes: 0, ..options(20, 5) };
     let mut terminal = Terminal::new(&none).expect("made");

@@ -65,6 +65,8 @@ pub struct TerminalSettings {
     /// This and the next are for a terminal that is made after.
     pub scrollback_lines: usize,
     pub scrollback_bytes: usize,
+    /// For images, on each of the two screens; 0 for none.
+    pub image_bytes: u32,
     pub option_as_alt: OptionAsAlt,
     pub copy_on_select: CopyOnSelect,
     /// A program's reading of the clipboard, and its writing to it.
@@ -75,6 +77,8 @@ pub struct TerminalSettings {
     /// Whether one is safe in a program that takes pastes whole.
     pub paste_bracketed_safe: bool,
     pub scroll: ScrollMultiplier,
+    /// Whether a click at the prompt moves the cursor there.
+    pub click_to_move: bool,
     /// Whether an address written as plain text is opened. A program's own
     /// links are in any case.
     pub plain_links: bool,
@@ -137,6 +141,7 @@ impl Default for TerminalSettings {
             minimum_contrast: 1.0,
             scrollback_lines: usize::MAX,
             scrollback_bytes: 50_000_000,
+            image_bytes: 320_000_000,
             option_as_alt: OptionAsAlt::None,
             copy_on_select: if cfg!(target_os = "linux") {
                 CopyOnSelect::Primary
@@ -148,6 +153,7 @@ impl Default for TerminalSettings {
             paste_protection: true,
             paste_bracketed_safe: true,
             scroll: ScrollMultiplier { precision: 1.0, discrete: 3.0 },
+            click_to_move: true,
             plain_links: true,
             auto_secure_input: true,
             shell_integration: ShellIntegration::default(),
@@ -237,6 +243,7 @@ impl TerminalSettings {
         let most = |limit: u64| usize::try_from(limit).unwrap_or(usize::MAX);
         set_to(&mut settings.scrollback_bytes, config.scrollback_bytes.map(most));
         set_to(&mut settings.scrollback_lines, config.scrollback_lines.map(most));
+        set_to(&mut settings.image_bytes, config.image_bytes);
         let alt = config.option_as_alt.unwrap_or_else(|| Alt::of_layout(layout));
         settings.option_as_alt = match alt {
             Alt::None => OptionAsAlt::None,
@@ -250,6 +257,7 @@ impl TerminalSettings {
         set_to(&mut settings.paste_protection, config.paste_protection);
         set_to(&mut settings.paste_bracketed_safe, config.paste_bracketed_safe);
         set_to(&mut settings.scroll, config.scroll_multiplier);
+        set_to(&mut settings.click_to_move, config.click_to_move);
         set_to(&mut settings.plain_links, config.link_url);
         set_to(&mut settings.auto_secure_input, config.auto_secure_input);
         set_to(&mut settings.shell_integration, config.shell_integration);
@@ -320,6 +328,8 @@ mod tests {
             search_background: Some(CellColor::Foreground),
             search_selected_foreground: Some(CellColor::Background),
             link_url: Some(false),
+            click_to_move: Some(false),
+            image_bytes: Some(0),
             auto_secure_input: Some(false),
             ..Config::default()
         };
@@ -338,6 +348,8 @@ mod tests {
         assert_eq!(settings.found, (CellColor::Foreground, default.found.1));
         assert_eq!(settings.chosen, (default.chosen.0, CellColor::Background));
         assert!(default.plain_links && !settings.plain_links);
+        assert!(default.click_to_move && !settings.click_to_move);
+        assert_eq!((default.image_bytes, settings.image_bytes), (320_000_000, 0));
         assert!(default.auto_secure_input && !settings.auto_secure_input);
     }
 
