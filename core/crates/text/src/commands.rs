@@ -7,7 +7,6 @@
 //! `language` is a language's id as `overterm-syntax` names it.
 
 use ropey::Rope;
-use unicode_segmentation::UnicodeSegmentation;
 
 use crate::edit::{Change, Edit, Selection, carry, carry_place, merged};
 use crate::indent::{IndentStyle, LineEnding};
@@ -413,18 +412,12 @@ fn delete(selections: &[Selection], at_caret: impl Fn(&Selection) -> Selection) 
     Edit { changes, selections: merged(selections) }
 }
 
-/// The longest a character people see may be said to be.
-const MAX_GRAPHEME: usize = 256;
-
 fn grapheme_before(scan: Scanner, at: usize) -> Selection {
-    let from = position::clamp(scan.0, at.saturating_sub(MAX_GRAPHEME));
-    let near = scan.string(from, at);
-    at - near.graphemes(true).next_back().map_or(0, str::len)..at
+    position::letter_before(scan.0, at)..at
 }
 
 fn grapheme_after(scan: Scanner, at: usize) -> Selection {
-    let near = scan.string(at, position::clamp(scan.0, at + MAX_GRAPHEME));
-    at..at + near.graphemes(true).next().map_or(0, str::len)
+    at..position::letter_after(scan.0, at)
 }
 
 // Comments

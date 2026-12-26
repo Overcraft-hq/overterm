@@ -9,6 +9,7 @@ use crate::process::Environment;
 use crate::secrets::{MemorySecrets, SecretStore, system_secrets};
 use crate::secure_input::SecureInput;
 use crate::trash::Trash;
+use crate::watch::Watchers;
 
 /// Set to anything but `0`, this run is isolated: `1` in a folder of its own
 /// that goes with it, or a full path in that folder, which stays. An isolated
@@ -30,6 +31,7 @@ struct Inner {
     secrets: OnceLock<Arc<dyn SecretStore>>,
     /// None in an isolated run, and where there is none.
     secure_input: Option<SecureInput>,
+    watchers: Watchers,
     isolated: Option<Isolated>,
 }
 
@@ -85,6 +87,7 @@ impl Platform {
             folders,
             secrets: OnceLock::new(),
             secure_input: SecureInput::system(),
+            watchers: Watchers::default(),
             isolated: None,
         })))
     }
@@ -112,6 +115,7 @@ impl Platform {
             folders,
             secrets: OnceLock::new(),
             secure_input: None,
+            watchers: Watchers::default(),
             isolated: Some(Isolated { root, own }),
         })))
     }
@@ -151,6 +155,11 @@ impl Platform {
     /// person is using.
     pub fn secure_input(&self) -> Option<&SecureInput> {
         self.0.secure_input.as_ref()
+    }
+
+    /// The watchers that whoever follows the same folder shares.
+    pub fn watchers(&self) -> &Watchers {
+        &self.0.watchers
     }
 
     /// The system's trash, or in an isolated run a folder of its own.

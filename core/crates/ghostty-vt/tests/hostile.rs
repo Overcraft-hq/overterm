@@ -235,12 +235,20 @@ fn questions_and_events_nobody_reads_are_let_go() {
     assert!(memory().saturating_sub(before) < 64 << 20);
 }
 
-/// The process's memory, where a command says it.
+/// The process's memory, as a command says it.
 fn memory() -> usize {
-    if cfg!(windows) {
-        return 0;
-    }
     let pid = std::process::id().to_string();
+    if cfg!(windows) {
+        // "hostile.exe","1234","Console","1","12.345 K": the last, however the
+        // person's language parts its thousands.
+        let mut list = std::process::Command::new("tasklist");
+        list.args(["/fo", "csv", "/nh", "/fi", &format!("pid eq {pid}")]);
+        let out = list.output().expect("tasklist").stdout;
+        let out = String::from_utf8_lossy(&out);
+        let last = out.trim().rsplit(",\"").next().expect("a line");
+        let number: String = last.chars().filter(char::is_ascii_digit).collect();
+        return number.parse::<usize>().expect("a number") * 1024;
+    }
     let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &pid]).output();
     let out = String::from_utf8(out.expect("ps").stdout).expect("text");
     out.trim().parse::<usize>().expect("a number") * 1024

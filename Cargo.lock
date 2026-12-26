@@ -4145,6 +4145,7 @@ dependencies = [
  "overterm-terminal",
  "raw-window-handle",
  "tempfile",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -4275,6 +4276,17 @@ dependencies = [
  "regex",
  "regex-syntax",
  "ropey",
+ "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-vim"
+version = "0.0.0"
+dependencies = [
+ "overterm-text",
+ "proptest",
+ "serde_json",
  "tempfile",
  "unicode-segmentation",
 ]

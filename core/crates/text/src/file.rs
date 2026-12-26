@@ -145,7 +145,8 @@ impl From<io::Error> for OpenError {
 pub(crate) struct Stamp {
     length: u64,
     modified: Option<SystemTime>,
-    /// The file's own number: a rename over it makes it another.
+    /// The file's own number, or on Windows when it was made: a rename over it
+    /// makes it another.
     file: u64,
     contents: u64,
     /// Read long enough after it was modified for the next change to have
@@ -184,9 +185,10 @@ fn file_number(about: &Metadata) -> u64 {
     std::os::unix::fs::MetadataExt::ino(about)
 }
 
-#[cfg(not(unix))]
-fn file_number(_: &Metadata) -> u64 {
-    0
+/// The number itself takes opening the file.
+#[cfg(windows)]
+fn file_number(about: &Metadata) -> u64 {
+    std::os::windows::fs::MetadataExt::creation_time(about)
 }
 
 fn hash(bytes: &[u8]) -> u64 {

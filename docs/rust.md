@@ -20,6 +20,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
+| `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
@@ -76,6 +77,8 @@ documentation has the interface and what each system does
   finishes exiting;
 - **take a `SecretError` for "no password"**, or keep a secret anywhere else;
 - **pass over a watcher's `Rescan` or `Unwatched`**: changes were lost, or will be;
+- **start a watcher of its own** for a folder others follow too, as a checkout:
+  `Platform::watchers()` has one for all, gone with the last;
 - **name a socket in the runtime folder** with more than 30 bytes;
 - **ask for `Platform::the_persons` in a test**: it is refused there.
 
@@ -354,8 +357,8 @@ what is otherwise there.
   any folder above the watched one, whoever asks. It works again some
   milliseconds after the watcher is dropped, on whose own thread the folder is
   let go. So a worktree is watched from its top, by one watcher for all who
-  want to know. A shell that stands in a folder holds it as well, as with any
-  terminal there.
+  want to know (`Watchers`), and an open file by that one. A shell that stands
+  in a folder holds it as well, as with any terminal there.
 - **A newer console can be shipped** and isn't yet: Microsoft's
   `Microsoft.Windows.Console.ConPTY` (MIT, a package of 1.7 MB; Windows 10 1809
   and later) has the console as rewritten for Windows Terminal 1.22. It hands a
@@ -637,7 +640,7 @@ prompt unless it says otherwise.
 
 ## The editor
 
-Three cores without an interface, and what people see over the first two.
+Cores without an interface, and what people see over them.
 
 ### The text (`overterm-text`)
 
@@ -656,7 +659,10 @@ Three cores without an interface, and what people see over the first two.
   file changed outside is never written over: the save, or `Outcome`, gives a
   `Conflict` back, and the person chooses its `Resolution`. A file that isn't
   text is refused, one that isn't Unicode opens read only, and past 256 MB
-  nothing opens.
+  nothing opens. **On Windows two things are missing**: rights given to the file
+  alone, and its other streams, go with the old file (the new one has its
+  folder's rights), and a file another program holds open isn't saved, however
+  it shares it: "Access is denied", and the file stays as it was.
 - **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
 
 ### The syntax (`overterm-syntax`)
@@ -721,6 +727,41 @@ overterm-lsp --test speed -- --ignored --nocapture`), half and 99 of 100 below:
 | Until what a server that answers at once says of it is here | 70 µs, 0.3 ms |
 | The same for one that takes whole texts, the quarter of a second in it | 0.3 s, 0.4 s |
 
+### Vim's keys (`overterm-vim`)
+
+The Swift app's Vim mode as a core. **The editor isn't joined to it yet**;
+`cargo doc -p overterm-vim --open` says how it will be.
+
+- **A key goes in with the pane as it is, and what to do comes back**, a list of
+  `Do`: an edit with the cursor it leaves, a selection, steps joined, undone or
+  done again, a scroll, a save. The engine holds no text and touches no view.
+- **In insert mode the pane types**, input methods and all. The engine takes
+  only Esc, and hears what was typed from the text's changes.
+- **The answers are data**: `tests/cases/engine.json` has every case of the
+  Swift engine's tests, `tests/cases/vim.json` 1,532 more that Vim itself
+  answered (`cargo test -p overterm-vim --test cases -- --ignored` asks the one
+  installed again). Where the Swift engine isn't as Vim is, this one is, but for
+  the groups named "not as Vim does"; each group says why.
+- `tests/random.rs` presses any keys on any text (`PROPTEST_CASES=300000 cargo
+  test --release -p overterm-vim --test random` for a long run).
+
+It has motions, operators with text objects, registers, marks, visual mode by
+letters and by lines, `.`, search, `:s` and the `:` commands an editor has. A
+pattern is one of Rust's `regex`, as in the find bar, not Vim's. It doesn't
+have macros, blocks (`^V`), sentences, tags, numbered registers, `:g`, `^A`,
+or `^R` while inserting.
+
+On an M1 Max, in release, the engine's part of a key in 50 MB, the slowest of
+its start, its middle and its end:
+
+| | |
+|---|---|
+| A motion, an operator, an insert, `u`, `.` | 27 µs at the most |
+| `*`, a search that finds near by | 0.3 ms |
+| A search through all of it; `yG`, `dG` | 18 ms; 31 ms |
+| `:%s` with 940,000 replacements | 1.6 s |
+| The same keys in one line of 50 MB | 40 µs; a block that isn't there 78 ms |
+
 ### What people see (`overterm-editor`)
 
 **It is built on the editor of `gpui-base` 1.1.0** (Apache-2.0, part of
@@ -749,6 +790,19 @@ the interface; it is one type, `EditorPane`.
   what is on the screen and a little more.
 - **A file is watched** by its folder, never the home folder: there, and where
   nothing watches, it is asked every two seconds while its window is in front.
+  On Windows it is watched from its checkout's top (the nearest folder above
+  with a `.git`), so that the worktree can still be moved. Changes are looked
+  through on the watcher's thread: a build writing thousands of files, beside
+  the open one too, never wakes the interface.
+  - From the top is not for the others. On Linux every folder is a watch, and a
+    person has a number of them for all programs, 65,536 on the machine tried:
+    30,000 folders took 0.3 s and half of that, 100,000 can't be had. A Mac
+    would compute 50 ms for every 20,000 files written elsewhere, and does
+    nothing now. Windows computes about 0.8 s for them, in the 12 s it takes to
+    write them (`cargo run --release -p overterm-platform --example following`).
+  - When a folder above is renamed, Linux tells nobody who watches the one
+    below: the file is found gone at the next look, when its window is gone
+    back to or it is saved.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
