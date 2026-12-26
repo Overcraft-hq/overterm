@@ -1,4 +1,5 @@
 import AppKit
+import QuickLookUI
 import SwiftUI
 
 /// The left column: a rail down its edge choosing Files, Overgit, Sessions
@@ -876,6 +877,22 @@ package final class SidebarKeyView: NSView {
     }
 
     package override func accessibilityIdentifier() -> String { "sidebar.keyboard" }
+
+    // MARK: Quick Look
+
+    /// The window's preview, which the shared panel asks for while this view has the keyboard.
+    private var quickLook: SidebarQuickLook? { (window?.windowController as? TerminalWindowController)?.quickLook }
+
+    // AppKit asks these of the responder chain, on the main thread.
+    package override nonisolated func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        MainActor.assumeIsolated { quickLook?.item != nil }
+    }
+    package override nonisolated func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { quickLook?.begin() }
+    }
+    package override nonisolated func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { quickLook?.end() }
+    }
 }
 
 /// The rows' menus of Files, Sessions and Snippets, one list each: the
@@ -888,6 +905,7 @@ package enum SidebarRowMenus {
             .item("New File…") { actions.newFile(folder) },
             .item("New Folder…") { actions.newFolder(folder) },
             .divider,
+            .item("Quick Look") { actions.quickLook(url) },
             .item("Insert Path in Terminal") { actions.insertPath(url) },
         ]
         if isDirectory {

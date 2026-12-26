@@ -501,6 +501,7 @@ final class E2ETests: XCTestCase {
         _ = try run("kubernetesScale", env: ["OVERTERM_KUBECONFIG": dir.appendingPathComponent("fake.kubeconfig").path], timeout: 480)
     }
     func testSuspend() throws { try run("suspend") }
+    func testCopyMode() throws { try run("copyMode") }
     func testDatabaseAgent() throws { try run("databaseAgent") }
     func testDatabaseTunnel() throws { try run("databaseTunnel") }
     func testSessionGroups() throws { try run("sessionGroups") }
@@ -521,6 +522,8 @@ final class E2ETests: XCTestCase {
     func testDiffStyle() throws { try run("diffStyle") }
     func testLayout() throws { try run("layout") }
     func testTask() throws { try run("task", timeout: 240) }
+    /// `task_start`: an agent's proposal on a card, New Task filled in, Create the person's.
+    func testAgentTask() throws { try run("agentTask", timeout: 240) }
     /// Onboarding's Start card: its five steps, and the keyboard after each press.
     func testOnboarding() throws { try run("onboarding") }
     /// A repository's own snippets too (EDIT-N6): a checkout, ⌘K, Run…, two writes asked.

@@ -210,6 +210,7 @@ extension TerminalWindowController {
         hideAgentOverview()
         newTab(in: path, agent: agent, startAgent: start, command: command, setup: start ? setup.command : "")
         store.selected?.customTitle = record.branch
+        if record.startedByAgent != nil { store.selected?.terminals.forEach { $0.startedByAgent = true } }
         taskReopenRecorder?(command)
         if let copied, !copied.skipped.isEmpty { tellTaskSetupSkipped(copied, branch: record.branch) }
         overview.board = taskBoardRows()

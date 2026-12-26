@@ -318,7 +318,7 @@ extension TerminalWindowController {
     }
 
     /// Files' own keys on the Notes row stood on, as its menu does them:
-    /// Space types its path in, F2 renames, ⌘⌫ moves it to the Trash
+    /// Space is Quick Look, ⌥↩ types its path in, F2 renames, ⌘⌫ moves it to the Trash
     /// (asked). Nothing stood on is a beep.
     @discardableResult
     package func notesTreeKey(_ key: FileTreeKey) -> Bool {
@@ -327,6 +327,7 @@ extension TerminalWindowController {
             return true
         }
         switch key {
+        case .quickLook: quickLook.toggle(from: self)
         case .insertPath: insertPath(item.url)
         case .rename: renameNote(item.url)
         case .trash: trashNote(item.url)

@@ -44,6 +44,22 @@ package final class TerminalView: NSView {
     /// A bound command passing a locked pane on its way to `keyDown`.
     private var lockPassing = false
 
+    /// Copy mode over this pane, while it is on (`CopyModeView`).
+    package internal(set) var copyMode: CopyModeView?
+    /// Copy mode came on or went (the window's: the pane's header).
+    package var onCopyMode: (() -> Void)?
+    /// How many rows there are and which is at the top, as Ghostty last
+    /// said, and when: there is no asking for it.
+    package private(set) var scrollbar = (total: 0, offset: 0, at: 0.0)
+
+    package func scrolled(total: Int, offset: Int) {
+        scrollbar = (total, offset, ProcessInfo.processInfo.systemUptime)
+        copyMode?.paneScrolled()
+    }
+
+    /// What the input method is composing.
+    package var composing: String { markedText.string }
+
     /// One of Mirror Keys' panes (TERM-N8, `KeyMirrorModel`): framed, and
     /// what is typed here goes to the others. Memory only.
     package var isMirrored = false
@@ -74,6 +90,9 @@ package final class TerminalView: NSView {
     /// Whether its agent was started in its own sandbox (`AgentSandbox`):
     /// its header's chip, and what the session keeps for a restore.
     package var sandbox: AgentSandbox.Launch = .none
+    /// Its task was another agent's proposal (`task_start`): the agent here
+    /// is given no `task_start` itself. Kept by the session.
+    package var startedByAgent = false
     /// A container pane's line (`AgentContainerSpec.execLine`): what its
     /// shell was given to run, or — an isolated run, which never reaches a
     /// `docker` — would have been.
@@ -342,6 +361,8 @@ package final class TerminalView: NSView {
     package func close() {
         // A stopped process would sit on the hangup until continued.
         resume()
+        copyMode?.removeFromSuperview()
+        copyMode = nil
         BrowserBridge.shared.removeConfig(forPane: processTag)
         AgentContainerPanes.shared.closed(processTag)
         guard let surface else { return }
@@ -662,6 +683,7 @@ package final class TerminalView: NSView {
     package override func keyDown(with event: NSEvent) {
         // Nobody would read it until Resume — then all at once.
         if isSuspended { return NSSound.beep() }
+        if !lockPassing, let copyMode { return copyMode.key(event) }
         if !lockPassing, refusesInput(.key) { return }
         guard let surface else {
             interpretKeyEvents([event])
@@ -718,11 +740,25 @@ package final class TerminalView: NSView {
         }
     }
 
+    /// What a key types while copy mode's needle is typed, through the
+    /// input method: nil when the key only composed, or ended composing.
+    package func typedForCopyMode(_ event: NSEvent) -> String? {
+        let composedBefore = markedText.length > 0
+        keyTextAccumulator = []
+        defer { keyTextAccumulator = nil }
+        lastPerformKeyEvent = nil
+        interpretKeyEvents([event])
+        let typed = keyTextAccumulator?.joined() ?? ""
+        return typed.isEmpty && (composedBefore || markedText.length > 0) ? nil : typed
+    }
+
     package override func keyUp(with event: NSEvent) {
+        if copyMode != nil { return }
         sendKey(GHOSTTY_ACTION_RELEASE, event: event)
     }
 
     package override func flagsChanged(with event: NSEvent) {
+        if copyMode != nil { return }
         let mod: UInt32
         switch event.keyCode {
         case 0x39: mod = GHOSTTY_MODS_CAPS.rawValue
@@ -757,7 +793,8 @@ package final class TerminalView: NSView {
     /// comes back via doCommand and we route it to keyDown by timestamp.
     package override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown, focused, let surface else { return false }
-        if inputLocked { return lockedKeyEquivalent(event, surface: surface) }
+        if let copyMode, copyMode.equivalent(event) { return true }
+        if inputLocked || copyMode != nil { return lockedKeyEquivalent(event, surface: surface) }
 
         // The paste key with only a picture to paste, into an agent: ⌃V,
         // which is how Claude Code, Codex, pi and Gemini CLI take an image (ImagePaste).
@@ -864,7 +901,7 @@ package final class TerminalView: NSView {
     /// is only ever typing. True when it went in.
     @discardableResult
     package func receiveMirroredKey(_ ev: ghostty_input_key_s) -> Bool {
-        guard !isSuspended, !inputLocked, let surface else { return false }
+        guard !isSuspended, copyMode == nil, !inputLocked, let surface else { return false }
         var flags = ghostty_binding_flags_e(0)
         if ghostty_surface_key_is_binding(surface, ev, &flags) { return false }
         _ = ghostty_surface_key(surface, ev)
@@ -874,7 +911,7 @@ package final class TerminalView: NSView {
     /// Text another pane was typed outside a key, under Mirror Keys.
     @discardableResult
     package func receiveMirroredText(_ text: String) -> Bool {
-        guard !isSuspended, !inputLocked, let surface else { return false }
+        guard !isSuspended, copyMode == nil, !inputLocked, let surface else { return false }
         text.withCString { ptr in ghostty_surface_text(surface, ptr, UInt(text.utf8.count)) }
         return true
     }
@@ -908,7 +945,7 @@ package final class TerminalView: NSView {
     }
 
     private func syncPreedit(clearIfNeeded: Bool = true) {
-        guard let surface else { return }
+        guard copyMode == nil, let surface else { return }
         if markedText.length > 0 {
             let string = markedText.string
             string.withCString { ptr in
@@ -921,8 +958,12 @@ package final class TerminalView: NSView {
 
     // MARK: Edit menu
 
-    @objc package func copy(_ sender: Any?) { performBinding("copy_to_clipboard") }
+    @objc package func copy(_ sender: Any?) {
+        if let copyMode { return copyMode.press(.copy) }
+        performBinding("copy_to_clipboard")
+    }
     @objc package func paste(_ sender: Any?) {
+        if let copyMode { return copyMode.refuse("Nothing pasted: the pane is in copy mode") }
         if refusesInput(.paste) { return }
         performBinding("paste_from_clipboard")
     }
@@ -941,7 +982,18 @@ package final class TerminalView: NSView {
         guard isBinding else { return false }
         let keys = Keybindings.shared
         let bound = KeyCommands.all.map { (id: $0.id, key: keys.key(for: $0)) }
+        // Ghostty's own selection and scrolling aren't copy mode's.
+        if let copyMode, let pressed = KeyCombo(event: event), let id = bound.first(where: { $0.key == pressed })?.id,
+            CopyModeView.answeredCommands.contains(id)
+        {
+            if id == "edit.copy" { copyMode.press(.copy) } else { copyMode.refuse(nil) }
+            return true
+        }
         guard PaneInputLock.passes(KeyCombo(event: event), bound: bound) else {
+            if let copyMode {
+                copyMode.refuse(isPasteKey(event) ? "Nothing pasted: the pane is in copy mode" : nil)
+                return true
+            }
             refusesInput(isPasteKey(event) ? .paste : .key)
             return true
         }
@@ -958,7 +1010,10 @@ package final class TerminalView: NSView {
         }
         return KeyCombo(event: event) == key
     }
-    @objc package override func selectAll(_ sender: Any?) { performBinding("select_all") }
+    @objc package override func selectAll(_ sender: Any?) {
+        if let copyMode { return copyMode.refuse(nil) }
+        performBinding("select_all")
+    }
 
     /// Runs a Ghostty binding action by name (`copy_to_clipboard`,
     /// `search:foo`, `navigate_search:next`, …).
@@ -1101,6 +1156,7 @@ package final class TerminalView: NSView {
     /// screen — scrolled out of view it reports (-1, -1), and then there
     /// is nowhere to put a toolbar.
     package var selection: (text: String, origin: CGPoint)? {
+        if let copyMode { return copyMode.selection }
         guard let surface, ghostty_surface_has_selection(surface) else { return nil }
         var text = ghostty_text_s()
         guard ghostty_surface_read_selection(surface, &text) else { return nil }
@@ -1116,6 +1172,7 @@ package final class TerminalView: NSView {
     package var onSelectionChanged: (() -> Void)?
 
     package var hasSelection: Bool {
+        if let copyMode { return copyMode.selection != nil }
         guard let surface else { return false }
         return ghostty_surface_has_selection(surface)
     }
@@ -1214,6 +1271,7 @@ extension TerminalView: @preconcurrency NSTextInputClient {
         case let v as String: chars = v
         default: return
         }
+        if keyTextAccumulator == nil, let copyMode { return copyMode.typed(chars) }
         // Dictation, the emoji picker: typing all the same.
         if !lockPassing, keyTextAccumulator == nil, refusesInput(.key) { return }
         unmarkText()
@@ -1287,6 +1345,7 @@ extension TerminalView {
         endDropHover()
         if refusesInput(.drop) { return false }
         guard surface != nil, let payload = TerminalDrop.payload(from: sender.draggingPasteboard) else { return false }
+        leaveCopyMode()
         window?.makeFirstResponder(self)
         switch payload {
         case .items(let items):
