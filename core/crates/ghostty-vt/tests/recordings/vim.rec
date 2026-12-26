@@ -1,0 +1,124 @@
+[?1049h[=1;1u[?1h=[?2004h[?1004h[1;24r[?12h[?12l[22;2t[22;1t[27m[23m[29m[m[H[2J[?25l[24;1H"count.rs" 97L, 1758B[2;1H▽[6n[2;1H  [3;1HPzz\[0%m[6n[3;1H           [1;1H[>c]10;?\]11;?\[1;1H//! A counter, with a word or two: tü[1;38Hrkçe, 日本語.
+use std::collections::HashMap;[2;31H[K[3;1H[K[4;1H/// Counts the words of a text.
+pub fn count(text: &str) -> HashMap<String, usize> {
+    let mut words = HashMap::new();
+    for word in text.split_whitespace() {[8;9H*words.entry(word.to_lowercase()).or_insert(0) += 1;
+    }
+    words // a line long enough to go over the right side of the screen: again aa[11;1Hnd again and again and again and again and again and again and again and again aa[12;1Hnd
+}
+
+#[test]
+fn one_two_two() {
+    let words = count("one two\tTwo");
+    assert_eq!(words["two"], 2);
+}
+
+const LINE_0: u32 = 0;
+
+const LINE_1: u32 = 7919;[24;63H1,1[11CTop[1;1H[?25h[?u[?25l[24;1H[K[24;1H:syntax on[1;1H[35m//! A counter, with a word or two: tü[1;38Hrkçe, 日本語.[m
+[38;5;130muse[m [35mstd[m[35m::[m[35mcollections[m[35m::
+
+/// Counts the words of a text.[m
+[38;5;130mpub[m [38;5;130mfn[m [36mcount[m[7C[32m&str[m) [38;5;130m->[8C<[m[32mString[m, [32musize[m[38;5;130m>
+[m    [38;5;130mlet[m [32mmut[m[7C[38;5;130m=[m [35mHashMap[m[35m::[m[36mnew[m
+    [38;5;130mfor[m word [38;5;130min[m text.[36msplit_whitespace[m[8;9H[32m*[mwords.[36mentry[m(word.[36mto_lowercase[m()).[36mor_insert[m([31m0[m) [38;5;130m+=[m [31m1[m[10;11H[34m// a line long enough to go over the right side of the screen: again aa[11;1Hnd again and again and again and again and again and again and again and again aa[12;1Hnd [m
+
+
+[35m#[test][m
+[38;5;130mfn[m [36mone_two_two[m
+    [38;5;130mlet[7C=[m [36mcount[m([31m"one two[m[35m\t[m[31mTwo"[m
+    [35massert_eq![m[7C[31m"two"[m], [31m2[m
+
+
+[32mconst[9Cu32[m [38;5;130m=[m [31m0[m
+
+[32mconst[9Cu32[m [38;5;130m=[m [31m7919[m[24;63H1,1[11CTop[1;1H[?25h[?25l[24;1H[K[24;1H:set number hlsearch laststatus=2 cursorline[1;1H[4m[38;5;130m  1 [m[4m[35m//! A counter, with a word or two: tü[1;42Hrkçe, 日本語.[m[4m                          [m[2;1H[38;5;130m  2 use[m [35mstd[m[35m::[m[35mcollections[m[35m::[mHashMap;
+[38;5;130m  3 
+  4 [m[35m/// Counts the words of a text.[m
+[38;5;130m  5 pub[m [38;5;130mfn[m [36mcount[m(text: [32m&str[m) [38;5;130m->[m HashMap[38;5;130m<[m[32mString[m, [32musize[m[38;5;130m>[m {
+[38;5;130m  6 [m    [38;5;130mlet[m [32mmut[m words [38;5;130m=[m [35mHashMap[m[35m::[m[36mnew[m();
+[38;5;130m  7 [m    [38;5;130mfor[m word [38;5;130min[m text.[36msplit_whitespace[m() {
+[38;5;130m  8 [m        [32m*[mwords.[36mentry[m(word.[36mto_lowercase[m()).[36mor_insert[m([31m0[m) [38;5;130m+=[m [31m1[m;
+[38;5;130m  9 [m    }
+[38;5;130m 10 [m    words [34m// a line long enough to go over the right side of the screen: agaa[m[11;1H[38;5;130m    [m[34min and again and again and again and again and again and again and again andd[m[12;1H[38;5;130m    [m[34m again and [m
+[38;5;130m 11 [m}
+[38;5;130m 12 
+ 13 [m[35m#[test][m
+[38;5;130m 14 fn[m [36mone_two_two[m() {
+[38;5;130m 15 [m    [38;5;130mlet[m words [38;5;130m=[m [36mcount[m([31m"one two[m[35m\t[m[31mTwo"[m);
+[38;5;130m 16 [m    [35massert_eq![m(words[[1C[31mtwo"[m], [31m2[m);
+[38;5;130m 17 [m}
+[38;5;130m 18 
+ 19 [m[32mconst[m LINE_0: [32mu32[m [38;5;130m=[m [31m0[m;
+[38;5;130m 20 [m
+[1m[7mcount.rs                                                      1,1            Top[1;5H[?25h[?25l[m[24;1H[K[24;1H/words[1;1H[38;5;130m  1 [m[35m//! A counter, with a word or two: tü[1;42Hrkçe, 日本語.[m[1;55H[K[4;1H[4m[38;5;130m  4 [m[4m[35m/// Counts the [m[4m[35m[103mwords[m[4m[35m of a text.[m[4m                                             [m[6;17H[103mwords[8;14Hwords[10;9Hwords[m[66C[34maa[m[11;1H[38;5;130m [m[78C[34mdd[m[12;1H[38;5;130m [m[17;13H[103mwords[18;20Hwords[m[23;63H[1m[7m4,16[4;20H[?25h[?25l[24;1H[m[4;1H[38;5;130m  4 [m[35m/// Counts the [m[35m[103mwords[m[35m of a text.[m[4;36H[K[6;1H[4m[38;5;130m  6 [m[4m    [m[4m[38;5;130mlet[m[4m [m[4m[32mmut[m[4m [m[4m[103mwords[m[4m [m[4m[38;5;130m=[m[4m [m[4m[35mHashMap[m[4m[35m::[m[4m[36mnew[m[4m();                                         [m[23;63H[1m[7m6,13 [6;17H[?25h[?25l[m[24;70Hn[6;17H[24;70H[K[24;1H[8;14H[6;1H[38;5;130m  6 [m    [38;5;130mlet[m [32mmut[m [103mwords[m [38;5;130m=[m [35mHashMap[m[35m::[m[36mnew[m();[6;40H[K[8;1H[4m[38;5;130m  8 [m[4m        [m[4m[32m*[m[4m[103mwords[m[4m.[m[4m[36mentry[m[4m(word.[m[4m[36mto_lowercase[m[4m()).[m[4m[36mor_insert[m[4m([m[4m[31m0[m[4m) [m[4m[38;5;130m+=[m[4m [m[4m[31m1[m[4m;                [m[23;63H[1m[7m8,10 [8;14H[?25h[?25l[m[24;70H^D[8;14H[24;70H  [8;9H[1;2H[38;5;130m10[m[1C    [103mwords[m [34m// a line long enough to go over the right side of the screen: agaa[m[2;1H[38;5;130m   [m[1C[34min and again and again and again and again and again and again and again andd[m[3;1H[38;5;130m   [m[1C[34m again and [m[4;2H[38;5;130m11[m[1C}[4;6H[K[5;2H[38;5;130m12[m[5;5H[K[6;2H[38;5;130m13[m[1C[35m#[test][m[6;13H[K[7;2H[38;5;130m14 fn[m [36mone_two_two[m() {[7;23H[K[8;1H[38;5;130m 15 [m    [38;5;130mlet[m [103mwords[m [38;5;130m=[m [36mcount[m([31m"one two[m[35m\t[m[31mTwo"[m);[8;43H[K[9;1H[4m[38;5;130m 16 [m[4m    [m[4m[35massert_eq![m[4m([m[4m[103mwords[m[4m[[m[4m[31m"two"[m[4m], [m[4m[31m2[m[4m);                                            [m[10;3H[38;5;130m7[m[1C}[10;9H[K[11;2H[38;5;130m18[m[11;5H[K[12;2H[38;5;130m19[m[1C[32mconst[m LINE_0: [32mu32[m [38;5;130m=[m [31m0[m;[13;2H[38;5;130m20[m[13;5H[K[14;2H[38;5;130m21[m[1C[32mconst[m LINE_1: [32mu32[m [38;5;130m=[m [31m7919[m;[15;2H[38;5;130m22[m[15;5H[K[16;2H[38;5;130m23[m[1C[32mconst[m LINE_2: [32mu32[m [38;5;130m=[m [31m15838[m;[17;2H[38;5;130m24[m[17;9H[K[18;2H[38;5;130m25[m[1C[32mconst[m LINE_3: [32mu32[m [38;5;130m=[m [31m23757[m;[18;31H[K[19;2H[38;5;130m26[m[19;5H[K[20;2H[38;5;130m27[m[1C[32mconst[m LINE_4: [32mu32[m [38;5;130m=[m [31m31676[m;[21;2H[38;5;130m28[m[21;5H[K[22;3H[38;5;130m9[m[1C[32mconst[m LINE_5: [32mu32[m [38;5;130m=[m [31m39595[m;[23;63H[1m[7m16,5 [10C11%[8;9H[?25h[?25l[m[24;70H^U[8;9H[24;70H  [7;9H[1;22r[1;1H[9L[1;24r[1;1H[38;5;130m  1 [m[35m//! A counter, with a word or two: tü[1;42Hrkçe, 日本語.[m
+[38;5;130m  2 use[m [35mstd[m[35m::[m[35mcollections[m[35m::[mHashMap;
+[38;5;130m  3 
+  4 [m[35m/// Counts the [m[35m[103mwords[m[35m of a text.[m
+[38;5;130m  5 pub[m [38;5;130mfn[m [36mcount[m(text: [32m&str[m) [38;5;130m->[m HashMap[38;5;130m<[m[32mString[m, [32musize[m[38;5;130m>[m {
+[38;5;130m  6 [m    [38;5;130mlet[m [32mmut[m [103mwords[m [38;5;130m=[m [35mHashMap[m[35m::[m[36mnew[m();
+[4m[38;5;130m  7 [m[4m    [m[4m[38;5;130mfor[m[4m word [m[4m[38;5;130min[m[4m text.[m[4m[36msplit_whitespace[m[4m() {                                   [m[8;1H[38;5;130m  8 [m[8C[32m*[m[103mwords[m.[36mentry[m(word.[36mto_lowercase[m()).[36mor_insert[m([31m0[m) [38;5;130m+=[m [31m1[m;
+[38;5;130m  9 [m    }[18;1H[38;5;130m 16 [m    [35massert_eq![m([103mwords[m[[31m"two"[m], [31m2[m);[18;37H[K[24;1H[K[23;63H[1m[7m7,5  [10CTop[7;9H[?25h[?25l[24;1H[m:vsplit[1;41H[7m|[m[2;3H[38;5;130m [m[1C[35mü[2;6Hrkçe, 日本語.[m                      [7m|[m[3;3H[38;5;130m2 use[m [35mstd[m[35m::[m[35mcollections[m[35m::[mHashMap;      [7m|[m[4;3H[38;5;130m3[m[1C                                    [7m|[m[5;3H[38;5;130m4[m[1C[35m/// Counts the [m[35m[103mwords[m[35m of a text.[m     [7m|[m[6;3H[38;5;130m5 pub[m [38;5;130mfn[m [36mcount[m(text: [32m&str[m) [38;5;130m->[m HashMap[38;5;130m<[m[7m|[m
+[38;5;130m    [m[32mString[m, [32musize[m[38;5;130m>[m {                    [7m|[m[8;3H[38;5;130m6 [m    [38;5;130mlet[m [32mmut[m [103mwords[m [38;5;130m=[m [35mHashMap[m[35m::[m[36mne[m[1C(); [7m|[m
+[4m[38;5;130m  7 [m[4m    [m[4m[38;5;130mfor[m[4m word [m[4m[38;5;130min[m[4m text.[m[4m[36msplit_whitespac[m[7m|[m
+[4m[38;5;130m    [m[4m[36me[m[4m() {                               [m[7m|[m[11;3H[38;5;130m8[m[1C        [32m*[m[103mwords[m.[36mentry[m(word.[36mto_lowerca[m[7m|[m[12;5H[36mse[m()).[36mor_insert[m([31m0[m) [38;5;130m+=[m [31m1[m;[12C[7m|[m[13;2H[38;5;130m 9[m[1C    }[31C[7m|[m[14;3H[38;5;130m0[m[5C[103mwords[m [34m// a line long enough to g[m[7m|[m[15;2H[38;5;130m  [m[1C[34mo over the right side of the screen:[m[7m|[m[16;2H[38;5;130m  [m[1C[34m again and again and again and again[m[7m|[m[17;2H[38;5;130m  [m[1C[34m and again and again and again and a[m[7m|[m[18;2H[38;5;130m  [m[1C[34mgain and again and [m                 [7m|[m[19;3H[38;5;130m1[m[37C[7m|[m[20;3H[38;5;130m2[m[37C[7m|[m[21;3H[38;5;130m3[m[1C[35m#[test][m               [14C[7m|[m[22;2H[38;5;130m14 fn[m [36mone_two_two[m() {[18C[7m|[m[23;23H[1m[7m7,5[12CTop[m[1;42H[38;5;130m  1 [m[35m//! A counter, with a word or two: [m[2;42H[38;5;130m    [m[35mtü[2;48Hrkçe, 日本語.[m[3;42H[38;5;130m  2 use[m [35mstd[m[35m::[m[35mcollections[m[35m::[mHashMap;[4;42H[38;5;130m  3 [5;42H  4 [m[35m/// Counts the [m[35m[103mwords[m[35m of a text.[m[6;42H[38;5;130m  5 pub[m [38;5;130mfn[m [36mcount[m(text: [32m&str[m) [38;5;130m->[m HashMap[7;42H[38;5;130m    <[m[32mString[m, [32musize[m[38;5;130m>[m {[7;63H[K[8;42H[38;5;130m  6 [m    [38;5;130mlet[m [32mmut[m [103mwords[m [38;5;130m=[m [35mHashMap[m[35m::[m[36mnew[m();[9;42H[4m[38;5;130m  7 [m[4m    [m[4m[38;5;130mfor[m[4m word [m[4m[38;5;130min[m[4m text.[m[4m[36msplit_whitespa[m[10;42H[4m[38;5;130m    [m[4m[36mce[m[4m() {                             [m[11;42H[38;5;130m  8 [m        [32m*[m[103mwords[m.[36mentry[m(word.[36mto_lowerc[m[12;42H[38;5;130m    [m[36mase[m()).[36mor_insert[m([31m0[m) [38;5;130m+=[m [31m1[m;[13;42H[38;5;130m  9 [m    }[14;42H[38;5;130m 10 [m    [103mwords[m [34m// a line long enough to [m[15;42H[38;5;130m    [m[34mgo over the right side of the scree[m[16;42H[38;5;130m    [m[34mn: again and again and again and ag[m[17;42H[38;5;130m    [m[34main and again and again and again a[m[18;42H[38;5;130m    [m[34mnd again and again and [m[19;42H[38;5;130m 11 [m}[20;42H[38;5;130m 12 [21;42H 13 [m[35m#[test][m[22;42H[38;5;130m 14 fn[m [36mone_two_two[m() {[23;42H[7mcount.rs             7,5            Top[9;9H[?25h[?25l[m[24;70H10j[9;9H[24;70H   [22;5H[1;3H[38;5;130m4[m[3C[35m/ Counts the[m[1C[35m[103mwords[m[35m of a text.[m     [2;3H[38;5;130m5 pub[m [38;5;130mfn[m [36mcount[m(text: [32m&str[m) [38;5;130m->[m HashMap[38;5;130m<
+   [m[1C[32mString[m, [32musize[m[38;5;130m>[m {              [4;3H[38;5;130m6 [m    [38;5;130mlet[m [32mmut[m [103mwords[m [38;5;130m=[m [35mHashMap[m[35m::[m[36mnew[m();[5;3H[38;5;130m7[m[1C    [38;5;130mfor[m word [38;5;130min[m text.[36msplit_whitespac[m[6;3H[38;5;130m [m[1C[36me[m() {                               [7;3H[38;5;130m8[m[1C        [32m*[m[103mwords[m.[36mentry[m(word.[36mto_lowerca[m[8;3H[38;5;130m [m[1C[36mse[m()).[36mor_insert[m([31m0[m) [38;5;130m+=[m [31m1[m;           
+[38;5;130m  9 [m    }                               
+[38;5;130m 10 [m    [103mwords[m [34m// a line long enough to g[m[11;3H[38;5;130m [m[1C[34mo over the right side of the screen:[12;5H again and again and again and again[m[13;3H[38;5;130m [m[1C[34m and again and again and again and a[m[14;2H[38;5;130m  [m[1C[34mgain and again and [m                 [15;2H[38;5;130m11[m[1C}                                   [16;2H[38;5;130m12[m[1C                                    [17;2H[38;5;130m13[m[1C[35m#[test][m                             [18;2H[38;5;130m14 fn[m [36mone_two_two[m() { [19;3H[38;5;130m5[m[1C    [38;5;130mlet[m [103mwords[m [38;5;130m=[m [36mcount[m([31m"one two[m[35m\t[m[31mTwo"[m[20;2H[38;5;130m  [m[1C);[21;3H[38;5;130m6[m[1C    [35massert_eq![m([103mwords[m[[31m"two"[m], [31m2[m);
+[4m[38;5;130m 17 [m[4m}                                   [m[24;1H[K[23;23H[1m[7m17,1[11C 3% [22;5H[?25h[?25l[m
+
+[1m-- INSERT --[m[24;1H[K[22;20H[1;1H[38;5;130m  5 pub[m [38;5;130mfn[m [36mcount[m(text: [32m&str[m) [38;5;130m->[m HashMap[38;5;130m<
+    [m[32mString[m, [32musize[m[38;5;130m>[m {                    
+[38;5;130m  6 [m    [38;5;130mlet[m [32mmut[m [103mwords[m [38;5;130m=[m [35mHashMap[m[35m::[m[36mnew[m(); 
+[38;5;130m  7 [m    [38;5;130mfor[m word [38;5;130min[m text.[36msplit_whitespac[m
+[38;5;130m    [m[36me[m() {                               
+[38;5;130m  8 [m        [32m*[m[103mwords[m.[36mentry[m(word.[36mto_lowerca[m
+[38;5;130m    [m[36mse[m()).[36mor_insert[m([31m0[m) [38;5;130m+=[m [31m1[m;            
+[38;5;130m  9 [m    }                               
+[38;5;130m 10 [m    [103mwords[m [34m// a line long enough to g[m
+[38;5;130m    [m[34mo over the right side of the screen:[m
+[38;5;130m    [m[34m again and again and again and again[m
+[38;5;130m    [m[34m and again and again and again and a[m
+[38;5;130m    [m[34mgain and again and [m                 
+[38;5;130m 11 [m}                                   
+[38;5;130m 12 [m                                    
+[38;5;130m 13 [m[35m#[test][m                             
+[38;5;130m 14 fn[m [36mone_two_two[m() {                  
+[38;5;130m 15 [m    [38;5;130mlet[m [103mwords[m [38;5;130m=[m [36mcount[m([31m"one two[m[35m\t[m[31mTwo"[m
+[38;5;130m    [m);                                  
+[38;5;130m 16 [m    [35massert_eq![m([103mwords[m[[31m"two"[m], [31m2[m);    
+[4m[38;5;130m 17 [m[4m}                                   [m
+                                        [21;1H[38;5;130m 17 [m}                                   
+[4m[38;5;130m 18 [m[4minserted: 日本 é                    [m[23;10H[1m[7m[+][11C8,21-17[8C4%[m[10C[7m[+][m
+[1m-- INSERT --[22;21H[m[24;70H^[[22;20H[?25h[?25l[24;70H  [22;21H[24;1H[K[23;26H[1m[7m18-16 [22;20H[?25h[?25l[m[24;70Hu[22;20H
+
+1 line less; before #1  1 second ago[24;70H[K[21;5H[4m[38;5;130m 17 [m[4m}                                   [m
+[38;5;130m 18 [m                                    [23;10H[1m[7m    [10C7,1     [m[19C[7m   [21;5H[?25h[?25l[m[24;1H[K[24;1H:split[1;2H[38;5;130m11[m[1C}                                   [2;2H[38;5;130m12[m[1C                [3;2H[38;5;130m13[m[1C[35m#[test][m                            [4;2H[38;5;130m14 fn[m [36mone_two_two[m() {                  [5;2H[38;5;130m15[m[1C    [38;5;130mlet[m [103mwords[m [38;5;130m=[m [36mcount[m([31m"one two[m[35m\t[m[31mTwo"[m[6;3H[38;5;130m [m[1C);                                  [7;2H[38;5;130m16[m[1C    [35massert_eq![m([103mwords[m[[31m"two"[m], [31m2[m);
+[4m[38;5;130m 17 [m[4m}                                   [m[9;3H[38;5;130m8[m[5C                                [10;2H[38;5;130m19[m[1C[32mconst[m LINE_0: [32mu32[m [38;5;130m=[m [31m0[m;              [11;2H[38;5;130m20[m[1C                                    
+[1m[7mcount.rs              17,1           11%[m[13;2H[38;5;130m11[m[1C}                  [14;3H[38;5;130m2[m[1C [15;3H[38;5;130m3[m[1C[35m#[test][m[16;3H[38;5;130m4 fn[m [36mone_two_two[m() {[17;3H[38;5;130m5[m[1C    [38;5;130mlet[m [103mwords[m [38;5;130m=[m [36mcount[m([31m"one two[m[35m\t[m[31mTwo"[m[18;2H[38;5;130m  [m[1C);                                  [19;2H[38;5;130m16[m[1C    [35massert_eq![m([103mwords[m[[31m"two"[m], [31m2[m);
+[4m[38;5;130m 17 [m[4m}                                   [m
+[38;5;130m 18 [m                                    [22;3H[38;5;130m9[m[1C[32mconst[m LINE_0: [32mu32[m [38;5;130m=[m [31m0[m;
+[7mcount.rs[m[1m[7m [m[7m              17,1           11%[m[1m[7m [m[7m [8;5H[?25h[?25l[m[24;70HG[8;5H[24;70H [11;5H[1;2H[38;5;130m87[m[1C[32mconst[m LINE_34: [32mu32[m [38;5;130m=[m [31m269246[m;[2;2H[38;5;130m88
+ 89[m[1C[32mconst[m LINE_35: [32mu32[m [38;5;130m=[m [31m277165[m;[4;2H[38;5;130m90[m[1C                  [5;2H[38;5;130m91[m[1C[32mconst[m LINE_36: [32mu32[m [38;5;130m=[m [31m285084[m;        [6;2H[38;5;130m92[m[1C  [7;2H[38;5;130m93[m[1C[32mconst[m LINE_37: [32mu32[m [38;5;130m=[m [31m293003[m;    
+[38;5;130m 94 [m                                    [9;2H[38;5;130m95[m[1C[32mconst[m LINE_38: [32mu32[m [38;5;130m=[m [31m300922[m;[10;2H[38;5;130m96[m[1C                      
+[4m[38;5;130m 97 [m[4m[32mconst[m[4m LINE_39: [m[4m[32mu32[m[4m [m[4m[38;5;130m=[m[4m [m[4m[31m308841[m[4m;        [m[12;23H[1m[7m97[13CBot[m[7m|[11;5H[?25h[?25l[m[24;70H^B[11;5H[24;70H  [11;5H[1;2H[38;5;130m78[m[1C                            [2;2H[38;5;130m79[m[1C[32mconst[m LINE_30: [32mu32[m [38;5;130m=[m [31m237570[m;[3;3H[38;5;130m0[m[1C                            [4;2H[38;5;130m81[m[1C[32mconst[m LINE_31: [32mu32[m [38;5;130m=[m [31m245489[m;[5;2H[38;5;130m82[m[1C                            [6;2H[38;5;130m83[m[1C[32mconst[m LINE_32: [32mu32[m [38;5;130m=[m [31m253408[m;[7;2H[38;5;130m84[m[1C                            [8;2H[38;5;130m85[m[1C[32mconst[m LINE_33: [32mu32[m [38;5;130m=[m [31m261327[m;[9;2H[38;5;130m86[m[1C                            [10;2H[38;5;130m87[m[1C[32mconst[m LINE_34: [32mu32[m [38;5;130m=[m [31m269246[m;[11;2H[4m[38;5;130m88[m[1C[4m                            [m[12;23H[1m[7m88,0-1[9C89%[m[7m|[11;5H[?25h[?25l[m[1;1H                                        
+[38;5;130m 78 [m                                    
+[38;5;130m 79 [m[32mconst[m LINE_30: [32mu32[m [38;5;130m=[m [31m237570[m;        
+[38;5;130m 80 [m                                    
+[38;5;130m 81 [m[32mconst[m LINE_31: [32mu32[m [38;5;130m=[m [31m245489[m;        
+[38;5;130m 82 [m                                    
+[38;5;130m 83 [m[32mconst[m LINE_32: [32mu32[m [38;5;130m=[m [31m253408[m;        
+[38;5;130m 84 [m                                    
+[38;5;130m 85 [m[32mconst[m LINE_33: [32mu32[m [38;5;130m=[m [31m261327[m;        
+[38;5;130m 86 [m                                    
+[38;5;130m 87 [m[32mconst[m LINE_34: [32mu32[m [38;5;130m=[m [31m269246[m;        [1;1H[38;5;130m 77 [m[32mconst[m LINE_29: [32mu32[m [38;5;130m=[m [31m229651[m;[11;1H[4m[38;5;130m 87 [m[4m[32mconst[m[4m LINE_34: [m[4m[32mu32[m[4m [m[4m[38;5;130m=[m[4m [m[4m[31m269246[m[4m;        [m[24;1H[K[12;24H[1m[7m7,1   [9C8%[11;5H[?25h[?25l[m[24;70H^Y[11;5H[24;70H  [11;5H[1;1H                                        
+[38;5;130m 77 [m[32mconst[m LINE_29: [32mu32[m [38;5;130m=[m [31m229651[m;        
+[38;5;130m 78 [m                                    
+[38;5;130m 79 [m[32mconst[m LINE_30: [32mu32[m [38;5;130m=[m [31m237570[m;        
+[38;5;130m 80 [m                                    
+[38;5;130m 81 [m[32mconst[m LINE_31: [32mu32[m [38;5;130m=[m [31m245489[m;        
+[38;5;130m 82 [m                                    
+[38;5;130m 83 [m[32mconst[m LINE_32: [32mu32[m [38;5;130m=[m [31m253408[m;        
+[38;5;130m 84 [m                                    
+[38;5;130m 85 [m[32mconst[m LINE_33: [32mu32[m [38;5;130m=[m [31m261327[m;        
+[38;5;130m 86 [m                                    [1;1H[38;5;130m 76 [m[11;1H[4m[38;5;130m 86 [m[4m                                    [m[12;24H[1m[7m6,0-1[10C7%[11;5H[?25h[?25l[24;1H[m:set list[1;5H[94m$[2;33H$[3;5H$[4;33H$[5;5H$[6;33H$[7;5H$[8;33H$[9;5H$[10;33H$[m[11;5H[4m[94m$[?25h

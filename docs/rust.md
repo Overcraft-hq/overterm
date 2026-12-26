@@ -257,6 +257,38 @@ crate; its `lib.rs` says which module does what. What holds it together:
     (`pane::tests::shells`), those the machine has. PowerShell has none: panes
     on Windows start no shell yet.
 
+### Recordings
+
+`core/crates/ghostty-vt/tests/recordings` has what vim, less, top, git, a
+screen drawn as an agent's, wide letters and a program full of questions wrote
+to a terminal, and beside each what Ghostty's whole surface, the GhosttyKit
+today's app is built on, made of it: its text and styles, its answers to a list
+of questions, its number of lines, and all of it again after it became
+narrower. `tests/recordings.rs` compares the library with that on every system,
+and says what isn't compared.
+
+`Terminal::dump` writes all a terminal holds as text, cell by cell (its module
+says how to read it). For a program's output kept in a file:
+
+```sh
+cargo run -p ghostty-vt --example dump -- 80x24 < output
+```
+
+To record again: `record.py` there, in an empty home of its own, on any system
+with those programs. When Ghostty's pin moves, or a recording is added, the
+surface plays them on a Mac with `Frameworks/GhosttyKit.xcframework` built. It
+opens no window:
+
+```sh
+kit=Frameworks/GhosttyKit.xcframework/macos-arm64
+cd core/crates/ghostty-vt/tests/recordings
+xcrun swiftc -swift-version 5 -I $OLDPWD/$kit/Headers surface.swift \
+  $OLDPWD/$kit/libghostty-internal.a -lc++ -framework Carbon \
+  -framework CoreText -framework Metal -framework QuartzCore \
+  -framework IOSurface -framework UniformTypeIdentifiers -o /tmp/surface
+/tmp/surface *.rec
+```
+
 ### The person's configuration
 
 libghostty-vt reads no configuration, so `ghostty-config` does, from Ghostty's

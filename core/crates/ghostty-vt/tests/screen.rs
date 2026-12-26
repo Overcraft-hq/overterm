@@ -322,3 +322,28 @@ fn the_persons_cursor_can_change_until_a_program_sets_one() {
     let cursor = terminal.frame().cursor;
     assert_eq!((cursor.shape, cursor.blinking), (CursorShape::Underline, true));
 }
+
+#[test]
+fn a_dump_says_what_every_cell_is() {
+    let mut terminal = fed(
+        12,
+        3,
+        "gone\r\n\x1b[31;1mno\x1b[m 日本 e\u{301}\r\n\x1b[44m  \x1b[m\r\nit goes on and on",
+    );
+    let red = "#cc6666";
+    let expected = [
+        "12x3, 2 above",
+        "cursor 5,2 block blinking",
+        "  0 \"gone\"",
+        "  1 \"no 日本 e\"",
+        "      wide 3 5",
+        "      8 \"\\u{65}\\u{301}\"",
+        &format!("      0-1 {red} bold"),
+        "  2 \"  \"",
+        "      0-1 #ffffff on #81a2be",
+        "  3 \"it goes on a\"+",
+        "  4 \"nd on\"",
+    ];
+    assert_eq!(terminal.dump().lines().collect::<Vec<_>>(), expected);
+    assert!(terminal.scroll_position().is_at_bottom());
+}

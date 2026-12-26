@@ -1,0 +1,190 @@
+== size 80x24 total 45
+== answers 431
+[I[24;18R[?24;18;1RP1$r0m\P1$r1 q\P1$r1;24r\[?0u[?1;2$y[?5;2$y[?6;2$y[?7;1$y[?9;2$y[?12;1$y[?25;2$y[?45;2$y[?47;2$y[?66;2$y[?69;2$y[?1000;2$y[?1002;2$y[?1003;2$y[?1004;1$y[?1005;2$y[?1006;2$y[?1007;1$y[?1015;2$y[?1016;2$y[?1035;1$y[?1036;1$y[?1039;2$y[?1045;2$y[?1047;2$y[?1048;2$y[?1049;2$y[?2004;1$y[?2026;2$y[?2027;1$y[?2031;2$y[?2048;2$y[4;2$y[20;2$y[8;24;80t[?62;22;52c[?9999;0$y
+== plain 1970
+⏺ Read(count.rs) line 0
+  ⎿  + 0 a line that was added, long enough to be wrapped by the terminal
+     - 0 and one that is gone
+
+⏺ Read(count.rs) line 4
+  ⎿  + 4 a line that was added, long enough to be wrapped by the terminal
+     - 4 and one that is gone
+
+⏺ Read(count.rs) line 8
+  ⎿  + 8 a line that was added, long enough to be wrapped by the terminal
+     - 8 and one that is gone
+
+⏺ Read(count.rs) line 12
+  ⎿  + 12 a line that was added, long enough to be wrapped by the terminal
+     - 12 and one that is gone
+
+⏺ Read(count.rs) line 16
+  ⎿  + 16 a line that was added, long enough to be wrapped by the terminal
+     - 16 and one that is gone
+
+⏺ Read(count.rs) line 20
+  ⎿  + 20 a line that was added, long enough to be wrapped by the terminal
+     - 20 and one that is gone
+
+⏺ Read(count.rs) line 24
+  ⎿  + 24 a line that was added, long enough to be wrapped by the terminal
+     - 24 and one that is gone
+
+⏺ Read(count.rs) line 28
+  ⎿  + 28 a line that was added, long enough to be wrapped by the terminal
+     - 28 and one that is gone
+
+⏺ Read(count.rs) line 32
+  ⎿  + 32 a line that was added, long enough to be wrapped by the terminal
+     - 32 and one that is gone
+
+⏺ Read(count.rs) line 36
+  ⎿  + 36 a line that was added, long enough to be wrapped by the terminal
+     - 36 and one that is gone
+
+✶ Thinking… (esc to interrupt)
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ > count the words                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ? for shortcuts
+== vt 3909
+]10;rgb:ff/ff/ff\]11;rgb:28/2c/34\[0m[1m⏺[0m ]8;;https://example.com/0\Read(count.rs)]8;;\ line 0
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 0 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[7X[7C[0m
+     [0m[9m[48;2;61;1;0m- 0 and one that is gone[0m[48;2;61;1;0m[51X[51C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/4\Read(count.rs)]8;;\ line 4
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 4 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[7X[7C[0m
+     [0m[9m[48;2;61;1;0m- 4 and one that is gone[0m[48;2;61;1;0m[51X[51C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/8\Read(count.rs)]8;;\ line 8
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 8 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[7X[7C[0m
+     [0m[9m[48;2;61;1;0m- 8 and one that is gone[0m[48;2;61;1;0m[51X[51C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/12\Read(count.rs)]8;;\ line 12
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 12 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 12 and one that is gone[0m[48;2;61;1;0m[50X[50C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/16\Read(count.rs)]8;;\ line 16
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 16 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 16 and one that is gone[0m[48;2;61;1;0m[50X[50C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/20\Read(count.rs)]8;;\ line 20
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 20 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 20 and one that is gone[0m[48;2;61;1;0m[50X[50C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/24\Read(count.rs)]8;;\ line 24
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 24 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 24 and one that is gone[0m[48;2;61;1;0m[50X[50C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/28\Read(count.rs)]8;;\ line 28
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 28 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 28 and one that is gone[0m[48;2;61;1;0m[50X[50C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/32\Read(count.rs)]8;;\ line 32
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 32 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 32 and one that is gone[0m[48;2;61;1;0m[50X[50C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/36\Read(count.rs)]8;;\ line 36
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 36 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 36 and one that is gone[0m[48;2;61;1;0m[50X[50C[0m
+
+[0m[38;2;215;119;87m✶[0m [0m[2mThinking… (esc to interrupt)[0m
+[0m[38;2;128;128;128m╭──────────────────────────────────────────────────────────────────────────────╮[0m
+[0m[38;2;128;128;128m│[0m > count the words[0m[7m [0m                                                           [0m[38;2;128;128;128m│[0m
+[0m[38;2;128;128;128m╰──────────────────────────────────────────────────────────────────────────────╯[0m
+  [0m[2m? for shortcuts[0m
+== size 57x18 total 68
+== answers 428
+[18;18R[?18;18;1RP1$r0m\P1$r1 q\P1$r1;18r\[?0u[?1;2$y[?5;2$y[?6;2$y[?7;1$y[?9;2$y[?12;1$y[?25;2$y[?45;2$y[?47;2$y[?66;2$y[?69;2$y[?1000;2$y[?1002;2$y[?1003;2$y[?1004;1$y[?1005;2$y[?1006;2$y[?1007;1$y[?1015;2$y[?1016;2$y[?1035;1$y[?1036;1$y[?1039;2$y[?1045;2$y[?1047;2$y[?1048;2$y[?1049;2$y[?2004;1$y[?2026;2$y[?2027;1$y[?2031;2$y[?2048;2$y[4;2$y[20;2$y[8;18;57t[?62;22;52c[?9999;0$y
+== plain 1970
+⏺ Read(count.rs) line 0
+  ⎿  + 0 a line that was added, long enough to be wrapped by the terminal
+     - 0 and one that is gone
+
+⏺ Read(count.rs) line 4
+  ⎿  + 4 a line that was added, long enough to be wrapped by the terminal
+     - 4 and one that is gone
+
+⏺ Read(count.rs) line 8
+  ⎿  + 8 a line that was added, long enough to be wrapped by the terminal
+     - 8 and one that is gone
+
+⏺ Read(count.rs) line 12
+  ⎿  + 12 a line that was added, long enough to be wrapped by the terminal
+     - 12 and one that is gone
+
+⏺ Read(count.rs) line 16
+  ⎿  + 16 a line that was added, long enough to be wrapped by the terminal
+     - 16 and one that is gone
+
+⏺ Read(count.rs) line 20
+  ⎿  + 20 a line that was added, long enough to be wrapped by the terminal
+     - 20 and one that is gone
+
+⏺ Read(count.rs) line 24
+  ⎿  + 24 a line that was added, long enough to be wrapped by the terminal
+     - 24 and one that is gone
+
+⏺ Read(count.rs) line 28
+  ⎿  + 28 a line that was added, long enough to be wrapped by the terminal
+     - 28 and one that is gone
+
+⏺ Read(count.rs) line 32
+  ⎿  + 32 a line that was added, long enough to be wrapped by the terminal
+     - 32 and one that is gone
+
+⏺ Read(count.rs) line 36
+  ⎿  + 36 a line that was added, long enough to be wrapped by the terminal
+     - 36 and one that is gone
+
+✶ Thinking… (esc to interrupt)
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ > count the words                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ? for shortcuts
+== vt 4009
+]10;rgb:ff/ff/ff\]11;rgb:28/2c/34\[0m[1m⏺[0m ]8;;https://example.com/0\Read(count.rs)]8;;\ line 0
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 0 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[7X[7C[0m
+     [0m[9m[48;2;61;1;0m- 0 and one that is gone[0m[48;2;61;1;0m[28X[28C[23X[23C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/4\Read(count.rs)]8;;\ line 4
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 4 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[7X[7C[0m
+     [0m[9m[48;2;61;1;0m- 4 and one that is gone[0m[48;2;61;1;0m[28X[28C[23X[23C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/8\Read(count.rs)]8;;\ line 8
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 8 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[7X[7C[0m
+     [0m[9m[48;2;61;1;0m- 8 and one that is gone[0m[48;2;61;1;0m[28X[28C[23X[23C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/12\Read(count.rs)]8;;\ line 12
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 12 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 12 and one that is gone[0m[48;2;61;1;0m[27X[27C[23X[23C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/16\Read(count.rs)]8;;\ line 16
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 16 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 16 and one that is gone[0m[48;2;61;1;0m[27X[27C[23X[23C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/20\Read(count.rs)]8;;\ line 20
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 20 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 20 and one that is gone[0m[48;2;61;1;0m[27X[27C[23X[23C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/24\Read(count.rs)]8;;\ line 24
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 24 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 24 and one that is gone[0m[48;2;61;1;0m[27X[27C[23X[23C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/28\Read(count.rs)]8;;\ line 28
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 28 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 28 and one that is gone[0m[48;2;61;1;0m[27X[27C[23X[23C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/32\Read(count.rs)]8;;\ line 32
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 32 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 32 and one that is gone[0m[48;2;61;1;0m[27X[27C[23X[23C[0m
+
+[0m[1m⏺[0m ]8;;https://example.com/36\Read(count.rs)]8;;\ line 36
+  ⎿  [0m[38;2;80;200;80m[48;2;4;47;46m+ 36 a line that was added, long enough to be wrapped by the terminal[0m[48;2;4;47;46m[6X[6C[0m
+     [0m[9m[48;2;61;1;0m- 36 and one that is gone[0m[48;2;61;1;0m[27X[27C[23X[23C[0m
+
+[0m[38;2;215;119;87m✶[0m [0m[2mThinking… (esc to interrupt)[0m
+[0m[38;2;128;128;128m╭──────────────────────────────────────────────────────────────────────────────╮[0m
+[0m[38;2;128;128;128m│[0m > count the words[0m[7m [0m                                                           [0m[38;2;128;128;128m│[0m
+[0m[38;2;128;128;128m╰──────────────────────────────────────────────────────────────────────────────╯[0m
+  [0m[2m? for shortcuts[0m
