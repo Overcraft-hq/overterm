@@ -241,6 +241,18 @@ crate; its `lib.rs` says which module does what. What holds it together:
   `ghostty_vt::Pixels` are taken once, which saves another copy.
 - **A shell's marks** (OSC 133) are events with a command's text, exit code and
   time (`CommandStep`), and `jump_to_prompt` goes by them.
+- **A click at the prompt moves the cursor there** (`cursor-click-to-move`,
+  `Terminal::click_prompt`), as the shell's mark asks: `cl=line`, which ours
+  say, is arrow keys, one for each character typed between the two places;
+  `click_events`, which fish says itself from 4.1, is the click. A click past
+  the end goes to the end, one on the prompt to the beginning. One in earlier
+  output does nothing, nor does a drag, a second click, Shift, a link opened
+  with the key held, or a program that has the mouse or the alternate screen;
+  the first click of a double one does move, as in Ghostty. Two things are
+  otherwise than there: a wide character is one arrow (Ghostty counts its two
+  cells), and a click on the prompt at the right does nothing. Arrows stay on
+  the line the cursor is on, however many rows it takes; a tab or a `^A` in it
+  is one character in several cells, and the cursor ends beside the click.
 - **Shells get our own integration** (`shell/`, given by `integration`): marks,
   the folder (OSC 7), the title and a bar for a cursor at the prompt, for zsh,
   bash (macOS's 3.2 too) and fish. Ghostty's scripts for zsh and bash are under
