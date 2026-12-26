@@ -290,6 +290,34 @@ xcrun swiftc -swift-version 5 -I $OLDPWD/$kit/Headers surface.swift \
 /tmp/surface *.rec
 ```
 
+### Beside Ghostty's drawing
+
+The same tool writes how the surface draws a recording, 80 by 24 cells at two
+pixels a point, still with no window: `surface --draw <folder> *.rec`. The
+app's diagnosis `recorded` (below) draws the same ones the same size, and a few
+made-up screens, which it leaves in its folder for the tool. The two are looked
+at side by side, by hand; no test compares them.
+
+With JetBrains Mono at 13 points, each at its defaults, they agree on the
+cell, the baseline, the padding and every background, and top's and git's
+screens are the same to the eye and nearly to the pixel. That takes two things
+GPUI doesn't do on a Mac (`app/src/appearance.rs`):
+
+- **Letters no bolder than the font has them.** The system thickens light ones
+  unless the app's own preferences say `AppleFontSmoothing` 0, so the app
+  writes that there; with `font-thicken = true` it takes it away again, from
+  the next start. It goes for all of the app's text. An isolated run writes no
+  preferences: its letters keep about a sixth more ink than Ghostty's, in the
+  pictures of `diagnose` too.
+- **Colours that are sRGB.** GPUI's layer doesn't say what its colours are, and
+  the system then shows them as the screen's own, too vivid on most Macs.
+
+What is still different: a wide character stands in the middle of its two cells
+and Ghostty's at their left; one the font lacks is made smaller when it is
+wider than its cell and something follows it, where Ghostty lets it lie over
+that; Arabic is joined at other places (neither is right); some symbols come
+from another of the system's fonts.
+
 ### The person's configuration
 
 libghostty-vt reads no configuration, so `ghostty-config` does, from Ghostty's
@@ -391,10 +419,13 @@ OVERTERM_ISOLATED=1 OVERTERM_DIAGNOSE=/tmp/look OVERTERM_DIAGNOSE_ONLY=pictures 
 ```
 
 The app opens its window without activating it, types from inside, and writes to
-the folder: `pictures` made-up screens (text in many scripts, the fonts' styles
+the folder: `recorded` what programs wrote, for a look beside Ghostty's drawing
+of it, `pictures` made-up screens (text in many scripts, the fonts' styles
 and icons, boxes, a process monitor, an agent's prompt, images), `configured` a configuration read by the
 app and changed while the window is open, `shell` a real shell and vim in an
-empty home, `measure` what frames, output and idling cost. Each run says first how
+empty home, `measure` what frames, output and idling cost,
+`busy` whether two panes full of output and a table scrolled beside them keep
+the screen's rate. Each run says first how
 long the first text took from the program's start. It never sends a key
 or a click to the system. On Linux GPUI can't take the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
@@ -406,9 +437,9 @@ plain weight only: the pane draws bold itself where a family has none
 (`ink::twice`), which the app's own font has. An emoji that DejaVu Sans has too (😀, ❤️) comes out in one
 colour there: GPUI asks fonts in an order of its own and takes no emoji font.
 
-A window others cover isn't drawn, which is the point of it; `measure` keeps
-its own above them for the half minute it takes, and says when nobody could
-see it.
+A window others cover isn't drawn, which is the point of it; `measure`
+and `busy` keep theirs above them, for half a minute and for some fifteen
+seconds, and say when nobody could see it.
 
 ## Licences and advisories
 

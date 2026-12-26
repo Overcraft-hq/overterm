@@ -58,6 +58,9 @@ struct Shared {
     news: Mutex<News>,
     hushed: AtomicBool,
     pty: Mutex<Option<Arc<Pty>>>,
+    /// When what was typed last had gone to the program.
+    #[cfg(feature = "diagnose")]
+    wrote: Mutex<Option<Instant>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -103,7 +106,8 @@ impl Session {
                     }
                     let writer = pty.writer();
                     let writing = thread::Builder::new().name("terminal writer".into());
-                    let _ = writing.spawn(move || write(writer, &to_write));
+                    let wrote = weak.clone();
+                    let _ = writing.spawn(move || write(writer, &to_write, &wrote));
                     read(&pty, &terminal, &typed, &weak, &mut wake);
                     Ended::Exited(pty.wait(), begun.elapsed())
                 }
@@ -135,6 +139,11 @@ impl Session {
     /// is looking. Events are told of all the same.
     pub fn hush(&self, hush: bool) {
         self.shared.hushed.store(hush, Ordering::SeqCst);
+    }
+
+    #[cfg(feature = "diagnose")]
+    pub fn wrote_at(&self) -> Option<Instant> {
+        *lock(&self.shared.wrote)
     }
 
     /// Whether the program reads a password now.
@@ -207,10 +216,18 @@ fn read(
     }
 }
 
-fn write(mut writer: impl std::io::Write, typed: &queue::Receiver<Vec<u8>>) {
+fn write(
+    mut writer: impl std::io::Write,
+    typed: &queue::Receiver<Vec<u8>>,
+    _shared: &std::sync::Weak<Shared>,
+) {
     while let Ok(bytes) = typed.recv() {
         if writer.write_all(&bytes).and_then(|()| writer.flush()).is_err() {
             return;
+        }
+        #[cfg(feature = "diagnose")]
+        if let Some(shared) = _shared.upgrade() {
+            *lock(&shared.wrote) = Some(Instant::now());
         }
     }
 }

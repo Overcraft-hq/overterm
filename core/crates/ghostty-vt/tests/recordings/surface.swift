@@ -4,11 +4,16 @@
 // hand, when Ghostty's pin moves (docs/rust.md, Recordings):
 //
 //     surface <recording>.rec…      writes <recording>.surface beside each
+//     surface --draw <folder> <recording>.rec…
+//                                   writes how it draws each, twice as fine as
+//                                   a point, to look at beside our own pane
 //
 // It opens no window, reads nobody's configuration and never has the keyboard.
 
 import AppKit
+import CoreImage
 import GhosttyKit
+import IOSurface
 
 // Both sizes a recording is looked at in, columns and rows: as it was made,
 // and after the terminal became another.
@@ -140,6 +145,49 @@ func record(_ recording: String, in folder: URL) {
     print(beside)
 }
 
+/// A picture of the first size, drawn with the settings today's app has where
+/// nobody set any.
+func draw(_ recording: String, to picture: URL, in folder: URL) {
+    let scale = 2.0
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 1000))
+    var config = ghostty_surface_config_new()
+    config.platform_tag = GHOSTTY_PLATFORM_MACOS
+    config.platform = ghostty_platform_u(macos: .init(nsview: Unmanaged.passUnretained(view).toOpaque()))
+    config.scale_factor = scale
+    let program = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
+    let surface: ghostty_surface_t = "\(program) --play \(recording) \(folder.path)/answers".withCString { command in
+        folder.path.withCString { directory in
+            config.command = command
+            config.working_directory = directory
+            return ghostty_surface_new(app, &config)!
+        }
+    }
+    ghostty_surface_set_size(surface, 2000, 2000)
+    let cell = ghostty_surface_size(surface)
+    let room = 2 * 2 * scale
+    let wide = Double(sizes[0].0) * Double(cell.cell_width_px) + room
+    let high = Double(sizes[0].1) * Double(cell.cell_height_px) + room
+    view.setFrameSize(NSSize(width: wide / scale, height: high / scale))
+    view.layer!.contentsScale = scale
+    ghostty_surface_set_size(surface, UInt32(wide), UInt32(high))
+    let now = ghostty_surface_size(surface)
+    precondition((Int(now.columns), Int(now.rows)) == sizes[0], "\(now)")
+    ghostty_surface_set_focus(surface, true)
+    ghostty_surface_set_occlusion(surface, true)
+    try! Data().write(to: folder.appendingPathComponent("go"))
+    pump { FileManager.default.fileExists(atPath: folder.path + "/answers.0") }
+    pump(until: { waited(0.5) })
+    ghostty_surface_draw(surface)
+    pump(until: { waited(0.2) })
+    // Its layer shows one of these at a time.
+    let drawn = view.layer!.contents as! IOSurface
+    let image = CIImage(ioSurface: drawn as IOSurfaceRef)
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    try! CIContext().writePNGRepresentation(of: image, to: picture, format: .RGBA8, colorSpace: space)
+    print("\(picture.lastPathComponent): \(drawn.width)x\(drawn.height), a cell \(cell.cell_width_px)x\(cell.cell_height_px)")
+    ghostty_surface_free(surface)
+}
+
 nonisolated(unsafe) var since: Date?
 func waited(_ seconds: Double) -> Bool {
     let begun = since ?? Date()
@@ -163,11 +211,15 @@ for name in ["HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMP
 }
 for name in ["GHOSTTY_RESOURCES_DIR", "GHOSTTY_BIN_DIR"] { unsetenv(name) }
 NSApplication.shared.setActivationPolicy(.prohibited)
+/// Where pictures go, when they are what is asked for.
+let pictures = arguments.count > 2 && arguments[1] == "--draw" ? URL(fileURLWithPath: arguments[2]) : nil
 var words: [UnsafeMutablePointer<CChar>?] = [strdup(arguments[0]), nil]
 precondition(ghostty_init(1, &words) == GHOSTTY_SUCCESS)
 
 let settings = home.appendingPathComponent("settings")
-try! "window-padding-x = 0\nwindow-padding-y = 0\nshell-integration = none\n"
+let said =
+    pictures == nil ? "window-padding-x = 0\nwindow-padding-y = 0\n" : "cursor-style-blink = false\n"
+try! (said + "shell-integration = none\n")
     .write(to: settings, atomically: true, encoding: .utf8)
 let config = ghostty_config_new()
 ghostty_config_load_file(config, settings.path)
@@ -191,10 +243,16 @@ var runtime = ghostty_runtime_config_s(
     close_surface_cb: { _, _ in }
 )
 app = ghostty_app_new(&runtime, config)
-for (index, recording) in arguments.dropFirst().enumerated() {
+for (index, recording) in arguments.dropFirst(pictures == nil ? 1 : 3).enumerated() {
     let folder = home.appendingPathComponent("\(index)")
     try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     total = 0
-    record(URL(fileURLWithPath: recording).standardizedFileURL.path, in: folder)
+    let recording = URL(fileURLWithPath: recording).standardizedFileURL
+    if let pictures {
+        let name = recording.deletingPathExtension().lastPathComponent + ".png"
+        draw(recording.path, to: pictures.appendingPathComponent(name), in: folder)
+    } else {
+        record(recording.path, in: folder)
+    }
 }
 try? FileManager.default.removeItem(at: home)

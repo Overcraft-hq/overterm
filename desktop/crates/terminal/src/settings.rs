@@ -58,6 +58,8 @@ pub struct TerminalSettings {
     pub cursor_text: Option<CellColor>,
     pub cursor: CursorShape,
     pub cursor_blinks: bool,
+    /// Of a cursor that isn't a block, from one pixel of the screen.
+    pub cursor_thickness: Option<Adjustment>,
     /// 1 changes nothing.
     pub minimum_contrast: f32,
     /// This and the next are for a terminal that is made after.
@@ -131,6 +133,7 @@ impl Default for TerminalSettings {
             cursor_text: None,
             cursor: CursorShape::Block,
             cursor_blinks: true,
+            cursor_thickness: None,
             minimum_contrast: 1.0,
             scrollback_lines: usize::MAX,
             scrollback_bytes: 50_000_000,
@@ -211,6 +214,7 @@ impl TerminalSettings {
         }
         set_to(&mut settings.font_size, config.font_size.map(|points| points * POINT));
         settings.cell_height = config.cell_height;
+        settings.cursor_thickness = config.cursor_thickness;
         if let Some((left, right)) = config.padding_x {
             settings.padding.left = left as f32 * POINT;
             settings.padding.right = right as f32 * POINT;

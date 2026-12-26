@@ -8,7 +8,7 @@ publish.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-foundation = { workspace = true, features = ["CFData", "CFDictionary", "CFError", "CFNumber", "CFString"] }
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGDataProvider", "CGFont"] }
+objc2-core-graphics = { workspace = true, features = ["CGDataProvider", "CGFont"] }
 objc2-core-text = { version = "0.3", default-features = false, features = ["std", "CTFontManager", "objc2-core-graphics"] }
 
 [dev-dependencies]
