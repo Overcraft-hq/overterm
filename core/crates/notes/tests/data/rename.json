@@ -1,0 +1,132 @@
+[
+  {
+    "name": "a renamed note's links follow it",
+    "notes": {
+      "Plan.md": "",
+      "A.md": "See [[Plan]], [[Plan#Goals|the goals]], [[plan#^b1]], ![[Plan]] and [[Other]].",
+      "B.md": "No links here to it: [[A]]"
+    },
+    "from": "Plan.md", "to": "Roadmap.md",
+    "written": {"A.md": "See [[Roadmap]], [[Roadmap#Goals|the goals]], [[Roadmap#^b1]], ![[Roadmap]] and [[Other]]."}
+  },
+  {
+    "name": "a move that still resolves changes nothing",
+    "notes": {"Plan.md": "", "A.md": "[[Plan]]"},
+    "from": "Plan.md", "to": "Archive/Plan.md",
+    "written": {}
+  },
+  {
+    "name": "a move into ambiguity writes the path",
+    "notes": {"Work/Plan.md": "", "Home/Plan.md": "", "Home/A.md": "[[Work/Plan]] and [[Plan]]"},
+    "from": "Work/Plan.md", "to": "Other/Plan.md",
+    "written": {"Home/A.md": "[[Other/Plan]] and [[Plan]]"}
+  },
+  {
+    "name": "a folder's rename moves every link into it",
+    "notes": {
+      "Old/One.md": "[[Two]]", "Old/Two.md": "", "Old/Sub/Three.md": "",
+      "A.md": "[[Old/One]] [[Old/Sub/Three|3]] [[One]]"
+    },
+    "from": "Old", "to": "New",
+    "written": {"A.md": "[[One]] [[Three|3]] [[One]]"}
+  },
+  {
+    "name": "a folder moved into another keeps its links finding",
+    "notes": {
+      "Inbox/Deep.md": "", "Archive/Keep.md": "",
+      "Linking.md": "See [the deep one](Inbox/Deep.md) and [[Inbox/Deep]]."
+    },
+    "from": "Inbox", "to": "Archive/Inbox",
+    "written": {}
+  },
+  {
+    "name": "Markdown links keep their shape",
+    "notes": {
+      "My Plan.md": "",
+      "Notes/A.md": "[the plan](../My%20Plan.md#Top) ![](../img.png) [web](https://x.dev)"
+    },
+    "files": ["img.png"],
+    "from": "My Plan.md", "to": "Projects/Big Plan.md", "format": "relative",
+    "written": {"Notes/A.md": "[the plan](../Projects/Big%20Plan.md#Top) ![](../img.png) [web](https://x.dev)"}
+  },
+  {
+    "name": "embeds of files",
+    "notes": {"A.md": "![[img.png|200]]\n| a | [[B\\|bee]] |", "B.md": ""},
+    "files": ["img.png"],
+    "from": "img.png", "to": "assets/diagram.png",
+    "written": {"A.md": "![[diagram.png|200]]\n| a | [[B\\|bee]] |"}
+  },
+  {
+    "name": "a table's bars",
+    "notes": {"A.md": "| [[B\\|bee]] |", "B.md": ""},
+    "from": "B.md", "to": "C.md",
+    "written": {"A.md": "| [[C\\|bee]] |"}
+  },
+  {
+    "name": "code is never written again",
+    "notes": {"Plan.md": "", "A.md": "`[[Plan]]` [[Plan]]\n```\n[[Plan]]\n```"},
+    "from": "Plan.md", "to": "X.md",
+    "written": {"A.md": "`[[Plan]]` [[X]]\n```\n[[Plan]]\n```"}
+  },
+  {
+    "name": "the absolute format, and extensions as written",
+    "notes": {"Plan.md": "", "A.md": "[[Plan.md]] [[Plan]]"},
+    "from": "Plan.md", "to": "Work/Roadmap.md", "format": "absolute",
+    "written": {"A.md": "[[Work/Roadmap.md]] [[Work/Roadmap]]"}
+  },
+  {
+    "name": "beyond Swift: only the target is written again, a Markdown link's title and angles too are kept",
+    "notes": {
+      "Plan.md": "",
+      "A.md": "[a](Plan.md \"The plan\") [b](<Plan.md#Top>) [[ Plan | x ]] [[Plan#A#B|c]]"
+    },
+    "from": "Plan.md", "to": "Big Plan (1.md",
+    "written": {"A.md": "[a](Big%20Plan%20%281.md \"The plan\") [b](<Big Plan %281.md#Top>) [[ Big Plan (1 | x ]] [[Big Plan (1#A#B|c]]"}
+  },
+  {
+    "name": "beyond Swift: a link that would come to mean the renamed file is told apart",
+    "notes": {
+      "Home/Plan.md": "", "Work/Ideas.md": "",
+      "Work/A.md": "[[Plan]] is the home's, [[Ideas]] the work's"
+    },
+    "from": "Work/Ideas.md", "to": "Work/Plan.md",
+    "written": {"Work/A.md": "[[Home/Plan]] is the home's, [[Work/Plan]] the work's"}
+  },
+  {
+    "name": "beyond Swift: a note at the top is told from one beside the link",
+    "notes": {"Old.md": "", "Work/Plan.md": "", "Work/A.md": "[[Old]] [m](../Old.md)"},
+    "from": "Old.md", "to": "Plan.md",
+    "written": {"Work/A.md": "[[/Plan]] [m](../Plan.md)"}
+  },
+  {
+    "name": "beyond Swift: a note that moves keeps what its own links mean",
+    "notes": {"Work/A.md": "[[Plan]] ![](img.png) [[#Top]]", "Work/Plan.md": "", "Plan.md": ""},
+    "files": ["Work/img.png", "img.png"],
+    "from": "Work/A.md", "to": "Home/A.md",
+    "written": {"Work/A.md": "[[Work/Plan]] ![](Work/img.png) [[#Top]]"}
+  },
+  {
+    "name": "beyond Swift: properties, and the quotes they are in",
+    "notes": {
+      "Plan.md": "",
+      "A.md": "---\nup: \"[[Plan]]\"\nnext: ['[[Plan|p]]']\nlist: [[Plan]]\n---\n[[Plan]]"
+    },
+    "from": "Plan.md", "to": "Bob's plan.md",
+    "written": {"A.md": "---\nup: \"[[Bob's plan]]\"\nnext: ['[[Bob''s plan|p]]']\nlist: [[Plan]]\n---\n[[Bob's plan]]"}
+  },
+  {
+    "name": "beyond Swift: and back again",
+    "notes": {
+      "Bob's plan.md": "",
+      "A.md": "---\nup: \"[[Bob's plan]]\"\nnext: ['[[Bob''s plan|p]]']\n---\n"
+    },
+    "from": "Bob's plan.md", "to": "Plan.md",
+    "written": {"A.md": "---\nup: \"[[Plan]]\"\nnext: ['[[Plan|p]]']\n---\n"}
+  },
+  {
+    "name": "beyond Swift: only the case of a name",
+    "notes": {"plan.md": "", "A.md": "[[plan]] [[Plan]]"},
+    "from": "plan.md", "to": "Plan.md",
+    "written": {}
+  }
+]

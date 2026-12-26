@@ -1,0 +1,132 @@
+# The Rust code (docs/rust.md), on the three systems Overterm in Rust is for:
+# formatted, clippy with no warning, tested, and the app built. Its work
+# gathers on the branch `rust` and reaches main once, so this runs for `rust`
+# alone: CI (ci.yml) is main's and the Swift app's, and neither runs for the
+# other's branch — nor does ci.yml's version rule, which is about releases of
+# the Swift app.
+#
+# A pull request builds the app in debug; a push to `rust` as it would ship
+# (release, slower), so what only that build finds is found the same day.
+name: Rust
+
+on:
+  push:
+    branches: [rust]
+    paths: &paths
+      - "core/**"
+      - "desktop/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "rustfmt.toml"
+      - "deny.toml"
+      - "mise.toml"
+      - ".github/workflows/rust.yml"
+  pull_request:
+    branches: [rust]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: rust-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege: it only reads the repository.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # What needs next to no compiling, answered in a minute or two.
+  rules:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # The version and components rust-toolchain.toml names.
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - name: Formatted
+        run: cargo fmt --all --check
+
+      # cargo-deny, at mise.toml's version.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: cargo-deny
+
+      - name: Licences and advisories (deny.toml)
+        run: cargo deny --locked check
+
+      - name: Every shipped crate has its licence text (make rust-licenses)
+        run: cargo run --quiet --locked --package overterm-licenses -- --check
+
+  test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    strategy:
+      # One system's failure doesn't hide another's.
+      fail-fast: false
+      matrix:
+        include:
+          - system: macOS
+            # Not ci.yml's `xcode-27`: nothing here needs that Xcode, and the
+            # preview has too few machines (the first run here never got one).
+            runner: macos-latest
+          - system: Linux
+            runner: ubuntu-latest
+          - system: Windows
+            runner: windows-latest
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    # A cold build of GPUI's 600 crates and of Ghostty's terminal core.
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # And a font of coloured emoji: the test that they come out so skips
+      # without one (docs/rust.md, Emoji on Linux).
+      - name: Install what GPUI links on Linux (docs/rust.md, Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libfontconfig-dev libxkbcommon-x11-dev fonts-noto-color-emoji
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      # Zig, at mise.toml's version: Ghostty's terminal core is built with it.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: zig
+
+      # The dependencies' builds, and Ghostty's terminal core and the editor's
+      # grammars, which their crates keep in Cargo's home; not our own crates'. Saved by
+      # pushes to `rust` alone: pull requests read those, and don't fill the
+      # repository's 10 GB with one each.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('core/crates/ghostty-vt-sys/**', 'core/crates/syntax/build.rs', 'core/crates/syntax/grammars/**', 'mise.toml') }}
+          cache-directories: ~/.cargo/overterm
+          save-if: ${{ github.event_name == 'push' }}
+
+      - name: Clippy, warnings refused
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # Windows closes a program off only with a container's profile in the
+      # registry of whoever runs the tests, so they do it where this says that
+      # they may (docs/rust.md, 3D files).
+      - name: Tests
+        run: cargo test --workspace --locked
+        env:
+          OVERTERM_CONFINED_TESTS: 1
+
+      - name: Build the app
+        run: cargo build --package overterm-app --locked ${{ github.event_name == 'push' && '--release' || '' }}

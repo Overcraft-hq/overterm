@@ -1,0 +1,7 @@
+name = "Rust's standard library"
+version = "1.101.0"
+license = "MIT OR Apache-2.0"
+url = "https://github.com/rust-lang/rust"
+pin_file = "rust-toolchain.toml"
+pin = "channel = \"1.101.0\""
+note = "The crates Rust builds into its standard library are not listed one by one here. Their notices come with Rust itself, in COPYRIGHT-library.html."

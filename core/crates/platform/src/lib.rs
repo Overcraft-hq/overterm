@@ -1,0 +1,40 @@
+//! The one crate that knows which system it runs on. Every other one starts
+//! its programs, opens its terminals, watches its files, keeps its secrets,
+//! deletes to the trash and finds its folders through here.
+//!
+//! | | What | macOS | Linux | Windows |
+//! |---|---|---|---|---|
+//! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | job objects, `ConPTY` |
+//! | [`watch`] | changes in folders | `FSEvents` | inotify | `ReadDirectoryChangesW` |
+//! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | the Credential Manager |
+//! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | `IFileOperation` |
+//! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
+//! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
+//! | [`Platform`] | folders, and the switch of an isolated run | `~/Library` | XDG | `%APPDATA%` |
+//!
+//! What a system hasn't got answers with an error that says so, never a panic.
+//!
+//! # Rules
+//!
+//! - `main` begins with [`process::warden::run_if_asked`], makes one
+//!   [`Platform`] and one [`process::Processes`], and hands them on. There is
+//!   no global of either.
+//! - Everything here blocks, on purpose ([`process`] says why): none of it on
+//!   the interface's thread. [`process::Runner`] gives futures.
+//!   ([`secure_input`] is the one exception.)
+//! - A test makes [`Platform::isolated`]; the person's is refused to it.
+
+mod environment;
+mod folders;
+mod platform;
+pub mod process;
+pub mod secrets;
+pub mod secure_input;
+pub mod trash;
+pub mod watch;
+#[cfg(windows)]
+mod win32;
+pub mod wsl;
+
+pub use folders::{App, Folder, Folders};
+pub use platform::{ISOLATED, Platform};

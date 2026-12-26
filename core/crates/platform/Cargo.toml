@@ -1,0 +1,60 @@
+[package]
+name = "overterm-platform"
+description = "The one crate that knows which system it runs on: processes, ptys, file watching, secrets, the trash, folders"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tempfile.workspace = true
+thiserror = "2"
+zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+rustix = { version = "1", features = ["event", "fs", "pipe", "process", "pty", "termios"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# GPUI's own choice for the Secret Service, with the same features. Only its
+# D-Bus half is used: never its file backend.
+oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Security-framework's own.
+core-foundation = "0.10"
+dispatch2 = "0.3"
+objc2-core-foundation = { workspace = true, features = ["CFArray", "CFString"] }
+objc2-core-services = { version = "0.3", default-features = false, features = ["std", "dispatch2", "FSEvents"] }
+objc2-foundation = { workspace = true, features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
+security-framework = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Security",
+    "Win32_Security_Credentials",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+# What `windows`' own macro for COM's interfaces writes.
+windows-core = "0.62"
+
+# What the tests run as the app: a program they can kill (tests/warden.rs).
+[[bin]]
+name = "overterm-platform-helper"
+path = "src/bin/overterm-platform-helper.rs"
+test = false
+doc = false

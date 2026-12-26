@@ -1,4 +1,11 @@
 [tools]
 # GhosttyKit's build.zig.zon pins its minimum Zig. Bump together with
-# GHOSTTY_REF in Scripts/build-ghosttykit.sh.
+# GHOSTTY_REF in Scripts/build-ghosttykit.sh and the source pinned in
+# core/crates/ghostty-vt-sys/ghostty/build.zig.zon.
 zig = "0.17.0"
+# Licences and advisories of the Rust crates (deny.toml, make rust-deny).
+cargo-deny = "0.22.3"
+
+[settings]
+# Rust's version is rust-toolchain.toml's, for mise as for rustup.
+idiomatic_version_file_enable_tools = ["rust"]

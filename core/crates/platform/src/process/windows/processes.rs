@@ -1,0 +1,354 @@
+//! [`Processes`]: every child of the app, known until it is gone.
+
+use std::fmt;
+use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use super::child::Child;
+use super::console::Console;
+use super::detached::Held;
+use super::job::Job;
+use super::leader::Leader;
+use super::pty::Pty;
+use super::spawn::{How, Plan, start_error};
+use super::warden::{Guard, Presser};
+use super::windowed;
+use crate::process::{Cancel, Command, Finished, ProcessError, ProcessId, PtySize, Run, Signal};
+
+/// How often a wait for several processes looks again.
+const LOOK: Duration = Duration::from_millis(10);
+
+/// The app's children. One is made at the app's start and cloned to whoever
+/// starts programs; clones are the same one. All of it blocks for as long as
+/// it says, so none of it belongs on the interface's thread but
+/// [`spawn`](Self::spawn) and the closes, which are a few milliseconds.
+#[derive(Clone)]
+pub struct Processes(pub(super) Arc<Inner>);
+
+pub(super) struct Inner {
+    presser: Presser,
+    live: Mutex<Live>,
+}
+
+#[derive(Default)]
+struct Live {
+    quitting: bool,
+    children: Vec<Arc<Member>>,
+}
+
+/// A child that ends with the app.
+pub(super) struct Member {
+    pub(super) leader: Leader,
+    /// What it is asked to end with.
+    pub(super) stop: Signal,
+    /// Quitting waits for it before it asks: it writes, or holds a lock.
+    patient: bool,
+    /// Its terminal, if it has one.
+    pub(super) console: Option<Arc<Console>>,
+}
+
+impl Processes {
+    /// `guard` says who presses Ctrl-Break (see [`warden`](super::warden)).
+    ///
+    /// It also turns Ctrl-C on again for this process, if whoever started it
+    /// had turned it off: every child is started as this one is, and a shell
+    /// in a pane would hear no Ctrl-C.
+    pub fn new(guard: Guard) -> Result<Self, ProcessError> {
+        let presser = Presser::new(guard).map_err(ProcessError::io("find the app's program"))?;
+        super::console::hear_ctrl_c();
+        Ok(Self(Arc::new(Inner { presser, live: Mutex::default() })))
+    }
+
+    /// Runs a program to its end, on this thread. [`Runner`](super::Runner)
+    /// does it on others.
+    ///
+    /// An `Err` means it never ran; however it ended, that is a [`Finished`].
+    pub fn run(&self, run: Run, cancel: &Cancel) -> Result<Finished, ProcessError> {
+        super::run::run(&self.0, run, cancel)
+    }
+
+    /// Starts a program and answers at once. It has no window; one whose
+    /// purpose is a window shows it all the same.
+    pub fn spawn(&self, command: Command) -> Result<Child, ProcessError> {
+        Child::start(&self.0, command)
+    }
+
+    /// Opens a `ConPTY` of `size` and starts `command` on it. The command's
+    /// own streams are replaced.
+    pub fn open_pty(&self, command: Command, size: PtySize) -> Result<Pty, ProcessError> {
+        Pty::open(&self.0, command, size)
+    }
+
+    /// Starts what must outlive the app, and holds it back before its first
+    /// instruction: whoever will look for it later writes down its
+    /// [`Held::id`], and only then lets it go. If the app dies in between, it
+    /// never runs.
+    ///
+    /// Where the app itself was started inside a job that lets nobody leave,
+    /// it ends with that job.
+    pub fn hold_detached(&self, command: Command) -> Result<Held, ProcessError> {
+        Held::start(&self.0, command)
+    }
+
+    /// Ends every child, and lets no other start. Each is asked first
+    /// (Ctrl-Break, a closed console for a terminal), the
+    /// [`uncancellable`](Run::uncancellable) runs only once `grace` has
+    /// passed; what is left at the end of `grace`, or can't be asked, is
+    /// killed. Blocks until all are gone: `grace` at most, and half a second
+    /// more where a run was waited for. A program made for windows that was
+    /// started in a terminal stays, as when that is
+    /// [closed](Pty::hang_up).
+    pub fn shutdown(&self, grace: Duration) {
+        self.0.shutdown(grace);
+    }
+
+    /// Those running now, for a view of what the app itself has started.
+    pub fn running(&self) -> Vec<ProcessId> {
+        let members = self.0.live().children.clone();
+        members
+            .iter()
+            .filter(|member| member.leader.exit().is_none())
+            .map(|member| member.leader.id)
+            .collect()
+    }
+}
+
+impl fmt::Debug for Processes {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Processes({})", self.0.live().children.len())
+    }
+}
+
+impl Inner {
+    fn live(&self) -> MutexGuard<'_, Live> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Starts `command` as a child that ends with the app.
+    pub(super) fn start(
+        &self,
+        command: Command,
+        console: Option<Arc<Console>>,
+        stop: Signal,
+        patient: bool,
+    ) -> Result<Arc<Member>, ProcessError> {
+        let (program, folder) = (command.program.clone(), command.directory.clone());
+        let failed = |error| start_error(&program, folder.as_deref(), error);
+        let confined = command.confined;
+        if confined.is_some() && console.is_some() {
+            return Err(ProcessError::Refused("a confined program has no terminal"));
+        }
+        let (plan, how) = match &console {
+            None => (Plan::new(command)?, How::Beside),
+            Some(console) => {
+                let environment = &command.environment;
+                let folder = command.directory.as_deref();
+                let plan =
+                    Plan::on_a_terminal(&command.program, &command.arguments, environment, folder)?;
+                let Some(console) = console.raw() else { return Err(ProcessError::Quitting) };
+                (plan, How::On(console))
+            }
+        };
+        // Held from the look at `quitting` to the child's place in the list:
+        // a shutdown sees either no start or the child.
+        let mut live = self.live();
+        if live.quitting {
+            return Err(ProcessError::Quitting);
+        }
+        let job = confined.map_or_else(Job::new, Job::confined);
+        let job = job.map_err(ProcessError::io("make a job for a program"))?;
+        let (started, _) = plan.start(how, &job).map_err(failed)?;
+        let leader = Leader::new(started, job);
+        let member = Arc::new(Member { leader, stop, patient, console });
+        live.children.push(member.clone());
+        Ok(member)
+    }
+
+    /// Lets go of a member whose job has been dealt with.
+    pub(super) fn forget(&self, member: &Arc<Member>) {
+        self.live().children.retain(|other| !Arc::ptr_eq(other, member));
+    }
+
+    pub(super) fn is_quitting(&self) -> bool {
+        self.live().quitting
+    }
+
+    /// Sends `signal` to a member's whole group.
+    pub(super) fn signal(&self, member: &Member, signal: Signal) -> io::Result<()> {
+        match &member.console {
+            Some(console) => match signal {
+                Signal::Kill => member.kill(),
+                Signal::HangUp => {
+                    console.close_beside();
+                    Ok(())
+                }
+                _ => Err(unsupported(
+                    signal
+                        .unavailable()
+                        .unwrap_or("what runs in a terminal is interrupted by typing Ctrl-C"),
+                )),
+            },
+            None => self.press(&member.leader, signal),
+        }
+    }
+
+    /// The same for one that is in no terminal.
+    pub(super) fn press(&self, leader: &Leader, signal: Signal) -> io::Result<()> {
+        if let Some(why) = signal.unavailable() {
+            return Err(unsupported(why));
+        }
+        match signal {
+            Signal::Kill => leader.kill(),
+            Signal::HangUp => Err(unsupported("it has no terminal to hang up")),
+            // Asked again after: it may have ended meanwhile.
+            _ if leader.exit().is_some()
+                || self.presser.press(&[leader.id.pid])
+                || leader.exit().is_some() =>
+            {
+                Ok(())
+            }
+            _ => Err(unsupported("it has no console to press Ctrl-Break in")),
+        }
+    }
+
+    /// Ends a member and everything it started. Blocks for `grace` at most,
+    /// and until the killed are gone.
+    pub(super) fn end(&self, member: &Arc<Member>, first: Signal, grace: Duration) {
+        let wait = |most: Duration| {
+            let deadline = Instant::now() + most;
+            while !member.is_gone() && Instant::now() < deadline {
+                member.drain();
+                std::thread::sleep(LOOK);
+            }
+        };
+        if !member.is_gone() {
+            // Who can't be asked needs no time to answer.
+            if !grace.is_zero() && self.signal(member, first).is_ok() {
+                wait(grace);
+            }
+            if !member.is_gone() {
+                let _ = member.kill();
+                wait(Duration::from_secs(1));
+            }
+        }
+        member.close_console();
+        member.let_windowed_go();
+        self.forget(member);
+    }
+
+    fn shutdown(&self, grace: Duration) {
+        let members = {
+            let mut live = self.live();
+            live.quitting = true;
+            live.children.clone()
+        };
+        if members.is_empty() {
+            return;
+        }
+        let wait = |most: Duration, members: &[&Arc<Member>]| {
+            let deadline = Instant::now() + most;
+            while Instant::now() < deadline && !members.iter().all(|member| member.is_gone()) {
+                members.iter().for_each(|member| member.drain());
+                std::thread::sleep(LOOK);
+            }
+        };
+        // All that can be asked with one press, and whether they were.
+        let ask = |members: &[&Arc<Member>]| {
+            let mut to_press = Vec::new();
+            for member in members {
+                member.leader.quitting.store(true, Ordering::Release);
+                if let Some(console) = &member.console {
+                    console.close_beside();
+                } else if member.leader.exit().is_none() {
+                    to_press.push(member.leader.id.pid);
+                }
+            }
+            // Who can't be asked needs no time to answer. One of several that
+            // has no console has the others' time.
+            if !to_press.is_empty() && !self.presser.press(&to_press) {
+                for member in members.iter().filter(|member| member.console.is_none()) {
+                    let _ = member.kill();
+                }
+            }
+        };
+        let begun = Instant::now();
+        let (patient, others): (Vec<_>, Vec<_>) = members.iter().partition(|one| one.patient);
+        ask(&others);
+        let all: Vec<_> = members.iter().collect();
+        wait(grace.saturating_sub(begun.elapsed()), &all);
+        let late: Vec<_> =
+            patient.into_iter().filter(|member| member.leader.exit().is_none()).collect();
+        if !late.is_empty() {
+            ask(&late);
+            wait(Duration::from_millis(500), &all);
+        }
+        for member in members.iter().filter(|member| !member.is_gone()) {
+            let _ = member.kill();
+        }
+        wait(Duration::from_secs(1), &all);
+        for member in &members {
+            member.close_console();
+            member.let_windowed_go();
+            self.forget(member);
+        }
+    }
+}
+
+fn unsupported(why: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, why)
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        // Whatever holds a child holds this: there is none left to end here,
+        // but the ones a panic leaked.
+        self.shutdown(Duration::from_millis(500));
+    }
+}
+
+impl Member {
+    /// Reads away what its terminal still holds once nobody else does: the
+    /// console waits for its last words to be read before it goes.
+    fn drain(&self) {
+        if let Some(console) = &self.console {
+            console.drain();
+        }
+    }
+
+    /// Ends it and everything it started, but for what stays when a terminal
+    /// closes. No error when nothing is left.
+    fn kill(&self) -> io::Result<()> {
+        match self.console {
+            Some(_) => windowed::end_others(&self.leader.job),
+            None => self.leader.kill(),
+        }
+    }
+
+    /// Whether all that [`kill`](Self::kill) ends has ended.
+    fn is_gone(&self) -> bool {
+        self.leader.exit().is_some()
+            && (self.leader.job.is_empty()
+                || self.console.is_some()
+                    && windowed::others(&self.leader.job).is_some_and(|others| others.is_empty()))
+    }
+
+    /// What is still in a terminal's job by now stays there without it.
+    fn let_windowed_go(&self) {
+        if self.console.is_some() && !self.leader.job.is_empty() {
+            let _ = self.leader.job.let_go();
+        }
+    }
+
+    fn close_console(&self) {
+        if let Some(console) = &self.console {
+            console.close_beside();
+        }
+    }
+}
+
+/// Whether nobody had set `flag` yet.
+pub(super) fn first_time(flag: &AtomicBool) -> bool {
+    !flag.swap(true, Ordering::AcqRel)
+}

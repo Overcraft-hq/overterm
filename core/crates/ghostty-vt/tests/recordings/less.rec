@@ -1,0 +1,199 @@
+[?1049h[24;1H[?1h=      [1m1[0m //! A counter, with a word or two: türkçe, 日本語.[m
+      [1m2[0m use std::collections::HashMap;[m
+      [1m3[0m [m
+      [1m4[0m /// Counts the words of a text.[m
+      [1m5[0m pub fn count(text: &str) -> HashMap<String, usize> {[m
+      [1m6[0m     let mut words = HashMap::new();[m
+      [1m7[0m     for word in text.split_whitespace() {[m
+      [1m8[0m         *words.entry(word.to_lowercase()).or_insert(0) += 1;[m
+      [1m9[0m     }[m
+     [1m10[0m     words // a line long enough to go over the right side of the screen:[m      [1m10[0m  again and again and again and again and again and again and again and a[m      [1m10[0m gain and again and [m
+     [1m11[0m }[m
+     [1m12[0m [m
+     [1m13[0m #[test][m
+     [1m14[0m fn one_two_two() {[m
+     [1m15[0m     let words = count("one two\tTwo");[m
+     [1m16[0m     assert_eq!(words["two"], 2);[m
+     [1m17[0m }[m
+     [1m18[0m [m
+     [1m19[0m const LINE_0: u32 = 0;[m
+     [1m20[0m [m
+     [1m21[0m const LINE_1: u32 = 7919;[m
+[7mcount.rs[27m[K[K     [1m22[0m [m
+     [1m23[0m const LINE_2: u32 = 15838;[m
+     [1m24[0m [m
+     [1m25[0m const LINE_3: u32 = 23757;[m
+     [1m26[0m [m
+     [1m27[0m const LINE_4: u32 = 31676;[m
+     [1m28[0m [m
+     [1m29[0m const LINE_5: u32 = 39595;[m
+     [1m30[0m [m
+     [1m31[0m const LINE_6: u32 = 47514;[m
+     [1m32[0m [m
+     [1m33[0m const LINE_7: u32 = 55433;[m
+     [1m34[0m [m
+     [1m35[0m const LINE_8: u32 = 63352;[m
+     [1m36[0m [m
+     [1m37[0m const LINE_9: u32 = 71271;[m
+     [1m38[0m [m
+     [1m39[0m const LINE_10: u32 = 79190;[m
+     [1m40[0m [m
+     [1m41[0m const LINE_11: u32 = 87109;[m
+     [1m42[0m [m
+     [1m43[0m const LINE_12: u32 = 95028;[m
+     [1m44[0m [m
+:[K[K     [1m45[0m const LINE_13: u32 = 102947;[m
+:[K[K     [1m46[0m [m
+:[K[K[HM     [1m23[0m const LINE_2: u32 = 15838;[m
+[24;1H[K:[K[K[HM     [1m22[0m [m
+[HM     [1m21[0m const LINE_1: u32 = 7919;[m
+[HM     [1m20[0m [m
+[HM     [1m19[0m const LINE_0: u32 = 0;[m
+[HM     [1m18[0m [m
+[HM     [1m17[0m }[m
+[HM     [1m16[0m     assert_eq!(words["two"], 2);[m
+[HM     [1m15[0m     let words = count("one two\tTwo");[m
+[HM     [1m14[0m fn one_two_two() {[m
+[HM     [1m13[0m #[test][m
+[HM     [1m12[0m [m
+[HM     [1m11[0m }[m
+[HM     [1m10[0m gain and again and [m
+[HM     [1m10[0m  again and again and again and again and again and again and again and a[m[HM     [1m10[0m     words // a line long enough to go over the right side of the screen:[m[HM      [1m9[0m     }[m
+[HM      [1m8[0m         *words.entry(word.to_lowercase()).or_insert(0) += 1;[m
+[HM      [1m7[0m     for word in text.split_whitespace() {[m
+[HM      [1m6[0m     let mut words = HashMap::new();[m
+[HM      [1m5[0m pub fn count(text: &str) -> HashMap<String, usize> {[m
+[HM      [1m4[0m /// Counts the words of a text.[m
+[HM      [1m3[0m [m
+[HM      [1m2[0m use std::collections::HashMap;[m
+[24;1H[K:[K[K/[KLL[KII[KNN[KEE[K__[K11[K[1;1H[K      [1m2[0m use std::collections::HashMap;[m
+[2;1H[K      [1m3[0m [m
+[3;1H[K      [1m4[0m /// Counts the words of a text.[m
+[4;1H[K      [1m5[0m pub fn count(text: &str) -> HashMap<String, usize> {[m
+[5;1H[K      [1m6[0m     let mut words = HashMap::new();[m
+[6;1H[K      [1m7[0m     for word in text.split_whitespace() {[m
+[7;1H[K      [1m8[0m         *words.entry(word.to_lowercase()).or_insert(0) += 1;[m
+[8;1H[K      [1m9[0m     }[m
+[9;1H[K     [1m10[0m     words // a line long enough to go over the right side of the screen:[m [10;1H[K     [1m10[0m  again and again and again and again and again and again and again and a[m [11;1H[K     [1m10[0m gain and again and [m
+[12;1H[K     [1m11[0m }[m
+[13;1H[K     [1m12[0m [m
+[14;1H[K     [1m13[0m #[test][m
+[15;1H[K     [1m14[0m fn one_two_two() {[m
+[16;1H[K     [1m15[0m     let words = count("one two\tTwo");[m
+[17;1H[K     [1m16[0m     assert_eq!(words["two"], 2);[m
+[18;1H[K     [1m17[0m }[m
+[19;1H[K     [1m18[0m [m
+[20;1H[K     [1m19[0m const LINE_0: u32 = 0;[m
+[21;1H[K     [1m20[0m [m
+[22;1H[K     [1m21[0m const LINE_1: u32 = 7919;[m
+[23;1H[K     [1m22[0m [m
+[24;1H[1;1H[K      [1m2[0m use std::collections::HashMap;[m
+[2;1H[K      [1m3[0m [m
+[3;1H[K      [1m4[0m /// Counts the words of a text.[m
+[4;1H[K      [1m5[0m pub fn count(text: &str) -> HashMap<String, usize> {[m
+[5;1H[K      [1m6[0m     let mut words = HashMap::new();[m
+[6;1H[K      [1m7[0m     for word in text.split_whitespace() {[m
+[7;1H[K      [1m8[0m         *words.entry(word.to_lowercase()).or_insert(0) += 1;[m
+[8;1H[K      [1m9[0m     }[m
+[9;1H[K     [1m10[0m     words // a line long enough to go over the right side of the screen:[m [10;1H[K     [1m10[0m  again and again and again and again and again and again and again and a[m [11;1H[K     [1m10[0m gain and again and [m
+[12;1H[K     [1m11[0m }[m
+[13;1H[K     [1m12[0m [m
+[14;1H[K     [1m13[0m #[test][m
+[15;1H[K     [1m14[0m fn one_two_two() {[m
+[16;1H[K     [1m15[0m     let words = count("one two\tTwo");[m
+[17;1H[K     [1m16[0m     assert_eq!(words["two"], 2);[m
+[18;1H[K     [1m17[0m }[m
+[19;1H[K     [1m18[0m [m
+[20;1H[K     [1m19[0m const LINE_0: u32 = 0;[m
+[21;1H[K     [1m20[0m [m
+[22;1H[K     [1m21[0m const [7mLINE_1[27m: u32 = 7919;[m
+[23;1H[K     [1m22[0m [m
+[24;1H     [1m23[0m const LINE_2: u32 = 15838;[m
+     [1m24[0m [m
+     [1m25[0m const LINE_3: u32 = 23757;[m
+     [1m26[0m [m
+     [1m27[0m const LINE_4: u32 = 31676;[m
+     [1m28[0m [m
+     [1m29[0m const LINE_5: u32 = 39595;[m
+     [1m30[0m [m
+     [1m31[0m const LINE_6: u32 = 47514;[m
+     [1m32[0m [m
+     [1m33[0m const LINE_7: u32 = 55433;[m
+     [1m34[0m [m
+     [1m35[0m const LINE_8: u32 = 63352;[m
+     [1m36[0m [m
+     [1m37[0m const LINE_9: u32 = 71271;[m
+     [1m38[0m [m
+     [1m39[0m const [7mLINE_1[27m0: u32 = 79190;[m
+     [1m40[0m [m
+     [1m41[0m const [7mLINE_1[27m1: u32 = 87109;[m
+     [1m42[0m [m
+     [1m43[0m const [7mLINE_1[27m2: u32 = 95028;[m
+:[K[K/[K     [1m44[0m [m
+     [1m45[0m const [7mLINE_1[27m3: u32 = 102947;[m
+     [1m46[0m [m
+     [1m47[0m const [7mLINE_1[27m4: u32 = 110866;[m
+     [1m48[0m [m
+     [1m49[0m const [7mLINE_1[27m5: u32 = 118785;[m
+     [1m50[0m [m
+     [1m51[0m const [7mLINE_1[27m6: u32 = 126704;[m
+     [1m52[0m [m
+     [1m53[0m const [7mLINE_1[27m7: u32 = 134623;[m
+     [1m54[0m [m
+     [1m55[0m const [7mLINE_1[27m8: u32 = 142542;[m
+     [1m56[0m [m
+     [1m57[0m const [7mLINE_1[27m9: u32 = 150461;[m
+     [1m58[0m [m
+     [1m59[0m const LINE_20: u32 = 158380;[m
+     [1m60[0m [m
+     [1m61[0m const LINE_21: u32 = 166299;[m
+:[K[K...skipping...
+     [1m75[0m const LINE_28: u32 = 221732;[m
+     [1m76[0m [m
+     [1m77[0m const LINE_29: u32 = 229651;[m
+     [1m78[0m [m
+     [1m79[0m const LINE_30: u32 = 237570;[m
+     [1m80[0m [m
+     [1m81[0m const LINE_31: u32 = 245489;[m
+     [1m82[0m [m
+     [1m83[0m const LINE_32: u32 = 253408;[m
+     [1m84[0m [m
+     [1m85[0m const LINE_33: u32 = 261327;[m
+     [1m86[0m [m
+     [1m87[0m const LINE_34: u32 = 269246;[m
+     [1m88[0m [m
+     [1m89[0m const LINE_35: u32 = 277165;[m
+     [1m90[0m [m
+     [1m91[0m const LINE_36: u32 = 285084;[m
+     [1m92[0m [m
+     [1m93[0m const LINE_37: u32 = 293003;[m
+     [1m94[0m [m
+     [1m95[0m const LINE_38: u32 = 300922;[m
+     [1m96[0m [m
+     [1m97[0m const LINE_39: u32 = 308841;[m
+[7m(END)[27m[K[K[HM     [1m74[0m [m
+[24;1H[K:[K[K[HM     [1m73[0m const LINE_27: u32 = 213813;[m
+[24;1H[K:[K[K[HM     [1m72[0m [m
+[24;1H[K:[K[K[HM     [1m71[0m const LINE_26: u32 = 205894;[m
+[24;1H[K:[K[K[H[2J[HM     [1m21[0m const [7mLINE_1[27m: u32 = 7919;[m
+[HM     [1m20[0m [m
+[HM     [1m19[0m const LINE_0: u32 = 0;[m
+[HM     [1m18[0m [m
+[HM     [1m17[0m }[m
+[HM     [1m16[0m     assert_eq!(words["two"], 2);[m
+[HM     [1m15[0m     let words = count("one two\tTwo");[m
+[HM     [1m14[0m fn one_two_two() {[m
+[HM     [1m13[0m #[test][m
+[HM     [1m12[0m [m
+[HM     [1m11[0m }[m
+[HM     [1m10[0m gain and again and [m
+[HM     [1m10[0m  again and again and again and again and again and again and again and a[m[HM     [1m10[0m     words // a line long enough to go over the right side of the screen:[m[HM      [1m9[0m     }[m
+[HM      [1m8[0m         *words.entry(word.to_lowercase()).or_insert(0) += 1;[m
+[HM      [1m7[0m     for word in text.split_whitespace() {[m
+[HM      [1m6[0m     let mut words = HashMap::new();[m
+[HM      [1m5[0m pub fn count(text: &str) -> HashMap<String, usize> {[m
+[HM      [1m4[0m /// Counts the words of a text.[m
+[HM      [1m3[0m [m
+[HM      [1m2[0m use std::collections::HashMap;[m
+[HM      [1m1[0m //! A counter, with a word or two: türkçe, 日本語.[m
+[24;1H[K:[K

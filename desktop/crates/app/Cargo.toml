@@ -1,0 +1,55 @@
+[package]
+name = "overterm-app"
+description = "Overterm, the app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The app's checks of itself (docs/rust.md, Looking at the pane): it fills its
+# own window, writes its picture and measures itself. Never in what ships.
+diagnose = [
+    "dep:ghostty-vt",
+    "dep:image",
+    "dep:windows",
+    "gpui/profiler",
+    "gpui/test-support",
+    "gpui_platform/test-support",
+    "overterm-terminal/diagnose",
+]
+
+[dependencies]
+futures.workspace = true
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+ghostty-vt = { path = "../../../core/crates/ghostty-vt", optional = true }
+gpui.workspace = true
+# runtime_shaders: macOS compiles the shaders as the app starts, so a build
+# needs no Metal toolchain (a download of its own since Xcode 26).
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+image = { workspace = true, features = ["png"], optional = true }
+overterm-editor = { path = "../editor" }
+overterm-fonts = { path = "../fonts" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-terminal = { path = "../terminal" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# What a window's colours mean, and how thick letters are: GPUI has no say.
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSResponder", "NSView", "objc2-quartz-core"] }
+objc2-core-graphics = { workspace = true, features = ["CGColorSpace"] }
+objc2-foundation = { workspace = true, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"] }
+raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+# What the app uses of the machine, for `diagnose`.
+windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_Threading"], optional = true }
+
+[dev-dependencies]
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
+gpui = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

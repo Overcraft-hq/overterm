@@ -54,8 +54,9 @@ To bump:
 2. \`mise.toml\`: \`zig = "${zig:-?}"\` if it changed, then \`mise install\`
 3. \`make ghosttykit\` — then diff \`Frameworks/GhosttyKit.xcframework/*/Headers/ghostty.h\` against the old one for API changes
 4. \`Scripts/fetch-licenses.sh\` — About ▸ Acknowledgements: Ghostty and what it links, their licences as they now read
-5. \`make test && make e2e\`; glance at the Ghostty keybind table in docs/ghostty.md (new default bindings can swallow Overterm shortcuts)
-6. \`make install\`, use it for a bit, commit
+5. Overterm in Rust: the commit and hash in \`core/crates/ghostty-vt-sys/ghostty/build.zig.zon\` (its first lines say how) and the version in its \`build.rs\`, then \`make rust-test\` (docs/rust.md)
+6. \`make test && make e2e\`; glance at the Ghostty keybind table in docs/ghostty.md (new default bindings can swallow Overterm shortcuts)
+7. \`make install\`, use it for a bit, commit
 
 _Opened by the weekly Ghostty release check._
 MD

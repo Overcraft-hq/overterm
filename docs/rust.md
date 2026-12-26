@@ -1,0 +1,1170 @@
+# Overterm in Rust
+
+Overterm is being written again in Rust: one app for macOS, Linux and Windows,
+its interface in GPUI, its terminal Ghostty's core drawn by us. The Swift app
+ships from `main` until this one takes its place. The work gathers on the
+branch `rust` — pull requests go there — and reaches `main` once.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `Cargo.toml` | the workspace: shared lints, edition, profiles, and the dependencies two crates or more use |
+| `core/crates/*` | what has no interface: files, processes, protocols, rules. Never GPUI, never a desktop crate |
+| `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
+| `core/crates/workspace-rules` | the rules below, as tests |
+| `core/crates/licenses` | what the app ships and under which licences, for its Acknowledgements |
+| `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
+| `core/crates/ghostty-vt` | a terminal over that core: output, frames, events, input, scrollback, images |
+| `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
+| `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
+| `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
+| `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
+| `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
+| `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
+| `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
+| `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
+| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
+| `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
+| `rust-toolchain.toml` | Rust's version, for rustup and mise |
+| `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
+| `deny.toml` | which licences a dependency may have |
+
+A new crate is a folder with a `Cargo.toml` under one of the two `crates`
+folders; the workspace finds it. Its manifest starts:
+
+```toml
+[package]
+name = "overterm-…"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+```
+
+## The rules
+
+`make rust-test` checks them (`core/crates/workspace-rules`), from the
+manifests and `Cargo.lock`, which holds every platform's dependencies at once:
+
+- **A core crate reaches no desktop crate and no GPUI**, directly or through
+  others. The failure says the way: `core-a → helper → gpui`.
+- **Every crate takes the shared fields and lints.** The root's lints hold
+  only where a crate asks for them.
+- **One version of what two crates use**, in the root's
+  `[workspace.dependencies]`. A dependency only one crate uses stays in that
+  crate, so adding a crate changes no shared file but `Cargo.lock`; the second
+  crate to need it moves it to the root.
+
+`unsafe` is refused by the shared lints. A crate that calls C allows it for
+itself, with the reason, and each block says why it is sound
+(`// SAFETY: …`, which clippy asks for).
+
+## The system goes through `overterm-platform`
+
+`main` calls `process::warden::run_if_asked()` first, makes one `Platform` and
+one `Processes`, and hands them on; there is no global of either. The crate's
+documentation has the interface and what each system does
+(`cargo doc -p overterm-platform --open`). Code over it does not:
+
+- **use `std::process`, `HOME` or `env::temp_dir()`**, but `Processes`,
+  `Platform::environment()` and `Platform::folders()`;
+- **call it on the interface's thread**: it blocks. `Runner` gives futures;
+- **leave a `Pty` unread** before its end: on macOS its program then never
+  finishes exiting;
+- **take a `SecretError` for "no password"**, or keep a secret anywhere else;
+- **pass over a watcher's `Rescan` or `Unwatched`**: changes were lost, or will be;
+- **start a watcher of its own** for a folder others follow too, as a checkout:
+  `Platform::watchers()` has one for all, gone with the last;
+- **run a `.cmd` through `cmd /c` itself**: npm's programs are such files on
+  Windows, agents and language servers among them. `find_program` finds them
+  and `Command` starts them, node with its script for those npm, pnpm and yarn
+  made (`Shim`), so that Ctrl+C asks nothing and arguments arrive as they are;
+- **name a socket in the runtime folder** with more than 30 bytes;
+- **leave a program that reads others' files open on Windows**: there one can't
+  close itself off, it is started so, with `Command::confined`;
+- **ask for `Platform::the_persons` in a test**: it is refused there.
+
+**Isolated runs.** A test makes `Platform::isolated`. The app is isolated by
+`OVERTERM_ISOLATED`: `1` for a folder that goes with the run, a full path for
+one that stays. Folders, trash and secrets are then the run's own, and a child
+gets only the variables on the list in `platform/src/environment.rs`. One more
+is set by name, `platform.environment().with("KUBECONFIG", …)`. A mise or rustup
+shim finds nothing in the new home: use the tool's own folder.
+
+One test is ignored by default, since it mounts a disk image to try the real
+macOS Trash: `cargo test -p overterm-platform -- --ignored`.
+
+## Building
+
+```sh
+make rust-run     # build in debug and open the window
+make rust-test    # every crate's tests
+make rust-lint    # formatting and clippy as CI has them; FIX=1 formats
+make rust-deny    # licences and known vulnerabilities
+make rust-licenses # the licence texts the app shows; CHECK=1 only checks
+make rust         # the release build; CONFIG=debug the debug one
+make rust-clean   # this checkout's Rust builds
+```
+
+Without `make` (Windows): `cargo run -p overterm-app`,
+`cargo test --workspace`, `cargo clippy --workspace --all-targets`.
+
+A machine is set up once; a new clone or worktree then builds with no step of
+its own. Either way needs a C toolchain and the network the first time:
+
+- **With [mise](https://mise.jdx.dev)**: nothing more. It installs the pinned
+  Rust, Zig and cargo-deny when they are first used (`make` calls it; by hand,
+  `mise exec -- cargo …`). `mise.toml` needs no `mise trust`.
+- **With [rustup](https://rustup.rs)**: it installs the pinned Rust by itself.
+  Zig of the version in `mise.toml` has to be on `PATH`
+  ([downloads](https://ziglang.org/download)), or named by `OVERTERM_ZIG`. A
+  Zig of another version is passed over.
+
+### macOS
+
+Xcode or its command line tools. No Metal toolchain: GPUI compiles its shaders
+as the app starts (`runtime_shaders`).
+
+### Linux
+
+```sh
+sudo apt-get install build-essential libfontconfig-dev libxkbcommon-x11-dev
+```
+
+Those are Ubuntu's names; the two libraries bring FreeType's, xkbcommon's and
+XCB's with them. Wayland's and Vulkan's are found when the app starts, not
+linked.
+
+### Windows
+
+Visual Studio's Build Tools with "Desktop development with C++", for the
+linker and the Windows SDK. Git is only needed for the repository itself.
+
+## Ghostty's terminal core
+
+`ghostty-vt-sys` builds `libghostty-vt` from Ghostty 1.4.0's source.
+
+- **The pin** is `ghostty/build.zig.zon`: a commit, and the hash of its
+  contents, which Zig checks as it fetches. Ghostty's own dependencies are
+  pinned the same way by Ghostty.
+- **Always `ReleaseFast`**, in a debug build of ours too. Cargo's debug profile
+  once turned into Zig's, and the terminal was thousands of times slower. A
+  test asks the linked library how it was built.
+- **Built once a machine**, not once a worktree: about a minute, the result
+  (13 MB) kept in `~/.cargo/overterm/ghostty-vt/<what it was built from>`.
+  Another pin, Zig or platform is another folder; deleting the folder is safe.
+- It isn't cross-compiled: each platform builds its own.
+
+- **The bindings** (`src/bindings.rs`) are generated from the pinned headers
+  and checked in: `make rust-bindings`, which needs libclang. The build stops
+  if the headers are not the ones they were made from, so a bump of Ghostty
+  can't misread memory; tests compare every size, offset and value with what
+  the library says of itself.
+
+`ghostty-vt` is the interface everything else uses, written here: the crates.io
+packages follow an older Ghostty, mirror its C header, and keep a terminal on
+one thread. A pane shares a `SharedTerminal` between two threads: the one that
+reads the pty feeds it and gets back replies and events, the interface takes a
+`Frame` (rows it can keep, shared with the frame before) and asks the rest
+through `with`. Nothing a program asks for is done by the crate: a clipboard
+request, a notification or a resize is an event for the pane to answer.
+
+- The types behind the library's untyped pointers are in `src/keys.rs`, which a
+  test compares with the headers' comments. A new field goes there.
+- `cargo run --release -p ghostty-vt --example measure` says how fast output is
+  parsed, what a frame costs, and how long one waits while output pours in.
+
+To bump Ghostty: the pin, `GHOSTTY` in `ghostty-vt-sys`, `make rust-bindings`,
+then read the diff of the bindings and run the tests on every platform.
+
+## The terminal pane
+
+`desktop/crates/terminal` is the GPUI view over `ghostty-vt` and the platform
+crate; its `lib.rs` says which module does what. What holds it together:
+
+- **The interface waits for nothing.** A session's threads read the program,
+  parse it, write the replies at once and write what is typed. The interface is
+  woken when there is something new to draw and takes a frame only as it draws
+  one; while a frame is due, or the window can't be seen, output wakes nobody
+  (`Session::hush`). A pty is always read to its end.
+- **Cells are whole pixels of the screen**, measured again when the scale
+  changes. A row is shaped when its version changes and kept (`Inks`).
+- **Box drawing, blocks, braille, sextants and Powerline's separators are
+  drawn by us** (`sprites`), never the font's, so that they join.
+- **Keys go through the terminal's encoder**, whatever they are. On a Mac the
+  system's own event is read (`keys::native`): GPUI's leaves out which Option
+  it was and what the key types without it. A dead key is left to the system,
+  whose input method answers through `PaneInput`. A key bound to something is
+  looked up first (`pane::binds`). One with ⌘ that is bound to nothing is told
+  to the program in the Kitty protocol, and is the system's otherwise.
+- **The clipboard's rules**: a paste that could run something is asked about,
+  a program's reading is, and a refusal answers it with nothing, unless the
+  person's configuration says otherwise. An
+  isolated run has a clipboard of its own.
+- **A link is opened only for `http`, `https` and `mailto`**: the program chose
+  the address.
+- **Addresses in plain text** (`addresses`) are found by Ghostty's rules, for
+  the same three kinds and only with ⌘ or Ctrl held, in the run of characters
+  under the pointer (`Terminal::run_at`, over wrapped rows). Hidden text and
+  cells that hold more than they show end one. `link-url = false` turns them
+  off; a program's own links stay.
+- **Finding text is Ghostty's search** (`pane::search`), read beside the
+  interface a millisecond of the terminal at a time and only while the pane is
+  drawn; the matches marked are asked for with the frame, under one lock. Which
+  match is next is `ghostty-vt`'s: Ghostty 1.4.0's own order is wrong while the
+  screen's rows are on two of its pages, and there it also misses a match that
+  goes over from one page to the next. a to z match in either case, every other
+  letter as written: ı and İ are never i. Its keys are Ghostty's search
+  actions and its colours `search-*`, from the person's configuration; of the
+  bound keys those also work in the bar itself.
+- **A search reads until it has 10,000 matches**, the newest, and the bar then
+  says `3/10240+`: a letter is a million times in a full scrollback, and
+  Ghostty's own time for a step grows with every match kept. Next from the
+  oldest of them goes round to the newest. While a search is open the parser
+  feeds it every 32 KB (`Terminal::keep_up`), and where many of its matches lost
+  their lines at once it begins again. `cargo run --release -p ghostty-vt
+  --example search` measures all of this.
+- **At a password prompt a Mac's Secure Event Input is on** (`pane::secure_input`
+  over `overterm_platform::secure_input`): a terminal that takes lines and
+  echoes nothing, looked for five times a second while the pane has the
+  keyboard. It shuts every other app's shortcuts out, so it is held by a value
+  whose drop ends it, and an isolated run has none. `macos-auto-secure-input =
+  false` turns it off, at once.
+- **Kitty's keyboard is told of releases too** (`pane::tests::protocols` has
+  every flag). A Mac tells no app that a key was let go of while ⌘ is held, so
+  the pane says it as ⌘ goes. Flags a program left behind go with a reset, or
+  with a shell's next prompt (below).
+- **A program's image comes with its bytes, or as a file it leaves in the
+  temporary folder** with `tty-graphics-protocol` in its name, which is removed
+  once read. One that names any other file or shared memory is refused, which
+  it hears if it asks: over ssh the name is of another machine's file, and
+  shared memory is removed by its name, whoever's it is. Ghostty's app takes
+  both.
+- **`image-storage-limit`** is Ghostty's: bytes for each of the two screens,
+  320 MB unless said, those not shown going first; 0 turns images off, and
+  another limit counts at once. The terminal holds every image; those on the
+  screen are held twice more, as GPUI's own copy and as the card's texture, so
+  a pane whose every image shows costs three times the limit at the most, and
+  one that shows none the limit; nearer four times for images sent without
+  transparency, held at three bytes a pixel and drawn at four.
+  `ghostty_vt::Pixels` are taken once, which saves another copy.
+- **A shell's marks** (OSC 133) are events with a command's text, exit code and
+  time (`CommandStep`), and `jump_to_prompt` goes by them.
+- **A click at the prompt moves the cursor there** (`cursor-click-to-move`,
+  `Terminal::click_prompt`), as the shell's mark asks: `cl=line`, which ours
+  say, is arrow keys, one for each character typed between the two places;
+  `click_events`, which fish says itself from 4.1, is the click. A click past
+  the end goes to the end, one on the prompt to the beginning. One in earlier
+  output does nothing, nor does a drag, a second click, Shift, a link opened
+  with the key held, or a program that has the mouse or the alternate screen;
+  the first click of a double one does move, as in Ghostty. Two things are
+  otherwise than there: a wide character is one arrow (Ghostty counts its two
+  cells), and a click on the prompt at the right does nothing. Arrows stay on
+  the line the cursor is on, however many rows it takes; a tab or a `^A` in it
+  is one character in several cells, and the cursor ends beside the click.
+- **Shells get our own integration** (`shell/`, given by `integration`): marks,
+  the folder (OSC 7), the title and a bar for a cursor at the prompt, for zsh,
+  bash (macOS's 3.2 too) and fish. Ghostty's scripts for zsh and bash are under
+  the GPL: they are not to be read for it, let alone copied. Its description
+  of the terminal (`terminfo/xterm-ghostty`, MIT) ships.
+  - Nothing of the person's is changed. The scripts are written to the support
+    folder; zsh finds them by `ZDOTDIR`, bash by `--rcfile`, fish by
+    `XDG_DATA_DIRS`, and each puts back what it was found by. They run around
+    the person's own hooks, `$?` and `$_` stay, and every name in them begins
+    with `_overterm_`.
+  - **Bash isn't started as a login shell**, since such a one reads no file it
+    is given: the script reads what a login shell would, and `logout` works,
+    but `shopt login_shell` says off.
+  - **PowerShell** gets `overterm.ps1` after the person's profile, as text by
+    `-NoExit -Command`: Windows runs no script files until somebody turns them
+    on, and that setting isn't ours. It goes around their `prompt` and
+    PSReadLine's reader, throws nothing (each error would stay in their
+    `$Error`) and works in strict mode. It names each cmdlet with its module:
+    a name alone is looked for in every module there is, and with hundreds the
+    first prompt took more than 20 s. Without PSReadLine prompts are told
+    and commands aren't. Only signed scripts allowed by an administrator, or
+    PowerShell's constrained language: none of it. `cmd` has no script.
+  - A shell starts plain when `shell-integration` is `none`, when it is none of
+    these, when the scripts can't be written, when `/etc/zshenv` minds
+    `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`. One started inside the
+    first (`exec zsh`, ssh, sudo) is plain too.
+  - Bash 3.2 has no `PS0`: commands are told by a `DEBUG` trap, only if the
+    person has none, and a line that is one `( … )` isn't told.
+  - After each command the shell takes the keyboard back from a program that
+    asked for Kitty's keys and died.
+  - `shell/` is tried with real shells in empty homes (`pane::tests::shells`,
+    `powershell`), those the machine has. PowerShell finds a profile by the
+    registry, whatever home it is given: an isolated run's starts without the
+    person's and reads `profile.ps1` in its own home.
+
+### On Windows
+
+Between a program and the pane is the system's console, `ConPTY`: it draws what
+the program writes on a screen of its own and tells us of that screen, and it
+turns what we write into key presses. That it does so is the reason for most of
+what is otherwise there.
+
+- **The shell** is PowerShell 7 if it is found, else Windows PowerShell, else
+  `cmd`; the one that was asked for comes first (`Launch.shell`), then the
+  configuration's.
+- **Keys go as records** (win32-input-mode, `records.rs`) once the console asked
+  for them, which it does in its first words: as text, Ctrl+C and the arrows
+  work, but a lone Escape waits for the next key and is lost with it, and
+  Shift+Enter is Enter. A program that asks for Kitty's keys gets those.
+- **What passes**: colours, styles, titles, links, the marks (OSC 133), the
+  folder, notifications, the clipboard, Kitty's keyboard, bracketed paste,
+  synchronized output. **What it keeps for itself**: images (Kitty's and
+  sixel), questions about the terminal (DA1, DA2, DECRQM, colours), which it
+  answers itself or drops, and the mouse, unless the program asked the console
+  for it as well. A program that reads key events, as PowerShell and
+  `cmd` do, never sees a paste's brackets.
+- **There is no stopping a program for a while**: Suspend Tab has no
+  counterpart, and `Signal::unavailable` says why. Interrupt and Terminate are
+  one signal, Ctrl+Break.
+- **What a pane started ends with it**, by a job object: what runs in its
+  console, and helpers without one. A program that leaves the job on purpose
+  stays, and so does **one made for windows** (`code .`, a browser) with all it
+  started, when the tab closes and when the app quits. A program's own file
+  says which it is (`process/windows/windowed.rs`), so a browser that a tool
+  runs without a window stays as well if the tool leaves it, and a second
+  console (`start cmd`) ends, window or not. **When the app is killed or
+  crashes, windows end too**: only the system is left then, and it ends all
+  that is in the job.
+- **Heavy output is as fast as the console**, not as the pane:
+  `cargo run --release -p overterm-terminal --example through` writes 16 MB
+  through a pipe and through a terminal, and says how much of the time was
+  ours. On a desktop with Windows 11 (`conhost` 10.0.26100), in MB/s of what
+  the program wrote:
+
+  | | a pipe | the console alone | parsed, with frames |
+  |---|---|---|---|
+  | lines, 64 bytes a write | 42 | 1.9 | 1.9 |
+  | lines, 4 KB a write | 560 | 16 | 14 |
+  | lines, 64 KB a write | 1,184 | 20 | 15 |
+  | colours, 4 KB a write | 217 | 3.7 | 3.7 |
+  | other letters, 4 KB a write | 184 | 1.8 | 1.8 |
+  | whole screens, 4 KB a write | 293 | 58 | 48 |
+
+  Parsing and frames are at most 11 % of that time, and the rest is waiting
+  for the console: a program that writes line by line pays for each write, and
+  colours and other alphabets cost it several times plain text. Of whole
+  screens it tells only the last, so little of them arrives. The pipe's size
+  (`ROOM` in `console.rs`) changes nothing between 4 KB and 1 MB. The same
+  machine gave half of this at another time of the day, both columns alike. A
+  Mac takes 41, 124, 131, 65, 62 and 144 through its own.
+- **A watched folder is free, those above it aren't.** A worktree watched from
+  its top can be moved (`git worktree move`), removed and checked out over, its
+  folders replaced by files and back. While a folder *in* it is watched, all of
+  that works but one thing: Windows refuses to rename or move the worktree, or
+  any folder above the watched one, whoever asks. It works again some
+  milliseconds after the watcher is dropped, on whose own thread the folder is
+  let go. So a worktree is watched from its top, by one watcher for all who
+  want to know (`Watchers`), and an open file by that one. A shell that stands
+  in a folder holds it as well, as with any terminal there.
+- **A newer console can be shipped** and isn't yet: Microsoft's
+  `Microsoft.Windows.Console.ConPTY` (MIT, a package of 1.7 MB; Windows 10 1809
+  and later) has the console as rewritten for Windows Terminal 1.22. It hands a
+  program's sequences on as they are instead of telling of a screen. Tried with
+  1.25.261218001: 6 to 20 times as fast for lines, colours and other alphabets
+  written in 4 to 64 KB, the same (1.1 times) in 64 bytes, 1.2 times for whole
+  screens. Images and questions about the terminal pass, and its widths of
+  characters agree with ours in 12 of 12 cases, the system's in 5. A
+  pane's console has 2.3 MB of its own instead of 1.4, and 11.9 MB in all
+  instead of 8.2. Our tests pass with it. That build crashes on processors
+  without AVX (microsoft/terminal#21082), so it takes a later one.
+- **WSL**: `overterm_platform::wsl` reads the list of distributions and writes
+  the command line and the paths; nothing starts one yet, and nothing here was
+  tried with one installed.
+
+### Recordings
+
+`core/crates/ghostty-vt/tests/recordings` has what vim, less, top, git, a
+screen drawn as an agent's, wide letters and a program full of questions wrote
+to a terminal, and beside each what Ghostty's whole surface, the GhosttyKit
+today's app is built on, made of it: its text and styles, its answers to a list
+of questions, its number of lines, and all of it again after it became
+narrower. `tests/recordings.rs` compares the library with that on every system,
+and says what isn't compared.
+
+`Terminal::dump` writes all a terminal holds as text, cell by cell (its module
+says how to read it). For a program's output kept in a file:
+
+```sh
+cargo run -p ghostty-vt --example dump -- 80x24 < output
+```
+
+To record again: `record.py` there, in an empty home of its own, on any system
+with those programs. When Ghostty's pin moves, or a recording is added, the
+surface plays them on a Mac with `Frameworks/GhosttyKit.xcframework` built. It
+opens no window:
+
+```sh
+kit=Frameworks/GhosttyKit.xcframework/macos-arm64
+cd core/crates/ghostty-vt/tests/recordings
+xcrun swiftc -swift-version 5 -I $OLDPWD/$kit/Headers surface.swift \
+  $OLDPWD/$kit/libghostty-internal.a -lc++ -framework Carbon \
+  -framework CoreText -framework Metal -framework QuartzCore \
+  -framework IOSurface -framework UniformTypeIdentifiers -o /tmp/surface
+/tmp/surface *.rec
+```
+
+### Beside Ghostty's drawing
+
+The same tool writes how the surface draws a recording, 80 by 24 cells at two
+pixels a point, still with no window: `surface --draw <folder> *.rec`. The
+app's diagnosis `recorded` (below) draws the same ones the same size, and a few
+made-up screens, which it leaves in its folder for the tool. The two are looked
+at side by side, by hand; no test compares them.
+
+With JetBrains Mono at 13 points, each at its defaults, they agree on the
+cell, the baseline, the padding and every background, and top's and git's
+screens are the same to the eye and nearly to the pixel. That takes two things
+GPUI doesn't do on a Mac (`app/src/appearance.rs`):
+
+- **Letters no bolder than the font has them.** The system thickens light ones
+  unless the app's own preferences say `AppleFontSmoothing` 0, so the app
+  writes that there; with `font-thicken = true` it takes it away again, from
+  the next start. It goes for all of the app's text. An isolated run writes no
+  preferences: its letters keep about a sixth more ink than Ghostty's, in the
+  pictures of `diagnose` too.
+- **Colours that are sRGB.** GPUI's layer doesn't say what its colours are, and
+  the system then shows them as the screen's own, too vivid on most Macs.
+
+**Chinese, Japanese and Korean** from another font are as large as Ghostty has
+them, and at the left of their cells: the other font is drawn so much larger
+that its ideographs are as wide as the person's font would have them, which is
+its letters' height and no more than two cells (`ink::ideograph`). A Korean font
+whose characters are narrower than its size isn't made larger than others are.
+Emoji stay in the middle, where Ghostty has them too.
+
+What is still different: a character the font lacks is made smaller when it is
+wider than its cell and something follows it, where Ghostty lets it lie over
+that; bold ideographs are bold, and Ghostty's are not; Arabic is joined at other
+places (neither is right); some symbols come from another of the system's fonts.
+
+### The person's configuration
+
+libghostty-vt reads no configuration, so `ghostty-config` does, from Ghostty's
+folders and in its order: `$XDG_CONFIG_HOME/ghostty` (`~/.config` when that
+isn't set), then on a Mac Application Support. `Reader::read` gives:
+
+- `Config`, where what nobody set is `None`. `TerminalSettings::of` puts it
+  over Ghostty's defaults, each system's own, as today's app has them with a
+  file or without.
+- `NotApplied`, each line without effect: its file, line, key, value and
+  reason (no such key, a wrong value, not supported, a file). A wrong line
+  stops nothing. The app writes them to its standard error, without the values,
+  until a settings page shows them.
+
+What holds it together:
+
+- **Nothing in the files is run**, and none is written. Their sizes and numbers
+  are bounded.
+- **An isolated run reads only below its own home** (`Places::within`),
+  whatever a file names and wherever a link leads.
+- **Themes are in the program**: Ghostty's own as one table (`src/themes.txt`),
+  so that a name finds the same one on every system. The person's folder is
+  looked in first; a name with a `/` in it is no way out of either. When
+  Ghostty's pin moves, `cargo run -p ghostty-config --example themes` writes
+  the table again, and a test says so.
+- **The keys start as Ghostty's own**, a table for macOS and one for the other
+  systems (`src/keybinds-*.txt`, from `Keybinds.init` in its `Config.zig`; a
+  test says when the pin has moved past them), with the few that Overterm has
+  otherwise over them (`TerminalSettings::keys`). The files change the result.
+- **No key is swallowed for nothing.** A default the app can't do yet stays in
+  `Config` with its action, but the pane isn't given it, and the program gets
+  the key. Once `performs` says yes to the action, the key works. A line of the
+  person's own that asks for such an action is among `NotApplied`; a default
+  never is. What the pane can't do itself it gives the app as
+  `PaneEvent::Asked`.
+- **Option is Alt by the keyboard** where nobody says: on Apple's two American
+  layouts, as Ghostty has it. GPUI says which layout it is and when it changes,
+  so no call of our own is needed.
+- **It is read again** when a file changes, the system turns light or dark, or
+  a key asks (`reload_config`); `TerminalPane::apply` changes a pane that is
+  open. Only the limits of the scrollback, the shell's integration and what is
+  started wait for the next terminal.
+- **`command` and `initial-command`** (`asked.rs`) come after `Launch.shell` and
+  before the person's shell; the second is for the first pane an app opens
+  (`Launch.started`). A line without a sign the system's shell would read is
+  started as it is, any other by `/bin/sh -c` or `cmd /c`; `shell:` always goes
+  there, `direct:` never. On Windows Ghostty has no `cmd` in between and knows
+  no quotes; here both work, and so do a path with spaces and an npm program's
+  name. A program that isn't found is said in the pane, and no other shell is
+  started for it. Its name is looked for in the app's own `PATH`, which is
+  short when a Mac's Finder started it: a whole path is safer.
+- **Our script goes by the program that is started**, and only when its
+  arguments leave it a person's shell (`-l`, `-i`; PowerShell's `-NoLogo`,
+  `-NoProfile`, `-ExecutionPolicy`). What `cmd` starts gets none, nor does a
+  shell behind another word (`exec zsh`, `env A=1 zsh`).
+
+### The fonts inside the app
+
+`desktop/crates/fonts` has what Ghostty has inside it: JetBrains Mono, upright
+and italic, each a file with every weight from 100 to 800, and the Nerd Fonts'
+symbols; on Linux the Bold and Bold Italic files of the same package too.
+`register` makes them known as the app starts, from the program's own
+memory; nothing is installed, and no other program sees them.
+
+- **JetBrains Mono is what is drawn when no `font-family` is set**, and stands
+  in for what the person's families lack, before the system's choice.
+- **An icon** (`runs::is_icon`) that the font lacks is drawn from the symbols.
+  It is made to fit its cell, or two when the next one is blank, as in Ghostty.
+  Ghostty has a table besides, of how each icon is sized with the others of its
+  set; here an icon is scaled by its own width.
+- **Bold and italic are the files' own**, where GPUI can choose them:
+
+| | Regular, italic | Bold | Icons, and standing in |
+|---|---|---|---|
+| macOS | yes | the file's 700 | yes |
+| Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons drawn by us from the file's outlines; JetBrains Mono yes |
+| Windows | yes | the file's 700 | icons by a run of their own; for text the system's choice: GPUI gives DirectWrite only installed fonts to stand in |
+
+On Linux GPUI takes no font without an "m", and the symbols have none: neither
+by name nor to stand in. The system's search would find an icon in whatever is
+installed: DejaVu Sans has other pictures at some of GitHub's (U+F400 to U+F441,
+U+EF00 to U+EF19). So the pane reads the icon's outline from the file
+(`fonts/src/outline.rs`) and gives it to GPUI as a small SVG (`icons.rs`). GPUI
+keeps one mask of it for every size, as of a glyph, and the colour is the
+text's.
+
+A window full of different icons, each in a colour, on Linux with a graphics
+card at 120 frames a second (the diagnosis `icons`):
+
+| | 81x24 cells: a frame made in | 199x55 | |
+|---|---|---|---|
+| the system's glyphs | 1.1 ms | 5.0 ms | 120 frames/s |
+| pictures, as it is | 1.0 ms | 6.0 ms | 120, and 113 to 119 frames/s |
+| paths in every frame | 11.8 ms | 57.8 ms | 59 and 10 frames/s |
+
+The slowest frame of the large one took 9 ms. They are as sharp as the text
+beside them, without the colours at its edges.
+
+**Emoji on Linux.** GPUI leaves a character the font lacks to cosmic-text there,
+which asks DejaVu Sans and Noto Sans Symbols2 before Noto Color Emoji: 😀 and ⌚
+came out in one colour. A font of colours can't be named, for it has no "m". But
+cosmic-text asks those of its list only in the weight of the text, and after
+them every font there is, first those with "Emoji" in their names. So emoji are
+runs of their own (`runs::is_emoji`, `ink::Inks::is_emoji`) in a font of ours,
+`OvertermEmoji.ttf`: an empty "m", no emoji, and weight 1, which no other has.
+What is an emoji is Ghostty's rule: U+FE0F asks for colour and U+FE0E for text,
+and without them it is as Unicode has it, so ❤ is text. The person's own font
+comes first for one that says nothing.
+
+This rests on cosmic-text 0.19's order, which nobody promises: a test with the
+system's fonts fails if it changes, and says it was skipped where no font of
+colours is installed. Without one, or with one that hasn't "Emoji" in its
+PostScript name, everything is as the system's search has it. One that asks to
+be text is still in colour if no other font has it.
+
+On macOS the fonts go to the system for this process
+(`CTFontManagerRegisterGraphicsFont`) and not to GPUI's `add_fonts`: GPUI takes
+one weight of a font from memory, and can't have it stand in for another. The
+system doesn't find a font's other weights from memory either, so the bold is
+registered beside the regular. On Linux the static files share the family's name
+with the variable ones, and GPUI tells them apart by weight; only that build has
+them, half a megabyte. `tests/drawn.rs` lays out a line in each style with the
+system's own text drawing, on all three systems, and measures its ink.
+
+**The files are checked in**, 3.6 MB, as what the notes' reading view and the
+drawings need is (`Resources/notes`): they change with a version of the fonts,
+a build needs no network for them, and what ships can be seen in the
+repository. Ghostty's source is fetched instead because it is 700 MB unpacked
+and is compiled. `Scripts/fetch-rust-fonts.sh` writes them, from the packages
+Ghostty's own build pins (`ghostty/build.zig.zon`), which Zig checks against
+their hashes; a test has the files' own. They are never changed: the Open Font
+License asks another name for a font that is. A change of Ghostty's pin asks for
+these to be compared.
+
+`OvertermEmoji.ttf`, 748 bytes, is ours and has no notice to carry:
+`Scripts/make-emoji-asks.py` writes it, and the same test has its hash. Only the
+Linux build has it.
+
+### Looking at the pane
+
+Its checks run in GPUI's test window (`src/pane/tests.rs`), and what they can't
+show is looked at with the app's `diagnose` feature, which is in no build that
+ships:
+
+```sh
+OVERTERM_ISOLATED=1 OVERTERM_DIAGNOSE=/tmp/look OVERTERM_DIAGNOSE_ONLY=pictures \
+  cargo run --release -p overterm-app --features diagnose
+```
+
+The app opens its window without activating it, types from inside, and writes to
+the folder: `recorded` what programs wrote, for a look beside Ghostty's drawing
+of it, `pictures` made-up screens (text in many scripts, the fonts' styles and
+icons, boxes, a process monitor, an agent's prompt, images), `configured` a
+configuration read by the app and changed while the window is open, `shell` a
+real shell and vim in an empty home, `measure` what frames, output and idling
+cost, `busy` whether two panes full of output and a table scrolled beside them
+keep the screen's rate, `icons` what a window full of icons costs, `images`
+what a pane costs when its images are at their limit (on a Mac with
+`MallocLargeCache=0`: its malloc keeps large blocks that were freed, and they
+count as the app's until the system wants them), `editor` the editor with a
+file, a search and a conflict, and what a file of 50 MB and one of a single
+line cost. Each run says first how long the first text took from the program's
+start. It never sends a key or a click to the system. On Linux GPUI can't take
+the picture: the file
+`showing` names the screen that is up, for a picture taken from outside.
+`measure` says which card drew, or that software did, whose numbers say nothing
+of a card's.
+
+On Linux GPUI gives a font whose weights are all in one file (Ubuntu Mono) its
+plain weight only: the pane draws bold itself where a family has none
+(`ink::twice`), which the app's own font has.
+
+A window others cover isn't drawn, which is the point of it; `measure`
+and `busy` keep theirs above them, for half a minute and for some fifteen
+seconds, and say when nobody could see it. `images` does the same.
+
+### To try by hand
+
+What no test here can show, since it takes a real keyboard, an input method, a
+screen reader or another app. The pane is done when a person has seen each of
+these, on a Mac, on X11, on Wayland and on Windows; with the shell at its
+prompt unless it says otherwise.
+
+| Try | What should happen |
+|---|---|
+| Turkish Q: `ğ ü ş ı ö ç İ`, then the dead keys `^` `¨` `~` before `a` and before a space | Each letter once; `â ä ã`; with the space the accent alone. While it waits the accent shows underlined at the cursor, and Esc or Backspace takes it away with nothing sent |
+| Mac: Option-e, then e | With a U.S. layout Option is Alt: the shell gets Alt-e. With any other, or `macos-option-as-alt = false`: `´` underlined, then `é` |
+| Hold a letter, an arrow, Backspace | It repeats at the system's rate and stops as the key is let go of; no accent menu on a Mac |
+| Japanese (`nihongo`, Space, Return) and Chinese Pinyin (`nihao`, 1) | What is composed is underlined at the cursor, wide, over what is there; the suggestions open right below it, also at the right edge, on the last row, after a scroll and on a second screen of another scale; Return only accepts, and the text arrives once |
+| Change the input method or click another window while composing | Nothing is typed twice or lost without being seen, and the next key works |
+| VoiceOver (Mac), Orca (Linux) with the pane in front: run `echo hello` | It says it is a terminal and reads the last lines; new output can be read, and long output doesn't make it or the app stop |
+| Trackpad, slowly, over a long scrollback; then in `less` and `vim` | The text follows the finger by the pixel and stays where it is let go of, with no jump of a line; a flick runs out smoothly. In the programs whole lines, none lost in a slow move |
+| Drop a file named `a b'ş.txt` from the file manager, then two at once | The paths, quoted for the shell, with a space between; nothing is run. `ls` with them finds the files |
+| Mac: `sudo -k true`, and look at the password prompt; then change to another app and back; then Ctrl-C | Secure Keyboard Entry is on only while the prompt waits and this app is in front (`ioreg -l -w 0 \| grep SecureInput` has its process's number); after it, other apps' shortcuts work again. Nothing of it on Linux |
+| Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
+| Click in a command that is typed, on a wide character, past the end | The cursor goes there |
+| Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
+
+## The editor
+
+Cores without an interface, and what people see over them.
+
+### The text (`overterm-text`)
+
+- **The rope is `ropey` 2.0.0-beta.1**, pinned exactly: it counts bytes,
+  characters, UTF-16 units and lines in the tree itself, a copy costs nothing,
+  and it is the rope of the view below, so the two share one text. It is a
+  beta: `tests/random.rs` holds random edits, undo and commands against a plain
+  `String` (`PROPTEST_CASES=60000 cargo test --release -p overterm-text --test
+  random` for a long run).
+- **Places are bytes**; `position` turns them into the other three.
+- **`Buffer`** is the text with its undo, a run of typing or of deleting one
+  step. Every edit gives back `Splice`s: what the syntax and the view follow.
+- **`Document`** is a buffer and its file. Saving is a value to run on another
+  thread. It writes a file beside the old one and renames it into place,
+  keeping permissions, links, line endings, a byte order mark and UTF-16. A
+  file changed outside is never written over: the save, or `Outcome`, gives a
+  `Conflict` back, and the person chooses its `Resolution`. A file that isn't
+  text is refused, one that isn't Unicode opens read only, and past 256 MB
+  nothing opens.
+- **Saving on Windows** (`replace.rs`) takes more: a rename gives the file its
+  folder's rights, so that a private one could be read by others, and is refused
+  while anybody has it open. `ReplaceFileW` hands on the rights, the other
+  streams and the time it was made; the new file has the old one's rights before
+  there is any text in it. Where that can't be (a program has the file open and
+  doesn't let it be renamed, or the disk doesn't know how) the file itself is
+  written, once the text is whole beside it: that stays until it is on the disk,
+  and the error names it if the writing fails half way. A program that allows
+  neither, or has locked a part, still stops a save, and nothing has changed.
+  The owner stays too: a new file is whoever's saves, or all administrators' if
+  Overterm runs as one, so a file that belongs to anybody else is always written
+  in place. So is one that has fewer rights than its folder hands on and doesn't
+  say that it is to stay so (moved there, or a tool's doing): `ReplaceFileW`
+  works a file's list out anew, and it would come out open to everybody the
+  folder lets in. What comes out as much is set again as it was, to the letter.
+- **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
+
+### The syntax (`overterm-syntax`)
+
+- **The pin** is `grammars/build.zig.zon`: Helix's release, each grammar at the
+  revision that release names, each with the hash Zig checks. They are one set:
+  bump them together, from Helix's `languages.toml`, then the revisions in the
+  licences' `source.toml`. A test compiles every query. Of two patterns for the
+  same node, the later wins.
+- **Built once a machine**, as Ghostty's core is, in `~/.cargo/overterm/syntax`
+  (25 MB, some seconds), always optimised, by the system's C and C++ compiler.
+  The program is about 25 MB larger for them, 4 MB compressed.
+- **`Syntax` stays with the interface.** `edit` moves what it knew with the
+  text; `parse` gives work for another thread, which `finish` takes back. Past
+  8 MB, or ten seconds, a text stays plain.
+- **`Tree::highlights`** says what is in some lines, the languages inside them
+  too, and `paint` makes one style a place of it.
+
+On an M1 Max, in release:
+
+| | |
+|---|---|
+| A 50 MB file opened, saved | 48 ms, 92 ms; 120 MB of memory |
+| A key in it, and all its matches of a word | 1 µs, 15 ms |
+| 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
+| 80 lines' highlights | 0.6 ms |
+
+### The language servers (`overterm-lsp`)
+
+The client of the Language Server Protocol, not joined to the editor yet. The
+crate's documentation says how it will be, and what each server may run of a
+checkout (`cargo doc -p overterm-lsp --open`).
+
+- **One server for each language and project**, shared by its texts, started by
+  the first and ended five minutes after the last. Shut down in the protocol's
+  order, then by force, with all it started. `Servers::shutdown` waits for that.
+- **The list is code** (`list.rs`): a language's files, what marks its project's
+  folder, and which programs may be its server, the first that is here. Nothing
+  is downloaded, and nothing in a checkout names a program or its options.
+- **terraform-ls gets no credential**: `environment.rs` has what is taken from
+  its environment, and it lives in an empty home folder.
+- **No async runtime.** Threads of the server's write, read and watch; answers
+  are futures any executor waits for. Dropping one cancels the question.
+- **Changes are the buffer's splices**, sent as they come, in the units settled
+  with the server: UTF-8, or UTF-16 for those that know no other. One that takes
+  only whole texts gets one a quarter of a second after the last key.
+- **Nothing it sends is taken as it is**: `wire.rs`, `documents.rs`, `line.rs`
+  and `hear.rs` have the bounds, `edits.rs` what a rename may touch.
+
+The tests' server is `overterm-lsp-fake`, which misbehaves as it is told to.
+Real ones are asked only by hand: `OVERTERM_LSP_TESTS=1 cargo test -p
+overterm-lsp --test real -- --nocapture`, those of gopls, clangd, sourcekit-lsp
+and rust-analyzer that are installed, in a home of their own, Go without the
+network.
+
+On an M1 Max in release, a key in 10 MB of source (`cargo test --release -p
+overterm-lsp --test speed -- --ignored --nocapture`), half and 99 of 100 below:
+
+| | |
+|---|---|
+| The interface's thread, the buffer's own edit in it | 7 µs, 23 µs |
+| Until what a server that answers at once says of it is here | 70 µs, 0.3 ms |
+| The same for one that takes whole texts, the quarter of a second in it | 0.3 s, 0.4 s |
+
+### Vim's keys (`overterm-vim`)
+
+The Swift app's Vim mode as a core. **The editor isn't joined to it yet**;
+`cargo doc -p overterm-vim --open` says how it will be.
+
+- **A key goes in with the pane as it is, and what to do comes back**, a list of
+  `Do`: an edit with the cursor it leaves, a selection, steps joined, undone or
+  done again, a scroll, a save. The engine holds no text and touches no view.
+- **In insert mode the pane types**, input methods and all. The engine takes
+  only Esc, and hears what was typed from the text's changes.
+- **The answers are data**: `tests/cases/engine.json` has every case of the
+  Swift engine's tests, `tests/cases/vim.json` 1,532 more that Vim itself
+  answered (`cargo test -p overterm-vim --test cases -- --ignored` asks the one
+  installed again). Where the Swift engine isn't as Vim is, this one is, but for
+  the groups named "not as Vim does"; each group says why.
+- `tests/random.rs` presses any keys on any text (`PROPTEST_CASES=300000 cargo
+  test --release -p overterm-vim --test random` for a long run).
+
+It has motions, operators with text objects, registers, marks, visual mode by
+letters and by lines, `.`, search, `:s` and the `:` commands an editor has. A
+pattern is one of Rust's `regex`, as in the find bar, not Vim's. It doesn't
+have macros, blocks (`^V`), sentences, tags, numbered registers, `:g`, `^A`,
+or `^R` while inserting.
+
+On an M1 Max, in release, the engine's part of a key in 50 MB, the slowest of
+its start, its middle and its end:
+
+| | |
+|---|---|
+| A motion, an operator, an insert, `u`, `.` | 27 µs at the most |
+| `*`, a search that finds near by | 0.3 ms |
+| A search through all of it; `yG`, `dG` | 18 ms; 31 ms |
+| `:%s` with 940,000 replacements | 1.6 s |
+| The same keys in one line of 50 MB | 40 µs; a block that isn't there 78 ms |
+
+### What people see (`overterm-editor`)
+
+**It is built on the editor of `gpui-base` 1.1.0** (Apache-2.0, part of
+gpui-kit; not the styled `gpui-component`), pinned exactly: it draws, scrolls,
+wraps, moves carets, and tells a screen reader. It is made for our GPUI and has
+our rope. Everything else is ours. `cargo doc -p overterm-editor --open` has
+the interface; it is one type, `EditorPane`.
+
+- **The view never edits.** It is read-only for good, so its own history never
+  runs: a key goes to a command of ours, that to the `Buffer`, and what the
+  buffer did (its `Splice`s) is done again in the view (`bridge.rs`). What an
+  input method composes goes the same way, for our `InputHandler` is registered
+  after the view's. `tests/random.rs` holds the two texts beside each other
+  after any mix of typing, composing, every command, undo and others' texts
+  (`PROPTEST_CASES=4000` for a long run).
+- **A long text comes in pieces** (`filling.rs`). The view measures every line
+  it is given, on the interface's thread, about 30 ms a MB. It gets as much as
+  fills the window at once and the rest between keys and frames; the buffer has
+  all of it, so what is typed, saved, found or undone meanwhile is the whole
+  text's. So does what replaces more than 1 MB at once.
+- **The keys are one list** (`keys.rs`): each command's name, its keys on each
+  system, and where it works. A shortcut system takes it from there.
+- **Colours are one table**, `Look`, made from the terminal's until the app has
+  a look of its own: `Look::of_terminal`, `EditorPane::set_look`.
+- **Parsing, highlights and finding** are on other threads; the view is given
+  what is on the screen and a little more.
+- **A file is watched** by its folder, never the home folder: there, and where
+  nothing watches, it is asked every two seconds while its window is in front.
+  On Windows it is watched from its checkout's top (the nearest folder above
+  with a `.git`), so that the worktree can still be moved. Changes are looked
+  through on the watcher's thread: a build writing thousands of files, beside
+  the open one too, never wakes the interface.
+  - From the top is not for the others. On Linux every folder is a watch, and a
+    person has a number of them for all programs, 65,536 on the machine tried:
+    30,000 folders took 0.3 s and half of that, 100,000 can't be had. A Mac
+    would compute 50 ms for every 20,000 files written elsewhere, and does
+    nothing now. Windows computes about 0.8 s for them, in the 12 s it takes to
+    write them (`cargo run --release -p overterm-platform --example following`).
+  - When a folder above is renamed, Linux tells nobody who watches the one
+    below: the file is found gone at the next look, when its window is gone
+    back to or it is saved.
+- **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
+  line or a whole area, read-only, no line numbers. `EditorEvent` tells of
+  changes and, for a line, of Return.
+
+Until there are tabs, `overterm-app <file>` opens a file in a window of its own.
+
+What it doesn't do: replace, compare the two sides of a conflict, fold, a
+context menu, a middle click's paste on Linux, a file that isn't there yet, or
+letting assistive programs change the text (they read it, and type as a
+keyboard does). A line over 10,000 bytes has no colours, and a text with one
+is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
+work as the view has them (Option- or Alt-click, one above or below, the next
+occurrence).
+
+On an M1 Max in release, milliseconds of the interface's thread, half of them
+below the first number and all below the second:
+
+| | 50 MB of source | 7.9 MB in its colours | one line of 5 MB |
+|---|---|---|---|
+| A key and its frame | 0.8, 2.0 | 1.5, 3.8 | 9.4, 15 |
+| Scrolled three lines, a frame | 0.8, 1.2 | 0.8, 1.1 | 0.1, 0.2 |
+| Scrolled five screens, a frame | 2.7, 8.5 | 2.6, 8.0 | 0.1, 0.2 |
+| The next match and its frame | 1.6, 2.8 | 1.6, 2.8 | 0.2, 0.4 |
+| Its beginning given to the view | 17 | 9 | 19 |
+| All its lines indented; taken back | 900; 580 | 240; 95 | 9; 8 |
+| Another text in its place; taken back | 30; 48 | 120; 61 | 150; 100 |
+
+In the app's own window nothing held it over 12 ms: not a file of 50 MB coming
+in, nor keys, scrolling and finding in it. The beginning of one is there 80 ms
+after it was asked for, and it takes 470 MB, since the view keeps a rope and a
+map of the lines of its own. **Over what was aimed at** (8 ms a
+key and a frame, 50 ms for anything) are a key in a line of 5 MB, for the view
+indexes such a line again whole; five screens scrolled at once, at worst; and
+what changes a text of many megabytes all over, a command on every line or
+another text in its place, for a `Buffer` is edited on the interface's thread.
+
+`OVERTERM_MEASURE=<file> cargo test --release -p overterm-editor --lib --
+--ignored --nocapture measure` says them for any file (a copy of it), and the
+app's `diagnose` (`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
+
+#### Pictures without a screen
+
+GPUI draws a window nobody has to see, on macOS (Metal) and on Linux (Vulkan,
+software's too), and gives its picture back. `tests/pictures.rs` does it, and
+any crate's tests can: `HeadlessAppContext::with_platform` with the system's
+text (`AppleTextSystem`, `CosmicTextSystem`) and its headless renderer
+(`MetalHeadlessRenderer`, `WgpuHeadlessRenderer`), both from GPUI's crates with
+their `test-support` feature, then `open_window`, `window.draw`, and
+`capture_screenshot`. `window.activate_window()` first: a window that isn't the
+active one shows no caret and no selection. Windows has no such renderer. A
+test looks for colours, not for a whole picture: fonts differ between
+machines. `OVERTERM_PICTURES=<folder>` keeps them to look at.
+
+### To try by hand in the editor
+
+`cargo run --release -p overterm-app -- <file>`, on a Mac, on X11 and on
+Wayland.
+
+| Try | What should happen |
+|---|---|
+| Turkish Q: `ğ ü ş ı ö ç İ`; dead keys `^` `¨` `~` before `a` | Each letter once; `â ä ã`, the accent underlined while it waits; one undo takes back what was typed at a go |
+| Mac: hold `e`, choose `é` | It takes the `e`'s place |
+| Japanese (`nihongo`, Space, Return), Chinese Pinyin (`nihao`, 1) | Underlined at the caret; the suggestions open right below it, also after a scroll; the text arrives once; one undo takes back the word; Esc while composing leaves the text as it was |
+| The same with two carets (Option-click, or Alt) | It is composed at one and arrives at both |
+| Click elsewhere, or change the window, while composing | What was composed stays, once, and the next key works |
+| VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
+| Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
+| Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
+| Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
+
+## The notes
+
+`core/crates/notes` (`overterm-notes`) is a vault with no interface.
+`cargo doc -p overterm-notes --open` has all of it; its front page says which
+module does what. Obsidian's documentation decides what a text means, and the
+Swift app where that is silent.
+
+- **The vault is a folder that others write too.** `Vault` compares a file with
+  what was read and replaces it in one step; when it says something else by
+  now, nothing is written and `Problem::Changed` says so. On a Mac the system's
+  file coordinator is asked first, as iCloud and Obsidian expect (`access.rs`),
+  but not to go over the whole vault: it takes a millisecond a note. A note
+  that is only in the cloud is named, never fetched by a search. `.obsidian/`
+  is read and never written.
+- **A file is named by its path in the vault**, with `/` on every system. Names
+  are compared in one case and one Unicode form (`names::key`), since macOS may
+  give `é` as two characters and a link is typed with one. The spelling on the
+  disk stays.
+- **Places are bytes, between two characters; lines count from 0.** A text is
+  changed by `Change`s of `overterm-text`, so an editor applies what `writing`,
+  `completion` or a rename gives it as any other edit, and undoes it.
+- **The disk is read elsewhere, the index is asked here.** `Update::all` and
+  `Update::of` run on another thread, `Index::take` takes what they read, one
+  changed note in less than a millisecond. The same split holds for a search,
+  a rename and the graph's layout: a value is made from the index, then run.
+- **Obsidian's rules are data**, in `tests/data`: a text and what it means.
+  Random texts are held to one rule: nothing panics, and every place is in the
+  text.
+- **What Overterm wrote into closed notes can be put back** for a week
+  (`undo`), from its own folder, while the notes still say it.
+- **`Scope` says which notes agents may reach**, by the path as written and as
+  the disk has it, and `is_withheld` which notes keep themselves out.
+
+Not here: the reading view, Live Preview's attributes, and the agents' tools.
+
+On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
+
+| | |
+|---|---|
+| First index: read, then taken in | 140 ms, 235 ms; 40 MB |
+| One changed note: read, then taken in | 0.1 ms, 0.4 ms |
+| Every note searched for two words | 110 ms |
+| A note by its name; what `[[` offers | 2 ms; 3 ms |
+| A notes table; a base | 3 ms; 5 ms |
+| The graph: made, then laid out | 32 ms, 780 ms |
+| A rename that writes 2,000 notes | 9 s, of the disk having each for certain |
+
+`cargo run --release -p overterm-notes --example measure_notes` says them again, in a
+temporary folder. No test and no measurement opens a person's vault.
+
+## 3D files (`overterm-model3d`)
+
+A file's bytes in; meshes, where each stands, colours, pictures, units and
+notes out, or a sentence for a person. Nothing is drawn here.
+
+| Format | What is read | What isn't |
+|---|---|---|
+| STL | text and binary, two makers' colours in it, separate shells counted | |
+| OBJ | groups, polygons, `Kd` colours and `map_Kd` pictures | curves, lines, points |
+| PLY | text and both binaries, colours of points and faces | clouds of points |
+| 3MF | objects in objects, units, colours and materials, what Bambu Studio, OrcaSlicer and PrusaSlicer say of parts | pictures, beam lattices, encrypted ones |
+| glTF, GLB | the scene, strips and fans, sparse and quantised numbers, base colours and pictures | Draco and Meshopt; other maps; skins and animation (as modelled) |
+| STEP | AP203, AP214, AP242: assemblies, names, colours, units, every kind of surface | AP242's own triangles, dimensions (PMI) |
+| IGES | trimmed and bounded surfaces, solids of faces, groups placed again, colours | solids of blocks and cylinders (CSG), drawings |
+| BREP | OpenCASCADE's text form | its binary form |
+| USD | text, bytes and packages; layers, inherits, variants, references, payloads, specializes; meshes and their subsets, solids, instancers, preview materials | value clips; skins and animation (the first moment); curves, points, volumes; MaterialX |
+
+**The readers are ours.** Looked at in December 2026, of what `deny.toml`
+allows:
+
+- STEP: nothing old enough. OpenCASCADE, what the Swift app has, is LGPL, two
+  and a half million lines of C++, or WebAssembly that needs an engine. Of the
+  crates in Rust that make triangles, most younger than half
+  a year, the best (`haecceity`, 0.7) reads what we do, with 420,000 lines
+  behind it and 44 releases in two months. If ours has to be given up,
+  that is the one.
+- USD: `openusd` 0.9 reads more of it than we do, in 160,000 lines, one file of
+  them under Pixar's own licence (TOST 1.0), which `deny.toml` doesn't allow and
+  `cargo deny` doesn't notice.
+- The other five are small, all of them together 2,500 lines here.
+
+What others do is a constrained Delaunay triangulation (`spade`), pictures
+(`image`), deflate (`miniz_oxide`) and JSON.
+
+**Exact surfaces** (`cad`): each face's edges are cut into points once, shared
+by the two faces, then laid out in the surface's own two directions and
+triangulated there, with more points where it bends: enough for a triangle
+to stay within 0.1 % of the body's size of its surface, and for a curve to turn
+20° at most between two points.
+
+**How we know.** The Swift app's test files give the same triangles, sizes and
+colours. Real files were laid beside today's readers by box and area: of the
+377 STEP files OpenCASCADE 7.6.1 reads (KiCad's parts, NIST's and CAx-IF's test
+cases) 376 are alike, and in the last it draws whole balls where the file has
+parts of them; of 100 IGES and BREP files 99, the last with 3.5 % less surface;
+of the 125 USD files ModelIO shows something of, 100 are the same, 24
+differ where ours is finer or keeps to the format, and one is made only of files
+outside its folder, which the Swift app refuses too. `cargo run --release -p
+overterm-model3d --example facts -- <files>` prints what was compared. The files
+aren't checked in.
+
+### The process
+
+The app never reads a 3D file itself. `process::Reader` starts `overterm-model`
+(it has to lie beside the app), writes the file to its standard input and has
+the model back in a form of our own (`wire`), checked again number by number.
+A file beside the model, a texture or a USD layer, is asked for by name; the
+app answers from the model's own folder, never through a link that leads out.
+
+Before the process reads a byte of the file it closes itself off. This needs no
+privileges and no crate. On Windows nearly all of it is done as the process is
+started (`Command::confined`, in `overterm-platform`), and one that wasn't
+started so reads nothing:
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | an AppContainer without capabilities, a job; by itself, mitigations |
+| files | none | none | none |
+| network | none | none | none |
+| other programs | none | none | none |
+| memory (4 GB) | counted | counted, `RLIMIT_AS` | counted, the job's |
+| processor (300 s) | `RLIMIT_CPU` | `RLIMIT_CPU` | the job's |
+| time (180 s), a person's stop | the app's | the app's | the app's |
+
+Memory is counted by the process's allocator: past the limit it says so and
+ends. Where the system won't close it off, nothing is read. `overterm-model
+--check <folder with a file called "file">` tries each way out and says how
+that went; from a shell on Windows it says "not closed".
+
+**What stays on a person's computer (Windows).** Windows starts nothing in an
+AppContainer it has no profile of. The app's is made with the first file it
+reads and kept: the folder `%LOCALAPPDATA%\Packages\overterm.confined`, and keys
+under `HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\
+Windows\CurrentVersion\AppContainer`. Nothing is ever put in it. **An uninstaller
+has to take it away**, with `DeleteAppContainerProfile("overterm.confined")`.
+Isolated runs and tests have `overterm.confined.isolated`, deleted when the last
+of them has no such process any more; one that was killed leaves it to the next.
+The tests that need it run only where `OVERTERM_CONFINED_TESTS` is set, as on
+GitHub.
+
+Two readers at once are in the same container, and not closed off from each
+other: one that a file has taken over could read what the other holds, or change
+the model it gives. It can tell nobody, having no files and no network but its
+answer to the app, which is a model and names of files beside its own. So the
+worst is a wrong picture of another file.
+
+**Damaged files.** `tests/models/hostile.rs` damages every test file from fixed
+seeds, thirty times each in a normal run. No reader panics; `spade` can, at a
+face whose loops cross, and that is caught where the face is made, so the
+program can't be built with `panic = "abort"`. For a long run, or with files of
+your own:
+
+```sh
+OVERTERM_MODEL3D_FUZZ=20000 OVERTERM_MODEL3D_SEED=1 \
+  CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
+  cargo test --release -p overterm-model3d --test models nothing_damaged -- --nocapture
+OVERTERM_MODEL3D_FILES=<folder> …   # its files in place of the tests' own
+```
+
+On an M1 Max, in release, from the file to the model in the app:
+
+| | Time | The process's memory | The app's |
+|---|---|---|---|
+| A bracket, or the tests' STEP and USDZ | 12 ms, nearly all of it the start | | |
+| An STL of 1 million triangles (50 MB) | 130 ms | 157 MB | 21 MB |
+| An STL of 5 million (250 MB) | 640 ms | 470 MB | 93 MB, the model itself |
+
+The program is 3 MB.
+
+## Licences and advisories
+
+`make rust-deny` (CI too) refuses a crate whose licence isn't in `deny.toml`:
+every GPL, LGPL and AGPL, and one with no licence or an unknown one. It also
+refuses a crate with a known vulnerability, a yanked version, and anything not
+from crates.io. Zed's editor and terminal crates are GPL; GPUI is Apache-2.0.
+
+GPUI 0.3.0's whole tree passes, on every platform and with every feature we
+use. Three of its crates are MPL-2.0, which covers their own files and nothing
+of ours, and are allowed by name: `dwrote`, `option-ext`, and `cbindgen`, which
+only runs in a build.
+
+The weekly dependency check (`Scripts/check-dependencies.sh`) opens an issue
+for a new minor or major version of a crate ours name, and of Rust; patch
+releases come with `cargo update`. The same workflow looks for new advisories
+against crates that haven't moved. GitHub runs scheduled workflows from `main`
+only, so both begin when `rust` is merged; until then CI's own check is the
+only one, at each change.
+
+### Acknowledgements
+
+`make rust-licenses` writes `target/licenses`: `index.json` and the texts it
+names, for the app to ship beside itself and show offline. An entry has the
+Swift app's fields (`group`, `name`, `version`, `license`, `url`), with
+
+- `systems`: which of macOS, Linux and Windows ship it;
+- `texts`: each a `title` and a `file`, since a crate often has two and many
+  crates share one, which is written once;
+- `note`: said when the authors gave no text. None is ever made up.
+
+It holds the crates in `overterm-app` for `deny.toml`'s targets, not those that
+only run in a build or a test (build scripts', procedural macros'), then
+Ghostty's terminal core, what is linked into it, the fonts, tree-sitter's
+grammars and Helix's queries, and Zig's and Rust's own libraries.
+
+**The list isn't checked in.** It is made from `Cargo.lock` and the crates' own
+sources, so it can't fall behind and two people can't conflict over it: a
+dependency that carries its licence, as most do, needs nothing. What is checked
+in is only what can't be read there, a folder each in `core/crates/licenses`,
+and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
+
+- `upstream/<project>`: the texts of crates published without theirs, copied
+  from their repository at the commit they were published from
+  (`.cargo_vcs_info.json` in the crate names it). `source.toml` says which
+  crates, each at a version: `"0.24"` takes every 0.24.x, so patch releases
+  pass and a new series is looked at. Where the authors gave no text, `note`
+  says so. A line whose crate is gone or has its own text now is refused.
+- `pinned/<part>`: what isn't a crate. `pin` is a line that has to stand in
+  `pin_file`: a new Ghostty, Zig or Rust asks for its texts to be looked at.
+
+cargo-about was tried in its place (0.9.3). For a crate without a text it fills
+in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one
+crate's copyright line under another's name, and it lists procedural macros.
+
+## CI
+
+`.github/workflows/rust.yml` runs for pull requests into `rust` and pushes to
+it: formatting, licences, their texts and advisories on Linux; clippy with warnings refused,
+the tests and the app's build on macOS, Linux and Windows. A push builds the
+app in release. The Swift app's CI (`ci.yml`), its version rule with it, is for
+`main` alone and doesn't run for `rust`.
+
+The version hook does run on commits (`make hooks`), and `VERSION` stays
+`main`'s: `SKIP_VERSION_CHECK=1 git commit …` when a commit here touches
+`Scripts/`, the `Makefile` or `mise.toml`.
+
+## Build times and disk
+
+On an M1 Max (10 cores), the crates already downloaded, the app an empty window
+and GPUI's 600 crates under it (December 2026):
+
+| | Time | `target` |
+|---|---|---|
+| Debug, from nothing, Ghostty's terminal core too | 81 s | 1.0 GB |
+| Debug, nothing changed | 0.4 s | |
+| Debug, a line in the app | 0.8 s | |
+| Tests and clippy after that | 2 s, 16 s | 1.1 GB |
+| Release, from nothing | 78 s | 0.8 GB more |
+| Release, a line in the app | 15 s | |
+
+The dependencies are built without debug info and our crates with line numbers
+only: `[profile.dev]` in the root. For a debugger's variables, build once with
+`CARGO_PROFILE_DEV_DEBUG=full`. A release is optimised across crates
+(`lto = "thin"`), which is its 15 seconds. The program is 8 MB.
+
+**Don't share a build folder between worktrees** (`CARGO_TARGET_DIR`,
+`build.build-dir`). Tried, with two checkouts whose only difference was the
+window's title: the second one's app wasn't compiled at all, and later the
+first one's was the second's. Cargo names a workspace's own crates by their
+place in the workspace, the same in every worktree, and trusts the files'
+dates. `cargo clean` in one also emptied it for both.
+
+What worktrees do share safely, with nothing to set: the crates' sources
+(`~/.cargo/registry`), Ghostty's terminal core and the grammars.
+
+To begin a new worktree without the first build and its GB:
+
+```sh
+make rust-seed FROM=../another-worktree
+```
+
+It copies that worktree's `target`, sharing its disk blocks where the file
+system can (APFS does), and drops our own crates' builds from the copy, so that
+only the dependencies', which are the same everywhere, are kept. Measured: 3
+seconds for the copy, 4 for the first build, 70 MB of disk; and its own code in
+its app in the case that failed above. Not while the other worktree is
+building.

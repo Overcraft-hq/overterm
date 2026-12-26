@@ -1,0 +1,80 @@
+[
+  {
+    "name": "backlinks, tags and tasks",
+    "notes": {
+      "A.md": "---\ntags: [work]\n---\nSee [[B]] and [[Missing]]. #work/overterm\n- [ ] do it",
+      "B.md": "Back to [[A#Top]], [[B]] itself. #home\n- [x] done"
+    },
+    "backlinks": {"B.md": [["A.md", null]], "A.md": [["B.md", "Top"]]},
+    "unresolved": {"Missing": ["A.md"]},
+    "tags": {"work": 1, "work/overterm": 1, "home": 1},
+    "tagged": {"work": ["A.md"], "#WORK": ["A.md"], "wor": []},
+    "tasks": ["do it", "done"]
+  },
+  {
+    "name": "a note written later answers the links that were waiting for it",
+    "notes": {
+      "A.md": "See [[B]] and [[Missing]].",
+      "B.md": "[[A]]",
+      "Missing.md": ""
+    },
+    "backlinks": {"Missing.md": [["A.md", null]], "B.md": [["A.md", null]]},
+    "unresolved": {}
+  },
+  {
+    "name": "a note's own links, and the ones not written yet",
+    "notes": {
+      "A.md": "[[B]], [[Later]], [[b]] again, [[later]], [[A]] itself, [[#Top]], ![[gone.png]], [[Next.md]]",
+      "B.md": ""
+    },
+    "outgoing": {"A.md": [["B.md"], ["Later", "Next.md"]], "B.md": [[], []], "Nothing.md": [[], []]}
+  },
+  {
+    "name": "a search ranks names first",
+    "notes": {
+      "Projects/Overterm.md": "",
+      "Overview.md": "",
+      "Old/Plan.md": "---\naliases: [Overterm plan]\n---"
+    },
+    "find": {
+      "over": ["Overview.md", "Projects/Overterm.md", "Old/Plan.md"],
+      "old": ["Old/Plan.md"],
+      "ÖVER": ["Overview.md", "Projects/Overterm.md", "Old/Plan.md"]
+    }
+  },
+  {
+    "name": "what goes to the trash, and the links it breaks",
+    "notes": {
+      "Projects/Plan.md": "[[Ideas]]",
+      "Projects/Ideas.md": "",
+      "Welcome.md": "[[Plan]] [[Ideas]]",
+      "Daily.md": "[[Plan]]",
+      "Log.md": "[[Plan]]",
+      "Zed.md": "[[Plan]]",
+      "Lonely.md": ""
+    },
+    "trash": {
+      "Projects/Plan.md": "4 notes link to it — “Daily”, “Log”, “Welcome” and 1 more — and those links will break.",
+      "Projects/Ideas.md": "2 notes link to it — “Plan” and “Welcome” — and those links will break.",
+      "Lonely.md": null,
+      "Projects": "It holds 2 notes. 4 notes link into it — “Daily”, “Log”, “Welcome” and 1 more — and those links will break.",
+      "Empty": null
+    }
+  },
+  {
+    "name": "beyond Swift: a tag's cases are one tag, and a parent is counted once a note",
+    "notes": {
+      "A.md": "#Work/a #work/b #work",
+      "B.md": "#WORK/A"
+    },
+    "tags": {"Work": 2, "Work/a": 2, "work/b": 1}
+  },
+  {
+    "name": "beyond Swift: a link in a property is a link",
+    "notes": {
+      "A.md": "---\nup: \"[[B|parent]]\"\n---\n",
+      "B.md": ""
+    },
+    "backlinks": {"B.md": [["A.md", null]]}
+  }
+]

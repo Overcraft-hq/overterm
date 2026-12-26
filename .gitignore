@@ -13,3 +13,7 @@ Frameworks/
 
 # This Mac's make settings (SIGN_IDENTITY for make install).
 local.mk
+
+# Cargo's builds (docs/rust.md).
+/target/
+/target.seed/

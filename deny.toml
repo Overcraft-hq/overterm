@@ -1,0 +1,56 @@
+# What the Rust crates may be (docs/rust.md, Licences and advisories):
+# `make rust-deny`, and CI. A licence not listed here is refused, GPL, LGPL,
+# AGPL and unknown ones with it. Adding one, or an exception, is the owner's
+# decision, in a commit of its own that says why.
+
+[graph]
+# What the app is built for: a crate only another platform uses isn't ours.
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+]
+all-features = true
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# Permissive ones: a notice to carry, no more.
+allow = [
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Zlib",
+]
+# MPL-2.0 asks for the source of the crate's own files, changed or not, and
+# nothing of ours: allowed crate by crate. All three come with GPUI.
+exceptions = [
+  { crate = "cbindgen", allow = ["MPL-2.0"] },   # runs in a build, in no binary
+  { crate = "dwrote", allow = ["MPL-2.0"] },     # Windows' text
+  { crate = "option-ext", allow = ["MPL-2.0"] }, # by way of `dirs`
+]
+
+[advisories]
+version = 2
+# Known vulnerabilities and unsound crates always fail. Unmaintained ones
+# fail when a crate of ours names them; further down there is nothing to do.
+unmaintained = "workspace"
+unsound = "all"
+yanked = "deny"
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# crates.io only: a git dependency is pinned by nothing that lasts.
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -3,7 +3,8 @@ APP := Overterm.app
 # This Mac's own settings, untracked (see .gitignore): SIGN_IDENTITY.
 -include local.mk
 
-.PHONY: ghosttykit treesitter duckdb icon themes build test test-changed e2e app dmg run install signed-spike clean hooks
+.PHONY: ghosttykit treesitter duckdb icon themes build test test-changed e2e app dmg run install signed-spike clean hooks \
+	rust rust-run rust-test rust-lint rust-deny rust-licenses rust-bindings rust-seed rust-clean
 
 ## ghosttykit: build Frameworks/GhosttyKit.xcframework from the pinned Ghostty
 ghosttykit:
@@ -123,6 +124,61 @@ endif
 ## app change unless VERSION is past the last release, with a CHANGELOG entry
 hooks:
 	git config core.hooksPath .githooks
+
+# Overterm in Rust (docs/rust.md). Through mise when it is there, for the
+# pinned Rust, Zig and cargo-deny; else what is on PATH — rustup takes the
+# pinned Rust from rust-toolchain.toml by itself.
+WITH_TOOLS := $(if $(shell command -v mise 2>/dev/null),mise exec --,)
+
+## rust: build the Rust app; CONFIG=debug (as for make app) the debug one
+rust:
+	$(WITH_TOOLS) cargo build --package overterm-app $(if $(filter debug,$(CONFIG)),,--release)
+
+## rust-run: build the debug Rust app and open its window
+rust-run:
+	$(WITH_TOOLS) cargo run --package overterm-app
+
+## rust-test: every Rust crate's tests
+rust-test:
+	$(WITH_TOOLS) cargo test --workspace
+
+## rust-lint: what CI refuses: formatting (make rust-lint FIX=1 puts it
+## right), clippy's warnings
+rust-lint:
+	$(WITH_TOOLS) cargo fmt --all $(if $(FIX),,--check)
+	$(WITH_TOOLS) cargo clippy --workspace --all-targets --locked -- -D warnings
+
+## rust-deny: the crates' licences and known vulnerabilities (deny.toml)
+rust-deny:
+	$(WITH_TOOLS) cargo deny --locked check
+
+## rust-bindings: write core/crates/ghostty-vt-sys/src/bindings.rs again from
+## the pinned Ghostty's headers, after moving the pin (docs/rust.md); needs
+## libclang, which Xcode has
+rust-bindings:
+	$(WITH_TOOLS) cargo run --package ghostty-vt-sys --features generate --example bindings
+	$(WITH_TOOLS) cargo fmt --package ghostty-vt-sys
+
+## rust-licenses: what the app ships and under which licences, as its page
+## shows them, to target/licenses (docs/rust.md); CHECK=1 only says what lacks a text
+rust-licenses:
+	$(WITH_TOOLS) cargo run --quiet --locked --package overterm-licenses $(if $(CHECK),-- --check)
+
+## rust-seed FROM=<worktree>: begin this worktree's Rust builds from another's,
+## a copy that shares its disk blocks where the file system can (APFS): seconds
+## and tens of MB in place of a minute and a GB. Our own crates' builds are
+## left out: Cargo would take the other worktree's for this one's (docs/rust.md).
+rust-seed:
+	@test -d "$(FROM)/target" || { echo "rust-seed: FROM=<a worktree with a target folder>" >&2; exit 1; }
+	@test ! -e target || { echo "rust-seed: this worktree has a target folder already" >&2; exit 1; }
+	rm -rf target.seed
+	cp $(if $(filter Darwin,$(shell uname)),-cRp,--reflink=auto -Rp) "$(FROM)/target" target.seed
+	$(WITH_TOOLS) cargo clean --workspace --target-dir target.seed
+	mv target.seed target
+
+## rust-clean: remove this checkout's Rust builds (make clean is the Swift app's)
+rust-clean:
+	$(WITH_TOOLS) cargo clean
 
 ## clean: remove build products and the assembled app (keeps GhosttyKit)
 clean:

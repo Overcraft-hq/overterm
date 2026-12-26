@@ -1,0 +1,6 @@
+name = "Zig's standard library and runtime"
+version = "0.17.0"
+license = "MIT"
+url = "https://ziglang.org"
+pin_file = "mise.toml"
+pin = "zig = \"0.17.0\""
