@@ -607,7 +607,9 @@ only who starts a process can put it in: `overterm-platform` has no such start
 yet.
 
 **Damaged files.** `tests/models/hostile.rs` damages every test file from fixed
-seeds, thirty times each in a normal run. For a long one, or with files of
+seeds, thirty times each in a normal run. No reader panics; `spade` can, at a
+face whose loops cross, and that is caught where the face is made, so the
+program can't be built with `panic = "abort"`. For a long run, or with files of
 your own:
 
 ```sh

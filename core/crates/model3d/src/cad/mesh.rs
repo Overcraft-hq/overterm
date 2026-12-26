@@ -748,8 +748,8 @@ impl Layout<'_> {
     /// The polygons' inside as triangles.
     fn cut(&self, outline: Vec<Vec<Laid>>) -> Result<Option<Piece>> {
         // Where loops cross, a rounded crossing can break what spade asserts
-        // of its triangles in a debug build. One face is missing then, not
-        // the model.
+        // of its triangles, in a release build too. One face is missing then,
+        // not the model.
         let triangulated = AssertUnwindSafe(|| self.triangulated(outline));
         std::panic::catch_unwind(triangulated).unwrap_or(Ok(None))
     }
