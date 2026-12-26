@@ -3,11 +3,12 @@
 //! what it measured to a folder. docs/rust.md, Looking at the pane.
 //!
 //! `OVERTERM_DIAGNOSE=<folder>` asks for it, `OVERTERM_DIAGNOSE_ONLY` for one
-//! part: `pictures`, `recorded`, `configured`, `shell`, `measure`, `busy` or
-//! `images`.
+//! part: `pictures`, `recorded`, `configured`, `shell`, `measure`, `busy`,
+//! `images` or `editor`.
 //! Only in an isolated run: nothing of the person's is read.
 
 mod busy;
+mod editor;
 mod images;
 mod scenes;
 
@@ -95,6 +96,9 @@ impl Diagnosis {
         if wanted("images") {
             self.images(cx).await?;
         }
+        if wanted("editor") {
+            self.editor(cx).await?;
+        }
         Ok(())
     }
 
@@ -139,7 +143,7 @@ impl Diagnosis {
                 let _ = place.set(pane.clone());
                 cx.new(|cx| {
                     let background = crate::background(pane.read(cx).settings());
-                    crate::Workspace { content: pane.into(), background }
+                    crate::Workspace { content: pane.into(), background, editor: None }
                 })
             })
         });
