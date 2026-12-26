@@ -49,7 +49,7 @@ final class FirstRunTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("firstrun-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let suite = "overterm.tests.firstrun.\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let session = folder.appendingPathComponent("session.json")
@@ -74,7 +74,7 @@ final class FirstRunTests: XCTestCase {
     /// this key is written; then the new key alone decides.
     func testAnUpdateFrom168KnowsWhereItCameFrom() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("firstrun-\(UUID().uuidString)", isDirectory: true)
-        let suite = "overterm.tests.firstrun.\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         func read() -> FirstRun.Launch {

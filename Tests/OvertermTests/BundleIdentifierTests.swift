@@ -29,7 +29,7 @@ final class BundleIdentifierTests: XCTestCase {
     }
 
     func testFormerSettingsCarryOverWithoutOverwritingNewOnes() throws {
-        let suite = "overterm-carry-over-\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("new", forKey: "openWithApp")

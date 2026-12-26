@@ -48,7 +48,7 @@ final class ResourceDetailWidthTests: XCTestCase {
 
     @MainActor
     func testEachPageKeepsItsOwnWidth() throws {
-        let suite = "ResourceDetailWidthTests.\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let widths = ResourceDetailWidths(defaults: defaults)

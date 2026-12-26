@@ -245,7 +245,7 @@ final class EditorTabsAndProblemsTests: XCTestCase {
         let zed = ExternalApp(bundleID: "test.overterm.zed", name: "Zed", url: folder.appendingPathComponent("Zed.app"))
         apps.installed = [preview, zed]
         apps.defaultBundleID = preview.bundleID
-        let suite = "overterm-unshown-\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(zed.bundleID, forKey: OpenWith.rememberedKey)

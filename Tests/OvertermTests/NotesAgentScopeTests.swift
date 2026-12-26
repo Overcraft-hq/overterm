@@ -192,7 +192,7 @@ final class NotesAgentScopeTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("settings.json")
         let settings = Settings(url: file, watch: false)
-        let suite = "scope-\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertEqual(settings.notesAgentFolders, ["*"])
