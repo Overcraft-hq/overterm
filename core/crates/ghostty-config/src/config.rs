@@ -78,6 +78,33 @@ pub struct FontFeature {
     pub value: u32,
 }
 
+/// Which shells are told to mark their prompts and commands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShellIntegration {
+    None,
+    /// By the shell's name.
+    #[default]
+    Detect,
+    Bash,
+    Fish,
+    Zsh,
+}
+
+/// What a shell so told does besides marking.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShellFeatures {
+    /// The cursor is a bar at the prompt.
+    pub cursor: bool,
+    /// The title is the folder, and the command while one runs.
+    pub title: bool,
+}
+
+impl Default for ShellFeatures {
+    fn default() -> Self {
+        Self { cursor: true, title: true }
+    }
+}
+
 /// How many times faster than the device says.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollMultiplier {
@@ -151,6 +178,8 @@ config! {
     link_url: Option<bool> = "link-url",
     /// Whether the keyboard is kept from other programs at a password.
     auto_secure_input: Option<bool> = "macos-auto-secure-input",
+    shell_integration: Option<ShellIntegration> = "shell-integration",
+    shell_features: Option<ShellFeatures> = "shell-integration-features",
     /// The app's own, as the files changed them.
     keybinds: Keybinds = "keybind",
 }
@@ -271,6 +300,22 @@ impl Setting<'_> {
                     .unwrap_or(ScrollMultiplier { precision: 1.0, discrete: 3.0 });
                 one(&mut config.scroll_multiplier, value, |text| multiplier(now, text))
             }
+            "shell-integration" => one(&mut config.shell_integration, value, |text| match text {
+                "elvish" | "nushell" => {
+                    Err(Reason::unsupported(format!("Overterm has none for {text} yet")))
+                }
+                text => word(
+                    text,
+                    &[
+                        ("none", ShellIntegration::None),
+                        ("detect", ShellIntegration::Detect),
+                        ("bash", ShellIntegration::Bash),
+                        ("fish", ShellIntegration::Fish),
+                        ("zsh", ShellIntegration::Zsh),
+                    ],
+                ),
+            }),
+            "shell-integration-features" => shell_features(&mut config.shell_features, value),
             "keybind" => self.keybind(value),
             _ if !known::is_known(key) => Err(Reason::UnknownKey),
             _ if reset => Ok(()),
@@ -375,6 +420,43 @@ fn families(list: &mut Vec<String>, value: Option<&str>) -> Result<(), Reason> {
         name => list.push(name.to_owned()),
     }
     Ok(())
+}
+
+/// Each line begins from the defaults again. A wrong word undoes the line, as
+/// in Ghostty; one Overterm doesn't have leaves the others.
+fn shell_features(place: &mut Option<ShellFeatures>, value: Option<&str>) -> Result<(), Reason> {
+    let value = needed(value)?;
+    if value.is_empty() {
+        *place = None;
+        return Ok(());
+    }
+    if let Some(all) = boolean(value) {
+        *place = Some(ShellFeatures { cursor: all, title: all });
+        return if all { Err(lacks("sudo, ssh-env, ssh-terminfo")) } else { Ok(()) };
+    }
+    let mut features = ShellFeatures::default();
+    let mut lacking = Vec::new();
+    for word in value.split(',').map(trim) {
+        let (name, on) = word.strip_prefix("no-").map_or((word, true), |name| (name, false));
+        match name {
+            "cursor" => features.cursor = on,
+            "title" => features.title = on,
+            // There is no program of ours to find.
+            "path" => {}
+            "sudo" | "ssh-env" | "ssh-terminfo" => {
+                if on {
+                    lacking.push(name);
+                }
+            }
+            _ => return Err(Reason::bad(format!("{word} is no feature of it"))),
+        }
+    }
+    *place = Some(features);
+    if lacking.is_empty() { Ok(()) } else { Err(lacks(&lacking.join(", "))) }
+}
+
+fn lacks(features: &str) -> Reason {
+    Reason::unsupported(format!("Overterm doesn't have {features} yet"))
 }
 
 /// One or more, parted by commas. Those that are right are kept.

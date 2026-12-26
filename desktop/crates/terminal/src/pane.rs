@@ -3,6 +3,7 @@
 use crate::clipboard::Clipboards;
 use crate::element::{Composed, Drawing, TerminalElement, rows};
 use crate::ink::{Inks, cells_of, color};
+use crate::integration::Integration;
 use crate::keys::{self, Stroke};
 use crate::metrics::Metrics;
 use crate::pictures::{self, Name, Picture};
@@ -57,6 +58,8 @@ pub struct Launch {
     pub processes: Processes,
     /// Home when none.
     pub directory: Option<PathBuf>,
+    /// The person's own when none.
+    pub shell: Option<PathBuf>,
 }
 
 /// What the rest of the app may want to know. Text in these is the program's.
@@ -1221,9 +1224,14 @@ impl TerminalPane {
         if let Some(launch) = self.launch.take() {
             self.terminal.with(|terminal| terminal.resize(self.wanted)).ok();
             self.size = self.wanted;
-            let Launch { platform, processes, directory } = launch;
+            let Launch { platform, processes, directory, shell } = launch;
             if let Some(wake) = self.wake.take() {
-                let command = move || shell::login_shell(&platform, directory);
+                let integration = Integration {
+                    shell: self.settings.shell_integration,
+                    features: self.settings.shell_features,
+                    blinks: self.settings.cursor_blinks,
+                };
+                let command = move || shell::login_shell(&platform, shell, directory, integration);
                 let terminal = self.terminal.clone();
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));
             }

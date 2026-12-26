@@ -222,7 +222,8 @@ crate; its `lib.rs` says which module does what. What holds it together:
   false` turns it off, at once.
 - **Kitty's keyboard is told of releases too** (`pane::tests::protocols` has
   every flag). A Mac tells no app that a key was let go of while ⌘ is held, so
-  the pane says it as ⌘ goes. Flags a program left behind stay until a reset.
+  the pane says it as ⌘ goes. Flags a program left behind go with a reset, or
+  with a shell's next prompt (below).
 - **A program's image comes with its bytes, or as a file it leaves in the
   temporary folder** with `tty-graphics-protocol` in its name, which is removed
   once read. One that names any other file or shared memory is refused, which
@@ -231,9 +232,30 @@ crate; its `lib.rs` says which module does what. What holds it together:
   both. 128 MB of images are kept for each screen, the oldest going first.
 - **A shell's marks** (OSC 133) are events with a command's text, exit code and
   time (`CommandStep`), and `jump_to_prompt` goes by them.
-- **No shell integration.** Ghostty's scripts for zsh and bash are under the
-  GPL and can't ship with Overterm. Its description of the terminal
-  (`terminfo/xterm-ghostty`, MIT) does, written to the support folder.
+- **Shells get our own integration** (`shell/`, given by `integration`): marks,
+  the folder (OSC 7), the title and a bar for a cursor at the prompt, for zsh,
+  bash (macOS's 3.2 too) and fish. Ghostty's scripts for zsh and bash are under
+  the GPL: they are not to be read for it, let alone copied. Its description
+  of the terminal (`terminfo/xterm-ghostty`, MIT) ships.
+  - Nothing of the person's is changed. The scripts are written to the support
+    folder; zsh finds them by `ZDOTDIR`, bash by `--rcfile`, fish by
+    `XDG_DATA_DIRS`, and each puts back what it was found by. They run around
+    the person's own hooks, `$?` and `$_` stay, and every name in them begins
+    with `_overterm_`.
+  - **Bash isn't started as a login shell**, since such a one reads no file it
+    is given: the script reads what a login shell would, and `logout` works,
+    but `shopt login_shell` says off.
+  - A shell starts plain when `shell-integration` is `none`, when it is none of
+    the three, when the scripts can't be written, when `/etc/zshenv` minds
+    `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`. One started inside the
+    first (`exec zsh`, ssh, sudo) is plain too.
+  - Bash 3.2 has no `PS0`: commands are told by a `DEBUG` trap, only if the
+    person has none, and a line that is one `( … )` isn't told.
+  - After each command the shell takes the keyboard back from a program that
+    asked for Kitty's keys and died.
+  - `shell/` is tried with real shells in empty homes
+    (`pane::tests::shells`), those the machine has. PowerShell has none: panes
+    on Windows start no shell yet.
 
 ### The person's configuration
 
@@ -276,7 +298,8 @@ What holds it together:
   so no call of our own is needed.
 - **It is read again** when a file changes, the system turns light or dark, or
   a key asks (`reload_config`); `TerminalPane::apply` changes a pane that is
-  open. Only the limits of the scrollback wait for the next terminal.
+  open. Only the limits of the scrollback and the shell's integration wait for
+  the next terminal.
 
 ### Looking at the pane
 

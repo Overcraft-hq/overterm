@@ -8,6 +8,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod protocols;
+#[cfg(unix)]
+mod shells;
 
 type Pane = Entity<TerminalPane>;
 
@@ -554,16 +556,31 @@ fn a_program_that_ends_badly_at_once_is_said(cx: &mut TestAppContext) {
 
 /// A pane with a shell in an empty home.
 fn open_shell(cx: &mut TestAppContext) -> (Pane, &mut VisualTestContext) {
+    open_shell_in(None, &[], TerminalSettings::default(), cx)
+}
+
+/// The same with a shell of one's own and files in its home.
+fn open_shell_in<'a>(
+    shell: Option<&str>,
+    files: &[(&str, &str)],
+    settings: TerminalSettings,
+    cx: &'a mut TestAppContext,
+) -> (Pane, &'a mut VisualTestContext) {
     use overterm_platform::App as Name;
     use overterm_platform::process::warden::Guard;
     // The shell answers when it does, not when the test's clock says.
     cx.executor().allow_parking();
     let platform = Platform::isolated(Name::OVERTERM).unwrap();
     let processes = Processes::new(Guard::Nobody).unwrap();
-    let launch = Launch { platform, processes, directory: None };
+    let home = platform.folders().path(overterm_platform::Folder::Home).to_owned();
+    for (name, text) in files {
+        let file = home.join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let launch = Launch { platform, processes, directory: None, shell: shell.map(PathBuf::from) };
     let cx = cx.add_empty_window();
     let pane = cx.update(|window, cx| {
-        let settings = TerminalSettings::default();
         let pane = TerminalPane::open(launch, settings, window, cx).unwrap();
         window.replace_root(cx, |_, _| Root(pane.clone()));
         pane
