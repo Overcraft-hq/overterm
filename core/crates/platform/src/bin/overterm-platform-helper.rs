@@ -263,6 +263,18 @@ mod windows {
                 start(&["wait", file, "1000"], 0);
                 wait_for(file);
             }
+            // A shell that waits for one program, and has a newer one in a
+            // console of its own and another with windows.
+            ["shell", window] => {
+                start(&["wait", "front", "1000"], 0);
+                wait_for("front");
+                start(&["wait", "hidden", "1000"], CREATE_NO_WINDOW.0);
+                let console = std::env::current_exe().unwrap();
+                start_as(window, &["window", "window", console.to_str().unwrap()], 0);
+                ["hidden", "window"].iter().for_each(wait_for);
+                write_pid("shell");
+                std::thread::sleep(FOREVER);
+            }
             ["family", folder] => family(Path::new(folder)),
             // A program made for windows, with a helper that has none.
             ["window", file, console] => {

@@ -11,6 +11,7 @@
 //! | `spawn` | `CreateProcessW` |
 //! | `container` | what a confined child is put in |
 //! | `windowed` | what stays when its terminal closes |
+//! | `front` | what a terminal has in front |
 //! | `leader` | one child: its end, its job, its Ctrl-Break |
 //! | `processes`, `run`, `child`, `pty`, `detached` | as on the Unix side |
 
@@ -18,6 +19,7 @@ mod child;
 mod console;
 mod container;
 mod detached;
+mod front;
 mod id;
 mod job;
 mod leader;

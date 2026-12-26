@@ -677,7 +677,7 @@ fn a_shell_has_a_terminal_of_its_own() {
     let pty = processes.open_pty(command, PtySize::cells(30, 100)).unwrap();
     let (mut reader, mut writer) = (pty.reader(), pty.writer());
     read_until(&mut reader, "$ ");
-    assert_eq!((pty.foreground(), pty.device()), (None, Path::new("")));
+    assert_eq!((pty.foreground(), pty.device()), (Some(pty.id().pid()), Path::new("")));
 
     let mut say = |text: &str| writer.write_all(text.as_bytes()).unwrap();
     say("mode con\r");
@@ -693,15 +693,38 @@ fn a_shell_has_a_terminal_of_its_own() {
     let file = folder.path().join("pid");
     say(&format!("\"{HELPER}\" asked \"{}\" 6\r", file.display()));
     let program = written(folder.path(), "pid");
+    assert_eq!(pty.foreground(), Some(program.pid()));
     say("\x03");
     read_until(&mut reader, "interrupt");
     eventually("it ended", || !program.is_running());
-    assert_eq!(pty.exit(), None);
+    assert_eq!((pty.exit(), pty.foreground()), (None, Some(pty.id().pid())));
 
     say("exit 9\r");
     // To the end before the exit is waited for, as a terminal reads.
     reader.read_to_end(&mut Vec::new()).unwrap();
-    assert_eq!(pty.wait(), Exit::Code(9));
+    assert_eq!((pty.wait(), pty.foreground()), (Exit::Code(9), None));
+}
+
+#[test]
+fn what_is_elsewhere_is_not_in_front() {
+    let folder = Desk::new();
+    let window = windowed(folder.path());
+    // It is by its name that a program is a shell.
+    let shell = folder.path().join("nu.exe");
+    fs::copy(HELPER, &shell).unwrap();
+    let processes = processes();
+    let command = Command::new(shell, environment()).arg("shell").arg(&window);
+    let pty = processes.open_pty(command.directory(folder.path()), PtySize::cells(24, 80)).unwrap();
+    let reads = swallow(pty.reader());
+    let _windows = ["window", "window-helper"].map(|name| Window(written(folder.path(), name)));
+    assert_eq!(written(folder.path(), "shell"), pty.id());
+    let front = written(folder.path(), "front");
+    assert_eq!(pty.foreground(), Some(front.pid()));
+    front.signal_session(Signal::Kill);
+    eventually("it ended", || !front.is_running());
+    assert_eq!(pty.foreground(), Some(pty.id().pid()));
+    drop(pty);
+    reads.join().unwrap();
 }
 
 #[test]

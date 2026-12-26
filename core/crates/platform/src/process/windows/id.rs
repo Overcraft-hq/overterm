@@ -47,8 +47,16 @@ pub(super) fn open(pid: u32, rights: PROCESS_ACCESS_RIGHTS) -> Option<OwnedHandl
     unsafe { OpenProcess(rights, false, pid).ok().map(|handle| owned(handle)) }
 }
 
-/// Every process with its parent's number, which may be another's by now.
-pub(super) fn everyone() -> Vec<(u32, u32)> {
+pub(super) struct Running {
+    pub(super) pid: u32,
+    /// Its parent's number, which may be another's by now.
+    pub(super) parent: u32,
+    /// Its program's file, without the folder.
+    pub(super) name: String,
+}
+
+/// Every process. It takes some milliseconds.
+pub(super) fn everyone() -> Vec<Running> {
     let mut all = Vec::new();
     let mut entry =
         PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
@@ -59,7 +67,12 @@ pub(super) fn everyone() -> Vec<(u32, u32)> {
         let snapshot = owned(snapshot);
         let mut more = Process32FirstW(raw(&snapshot), &raw mut entry);
         while more.is_ok() {
-            all.push((entry.th32ProcessID, entry.th32ParentProcessID));
+            let name = entry.szExeFile.split(|unit| *unit == 0).next().unwrap_or_default();
+            all.push(Running {
+                pid: entry.th32ProcessID,
+                parent: entry.th32ParentProcessID,
+                name: String::from_utf16_lossy(name),
+            });
             more = Process32NextW(raw(&snapshot), &raw mut entry);
         }
     }
@@ -120,8 +133,8 @@ impl ProcessId {
         let mut next = 0;
         while let Some(&parent) = found.get(next) {
             next += 1;
-            let children = everyone.iter().filter(|(_, above)| *above == parent.pid);
-            for child in children.filter_map(|(pid, _)| Self::of(*pid)) {
+            let children = everyone.iter().filter(|one| one.parent == parent.pid);
+            for child in children.filter_map(|one| Self::of(one.pid)) {
                 // One older than its parent had another, whose number it was.
                 if child.start >= parent.start && !found.contains(&child) {
                     found.push(child);

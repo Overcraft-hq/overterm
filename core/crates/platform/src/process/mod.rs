@@ -55,8 +55,8 @@
 //!   ended by Ctrl-Break `0xC000013A`.
 //! - **A terminal is a `ConPTY`**: a console of the system's, which reads the
 //!   program's output and writes it again in its own words.
-//!   [`Pty::foreground`], [`Pty::device`] and [`Pty::asks_for_password`] have
-//!   nothing to say. Before Windows 11 24H2 it ends with its shell.
+//!   [`Pty::device`] and [`Pty::asks_for_password`] have nothing to say, and
+//!   [`Pty::foreground`] is a good guess. Before Windows 11 24H2 it ends with its shell.
 //! - **One command line in place of the arguments**: [`Command::arg`] quotes
 //!   for the C runtime's rules; `cmd.exe` has others (`Command::raw`), which
 //!   are kept to when a `.cmd` or `.bat` is started. For those that npm and its
