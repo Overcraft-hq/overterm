@@ -4216,6 +4216,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-notes"
+version = "0.0.0"
+dependencies = [
+ "block2 0.6.2",
+ "icu_normalizer",
+ "jiff 1.1.1",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "overterm-platform",
+ "overterm-text",
+ "proptest",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-platform"
 version = "0.0.0"
 dependencies = [

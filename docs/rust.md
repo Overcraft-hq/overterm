@@ -21,6 +21,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
+| `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
@@ -872,6 +873,56 @@ Wayland.
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
+
+## The notes
+
+`core/crates/notes` (`overterm-notes`) is a vault with no interface.
+`cargo doc -p overterm-notes --open` has all of it; its front page says which
+module does what. Obsidian's documentation decides what a text means, and the
+Swift app where that is silent.
+
+- **The vault is a folder that others write too.** `Vault` compares a file with
+  what was read and replaces it in one step; when it says something else by
+  now, nothing is written and `Problem::Changed` says so. On a Mac the system's
+  file coordinator is asked first, as iCloud and Obsidian expect (`access.rs`),
+  but not to go over the whole vault: it takes a millisecond a note. A note
+  that is only in the cloud is named, never fetched by a search. `.obsidian/`
+  is read and never written.
+- **A file is named by its path in the vault**, with `/` on every system. Names
+  are compared in one case and one Unicode form (`names::key`), since macOS may
+  give `é` as two characters and a link is typed with one. The spelling on the
+  disk stays.
+- **Places are bytes, between two characters; lines count from 0.** A text is
+  changed by `Change`s of `overterm-text`, so an editor applies what `writing`,
+  `completion` or a rename gives it as any other edit, and undoes it.
+- **The disk is read elsewhere, the index is asked here.** `Update::all` and
+  `Update::of` run on another thread, `Index::take` takes what they read, one
+  changed note in less than a millisecond. The same split holds for a search,
+  a rename and the graph's layout: a value is made from the index, then run.
+- **Obsidian's rules are data**, in `tests/data`: a text and what it means.
+  Random texts are held to one rule: nothing panics, and every place is in the
+  text.
+- **What Overterm wrote into closed notes can be put back** for a week
+  (`undo`), from its own folder, while the notes still say it.
+- **`Scope` says which notes agents may reach**, by the path as written and as
+  the disk has it, and `is_withheld` which notes keep themselves out.
+
+Not here: the reading view, Live Preview's attributes, and the agents' tools.
+
+On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
+
+| | |
+|---|---|
+| First index: read, then taken in | 140 ms, 235 ms; 40 MB |
+| One changed note: read, then taken in | 0.1 ms, 0.4 ms |
+| Every note searched for two words | 110 ms |
+| A note by its name; what `[[` offers | 2 ms; 3 ms |
+| A notes table; a base | 3 ms; 5 ms |
+| The graph: made, then laid out | 32 ms, 780 ms |
+| A rename that writes 2,000 notes | 9 s, of the disk having each for certain |
+
+`cargo run --release -p overterm-notes --example measure_notes` says them again, in a
+temporary folder. No test and no measurement opens a person's vault.
 
 ## 3D files (`overterm-model3d`)
 
