@@ -288,7 +288,15 @@ crate; its `lib.rs` says which module does what. What holds it together:
     a name alone is looked for in every module there is, and with hundreds the
     first prompt took more than 20 s. Without PSReadLine prompts are told
     and commands aren't. Only signed scripts allowed by an administrator, or
-    PowerShell's constrained language: none of it. `cmd` has no script.
+    PowerShell's constrained language: none of it.
+  - **`cmd`** reads no file and runs nothing at its prompt, but the prompt is
+    text with words of its own, from `PROMPT`: the marks, the folder (OSC 9;9)
+    and the title go around the person's. That a command starts, its line and
+    how it ended can't be told, nor is there a bar for the cursor. Ours marks
+    what is typed as ending with its line (`133;I`), since nobody says that it
+    has. Two things follow: after a resize that wraps the line, a click doesn't
+    move the cursor until the next prompt; and who types `prompt` has theirs
+    alone from then on.
   - A shell starts plain when `shell-integration` is `none`, when it is none of
     these, when the scripts can't be written, when `/etc/zshenv` minds
     `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`. One started inside the
@@ -298,9 +306,9 @@ crate; its `lib.rs` says which module does what. What holds it together:
   - After each command the shell takes the keyboard back from a program that
     asked for Kitty's keys and died.
   - `shell/` is tried with real shells in empty homes (`pane::tests::shells`,
-    `powershell`), those the machine has. PowerShell finds a profile by the
-    registry, whatever home it is given: an isolated run's starts without the
-    person's and reads `profile.ps1` in its own home.
+    `powershell`, `cmd`), those the machine has. PowerShell finds a profile by
+    the registry, whatever home it is given: an isolated run's starts without
+    the person's and reads `profile.ps1` in its own home.
 
 ### On Windows
 

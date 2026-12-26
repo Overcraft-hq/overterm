@@ -113,6 +113,15 @@ impl Shell {
     fn name(&self) -> &OsStr {
         self.program.file_name().unwrap_or(OsStr::new("sh"))
     }
+
+    /// Its own arguments, after those that `command` has.
+    fn told(&self, command: Command) -> Command {
+        #[cfg(windows)]
+        if let Some(line) = &self.line {
+            return command.raw(line);
+        }
+        command.args(&self.arguments)
+    }
 }
 
 /// How shells are given ours.
@@ -153,15 +162,22 @@ impl Scripts {
         Some(given)
     }
 
-    /// PowerShell has a script there, and other shells none. An isolated run's
-    /// has `profile.ps1` of its own home and not the person's, which PowerShell
-    /// finds by the registry, whatever home it is told of.
-    fn on_windows(&self, shell: Shell, mut environment: Environment) -> Command {
-        let name = shell.program.file_stem().unwrap_or_default();
-        let powershell =
-            ["pwsh", "powershell"].iter().any(|known| name.eq_ignore_ascii_case(known));
+    /// PowerShell has a script there, and `cmd` a prompt that says what one can.
+    fn on_windows(&self, shell: Shell, environment: Environment) -> Command {
+        let name = shell.program.file_stem().unwrap_or_default().to_ascii_lowercase();
+        match name.to_str() {
+            Some("pwsh" | "powershell") => self.powershell(shell, environment),
+            Some("cmd") => self.cmd(shell, environment),
+            _ => shell.told(Command::new(&shell.program, environment)),
+        }
+    }
+
+    /// An isolated run's has `profile.ps1` of its own home and not the
+    /// person's, which PowerShell finds by the registry, whatever home it is
+    /// told of.
+    fn powershell(&self, shell: Shell, mut environment: Environment) -> Command {
         // The command is the last argument, and takes in all that follows.
-        let takes = powershell && leave_a_prompt(&shell.arguments);
+        let takes = leave_a_prompt(&shell.arguments);
         let support = self
             .support
             .as_ref()
@@ -173,16 +189,11 @@ impl Scripts {
         if script.is_some() {
             environment.set(FEATURES, self.integration.said());
         }
-        let mut command = Command::new(shell.program, environment);
-        if powershell && self.home.is_some() {
+        let mut command = Command::new(&shell.program, environment);
+        if self.home.is_some() {
             command = command.arg("-NoProfile");
         }
-        #[cfg(windows)]
-        if let Some(line) = &shell.line {
-            command = command.raw(line);
-        } else {
-            command = command.args(&shell.arguments);
-        }
+        command = shell.told(command);
         if !takes {
             return command;
         }
@@ -199,6 +210,49 @@ impl Scripts {
         }
         command.args(["-NoExit".to_owned(), "-Command".to_owned(), run.join("; ")])
     }
+
+    /// `cmd` reads no file and runs nothing at its prompt, but the prompt is
+    /// text with a few words of its own (`prompt /?`), and that it takes from
+    /// its environment. Another that it starts has the same.
+    fn cmd(&self, shell: Shell, mut environment: Environment) -> Command {
+        if self.integration.shell != ShellIntegration::None
+            && cmd_asks(&shell.arguments)
+            && let Some(prompt) = self.prompt(environment.get("PROMPT"))
+        {
+            environment.set("PROMPT", prompt);
+        }
+        let command = Command::new(&shell.program, environment);
+        // What the registry has it run first is the person's.
+        let command = if self.home.is_some() { command.arg("/d") } else { command };
+        shell.told(command)
+    }
+
+    /// The marks around theirs, the folder and the title, unless it has marks
+    /// already: ours from a `cmd` around it, or their own.
+    ///
+    /// That a command starts and how one ended can't be said, nor that the
+    /// cursor is a bar here and none in what runs. The first word takes the
+    /// keyboard back from a program that asked for keys in Kitty's way and
+    /// died. `I` in place of `B` says that what is typed ends with its line,
+    /// since nobody says that it has.
+    fn prompt(&self, theirs: Option<&OsStr>) -> Option<String> {
+        let theirs = theirs.map_or(Some("$P$G"), OsStr::to_str);
+        let theirs = theirs.filter(|theirs| !theirs.contains("]133;"))?;
+        let title = if self.integration.features.title { r"$E]2;$P$E\" } else { "" };
+        let before = format!(r"$E[=0u{title}$E]9;9;$P$E\$E]133;A;redraw=0;cl=line$E\");
+        Some(format!(r"{before}{theirs}$E]133;I$E\"))
+    }
+}
+
+/// Whether `cmd` asks for commands with these arguments: not after `/c`, and
+/// what follows `/k` is a command's.
+fn cmd_asks(arguments: &[String]) -> bool {
+    let switches = arguments.iter().filter_map(|argument| argument.strip_prefix('/'));
+    let mut letters = switches.flat_map(|switches| switches.split('/')).filter_map(|switch| {
+        let letter = switch.chars().next()?.to_ascii_lowercase();
+        ['c', 'k', 'r'].contains(&letter).then_some(letter)
+    });
+    letters.next().is_none_or(|letter| letter == 'k')
 }
 
 /// Whether PowerShell still asks for commands with these arguments. It takes
@@ -363,6 +417,32 @@ mod tests {
             assert_eq!(get(&environment, DATA_DIRS).as_deref(), theirs);
             let file = Path::new(ours).join("fish/vendor_conf.d/overterm.fish");
             assert_eq!(std::fs::read_to_string(file).unwrap(), FISH);
+        }
+    }
+
+    #[test]
+    fn the_prompt_of_cmd_is_theirs_with_marks_around_it() {
+        let prompt = |title, theirs: Option<&str>| {
+            let features = ShellFeatures { cursor: true, title };
+            let integration = Integration { features, ..ALL };
+            Scripts { integration, support: None, home: None }.prompt(theirs.map(OsStr::new))
+        };
+        let usual = prompt(true, None).unwrap();
+        assert!(usual.contains(r"$E]2;$P$E\") && usual.contains(r"$E\$P$G$E]133;I"), "{usual}");
+        assert!(!prompt(false, None).unwrap().contains("]2;"));
+        assert!(prompt(true, Some("$T $$ ")).unwrap().contains(r"$E\$T $$ $E]133;I"));
+        assert_eq!(prompt(true, Some(&usual)), None);
+    }
+
+    #[test]
+    fn cmd_asks_unless_it_is_given_a_command_alone() {
+        let asks =
+            |line: &str| cmd_asks(&line.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
+        for line in ["", "/d", "/k", "/D /K dir /c", "/v:on /kdir", "/q/k", "/e:off"] {
+            assert!(asks(line), "{line}");
+        }
+        for line in ["/c dir", "/C", "/d /s /c \"a b\"", "/s/c dir", "/cdir /k", "/r dir"] {
+            assert!(!asks(line), "{line}");
         }
     }
 
