@@ -446,6 +446,9 @@ extension E2ERunner {
         app.drainPromptQueues()
         check("resumed, the second goes", await eventually(8) { FileManager.default.fileExists(atPath: second.path) })
         check("and the header's label is gone", await eventually(5) { !Self.accessibilityPress("pane.promptQueue", in: content, press: false) })
+        // Its file is there before its command has ended, and that end
+        // pauses whatever is queued by then.
+        check("the second's run ended too", await eventually(8) { app.agentHook(ofPane: pane) == nil })
         await scheduledPromptChecks(pane: pane, content: content)
     }
 

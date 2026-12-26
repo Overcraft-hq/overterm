@@ -67,6 +67,8 @@ extension E2ERunner {
         func size(_ share: CGFloat) -> BrowserInspectorSize {
             var depth = (total * share).rounded()
             if abs(depth - docked.depth) < 20 { depth += 40 }
+            // A low window's share may be less than WebKit allows.
+            if docked.axis == .height { depth = max(depth, BrowserInspectorPlace.inspectorHeight) }
             return BrowserInspectorSize(axis: docked.axis, depth: depth)
         }
         let wantedA = docked.axis == .height ? size(0.45) : size(0.5)

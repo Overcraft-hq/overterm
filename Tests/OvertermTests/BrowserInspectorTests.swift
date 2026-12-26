@@ -44,11 +44,18 @@ final class BrowserInspectorTests: XCTestCase {
     /// 136 pt: smaller, where both fit; else, and docked to a side, no.
     func testAnInspectorTooTallForALowWindowComesBackSmaller() {
         let low = CGSize(width: 651, height: 546)
-        XCTAssertEqual(Place.fitting(.below(page: CGSize(width: 651, height: 136)), place: low), .init(axis: .height, depth: 386))
-        XCTAssertNil(Place.fitting(.below(page: CGSize(width: 651, height: 100)), place: CGSize(width: 651, height: 400)))
-        XCTAssertNil(Place.fitting(.below(page: CGSize(width: 651, height: 200)), place: low), "it fits as it is")
-        XCTAssertNil(Place.fitting(.side(page: CGSize(width: 200, height: 546)), place: low))
-        XCTAssertNil(Place.fitting(.window, place: low))
+        XCTAssertEqual(Place.fitting(.below(page: CGSize(width: 651, height: 136)), place: low, own: nil), .init(axis: .height, depth: 386))
+        XCTAssertNil(Place.fitting(.below(page: CGSize(width: 651, height: 100)), place: CGSize(width: 651, height: 400), own: nil))
+        XCTAssertNil(Place.fitting(.below(page: CGSize(width: 651, height: 200)), place: low, own: nil), "it fits as it is")
+        XCTAssertNil(Place.fitting(.side(page: CGSize(width: 200, height: 546)), place: low, own: nil))
+        XCTAssertNil(Place.fitting(.window, place: low, own: nil))
+        // The page's own size, where it fits.
+        func own(_ size: BrowserInspectorSize) -> BrowserInspectorSize? {
+            Place.fitting(.below(page: CGSize(width: 651, height: 136)), place: low, own: size)
+        }
+        XCTAssertEqual(own(.init(axis: .height, depth: 250)), .init(axis: .height, depth: 250))
+        XCTAssertEqual(own(.init(axis: .height, depth: 400)), .init(axis: .height, depth: 386), "too tall here")
+        XCTAssertEqual(own(.init(axis: .width, depth: 300)), .init(axis: .height, depth: 386), "a side's")
     }
 
     /// A docked inspector's size, read off the container: its height docked

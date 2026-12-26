@@ -69,12 +69,15 @@ package enum BrowserInspectorPlace {
 
     /// The size an inspector docked below comes back with where the one
     /// WebKit gave it leaves the page too short, and a smaller one fits
-    /// both: a low window's inspector is made smaller, not closed. Nil where
-    /// there is no room for the two, or it isn't docked below.
-    package static func fitting(_ docked: Docked, place: CGSize) -> BrowserInspectorSize? {
+    /// both: a low window's inspector is made smaller, not closed — the
+    /// page's `own` size where that fits. Nil where there is no room for
+    /// the two, or it isn't docked below.
+    package static func fitting(_ docked: Docked, place: CGSize, own: BrowserInspectorSize?) -> BrowserInspectorSize? {
         guard case .below(let page) = docked, page.width >= pageWidth, page.height < pageHeight else { return nil }
         let depth = (place.height - pageHeight).rounded(.down)
-        return depth >= inspectorHeight ? BrowserInspectorSize(axis: .height, depth: depth) : nil
+        guard depth >= inspectorHeight else { return nil }
+        if let own, own.axis == .height, own.depth >= inspectorHeight, own.depth <= depth { return own }
+        return BrowserInspectorSize(axis: .height, depth: depth)
     }
 }
 
