@@ -656,7 +656,10 @@ Two cores without an interface, and what people see over them.
   file changed outside is never written over: the save, or `Outcome`, gives a
   `Conflict` back, and the person chooses its `Resolution`. A file that isn't
   text is refused, one that isn't Unicode opens read only, and past 256 MB
-  nothing opens.
+  nothing opens. **On Windows two things are missing**: rights given to the file
+  alone, and its other streams, go with the old file (the new one has its
+  folder's rights), and a file another program holds open isn't saved, however
+  it shares it: "Access is denied", and the file stays as it was.
 - **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
 
 ### The syntax (`overterm-syntax`)
