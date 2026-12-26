@@ -820,6 +820,38 @@ fn what_is_elsewhere_is_not_in_front() {
     reads.join().unwrap();
 }
 
+/// Git's `bin\bash.exe`, by the layout of its files: a person sees one shell.
+/// Any other shell in a shell is a program like others.
+#[test]
+fn a_shell_that_only_starts_another_is_not_behind_it() {
+    let processes = processes();
+    for (inner, is_one) in [(r"usr\bin\bash.exe", true), (r"other\bash.exe", false)] {
+        let folder = Desk::new();
+        let window = windowed(folder.path());
+        let [outer, inner] = [r"bin\bash.exe", inner].map(|name| {
+            let program = folder.path().join(name);
+            fs::create_dir_all(program.parent().unwrap()).unwrap();
+            fs::copy(HELPER, &program).unwrap();
+            program
+        });
+        let command = Command::new(outer, environment()).arg("launcher").arg(inner).arg(&window);
+        let command = command.directory(folder.path());
+        let pty = processes.open_pty(command, PtySize::cells(24, 80)).unwrap();
+        let reads = swallow(pty.reader());
+        let _windows = ["window", "window-helper"].map(|name| Window(written(folder.path(), name)));
+        let shell = written(folder.path(), "shell");
+        assert_ne!(shell, pty.id());
+        let front = written(folder.path(), "front");
+        assert_eq!(pty.foreground(), Some(front.pid()));
+        front.signal_session(Signal::Kill);
+        eventually("it ended", || !front.is_running());
+        let expected = if is_one { pty.id() } else { shell };
+        assert_eq!(pty.foreground(), Some(expected.pid()));
+        drop(pty);
+        reads.join().unwrap();
+    }
+}
+
 #[test]
 fn hanging_up_ends_the_shell_what_it_started_and_whoever_waits() {
     let folder = Desk::new();

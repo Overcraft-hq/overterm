@@ -275,6 +275,10 @@ mod windows {
                 write_pid("shell");
                 std::thread::sleep(FOREVER);
             }
+            // One that is only there for the shell it starts.
+            ["launcher", shell, window] => {
+                start_as(shell, &["shell", window], 0).wait().unwrap();
+            }
             ["family", folder] => family(Path::new(folder)),
             // A program made for windows, with a helper that has none.
             ["window", file, console] => {
