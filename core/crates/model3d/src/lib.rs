@@ -28,6 +28,7 @@ mod stl;
 mod text;
 mod threemf;
 mod tools;
+mod usd;
 mod xml;
 mod zip;
 
@@ -69,6 +70,6 @@ pub fn read_as(format: Format, bytes: &[u8], job: &Job) -> Result<Model> {
         Format::Obj => obj::read(bytes, job),
         Format::Ply => ply::read(bytes, job),
         Format::Gltf | Format::Glb => gltf::read(bytes, job),
-        Format::Usd => Err(Error::unsupported("Not read yet.")),
+        Format::Usd => usd::read(bytes, job),
     }
 }
