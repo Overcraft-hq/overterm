@@ -6,7 +6,7 @@ use overterm_text::position;
 
 use crate::command::{Motion, Operator};
 use crate::scan::{Class, Text};
-use crate::{Pane, Vim};
+use crate::{Do, Pane, Vim};
 
 /// The column `j` and `k` keep to over shorter lines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -279,6 +279,8 @@ impl Vim {
                     self.say("No previous search");
                     return None;
                 };
+                // Marked again, if `:noh` took the marks away.
+                self.todo.push(Do::Highlight(Some(search.query.clone())));
                 let forward = search.forward != *back;
                 let mut at = self.found(&search, from, times, forward, text)?;
                 if operator.is_none() && at != from && text.cursor(at) == from {

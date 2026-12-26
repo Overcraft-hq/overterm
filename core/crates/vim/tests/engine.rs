@@ -317,6 +317,10 @@ fn a_search_marks_its_matches() {
     editor.asked.clear();
     editor.keys(":noh<cr>");
     assert_eq!(editor.asked, [Do::Highlight(None)]);
+    // The next one brings them back.
+    editor.asked.clear();
+    editor.keys("n");
+    assert!(found(&editor.asked), "{:?}", editor.asked);
 }
 
 #[test]
