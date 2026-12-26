@@ -29,7 +29,7 @@ fn patient() -> Limits {
 #[test]
 fn one_that_dies_is_started_again_once() {
     let arguments = ["die=textDocument/hover", "once=FILEdied"];
-    let Some(bench) = bench(&arguments) else { return };
+    let bench = bench(&arguments);
     let mut editor = bench.open("repo/a.go", "bad");
     until("bad", || editor.bad() == ["bad"]);
     let fault = editor.server.hover(0).wait().unwrap_err();
@@ -60,7 +60,7 @@ fn one_that_dies_is_started_again_once() {
 #[test]
 fn all_that_was_asked_is_answered_when_it_dies() {
     let arguments = ["silent=textDocument/hover", "die=textDocument/documentSymbol"];
-    let Some(bench) = bench(&arguments) else { return };
+    let bench = bench(&arguments);
     let editor = bench.open("repo/a.go", "a");
     let hovers: Vec<_> = (0..20).map(|_| editor.server.hover(0)).collect();
     let symbols = editor.server.symbols();
@@ -72,7 +72,7 @@ fn all_that_was_asked_is_answered_when_it_dies() {
 
 #[test]
 fn one_that_says_nothing_is_given_up_on() {
-    let Some(bench) = bench_with(&["mute"], short()) else { return };
+    let bench = bench_with(&["mute"], short());
     let editor = bench.open("repo/a.go", "a");
     let begun = Instant::now();
     let fault = editor.server.hover(0).wait().unwrap_err();
@@ -85,7 +85,7 @@ fn one_that_says_nothing_is_given_up_on() {
 
 #[test]
 fn a_program_that_isnt_there_fails_with_why() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     bench.servers.set_program("go", Some((bench.path("no/such/server"), vec![])));
     let editor = bench.open("repo/a.go", "a");
     assert!(matches!(editor.server.hover(0).wait(), Err(Fault::Ended(_) | Fault::NoServer)));
@@ -95,7 +95,7 @@ fn a_program_that_isnt_there_fails_with_why() {
 
 #[test]
 fn a_question_has_a_limit_and_can_be_taken_back() {
-    let Some(bench) = bench_with(&["silent=textDocument/hover"], patient()) else { return };
+    let bench = bench_with(&["silent=textDocument/hover"], patient());
     let mut editor = bench.open("repo/a.go", "a");
     assert_eq!(editor.server.hover(0).wait(), Err(Fault::TimedOut));
     let cancelled = || bench.told("$/cancelRequest").len();
@@ -119,7 +119,7 @@ fn a_refusal_is_told_and_may_be_passing() {
         "textDocument/hover": {"error": {"code": -32801, "message": "content modified"}},
         "textDocument/rename": {"error": {"code": 0, "message": "no identifier found"}}
     }"#;
-    let Some(bench) = bench(&["answers=FILEanswers"]) else { return };
+    let bench = bench(&["answers=FILEanswers"]);
     bench.write("answers", answers);
     let editor = bench.open("repo/a.go", "a");
     assert!(editor.server.hover(0).wait().unwrap_err().is_passing());
@@ -130,7 +130,7 @@ fn a_refusal_is_told_and_may_be_passing() {
 
 #[test]
 fn what_isnt_the_protocols_is_passed_over() {
-    let Some(bench) = bench(&["noise", "huge"]) else { return };
+    let bench = bench(&["noise", "huge"]);
     let editor = bench.open("repo/a.go", "a");
     assert_eq!(editor.served(), "a");
     assert_eq!(editor.served(), "a");
@@ -139,7 +139,7 @@ fn what_isnt_the_protocols_is_passed_over() {
 
 #[test]
 fn one_that_stops_reading_is_ended() {
-    let Some(bench) = bench_with(&["deaf"], patient()) else { return };
+    let bench = bench_with(&["deaf"], patient());
     // More than a pipe holds.
     let editor = bench.open("repo/a.go", &"a".repeat(1 << 20));
     let fault = editor.server.hover(0).wait().unwrap_err();
@@ -150,7 +150,7 @@ fn one_that_stops_reading_is_ended() {
 
 #[test]
 fn one_that_asks_without_end_is_ended() {
-    let Some(bench) = bench_with(&["flood", "deaf"], patient()) else { return };
+    let bench = bench_with(&["flood", "deaf"], patient());
     let editor = bench.open("repo/a.go", "a");
     let begun = Instant::now();
     editor.server.hover(0).wait().unwrap_err();
@@ -161,10 +161,7 @@ fn one_that_asks_without_end_is_ended() {
 
 #[test]
 fn typing_never_waits_for_a_server() {
-    let Some(bench) = bench_with(&["deaf"], Limits { start: support::LONG, ..Limits::default() })
-    else {
-        return;
-    };
+    let bench = bench_with(&["deaf"], Limits { start: support::LONG, ..Limits::default() });
     let mut editor = bench.open("repo/a.go", &"a\n".repeat(1 << 20));
     until("running", || editor.is_running());
     let begun = Instant::now();
@@ -177,7 +174,7 @@ fn typing_never_waits_for_a_server() {
 
 #[test]
 fn one_nobody_uses_ends_in_the_protocols_order() {
-    let Some(bench) = bench_with(&[], patient()) else { return };
+    let bench = bench_with(&[], patient());
     let editor = bench.open("repo/a.go", "a");
     editor.served();
     std::thread::sleep(Duration::from_millis(500));
@@ -193,7 +190,7 @@ fn one_nobody_uses_ends_in_the_protocols_order() {
 
 #[test]
 fn nothing_is_left_when_the_app_ends() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     bench.serve("bash", &["child=FILEchild"]);
     let editors = [bench.open("repo/a.go", "a"), bench.open("repo/b.sh", "b")];
     editors.iter().for_each(|editor| drop(editor.served()));
@@ -213,7 +210,7 @@ fn nothing_is_left_when_the_app_ends() {
 #[test]
 fn one_that_wont_end_is_ended() {
     for arguments in [&["stubborn"][..], &["stubborn", "silent=shutdown"], &["deaf"]] {
-        let Some(bench) = bench_with(arguments, patient()) else { return };
+        let bench = bench_with(arguments, patient());
         let editor = bench.open("repo/a.go", "a");
         until("running", || editor.is_running());
         until("opened", || bench.methods().len() >= 2);
@@ -228,7 +225,7 @@ fn one_that_wont_end_is_ended() {
 #[cfg(unix)]
 #[test]
 fn one_that_ignores_signals_is_killed() {
-    let Some(bench) = bench_with(&[], patient()) else { return };
+    let bench = bench_with(&[], patient());
     let script = format!("trap '' TERM HUP INT; exec '{}' stubborn", support::FAKE);
     let shell = ("/bin/sh".into(), vec!["-c".to_owned(), script]);
     bench.servers.set_program("go", Some(shell));
@@ -243,7 +240,7 @@ fn one_that_ignores_signals_is_killed() {
 #[test]
 fn one_that_dies_and_leaves_its_pipes_held_is_seen() {
     let arguments = ["child=FILEchild", "die=textDocument/documentSymbol"];
-    let Some(bench) = bench(&arguments) else { return };
+    let bench = bench(&arguments);
     let editor = bench.open("repo/a.go", "a");
     let begun = Instant::now();
     assert!(matches!(editor.server.symbols().wait(), Err(Fault::Ended(_))));

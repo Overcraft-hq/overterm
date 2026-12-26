@@ -18,7 +18,7 @@ fn times(what: &str, mut times: Vec<Duration>) {
 #[ignore = "run by hand, in release"]
 fn a_key_in_a_large_text() {
     for (kind, keys) in [(&["quick"][..], 2_000), (&["quick", "whole"], 20)] {
-        let bench = bench(kind).unwrap();
+        let bench = bench(kind);
         let line = "    let name = value(\"\u{e9}\", 42); // and so on\n";
         let mut editor = bench.open("repo/a.go", &line.repeat(10 * (1 << 20) / line.len()));
         eprintln!("{} bytes, {kind:?}", editor.buffer.text().len());

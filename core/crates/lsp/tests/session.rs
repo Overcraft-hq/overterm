@@ -11,7 +11,7 @@ use support::{bench, until};
 
 #[test]
 fn a_text_is_opened_changed_saved_and_closed() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     let mut editor = bench.open("repo/a.go", "a🎉 b\r\nbad c\n");
     until("running", || editor.is_running());
     editor.put(5, "é");
@@ -43,7 +43,7 @@ fn a_text_is_opened_changed_saved_and_closed() {
 
 #[test]
 fn what_is_typed_before_it_runs_is_told_at_once() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     let mut editor = bench.open("repo/a.go", "one");
     for letter in [" ", "t", "w", "o"] {
         let end = editor.buffer.text().len();
@@ -58,7 +58,7 @@ fn what_is_typed_before_it_runs_is_told_at_once() {
 #[test]
 fn every_kind_of_server_has_the_same_text() {
     for arguments in [&["utf8"][..], &[], &["whole"], &["whole", "utf8"]] {
-        let Some(bench) = bench(arguments) else { return };
+        let bench = bench(arguments);
         let mut editor = bench.open("repo/a.go", "é🎉a\r\nbé\n\nç");
         assert_eq!(editor.served(), editor.text());
         editor.put(6, "🎉\r\n");
@@ -78,7 +78,7 @@ fn every_kind_of_server_has_the_same_text() {
 
 #[test]
 fn a_place_no_server_can_name_is_told_with_the_whole_text() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     let mut editor = bench.open("repo/a.go", "a\r\nb");
     // Between the two parts of a line's end, and back.
     editor.put(2, "\n");
@@ -94,7 +94,7 @@ fn a_place_no_server_can_name_is_told_with_the_whole_text() {
 
 #[test]
 fn diagnostics_stay_with_their_words() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     let mut editor = bench.open("repo/a.go", "bad 🎉 bad\n");
     bench.woken.recv_timeout(support::LONG).unwrap();
     until("two", || editor.bad() == ["bad", "bad"]);
@@ -110,7 +110,7 @@ fn diagnostics_stay_with_their_words() {
 
 #[test]
 fn two_editors_of_a_file_share_its_text_and_server() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     let mut first = bench.open("repo/a.go", "one");
     let second = bench.open("repo/a.go", "one");
     let other = bench.open("repo/b/c.go", "c");
@@ -139,7 +139,7 @@ fn two_editors_of_a_file_share_its_text_and_server() {
 
 #[test]
 fn a_server_for_each_checkout_and_language() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     bench.serve("bash", &["utf8"]);
     fs::create_dir_all(bench.path("other/.git")).unwrap();
     let editors = [
@@ -161,7 +161,7 @@ fn a_server_for_each_checkout_and_language() {
 
 #[test]
 fn a_question_says_why_it_is_asked() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     let editor = bench.open("repo/a.go", "a.b(c, d)");
     let completed = |typed| {
         let completions = editor.server.completions(2, typed).wait().unwrap();
@@ -190,7 +190,7 @@ fn a_question_says_why_it_is_asked() {
 
 #[test]
 fn a_server_is_asked_only_what_it_can() {
-    let Some(bench) = bench(&["can={}"]) else { return };
+    let bench = bench(&["can={}"]);
     let editor = bench.open("repo/a.go", "a");
     let server = &editor.server;
     assert!(server.completions(0, None).wait().unwrap().items.is_empty());
@@ -210,7 +210,7 @@ fn a_server_is_asked_only_what_it_can() {
 
 #[test]
 fn answers_are_in_the_texts_bytes() {
-    let Some(bench) = bench(&["answers=FILEanswers"]) else { return };
+    let bench = bench(&["answers=FILEanswers"]);
     let range = |line, start, end| {
         json!({
             "start": {"line": line, "character": start}, "end": {"line": line, "character": end},
@@ -253,7 +253,7 @@ fn answers_are_in_the_texts_bytes() {
 
 #[test]
 fn a_rename_is_checked_and_made_by_the_editor() {
-    let Some(bench) = bench(&["utf8"]) else { return };
+    let bench = bench(&["utf8"]);
     let mut editor = bench.open("repo/a.go", "é old\nold(old)\n");
     let edit = editor.server.rename(4, "new").wait().unwrap();
     assert_eq!(edit.files.len(), 1);
@@ -268,7 +268,7 @@ fn a_rename_is_checked_and_made_by_the_editor() {
 
 #[test]
 fn a_rename_that_leaves_the_checkout_is_none() {
-    let Some(bench) = bench(&["answers=FILEanswers"]) else { return };
+    let bench = bench(&["answers=FILEanswers"]);
     let outside = bench.write("outside.go", "old");
     let place = json!({"line": 0, "character": 0});
     let edit = json!([{"range": {"start": place, "end": place}, "newText": "x"}]);
@@ -286,7 +286,7 @@ fn a_rename_that_leaves_the_checkout_is_none() {
 
 #[test]
 fn a_servers_own_questions_are_answered_and_change_nothing() {
-    let Some(bench) = bench(&["asks"]) else { return };
+    let bench = bench(&["asks"]);
     let editor = bench.open("repo/a.go", "a");
     assert_eq!(editor.served(), "a");
     let replies = || -> Vec<Value> {
@@ -304,7 +304,7 @@ fn a_servers_own_questions_are_answered_and_change_nothing() {
 
 #[test]
 fn a_terraform_server_gets_its_options_and_no_credential() {
-    let Some(bench) = bench(&[]) else { return };
+    let bench = bench(&[]);
     bench.serve("terraform", &[]);
     bench.servers.set_terraform(Some("/opt/acme/terraform".into()));
     let editor = bench.open("repo/main.tf", "x");
@@ -328,18 +328,14 @@ fn a_terraform_server_gets_its_options_and_no_credential() {
 
 #[test]
 fn files_it_asked_for_are_told() {
-    let Some(bench) = bench(&[r#"watch=[{"globPattern": "**/*.go"}]"#]) else { return };
+    let bench = bench(&[r#"watch=[{"globPattern": "**/*.go"}]"#]);
     let editor = bench.open("repo/a.go", "a");
     assert_eq!(editor.served(), "a");
     let told = || bench.told("workspace/didChangeWatchedFiles");
-    // Its folder is watched a moment later; where it can't be yet, that is
-    // said.
+    // Its folder is watched a moment later.
     let limit = std::time::Instant::now() + support::LONG;
     let mut count = 0;
     while told().is_empty() {
-        if editor.server.log().iter().any(|line| line.contains("Windows yet")) {
-            return;
-        }
         assert!(std::time::Instant::now() < limit, "{:?}", editor.server.log());
         bench.write(&format!("repo/new{count}.go"), "");
         bench.write("repo/new.txt", "");
@@ -363,7 +359,7 @@ fn files_it_asked_for_are_told() {
 fn a_folder_elsewhere_is_told_by_the_servers_own_name_for_it() {
     let watch =
         r#"watch=[{"globPattern": {"baseUri": "file://FILElinked", "pattern": "**/*.go"}}]"#;
-    let Some(bench) = bench(&[watch]) else { return };
+    let bench = bench(&[watch]);
     bench.write("library/there.go", "");
     std::os::unix::fs::symlink(bench.path("library"), bench.path("linked")).unwrap();
     let editor = bench.open("repo/a.go", "a");

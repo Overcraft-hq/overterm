@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use overterm_lsp::{Limits, OpenText, Servers, Status};
 use overterm_platform::process::warden::Guard;
-use overterm_platform::process::{Command, Environment, Processes, Stream};
+use overterm_platform::process::{Environment, Processes};
 use overterm_platform::{App, Platform};
 use overterm_text::{Buffer, Change, Edit, Kind, Rope};
 use serde_json::Value;
@@ -27,38 +27,22 @@ pub struct Bench {
     wake: Sender<()>,
 }
 
-/// Where programs can't be run yet, there is nothing to test.
-fn runs_programs() -> bool {
-    let command = Command::new(FAKE, Environment::empty()).arg("sleep").stdin(Stream::Null);
-    let processes = Processes::new(Guard::Nobody).unwrap();
-    match processes.spawn(command) {
-        Ok(_) => {
-            processes.shutdown(Duration::ZERO);
-            true
-        }
-        Err(error) if error.to_string().contains("Windows yet") => false,
-        Err(error) => panic!("{error}"),
-    }
-}
-
 /// A Go server that is the fake one, with `arguments`; its log is `log`.
-pub fn bench(arguments: &[&str]) -> Option<Bench> {
+pub fn bench(arguments: &[&str]) -> Bench {
     bench_with(arguments, Limits::default())
 }
 
-pub fn bench_with(arguments: &[&str], limits: Limits) -> Option<Bench> {
-    runs_programs().then(|| {
-        let folder = tempfile::tempdir().unwrap();
-        let repo = folder.path().join("repo");
-        fs::create_dir_all(repo.join(".git")).unwrap();
-        let platform = Platform::isolated(App::OVERTERM).unwrap();
-        let processes = Processes::new(Guard::Nobody).unwrap();
-        let servers = Servers::new(&platform, processes.clone(), environment()).with_limits(limits);
-        let (wake, woken) = channel();
-        let bench = Bench { folder, _platform: platform, processes, servers, woken, wake };
-        bench.serve("go", arguments);
-        bench
-    })
+pub fn bench_with(arguments: &[&str], limits: Limits) -> Bench {
+    let folder = tempfile::tempdir().unwrap();
+    let repo = folder.path().join("repo");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    let platform = Platform::isolated(App::OVERTERM).unwrap();
+    let processes = Processes::new(Guard::Nobody).unwrap();
+    let servers = Servers::new(&platform, processes.clone(), environment()).with_limits(limits);
+    let (wake, woken) = channel();
+    let bench = Bench { folder, _platform: platform, processes, servers, woken, wake };
+    bench.serve("go", arguments);
+    bench
 }
 
 fn environment() -> Environment {
