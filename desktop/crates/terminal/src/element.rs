@@ -41,9 +41,8 @@ pub struct Drawing {
     /// The columns of the link under the pointer, by the frame's rows.
     pub link: Vec<(u16, Range<u16>)>,
     pub pictures: Vec<Picture>,
-    pub selection: Rgb,
-    /// Text selected is in this one, when it has one of its own.
-    pub selection_text: Option<Rgb>,
+    /// Behind what is selected, and of the text in it.
+    pub selection: (Rgb, Rgb),
     /// The cursor's, and that of the character under a block.
     pub cursor_colors: (Rgb, Rgb),
     pub padding: Padding,
@@ -214,18 +213,12 @@ impl Painter<'_> {
         let drawing = self.drawing;
         let metrics = &drawing.metrics;
         self.pictures(Layer::BelowBackgrounds, window);
-        // The selection is under the cells' own backgrounds and once more, half
-        // seen through, over them: text on a background of its own, inverse
-        // text above all, was chosen for that one and has to stay readable.
-        let selection = color(drawing.selection);
-        self.selection(selection, window);
         for (y, ink, _) in &drawing.rows {
             for (cols, color) in &ink.backgrounds {
                 window.paint_quad(fill(self.cells(cols, *y), *color));
             }
         }
         self.pictures(Layer::BelowText, window);
-        self.selection(selection.opacity(0.5), window);
         for (y, ink, _) in &drawing.rows {
             for (cols, line, color) in &ink.lines {
                 self.line(cols, *line, *color, *y, window);
@@ -237,9 +230,7 @@ impl Painter<'_> {
                 self.glyph(glyph, 0.0, *y, glyph.color, window);
             }
         }
-        if let Some(text) = drawing.selection_text {
-            self.selected_text(color(text), selection, window);
-        }
+        self.selected_text(drawing.selection, window);
         for (row, cols) in &drawing.link {
             let y = f32::from(*row) * metrics.height + drawing.shift;
             let text = color(drawing.frame.colors.foreground);
@@ -249,16 +240,9 @@ impl Painter<'_> {
         self.pictures(Layer::AboveText, window);
     }
 
-    fn selection(&self, color: Hsla, window: &mut Window) {
-        for (y, _, selected) in &self.drawing.rows {
-            if let Some(cols) = selected {
-                window.paint_quad(fill(self.cells(cols, *y), color));
-            }
-        }
-    }
-
     /// What is selected drawn over again, in a colour of its own.
-    fn selected_text(&self, text: Hsla, behind: Hsla, window: &mut Window) {
+    fn selected_text(&self, (behind, text): (Rgb, Rgb), window: &mut Window) {
+        let (behind, text) = (color(behind), color(text));
         for (y, ink, selected) in &self.drawing.rows {
             let Some(cols) = selected else { continue };
             let bounds = self.cells(cols, *y);

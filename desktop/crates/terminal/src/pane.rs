@@ -575,23 +575,28 @@ impl TerminalPane {
             cx.stop_propagation();
             return;
         }
-        // The app's own, on every system.
-        if event.keystroke.modifiers.platform {
-            return;
-        }
         // An accent's first half, and on Windows what AltGr types: left alone
         // here, the system makes the text and gives it to the input handler.
         let alt = self.terminal.with(|terminal| terminal.option_is_alt(stroke.modifiers));
         if (stroke.dead && !alt) || event.prefer_character_input {
             return;
         }
-        cx.stop_propagation();
+        let command = event.keystroke.modifiers.platform;
         // The rest of a key that an input method is putting together.
         if !self.composing.is_empty() {
+            if !command {
+                cx.stop_propagation();
+            }
             return;
         }
         let action = if event.is_held { KeyAction::Repeat } else { KeyAction::Press };
         let bytes = self.encode(&stroke, action);
+        // With Command a key says something only in the Kitty protocol: it is
+        // the system's otherwise.
+        if command && bytes.is_empty() {
+            return;
+        }
+        cx.stop_propagation();
         self.typed(bytes, cx);
     }
 
@@ -601,7 +606,7 @@ impl TerminalPane {
             self.swallowed.swap_remove(at);
             return;
         }
-        if !self.composing.is_empty() || event.keystroke.modifiers.platform {
+        if !self.composing.is_empty() {
             return;
         }
         let bytes = self.encode(&stroke, KeyAction::Release);
@@ -1257,13 +1262,20 @@ impl TerminalPane {
             composed,
             link: self.linked(&frame),
             pictures: self.placed(&frame, &metrics),
-            selection: self.settings.selection,
-            selection_text: self.settings.selection_text,
+            selection: self.selection_colors(&frame),
             cursor_colors: self.cursor_colors(&frame),
             padding: self.settings.padding,
             pointer: self.pointer(window, cx),
             frame,
         }
+    }
+
+    /// Behind what is selected, and of the text in it: the screen's own two the
+    /// other way round where nobody says.
+    fn selection_colors(&self, frame: &Frame) -> (Rgb, Rgb) {
+        let TerminalSettings { selection, selection_text, .. } = &self.settings;
+        let colors = &frame.colors;
+        (selection.unwrap_or(colors.foreground), selection_text.unwrap_or(colors.background))
     }
 
     /// The cursor's colour, and that of the character under a block.

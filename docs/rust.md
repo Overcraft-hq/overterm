@@ -185,7 +185,8 @@ crate; its `lib.rs` says which module does what. What holds it together:
   system's own event is read (`keys::native`): GPUI's leaves out which Option
   it was and what the key types without it. A dead key is left to the system,
   whose input method answers through `PaneInput`. A key bound to something is
-  looked up first (`pane::binds`); any other with ⌘ is the app's.
+  looked up first (`pane::binds`). One with ⌘ that is bound to nothing is told
+  to the program in the Kitty protocol, and is the system's otherwise.
 - **The clipboard's rules**: a paste that could run something is asked about,
   a program's reading is, and a refusal answers it with nothing, unless the
   person's configuration says otherwise. An
@@ -203,7 +204,9 @@ folders and in its order: `$XDG_CONFIG_HOME/ghostty` (`~/.config` when that
 isn't set), then on a Mac Application Support. `Reader::read` gives:
 
 - `Config`, where what nobody set is `None`. `TerminalSettings::of` puts it
-  over Overterm's own defaults, which are not Ghostty's.
+  over Ghostty's defaults, each system's own, as today's app has them with a
+  file or without. The font is the exception: Ghostty has JetBrains Mono inside
+  it, and here one that is installed stands in (`TerminalSettings::default`).
 - `NotApplied`, each line without effect: its file, line, key, value and
   reason (no such key, a wrong value, not supported, a file). A wrong line
   stops nothing. The app writes them to its standard error, without the values,
@@ -220,9 +223,19 @@ What holds it together:
   looked in first; a name with a `/` in it is no way out of either. When
   Ghostty's pin moves, `cargo run -p ghostty-config --example themes` writes
   the table again, and a test says so.
-- **A key is bound only to what the app does**: `Reader::new` is told which
-  bindings those are. The app's own keys are lines too, which the files change.
-  What the pane can't do itself it gives the app as `PaneEvent::Asked`.
+- **The keys start as Ghostty's own**, a table for macOS and one for the other
+  systems (`src/keybinds-*.txt`, from `Keybinds.init` in its `Config.zig`; a
+  test says when the pin has moved past them), with the few that Overterm has
+  otherwise over them (`TerminalSettings::keys`). The files change the result.
+- **No key is swallowed for nothing.** A default the app can't do yet stays in
+  `Config` with its action, but the pane isn't given it, and the program gets
+  the key. Once `performs` says yes to the action, the key works. A line of the
+  person's own that asks for such an action is among `NotApplied`; a default
+  never is. What the pane can't do itself it gives the app as
+  `PaneEvent::Asked`.
+- **Option is Alt by the keyboard** where nobody says: on Apple's two American
+  layouts, as Ghostty has it. GPUI says which layout it is and when it changes,
+  so no call of our own is needed.
 - **It is read again** when a file changes, the system turns light or dark, or
   a key asks (`reload_config`); `TerminalPane::apply` changes a pane that is
   open. Only the limits of the scrollback wait for the next terminal.

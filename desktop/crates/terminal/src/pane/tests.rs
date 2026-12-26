@@ -91,8 +91,59 @@ fn keys_are_written_as_the_program_wants_them(cx: &mut TestAppContext) {
 fn the_apps_own_keys_are_not_written(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);
     written(&pane, cx);
-    cx.simulate_keystrokes("cmd-k cmd-left");
+    cx.simulate_keystrokes("cmd-t cmd-k");
     assert_eq!(written(&pane, cx), "");
+}
+
+/// Ghostty's defaults do what they do; those the app can't do yet are the
+/// program's, as if nothing had bound them.
+#[gpui::test]
+fn ghosttys_own_keys_are_there_and_none_is_lost(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    // So that every key says something.
+    feed(&pane, "\x1b[>1u", cx);
+    written(&pane, cx);
+    let mac = cfg!(target_os = "macos");
+    let keys: &[(&str, &str)] = if mac {
+        &[
+            ("cmd-left", "\x01"),
+            ("cmd-right", "\x05"),
+            ("cmd-backspace", "\x15"),
+            ("alt-left", "\x1bb"),
+            ("cmd-a", ""),
+            ("cmd-home", ""),
+            // New Tab, New Split and the palette, once they are here.
+            ("cmd-t", "\x1b[116;9u"),
+            ("cmd-d", "\x1b[100;9u"),
+            ("cmd-k", "\x1b[107;9u"),
+            ("escape", "\x1b[27u"),
+        ]
+    } else {
+        &[
+            ("ctrl-shift-a", ""),
+            ("shift-home", ""),
+            ("ctrl-shift-t", "\x1b[116;6u"),
+            ("ctrl-shift-o", "\x1b[111;6u"),
+            ("alt-1", "\x1b[49;3u"),
+            ("escape", "\x1b[27u"),
+        ]
+    };
+    for (key, bytes) in keys {
+        cx.simulate_keystrokes(key);
+        assert_eq!(written(&pane, cx), *bytes, "{key}");
+    }
+}
+
+#[gpui::test]
+fn what_is_selected_has_the_colours_the_other_way_round(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let colors =
+        |cx: &mut VisualTestContext| pane.update(cx, |pane, _| pane.selection_colors(&pane.frame));
+    let own = TerminalSettings::default().colors;
+    assert_eq!(colors(cx), (own.foreground, own.background));
+    // A program's are as good.
+    feed(&pane, "\x1b]10;#010203\x07", cx);
+    assert_eq!(colors(cx).0, Rgb::new(1, 2, 3));
 }
 
 #[gpui::test]
@@ -118,7 +169,8 @@ fn composed_text_is_shown_and_only_then_typed(cx: &mut TestAppContext) {
         (first, input.bounds_for_range(3..3, window, cx).unwrap())
     });
     let cell = first.size.width;
-    assert_eq!(first.left(), px(8.) + cell * 2.);
+    let room = px(TerminalSettings::default().padding.left);
+    assert_eq!(first.left(), room + cell * 2.);
     assert_eq!(last.left() - first.left(), cell * 6.);
     cx.update(|window, cx| input.replace_text_in_range(None, "日本", window, cx));
     assert_eq!(written(&pane, cx), "日本");
@@ -148,6 +200,7 @@ fn typing_goes_back_to_the_end_and_lets_go_of_the_selection(cx: &mut TestAppCont
 fn a_drag_selects_characters_and_clicks_words_and_lines(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);
     feed(&pane, "one two-three four\r\nsecond line", cx);
+    apply(&pane, |settings| settings.copy_on_select = CopyOnSelect::Primary, cx);
     drag(&pane, (4, 0), (7, 0), cx);
     assert_eq!(selected(&pane, cx).as_deref(), Some("two"));
     let primary = cx.update(|_, cx| pane.read(cx).clipboards.read(Clipboard::Primary, cx));
@@ -606,7 +659,7 @@ fn settings_change_and_the_screen_stays(cx: &mut TestAppContext) {
     );
     let (larger, moved, shape, red) = look(cx);
     assert!(larger.cols < grid.cols && larger.rows < grid.rows, "{larger:?} {grid:?}");
-    assert_eq!(moved.x - corner.x, px(32.));
+    assert_eq!(moved.x - corner.x, px(40.0 - TerminalSettings::default().padding.left));
     assert_eq!((shape, red), (CursorShape::Bar, Rgb::new(1, 2, 3)));
     assert_eq!(held(cx), before);
     assert_eq!(selected(&pane, cx).as_deref(), Some("lin"));

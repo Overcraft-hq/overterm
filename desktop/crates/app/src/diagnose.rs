@@ -123,8 +123,7 @@ impl Diagnosis {
 
     async fn pictures(&self, cx: &mut AsyncApp) -> Result<()> {
         for scene in scenes::all() {
-            let settings =
-                if scene.light { TerminalSettings::light() } else { TerminalSettings::default() };
+            let settings = if scene.light { scenes::light() } else { TerminalSettings::default() };
             let shown = self
                 .open((900., 560.), WindowKind::Normal, cx, |window, cx| {
                     TerminalPane::scripted(settings, window, cx)
@@ -269,7 +268,7 @@ impl Diagnosis {
         pause(cx, 700).await;
         shown.enter("printf '\\033[H\\033[2J'", cx);
         pause(cx, 500).await;
-        self.sample("idle after it, 10,000 lines held", 6, &shown, &mut report, cx).await;
+        self.sample("idle after it, the scrollback full", 6, &shown, &mut report, cx).await;
         let memory = cx.update(|cx| shown.pane.read(cx).memory());
         let _ = writeln!(report, "lines held take {:.1} MB", memory.lines as f64 / 1e6);
         print!("{report}");

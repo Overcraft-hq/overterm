@@ -1,12 +1,16 @@
 //! The person's Ghostty configuration: read as the app starts, and again when
-//! one of its files changes, the system turns light or dark, or a key asks.
+//! one of its files changes, the system turns light or dark, or a key asks. The
+//! keyboard's layout has a say in it too.
 
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use ghostty_config::{
     Action, Appearance, Binding, CloseTab, Keybinds, Loaded, NotApplied, Places, Reader, Theme,
 };
-use gpui::{App, AppContext as _, Context, CursorHideMode, Entity, Task, WindowAppearance};
+use gpui::{
+    App, AppContext as _, Context, CursorHideMode, Entity, Subscription, Task, WeakEntity,
+    WindowAppearance,
+};
 use overterm_platform::watch::{Change, Detail, Watch, Watcher};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::TerminalSettings;
@@ -18,15 +22,19 @@ pub struct Configuration {
     loaded: Loaded,
     settings: TerminalSettings,
     appearance: Appearance,
+    /// The keyboard's, by the system's name of it.
+    layout: String,
+    _layouts: Subscription,
     /// The one asked for last: another that is under way is let go of.
     reading: Option<Task<()>>,
     watched: BTreeSet<PathBuf>,
     watching: Option<Task<()>>,
 }
 
-/// The window's and the app's own keys, as lines of the configuration.
+/// The two of the keys that are the app's wherever the keyboard is, as Ghostty
+/// has them.
 const CLOSE: &str =
-    if cfg!(target_os = "macos") { "cmd+w=close_window" } else { "ctrl+shift+w=close_window" };
+    if cfg!(target_os = "macos") { "cmd+w=close_surface" } else { "ctrl+shift+w=close_tab" };
 const QUIT: &str = if cfg!(target_os = "macos") { "cmd+q=quit" } else { "ctrl+shift+q=quit" };
 
 /// What the app does of what the pane can't.
@@ -61,18 +69,22 @@ impl Configuration {
     /// It waits for the disk, for a few small files: the first window needs
     /// what is in them.
     pub fn open(platform: &Platform, cx: &mut App) -> Entity<Self> {
-        let mut keys = TerminalSettings::keys();
-        for binding in Keybinds::of(&[CLOSE, QUIT]).iter() {
-            keys.bind(binding.clone());
-        }
         let all = |binding: &Binding| binding.actions.iter().all(performs);
-        let reader = Reader::new(places(platform), keys, all);
+        let reader = Reader::new(places(platform), TerminalSettings::keys(), all);
         let appearance = appearance(cx.window_appearance());
         let loaded = reader.read(appearance);
         tell(&loaded.not_applied);
+        let layout = cx.keyboard_layout().id().to_owned();
         cx.new(|cx| {
+            let this: WeakEntity<Self> = cx.weak_entity();
+            let layouts = cx.on_keyboard_layout_change(move |cx| {
+                let layout = cx.keyboard_layout().id().to_owned();
+                let _ = this.update(cx, |configuration, cx| configuration.types_on(layout, cx));
+            });
             let mut configuration = Self {
-                settings: TerminalSettings::of(&loaded.config),
+                settings: TerminalSettings::of(&loaded.config, &layout, performs),
+                layout,
+                _layouts: layouts,
                 reader,
                 loaded,
                 appearance,
@@ -115,6 +127,21 @@ impl Configuration {
         }
     }
 
+    /// The person chose another keyboard: whether Option is Alt may go by it.
+    fn types_on(&mut self, layout: String, cx: &mut Context<Self>) {
+        self.layout = layout;
+        self.settle(cx);
+    }
+
+    /// Makes the settings again of what was read.
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        let settings = TerminalSettings::of(&self.loaded.config, &self.layout, performs);
+        if settings != self.settings {
+            self.settings = settings;
+            cx.notify();
+        }
+    }
+
     /// Reads it again, beside the interface, and tells who observes it if it
     /// is another.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
@@ -130,9 +157,8 @@ impl Configuration {
                 }
                 configuration.loaded = loaded;
                 if !changed.is_empty() {
-                    configuration.settings = TerminalSettings::of(&configuration.loaded.config);
                     configuration.follow(cx);
-                    cx.notify();
+                    configuration.settle(cx);
                 }
                 configuration.watch(cx);
             });
@@ -143,8 +169,7 @@ impl Configuration {
     fn follow(&self, cx: &mut Context<Self>) {
         cx.set_cursor_hide_mode(match self.loaded.config.hide_mouse_while_typing {
             Some(true) => CursorHideMode::OnTyping,
-            Some(false) => CursorHideMode::Never,
-            None => CursorHideMode::default(),
+            Some(false) | None => CursorHideMode::Never,
         });
     }
 
@@ -289,5 +314,56 @@ mod tests {
             assert!(!configuration.closes() && !configuration.quits());
             assert_eq!(configuration.settings().keybinds.iter().count(), 1);
         });
+    }
+
+    #[gpui::test]
+    fn with_no_file_it_is_ghosttys_and_only_the_persons_lines_are_told_of(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let platform = Platform::isolated(crate::APP).unwrap();
+        let named = |configuration: &Configuration, name: &str| {
+            let keys = configuration.settings().keybinds.iter();
+            keys.filter(|binding| binding.actions[0].name() == name).count()
+        };
+        let configuration = cx.update(|cx| Configuration::open(&platform, cx));
+        configuration.read_with(cx, |configuration, _| {
+            assert!(configuration.closes() && configuration.quits());
+            assert_eq!(configuration.loaded.not_applied, []);
+            assert_eq!(named(configuration, "reload_config"), 1);
+            // What nobody does yet is left to the program.
+            assert_eq!(named(configuration, "new_split"), 0);
+            assert!(
+                TerminalSettings::keys().iter().any(|own| own.actions[0].name() == "new_split")
+            );
+        });
+        write(&platform, "keybind = ctrl+x=new_split:right\nkeybind = ctrl+y=select_all\n");
+        configuration.update(cx, Configuration::reload);
+        cx.run_until_parked();
+        configuration.read_with(cx, |configuration, _| {
+            let told: Vec<_> =
+                configuration.loaded.not_applied.iter().map(|one| one.line).collect();
+            assert_eq!(told, [Some(1)]);
+            assert_eq!(named(configuration, "select_all"), 2);
+        });
+    }
+
+    #[gpui::test]
+    fn option_follows_the_keyboard_unless_the_person_says(cx: &mut TestAppContext) {
+        use ghostty_vt::OptionAsAlt;
+        cx.executor().allow_parking();
+        let platform = Platform::isolated(crate::APP).unwrap();
+        let configuration = cx.update(|cx| Configuration::open(&platform, cx));
+        let on = |layout: &str, cx: &mut TestAppContext| {
+            configuration.update(cx, |configuration, cx| {
+                configuration.types_on(format!("com.apple.keylayout.{layout}"), cx);
+                configuration.settings().option_as_alt
+            })
+        };
+        assert_eq!(on("US", cx), OptionAsAlt::Both);
+        assert_eq!(on("German", cx), OptionAsAlt::None);
+        assert_eq!(on("USInternational", cx), OptionAsAlt::Both);
+        write(&platform, "macos-option-as-alt = left\n");
+        configuration.update(cx, Configuration::reload);
+        cx.run_until_parked();
+        assert_eq!(on("German", cx), OptionAsAlt::Left);
     }
 }

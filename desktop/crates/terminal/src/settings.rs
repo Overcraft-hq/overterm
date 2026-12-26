@@ -1,9 +1,10 @@
-//! How a pane looks and behaves: Overterm's own defaults, and over them what
-//! the person's Ghostty configuration says.
+//! How a pane looks and behaves: Ghostty's defaults, as in the app people have
+//! now, and over them what the person's Ghostty configuration says.
 
+use crate::pane::performs;
 use ghostty_config::{
-    Adjustment, CellColor, ClipboardAccess, Config, CopyOnSelect, CursorStyle, Keybinds,
-    ScrollMultiplier,
+    Action, Adjustment, CellColor, ClipboardAccess, Config, CopyOnSelect, CursorStyle, Keybinds,
+    OptionAsAlt as Alt, ScrollMultiplier,
 };
 use ghostty_vt::{Colors, CursorShape, OptionAsAlt, Rgb};
 use gpui::{Pixels, Point, point, px};
@@ -44,8 +45,8 @@ pub struct TerminalSettings {
     pub cell_height: Option<Adjustment>,
     pub padding: Padding,
     pub colors: Colors,
-    pub selection: Rgb,
-    /// None keeps the text's own colours.
+    /// The text's colour when none, and the background's for the text in it.
+    pub selection: Option<Rgb>,
     pub selection_text: Option<Rgb>,
     /// Where no program and not `colors` says it: the text's when none.
     pub cursor_color: Option<CellColor>,
@@ -73,6 +74,7 @@ pub struct TerminalSettings {
 
 impl Default for TerminalSettings {
     fn default() -> Self {
+        // The first is inside Ghostty itself; the others stand in for it.
         let fonts: &[&str] = if cfg!(target_os = "macos") {
             &["JetBrains Mono", "JetBrainsMono Nerd Font", "Menlo"]
         } else if cfg!(windows) {
@@ -88,6 +90,9 @@ impl Default for TerminalSettings {
                 "Liberation Mono",
             ]
         };
+        let room = 2.0 * POINT;
+        let mut keybinds = Self::keys();
+        keybinds.retain(performs);
         Self {
             fonts: fonts.iter().map(|&name| name.to_owned()).collect(),
             fallbacks: Vec::new(),
@@ -95,81 +100,61 @@ impl Default for TerminalSettings {
             italic: Vec::new(),
             bold_italic: Vec::new(),
             font_features: Vec::new(),
-            font_size: 13.0,
+            font_size: if cfg!(target_os = "macos") { 13.0 } else { 12.0 } * POINT,
             line_height: 1.0,
             cell_height: None,
-            padding: Padding { left: 8.0, right: 8.0, top: 8.0, bottom: 8.0 },
-            colors: Self::dark(),
-            selection: Rgb::new(0x2f, 0x43, 0x66),
+            padding: Padding { left: room, right: room, top: room, bottom: room },
+            colors: Colors {
+                foreground: Rgb::new(0xff, 0xff, 0xff),
+                background: Rgb::new(0x28, 0x2c, 0x34),
+                ..Colors::default()
+            },
+            selection: None,
             selection_text: None,
             cursor_color: None,
             cursor_text: None,
             cursor: CursorShape::Block,
             cursor_blinks: true,
             minimum_contrast: 1.0,
-            scrollback_lines: 10_000,
-            scrollback_bytes: 50 << 20,
+            scrollback_lines: usize::MAX,
+            scrollback_bytes: 50_000_000,
             option_as_alt: OptionAsAlt::None,
-            copy_on_select: CopyOnSelect::Primary,
+            copy_on_select: if cfg!(target_os = "linux") {
+                CopyOnSelect::Primary
+            } else {
+                CopyOnSelect::None
+            },
             clipboard_read: ClipboardAccess::Ask,
             clipboard_write: ClipboardAccess::Allow,
             paste_protection: true,
             paste_bracketed_safe: true,
             scroll: ScrollMultiplier { precision: 1.0, discrete: 3.0 },
-            keybinds: Self::keys(),
+            keybinds,
         }
     }
 }
 
 impl TerminalSettings {
-    /// The pane's own keys. On a Mac they are Command's; elsewhere Control
-    /// alone is the program's, so they take Shift too.
+    /// Every key there is before the person's files change them: Ghostty's,
+    /// and over them what Overterm has otherwise. Three of those keys are
+    /// other things in Overterm's menus (the palette, a closed tab opened
+    /// again, a group in focus), and what they did in the terminal goes.
     pub fn keys() -> Keybinds {
-        Keybinds::of(if cfg!(target_os = "macos") {
-            &["cmd+c=copy_to_clipboard", "cmd+v=paste_from_clipboard", "cmd+a=select_all"]
+        let own: &[&str] = if cfg!(target_os = "macos") {
+            &["cmd+k=unbind", "cmd+shift+k=clear_screen", "cmd+shift+t=unbind", "ctrl+cmd+f=unbind"]
         } else {
-            &[
-                "ctrl+shift+c=copy_to_clipboard",
-                "ctrl+shift+v=paste_from_clipboard",
-                "ctrl+shift+a=select_all",
-            ]
-        })
-    }
-
-    /// Overterm's window colour behind light text.
-    pub fn dark() -> Colors {
-        Colors {
-            foreground: Rgb::new(0xd8, 0xda, 0xe0),
-            background: Rgb::new(0x0e, 0x0f, 0x12),
-            ..Colors::default()
-        }
-    }
-
-    pub fn light() -> Self {
-        let mut colors = Colors {
-            foreground: Rgb::new(0x24, 0x27, 0x2e),
-            background: Rgb::new(0xfb, 0xfb, 0xfc),
-            ..Colors::default()
+            &[]
         };
-        // Readable on white, where a dark screen's are not.
-        let named = [
-            0x24272e, 0xb42318, 0x2f7d32, 0x8a6100, 0x1f5fbf, 0x8e3a9d, 0x0f7480, 0x8b909a, //
-            0x5b606b, 0xd1372b, 0x3c943f, 0xa67500, 0x2f74dd, 0xa94bb9, 0x158a98, 0xb9bdc6,
-        ];
-        for (color, value) in colors.palette.iter_mut().zip(named) {
-            let [_, r, g, b] = u32::to_be_bytes(value);
-            *color = Rgb::new(r, g, b);
-        }
-        Self { colors, selection: Rgb::new(0xc4, 0xd9, 0xf8), ..Self::default() }
+        Keybinds::ghostty().with(own)
     }
 
-    /// What the configuration says, and our own where it says nothing: on a
-    /// light background, those for a light one. `config.keybinds` are all the
-    /// keys there are, ours having gone into it before the files.
-    pub fn of(config: &Config) -> Self {
-        // Black is the more readable on it.
-        let light = config.background.is_some_and(|color| color.luminance() > 0.179);
-        let mut settings = if light { Self::light() } else { Self::default() };
+    /// What the configuration says, and Ghostty's defaults where it says
+    /// nothing. `config.keybinds` are all the keys there are, [`Self::keys`]
+    /// having gone into it before the files; of them the pane gets those for
+    /// what `performs` says is done, and leaves the others to the program.
+    /// `layout` is the keyboard's name, for whether Option is Alt.
+    pub fn of(config: &Config, layout: &str, performs: impl Fn(&Action) -> bool) -> Self {
+        let mut settings = Self::default();
         let set = |place: &mut Rgb, color: Option<ghostty_config::Rgb>| {
             if let Some(color) = color {
                 *place = rgb(color);
@@ -180,7 +165,7 @@ impl TerminalSettings {
         for (at, color) in &config.palette {
             settings.colors.palette[usize::from(*at)] = rgb(*color);
         }
-        set(&mut settings.selection, config.selection_background);
+        settings.selection = config.selection_background.map(rgb);
         settings.selection_text = config.selection_foreground.map(rgb);
         match config.cursor_color {
             // The terminal's to know: programs ask for it, and change it.
@@ -221,22 +206,16 @@ impl TerminalSettings {
         set_to(&mut settings.cursor_blinks, config.cursor_blinks);
         set_to(&mut settings.minimum_contrast, config.minimum_contrast);
 
-        // Of the two limits Ghostty has, the one that is set is the only one.
         let most = |limit: u64| usize::try_from(limit).unwrap_or(usize::MAX);
-        match (config.scrollback_bytes, config.scrollback_lines) {
-            (None, None) => {}
-            (bytes, lines) => {
-                settings.scrollback_bytes = most(bytes.unwrap_or(50_000_000));
-                settings.scrollback_lines = most(lines.unwrap_or(u64::MAX));
-            }
-        }
-        let alt = config.option_as_alt.map(|option| match option {
-            ghostty_config::OptionAsAlt::None => OptionAsAlt::None,
-            ghostty_config::OptionAsAlt::Both => OptionAsAlt::Both,
-            ghostty_config::OptionAsAlt::Left => OptionAsAlt::Left,
-            ghostty_config::OptionAsAlt::Right => OptionAsAlt::Right,
-        });
-        set_to(&mut settings.option_as_alt, alt);
+        set_to(&mut settings.scrollback_bytes, config.scrollback_bytes.map(most));
+        set_to(&mut settings.scrollback_lines, config.scrollback_lines.map(most));
+        let alt = config.option_as_alt.unwrap_or_else(|| Alt::of_layout(layout));
+        settings.option_as_alt = match alt {
+            Alt::None => OptionAsAlt::None,
+            Alt::Both => OptionAsAlt::Both,
+            Alt::Left => OptionAsAlt::Left,
+            Alt::Right => OptionAsAlt::Right,
+        };
         set_to(&mut settings.copy_on_select, config.copy_on_select);
         set_to(&mut settings.clipboard_read, config.clipboard_read);
         set_to(&mut settings.clipboard_write, config.clipboard_write);
@@ -244,6 +223,7 @@ impl TerminalSettings {
         set_to(&mut settings.paste_bracketed_safe, config.paste_bracketed_safe);
         set_to(&mut settings.scroll, config.scroll_multiplier);
         settings.keybinds.clone_from(&config.keybinds);
+        settings.keybinds.retain(performs);
         settings
     }
 }
@@ -270,14 +250,34 @@ pub(crate) fn config_color(color: Rgb) -> ghostty_config::Rgb {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_configuration_that_says_nothing_changes_nothing() {
-        let config = Config { keybinds: TerminalSettings::keys(), ..Config::default() };
-        assert_eq!(TerminalSettings::of(&config), TerminalSettings::default());
+    fn of(config: &Config) -> TerminalSettings {
+        TerminalSettings::of(config, "", performs)
     }
 
     #[test]
-    fn what_is_said_goes_over_our_own() {
+    fn a_configuration_that_says_nothing_leaves_ghosttys_defaults() {
+        let config = Config { keybinds: TerminalSettings::keys(), ..Config::default() };
+        let settings = of(&config);
+        assert_eq!(settings, TerminalSettings::default());
+        let mac = cfg!(target_os = "macos");
+        assert_eq!(settings.font_size, if mac { 13.0 } else { 16.0 });
+        assert_eq!(settings.padding.left, 2.0 * POINT);
+        assert_eq!(settings.colors.background, Rgb::new(0x28, 0x2c, 0x34));
+        assert_eq!(settings.colors.foreground, Rgb::new(255, 255, 255));
+        assert_eq!(settings.colors.palette[1], Rgb::new(0xcc, 0x66, 0x66));
+        assert_eq!((settings.selection, settings.selection_text), (None, None));
+        assert_eq!(settings.cursor, CursorShape::Block);
+        assert_eq!(
+            (settings.scrollback_bytes, settings.scrollback_lines),
+            (50_000_000, usize::MAX)
+        );
+        let selects =
+            if cfg!(target_os = "linux") { CopyOnSelect::Primary } else { CopyOnSelect::None };
+        assert_eq!(settings.copy_on_select, selects);
+    }
+
+    #[test]
+    fn what_is_said_goes_over_the_defaults() {
         let config = Config {
             background: Some(ghostty_config::Rgb::new(255, 255, 255)),
             cursor_color: Some(CellColor::Color(ghostty_config::Rgb::new(1, 2, 3))),
@@ -287,19 +287,48 @@ mod tests {
             scrollback_bytes: Some(1000),
             ..Config::default()
         };
-        let settings = TerminalSettings::of(&config);
-        let light = TerminalSettings::light();
-        // Text that was for a dark one would not be seen.
-        assert_eq!(settings.colors.foreground, light.colors.foreground);
-        assert_eq!(settings.selection, light.selection);
+        let settings = of(&config);
         assert_eq!(settings.colors.background, Rgb::new(255, 255, 255));
+        assert_eq!(settings.colors.foreground, TerminalSettings::default().colors.foreground);
         assert_eq!(settings.colors.cursor, Some(Rgb::new(1, 2, 3)));
         assert_eq!(settings.fonts[..2], ["Own", "Second"]);
-        assert!(settings.fonts.len() > 2, "ours, if neither is installed");
+        assert!(settings.fonts.len() > 2, "the defaults, if neither is installed");
         assert_eq!(settings.font_size, 12.0 * POINT);
         let Padding { left, right, top, .. } = settings.padding;
-        assert_eq!((left, right, top), (POINT, 3.0 * POINT, 8.0));
+        assert_eq!((left, right, top), (POINT, 3.0 * POINT, 2.0 * POINT));
         assert_eq!((settings.scrollback_bytes, settings.scrollback_lines), (1000, usize::MAX));
         assert_eq!(settings.keybinds, Keybinds::new());
+    }
+
+    #[test]
+    fn option_is_alt_by_the_keyboard_until_somebody_says() {
+        let alt = |said, layout: &str| {
+            let config = Config { option_as_alt: said, ..Config::default() };
+            TerminalSettings::of(&config, layout, performs).option_as_alt
+        };
+        let (american, turkish) =
+            ("com.apple.keylayout.US", "com.apple.keylayout.Turkish-QWERTY-PC");
+        assert_eq!(alt(None, american), OptionAsAlt::Both);
+        assert_eq!(alt(None, "com.apple.keylayout.USInternational"), OptionAsAlt::Both);
+        assert_eq!(alt(None, turkish), OptionAsAlt::None);
+        assert_eq!(alt(None, ""), OptionAsAlt::None);
+        assert_eq!(alt(Some(Alt::None), american), OptionAsAlt::None);
+        assert_eq!(alt(Some(Alt::Left), turkish), OptionAsAlt::Left);
+    }
+
+    /// Those stay in the configuration, for the day the app does them.
+    #[test]
+    fn a_default_nobody_does_is_not_the_panes() {
+        let all = TerminalSettings::keys();
+        let has = |keys: &Keybinds, name: &str| {
+            keys.iter().any(|binding| binding.actions[0].name() == name)
+        };
+        assert!(has(&all, "new_split") && has(&all, "clear_screen") == cfg!(target_os = "macos"));
+        let pane = TerminalSettings::default().keybinds;
+        assert!(has(&pane, "select_all") && !has(&pane, "new_split") && !has(&pane, "quit"));
+        let config = Config { keybinds: all, ..Config::default() };
+        let quits = |action: &Action| matches!(action, Action::Quit);
+        let app = TerminalSettings::of(&config, "", quits).keybinds;
+        assert_eq!(app.iter().count(), 1);
     }
 }
