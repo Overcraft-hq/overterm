@@ -25,7 +25,7 @@ fn open_with<'a>(
     profile: &str,
     settings: TerminalSettings,
     cx: &'a mut TestAppContext,
-) -> (Pane, &'a mut VisualTestContext) {
+) -> (Shell, &'a mut VisualTestContext) {
     let (pane, cx) = open_shell_in(shell.to_str(), &[("profile.ps1", profile)], settings, cx);
     until(&pane, cx, |pane| prompts(pane, 1));
     (pane, cx)

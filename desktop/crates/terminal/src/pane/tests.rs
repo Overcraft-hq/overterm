@@ -560,8 +560,36 @@ fn a_program_that_ends_badly_at_once_is_said(cx: &mut TestAppContext) {
 }
 
 /// A pane with a shell in an empty home.
-fn open_shell(cx: &mut TestAppContext) -> (Pane, &mut VisualTestContext) {
+fn open_shell(cx: &mut TestAppContext) -> (Shell, &mut VisualTestContext) {
     open_shell_in(None, &[], TerminalSettings::default(), cx)
+}
+
+/// A pane with a real shell. GPUI keeps a test's window, and all in it, until
+/// the process ends, which drops nothing: the shell and its home, a folder in
+/// the temporary one, go with this.
+struct Shell {
+    pane: Pane,
+    cx: TestAppContext,
+}
+
+impl std::ops::Deref for Shell {
+    type Target = Pane;
+
+    fn deref(&self) -> &Pane {
+        &self.pane
+    }
+}
+
+impl Drop for Shell {
+    fn drop(&mut self) {
+        // A test that failed may have the app in its hands still.
+        if !std::thread::panicking() {
+            self.pane.update(&mut self.cx, |pane, _| {
+                pane.session = None;
+                (pane.launch, pane._platform) = (None, None);
+            });
+        }
+    }
 }
 
 /// The same with a shell of one's own and files in its home.
@@ -570,7 +598,7 @@ fn open_shell_in<'a>(
     files: &[(&str, &str)],
     settings: TerminalSettings,
     cx: &'a mut TestAppContext,
-) -> (Pane, &'a mut VisualTestContext) {
+) -> (Shell, &'a mut VisualTestContext) {
     use overterm_platform::App as Name;
     use overterm_platform::process::warden::Guard;
     // The shell answers when it does, not when the test's clock says.
@@ -591,7 +619,7 @@ fn open_shell_in<'a>(
         pane
     });
     cx.run_until_parked();
-    (pane, cx)
+    (Shell { pane, cx: cx.cx.clone() }, cx)
 }
 
 /// Types a line and Return.

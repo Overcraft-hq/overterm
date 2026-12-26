@@ -11,7 +11,7 @@ const KEYS: &str = "'reading'; do { $k = [Console]::ReadKey($true); \
     '<{0} {1} {2}>' -f $k.Key, [int]$k.KeyChar, $k.Modifiers } until ($k.KeyChar -eq 'q')";
 
 /// With the keyboard, as `cmd` or the person's shell.
-fn shell<'a>(name: Option<&str>, cx: &'a mut TestAppContext) -> (Pane, &'a mut VisualTestContext) {
+fn shell<'a>(name: Option<&str>, cx: &'a mut TestAppContext) -> (Shell, &'a mut VisualTestContext) {
     let (pane, cx) = open_shell_in(name, &[], TerminalSettings::default(), cx);
     cx.update(|window, cx| {
         window.focus(&pane.focus_handle(cx), cx);
@@ -20,7 +20,7 @@ fn shell<'a>(name: Option<&str>, cx: &'a mut TestAppContext) -> (Pane, &'a mut V
     (pane, cx)
 }
 
-fn powershell(cx: &mut TestAppContext) -> (Pane, &mut VisualTestContext) {
+fn powershell(cx: &mut TestAppContext) -> (Shell, &mut VisualTestContext) {
     let (pane, cx) = shell(None, cx);
     run(&pane, PROMPT.trim_end(), cx);
     until(&pane, cx, |pane| pane.text().trim_end().ends_with("\n>"));
