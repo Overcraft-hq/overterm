@@ -4190,6 +4190,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-lsp"
+version = "0.0.0"
+dependencies = [
+ "overterm-platform",
+ "overterm-text",
+ "proptest",
+ "regex",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-model3d"
 version = "0.0.0"
 dependencies = [

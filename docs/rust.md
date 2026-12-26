@@ -19,6 +19,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/ghostty-config` | a person's Ghostty configuration, read by Ghostty's own rules; its themes |
 | `core/crates/text` | a text being edited: its places, edits and undo, commands, finding, and its file |
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
+| `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -688,6 +689,43 @@ On an M1 Max, in release:
 | A key in it, and all its matches of a word | 1 µs, 15 ms |
 | 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
 | 80 lines' highlights | 0.6 ms |
+
+### The language servers (`overterm-lsp`)
+
+The client of the Language Server Protocol, not joined to the editor yet. The
+crate's documentation says how it will be, and what each server may run of a
+checkout (`cargo doc -p overterm-lsp --open`).
+
+- **One server for each language and project**, shared by its texts, started by
+  the first and ended five minutes after the last. Shut down in the protocol's
+  order, then by force, with all it started. `Servers::shutdown` waits for that.
+- **The list is code** (`list.rs`): a language's files, what marks its project's
+  folder, and which programs may be its server, the first that is here. Nothing
+  is downloaded, and nothing in a checkout names a program or its options.
+- **terraform-ls gets no credential**: `environment.rs` has what is taken from
+  its environment, and it lives in an empty home folder.
+- **No async runtime.** Threads of the server's write, read and watch; answers
+  are futures any executor waits for. Dropping one cancels the question.
+- **Changes are the buffer's splices**, sent as they come, in the units settled
+  with the server: UTF-8, or UTF-16 for those that know no other. One that takes
+  only whole texts gets one a quarter of a second after the last key.
+- **Nothing it sends is taken as it is**: `wire.rs`, `documents.rs`, `line.rs`
+  and `hear.rs` have the bounds, `edits.rs` what a rename may touch.
+
+The tests' server is `overterm-lsp-fake`, which misbehaves as it is told to.
+Real ones are asked only by hand: `OVERTERM_LSP_TESTS=1 cargo test -p
+overterm-lsp --test real -- --nocapture`, those of gopls, clangd, sourcekit-lsp
+and rust-analyzer that are installed, in a home of their own, Go without the
+network.
+
+On an M1 Max in release, a key in 10 MB of source (`cargo test --release -p
+overterm-lsp --test speed -- --ignored --nocapture`), half and 99 of 100 below:
+
+| | |
+|---|---|
+| The interface's thread, the buffer's own edit in it | 7 µs, 23 µs |
+| Until what a server that answers at once says of it is here | 70 µs, 0.3 ms |
+| The same for one that takes whole texts, the quarter of a second in it | 0.3 s, 0.4 s |
 
 ### Vim's keys (`overterm-vim`)
 
