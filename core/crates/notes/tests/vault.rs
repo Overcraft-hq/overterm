@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use overterm_notes::access::{Access, Plain};
 use overterm_notes::index::{Index, Update};
 use overterm_notes::obsidian::{self, NewNotePlace, Settings};
+use overterm_notes::parser;
 use overterm_notes::rename::Rename;
+use overterm_notes::scope::{self, Scope};
 use overterm_notes::vault::{Item, Kind, Problem, Vault, name_problem};
 use overterm_platform::{App, Folder, Platform};
 use tempfile::TempDir;
@@ -606,4 +608,89 @@ fn coordinated_access_hands_over_the_file() {
     access.rename(&place, &to, &mut |from, to| fs::rename(from, to).unwrap()).unwrap();
     assert_eq!((&*read, &*fs::read_to_string(to).unwrap()), ("one", "two"));
     assert!(access.fetch(&dir.path().join("none.md")).is_err());
+}
+
+// Which notes agents may reach
+
+#[test]
+fn a_scope_is_folders_made_plain() {
+    let scope =
+        Scope::new(&[" /Work/ ", "work", "./Branches/.", "", "../Private", "Work/../Private"]);
+    assert_eq!(scope, Scope::Folders(vec!["Work".to_owned(), "Branches".to_owned()]));
+    assert_eq!(Scope::new(&["*"]), Scope::Everything);
+    assert_eq!(Scope::new(&["Work", "/"]), Scope::Everything);
+    assert_eq!(Scope::new::<&str>(&[]), Scope::Folders(vec![]));
+}
+
+#[test]
+fn a_scope_is_kept_to_as_written() {
+    let dir = folder();
+    put(&dir, "Work/Plan.md", "");
+    let ignores = ignores_case(&dir);
+    let vault = Vault::new(dir.path());
+    let work = Scope::new(&["Work"]);
+    for (path, is_allowed) in [
+        ("Work/Plan.md", true),
+        ("/Work//Plan.md", true),
+        ("Work/New/Spec.md", true),
+        ("work/Plan.md", ignores),
+        ("Workshop/Plan.md", false),
+        ("Work/../Private/Diary.md", false),
+        ("Work/..", false),
+        ("Private/Diary.md", false),
+        ("", false),
+    ] {
+        assert_eq!(work.allows(path, &vault), is_allowed, "{path}");
+    }
+    assert!(!Scope::new::<&str>(&[]).allows("Work/Plan.md", &vault));
+    assert!(Scope::Everything.allows("Anything/at/all.md", &vault));
+    assert!(!Scope::Everything.allows("../outside.md", &vault));
+    #[cfg(windows)]
+    assert!(!work.allows("Work\\..\\Private\\Diary.md", &vault));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_scope_follows_links_before_it_allows() {
+    use std::os::unix::fs::symlink;
+    let (dir, outside) = (folder(), folder());
+    put(&dir, "Work/Deep/Spec.md", "");
+    put(&dir, "Private/Diary.md", "");
+    put(&outside, "Elsewhere.md", "");
+    symlink(dir.path().join("Private/Diary.md"), dir.path().join("Work/Linked.md")).unwrap();
+    symlink(dir.path().join("Private"), dir.path().join("Work/Back")).unwrap();
+    symlink(outside.path().join("none"), dir.path().join("Work/Broken")).unwrap();
+    symlink(outside.path(), dir.path().join("Shared")).unwrap();
+    let vault = Vault::new(dir.path());
+    let work = Scope::new(&["Work"]);
+    for (path, is_allowed) in [
+        ("Work/Deep/Spec.md", true),
+        // What isn't there yet goes by the folder it will be in.
+        ("Work/New/x", true),
+        ("Work/Linked.md", false),
+        ("Work/Back/Diary.md", false),
+        ("Work/Back/New/x", false),
+        ("Work/Broken", false),
+        ("Work/Broken/x", false),
+    ] {
+        assert_eq!(work.allows(path, &vault), is_allowed, "{path}");
+    }
+    // The folder that was opened may itself be a link: it is the one named.
+    assert!(Scope::new(&["Shared"]).allows("Shared/Elsewhere.md", &vault));
+}
+
+#[test]
+fn a_note_keeps_itself_from_agents() {
+    for (text, is_withheld) in [
+        ("---\nagents: false\n---\n", true),
+        ("---\nAgents: \"No\"\n---\n", true),
+        ("---\nagents: off\n---\n", true),
+        ("---\nagents: true\n---\n", false),
+        ("---\n---\nagents: false", false),
+        ("# Plan", false),
+        // Not YAML: what it says of agents can't be known.
+        ("---\nmade: {{date}} x\nagents: false\n---\n", true),
+    ] {
+        assert_eq!(scope::is_withheld(&parser::parse(text)), is_withheld, "{text}");
+    }
 }

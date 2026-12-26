@@ -35,6 +35,9 @@ pub struct FrontMatter {
     pub range: Range<usize>,
     /// What is between its two lines.
     pub yaml: Range<usize>,
+    /// Whether that is names with values. When it isn't, as in a template
+    /// whose `{{date}}` is no YAML, the note has no properties.
+    pub is_readable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,14 +122,19 @@ impl Note {
     }
 
     /// The line of a link's `Heading`, `Heading#Under it` or `^block`: a
-    /// heading by its text, case and the spaces around it aside.
+    /// heading by its text, case aside; else by its words, since a link can't
+    /// hold every sign.
     pub fn line_of(&self, anchor: &str) -> Option<usize> {
         let wanted = anchor.split('#').rfind(|part| !part.is_empty())?.trim();
         if let Some(id) = wanted.strip_prefix('^') {
             return self.blocks.iter().find(|block| block.id == id).map(|block| block.line);
         }
-        let wanted = names::key(wanted);
-        self.headings.iter().find(|it| names::key(&it.text) == wanted).map(|it| it.line)
+        let by = |said: fn(&str) -> String| {
+            let wanted = said(wanted);
+            let mut headings = self.headings.iter().filter(|_| !wanted.is_empty());
+            headings.find(|it| said(&it.text) == wanted).map(|it| it.line)
+        };
+        by(names::key).or_else(|| by(heading_words))
     }
 
     /// The link that `at` is in: the one under the pointer or the caret.
@@ -137,6 +145,25 @@ impl Note {
     pub fn is_code(&self, at: usize) -> bool {
         holds(&self.code, at)
     }
+}
+
+/// A heading's words alone: signs count as spaces, and spaces as one.
+fn heading_words(text: &str) -> String {
+    let key = names::key(text);
+    let is_sign = |char: char| {
+        char.is_whitespace() || (char.is_ascii_punctuation() && !matches!(char, '\'' | '-' | '_'))
+    };
+    key.split(is_sign).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// How a link names a heading: without the signs that would end the link or
+/// begin another part of it.
+pub fn anchor(heading: &str) -> String {
+    let mut text = heading.replace([':', '#', '|', '^', '\\'], " ");
+    for sign in ["%%", "[[", "]]"] {
+        text = text.replace(sign, " ");
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Whether `at` is in one of `ranges`, which are in order.
@@ -195,12 +222,14 @@ impl Parser<'_> {
             at = end;
         };
         let yaml = start..start.max(at);
-        if let Ok(Value::Map(properties)) = yaml::parse(&text[yaml.clone()]) {
+        let read = yaml::parse(&text[yaml.clone()]);
+        let is_readable = matches!(read, Ok(Value::Map(_) | Value::Null));
+        if let Ok(Value::Map(properties)) = read {
             self.note.properties = properties;
             self.property_names();
             self.property_links(yaml.clone());
         }
-        self.note.front_matter = Some(FrontMatter { range: 0..end, yaml });
+        self.note.front_matter = Some(FrontMatter { range: 0..end, yaml, is_readable });
         self.line = if text[..end].ends_with('\n') { lines } else { lines - 1 };
         end
     }
@@ -594,13 +623,13 @@ fn decoded(written: &str) -> String {
 }
 
 /// A tag starts a line, or is after a space or a bracket.
-fn is_before_tag(line: &str, at: usize) -> bool {
+pub(crate) fn is_before_tag(line: &str, at: usize) -> bool {
     line[..at].ends_with(|char: char| char.is_whitespace() || char == '(')
 }
 
 /// Letters, digits, `_`, `-`, `/`, and any sign that isn't punctuation: an
 /// emoji too, whose parts a joiner holds together.
-fn is_in_tag(char: char) -> bool {
+pub(crate) fn is_in_tag(char: char) -> bool {
     match char {
         '_' | '-' | '/' | '\u{200d}' => true,
         '\u{2000}'..='\u{206f}' | '\u{2e00}'..='\u{2e7f}' | '\u{3000}'..='\u{3003}' => false,

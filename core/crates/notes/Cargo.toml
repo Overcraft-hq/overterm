@@ -19,6 +19,8 @@ jiff = { version = "1", default-features = false, features = ["std", "tz-system"
 overterm-platform = { path = "../platform" }
 overterm-text = { path = "../text" }
 serde_json.workspace = true
+# Whether a note still says what Overterm wrote, without a second copy of it.
+sha2.workspace = true
 tempfile.workspace = true
 unicode-segmentation.workspace = true
 

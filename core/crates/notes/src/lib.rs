@@ -14,6 +14,10 @@
 //! - [`template`]: what a new note starts with, and the daily notes;
 //!   [`append`], what is put into a note from elsewhere; [`work`], the notes
 //!   about a branch, a pull request, and an agent's; [`tasks`], what is open.
+//! - [`completion`]: what typing asks for, and what there is.
+//! - [`graph`]: the notes and their links as a picture.
+//! - [`undo`]: what Overterm wrote, kept so that it can be put back.
+//! - [`scope`]: which notes agents may reach.
 //! - [`mention`]: a place in the code that a note names.
 //! - [`canvas`]: an Obsidian canvas, read. [`drawing`]: an Excalidraw drawing,
 //!   read and written as its plugin does.
@@ -26,8 +30,10 @@ pub mod append;
 pub mod base;
 pub mod canvas;
 pub mod code;
+pub mod completion;
 pub mod dates;
 pub mod drawing;
+pub mod graph;
 pub mod index;
 pub mod links;
 pub mod mention;
@@ -36,12 +42,14 @@ pub mod obsidian;
 pub mod parser;
 pub mod query;
 pub mod rename;
+pub mod scope;
 pub mod search;
 pub mod sections;
 pub mod slash;
 mod sort;
 pub mod tasks;
 pub mod template;
+pub mod undo;
 pub mod vault;
 pub mod work;
 pub mod writing;

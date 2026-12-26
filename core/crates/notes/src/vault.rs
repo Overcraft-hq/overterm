@@ -40,6 +40,9 @@ pub enum Problem {
     Name(String),
     /// Nothing was written: read it again, and decide again.
     Changed(String),
+    /// Why what Overterm did can't be put back:
+    /// [`refusal`](crate::undo::Done::refusal)'s words.
+    Refused(String),
     Outside(String),
     Obsidians,
     NotText(String),
@@ -55,7 +58,7 @@ impl fmt::Display for Problem {
         match self {
             Self::Away(name) => write!(f, "“{name}” is still downloading from iCloud."),
             Self::Taken(name) => write!(f, "There is a note named “{name}” here already."),
-            Self::Name(problem) => f.write_str(problem),
+            Self::Name(words) | Self::Refused(words) => f.write_str(words),
             Self::Changed(name) => write!(f, "“{name}” changed on disk since it was read."),
             Self::Outside(name) => write!(f, "“{name}” isn't in the vault."),
             Self::Obsidians => f.write_str(
@@ -752,7 +755,7 @@ fn placeholder_facts(about: &fs::Metadata) -> Facts {
 
 /// `path` with its links followed; of what isn't there yet, the folder it
 /// will be in.
-fn resolved(path: &Path) -> PathBuf {
+pub(crate) fn resolved(path: &Path) -> PathBuf {
     let mut missing = Vec::new();
     let mut there = path;
     loop {
