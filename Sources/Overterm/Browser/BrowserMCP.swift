@@ -313,7 +313,10 @@ package enum BrowserMCP {
                 if target.logins.filled, BrowserLoginPolicy.refusedAfterFill.contains(name) {
                     throw ToolError(message: BrowserLoginPolicy.refusalAfterFill, kind: .result)
                 }
-                if workspace?.agentTarget(of: name, arguments: arguments) !== target { throw ToolError(message: BrowserAccess.pagesChanged, kind: .result) }
+                if workspace?.agentTarget(of: name, arguments: arguments) !== target {
+                    // Locked meanwhile: said as a call already in the page hears it.
+                    throw ToolError(message: target.isKept ? BrowserMove.movedOut : BrowserAccess.pagesChanged, kind: .result)
+                }
             }
             let hosts = settings.browserAgentHosts, mask = settings.browserAgentScreenshotMasking
             answer = reply(

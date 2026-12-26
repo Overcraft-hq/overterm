@@ -40,6 +40,17 @@ final class BrowserInspectorTests: XCTestCase {
         XCTAssertEqual(Place.after(.window, isWide: false, mayWiden: true), .keep, "WebKit's window takes nothing of the page")
     }
 
+    /// Shown again in a low window, WebKit's own height leaving the page
+    /// 136 pt: smaller, where both fit; else, and docked to a side, no.
+    func testAnInspectorTooTallForALowWindowComesBackSmaller() {
+        let low = CGSize(width: 651, height: 546)
+        XCTAssertEqual(Place.fitting(.below(page: CGSize(width: 651, height: 136)), place: low), .init(axis: .height, depth: 386))
+        XCTAssertNil(Place.fitting(.below(page: CGSize(width: 651, height: 100)), place: CGSize(width: 651, height: 400)))
+        XCTAssertNil(Place.fitting(.below(page: CGSize(width: 651, height: 200)), place: low), "it fits as it is")
+        XCTAssertNil(Place.fitting(.side(page: CGSize(width: 200, height: 546)), place: low))
+        XCTAssertNil(Place.fitting(.window, place: low))
+    }
+
     /// A docked inspector's size, read off the container: its height docked
     /// below, its width to a side, nothing for WebKit's window.
     func testADockedInspectorsSizeIsReadFromTheContainer() {

@@ -2556,6 +2556,8 @@ package final class BrowserViewController: NSViewController, NSSearchFieldDelega
                 if let size = session.inspectorSize { self.resizeDockedInspector(to: size) }
             case .widen: self.onWiden?()
             case .close:
+                // Shown again, not pressed: smaller where that fits.
+                if let size = BrowserInspectorPlace.fitting(docked, place: self.page.bounds.size), self.resizeDockedInspector(to: size) { return }
                 session.inspectorHeld = true
                 inspector.close()
             }

@@ -12,6 +12,7 @@ version is tagged `v<version>`.
 - Files and Notes by keyboard: Space is Quick Look, as in Finder, and the arrows go on under it; ⌥↩ types the path into the terminal (Space did); Focus the File Tree in ⌘K and View ▸ Columns
 - Terminal: copy mode (⇧⌘X, Edit ▸ Copy Mode) — move over a pane's screen and scrollback with vim's keys or the arrows, select by character, word or line, search, copy with y and leave with Esc, while the output goes on and no key reaches the shell
 - Agents: an agent can propose a second one on a new worktree — a card shows its words, New Task opens filled in, and only your Create starts it; off by default (Settings ▸ Agents)
+- Browser: in a low window, an open Web Inspector comes back smaller when its page is shown again, where it used to close; an agent whose call waits while its page is locked is told so.
 
 ## 2.0.2 — 2026-12-24
 

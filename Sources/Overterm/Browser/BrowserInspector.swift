@@ -10,6 +10,8 @@ package enum BrowserInspectorPlace {
     /// What the page needs left beside or above a docked inspector.
     package static let pageWidth: CGFloat = 320
     package static let pageHeight: CGFloat = 160
+    /// The least height WebKit gives an inspector docked below.
+    package static let inspectorHeight: CGFloat = 250
 
     /// Before `show`, in a place `width` wide.
     package enum Before: Equatable {
@@ -63,6 +65,16 @@ package enum BrowserInspectorPlace {
     package static func after(_ docked: Docked, isWide: Bool, mayWiden: Bool) -> After {
         guard let page = docked.page, page.width < pageWidth || page.height < pageHeight, !isWide else { return .keep }
         return mayWiden ? .widen : .close
+    }
+
+    /// The size an inspector docked below comes back with where the one
+    /// WebKit gave it leaves the page too short, and a smaller one fits
+    /// both: a low window's inspector is made smaller, not closed. Nil where
+    /// there is no room for the two, or it isn't docked below.
+    package static func fitting(_ docked: Docked, place: CGSize) -> BrowserInspectorSize? {
+        guard case .below(let page) = docked, page.width >= pageWidth, page.height < pageHeight else { return nil }
+        let depth = (place.height - pageHeight).rounded(.down)
+        return depth >= inspectorHeight ? BrowserInspectorSize(axis: .height, depth: depth) : nil
     }
 }
 
