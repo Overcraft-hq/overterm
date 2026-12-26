@@ -93,6 +93,8 @@ struct Dragging {
     /// Whether it began past the middle of that character.
     past: bool,
     block: bool,
+    /// Where it was pressed, until the pointer leaves that cell: a click.
+    click: Option<ghostty_vt::Point>,
     /// Where the pointer is now, in cells of the grid.
     at: (f32, f32),
     /// Runs while the pointer is held outside.
@@ -920,7 +922,9 @@ impl TerminalPane {
         });
         let Some((anchor, past)) = anchor else { return };
         let block = event.modifiers.alt;
-        self.dragging = Some(Dragging { unit, anchor, past, block, at, scrolling: None });
+        // The second click of a double one selects, and Shift does.
+        let click = (unit == Unit::Character && !event.modifiers.shift).then_some(point);
+        self.dragging = Some(Dragging { unit, anchor, past, block, click, at, scrolling: None });
         self.drag(cx);
     }
 
@@ -958,13 +962,16 @@ impl TerminalPane {
         cx: &mut Context<Self>,
     ) {
         let at = self.cells(event.position);
+        let (cols, rows, first) = self.shown();
         if let Some(dragging) = &mut self.dragging {
             if event.pressed_button != Some(gpui::MouseButton::Left) {
                 self.dragging = None;
                 return;
             }
             dragging.at = at;
-            let outside = select::scroll_step(at.1, self.size.rows) != 0;
+            let over = select::point(at.0, at.1, cols, rows, first);
+            dragging.click = dragging.click.filter(|click| *click == over);
+            let outside = select::scroll_step(at.1, rows) != 0;
             if !outside {
                 dragging.scrolling = None;
             } else if dragging.scrolling.is_none() {
@@ -1021,9 +1028,14 @@ impl TerminalPane {
             self.report(MouseAction::Release, button, event.position, event.modifiers);
             return;
         }
-        if event.button == gpui::MouseButton::Left
-            && self.dragging.take().is_some()
-            && self.settings.copy_on_select != CopyOnSelect::None
+        if event.button != gpui::MouseButton::Left {
+            return;
+        }
+        let Some(dragging) = self.dragging.take() else { return };
+        if let Some(click) = dragging.click {
+            self.click(click);
+        }
+        if self.settings.copy_on_select != CopyOnSelect::None
             && let Some(text) = self.selected_text()
         {
             let to = self.settings.copy_on_select;
@@ -1033,6 +1045,19 @@ impl TerminalPane {
             if to != CopyOnSelect::Primary {
                 self.clipboards.write(Clipboard::Standard, text, cx);
             }
+        }
+    }
+
+    /// At the shell's prompt the cursor goes where the click was.
+    fn click(&mut self, at: ghostty_vt::Point) {
+        if !self.settings.click_to_move {
+            return;
+        }
+        let bytes = self.terminal.with(|terminal| {
+            if terminal.selection().is_some() { None } else { terminal.click_prompt(at) }
+        });
+        if let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) {
+            self.write(bytes);
         }
     }
 
@@ -1508,6 +1533,7 @@ fn options(settings: &TerminalSettings, launch: Option<&Launch>) -> Options {
         cursor_blinks: settings.cursor_blinks,
         scrollback_lines: settings.scrollback_lines,
         scrollback_bytes: settings.scrollback_bytes,
+        image_bytes: settings.image_bytes.into(),
         option_as_alt: settings.option_as_alt,
         terminfo: shell::TERM.to_owned(),
         image_folder: folder,

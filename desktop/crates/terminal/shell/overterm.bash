@@ -28,7 +28,7 @@ _overterm_running=
 _overterm_history=
 _overterm_waiting=
 _overterm_none=-
-_overterm_a='\[\e]133;A;redraw=last\a\]'
+_overterm_a='\[\e]133;A;redraw=last;cl=line\a\]'
 _overterm_b='\[\e]133;B\a\]'
 _overterm_more='\[\e]133;P;k=s\a\]'
 

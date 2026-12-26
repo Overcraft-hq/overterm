@@ -1,3 +1,4 @@
+use crate::click::Clicks;
 use crate::event::{Modes, State, listen, scheme};
 use crate::frame::{Frame, Renderer, ScrollPosition};
 use crate::input::{Encoders, OptionAsAlt};
@@ -50,7 +51,7 @@ impl Default for Options {
             cursor_blinks: true,
             scrollback_lines: 10_000,
             scrollback_bytes: 50 << 20,
-            image_bytes: 128 << 20,
+            image_bytes: 320_000_000,
             image_folder: None,
             pull_scrollback: !cfg!(windows),
             option_as_alt: OptionAsAlt::default(),
@@ -90,6 +91,7 @@ pub struct Terminal {
     modes: Modes,
     pointer: PointerShape,
     scrollback_lines: usize,
+    pub(crate) clicks: Clicks,
     pub(crate) encoders: Encoders,
     pub(crate) search: Option<Search>,
 }
@@ -142,6 +144,7 @@ impl Terminal {
             modes: Modes::default(),
             pointer: PointerShape::default(),
             scrollback_lines: options.scrollback_lines,
+            clicks: Clicks::default(),
             encoders,
             search: None,
         };
@@ -219,6 +222,8 @@ impl Terminal {
         // call. Its callbacks take the state for themselves: `state()`'s
         // borrow is over.
         unsafe { sys::ghostty_terminal_vt_write(self.raw, bytes.as_ptr(), bytes.len()) };
+        let prompted = std::mem::take(&mut self.state().prompted);
+        self.clicks.read(bytes, prompted);
         self.notice();
     }
 
@@ -308,6 +313,13 @@ impl Terminal {
         })?;
         self.notice();
         Ok(())
+    }
+
+    /// Another limit for images, on both screens. Those over it go, the ones
+    /// that are shown last; 0 lets go of all.
+    pub fn set_image_bytes(&mut self, bytes: u64) -> Result<(), Error> {
+        // SAFETY: our terminal; a count.
+        unsafe { set(self.raw, keys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, Some(&bytes)) }
     }
 
     /// Everything as in a new terminal, the lines too.

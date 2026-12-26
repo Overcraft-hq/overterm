@@ -230,9 +230,29 @@ crate; its `lib.rs` says which module does what. What holds it together:
   once read. One that names any other file or shared memory is refused, which
   it hears if it asks: over ssh the name is of another machine's file, and
   shared memory is removed by its name, whoever's it is. Ghostty's app takes
-  both. 128 MB of images are kept for each screen, the oldest going first.
+  both.
+- **`image-storage-limit`** is Ghostty's: bytes for each of the two screens,
+  320 MB unless said, those not shown going first; 0 turns images off, and
+  another limit counts at once. The terminal holds every image; those on the
+  screen are held twice more, as GPUI's own copy and as the card's texture, so
+  a pane whose every image shows costs three times the limit at the most, and
+  one that shows none the limit; nearer four times for images sent without
+  transparency, held at three bytes a pixel and drawn at four.
+  `ghostty_vt::Pixels` are taken once, which saves another copy.
 - **A shell's marks** (OSC 133) are events with a command's text, exit code and
   time (`CommandStep`), and `jump_to_prompt` goes by them.
+- **A click at the prompt moves the cursor there** (`cursor-click-to-move`,
+  `Terminal::click_prompt`), as the shell's mark asks: `cl=line`, which ours
+  say, is arrow keys, one for each character typed between the two places;
+  `click_events`, which fish says itself from 4.1, is the click. A click past
+  the end goes to the end, one on the prompt to the beginning. One in earlier
+  output does nothing, nor does a drag, a second click, Shift, a link opened
+  with the key held, or a program that has the mouse or the alternate screen;
+  the first click of a double one does move, as in Ghostty. Two things are
+  otherwise than there: a wide character is one arrow (Ghostty counts its two
+  cells), and a click on the prompt at the right does nothing. Arrows stay on
+  the line the cursor is on, however many rows it takes; a tab or a `^A` in it
+  is one character in several cells, and the cursor ends beside the click.
 - **Shells get our own integration** (`shell/`, given by `integration`): marks,
   the folder (OSC 7), the title and a bar for a cursor at the prompt, for zsh,
   bash (macOS's 3.2 too) and fish. Ghostty's scripts for zsh and bash are under
@@ -425,7 +445,9 @@ and icons, boxes, a process monitor, an agent's prompt, images), `configured` a 
 app and changed while the window is open, `shell` a real shell and vim in an
 empty home, `measure` what frames, output and idling cost,
 `busy` whether two panes full of output and a table scrolled beside them keep
-the screen's rate. Each run says first how
+the screen's rate, `images` what a pane costs when its images are at their
+limit (on a Mac with `MallocLargeCache=0`: its malloc keeps large blocks that
+were freed, and they count as the app's until the system wants them). Each run says first how
 long the first text took from the program's start. It never sends a key
 or a click to the system. On Linux GPUI can't take the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
@@ -439,7 +461,28 @@ colour there: GPUI asks fonts in an order of its own and takes no emoji font.
 
 A window others cover isn't drawn, which is the point of it; `measure`
 and `busy` keep theirs above them, for half a minute and for some fifteen
-seconds, and say when nobody could see it.
+seconds, and say when nobody could see it. `images` does the same.
+
+### To try by hand
+
+What no test here can show, since it takes a real keyboard, an input method, a
+screen reader or another app. The pane is done when a person has seen each of
+these, on a Mac, on X11 and on Wayland; with the shell at its prompt unless it
+says otherwise.
+
+| Try | What should happen |
+|---|---|
+| Turkish Q: `ğ ü ş ı ö ç İ`, then the dead keys `^` `¨` `~` before `a` and before a space | Each letter once; `â ä ã`; with the space the accent alone. While it waits the accent shows underlined at the cursor, and Esc or Backspace takes it away with nothing sent |
+| Mac: Option-e, then e | With a U.S. layout Option is Alt: the shell gets Alt-e. With any other, or `macos-option-as-alt = false`: `´` underlined, then `é` |
+| Hold a letter, an arrow, Backspace | It repeats at the system's rate and stops as the key is let go of; no accent menu on a Mac |
+| Japanese (`nihongo`, Space, Return) and Chinese Pinyin (`nihao`, 1) | What is composed is underlined at the cursor, wide, over what is there; the suggestions open right below it, also at the right edge, on the last row, after a scroll and on a second screen of another scale; Return only accepts, and the text arrives once |
+| Change the input method or click another window while composing | Nothing is typed twice or lost without being seen, and the next key works |
+| VoiceOver (Mac), Orca (Linux) with the pane in front: run `echo hello` | It says it is a terminal and reads the last lines; new output can be read, and long output doesn't make it or the app stop |
+| Trackpad, slowly, over a long scrollback; then in `less` and `vim` | The text follows the finger by the pixel and stays where it is let go of, with no jump of a line; a flick runs out smoothly. In the programs whole lines, none lost in a slow move |
+| Drop a file named `a b'ş.txt` from the file manager, then two at once | The paths, quoted for the shell, with a space between; nothing is run. `ls` with them finds the files |
+| Mac: `sudo -k true`, and look at the password prompt; then change to another app and back; then Ctrl-C | Secure Keyboard Entry is on only while the prompt waits and this app is in front (`ioreg -l -w 0 \| grep SecureInput` has its process's number); after it, other apps' shortcuts work again. Nothing of it on Linux |
+| Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
+| Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 
 ## Licences and advisories
 

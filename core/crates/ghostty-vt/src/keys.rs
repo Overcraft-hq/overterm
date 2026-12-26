@@ -97,6 +97,7 @@ keys! {
     GHOSTTY_RENDER_STATE_ROW_DATA_ID: sys::GhosttyRenderStateRowId,
     GHOSTTY_RENDER_STATE_ROW_DATA_RAW: sys::GhosttyRow,
     GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION: sys::GhosttyRenderStateRowSelection,
+    GHOSTTY_ROW_DATA_SEMANTIC_PROMPT: sys::GhosttyRowSemanticPrompt,
     GHOSTTY_ROW_DATA_WRAP: bool,
     GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8: sys::GhosttyBuffer,
     GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE: sys::GhosttyStyle,

@@ -49,7 +49,7 @@ type Rect = (f32, f32, f32, f32);
 /// The image in GPUI's order of colours. It takes as long as the image is
 /// large: not on the interface's thread.
 pub fn render(image: &Image) -> Option<Arc<RenderImage>> {
-    let mut pixels = image.pixels.to_vec();
+    let mut pixels = image.pixels.take()?;
     for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }

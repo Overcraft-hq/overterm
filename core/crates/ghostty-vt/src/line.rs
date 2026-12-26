@@ -139,7 +139,7 @@ impl Terminal {
     }
 
     /// Whether a row's text goes on in the next.
-    fn wraps(&self, row: u32) -> bool {
+    pub(crate) fn wraps(&self, row: u32) -> bool {
         let Some(place) = self.grid(Point::new(0, row)) else { return false };
         let (mut raw, mut wraps): (sys::GhosttyRow, bool) = (0, false);
         // SAFETY: a reference just made, and the type the key takes.
