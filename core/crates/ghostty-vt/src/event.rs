@@ -204,6 +204,10 @@ pub(crate) struct State {
     pub pasted: Vec<u8>,
     /// When the command that runs now started.
     started: Option<Instant>,
+    /// Whether what comes now is typed at a prompt.
+    pub typing: bool,
+    /// Whether a prompt began in the output being parsed.
+    pub prompted: bool,
     pub size: Size,
     pub background: Rgb,
     pub version: Vec<u8>,
@@ -228,6 +232,8 @@ impl State {
             aside: None,
             pasted: Vec::new(),
             started: None,
+            typing: false,
+            prompted: false,
             size,
             background: Rgb::default(),
             version,
@@ -622,6 +628,8 @@ unsafe extern "C" fn on_command(
         };
         with(userdata, (), |state| {
             let mut step = step;
+            state.typing = step == CommandStep::Input;
+            state.prompted |= step == CommandStep::Prompt(PromptKind::Primary);
             match &mut step {
                 CommandStep::Output { .. } => state.started = Some(Instant::now()),
                 CommandStep::End { ran, .. } => {

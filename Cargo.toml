@@ -25,7 +25,10 @@ gpui_platform_windows = "=0.3.0"
 gpui_renderer_wgpu = "=0.3.0"
 # GPUI's own, for the type it takes a picture's pixels in.
 image = { version = "0.25", default-features = false }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
 proptest = "1"
 serde_json = "1"

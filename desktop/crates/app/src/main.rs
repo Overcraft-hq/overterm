@@ -3,6 +3,7 @@
 // A release on Windows opens no console beside its window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod appearance;
 mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
@@ -142,6 +143,7 @@ fn window_options(cx: &App) -> WindowOptions {
 
 fn open(launch: Launch, cx: &mut App) {
     let configuration = Configuration::open(&launch.platform, cx);
+    appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
     bind_keys(&configuration, cx);
     cx.observe(&configuration, |configuration, cx| bind_keys(&configuration, cx)).detach();
     // The app ends with its last window, on every system.
@@ -153,6 +155,7 @@ fn open(launch: Launch, cx: &mut App) {
     .detach();
     let options = window_options(cx);
     let window = cx.open_window(options, |window, cx| {
+        appearance::true_colors(window);
         cx.new(|cx| Workspace::new(launch, configuration, window, cx))
     });
     cx.spawn(async move |cx| {

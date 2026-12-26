@@ -381,3 +381,72 @@ fn commands_are_told_of_and_gone_between(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-shift-f9");
     assert_eq!(top(cx), "$ three");
 }
+
+/// Another limit is for the images that are there, as soon as it is set.
+#[gpui::test]
+fn no_room_for_images_takes_them_away(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, &image("a=T,i=1,q=2,c=2,r=1", (4, 4), RED), cx);
+    assert_eq!(shown(&pane, cx).len(), 1);
+    apply(&pane, |settings| settings.image_bytes = 0, cx);
+    assert_eq!(shown(&pane, cx), []);
+    assert_eq!(pane.update(cx, |pane, _| (pane.pictures.len(), pane.memory().images)), (0, 0));
+    feed(&pane, &image("a=T,i=2,q=2,c=2,r=1", (4, 4), RED), cx);
+    assert_eq!(shown(&pane, cx), []);
+}
+
+#[gpui::test]
+fn a_click_at_the_prompt_is_arrows_unless_it_is_for_something_else(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let link = "\x1b]8;;https://example.com\x07link\x1b]8;;\x07";
+    feed(&pane, &format!("out\r\n\x1b]133;A;cl=line\x07$ \x1b]133;B\x07{link} words"), cx);
+    written(&pane, cx);
+    let none = gpui::Modifiers::none();
+    let click = |col, row, count, modifiers, cx: &mut VisualTestContext| {
+        let position = cell(&pane, col, row, cx);
+        let button = gpui::MouseButton::Left;
+        cx.simulate_event(MouseDownEvent {
+            button,
+            position,
+            modifiers,
+            click_count: count,
+            first_mouse: false,
+        });
+        cx.simulate_mouse_up(position, button, modifiers);
+        written(&pane, cx)
+    };
+    let left = |count: usize| "\x1b[D".repeat(count);
+    assert_eq!(click(8, 1, 1, none, cx), left(4));
+    assert_eq!(click(1, 0, 1, none, cx), "");
+    // A link is a place as any other, and opened with the key held.
+    assert_eq!(click(3, 1, 1, none, cx), left(9));
+    let held = if cfg!(target_os = "macos") {
+        gpui::Modifiers::command()
+    } else {
+        gpui::Modifiers::control()
+    };
+    assert_eq!(click(3, 1, 1, held, cx), "");
+    assert_eq!(cx.opened_url().as_deref(), Some("https://example.com"));
+    // The second of two selects a word, and so does a drag, even one that
+    // comes back to where it began.
+    assert_eq!(click(8, 1, 2, none, cx), "");
+    assert_eq!(selected(&pane, cx).as_deref(), Some("words"));
+    drag(&pane, (8, 1), (10, 1), cx);
+    assert_eq!(written(&pane, cx), "");
+    let (from, to) = (cell(&pane, 8, 1, cx), cell(&pane, 12, 1, cx));
+    cx.simulate_mouse_down(from, gpui::MouseButton::Left, none);
+    cx.simulate_mouse_move(to, gpui::MouseButton::Left, none);
+    cx.simulate_mouse_move(from, gpui::MouseButton::Left, none);
+    cx.simulate_mouse_up(from, gpui::MouseButton::Left, none);
+    assert_eq!(written(&pane, cx), "");
+    // What was selected is let go of by the click that moves.
+    click(8, 1, 2, none, cx);
+    assert_eq!(click(8, 1, 1, none, cx), left(4));
+    // On from what is selected, with Shift.
+    assert_eq!(click(10, 1, 1, gpui::Modifiers::shift(), cx), "");
+    feed(&pane, "\x1b[?1049h", cx);
+    assert_eq!(click(8, 1, 1, none, cx), "");
+    feed(&pane, "\x1b[?1049l", cx);
+    apply(&pane, |settings| settings.click_to_move = false, cx);
+    assert_eq!(click(8, 1, 1, none, cx), "");
+}

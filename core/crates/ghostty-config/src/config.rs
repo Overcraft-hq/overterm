@@ -140,7 +140,10 @@ config! {
     font_features: Vec<FontFeature> = "font-feature",
     /// In points: 72 to the inch.
     font_size: Option<f32> = "font-size",
+    /// Whether letters are drawn a little bolder, where the system can.
+    font_thicken: Option<bool> = "font-thicken",
     cell_height: Option<Adjustment> = "adjust-cell-height",
+    cursor_thickness: Option<Adjustment> = "adjust-cursor-thickness",
     theme: Option<Theme> = "theme",
     foreground: Option<Rgb> = "foreground",
     background: Option<Rgb> = "background",
@@ -166,6 +169,8 @@ config! {
     /// `u64::MAX` for no limit.
     scrollback_bytes: Option<u64> = "scrollback-limit-bytes",
     scrollback_lines: Option<u64> = "scrollback-limit-lines",
+    /// For the images of each of the two screens; 0 for none.
+    image_bytes: Option<u32> = "image-storage-limit",
     option_as_alt: Option<OptionAsAlt> = "macos-option-as-alt",
     copy_on_select: Option<CopyOnSelect> = "copy-on-select",
     clipboard_read: Option<ClipboardAccess> = "clipboard-read",
@@ -174,6 +179,8 @@ config! {
     paste_bracketed_safe: Option<bool> = "clipboard-paste-bracketed-safe",
     hide_mouse_while_typing: Option<bool> = "mouse-hide-while-typing",
     scroll_multiplier: Option<ScrollMultiplier> = "mouse-scroll-multiplier",
+    /// Whether a click at the prompt moves the cursor there.
+    click_to_move: Option<bool> = "cursor-click-to-move",
     /// Whether an address written as plain text is a link.
     link_url: Option<bool> = "link-url",
     /// Whether the keyboard is kept from other programs at a password.
@@ -212,7 +219,9 @@ impl Setting<'_> {
                 let size = number(text).ok_or_else(|| Reason::bad("not a number"))? as f32;
                 Ok(size.clamp(1.0, 255.0))
             }),
+            "font-thicken" => switch(&mut config.font_thicken, value),
             "adjust-cell-height" => one(&mut config.cell_height, value, adjustment),
+            "adjust-cursor-thickness" => one(&mut config.cursor_thickness, value, adjustment),
             // Read before all others, since it goes under them.
             "theme" | "config-file" => Ok(()),
             "foreground" => one(&mut config.foreground, value, Rgb::asked),
@@ -259,6 +268,10 @@ impl Setting<'_> {
                 one(&mut config.scrollback_bytes, value, limit)
             }
             "scrollback-limit-lines" => one(&mut config.scrollback_lines, value, limit),
+            "image-storage-limit" => one(&mut config.image_bytes, value, |text| {
+                let bytes = integer(text, true).and_then(|bytes| u32::try_from(bytes).ok());
+                bytes.ok_or_else(|| Reason::bad("not a number of bytes, 4294967295 at most"))
+            }),
             "macos-option-as-alt" => one(&mut config.option_as_alt, value, |text| {
                 word(
                     text,
@@ -292,6 +305,7 @@ impl Setting<'_> {
             "clipboard-paste-protection" => switch(&mut config.paste_protection, value),
             "clipboard-paste-bracketed-safe" => switch(&mut config.paste_bracketed_safe, value),
             "mouse-hide-while-typing" => switch(&mut config.hide_mouse_while_typing, value),
+            "cursor-click-to-move" => switch(&mut config.click_to_move, value),
             "link-url" => switch(&mut config.link_url, value),
             "macos-auto-secure-input" => switch(&mut config.auto_secure_input, value),
             "mouse-scroll-multiplier" => {

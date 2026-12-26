@@ -49,7 +49,7 @@ type Rect = (f32, f32, f32, f32);
 /// The image in GPUI's order of colours. It takes as long as the image is
 /// large: not on the interface's thread.
 pub fn render(image: &Image) -> Option<Arc<RenderImage>> {
-    let mut pixels = image.pixels.to_vec();
+    let mut pixels = image.pixels.take()?;
     for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
@@ -64,8 +64,14 @@ mod tests {
 
     #[test]
     fn a_part_of_an_image_is_where_the_whole_would_have_it() {
-        let font =
-            FontMeasure { advance: 10.0, ascent: 15.0, descent: 5.0, line_gap: 0.0, size: 14.0 };
+        let font = FontMeasure {
+            advance: 10.0,
+            ascent: 15.0,
+            descent: 5.0,
+            line_gap: 0.0,
+            size: 14.0,
+            underline: None,
+        };
         let metrics = Metrics::new(font, 1.0, 1.0);
         let image = Arc::new(Image {
             id: 1,

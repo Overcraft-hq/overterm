@@ -14,6 +14,16 @@ pub struct Scene {
     pub then: fn(&Shown, &mut AsyncApp),
 }
 
+macro_rules! recorded {
+    ($($name:literal)*) => {
+        &[$(($name, include_bytes!(concat!(
+            "../../../../../core/crates/ghostty-vt/tests/recordings/", $name, ".rec"
+        )))),*]
+    };
+}
+
+pub const RECORDED: &[(&str, &[u8])] = recorded!["vim" "less" "top" "git" "wide" "agent"];
+
 /// A light theme of Ghostty's over the defaults.
 pub fn light() -> TerminalSettings {
     let theme = ghostty_config::bundled_theme("Catppuccin Latte").expect("one of Ghostty's");
@@ -44,6 +54,8 @@ pub fn all() -> Vec<Scene> {
         Scene { light: true, ..plain("prompt-light", prompt()) },
         plain("fonts", fonts()),
         plain("images", images()),
+        plain("cursor-bar", "letters\x1b[3D\x1b[6 q".into()),
+        plain("cursor-underline", "letters\x1b[3D\x1b[4 q".into()),
         Scene {
             then: |shown, cx| {
                 shown.update(cx, |pane, _, cx| pane.select_all(cx));
@@ -318,7 +330,7 @@ fn images() -> String {
     out + "\x1b[6B\r\n$ "
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub fn base64(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {

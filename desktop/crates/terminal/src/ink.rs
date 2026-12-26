@@ -2,7 +2,7 @@
 //! shaped again.
 
 use crate::metrics::{FontMeasure, Metrics};
-use crate::runs::{self, Line};
+use crate::runs::{self, Line, Place};
 use crate::settings::{TerminalSettings, config_color, rgb};
 use crate::sprites::{Shape, sprite};
 use ghostty_vt::{CellWidth, Colors, Rgb, RowContent};
@@ -108,6 +108,7 @@ impl Inks {
         // DirectWrite is given only fonts of the system's to stand in.
         let symbols =
             Some(gpui::font(overterm_fonts::SYMBOLS)).filter(|font| cfg!(windows) && there(font));
+        let plain_family = plain.family.clone();
         let fonts = [
             plain.clone(),
             made(bold, FontWeight::BOLD, FontStyle::Normal),
@@ -123,6 +124,9 @@ impl Inks {
             descent: f32::from(system.descent(ids[0], size)).abs(),
             line_gap: 0.0,
             size: measured,
+            // GPUI doesn't say where a font has its underline. This is our
+            // own's, clear of the letters that go below the line.
+            underline: (plain_family == overterm_fonts::TEXT).then_some(measured * 0.155),
         };
         let middle = (measure.ascent - measure.descent) / 2.0;
         Self {
@@ -131,7 +135,8 @@ impl Inks {
                 settings.line_height,
                 settings.cell_height,
                 window.scale_factor(),
-            ),
+            )
+            .with_cursor(settings.cursor_thickness),
             size,
             fonts,
             ids,
@@ -213,7 +218,7 @@ impl Inks {
         for span in runs::spans(row, self.family() == overterm_fonts::TEXT) {
             let style = usize::from(span.bold) + 2 * usize::from(span.italic);
             let font = if span.icons { ICONS } else { style };
-            let mut glyphs = self.shape(&span.text, font, window, |byte| span.cell(byte));
+            let mut glyphs = self.shape(&span.text, font, window, |byte| span.place(byte));
             // A family without a bold face answers with its plain one, and so
             // does one whose weights are all in one file, on Linux.
             if !span.icons && span.bold && self.ids[style] == self.ids[style - 1] {
@@ -231,14 +236,14 @@ impl Inks {
         sprite(char, self.metrics.width, self.metrics.height, self.metrics.line)
     }
 
-    /// Shapes text and puts each part of it in the cell `cell` says its bytes
+    /// Shapes text and puts each part of it in the cell `place` says its bytes
     /// are in, whatever width the font gives it.
     fn shape(
         &self,
         text: &str,
         font: usize,
         window: &Window,
-        cell: impl Fn(usize) -> (u16, u16),
+        place: impl Fn(usize) -> Place,
     ) -> Vec<Glyph> {
         let system = window.text_system();
         let run = |font: &Font, len| TextRun {
@@ -264,8 +269,7 @@ impl Inks {
         };
         // What stands in one cell goes together: a letter and its accents.
         struct Part {
-            col: u16,
-            cols: u16,
+            place: Place,
             left: f32,
             own: bool,
             from: usize,
@@ -275,15 +279,15 @@ impl Inks {
         for run in &layout.runs {
             for glyph in run.glyphs.iter() {
                 let Some(index) = glyph.index.checked_sub(before) else { continue };
-                let (col, cols) = cell(index);
+                let place = place(index);
                 let left = f32::from(glyph.position.x);
                 let own = run.font_id == self.ids[font];
                 match parts.last_mut() {
-                    Some(part) if part.col == col => {
+                    Some(part) if part.place.col == place.col => {
                         part.left = part.left.min(left);
                         part.own &= own;
                     }
-                    _ => parts.push(Part { col, cols, left, own, from: glyphs.len() }),
+                    _ => parts.push(Part { place, left, own, from: glyphs.len() }),
                 }
                 let glyph = Glyph {
                     x: left,
@@ -293,7 +297,7 @@ impl Inks {
                     size: self.size,
                     color: Hsla::default(),
                     emoji: glyph.is_emoji,
-                    col,
+                    col: place.col,
                 };
                 glyphs.push((run.font_id, glyph));
             }
@@ -302,14 +306,16 @@ impl Inks {
         for (index, part) in parts.iter().enumerate() {
             let next = parts.get(index + 1);
             let end = next.map_or(f32::from(layout.width), |next| next.left);
+            let Place { col, width, room } = part.place;
+            let advance = end - part.left;
             let (scale, inset) = if part.own {
                 (1.0, 0.0)
-            } else if font == ICONS {
-                runs::fit_icon(end - part.left, cell_width, part.cols)
+            } else if width > 1 {
+                runs::fit(advance, f32::from(width) * cell_width)
             } else {
-                runs::fit(end - part.left, f32::from(part.cols) * cell_width)
+                runs::fit_narrow(advance, cell_width, room)
             };
-            let from = f32::from(part.col) * cell_width + inset;
+            let from = f32::from(col) * cell_width + inset;
             let to = next.map_or(glyphs.len(), |next| next.from);
             for (_, glyph) in &mut glyphs[part.from..to] {
                 glyph.x = from + (glyph.x - part.left) * scale;
@@ -331,17 +337,18 @@ impl Inks {
     /// Text of an input method's, in the pane's font: its glyphs by the cells
     /// it will take once it is typed, and how many those are.
     pub fn composed(&self, text: &str, color: Hsla, window: &Window) -> (Vec<Glyph>, u16) {
-        let mut cells: Vec<(usize, u16, u16)> = Vec::new();
+        let mut cells: Vec<(usize, Place)> = Vec::new();
         let mut col = 0;
         for (byte, char) in text.char_indices() {
             let width = cells_of(char);
             if width > 0 || cells.is_empty() {
-                cells.push((byte, col, width.max(1)));
-                col += width.max(1);
+                let width = width.max(1);
+                cells.push((byte, Place { col, width, room: width }));
+                col += width;
             }
         }
         let span = runs::Span { cells, ..runs::Span::default() };
-        let glyphs = self.shape(text, 0, window, |byte| span.cell(byte));
+        let glyphs = self.shape(text, 0, window, |byte| span.place(byte));
         (glyphs.into_iter().map(|glyph| Glyph { color, ..glyph }).collect(), col)
     }
 }

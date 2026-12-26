@@ -4,7 +4,7 @@
 # descriptions. Everything here begins with _overterm_.
 
 typeset -gi _overterm_running=0
-typeset -g _overterm_a=$'%{\e]133;A\a%}'
+typeset -g _overterm_a=$'%{\e]133;A;cl=line\a%}'
 typeset -g _overterm_b=$'%{\e]133;B\a%}'
 typeset -g _overterm_more=$'%{\e]133;P;k=s\a%}'
 typeset -g _overterm_right=$'%{\e]133;P;k=r\a%}'

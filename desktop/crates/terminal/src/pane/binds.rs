@@ -309,6 +309,9 @@ impl TerminalPane {
             if (now.cursor, now.cursor_blinks) != (before.cursor, before.cursor_blinks) {
                 let _ = terminal.set_cursor(now.cursor, now.cursor_blinks);
             }
+            if now.image_bytes != before.image_bytes {
+                let _ = terminal.set_image_bytes(now.image_bytes.into());
+            }
             terminal.set_option_as_alt(now.option_as_alt);
         });
         if now.plain_links != before.plain_links {
