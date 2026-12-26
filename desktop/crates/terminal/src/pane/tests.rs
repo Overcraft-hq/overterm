@@ -7,9 +7,12 @@ use overterm_platform::secure_input::SecureInput;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(windows)]
+mod powershell;
 mod protocols;
 #[cfg(unix)]
 mod shells;
+mod told;
 #[cfg(windows)]
 mod windows;
 

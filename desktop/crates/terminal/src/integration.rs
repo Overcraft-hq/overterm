@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 const BASH: &str = include_str!("../shell/overterm.bash");
 const FISH: &str = include_str!("../shell/overterm.fish");
+const POWERSHELL: &str = include_str!("../shell/overterm.ps1");
 const ZSH: &str = include_str!("../shell/overterm.zsh");
 const ZSHENV: &str = include_str!("../shell/zshenv.zsh");
 
@@ -66,13 +67,17 @@ impl Integration {
 }
 
 /// `shell` as a login's, with its script if it is given one. `support` is
-/// where the scripts are written.
+/// where the scripts are written, `home` an isolated run's own.
 pub(crate) fn command(
     shell: PathBuf,
     mut environment: Environment,
     integration: Integration,
     support: io::Result<PathBuf>,
+    home: Option<&Path>,
 ) -> Command {
+    if cfg!(windows) {
+        return on_windows(shell, environment, integration, support, home);
+    }
     let name = shell.file_name().unwrap_or(OsStr::new("sh")).to_owned();
     let kind = integration.kind(&name);
     let given = kind.zip(support.ok()).and_then(|(kind, support)| {
@@ -86,20 +91,62 @@ pub(crate) fn command(
     if let Some(Given::Arguments(arguments)) = given {
         return Command::new(shell, environment).named(name).args(arguments);
     }
-    if cfg!(windows) {
-        // PowerShell begins with its makers' name, and cmd knows no such word.
-        let quiet = is_powershell(&shell).then_some("-NoLogo");
-        return Command::new(shell, environment).args(quiet);
-    }
     // A dash before its name is how a shell is told it is a login's.
     let mut login = OsString::from("-");
     login.push(name);
     Command::new(shell, environment).named(login)
 }
 
-fn is_powershell(shell: &Path) -> bool {
+/// PowerShell has a script there, and other shells none. An isolated run's has
+/// `profile.ps1` of its own home and not the person's, which PowerShell finds
+/// by the registry, whatever home it is told of.
+fn on_windows(
+    shell: PathBuf,
+    mut environment: Environment,
+    integration: Integration,
+    support: io::Result<PathBuf>,
+    home: Option<&Path>,
+) -> Command {
     let name = shell.file_stem().unwrap_or_default();
-    name.eq_ignore_ascii_case("pwsh") || name.eq_ignore_ascii_case("powershell")
+    if !(name.eq_ignore_ascii_case("pwsh") || name.eq_ignore_ascii_case("powershell")) {
+        return Command::new(shell, environment);
+    }
+    let support = support.ok().filter(|_| integration.shell != ShellIntegration::None);
+    let script = support.and_then(|support| {
+        let folder = support.join("shell-integration").join("powershell");
+        write_whole(&folder, "overterm.ps1", POWERSHELL.as_bytes()).ok()
+    });
+    if script.is_some() {
+        environment.set(FEATURES, integration.said());
+    }
+    // It begins with its makers' name otherwise.
+    let mut arguments = vec!["-NoLogo"];
+    let mut run = Vec::new();
+    if let Some(home) = home {
+        arguments.push("-NoProfile");
+        let profile = home.join("profile.ps1");
+        run.extend(profile.is_file().then(|| format!(". {}", read(&profile))));
+    }
+    run.extend(script.map(|script| format!("if ({ALLOWED}) {{ & {} }}", read(&script))));
+    let command = Command::new(shell, environment).args(arguments);
+    if run.is_empty() {
+        return command;
+    }
+    // The last: all that comes after it is the command.
+    command.args(["-NoExit".to_owned(), "-Command".to_owned(), run.join("; ")])
+}
+
+/// Not where an administrator lets only signed scripts run: that is said by
+/// policy, or by a language that is only a part of PowerShell's.
+const ALLOWED: &str = "$ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage' -and \
+    -not ('MachinePolicy', 'UserPolicy' | \
+    Where-Object { 'AllSigned', 'Restricted' -contains (Get-ExecutionPolicy -Scope $_) })";
+
+/// A script as text: Windows runs no script files until a person turns them
+/// on, and that is theirs to do.
+fn read(script: &Path) -> String {
+    let path = script.to_string_lossy().replace('\'', "''");
+    format!("([ScriptBlock]::Create([IO.File]::ReadAllText('{path}')))")
 }
 
 enum Given {
@@ -232,7 +279,7 @@ mod tests {
     #[test]
     fn a_shell_whose_script_cannot_be_written_starts_plain() {
         let nowhere = || Err(io::Error::other("full"));
-        let command = command("/bin/bash".into(), Environment::empty(), ALL, nowhere());
+        let command = command("/bin/bash".into(), Environment::empty(), ALL, nowhere(), None);
         let said = format!("{command:?}");
         assert!(!said.contains("rcfile") && !said.contains(FEATURES), "{said}");
     }

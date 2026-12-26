@@ -40,7 +40,8 @@ pub fn login_shell(
     }
     prepare(&mut environment, terminfo.as_deref());
     let support = platform.folders().make(Folder::Support);
-    integration::command(shell, environment, integration, support).directory(directory)
+    let own = platform.is_isolated().then(|| platform.folders().path(Folder::Home));
+    integration::command(shell, environment, integration, support, own).directory(directory)
 }
 
 #[cfg(unix)]
