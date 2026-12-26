@@ -765,8 +765,9 @@ final class KubeMarkedAppsSessionTests: XCTestCase {
         let discovery = try await client.discover()
         let session = session()
         session.show(context: "fake-prod", scope: .all, discovery: discovery, client: client)
-        let refused = await eventually { session.reading.refused["Deployments"] != nil }
-        XCTAssertTrue(refused)
+        // Live too: until the other kinds are read, what is empty says "Reading…".
+        let refused = await eventually { session.reading.refused["Deployments"] != nil && session.state == .live }
+        XCTAssertTrue(refused, "\(session.state) \(session.reading)")
         XCTAssertEqual(session.reading.refused["Deployments"], [KubeMarkedReading.acrossTheCluster])
         XCTAssertEqual(
             session.reading.empty(context: "fake-prod", scope: .all, served: false),

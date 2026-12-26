@@ -446,6 +446,9 @@ extension E2ERunner {
         app.drainPromptQueues()
         check("resumed, the second goes", await eventually(8) { FileManager.default.fileExists(atPath: second.path) })
         check("and the header's label is gone", await eventually(5) { !Self.accessibilityPress("pane.promptQueue", in: content, press: false) })
+        // Its file is there before its command has ended, and that end
+        // pauses whatever is queued by then.
+        check("the second's run ended too", await eventually(8) { app.agentHook(ofPane: pane) == nil })
         await scheduledPromptChecks(pane: pane, content: content)
     }
 
@@ -458,7 +461,7 @@ extension E2ERunner {
         let third = out("queued-scheduled")
         check("a prompt queued to schedule", app.queuePrompt("echo three > \(third.path)", in: pane))
         guard let id = blocks.promptQueue.items.first?.id else { return check("its item", false) }
-        let at = Date().addingTimeInterval(5)
+        let at = Date().addingTimeInterval(10)
         app.schedulePrompt(id, in: pane, at: at, daily: true)
         app.receiveAgentHook(tag: tag, event: .turnStarted)
         app.receiveAgentHook(tag: tag, event: .turnEnded(nil))
@@ -469,9 +472,11 @@ extension E2ERunner {
             await eventually(4) { Self.accessibilityElementTexts(content).contains { $0.contains("1 queued, next") } })
         check(
             "the session keeps it", app.sessionState.tabs.contains { $0.paneQueues?.contains { $0?.items.first?.id == id } == true })
-        try? await Task.sleep(for: .seconds(2))
-        check("nothing sent before its time", !FileManager.default.fileExists(atPath: third.path))
-        check("sent once its time came", await eventually(12) { FileManager.default.fileExists(atPath: third.path) })
+        check("sent once its time came", await eventually(20) { FileManager.default.fileExists(atPath: third.path) })
+        // By when its file was written: on a slow Mac the checks above may
+        // themselves last until its time.
+        let written = (try? FileManager.default.attributesOfItem(atPath: third.path))?[.modificationDate] as? Date
+        check("nothing sent before its time", written.map { $0 >= at } == true, "\(String(describing: written)), its time \(at)")
         check(
             "daily: kept, a day on",
             blocks.promptQueue.items.first?.schedule.map { $0.notBefore > at.addingTimeInterval(23 * 3600) } == true,

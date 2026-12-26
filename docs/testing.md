@@ -1356,7 +1356,9 @@ passed (a manual run, perhaps of one scenario, never counts).
   artifact (14 days; the repository is public, so anyone can download
   them — the scenarios' data is their own fixtures), and an issue "Nightly
   E2E failed" names the failing scenarios and their first checks — opened,
-  or commented on while one is open. Close it once main passes.
+  or commented on while one is open. Close it once main passes. A night
+  that never ran is said there too: GitHub ends a job no `xcode-27` runner
+  took within 15 minutes as cancelled, not failed (25 and 26 December 2026).
 - **Run one as the nightly does**:
   `make app CONFIG=debug && : >/tmp/no-crash-handler && XDG_CACHE_HOME=/tmp/no-crash-handler OVERTERM_E2E_TESTS=1 OVERTERM_E2E_TIMEOUT_SCALE=2 swift test --filter OvertermE2ETests.E2ETests/testDocker`
   (the crash handler off, as below).

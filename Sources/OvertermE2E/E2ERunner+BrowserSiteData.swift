@@ -82,8 +82,11 @@ extension E2ERunner {
             "…and ⋯ has Site Data",
             app.browser?.developToolbarMenu().items.contains { $0.identifier?.rawValue == "browserDevelopMenu.siteData" && $0.submenu != nil } == true)
         _ = await eventually(3) { self.app.browser?.workspace === self.app.browserWorkspaces[a.id] }
-        let items = app.browser?.siteDataMenu().items.map(\.title) ?? []
-        check("its menu names the site", items == ["Clear This Site's Data (127.0.0.1)", "Clear All Browser Data…"], "\(items)")
+        let menu = app.browser?.siteDataMenu().items ?? []
+        let items = menu.map(\.title)
+        check(
+            "its menu names the site", items == ["Shields for 127.0.0.1", "", "Clear This Site's Data (127.0.0.1)", "Clear All Browser Data…"], "\(items)")
+        check("Shields greyed on this Mac's own server", menu.first?.isEnabled == false && menu.first?.state == .off)
         let removed = await app.browserWorkspaces[a.id]?.clearSiteData() ?? 0
         let afterClear = await cookies(a)
         check("Clear This Site's Data signs the first checkout out", afterClear == "", "\(removed) removed, then \(afterClear)")

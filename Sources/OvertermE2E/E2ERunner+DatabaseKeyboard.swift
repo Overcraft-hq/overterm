@@ -55,10 +55,13 @@ extension E2ERunner {
         caret("SELECT 'ş", 0)
         editor.perform("database.goToError")
         check("Go to the Statement's Error takes the caret there", editor.textView.selectedRange().location == text().range(of: "nope").location)
-        check("the keyboard in the text", window.firstResponder === editor.textView)
-        // As the command shows it; a run's window is never key.
+        check(
+            "the keyboard in the text", window.firstResponder === editor.textView,
+            "\(window.firstResponder.map { String(describing: type(of: $0)) } ?? "nobody"), key \(window.isKeyWindow)")
+        // As the command shows it, where the run's window isn't key.
         editor.showHover(at: editor.textView.selectedRange().location, fromKeyboard: true, inKeyWindowOnly: false)
         check("the server's words over it", await eventually(3) { editor.hover?.isShown == true })
+        check("which leave it there", window.firstResponder === editor.textView, "key \(window.isKeyWindow)")
         // Opened all the way.
         await pause(0.8)
         await databasePopoverPicture("keys-error-hover")
