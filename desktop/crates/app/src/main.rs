@@ -230,7 +230,8 @@ fn main() {
             cx.background_executor().spawn(async move { processes.shutdown(GOODBYE) })
         })
         .detach();
-        let launch = Launch { platform, processes, directory: None, shell: None };
+        let started = Default::default();
+        let launch = Launch { platform, processes, directory: None, shell: None, started };
         #[cfg(feature = "diagnose")]
         if let Some(folder) = diagnose::asked() {
             diagnose::run(folder, launch, cx);

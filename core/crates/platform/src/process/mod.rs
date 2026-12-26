@@ -31,22 +31,38 @@
 //! three systems has its own idea of waiting for a process. [`Runner`] is the
 //! bridge: its futures belong to no executor.
 //!
-//! # What Windows will change
+//! # What is otherwise on Windows
 //!
-//! It answers [`ProcessError::NotYet`] today. What the interface leaves room for:
-//!
-//! - A job object is the group. `KILL_ON_JOB_CLOSE` ends the children when
-//!   the app dies, however it dies, so there is no warden; what is detached
-//!   is started outside the job (`CREATE_BREAKAWAY_FROM_JOB`).
-//! - There are no signals. [`Signal::Interrupt`] becomes Ctrl-Break, sent to
-//!   the group; [`Signal::Terminate`] has no counterpart and will do the
-//!   same; [`Signal::Kill`] ends the job. The others answer an error.
-//! - [`Exit::Signal`] never comes: a killed program has a code.
-//! - A pty is a ConPTY: two pipes and a console. It has no foreground group,
-//!   so [`Pty::foreground`] is `None`, and its hang-up is `ClosePseudoConsole`,
-//!   which can block until the output is read.
-//! - No numbered descriptors, no name other than the program's path, one
-//!   command line in place of the arguments (quoted for the C runtime).
+//! - **A job object is the group.** What a child starts is in it whoever its
+//!   parent is by then, and the system ends all of it when the app goes,
+//!   however it goes: there is no warden. Only a program that asks to be
+//!   apart as it starts another (`CREATE_BREAKAWAY_FROM_JOB`) leaves it, as a
+//!   daemon does elsewhere.
+//! - **A window outlives the terminal it was opened from** ([`Pty::hang_up`]),
+//!   as elsewhere, but not an app that is killed: then the system does it all,
+//!   and it ends whatever is in the job.
+//! - **There are two ways to ask a program to end.** [`Signal::Interrupt`] and
+//!   [`Signal::Terminate`] are both Ctrl-Break, and one in a terminal is told
+//!   that its console closes. A program with no console (one with only a
+//!   window) can't be asked, and is killed at once. Go's programs
+//!   (`terraform`, `kubectl`, `docker`) take Ctrl-Break for an interrupt;
+//!   most others end at it.
+//! - **Nothing can be suspended**: [`Signal::unavailable`] says so, for the
+//!   interface to say it. [`Signal::HangUp`] is a terminal's alone.
+//! - **[`Exit::Signal`] never comes**: what was killed here has the code 137,
+//!   as a shell says it of a killed program; one that crashed has the
+//!   system's number for it (`0xC0000005`, a negative code), and one that
+//!   ended by Ctrl-Break `0xC000013A`.
+//! - **A terminal is a `ConPTY`**: a console of the system's, which reads the
+//!   program's output and writes it again in its own words.
+//!   [`Pty::foreground`], [`Pty::device`] and [`Pty::asks_for_password`] have
+//!   nothing to say. Before Windows 11 24H2 it ends with its shell.
+//! - **One command line in place of the arguments**: [`Command::arg`] quotes
+//!   for the C runtime's rules; `cmd.exe` has others (`Command::raw`). A
+//!   `.bat` or `.cmd` is refused as a program for the same reason.
+//! - No numbered descriptors, and no name other than the program's path.
+//! - A child gets no variable but its own here too, and many programs fail
+//!   without `SystemRoot`.
 
 mod cancel;
 mod command;
@@ -76,7 +92,8 @@ pub use run::{Finished, Keep, Leftovers, Run, Stopped};
 pub use runner::{Runner, Running};
 pub use service::{Pool, Pooled, Ready, Service, ServiceError, ServiceStart};
 
-/// What can be sent to a child's group.
+/// What can be sent to a child's group. Not all of it on every system:
+/// [`unavailable`](Self::unavailable).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
     /// As Ctrl-C.
@@ -88,6 +105,19 @@ pub enum Signal {
     HangUp,
     Suspend,
     Continue,
+}
+
+impl Signal {
+    /// Why this system can't send it to any program, in words for a person;
+    /// `None` where it can. What asks for it is shown greyed, with this.
+    pub fn unavailable(self) -> Option<&'static str> {
+        match self {
+            Self::Suspend | Self::Continue if cfg!(windows) => {
+                Some("Windows has no way to suspend a program and what it started")
+            }
+            _ => None,
+        }
+    }
 }
 
 /// How a program ended.
@@ -165,12 +195,9 @@ pub enum ProcessError {
     /// A caller's `on_stdout` or `on_stderr` did; the program was ended.
     #[error("the code that listened to the program panicked")]
     Panicked,
-    #[error("{0} can't be done on Windows yet")]
-    NotYet(&'static str),
 }
 
 impl ProcessError {
-    #[cfg_attr(windows, expect(dead_code, reason = "until processes start on Windows"))]
     pub(crate) fn io(doing: &'static str) -> impl FnOnce(io::Error) -> Self {
         move |source| Self::Io { doing, source }
     }

@@ -36,7 +36,24 @@ struct Inner {
 struct Isolated {
     root: PathBuf,
     /// Removes `root` at the end, when it was made here.
-    _own: Option<tempfile::TempDir>,
+    own: Option<tempfile::TempDir>,
+}
+
+/// Windows removes no folder that a program was started in or has a file open
+/// in, and one that was told to end a moment ago takes another to be gone.
+impl Drop for Isolated {
+    fn drop(&mut self) {
+        let Some(own) = self.own.take_if(|_| cfg!(windows)) else { return };
+        let folder = own.keep();
+        for _ in 0..250 {
+            match std::fs::remove_dir_all(&folder) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                _ => return,
+            }
+        }
+    }
 }
 
 impl Platform {
@@ -95,7 +112,7 @@ impl Platform {
             folders,
             secrets: OnceLock::new(),
             secure_input: None,
-            isolated: Some(Isolated { root, _own: own }),
+            isolated: Some(Isolated { root, own }),
         })))
     }
 

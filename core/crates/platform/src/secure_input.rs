@@ -163,7 +163,7 @@ mod tests {
         assert_eq!(*told.lock().unwrap(), [true, false]);
         let (input, told) = recorded();
         input.end();
-        assert_eq!(*told.lock().unwrap(), []);
+        assert_eq!(*told.lock().unwrap(), [false; 0]);
     }
 
     #[test]
