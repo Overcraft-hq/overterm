@@ -1,0 +1,37 @@
+[package]
+name = "overterm-model3d"
+description = "3D files as meshes, materials and facts, read in a process of their own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+image = { workspace = true, features = ["bmp", "jpeg", "png", "tga", "webp"] }
+miniz_oxide = "0.9"
+overterm-platform = { path = "../platform" }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+# Constrained Delaunay triangulations, for the faces of STEP, IGES and BREP.
+spade = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# The process that reads. A small program beside the app, not the app itself:
+# started for every file, it loads nothing of the interface.
+[[bin]]
+name = "overterm-model"
+path = "src/bin/overterm-model.rs"
+test = false
+doc = false
