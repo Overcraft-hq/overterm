@@ -86,6 +86,45 @@ fn a_shell_says_its_folder_the_title_and_has_a_bar_at_the_prompt(cx: &mut TestAp
     }
 }
 
+/// Git's bash on Windows and its like, for which a stand-in answers here: they
+/// know their folders by other names than everybody else.
+#[gpui::test]
+fn a_bash_with_names_of_its_own_for_folders_is_asked_for_the_usual_ones(cx: &mut TestAppContext) {
+    let shells = shells();
+    let Some((shell, file)) = shells.iter().find(|(shell, _)| shell.ends_with("bash")) else {
+        return;
+    };
+    let profile = format!("{PROMPT}OSTYPE=cygwin\nPATH=$HOME:$PATH\nchmod +x ~/cygpath\n");
+    let cygpath = "#!/bin/sh\necho \"$2\" >>~/asked\n\
+                   case $2 in */none) exit 1 ;; */far) echo //box/share/d ;; *) echo \"C:/x y/${2##*/}\" ;; esac\n";
+    let files = [(*file, &*profile), ("cygpath", cygpath)];
+    let (pane, cx) = open_shell_in(Some(shell), &files, TerminalSettings::default(), cx);
+    let folder = Arc::new(Mutex::new(PathBuf::new()));
+    let telling = Arc::clone(&folder);
+    let _watching = cx.update(|_, cx| {
+        cx.subscribe(&pane, move |_, event, _| {
+            if let PaneEvent::Said(Event::Directory(directory)) = event {
+                assert!(directory.host.is_some());
+                telling.lock().unwrap().clone_from(&directory.path);
+            }
+        })
+    });
+    let (all, _watching) = steps(&pane, cx);
+    until(&pane, cx, |pane| prompts(pane, 1));
+    let is = |path: &str| folder.lock().unwrap().as_path() == Path::new(path);
+    told(&pane, "mkdir a far none; cd a", &all, cx);
+    until(&pane, cx, |_| is("C:/x y/a"));
+    told(&pane, "true", &all, cx);
+    told(&pane, "cd ../far", &all, cx);
+    until(&pane, cx, |_| is("//box/share/d"));
+    // No answer: nothing is told.
+    told(&pane, "cd ../none", &all, cx);
+    assert!(is("//box/share/d"));
+    let asked = std::fs::read_to_string(home(&pane, cx).join("asked")).unwrap();
+    let asked: Vec<_> = asked.lines().filter_map(|path| path.rsplit('/').next()).collect();
+    assert_eq!(asked[1..], ["a", "far", "none"], "once a folder");
+}
+
 #[gpui::test]
 fn what_the_person_set_up_works_as_before(cx: &mut TestAppContext) {
     let zsh: &[(&str, &str)] = &[

@@ -151,23 +151,28 @@ impl Scripts {
     /// some keep a shell from its files, and it would leave what was meant for
     /// ours to the programs it starts.
     pub fn give(&self, shell: &Shell, environment: &mut Environment) -> Option<Given> {
-        let kind = self.integration.kind(shell.name())?;
+        self.give_as(self.integration.kind(shell.name())?, shell, environment)
+    }
+
+    fn give_as(&self, kind: Kind, shell: &Shell, to: &mut Environment) -> Option<Given> {
         let usual = ["-i", "-l", "-il", "-li", "--interactive", "--login"];
         if !shell.arguments.iter().all(|argument| usual.contains(&argument.as_str())) {
             return None;
         }
         let root = self.support.as_ref()?.join("shell-integration");
-        let given = give(kind, environment, &root)?;
-        environment.set(FEATURES, self.integration.said());
+        let given = give(kind, to, &root)?;
+        to.set(FEATURES, self.integration.said());
         Some(given)
     }
 
-    /// PowerShell has a script there, and `cmd` a prompt that says what one can.
+    /// PowerShell and Git's bash have scripts there, and `cmd` a prompt that
+    /// says what one can.
     fn on_windows(&self, shell: Shell, environment: Environment) -> Command {
         let name = shell.program.file_stem().unwrap_or_default().to_ascii_lowercase();
         match name.to_str() {
             Some("pwsh" | "powershell") => self.powershell(shell, environment),
             Some("cmd") => self.cmd(shell, environment),
+            Some("bash") if is_for_windows(&shell.program) => self.bash(shell, environment),
             _ => shell.told(Command::new(&shell.program, environment)),
         }
     }
@@ -227,6 +232,27 @@ impl Scripts {
         shell.told(command)
     }
 
+    /// The one that comes with Git, MSYS2 or Cygwin.
+    fn bash(&self, mut shell: Shell, mut environment: Environment) -> Command {
+        // Without this word their profile for a login goes home, wherever the
+        // pane was opened.
+        if environment.get("CHERE_INVOKING").is_none() {
+            environment.set("CHERE_INVOKING", "1");
+        }
+        if let Some(home) = &self.home {
+            environment.set("HOME", home);
+        }
+        let is_on = self.integration.shell != ShellIntegration::None;
+        let given = is_on.then(|| self.give_as(Kind::Bash, &shell, &mut environment)).flatten();
+        if let Some(Given::Arguments(arguments)) = given {
+            shell = Shell::with_line(shell.program, &line_for_bash(&arguments));
+        } else if shell.login {
+            shell = Shell::with_line(shell.program, "--login");
+        }
+        let command = Command::new(&shell.program, environment);
+        shell.told(command)
+    }
+
     /// The marks around theirs, the folder and the title, unless it has marks
     /// already: ours from a `cmd` around it, or their own.
     ///
@@ -242,6 +268,25 @@ impl Scripts {
         let before = format!(r"$E[=0u{title}$E]9;9;$P$E\$E]133;A;redraw=0;cl=line$E\");
         Some(format!(r"{before}{theirs}$E]133;I$E\"))
     }
+}
+
+/// Whether a `bash` is Windows' own kind, by the library that all of them need:
+/// beside it, or where Git keeps it for the one in its `bin`, which only starts
+/// the real one. The one in the system's folder is WSL's: what it starts is a
+/// Linux, which our files are not in.
+fn is_for_windows(program: &Path) -> bool {
+    let Some(folder) = program.parent() else { return false };
+    let gits = folder.parent().map(|root| root.join("usr").join("bin"));
+    [Some(folder.to_owned()), gits].into_iter().flatten().any(|folder| {
+        ["msys-2.0.dll", "cygwin1.dll"].iter().any(|library| folder.join(library).is_file())
+    })
+}
+
+/// Each in quotes and with no backslash: these programs take their line apart
+/// in their own way, in which a word without quotes may be a pattern for files.
+fn line_for_bash(arguments: &[String]) -> String {
+    let quoted = arguments.iter().map(|one| format!("\"{}\"", one.replace('\\', "/")));
+    quoted.collect::<Vec<_>>().join(" ")
 }
 
 /// Whether `cmd` asks for commands with these arguments: not after `/c`, and
@@ -444,6 +489,51 @@ mod tests {
         for line in ["/c dir", "/C", "/d /s /c \"a b\"", "/s/c dir", "/cdir /k", "/r dir"] {
             assert!(!asks(line), "{line}");
         }
+    }
+
+    /// By the layout of their files alone.
+    #[test]
+    fn bash_on_windows_is_known_by_its_library() {
+        let platform = overterm_platform::Platform::isolated(overterm_platform::App::OVERTERM);
+        let platform = platform.unwrap();
+        let root = platform.folders().make(overterm_platform::Folder::Support).unwrap();
+        for file in [
+            "Git/bin/bash.exe",
+            "Git/usr/bin/bash.exe",
+            "Git/usr/bin/msys-2.0.dll",
+            "cygwin/bin/bash.exe",
+            "cygwin/bin/cygwin1.dll",
+            "System32/bash.exe",
+        ] {
+            let file = root.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "").unwrap();
+        }
+        let starts = |shell, program: &str, arguments: &str| {
+            let integration = Integration { shell, ..ALL };
+            let support = Some(root.join("a b"));
+            let scripts = Scripts { integration, support, home: None };
+            let shell = Shell::with_line(root.join(program), arguments);
+            format!("{:?}", scripts.on_windows(shell, Environment::empty()))
+        };
+        use ShellIntegration::{Detect, None as Never};
+        for program in ["Git/bin/bash.exe", "Git/usr/bin/bash.exe", "cygwin/bin/bash.exe"] {
+            for (shell, arguments, is_given) in [
+                (Detect, "", true),
+                (Detect, "-l -i", true),
+                (Detect, "-c ls", false),
+                (Detect, "script.sh", false),
+                (Never, "-l", false),
+            ] {
+                let said = starts(shell, program, arguments);
+                assert_eq!(said.contains(FEATURES), is_given, "{program} {arguments}: {said}");
+                assert!(said.contains("CHERE_INVOKING"), "{said}");
+            }
+        }
+        let wsl = starts(Detect, "System32/bash.exe", "");
+        assert!(!wsl.contains(FEATURES) && !wsl.contains("CHERE_INVOKING"), "{wsl}");
+        let line = line_for_bash(&["--rcfile".into(), r"C:\a b\overterm.bash".into()]);
+        assert_eq!(line, r#""--rcfile" "C:/a b/overterm.bash""#);
     }
 
     #[test]

@@ -297,18 +297,24 @@ crate; its `lib.rs` says which module does what. What holds it together:
     has. Two things follow: after a resize that wraps the line, a click doesn't
     move the cursor until the next prompt; and who types `prompt` has theirs
     alone from then on.
+  - **Git's bash, MSYS2's and Cygwin's** on Windows get `overterm.bash` too.
+    They are known by their library (`msys-2.0.dll`, `cygwin1.dll`); the `bash`
+    in Windows' own folder is WSL's and starts plain. Their folders have names
+    nobody else knows (`/c/Users`), so the script asks them for the usual one,
+    once a folder. Their prompt has a title of its own, which stays.
   - A shell starts plain when `shell-integration` is `none`, when it is none of
-    these, when the scripts can't be written, when `/etc/zshenv` minds
-    `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`. One started inside the
-    first (`exec zsh`, ssh, sudo) is plain too.
+    these (on Windows zsh and fish too), when the scripts can't be written,
+    when `/etc/zshenv` minds `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`.
+    One started inside the first (`exec zsh`, ssh, sudo) is plain too.
   - Bash 3.2 has no `PS0`: commands are told by a `DEBUG` trap, only if the
     person has none, and a line that is one `( … )` isn't told.
   - After each command the shell takes the keyboard back from a program that
     asked for Kitty's keys and died.
   - `shell/` is tried with real shells in empty homes (`pane::tests::shells`,
-    `powershell`, `cmd`), those the machine has. PowerShell finds a profile by
-    the registry, whatever home it is given: an isolated run's starts without
-    the person's and reads `profile.ps1` in its own home.
+    `powershell`, `cmd`), those the machine has. Git's bash has only been tried
+    by the layout of its files and a stand-in for its answers. PowerShell finds
+    a profile by the registry, whatever home it is given: an isolated run's
+    starts without the person's and reads `profile.ps1` in its own home.
 
 ### On Windows
 
