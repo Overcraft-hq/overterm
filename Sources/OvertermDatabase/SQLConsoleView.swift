@@ -18,6 +18,9 @@ package struct SQLConsoleView: View {
     package var statement: () -> String? = { nil }
     /// Format Statement (DB-N10): the statement at the caret laid out, one undoable edit.
     package var format: () -> Void = {}
+    /// The caret to where a run's statement failed.
+    package var goToError: (SQLConsole.Run.ID) -> Void = { _ in }
+    @ObservedObject private var keys = Keybindings.shared
     @State private var saving = false
     @State private var savedName = ""
     @State private var showingHistory = false
@@ -327,12 +330,21 @@ package struct SQLConsoleView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: error).font(.system(size: ChromeMetrics.text(12), design: .monospaced)).foregroundStyle(DiffColors.removed)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                    // Why it failed, to an agent (DB-N1): the engine, the statement masked, the error, its tables.
-                    if let session = console.session, DatabaseAgentBrief.present != nil, !run.sql.isEmpty, !error.hasPrefix("Stop") {
-                        Button("Ask Why") { askAgent(.failed(sql: run.sql, error: error), session: session) }
-                            .controlSize(.small)
-                            .help("The engine and its version, the statement with secrets masked, this error and its tables' columns — to an agent's prompt, each part yours to leave out")
-                            .accessibilityIdentifier("consoleAskAgent")
+                    HStack(spacing: 8) {
+                        // Where the server said it is, still in the text.
+                        if console.errorRange(of: run) != nil {
+                            Button("Go to Error") { goToError(run.id) }
+                                .controlSize(.small)
+                                .help(KeyHints.help("The caret to where the server says it failed" as String, command: "database.goToError", keys: keys))
+                                .accessibilityIdentifier("consoleGoToError")
+                        }
+                        // Why it failed, to an agent (DB-N1): the engine, the statement masked, the error, its tables.
+                        if let session = console.session, DatabaseAgentBrief.present != nil, !run.sql.isEmpty, !error.hasPrefix("Stop") {
+                            Button("Ask Why") { askAgent(.failed(sql: run.sql, error: error), session: session) }
+                                .controlSize(.small)
+                                .help("The engine and its version, the statement with secrets masked, this error and its tables' columns — to an agent's prompt, each part yours to leave out")
+                                .accessibilityIdentifier("consoleAskAgent")
+                        }
                     }
                     // The connection went (DB-U7): open it again, then run the statement again.
                     if error.hasPrefix(DatabaseSession.lostPrefix), let session = console.session, session.lost {

@@ -158,7 +158,12 @@ package actor BigQueryDriver: DatabaseDriver {
         var body: [String: Any] = ["query": sql, "useLegacySql": false, "maxResults": limit, "timeoutMs": 30_000]
         if !config.location.isEmpty { body["location"] = config.location }
         if !config.database.isEmpty { body["defaultDataset"] = ["projectId": config.project, "datasetId": config.database] }
-        var answer = try await post("\(base)/queries", body)
+        var answer: [String: Any]
+        do {
+            answer = try await post("\(base)/queries", body)
+        } catch DatabaseError.failed(let message, _) {
+            throw DatabaseError.failed(message, at: SQLErrorPlace.bigquery(message: message, in: sql))
+        }
         if own, let id = (answer["jobReference"] as? [String: Any])?["jobId"] as? String { ownJobs.insert(id) }
         // Not done in time: its results, asked for until it is.
         while answer["jobComplete"] as? Bool == false, let job = answer["jobReference"] as? [String: Any], let id = job["jobId"] as? String {

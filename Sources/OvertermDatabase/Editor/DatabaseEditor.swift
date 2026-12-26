@@ -14,6 +14,8 @@ extension SQLConsole: EditorConsole {
 
     package func closeQuestion() -> String? { openTransactionNote() }
 
+    package var goesToDefinitions: Bool { connection.flatMap { SQLParameters.dialect($0.kind) } != nil }
+
     package static func askDiscardRowEdits(_ edits: Int, on window: NSWindow) async -> Bool {
         await EditorViewController.askDiscardRowEdits(edits, on: window)
     }
@@ -46,6 +48,7 @@ package enum DatabaseEditor {
             case "database.nextResult": return console.selectResult(by: 1)
             case "database.previousResult": return console.selectResult(by: -1)
             case "database.focusResults": return editor.focusConsoleResults()
+            case "database.goToError": return editor.goToConsoleError()
             case "database.filterRows", "database.columns", "database.record":
                 guard console.current?.result?.hasRows == true else { return false }
                 if id == "database.filterRows" { console.openFilter() } else if id == "database.columns" { console.browse.listingColumns = true } else { console.toggleRecord() }
@@ -53,6 +56,8 @@ package enum DatabaseEditor {
             default: return nil
             }
         }
+        // F12 on a table's name: its structure in the panel.
+        EditorViewController.hooksStorage.definition.append { editor, buffer, index in editor.goToConsoleTable(buffer, at: index) }
         EditorViewController.hooksStorage.typed.append { editor, buffer, text in
             guard buffer.sqlConsole?.session?.isOpen == true else { return false }
             if text.count == 1, text == "." || text.unicodeScalars.allSatisfy({ EditorViewController.isWordUnit(unichar(min($0.value, 0xFFFF))) }),

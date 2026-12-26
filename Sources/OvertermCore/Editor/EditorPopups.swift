@@ -503,7 +503,7 @@ package enum EditorHover {
             let content = inFence ? line : line.replacingOccurrences(of: "`", with: "").replacingOccurrences(of: "**", with: "")
             body.append(NSAttributedString(string: content + "\n", attributes: inFence ? code : plain))
         }
-        while body.string.hasSuffix("\n\n") { body.deleteCharacters(in: NSRange(location: body.length - 1, length: 1)) }
+        while body.string.hasSuffix("\n") { body.deleteCharacters(in: NSRange(location: body.length - 1, length: 1)) }
 
         let textView = NSTextView()
         textView.isEditable = false
@@ -511,7 +511,9 @@ package enum EditorHover {
         textView.drawsBackground = false
         textView.textContainerInset = NSSize(width: 10, height: 8)
         textView.textStorage?.setAttributedString(body)
-        textView.textContainer?.widthTracksTextView = true
+        // Measured at the widest it may be: following a view that has no
+        // width yet, every message was cut to a corner of its first line.
+        textView.textContainer?.widthTracksTextView = false
         textView.textContainer?.containerSize = NSSize(width: 520, height: CGFloat.greatestFiniteMagnitude)
         textView.layoutManager?.ensureLayout(for: textView.textContainer!)
         let used = textView.layoutManager?.usedRect(for: textView.textContainer!) ?? .zero
@@ -522,6 +524,7 @@ package enum EditorHover {
         scroll.drawsBackground = false
         textView.frame = NSRect(origin: .zero, size: NSSize(width: size.width, height: max(size.height, used.height + 18)))
         textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
         let controller = NSViewController()
         var content = size
         if let ask {

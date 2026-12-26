@@ -163,6 +163,7 @@ extension EditorViewController {
             let families: [(problems: [EditorDiagnostic], source: String?)] = [
                 (buffer.serverDiagnostics, heldServerName(of: buffer)), (buffer.kubeDiagnostics, "kubernetes"),
                 (buffer.terraformDiagnostics, "terraform"), (buffer.dockerfileDiagnostics, "docker"),
+                (buffer.consoleDiagnostics, "database"),
             ]
             guard families.contains(where: { !$0.problems.isEmpty }) else { continue }
             let path = problemsPath(of: buffer, root: root)

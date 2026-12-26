@@ -79,7 +79,7 @@ package actor ClickHouseDriver: DatabaseCancelling {
         }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw DatabaseError.failed(Self.message(text))
+            throw DatabaseError.failed(Self.message(text), at: SQLErrorPlace.clickhouse(message: Self.message(text), in: sql))
         }
         var result = try Self.parse(data, limit: limit)
         result.duration = Date().timeIntervalSince(started)

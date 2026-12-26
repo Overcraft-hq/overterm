@@ -67,6 +67,11 @@ package struct PaletteItem: Identifiable {
     /// What Return lists in the palette's place instead of doing anything:
     /// a setting's values, one to pick. Made as it is asked for.
     package var choices: (@MainActor () -> [PaletteItem])?
+    /// As `choices`, of a list too long to rank a row at a time: the rows
+    /// for what is typed, best first — few enough to draw.
+    package var search: (@MainActor (_ query: String) -> [PaletteItem])?
+    /// What the field says while its choices are listed.
+    package var prompt: String?
     /// The id of the one in use among them, highlighted first.
     package var chosen: (@MainActor () -> String)?
 
@@ -119,10 +124,10 @@ package final class PaletteModel: ObservableObject {
 
     /// `item`'s choices in place of everything else, the one in use highlighted.
     package func choose(_ item: PaletteItem) {
-        guard choosing == nil, let choices = item.choices else { return }
+        guard choosing == nil, item.choices != nil || item.search != nil else { return }
         before = (items, query, scope)
         choosing = item
-        items = choices()
+        items = item.choices?() ?? []
         scope = nil
         query = ""
         let chosen = item.chosen?()
@@ -172,6 +177,11 @@ package final class PaletteModel: ObservableObject {
     /// Best matches first; with no query, the given order (actions, tabs,
     /// worktrees, snippets). Titles outrank subtitles.
     private func rank() {
+        if let search = choosing?.search {
+            results = search(query)
+            selectedIndex = 0
+            return
+        }
         let items = scope.map { scope in self.items.filter { $0.group == scope } } ?? self.items
         guard !query.isEmpty else {
             results = items

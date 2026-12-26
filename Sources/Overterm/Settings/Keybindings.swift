@@ -428,6 +428,8 @@ package enum KeyCommands {
         .init("api.show", "API Client", group: "Panels", key: "alt+cmd+r"),
         .init("notes.show", "Notes", group: "Panels", key: "alt+cmd+n"),
         .init("database.show", "Database", group: "Panels", key: "alt+cmd+b"),
+        // No key by default: in the menu and ⌘K, for the person to bind.
+        .init("database.goToTable", "Go to Table…", group: "Panels"),
         // No key by default (DISC-U8): in the menu, ⌘K and the shortcuts
         // page, for the person to bind.
         .init("files.show", "Files", group: "Panels"),
@@ -725,6 +727,7 @@ package enum KeyCommands {
         .init("database.filterRows", "Filter Result's Rows", group: "Editor", editor: true),
         .init("database.columns", "Result's Columns", group: "Editor", editor: true),
         .init("database.record", "Show or Hide Row as a Record", group: "Editor", editor: true),
+        .init("database.goToError", "Go to the Statement's Error", group: "Editor", editor: true),
         .init("editor.closeFile", "Close File", group: "Editor", key: "cmd+w", editor: true),
         .init("editor.nextFile", "Next File", group: "Editor", key: "alt+cmd+right", editor: true),
         .init("editor.previousFile", "Previous File", group: "Editor", key: "alt+cmd+left", editor: true),

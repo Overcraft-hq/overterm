@@ -374,6 +374,16 @@ package enum DatabaseRowMenus {
         return [.mysql, .mariadb, .clickhouse].contains(connection.kind) ? "`\(name)`" : "\"\(name.replacingOccurrences(of: "\"", with: "\"\""))\""
     }
 
+    /// The statement its row's first verb shows a table's rows with; nil
+    /// for what has none (a connector's plugin).
+    package static func rows(of table: CatalogTable, on connection: DatabaseConnection) -> String? {
+        switch connection.kind {
+        case .ksqldb: KsqlText.browse(table, limit: 100)
+        case .kafkaConnect: table.schema == ConnectText.connectorsSchema ? ConnectText.statement(.status(table.name)) : nil
+        default: connection.kind.isRedis || connection.kind.isObservability || connection.kind.isStorage ? nil : select(table, limit: 100, on: connection)
+        }
+    }
+
     package static func select(_ table: CatalogTable, limit: Int, on connection: DatabaseConnection) -> String {
         if connection.kind.isMongo { return MongoText.find(table.name, in: table.schema, limit: limit) }
         // An index's documents, as Kibana's Dev Tools asks for them — with

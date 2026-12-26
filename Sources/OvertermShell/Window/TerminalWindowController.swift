@@ -1221,7 +1221,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         palette.$query
             .removeDuplicates()
             .sink { [weak self] query in
-                guard let self, self.paletteView?.isHidden == false else { return }
+                // A row's own choices don't change with the rows they came from.
+                guard let self, self.paletteView?.isHidden == false, self.palette.choosing == nil else { return }
                 self.palette.restock(self.paletteItems(matching: query))
                 self.readPaletteWebHistory(query)
             }
@@ -5165,8 +5166,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             NSSound.beep()
             return false
         }
-        // A setting's values, listed in the palette's place.
-        if run, item.choices != nil {
+        // A setting's values, or a database's tables, listed in the palette's place.
+        if run, item.choices != nil || item.search != nil {
             palette.choose(item)
             return true
         }
@@ -6778,6 +6779,7 @@ extension TerminalWindowController: NSMenuItemValidation {
             menuItem.state = sidebarPanelOnScreen && sidebarPanel.panel == .database ? .on : .off
             return Settings.shared.databaseEnabled
         }
+        if menuItem.action == #selector(goToDatabaseTable(_:)) { return Settings.shared.databaseEnabled && DatabaseModel.shared.hasConnections }
         let panels: [Selector: SidebarPanel] = [
             #selector(showFiles(_:)): .files, #selector(showSessions(_:)): .sessions, #selector(showSnippets(_:)): .snippets, #selector(showTabList(_:)): .tabs,
             #selector(showDockerPanel(_:)): .docker, #selector(showKubernetesPanel(_:)): .kubernetes,

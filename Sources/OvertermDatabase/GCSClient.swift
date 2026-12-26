@@ -176,7 +176,7 @@ package actor GCSClient: StorageClient {
         for key in keys {
             do {
                 _ = try await send("DELETE", "\(Self.api)/b/\(Self.encode(bucket))/o/\(Self.encode(key))")
-            } catch DatabaseError.failed(let message) where message.contains("404") || message.contains("No such object") {
+            } catch DatabaseError.failed(let message, _) where message.contains("404") || message.contains("No such object") {
                 continue
             }
         }

@@ -95,7 +95,7 @@ extension SQLiteDriver: DatabaseMonitoring, DatabaseTableEditing {
             _ = try exec("COMMIT")
         } catch {
             _ = try? exec("ROLLBACK")
-            if case DatabaseError.failed(let message) = error, !message.contains("Nothing was saved") {
+            if case DatabaseError.failed(let message, _) = error, !message.contains("Nothing was saved") {
                 throw DatabaseError.failed(message + " — nothing was saved.")
             }
             throw error

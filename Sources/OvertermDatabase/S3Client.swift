@@ -275,7 +275,7 @@ package actor S3Client: StorageClient {
     }
 
     private static func noBatchDelete(_ error: DatabaseError) -> Bool {
-        guard case .failed(let message) = error else { return false }
+        guard case .failed(let message, _) = error else { return false }
         return message.contains("NotImplemented") || message.contains("not implemented") || message.contains("MalformedXML")
     }
 

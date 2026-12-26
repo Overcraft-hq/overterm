@@ -38,7 +38,7 @@ package struct PaletteView: View {
                         onSubmit: { run in model.selected.map { onChoose($0, run) } },
                         onCancel: onDismiss,
                         onTab: { model.cycleScope($0) },
-                        placeholder: model.choosing == nil ? "Search tabs, worktrees, snippets, actions…" : "Search its values…",
+                        placeholder: model.choosing.map { $0.prompt ?? "Search its values…" } ?? "Search tabs, worktrees, snippets, actions…",
                         textColor: NSColor(theme.text)
                     )
                 }

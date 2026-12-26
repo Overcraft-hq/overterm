@@ -10,6 +10,8 @@ extension EditorViewController {
     package static var onNewDatabaseConnection: (() -> Void)?
     /// A trace's id from a log line: opened in a Tempo connection's console.
     package static var onOpenTrace: ((String) -> Void)?
+    /// A table's structure, in the Database panel.
+    package static var onShowTable: ((DatabaseConnection, CatalogTable) -> Void)?
 
     package func attachConsole(_ buffer: EditorBuffer) {
         guard Settings.shared.databaseEnabled, let url = buffer.url, url.pathExtension.lowercased() == "sql",
@@ -41,6 +43,10 @@ extension EditorViewController {
             guard let self, let buffer else { return }
             self.rewriteConsole(buffer, old: old, new: new)
         }
+        console.placesChanged = { [weak self, weak buffer] in
+            guard let self, let buffer else { return }
+            self.showConsoleErrors(buffer)
+        }
         buffer.sqlConsole = console
         if let session = console.session { Task { await session.open() } }
     }
@@ -70,7 +76,8 @@ extension EditorViewController {
                     insert: { [weak self] sql in self?.insertIntoConsole(sql) },
                     openTrace: { id in Self.onOpenTrace?(id) },
                     statement: { [weak self] in self?.consoleStatementText() },
-                    format: { [weak self] in _ = self?.formatConsoleStatement() })
+                    format: { [weak self] in _ = self?.formatConsoleStatement() },
+                    goToError: { [weak self] id in _ = self?.goToConsoleError(of: id) })
             })
         // Results arriving make room for them; the toolbar alone is a strip.
         consoleObserver = console.$runs.map(\.isEmpty).removeDuplicates().sink { [weak self] empty in
@@ -158,9 +165,10 @@ extension EditorViewController {
         let kind = console.connection?.kind ?? .postgres
         if selection.length > 0 {
             let picked = text.substring(with: selection)
-            console.run(kind.statements(in: picked).map { (picked as NSString).substring(with: $0) })
+            let ranges = kind.statements(in: picked)
+            console.run(ranges.map { (picked as NSString).substring(with: $0) }, at: ranges.map { selection.location + $0.location })
         } else if let range = kind.statement(at: selection.location, in: text as String) {
-            console.run([text.substring(with: range)])
+            console.run([text.substring(with: range)], at: [range.location])
             // The statement run, marked a moment, as DataGrip does.
             textView.showFindIndicator(for: range)
         }
@@ -215,7 +223,103 @@ extension EditorViewController {
     package func runConsoleAll() {
         guard let console = active?.sqlConsole else { return }
         let text = textView.string as NSString
-        console.run((console.connection?.kind ?? .postgres).statements(in: text as String).map(text.substring))
+        let ranges = (console.connection?.kind ?? .postgres).statements(in: text as String)
+        console.run(ranges.map(text.substring), at: ranges.map(\.location))
+    }
+
+    // MARK: Errors at their place, and F12
+
+    /// The places its statements failed at, drawn as any problem is.
+    private func showConsoleErrors(_ buffer: EditorBuffer) {
+        guard let console = buffer.sqlConsole else { return }
+        buffer.consoleDiagnostics = console.places.errors.map {
+            EditorDiagnostic(range: $0.range, severity: .error, message: DatabaseAgentBrief.masked($0.message), source: console.connection?.name)
+        }
+        guard buffer === active, isViewLoaded else { return }
+        textView.diagnostics = buffer.diagnostics
+        updateProblemLines()
+        updateStatus()
+    }
+
+    /// The caret to where a run's statement failed — the shown result's,
+    /// else the first in the text —, the keyboard in the text.
+    @discardableResult
+    package func goToConsoleError(of id: SQLConsole.Run.ID? = nil) -> Bool {
+        guard let console = active?.sqlConsole else { return false }
+        let run = id.map { id in console.runs.first { $0.id == id } } ?? console.current
+        guard let range = run.flatMap(console.errorRange) ?? console.places.errors.first?.range else {
+            // Why there is nowhere to go.
+            tell(
+                run?.error == nil ? "No statement of this console has failed at a place its server gave." : "The server didn't say where, or the statement has changed since.",
+                at: textView.selectedRange().location)
+            return true
+        }
+        recordPosition()
+        reveal(NSRange(location: range.location, length: 0), flash: false)
+        focus()
+        showHover(at: range.location, fromKeyboard: true)
+        return true
+    }
+
+    /// F12 and ⌘-click in a console with a connection: the table the name
+    /// stands for, its structure shown in the Database panel. False leaves
+    /// the key as it is.
+    package func goToConsoleTable(_ buffer: EditorBuffer, at index: Int) -> Bool {
+        guard let console = buffer.sqlConsole, let session = console.session, let dialect = SQLParameters.dialect(session.connection.kind) else { return false }
+        guard session.isOpen else {
+            tell("“\(session.connection.name)” isn't connected, so its tables can't be looked up.", at: index)
+            return true
+        }
+        let text = buffer.storage.string as NSString
+        guard let range = session.connection.kind.statement(at: index, in: text as String), index >= range.location, index <= NSMaxRange(range) else {
+            tell("No table's name at the caret.", at: index)
+            return true
+        }
+        let statement = text.substring(with: range)
+        let version = buffer.version
+        Task { [weak self, weak buffer] in
+            // A schema not read yet is read once, for being asked about.
+            var asked: Set<String> = []
+            while true {
+                let catalog = SQLCompletion.Catalog(schemas: session.schemas, defaultSchema: session.schema, tables: session.tables, columns: session.columns)
+                let answer = SQLTarget.find(at: index - range.location, in: statement, dialect: dialect, catalog: catalog)
+                if case .read(let schema) = answer, asked.insert(schema).inserted {
+                    await session.loadSchema(schema)
+                    continue
+                }
+                guard let self, let buffer, buffer === self.active, buffer.version == version else { return }
+                switch answer {
+                case .tables(let tables) where tables.count == 1: Self.onShowTable?(session.connection, tables[0])
+                case .tables(let tables): self.pickTable(tables, on: session.connection)
+                case .read(let schema):
+                    let why = session.gaps[.tables(schema)]?.said ?? session.gaps[.columns(schema)]?.said
+                    self.tell("\(schema) couldn't be read" + (why.map { ": \($0)" } ?? "."), at: index)
+                case .nothing(let why): self.tell(why, at: index)
+                }
+                return
+            }
+        }
+        return true
+    }
+
+    /// One name in several schemas: which.
+    private func pickTable(_ tables: [CatalogTable], on connection: DatabaseConnection) {
+        var shown = tables
+        showPicker(
+            EditorPicker(
+                placeholder: "“\(tables[0].name)” is in \(tables.count) schemas", theme: theme, showsList: true,
+                provider: { query in
+                    shown = query.isEmpty ? tables : tables.filter { "\($0.schema).\($0.name)".localizedCaseInsensitiveContains(query) }
+                    return shown.map {
+                        EditorListItem(title: "\($0.schema).\($0.name)", detail: $0.isView ? "view" : "table", badge: $0.isView ? "V" : "T", badgeColor: .secondaryLabelColor, matched: [])
+                    }
+                },
+                choose: { row, _ in
+                    guard shown.indices.contains(row) else { return }
+                    let table = shown[row]
+                    // Once the picker has given the keyboard back.
+                    DispatchQueue.main.async { MainActor.assumeIsolated { Self.onShowTable?(connection, table) } }
+                }))
     }
 
     /// DROP, TRUNCATE, an UPDATE or DELETE with no WHERE: asked first.

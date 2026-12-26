@@ -119,10 +119,17 @@ package protocol EditorConsole: AnyObject {
     /// What closing it leaves behind, said before it closes (a transaction
     /// open, DB-G8); nil when nothing.
     func closeQuestion() -> String?
+    /// `oldLength` characters at `location` became `newLength`: said while
+    /// the storage processes the edit, so nothing is drawn from here.
+    func textEdited(at location: Int, oldLength: Int, newLength: Int)
+    /// F12 goes somewhere from its text, so ⌘-click does.
+    var goesToDefinitions: Bool { get }
 }
 
 extension EditorConsole {
     package func closeQuestion() -> String? { nil }
+    package func textEdited(at location: Int, oldLength: Int, newLength: Int) {}
+    package var goesToDefinitions: Bool { false }
 }
 
 /// A cluster manifest's bar under a buffer (`KubeManifestSession`).

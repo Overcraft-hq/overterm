@@ -94,7 +94,7 @@ package actor MongoDriver: DatabaseDriver {
             } catch let error as DatabaseError {
                 await drop()
                 // A password refused is refused by every member: said at once.
-                if case .failed(let message) = error, message.hasPrefix("Authentication failed") { throw error }
+                if case .failed(let message, _) = error, message.hasPrefix("Authentication failed") { throw error }
                 failures.append(error.localizedDescription)
             } catch {
                 await drop()
@@ -156,7 +156,7 @@ package actor MongoDriver: DatabaseDriver {
         if let error = error as? NIOSSLError {
             return "TLS with \(address) failed — \(Self.tlsWords(error))"
         }
-        if case .failed(let message) = error as? DatabaseError, message.contains("closed the connection") {
+        if case .failed(let message, _) = error as? DatabaseError, message.contains("closed the connection") {
             return config.sslMode == .disable
                 ? "\(address) closed the connection before answering — if it wants TLS (DocumentDB's does), turn TLS on."
                 : "\(address) closed the connection during TLS — it may not speak TLS: try with TLS off."

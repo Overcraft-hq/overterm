@@ -109,7 +109,7 @@ extension EditorViewController {
 
     // MARK: Pickers
 
-    func showPicker(_ picker: EditorPicker) {
+    package func showPicker(_ picker: EditorPicker) {
         self.picker?.dismiss()
         picker.onDismiss = { [weak self, weak picker] in
             guard let self, self.picker === picker else { return }
@@ -454,9 +454,10 @@ extension EditorViewController {
             guard let self, !(text.isEmpty && problems.isEmpty) else { return }
             self.hover?.close()
             // The worst problem there, to an agent — a file's, never a pane's output or a comparison.
+            // A console's goes by its result's Ask Why, which masks the statement.
             let worst = problems.min { $0.severity < $1.severity }
             let ask: (() -> Void)? =
-                worst != nil && self.onAskAgent != nil && buffer.url != nil && !buffer.isReadOnly
+                worst != nil && self.onAskAgent != nil && buffer.url != nil && !buffer.isReadOnly && buffer.consolePart == nil
                 ? { [weak self] in
                     guard let self, let worst, self.active === buffer else { return }
                     self.closeHover()
@@ -477,6 +478,18 @@ extension EditorViewController {
         let still: @MainActor () -> Bool = { [weak self] in fromKeyboard || self?.mouseIsStill(over: anchor, index) == true }
         if Self.hooks.hover.contains(where: { $0(self, buffer, index, !fromKeyboard, fallback, still, present) }) { return }
         serverHover(buffer, at: index, anchor: anchor, problems: problems, fromKeyboard: fromKeyboard, present: present)
+    }
+
+    /// A line of why nothing happened, at `index`: where the person looks.
+    package func tell(_ text: String, at index: Int) {
+        closeHover()
+        guard let window = view.window, isViewLoaded else { return }
+        let popover = EditorHover.popover(text: text, problems: [], theme: theme, font: textView.font ?? Self.font)
+        let length = (textView.string as NSString).length
+        let screen = textView.screenRect(forCharacterAt: min(max(0, index), length))
+        popover.show(relativeTo: textView.convert(window.convertFromScreen(screen), from: nil), of: textView, preferredEdge: .maxY)
+        hover = popover
+        Announcer.shared.announce(text, priority: .high)
     }
 
     private func serverHover(

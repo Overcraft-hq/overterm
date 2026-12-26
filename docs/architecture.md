@@ -6549,6 +6549,42 @@ destroying statement are there too).
   the last clicked column's sum and mean when its values are numbers
   (`ResultSelection.summary`); the selected row beside the grid as a record
   (`ResultRecordView`, below).
+- **An error at its place** (`SQLErrorPlace`, `ConsolePlaces`, pure;
+  `DatabaseError.failed(_, at:)`): where a server says a statement failed, as
+  a UTF-16 range of what the driver sent. PostgreSQL's position counts
+  characters (code points), SQLite's `sqlite3_error_offset` and ClickHouse's
+  `failed at position` bytes, BigQuery's `[line:column]` characters; MySQL
+  gives the rest of the statement and its line, DuckDB a line with a caret
+  under it. An answer that names a word is checked against the word there;
+  what is only certain of its line marks the line; no words, no place — a
+  position is never searched for by the error's name. `written` takes it back
+  over the `:name`s filled in (an error inside a value marks its name), and
+  DuckDB's over the wrapper rows are read through. `SQLConsole.places`
+  follows each run's statement in the text from the moment it is sent
+  (`run(_:at:)`, `textEdited`): text changed before it moves it, changed in
+  it — while it runs too — drops it, and so does a run of the same place, its
+  tab closed or another connection. The editor draws them as any problem
+  (`EditorBuffer.consoleDiagnostics`): hover, F8, and `database.goToError` or
+  the result's Go to Error, which take the caret there. Oracle's, ksqlDB's,
+  Neo4j's and InfluxDB's errors carry no place here.
+- **F12 in a console** (`SQLTarget`, pure; `goToConsoleTable`; ⌘-click the
+  same): the name at the caret among the tables the session has read, by the
+  engine's folding — a table written out, an alias (innermost scope first, a
+  UNION's sides apart), what is before a column's dot, a bare column when one
+  table alone of its scope has it and all of them are known. A WITH's name, a
+  subquery's alias, an unknown or doubtful name say so at the caret
+  (`EditorViewController.tell`); one name in several schemas is picked from a
+  list. A schema not read is read once, because it was asked about; a
+  connection not open is not opened. The table opens in the panel
+  (`DatabaseModel.reveal`). A `.sql` with no connection keeps F12 as it was.
+- **⌘K's tables** (`DatabaseTableFinder`, pure): Go to Table… lists, in the
+  palette's place, the tables of the open sessions' catalogs — the checkout's
+  connections first —, and New Console: <connection> is a row each; neither
+  reads or opens anything until picked. The row searches for itself
+  (`PaletteItem.search`): names folded once as the list opens, each word in
+  the table's, schema's or connection's name, 200 drawn; 10,000 tables take
+  about 20 ms a key in a debug build (`DatabaseTableFinderTests`). ↩ runs the
+  table's rows as the panel's row does, ⌥↩ shows its structure.
 - **Browsing a table** (`TableBrowse`, `CellCondition`, `SQLScanner`, pure;
   `SQLConsole+Browse`, `ResultBrowse`, `ResultBrowseViews`): a result that
   is one table's is filtered and sorted on the server by writing its

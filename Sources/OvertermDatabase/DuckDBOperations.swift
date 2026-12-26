@@ -93,9 +93,23 @@ package enum DuckDBOps {
     /// its own text inside a subquery, a `;` at its end left out and a
     /// comment on its last line kept off the closing parenthesis.
     package static func asText(_ statement: String, limit: Int) -> String {
+        return "\(wrapper)\(body(of: statement))\n) LIMIT \(max(limit, 0))"
+    }
+
+    private static let wrapper = "SELECT CAST(COLUMNS(*) AS VARCHAR) FROM (\n"
+
+    private static func body(of statement: String) -> String {
         var body = statement.trimmingCharacters(in: .whitespacesAndNewlines)
         while body.hasSuffix(";") { body = String(body.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines) }
-        return "SELECT CAST(COLUMNS(*) AS VARCHAR) FROM (\n\(body)\n) LIMIT \(max(limit, 0))"
+        return body
+    }
+
+    /// A place in `asText`'s text, in the statement it wraps; nil outside it.
+    package static func unwrapped(_ place: NSRange, statement: String) -> NSRange? {
+        let start = place.location - wrapper.utf16.count
+        guard start >= 0, start + place.length <= body(of: statement).utf16.count else { return nil }
+        let lead = (statement as NSString).range(of: body(of: statement)).location
+        return lead == NSNotFound ? nil : NSRange(location: start + lead, length: place.length)
     }
 
     /// DuckDB's message — which names the program holding the file — and,
