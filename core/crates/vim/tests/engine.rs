@@ -290,6 +290,21 @@ fn what_one_pane_knows_another_does() {
 }
 
 #[test]
+fn a_key_may_be_pressed_on_another_thread() {
+    let mut here = Editor::new("|a a\na");
+    here.keys(":%s/a/b/g");
+    let mut there = Editor::new("");
+    (there.vim, there.buffer) = (here.vim.clone(), here.buffer.clone());
+    let pressed = std::thread::spawn(move || {
+        there.keys("<cr>");
+        there
+    });
+    assert_eq!(pressed.join().expect("pressed").shown(), "b b\n|b");
+    // Nothing of it is here until it is taken over.
+    assert_eq!((here.shown(), here.vim.status()), ("|a a\na".into(), ":%s/a/b/g".into()));
+}
+
+#[test]
 fn a_search_marks_its_matches() {
     let mut editor = Editor::new("|one two one");
     editor.keys("*");
