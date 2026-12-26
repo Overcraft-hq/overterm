@@ -8,6 +8,7 @@
 //! |---|---|
 //! | `pane` | the view: what happens when something is typed, clicked, said |
 //! | `element`, `ink` | a frame drawn; rows shaped once and kept |
+//! | `icons` | icons drawn by us, where their font can't be had |
 //! | `runs`, `sprites`, `metrics` | which text, which lines, which cells: no GPUI in them |
 //! | `keys`, `input` | keys, and input methods |
 //! | `settings`, `pane::binds` | the person's configuration, and what their keys do |
@@ -27,6 +28,7 @@ mod clipboard;
 mod drops;
 mod element;
 mod field;
+mod icons;
 mod ink;
 mod input;
 mod integration;

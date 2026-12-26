@@ -1,6 +1,7 @@
 //! The pane drawn, and its mouse.
 
 use crate::accessible;
+use crate::icons::Icon;
 use crate::ink::{Glyph, Inks, RowInk, color, columns};
 use crate::input::PaneInput;
 use crate::metrics::Metrics;
@@ -14,7 +15,8 @@ use gpui::{
     A11ySubtreeBuilder, App, Bounds, ContentMask, CursorStyle, DispatchPhase, Element, ElementId,
     Entity, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
     LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point,
-    ScrollEvent, Size, Style, Window, accesskit, fill, point, px, relative, size,
+    ScrollEvent, Size, Style, TransformationMatrix, Window, accesskit, fill, point, px, relative,
+    size,
 };
 use std::ops::Range;
 use std::panic::Location;
@@ -143,7 +145,7 @@ impl Element for TerminalElement {
         window.paint_quad(fill(bounds, color(drawing.frame.colors.background)));
         let mask = ContentMask { bounds: self.grid(bounds, drawing) };
         window.with_content_mask(Some(mask), |window| {
-            Painter { origin: corner(bounds, drawing), drawing }.paint(window);
+            Painter { origin: corner(bounds, drawing), drawing }.paint(window, cx);
         });
         self.listen(hitbox, window);
     }
@@ -220,7 +222,7 @@ impl Painter<'_> {
         self.rect(f32::from(cols.start) * width, y, count * width, height)
     }
 
-    fn paint(&self, window: &mut Window) {
+    fn paint(&self, window: &mut Window, cx: &App) {
         let drawing = self.drawing;
         let metrics = &drawing.metrics;
         self.pictures(Layer::BelowBackgrounds, window);
@@ -240,25 +242,28 @@ impl Painter<'_> {
             for glyph in &ink.glyphs {
                 self.glyph(glyph, 0.0, *y, glyph.color, window);
             }
+            for (col, icon, color) in &ink.icons {
+                self.icon(*col, icon, *y, *color, window, cx);
+            }
         }
         for mark in &drawing.marks {
             let y = mark.row as f32 * metrics.height + drawing.shift;
             let (behind, text) = mark.colors;
             window.paint_quad(fill(self.cells(&mark.cols, y), color(behind)));
-            self.again(&mark.cols, y, color(text), window);
+            self.again(&mark.cols, y, color(text), window, cx);
         }
-        self.selected_text(drawing.selection, window);
+        self.selected_text(drawing.selection, window, cx);
         for (row, cols) in &drawing.link {
             let y = f32::from(*row) * metrics.height + drawing.shift;
             let text = color(drawing.frame.colors.foreground);
             self.line(cols, Line::Under(Underline::Single), text, y, window);
         }
-        self.cursor(window);
+        self.cursor(window, cx);
         self.pictures(Layer::AboveText, window);
     }
 
     /// What is selected drawn over again, in a colour of its own.
-    fn selected_text(&self, (behind, text): (Rgb, Rgb), window: &mut Window) {
+    fn selected_text(&self, (behind, text): (Rgb, Rgb), window: &mut Window, cx: &App) {
         let (behind, text) = (color(behind), color(text));
         for (y, ink, selected) in &self.drawing.rows {
             let Some(cols) = selected else { continue };
@@ -274,6 +279,9 @@ impl Painter<'_> {
                 for glyph in ink.glyphs.iter().filter(|glyph| cols.contains(&glyph.col)) {
                     self.glyph(glyph, 0.0, *y, text, window);
                 }
+                for (col, icon, _) in ink.icons.iter().filter(|(col, ..)| cols.contains(col)) {
+                    self.icon(*col, icon, *y, text, window, cx);
+                }
             });
         }
     }
@@ -287,6 +295,14 @@ impl Painter<'_> {
         } else {
             window.paint_glyph(place, glyph.font, glyph.id, glyph.size, color)
         };
+    }
+
+    fn icon(&self, col: u16, icon: &Icon, y: f32, color: Hsla, window: &mut Window, cx: &App) {
+        let left = f32::from(col) * self.drawing.metrics.width;
+        let bounds = self.rect(left + icon.x, y + icon.y, icon.w, icon.h);
+        let (name, unit) = (icon.name.clone(), TransformationMatrix::unit());
+        // One that can't be drawn leaves its cell empty, as a glyph.
+        let _ = window.paint_svg(bounds, name, Some(&icon.svg), unit, color, cx);
     }
 
     fn shape(&self, shape: &Shape, y: f32, color: Hsla, window: &mut Window) {
@@ -369,7 +385,7 @@ impl Painter<'_> {
         }
     }
 
-    fn cursor(&self, window: &mut Window) {
+    fn cursor(&self, window: &mut Window, cx: &App) {
         let drawing = self.drawing;
         let Metrics { width, height, cursor: thick, underline, .. } = drawing.metrics;
         let Some((col, row)) = drawing.frame.cursor.at else { return };
@@ -409,14 +425,14 @@ impl Painter<'_> {
             CursorShape::Block => {
                 bar(left, 0.0, wide, height);
                 let end = col + if drawing.frame.cursor.wide { 2 } else { 1 };
-                self.again(&(col..end), y, behind, window);
+                self.again(&(col..end), y, behind, window, cx);
             }
         }
     }
 
     /// What stands in some cells of the row `y` down once more, in one colour:
     /// they were painted over.
-    fn again(&self, cols: &Range<u16>, y: f32, ink: Hsla, window: &mut Window) {
+    fn again(&self, cols: &Range<u16>, y: f32, ink: Hsla, window: &mut Window, cx: &App) {
         let Some((_, inks, _)) = self.drawing.rows.iter().find(|(top, ..)| *top == y) else {
             return;
         };
@@ -426,6 +442,9 @@ impl Painter<'_> {
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for glyph in inks.glyphs.iter().filter(|glyph| cols.contains(&glyph.col)) {
                 self.glyph(glyph, 0.0, y, ink, window);
+            }
+            for (col, icon, _) in inks.icons.iter().filter(|(col, ..)| cols.contains(col)) {
+                self.icon(*col, icon, y, ink, window, cx);
             }
             for (shape, _) in &inks.shapes {
                 let under = match shape {

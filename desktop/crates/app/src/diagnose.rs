@@ -3,10 +3,12 @@
 //! what it measured to a folder. docs/rust.md, Looking at the pane.
 //!
 //! `OVERTERM_DIAGNOSE=<folder>` asks for it, `OVERTERM_DIAGNOSE_ONLY` for one
-//! part: `pictures`, `recorded`, `configured`, `shell`, `measure` or `busy`.
+//! part: `pictures`, `recorded`, `configured`, `shell`, `measure`, `busy` or
+//! `icons`.
 //! Only in an isolated run: nothing of the person's is read.
 
 mod busy;
+mod icons;
 mod scenes;
 
 use crate::config::Configuration;
@@ -89,6 +91,9 @@ impl Diagnosis {
         }
         if wanted("busy") {
             self.busy(cx).await?;
+        }
+        if wanted("icons") {
+            self.icons(cx).await?;
         }
         Ok(())
     }

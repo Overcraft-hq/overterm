@@ -380,13 +380,28 @@ memory; nothing is installed, and no other program sees them.
 | | Regular, italic | Bold | Icons, and standing in |
 |---|---|---|---|
 | macOS | yes | the file's 700 | yes |
-| Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons through the system's own search; JetBrains Mono yes |
+| Linux | yes | the Bold and Bold Italic files: GPUI 0.3.0 draws a file only at the weight it opens with | icons drawn by us from the file's outlines; JetBrains Mono yes |
 | Windows | yes | the file's 700 | icons by a run of their own; for text the system's choice: GPUI gives DirectWrite only installed fonts to stand in |
 
 On Linux GPUI takes no font without an "m", and the symbols have none: neither
-by name nor to stand in. An icon is found by the system's search instead, where
-an installed font may come first. DejaVu Sans does for some of GitHub's icons
-(U+F400 to U+F441, U+EF00 to U+EF19), and has other pictures there.
+by name nor to stand in. The system's search would find an icon in whatever is
+installed: DejaVu Sans has other pictures at some of GitHub's (U+F400 to U+F441,
+U+EF00 to U+EF19). So the pane reads the icon's outline from the file
+(`fonts/src/outline.rs`) and gives it to GPUI as a small SVG (`icons.rs`). GPUI
+keeps one mask of it for every size, as of a glyph, and the colour is the
+text's.
+
+A window full of different icons, each in a colour, on Linux with a graphics
+card at 120 frames a second (the diagnosis `icons`):
+
+| | 81x24 cells: a frame made in | 199x55 | |
+|---|---|---|---|
+| the system's glyphs | 1.1 ms | 5.0 ms | 120 frames/s |
+| pictures, as it is | 1.0 ms | 6.0 ms | 120, and 113 to 119 frames/s |
+| paths in every frame | 11.8 ms | 57.8 ms | 59 and 10 frames/s |
+
+The slowest frame of the large one took 9 ms. They are as sharp as the text
+beside them, without the colours at its edges.
 
 On macOS the fonts go to the system for this process
 (`CTFontManagerRegisterGraphicsFont`) and not to GPUI's `add_fonts`: GPUI takes
@@ -420,14 +435,14 @@ OVERTERM_ISOLATED=1 OVERTERM_DIAGNOSE=/tmp/look OVERTERM_DIAGNOSE_ONLY=pictures 
 
 The app opens its window without activating it, types from inside, and writes to
 the folder: `recorded` what programs wrote, for a look beside Ghostty's drawing
-of it, `pictures` made-up screens (text in many scripts, the fonts' styles
-and icons, boxes, a process monitor, an agent's prompt, images), `configured` a configuration read by the
-app and changed while the window is open, `shell` a real shell and vim in an
-empty home, `measure` what frames, output and idling cost,
-`busy` whether two panes full of output and a table scrolled beside them keep
-the screen's rate. Each run says first how
-long the first text took from the program's start. It never sends a key
-or a click to the system. On Linux GPUI can't take the picture: the file
+of it, `pictures` made-up screens (text in many scripts, the fonts' styles and
+icons, boxes, a process monitor, an agent's prompt, images), `configured` a
+configuration read by the app and changed while the window is open, `shell` a
+real shell and vim in an empty home, `measure` what frames, output and idling
+cost, `busy` whether two panes full of output and a table scrolled beside them
+keep the screen's rate, `icons` what a window full of icons costs. Each run says
+first how long the first text took from the program's start. It never sends a
+key or a click to the system. On Linux GPUI can't take the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
 `measure` says which card drew, or that software did, whose numbers say nothing
 of a card's.

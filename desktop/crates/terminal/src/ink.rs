@@ -1,8 +1,9 @@
 //! Rows made ready to draw, and kept: only a row whose content changed is
 //! shaped again.
 
+use crate::icons::{Icon, Icons};
 use crate::metrics::{FontMeasure, Metrics};
-use crate::runs::{self, Line, Place};
+use crate::runs::{self, Line, Place, Span};
 use crate::settings::{TerminalSettings, config_color, rgb};
 use crate::sprites::{Shape, sprite};
 use ghostty_vt::{CellWidth, Colors, Rgb, RowContent};
@@ -34,6 +35,8 @@ pub struct Glyph {
 pub struct RowInk {
     pub backgrounds: Vec<(Range<u16>, Hsla)>,
     pub glyphs: Vec<Glyph>,
+    /// By column.
+    pub icons: Vec<(u16, Rc<Icon>, Hsla)>,
     /// In pixels of the screen, from the row's corner.
     pub shapes: Vec<(Shape, Hsla)>,
     pub lines: Vec<(Range<u16>, Line, Hsla)>,
@@ -58,6 +61,10 @@ pub struct Inks {
     ids: [FontId; 5],
     /// The symbols font by itself, where it can't stand in for another.
     symbols: Option<Font>,
+    /// The symbols drawn by us, where that font can't be had at all.
+    icons: Option<Icons>,
+    /// Those asked for an icon before that.
+    before_icons: Vec<FontId>,
     /// From the baseline up to the middle of the text.
     middle: f32,
     rows: HashMap<u64, Rc<RowInk>>,
@@ -129,14 +136,23 @@ impl Inks {
             underline: (plain_family == overterm_fonts::TEXT).then_some(measured * 0.155),
         };
         let middle = (measure.ascent - measure.descent) / 2.0;
+        let metrics = Metrics::adjusted(
+            measure,
+            settings.line_height,
+            settings.cell_height,
+            window.scale_factor(),
+        )
+        .with_cursor(settings.cursor_thickness);
+        // GPUI takes no font without an "m" there.
+        let icons =
+            if cfg!(target_os = "linux") { Icons::new(measured, middle, &metrics) } else { None };
+        let stand_in = settings.fallbacks.iter().map(named).filter(there);
+        let before_icons =
+            std::iter::once(ids[0]).chain(stand_in.map(|font| system.resolve_font(&font)));
         Self {
-            metrics: Metrics::adjusted(
-                measure,
-                settings.line_height,
-                settings.cell_height,
-                window.scale_factor(),
-            )
-            .with_cursor(settings.cursor_thickness),
+            metrics,
+            before_icons: before_icons.collect(),
+            icons,
             size,
             fonts,
             ids,
@@ -218,6 +234,7 @@ impl Inks {
         for span in runs::spans(row, self.family() == overterm_fonts::TEXT) {
             let style = usize::from(span.bold) + 2 * usize::from(span.italic);
             let font = if span.icons { ICONS } else { style };
+            let span = if span.icons { self.icons(span, row, &mut ink, window) } else { span };
             let mut glyphs = self.shape(&span.text, font, window, |byte| span.place(byte));
             // A family without a bold face answers with its plain one, and so
             // does one whose weights are all in one file, on Linux.
@@ -230,6 +247,31 @@ impl Inks {
             }));
         }
         ink
+    }
+
+    /// Puts the icons drawn by us in the row, and leaves the others.
+    fn icons(&self, span: Span, row: &RowContent, ink: &mut RowInk, window: &Window) -> Span {
+        let Some(icons) = &self.icons else { return span };
+        let system = window.text_system();
+        let mut left = Span { icons: true, ..Span::default() };
+        for &(byte, place) in &span.cells {
+            let Some(char) = span.text[byte..].chars().next() else { continue };
+            let has = |id: &FontId| system.typographic_bounds(*id, self.size, char).is_ok();
+            let icon = if char == ' ' || self.before_icons.iter().any(has) {
+                None
+            } else {
+                icons.icon(char, place.room)
+            };
+            if let Some(icon) = icon {
+                let style = row.style(row.cells[usize::from(place.col)]);
+                let color = color(runs::ink(style, self.colors.background));
+                ink.icons.push((place.col, icon, color));
+            } else if char != ' ' {
+                left.cells.push((left.text.len(), place));
+                left.text.push(char);
+            }
+        }
+        left
     }
 
     pub fn sprite(&self, char: char) -> Vec<Shape> {
@@ -347,7 +389,7 @@ impl Inks {
                 col += width;
             }
         }
-        let span = runs::Span { cells, ..runs::Span::default() };
+        let span = Span { cells, ..Span::default() };
         let glyphs = self.shape(text, 0, window, |byte| span.place(byte));
         (glyphs.into_iter().map(|glyph| Glyph { color, ..glyph }).collect(), col)
     }
@@ -490,8 +532,12 @@ mod tests {
         gpui_platform_windows::WindowsPlatform::new(false).unwrap().text_system()
     }
 
-    /// How many glyphs a row takes in a font.
-    fn drawn(system: &Arc<dyn gpui::PlatformTextSystem>, family: &str, bytes: &str) -> usize {
+    /// A row as it is drawn in a font, and the width of a cell.
+    fn row(
+        system: &Arc<dyn gpui::PlatformTextSystem>,
+        family: &str,
+        bytes: &str,
+    ) -> (Rc<RowInk>, f32) {
         let mut cx = gpui::HeadlessAppContext::new(Arc::clone(system));
         let settings =
             TerminalSettings { fonts: vec![family.to_owned()], ..TerminalSettings::default() };
@@ -502,9 +548,16 @@ mod tests {
             let colors = Arc::new(Colors::default());
             let mut inks = Inks::new(&settings, 16.0, &colors, window);
             assert_eq!(inks.family(), family);
-            inks.row(&frame.rows[0].content, &colors, window).glyphs.len()
+            let cell = inks.metrics.width / inks.metrics.scale;
+            (inks.row(&frame.rows[0].content, &colors, window), cell)
         })
         .unwrap()
+    }
+
+    /// How many characters are drawn.
+    fn drawn(system: &Arc<dyn gpui::PlatformTextSystem>, family: &str, bytes: &str) -> usize {
+        let (row, _) = row(system, family, bytes);
+        row.glyphs.len() + row.icons.len()
     }
 
     #[test]
@@ -534,6 +587,19 @@ mod tests {
         assert_eq!(drawn(&system, family, "bold"), 4);
         assert_eq!(drawn(&system, family, "\x1b[1mbold"), 8);
         assert_eq!(drawn(&system, family, "\x1b[1m\u{f015}"), 1);
+    }
+
+    /// Any other font may have something else at an icon's place there.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_icon_is_drawn_from_our_symbols_unless_the_persons_font_has_it() {
+        let system = text_system();
+        overterm_fonts::register(|fonts| system.add_fonts(fonts)).unwrap();
+        // The second is in JetBrains Mono.
+        let (row, _) = row(&system, overterm_fonts::TEXT, "\u{f408} \u{e0a0} \x1b[31m\u{f0a1e}");
+        assert_eq!(row.icons.iter().map(|(col, ..)| *col).collect::<Vec<_>>(), [0, 4]);
+        assert_ne!(row.icons[0].2, row.icons[1].2);
+        assert_eq!(row.glyphs.iter().map(|glyph| glyph.col).collect::<Vec<_>>(), [2]);
     }
 
     #[test]
