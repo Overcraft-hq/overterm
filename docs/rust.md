@@ -921,7 +921,7 @@ On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
 | The graph: made, then laid out | 32 ms, 780 ms |
 | A rename that writes 2,000 notes | 9 s, of the disk having each for certain |
 
-`cargo run --release -p overterm-notes --example measure` says them again, in a
+`cargo run --release -p overterm-notes --example measure_notes` says them again, in a
 temporary folder. No test and no measurement opens a person's vault.
 
 ## 3D files (`overterm-model3d`)

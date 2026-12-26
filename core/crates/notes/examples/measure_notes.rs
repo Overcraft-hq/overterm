@@ -1,5 +1,5 @@
 //! How long a vault of 10,000 notes takes, one made up in a temporary folder:
-//! `cargo run --release -p overterm-notes --example measure`
+//! `cargo run --release -p overterm-notes --example measure_notes`
 #![allow(unsafe_code, reason = "memory is counted by the allocator, whose interface is unsafe")]
 
 use std::alloc::{GlobalAlloc, Layout, System};
