@@ -5,7 +5,8 @@ mod common;
 
 use common::{at, fed, options, screen, terminal};
 use ghostty_vt::{
-    Adjust, Matches, Options, Scroll, ScrollPosition, Selection, Size, Terminal, TextFormat,
+    Adjust, Matches, Options, Scroll, ScrollPosition, Selection, SharedTerminal, Size, Terminal,
+    TextFormat,
 };
 
 fn numbered(count: usize) -> String {
@@ -203,6 +204,44 @@ fn links_are_whole() {
     assert_eq!(terminal.link_at(at(0, row)).expect("a link").uri, long);
 }
 
+#[test]
+fn a_run_of_text_is_read_over_the_ends_of_rows() {
+    let run = |terminal: &Terminal, col, row| {
+        let run = terminal.run_at(at(col, row))?;
+        let whole = run.place(0..run.text.len()).expect("a place");
+        Some((run.text.iter().collect::<String>(), run.at, whole.start, whole.end))
+    };
+    let mut terminal = fed(10, 6, "ab cdefghijklmnop qr\r\n0123456789\r\nnext");
+    let long = Some(("cdefghijklmnop".to_owned(), 9, at(3, 0), at(6, 1)));
+    assert_eq!(run(&terminal, 2, 1), long);
+    assert_eq!(run(&terminal, 7, 1), None);
+    // A row filled to its end by a line that ended there goes on in no other.
+    let full = Some(("0123456789".to_owned(), 0, at(0, 2), at(9, 2)));
+    assert_eq!(run(&terminal, 0, 2), full);
+    // Out of view too.
+    terminal.feed(numbered(100).as_bytes());
+    assert_eq!(run(&terminal, 2, 1), long);
+
+    // A wide character that didn't fit at the row's end, and its halves.
+    let terminal = fed(10, 4, "123456789\u{65e5}\u{672c}x");
+    let wide = |at_| Some(("123456789\u{65e5}\u{672c}x".to_owned(), at_, at(0, 0), at(4, 1)));
+    assert_eq!((run(&terminal, 0, 1), run(&terminal, 1, 1)), (wide(9), wide(9)));
+    assert_eq!(run(&terminal, 9, 0), None);
+    let run = terminal.run_at(at(0, 0)).expect("text");
+    assert_eq!(run.place(9..10), Some(Selection::new(at(0, 1), at(1, 1))));
+    assert_eq!((run.place(3..3), run.place(5..99)), (None, None));
+
+    // What shows less than it says ends it: hidden text, a program's link, a
+    // character with others on it.
+    for between in ["\x1b[8mx\x1b[0m", "\x1b]8;;http://b\x07x\x1b]8;;\x07", "e\u{200d}", "\u{a0}"] {
+        let terminal = fed(40, 4, &format!("left{between}right"));
+        let run = terminal.run_at(at(0, 0)).expect("text");
+        assert_eq!(run.text.iter().collect::<String>(), "left", "{between:?}");
+    }
+    let terminal = fed(80, 400, &"x".repeat(30_000));
+    assert_eq!(terminal.run_at(at(0, 200)), None);
+}
+
 fn find_all(terminal: &mut Terminal, text: &str) -> Matches {
     terminal.find(text).expect("searched");
     for _ in 0..10_000 {
@@ -246,6 +285,150 @@ fn text_is_found_on_the_screen_and_above() {
     // Only ASCII letters match in either case.
     let mut terminal = fed(20, 5, "\u{15e}e\u{15f}e \u{15f}E");
     assert_eq!(find_all(&mut terminal, "\u{15f}e").found, 2);
+}
+
+#[test]
+fn a_match_goes_over_the_end_of_a_row_and_stays_on_its_text() {
+    let mut terminal = fed(10, 4, "one two three\r\nfour\r\n");
+    assert_eq!(find_all(&mut terminal, "THREE").found, 1);
+    let three = terminal.choose_older().expect("one");
+    assert_eq!((three.start, three.end), (at(8, 0), at(2, 1)));
+    // A line that ended there goes on in no other.
+    assert_eq!(find_all(&mut terminal, "eefour").found, 0);
+    assert_eq!(find_all(&mut terminal, "three").found, 1);
+    terminal.choose_older();
+    terminal.feed(numbered(50).as_bytes());
+    terminal.find_more();
+    assert_eq!(terminal.chosen_start(), Some(at(8, 0)));
+    terminal.resize(size(40, 4)).expect("resized");
+    find_all(&mut terminal, "three");
+    let found = terminal.all_matches();
+    assert_eq!(text(&terminal, found.first().copied()), "three");
+}
+
+/// What a pane keeps by default is tens of thousands of lines, and a letter is
+/// in them a million times: only the newest are read, and going through those
+/// is as it is in a few.
+#[test]
+fn a_letter_is_found_in_a_full_scrollback() {
+    let options =
+        Options { scrollback_bytes: 50_000_000, scrollback_lines: 1 << 30, ..options(80, 22) };
+    let shared = SharedTerminal::new(&options).expect("a terminal");
+    let line = |n: usize| format!("{n} here we see the tree, and the sea between\r\n");
+    let block: String = (0..5_000).map(line).collect();
+    for _ in 0..16 {
+        shared.feed(block.as_bytes());
+    }
+    assert!(shared.with(|terminal| terminal.scroll_position().total) > 60_000);
+    let read = || {
+        while !shared.with(|terminal| terminal.find_more()).complete {}
+        shared.with(|terminal| terminal.matches())
+    };
+    shared.with(|terminal| terminal.find("e")).expect("asked");
+    let found = read();
+    assert!(found.more && (10_000..40_000).contains(&found.found), "{found:?}");
+
+    // Up and down again, one after the other.
+    let older = || shared.with(|terminal| terminal.choose_older()).expect("one").start;
+    let newer = || shared.with(|terminal| terminal.choose_newer()).expect("one").start;
+    let up: Vec<_> = (0..100).map(|_| older()).collect();
+    assert!(up.windows(2).all(|two| two[1] < two[0]), "{up:?}");
+    let down: Vec<_> = (0..99).map(|_| newer()).collect();
+    assert!(down.iter().eq(up[..99].iter().rev()));
+    assert_eq!(shared.with(|terminal| terminal.matches()).chosen, Some(0));
+
+    // Output takes the chosen one above all that are kept: it stays chosen,
+    // without a number, and the one after it is the oldest known.
+    shared.feed(block.as_bytes());
+    let found = read();
+    assert_eq!((found.chosen, found.more), (None, true));
+    assert!(found.found < 50_000, "{found:?}");
+    let chosen = shared.with(|terminal| terminal.chosen_start()).expect("still there");
+    let after = newer();
+    assert!(after > chosen);
+    let all = shared.with(|terminal| terminal.all_matches());
+    assert_eq!(all.last().map(|found| found.start), Some(after));
+
+    // All of it gone, and all there is read again.
+    for _ in 0..16 {
+        shared.feed(block.as_bytes());
+    }
+    assert_eq!(shared.with(|terminal| terminal.chosen_start()), None);
+    assert!(read().found >= 10_000);
+    let all = shared.with(|terminal| terminal.all_matches());
+    assert!(all.windows(2).all(|two| two[1].start < two[0].start));
+
+    // What is rare is found to the first line.
+    shared.with(|terminal| terminal.find("4999 here")).expect("asked");
+    let found = read();
+    assert!(!found.more && found.found > 10, "{found:?}");
+    let up: Vec<_> = (0..found.found).map(|_| older()).collect();
+    assert!(up.windows(2).all(|two| two[1].row + 5_000 == two[0].row), "{up:?}");
+    assert_eq!(older(), up[0], "round");
+}
+
+/// A choice made before the lines above are read doesn't go round.
+#[test]
+fn a_choice_waits_for_the_lines_above() {
+    let mut terminal = fed(80, 5, &(numbered(60_000) + "line 7 again"));
+    terminal.find("line 7 ").expect("asked");
+    let newest = terminal.choose_older().expect("on the screen").start;
+    for _ in 0..1_000 {
+        let next = terminal.choose_older().expect("one").start;
+        assert!(next <= newest);
+        if terminal.matches().complete {
+            break;
+        }
+        assert_eq!(next, newest);
+    }
+}
+
+/// Ghostty's own list is not in order while the screen's rows are on two of
+/// its pages, which comes round every few hundred lines.
+#[test]
+fn matches_are_gone_through_in_order_whatever_page_they_are_on() {
+    let mut terminal = fed(80, 22, &numbered(300));
+    find_all(&mut terminal, "line");
+    for line in 300..900 {
+        terminal.feed(format!("line {line}\r\n").as_bytes());
+        while !terminal.find_more().complete {}
+        let rows: Vec<_> = terminal.all_matches().iter().map(|found| found.start.row).collect();
+        assert!(rows.iter().copied().eq((0..=line).rev()), "at {line}: {rows:?}");
+        terminal.find("line").expect("again");
+        while !terminal.find_more().complete {}
+        assert_eq!(terminal.choose_older().expect("the newest").start.row, line);
+        assert_eq!(terminal.choose_older().expect("above it").start.row, line - 1);
+        assert_eq!(terminal.matches().chosen, Some(1));
+        assert_eq!(terminal.choose_newer().expect("back").start.row, line);
+        assert_eq!(terminal.choose_newer().expect("round").start.row, 0);
+        assert_eq!(terminal.matches().chosen, Some(line as usize));
+        terminal.scroll(Scroll::Bottom);
+    }
+}
+
+#[test]
+fn the_chosen_match_is_counted_again_as_output_comes() {
+    let mut terminal = fed(20, 5, &numbered(50));
+    find_all(&mut terminal, "line");
+    terminal.choose_older();
+    terminal.feed(b"line after line");
+    assert_eq!(terminal.find_more().chosen, Some(2));
+    assert_eq!(terminal.chosen_start(), Some(at(0, 49)));
+    // The other screen has not got it.
+    terminal.feed(b"\x1b[?1049h\x1b[Hline");
+    assert_eq!(terminal.find_more().chosen, None);
+    assert_eq!(terminal.choose_older().expect("here").start.row, 0);
+}
+
+#[test]
+fn the_turkish_i_is_two_letters() {
+    // I is i's capital here, as in Ghostty; the dotless and the dotted capital
+    // are themselves only.
+    let mut terminal = fed(40, 5, "\u{131}\u{15f}\u{131}k ISIK isik \u{130}S\u{130}K");
+    assert_eq!(find_all(&mut terminal, "isik").found, 2);
+    assert_eq!(find_all(&mut terminal, "\u{131}\u{15f}\u{131}k").found, 1);
+    assert_eq!(find_all(&mut terminal, "\u{131}").found, 2);
+    assert_eq!(find_all(&mut terminal, "\u{130}").found, 2);
 }
 
 #[test]

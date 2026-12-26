@@ -16,6 +16,7 @@ mod image;
 mod input;
 mod key;
 mod keys;
+mod line;
 mod marks;
 mod pointer;
 mod raw;
@@ -36,6 +37,7 @@ pub use input::{
     KeyAction, KeyPress, Modifiers, MouseAction, MouseButton, MouseEvent, OptionAsAlt, UnsafePaste,
 };
 pub use key::Key;
+pub use line::Run;
 pub use marks::Mark;
 pub use pointer::PointerShape;
 pub use raw::Error;

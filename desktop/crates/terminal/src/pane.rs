@@ -8,16 +8,17 @@ use crate::metrics::Metrics;
 use crate::pictures::{self, Name, Picture};
 use crate::questions::{self, Question};
 use crate::select::{self, Edge, Unit};
-use crate::session::{Ended, Session};
+use crate::session::{Asks, Ended, Session};
 use crate::settings::{Padding, TerminalSettings, rgb};
-use crate::{drops, shell};
+use crate::{addresses, drops, shell};
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use ghostty_config::{Action, CellColor, ClipboardAccess, CopyOnSelect};
 use ghostty_vt::{
-    Clipboard, CursorShape, Error, Event, Frame, Key, KeyAction, KeyPress, Link, Mark, Modes,
-    Modifiers, MouseAction, MouseButton, MouseEvent, MouseTracking, Options, Output, PointerShape,
-    Rgb, Row, Scroll, Selection, SharedTerminal, Size, Terminal, TextFormat,
+    Clipboard, Colors, CursorShape, Error, Event, Frame, Key, KeyAction, KeyPress, Link, Mark,
+    Modes, Modifiers, MouseAction, MouseButton, MouseEvent, MouseTracking, Options, Output,
+    PointerShape, Rgb, Row, RowContent, Scroll, Selection, SharedTerminal, Size, Terminal,
+    TextFormat,
 };
 use gpui::{
     App, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
@@ -33,10 +34,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-mod binds;
-pub use binds::performs;
+actions!(terminal, [Copy, Paste, SelectAll, Find]);
 
-actions!(terminal, [Copy, Paste, SelectAll]);
+mod binds;
+mod search;
+mod secure_input;
+pub use binds::performs;
 
 /// How long the cursor is lit, and how long not.
 const BLINK: Duration = Duration::from_millis(600);
@@ -135,6 +138,10 @@ pub struct TerminalPane {
     /// The mouse button a program was told is down.
     reported: Option<MouseButton>,
     link: Option<Link>,
+    /// What was shown when it was found.
+    link_on: Arc<Frame>,
+    /// While the find bar is open.
+    search: Option<search::Search>,
     /// Pixels scrolled that are less than a line, and those a program or the
     /// wheel has not been given yet.
     shift: f32,
@@ -143,11 +150,14 @@ pub struct TerminalPane {
     pictures: HashMap<Name, Option<Arc<RenderImage>>>,
     asking: bool,
     ended: bool,
+    guard: secure_input::Guard,
     stats: PaneStats,
     _subscriptions: Vec<Subscription>,
     _listening: Task<()>,
     #[cfg(test)]
     written: std::cell::RefCell<Vec<u8>>,
+    #[cfg(test)]
+    asks: Option<Asks>,
 }
 
 impl EventEmitter<PaneEvent> for TerminalPane {}
@@ -189,6 +199,7 @@ impl TerminalPane {
         cx: &mut Context<Self>,
     ) -> Self {
         let private = launch.as_ref().is_none_or(|launch| launch.platform.is_isolated());
+        let secure = launch.as_ref().and_then(|launch| launch.platform.secure_input().cloned());
         let focus = cx.focus_handle();
         let subscriptions = vec![
             cx.on_focus(&focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
@@ -202,6 +213,7 @@ impl TerminalPane {
                 pane.hush();
                 cx.notify();
             }),
+            Self::let_go_with(window, cx),
         ];
         let (wake, mut woken) = mpsc::channel(1);
         let wake = launch.as_ref().map(|_| wake);
@@ -222,7 +234,7 @@ impl TerminalPane {
             launch,
             wake,
             session: None,
-            frame,
+            frame: Arc::clone(&frame),
             inks: None,
             zoomed: None,
             awaiting: false,
@@ -245,17 +257,22 @@ impl TerminalPane {
             dragging: None,
             reported: None,
             link: None,
+            link_on: Arc::clone(&frame),
+            search: None,
             shift: 0.0,
             above: None,
             owed: 0.0,
             pictures: HashMap::new(),
             asking: false,
             ended: false,
+            guard: secure_input::Guard::new(secure),
             stats: PaneStats::default(),
             _subscriptions: subscriptions,
             _listening: listening,
             #[cfg(test)]
             written: std::cell::RefCell::default(),
+            #[cfg(test)]
+            asks: None,
         }
     }
 
@@ -289,6 +306,11 @@ impl TerminalPane {
         self.size
     }
 
+    /// How many lines it holds, the screen's among them.
+    pub fn lines(&self) -> u64 {
+        self.frame.scroll.total
+    }
+
     /// What the terminal holds in memory: lines and images, in bytes.
     pub fn memory(&self) -> ghostty_vt::Memory {
         self.terminal.with(|terminal| terminal.memory())
@@ -305,6 +327,15 @@ impl TerminalPane {
     #[cfg(feature = "diagnose")]
     pub fn show_composing(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.compose(text, None, window, cx);
+    }
+
+    /// Points at a cell with the key held that opens what is there.
+    #[cfg(feature = "diagnose")]
+    pub fn point_at(&mut self, col: u16, row: u16, cx: &mut Context<Self>) {
+        let Some(metrics) = self.inks.as_ref().map(|inks| inks.metrics) else { return };
+        let middle = |at: u16, size: f32| px((f32::from(at) + 0.5) * size / metrics.scale);
+        let at = self.corner + point(middle(col, metrics.width), middle(row, metrics.height));
+        self.hover(at, gpui::Modifiers::secondary_key(cx), cx);
     }
 
     #[cfg(feature = "diagnose")]
@@ -353,6 +384,7 @@ impl TerminalPane {
 
     fn ended(&mut self, ended: Ended, cx: &mut Context<Self>) {
         self.ended = true;
+        self.guard_keys(cx);
         let words = match ended {
             Ended::Failed(reason) => format!("The shell could not be started: {reason}."),
             Ended::Exited(exit, ran) if ran < TOO_SOON && !exit.succeeded() => {
@@ -977,31 +1009,40 @@ impl TerminalPane {
         modifiers: gpui::Modifiers,
         cx: &mut Context<Self>,
     ) {
-        let link = if self.reports(modifiers) { None } else { self.link_at(at) };
+        let link =
+            if self.reports(modifiers) { None } else { self.link_at(at, modifiers.secondary(cx)) };
         if link != self.link {
             self.link = link;
+            self.link_on = Arc::clone(&self.frame);
             cx.notify();
         }
     }
 
-    fn link_at(&self, at: gpui::Point<Pixels>) -> Option<Link> {
+    /// The program's own link, or with the key held an address in the text.
+    fn link_at(&self, at: gpui::Point<Pixels>, held: bool) -> Option<Link> {
         let (x, y) = self.cells(at);
         let within = |value: f32, count: u16| value >= 0.0 && value < f32::from(count);
         if !within(x, self.size.cols) || !within(y, self.size.rows) {
             return None;
         }
         let cell = self.frame.rows.get(y as usize)?.content.cells.get(x as usize)?;
-        if !cell.link {
+        if !cell.link && !(held && self.settings.plain_links) {
             return None;
         }
         let point = select::point(x, y, self.size.cols, self.size.rows, self.frame.scroll.first);
-        self.terminal.with(|terminal| terminal.link_at(point))
+        if cell.link {
+            return self.terminal.with(|terminal| terminal.link_at(point));
+        }
+        let run = self.terminal.with(|terminal| terminal.run_at(point))?;
+        let address = addresses::around(&run.text, run.at)?;
+        let uri = addresses::uri(&run.text[address.clone()]);
+        Some(Link { uri, range: run.place(address)? })
     }
 
     /// Whether there was a link. Only kinds a browser or the mail opens: a
     /// program chooses the address, and others can start programs.
     fn open_link(&mut self, at: gpui::Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        let Some(link) = self.link_at(at) else { return false };
+        let Some(link) = self.link_at(at, true) else { return false };
         if opens(&link.uri) {
             cx.open_url(&link.uri);
         }
@@ -1093,6 +1134,7 @@ impl TerminalPane {
             return;
         }
         self.focused = focused;
+        self.guard_keys(cx);
         let bytes = self.terminal.with(|terminal| terminal.encode_focus(focused));
         self.write(bytes);
         self.light(cx);
@@ -1111,6 +1153,7 @@ impl TerminalPane {
     /// Keeps the timers a frame asks for, and no others: a pane that is
     /// hidden, or whose cursor stands still, wakes nobody.
     fn keep_time(&mut self, cx: &mut Context<Self>) {
+        self.guard_keys(cx);
         let blinks = self.frame.cursor.blinking
             && self.frame.cursor.at.is_some()
             && self.focused
@@ -1231,7 +1274,12 @@ impl TerminalPane {
         // In this order: what comes after the frame is taken wakes the pane.
         self.awaiting = false;
         self.hush();
-        self.frame = self.terminal.frame();
+        self.take_frame(cx);
+        if self.link.is_some() && !Arc::ptr_eq(&self.link_on, &self.frame) {
+            // Something else may stand under the pointer now.
+            self.link = self.link_at(window.mouse_position(), window.modifiers().secondary(cx));
+            self.link_on = Arc::clone(&self.frame);
+        }
         if self.shift > 0.0 && self.frame.scroll.is_at_bottom() && self.frame.scroll != before {
             // Following the output, the line half scrolled in is another.
             self.rest();
@@ -1261,6 +1309,7 @@ impl TerminalPane {
             cursor,
             composed,
             link: self.linked(&frame),
+            marks: self.marks(&frame),
             pictures: self.placed(&frame, &metrics),
             selection: self.selection_colors(&frame),
             cursor_colors: self.cursor_colors(&frame),
@@ -1281,17 +1330,11 @@ impl TerminalPane {
     /// The cursor's colour, and that of the character under a block.
     fn cursor_colors(&self, frame: &Frame) -> (Rgb, Rgb) {
         let colors = &frame.colors;
-        let style = frame.cursor.at.and_then(|(col, row)| {
-            let content = &frame.rows.get(usize::from(row))?.content;
-            Some(*content.style(*content.cells.get(usize::from(col))?))
-        });
-        let one = |color| match color {
-            CellColor::Color(color) => rgb(color),
-            CellColor::Foreground => style.map_or(colors.foreground, |style| style.foreground),
-            CellColor::Background => {
-                style.and_then(|style| style.background).unwrap_or(colors.background)
-            }
-        };
+        let at = frame
+            .cursor
+            .at
+            .and_then(|(col, row)| Some((&*frame.rows.get(usize::from(row))?.content, col)));
+        let one = |color| cell_color(color, at, colors);
         let cursor = frame.cursor.color.or_else(|| self.settings.cursor_color.map(one));
         let text = self.settings.cursor_text.map(one);
         (cursor.unwrap_or(colors.foreground), text.unwrap_or(colors.background))
@@ -1376,6 +1419,18 @@ impl TerminalPane {
     }
 }
 
+/// A colour of the person's for a cell, which may be the cell's own.
+fn cell_color(color: CellColor, at: Option<(&RowContent, u16)>, colors: &Colors) -> Rgb {
+    let style = || at.and_then(|(row, col)| Some(row.style(*row.cells.get(usize::from(col))?)));
+    match color {
+        CellColor::Color(color) => rgb(color),
+        CellColor::Foreground => style().map_or(colors.foreground, |style| style.foreground),
+        CellColor::Background => {
+            style().and_then(|style| style.background).unwrap_or(colors.background)
+        }
+    }
+}
+
 fn options(settings: &TerminalSettings) -> Options {
     Options {
         colors: settings.colors.clone(),
@@ -1391,7 +1446,7 @@ fn options(settings: &TerminalSettings) -> Options {
 
 impl Render for TerminalPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let terminal = div()
             .size_full()
             .key_context("Terminal")
             .track_focus(&self.focus)
@@ -1404,7 +1459,14 @@ impl Render for TerminalPane {
             .on_drop(cx.listener(|pane, paths: &ExternalPaths, window, cx| {
                 pane.drop_files(paths.paths(), window, cx);
             }))
-            .child(TerminalElement { pane: cx.entity(), focus: self.focus.clone() })
+            .child(TerminalElement { pane: cx.entity(), focus: self.focus.clone() });
+        // Beside it and not in it: what is typed there is not the program's.
+        div()
+            .relative()
+            .size_full()
+            .on_action(cx.listener(|pane, _: &Find, window, cx| pane.find(window, cx)))
+            .child(terminal)
+            .children(self.find_bar(cx))
     }
 }
 

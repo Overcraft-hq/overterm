@@ -18,6 +18,7 @@ gpui.workspace = true
 image.workspace = true
 overterm-fonts = { path = "../fonts" }
 overterm-platform = { path = "../../../core/crates/platform" }
+unicode-segmentation = "1.12"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Which key it is, and which Option: GPUI gives neither.
@@ -28,6 +29,15 @@ objc2-foundation = { workspace = true, features = ["NSString"] }
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
 gpui = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows.workspace = true
 
 [lints]
 workspace = true

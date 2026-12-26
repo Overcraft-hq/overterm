@@ -204,6 +204,10 @@ impl Pty {
         match self.0 {}
     }
 
+    pub fn asks_for_password(&self) -> bool {
+        match self.0 {}
+    }
+
     pub fn device(&self) -> &Path {
         match self.0 {}
     }

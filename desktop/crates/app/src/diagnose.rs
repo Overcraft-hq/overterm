@@ -11,8 +11,8 @@ mod scenes;
 use crate::config::Configuration;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{
-    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, Window,
-    WindowKind, WindowOptions,
+    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, QuitMode,
+    Window, WindowKind, WindowOptions,
 };
 use overterm_platform::Folder;
 use overterm_platform::process::Processes;
@@ -36,6 +36,8 @@ pub fn asked() -> Option<PathBuf> {
 }
 
 pub fn run(folder: PathBuf, launch: Launch, cx: &mut App) {
+    // Between two pictures there is no window, which on Linux ends the app.
+    cx.set_quit_mode(QuitMode::Explicit);
     cx.spawn(async move |cx| {
         let result = if launch.platform.is_isolated() {
             Diagnosis { folder, launch }.run(cx).await
@@ -271,6 +273,8 @@ impl Diagnosis {
 
     async fn measure(&self, cx: &mut AsyncApp) -> Result<()> {
         let home = self.home()?;
+        std::fs::write(home.join("prose.txt"), scenes::prose())
+            .map_err(|error| error.to_string())?;
         std::fs::write(home.join("dense.txt"), scenes::dense())
             .map_err(|error| error.to_string())?;
         let mut report = String::new();
@@ -282,6 +286,12 @@ impl Diagnosis {
             (pane.grid(), pane.font().unwrap_or_default().to_owned())
         });
         let _ = writeln!(report, "grid {}x{}, {font}", grid.cols, grid.rows);
+        let drawn_by = shown.window.update(cx, |_, window, _| window.gpu_specs());
+        if let Ok(Some(gpu)) = drawn_by {
+            // Software's numbers say nothing of a graphics card's.
+            let kind = if gpu.is_software_emulated { "software" } else { "a graphics card" };
+            let _ = writeln!(report, "drawn by {kind}: {}, {}", gpu.device_name, gpu.driver_name);
+        }
 
         self.sample("idle, cursor blinking", 6, &shown, &mut report, cx).await;
         self.latency(&shown, &mut report, cx).await;
@@ -299,6 +309,7 @@ impl Diagnosis {
         shown.enter("printf '\\033[H\\033[2J'", cx);
         pause(cx, 500).await;
         self.sample("idle after it, the scrollback full", 6, &shown, &mut report, cx).await;
+        self.search(&shown, &mut report, cx).await;
         let memory = cx.update(|cx| shown.pane.read(cx).memory());
         let _ = writeln!(report, "lines held take {:.1} MB", memory.lines as f64 / 1e6);
         print!("{report}");
@@ -392,6 +403,8 @@ impl Diagnosis {
             }
         }
         shown.control_c(cx);
+        // It throws away what the shell has not read yet: the next command too.
+        pause(cx, 700).await;
         took.sort_by(f64::total_cmp);
         if let (Some(middle), Some(most)) = (took.get(took.len() / 2), took.last()) {
             let _ = writeln!(
@@ -399,6 +412,79 @@ impl Diagnosis {
                 "from a key to its frame: {middle:.1} ms (median), {most:.1} (most), of {}",
                 took.len()
             );
+        }
+    }
+
+    /// Looks for a text through every line held, first while nothing else
+    /// happens, then with output pouring in.
+    async fn search(&self, shown: &Shown, report: &mut String, cx: &mut AsyncApp) {
+        for (what, line, texts, wait) in [
+            (
+                "a full scrollback",
+                "i=0; while [ $i -lt 40 ]; do cat prose.txt; i=$((i+1)); done",
+                ["e", "between", "nowhere at all"],
+                6000,
+            ),
+            (
+                "a full scrollback, more coming",
+                "while :; do cat prose.txt; done",
+                ["e", "between", "nowhere at all"],
+                2500,
+            ),
+            (
+                "dense lines",
+                "i=0; while [ $i -lt 3 ]; do cat dense.txt; i=$((i+1)); done",
+                ["abc", "", "nowhere at all"],
+                2500,
+            ),
+            (
+                "dense lines, more coming",
+                "while :; do cat dense.txt; done",
+                ["abc", "", "nowhere at all"],
+                2500,
+            ),
+        ] {
+            shown.enter(line, cx);
+            pause(cx, wait).await;
+            let held = cx.update(|cx| shown.pane.read(cx).lines());
+            for text in texts.into_iter().filter(|text| !text.is_empty()) {
+                shown.find(text, cx);
+                // One is chosen while the rest is still read.
+                shown.keys("enter", cx);
+                let begun = Instant::now();
+                let (mut late, mut read) = (Duration::ZERO, None);
+                while begun.elapsed() < Duration::from_secs(3) {
+                    let asked = Instant::now();
+                    pause(cx, 1).await;
+                    late = late.max(asked.elapsed());
+                    let matches = cx.update(|cx| shown.pane.read(cx).matches());
+                    if let Some(matches) = matches.filter(|matches| matches.complete) {
+                        read = Some((begun.elapsed(), matches));
+                        break;
+                    }
+                }
+                let ms = |time: Duration| time.as_secs_f64() * 1e3;
+                let _ = match read {
+                    Some((took, matches)) => writeln!(
+                        report,
+                        "search, {what}: {held} lines, {text:?} read in {:.0} ms, \
+                         {}{} found, \
+                         the interface's thread late by {:.1} ms at most",
+                        ms(took),
+                        matches.found,
+                        if matches.more { " and more" } else { "" },
+                        ms(late)
+                    ),
+                    None => writeln!(report, "search, {what}: not read to the end in 3 s"),
+                };
+                if text == texts[0] {
+                    self.sample("  open", 3, shown, report, cx).await;
+                }
+            }
+            shown.keys("escape", cx);
+            pause(cx, 100).await;
+            shown.control_c(cx);
+            pause(cx, 1200).await;
         }
     }
 
@@ -452,6 +538,14 @@ impl Shown {
         self.update(cx, |pane, _, cx| {
             pane.type_text(line, cx);
             pane.press(Key::Enter, Modifiers::NONE, cx);
+        });
+    }
+
+    /// Opens the find bar and types into it.
+    fn find(&self, text: &str, cx: &mut AsyncApp) {
+        self.update(cx, |pane, window, cx| {
+            pane.find(window, cx);
+            pane.look_for(text, cx);
         });
     }
 

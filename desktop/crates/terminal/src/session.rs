@@ -137,6 +137,15 @@ impl Session {
         self.shared.hushed.store(hush, Ordering::SeqCst);
     }
 
+    /// Whether the program reads a password now.
+    pub fn asks_for_password(&self) -> Asks {
+        let shared = Arc::downgrade(&self.shared);
+        Arc::new(move || {
+            let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
+            pty.is_some_and(|pty| pty.asks_for_password())
+        })
+    }
+
     /// Tells the program its size. Blocks for a moment: not on the interface's
     /// thread.
     pub fn resizer(&self) -> impl Fn(Size) + Send + use<> {
@@ -149,6 +158,9 @@ impl Session {
         }
     }
 }
+
+/// Asked beside the interface.
+pub type Asks = Arc<dyn Fn() -> bool + Send + Sync>;
 
 impl Drop for Session {
     fn drop(&mut self) {
@@ -292,6 +304,31 @@ mod tests {
                 screen(&["echo $((40 + 2)); stty size\r"], |text| text.contains("12 60"));
             assert!(text.contains("42"), "{text}");
             assert_eq!(ended, None);
+        }
+
+        #[test]
+        fn a_password_prompt_is_seen_and_its_end() {
+            let platform = Platform::isolated(App::OVERTERM).unwrap();
+            let processes = Processes::new(Guard::Nobody).unwrap();
+            let terminal = SharedTerminal::new(&Options::default()).unwrap();
+            let (wake, mut woken) = mpsc::channel(1);
+            let script = "printf before; read go; stty -echo; printf password; read go; \
+                          stty echo; printf after; read go; stty raw -echo; printf raw; read go";
+            let command = Command::new("/bin/sh", platform.environment()).args(["-c", script]);
+            let size = Size::default();
+            let session = Session::start(terminal.clone(), processes, size, || command, wake);
+            let asks = session.asks_for_password();
+            for (words, asked) in
+                [("before", false), ("password", true), ("after", false), ("raw", false)]
+            {
+                while !terminal.frame().text().contains(words) {
+                    futures::executor::block_on(woken.next());
+                }
+                assert_eq!(asks(), asked, "{words}");
+                session.write(b"\r".to_vec());
+            }
+            drop(session);
+            assert!(!asks());
         }
 
         #[test]

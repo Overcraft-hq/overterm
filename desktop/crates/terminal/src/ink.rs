@@ -213,7 +213,12 @@ impl Inks {
         for span in runs::spans(row, self.family() == overterm_fonts::TEXT) {
             let style = usize::from(span.bold) + 2 * usize::from(span.italic);
             let font = if span.icons { ICONS } else { style };
-            let glyphs = self.shape(&span.text, font, window, |byte| span.cell(byte));
+            let mut glyphs = self.shape(&span.text, font, window, |byte| span.cell(byte));
+            // A family without a bold face answers with its plain one, and so
+            // does one whose weights are all in one file, on Linux.
+            if !span.icons && span.bold && self.ids[style] == self.ids[style - 1] {
+                glyphs = twice(glyphs, self.metrics.line * 0.6 / self.metrics.scale);
+            }
             ink.glyphs.extend(glyphs.into_iter().map(|glyph| {
                 let cell = row.cells[usize::from(glyph.col)];
                 Glyph { color: color(runs::ink(row.style(cell), behind)), ..glyph }
@@ -341,6 +346,12 @@ impl Inks {
     }
 }
 
+/// Letters drawn once more, a little to the right: bold where the font has none.
+fn twice(glyphs: Vec<Glyph>, right: f32) -> Vec<Glyph> {
+    let again = |glyph: &Glyph| (!glyph.emoji).then_some(Glyph { x: glyph.x + right, ..*glyph });
+    glyphs.into_iter().flat_map(|glyph| [Some(glyph), again(&glyph)]).flatten().collect()
+}
+
 fn legible_row(row: &RowContent, background: Rgb, least: f32) -> RowContent {
     let mut row = RowContent {
         version: row.version,
@@ -410,6 +421,7 @@ pub fn columns(row: &RowContent, col: u16) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::AppContext as _;
 
     fn rect(x: f32, w: f32) -> Shape {
         Shape::Rect { x, y: 3.0, w, h: 1.0, alpha: 1.0 }
@@ -435,6 +447,86 @@ mod tests {
         push(&mut shades, moved(shade.clone(), 8.0), white);
         push(&mut shades, moved(shade, 12.0), white);
         assert_eq!(shades.len(), 2);
+    }
+
+    #[test]
+    fn a_font_without_a_bold_face_is_drawn_twice_but_its_emoji_once() {
+        let letter = Glyph {
+            x: 8.0,
+            y: 0.0,
+            font: FontId(0),
+            id: GlyphId(1),
+            size: px(13.0),
+            color: gpui::white(),
+            emoji: false,
+            col: 1,
+        };
+        let drawn = twice(vec![letter, Glyph { x: 16.0, emoji: true, ..letter }], 0.5);
+        assert_eq!(drawn.iter().map(|glyph| glyph.x).collect::<Vec<_>>(), [8.0, 8.5, 16.0]);
+        assert!(drawn.iter().take(2).all(|glyph| glyph.col == 1));
+    }
+
+    /// The system's own text drawing: the test window's knows no font.
+    #[cfg(target_os = "macos")]
+    fn text_system() -> Arc<dyn gpui::PlatformTextSystem> {
+        Arc::new(gpui_platform_apple::AppleTextSystem::new())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn text_system() -> Arc<dyn gpui::PlatformTextSystem> {
+        Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new_without_system_fonts("none"))
+    }
+
+    #[cfg(windows)]
+    fn text_system() -> Arc<dyn gpui::PlatformTextSystem> {
+        use gpui::Platform as _;
+        gpui_platform_windows::WindowsPlatform::new(false).unwrap().text_system()
+    }
+
+    /// How many glyphs a row takes in a font.
+    fn drawn(system: &Arc<dyn gpui::PlatformTextSystem>, family: &str, bytes: &str) -> usize {
+        let mut cx = gpui::HeadlessAppContext::new(Arc::clone(system));
+        let settings =
+            TerminalSettings { fonts: vec![family.to_owned()], ..TerminalSettings::default() };
+        let frame = runs::tests::frame(20, 1, bytes);
+        let size = gpui::size(px(400.0), px(100.0));
+        let window = cx.open_window(size, |_, cx| cx.new(|_| gpui::Empty)).unwrap();
+        cx.update_window(window.into(), |_, window, _| {
+            let colors = Arc::new(Colors::default());
+            let mut inks = Inks::new(&settings, 16.0, &colors, window);
+            assert_eq!(inks.family(), family);
+            inks.row(&frame.rows[0].content, &colors, window).glyphs.len()
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn the_apps_own_font_is_drawn_once_in_bold_and_so_is_an_icon() {
+        let system = text_system();
+        overterm_fonts::register(|fonts| system.add_fonts(fonts)).unwrap();
+        let own = |bytes| drawn(&system, overterm_fonts::TEXT, bytes);
+        assert_eq!(own("bold"), 4);
+        assert_eq!(own("\x1b[1mbold"), 4);
+        assert_eq!(own("\x1b[1;3mbold"), 4);
+        assert_eq!(own("\x1b[1m\u{f015}"), 1);
+    }
+
+    /// DirectWrite makes a bold of its own for one that has none.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_family_without_a_bold_face_is_drawn_twice_but_its_icons_once() {
+        let system = text_system();
+        let family = if cfg!(target_os = "macos") {
+            "Monaco"
+        } else {
+            // As a person's font: every weight in one file.
+            let files = [overterm_fonts::TEXT_UPRIGHT, overterm_fonts::SYMBOL];
+            system.add_fonts(files.map(Into::into).into()).unwrap();
+            overterm_fonts::TEXT
+        };
+        assert_eq!(drawn(&system, family, "bold"), 4);
+        assert_eq!(drawn(&system, family, "\x1b[1mbold"), 8);
+        assert_eq!(drawn(&system, family, "\x1b[1m\u{f015}"), 1);
     }
 
     #[test]

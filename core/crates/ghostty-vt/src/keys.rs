@@ -123,8 +123,6 @@ keys! {
     GHOSTTY_KITTY_IMAGE_DATA_DATA_LEN: usize,
     GHOSTTY_SEARCH_DATA_MATCHES: sys::GhosttySelectionBuffer,
     GHOSTTY_SEARCH_DATA_VIEWPORT_MATCHES: sys::GhosttySelectionBuffer,
-    GHOSTTY_SEARCH_DATA_SELECTED_INDEX: usize,
-    GHOSTTY_SEARCH_DATA_SELECTED_MATCH: sys::GhosttySelection,
     GHOSTTY_SEARCH_DATA_STATUS: sys::GhosttySearchStatus,
     GHOSTTY_SEARCH_DATA_TOTAL_MATCHES: usize,
     GHOSTTY_SEARCH_OPT_NEEDLE: sys::GhosttyString,

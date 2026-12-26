@@ -17,13 +17,13 @@ sha2 = "0.11"
 
 # The text systems themselves: GPUI's tests have one that draws nothing.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+gpui_platform_apple.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-gpui_renderer_wgpu = "=0.3.0"
+gpui_renderer_wgpu.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
-gpui_platform_windows = "=0.3.0"
+gpui_platform_windows.workspace = true
 
 [lints]
 workspace = true

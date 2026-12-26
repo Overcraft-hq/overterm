@@ -51,6 +51,27 @@ pub fn all() -> Vec<Scene> {
             ..plain("selected", text())
         },
         Scene {
+            then: |shown, cx| {
+                shown.find("line 8", cx);
+                shown.keys("enter enter enter", cx);
+            },
+            ..plain("found", found())
+        },
+        Scene {
+            light: true,
+            then: |shown, cx| shown.find("şoför", cx),
+            ..plain("found-light", text())
+        },
+        Scene {
+            then: |shown, cx| {
+                shown.update(cx, |pane, _, cx| pane.point_at(3, 1, cx));
+            },
+            ..plain(
+                "address",
+                format!("See (https://example.com/a/{}?ş=1), more.\r\n", "path/".repeat(40)),
+            )
+        },
+        Scene {
             then: |shown, cx| shown.compose("にほんご", cx),
             ..plain("composing", "$ echo 日本\x1b[2 q".into())
         },
@@ -62,6 +83,15 @@ pub fn all() -> Vec<Scene> {
             ..plain("half-scrolled", (0..90).map(|n| format!("line {n}\r\n")).collect())
         },
     ]
+}
+
+/// Matches in every place one can be: over a row's end, on colours, in a line
+/// that is ruled.
+fn found() -> String {
+    let mut out: String = (0..90).map(|n| format!("line {n}\r\n")).collect();
+    let _ = write!(out, "{}line 8 goes over the end of the row\r\n", ".".repeat(122));
+    out.push_str("\x1b[41;97mline 8 on red\x1b[0m \x1b[4mline 8 underlined\x1b[0m │line 8│\r\n");
+    out + "Line 80 and LINE 81 日本 line 82\r\n$ "
 }
 
 /// A light theme, another font, and a line that has no effect.
@@ -303,6 +333,12 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// Lines with a colour for every few characters, no two alike.
+/// Lines a letter is in many times.
+pub fn prose() -> String {
+    let line = |n: usize| format!("{n} here we see the tree, and the sea between the three\n");
+    (0..5_000).map(line).collect()
+}
+
 pub fn dense() -> String {
     let mut out = String::new();
     let mut seed = 1_u32;
