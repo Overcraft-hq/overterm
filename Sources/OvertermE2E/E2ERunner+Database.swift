@@ -150,6 +150,7 @@ extension E2ERunner {
         await databaseHistoryChecks(connection)
         await databaseGapChecks(connection, console: console, editor: editor)
         await databaseSchemaChangeChecks(connection)
+        await databaseBrowseChecks()
         await duckdbChecks()
         await kafkaRESTChecks()
         await kafkaChecks()

@@ -19,16 +19,22 @@ package final class SQLConsole: ObservableObject {
         package var plan: QueryPlan?
         /// The rows it was run for; nil, Settings' row limit (DB-G6).
         package var limit: Int?
+        /// The statement as the console has it, its `:name`s not filled in;
+        /// nil when it ran as written.
+        package var written: String?
+        /// The connection it ran on: another picked since, it isn't run again there.
+        var connection: UUID?
     }
 
     package private(set) var file: URL
-    private let model: DatabaseModel
+    let model: DatabaseModel
     @Published package private(set) var connection: DatabaseConnection?
-    @Published package private(set) var runs: [Run] = []
+    @Published package internal(set) var runs: [Run] = []
     @Published package var selected: UUID?
     @Published package private(set) var isRunning = false
-    private var task: Task<Void, Never>?
+    var task: Task<Void, Never>?
     private var sessionChanges: AnyCancellable?
+    private var browseChanges: AnyCancellable?
     /// Asked before a statement that destroys: true to send it.
     package var confirm: (_ sql: String, _ why: String) async -> Bool = { _, _ in true }
     /// Asked with a name to type (a Kafka topic's delete): what was typed, nil if cancelled.
@@ -41,12 +47,20 @@ package final class SQLConsole: ObservableObject {
     package var askParameters: (_ names: [String], _ remembered: [String: String]) async -> [String: String]? = { _, _ in nil }
     /// The values given for placeholders, kept while the console is open —
     /// never on disk.
-    package private(set) var parameterValues: [String: String] = [:]
+    package internal(set) var parameterValues: [String: String] = [:]
     /// Asked before rows edited and not saved are lost (a result's tab or
     /// the console closed): true to discard them.
     package var confirmDiscard: (_ edits: Int) async -> Bool = { _ in true }
+    /// The bars, the header sorts and the columns' layouts of its results
+    /// (docs/architecture.md, Database: Browsing a table).
+    package let browse = ResultBrowse()
+    /// The console's text rewritten: the statement as it was last written
+    /// (and before that, newest first), and as it is now.
+    package var rewrite: ((_ old: [String], _ new: String) -> Void)?
+    /// The result run again in place, its rows still showing (`browse(_:…)`).
+    var browsingRun: UUID?
     /// Each run's rows as edited (`ResultEditor`), made when its grid first shows.
-    private var editors: [UUID: ResultEditor] = [:]
+    var editors: [UUID: ResultEditor] = [:]
 
     /// Row edits not saved, in a run or in all of them — never kept on
     /// disk, so closing loses them (CLAUDE.md: closing always asks).
@@ -59,6 +73,7 @@ package final class SQLConsole: ObservableObject {
         self.model = model
         connection = model.connection(for: file)
         observeSession()
+        browseChanges = browse.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     package var session: DatabaseSession? { connection.map(model.session) }
@@ -125,14 +140,15 @@ package final class SQLConsole: ObservableObject {
                 guard let values = await askParameters(names, parameterValues) else { return }
                 parameterValues.merge(values) { $1 }
                 guard let filled = SQLParameters.filled(statements, values: parameterValues, kind: session.connection.kind) else { return }
-                send(filled)
+                send(filled, written: statements)
             }
             return
         }
         send(statements)
     }
 
-    private func send(_ statements: [String]) {
+    /// `written`: the statements as the console has them, when `:name`s were filled in.
+    private func send(_ statements: [String], written: [String]? = nil) {
         guard let session, !statements.isEmpty, !isRunning else { return }
         // Running from the first question on — a count, a preview, what is
         // asked —: Stop shows, and Run, Commit and Roll Back wait, so two
@@ -197,7 +213,7 @@ package final class SQLConsole: ObservableObject {
             }
             guard !Task.isCancelled else { return }
             let first = runs.count
-            runs += statements.map { Run(sql: $0, running: true) }
+            runs += statements.enumerated().map { Run(sql: $1, running: true, written: written?[safe: $0], connection: session.connection.id) }
             selected = runs[first].id
             // What ran, for the transaction's state: those that answered,
             // and the one that failed — whatever came after never ran.
@@ -236,6 +252,7 @@ package final class SQLConsole: ObservableObject {
             while runs.count > 10, let old = runs.firstIndex(where: { unsavedEdits(in: $0) == 0 }) {
                 runs[old].tail?.stop()
                 editors[runs[old].id] = nil
+                browse.forget(runs[old].id)
                 runs.remove(at: old)
             }
             if !runs.contains(where: { $0.id == selected }) { selected = runs.last?.id }
@@ -376,6 +393,7 @@ package final class SQLConsole: ObservableObject {
         task?.cancel()
         task = nil
         isRunning = false
+        stopBrowsing()
         // A count going on: its task cancelled — DuckDB's interrupted so,
         // its ROLLBACK still sent — and asked to stop on the server too.
         countTask?.cancel()
@@ -406,26 +424,26 @@ package final class SQLConsole: ObservableObject {
     /// A count's whole transaction, from its start to its ROLLBACK — sent
     /// even when Stop cancels it: Run, Commit, Roll Back, Explain and More
     /// wait for it, so their statements never go inside it.
-    private var countTask: Task<Result<QueryResult, Error>?, Never>?
+    var countTask: Task<Result<QueryResult, Error>?, Never>?
 
     /// The run going now, by number: Stop clears `isRunning` at once, and
     /// a stopped run's end clears it again only while no newer run began.
     private var runNumber = 0
 
-    private func beginRun() -> Int {
+    func beginRun() -> Int {
         runNumber += 1
         isRunning = true
         return runNumber
     }
 
-    private func endRun(_ number: Int) {
+    func endRun(_ number: Int) {
         if runNumber == number { isRunning = false }
     }
 
     /// Runs stopped by Stop: what their statements answer later is not shown.
     private var stopped: Set<UUID> = []
     /// Stop's question to the server, while it is asked.
-    package private(set) var stopping: Task<Void, Never>?
+    package internal(set) var stopping: Task<Void, Never>?
 
     private func say(_ words: String, in ids: [UUID]) {
         for id in ids {
@@ -452,6 +470,8 @@ package final class SQLConsole: ObservableObject {
         if live == run.id { stopFollowing() }
         run.tail?.stop()
         editors[run.id] = nil
+        if browsingRun == run.id { stop() }
+        browse.forget(run.id)
         runs.removeAll { $0.id == run.id }
         if selected == run.id { selected = runs.last?.id }
     }
