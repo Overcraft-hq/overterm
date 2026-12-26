@@ -41,4 +41,14 @@ final class ResultExportTests: XCTestCase {
         XCTAssertEqual(ResultExport.sorted(rows, by: 0, ascending: false).map { $0[0] }, ["10", "2", "1"])
         XCTAssertEqual(ResultExport.sorted(rows, by: 1, ascending: true).last?[1] as String??, .some(nil))
     }
+
+    /// A join's two `id`s: one object can't hold both under one name, and it crashed.
+    func testJSONKeepsColumnsOfTheSameName() throws {
+        let json = ResultExport.text(.json, columns: ["id", "id", "id_2", "id"], rows: [["1", "2", "3", nil]])
+        let object = try XCTUnwrap((JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]])?.first)
+        XCTAssertEqual(object["id"] as? String, "1")
+        XCTAssertEqual(object["id_3"] as? String, "2")
+        XCTAssertEqual(object["id_2"] as? String, "3")
+        XCTAssertTrue(object["id_4"] is NSNull)
+    }
 }

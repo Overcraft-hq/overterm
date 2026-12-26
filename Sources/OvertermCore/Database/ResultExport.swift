@@ -78,6 +78,20 @@ package enum ResultExport {
         return numeric.contains(name)
     }
 
+    /// Names an object can hold together: a join's second `id` is `id_2`,
+    /// or the next number no column has. Pure.
+    static func distinct(_ names: [String]) -> [String] {
+        var used = Set(names)
+        var seen: Set<String> = []
+        return names.map { name in
+            if seen.insert(name).inserted { return name }
+            var number = 2
+            while used.contains("\(name)_\(number)") { number += 1 }
+            used.insert("\(name)_\(number)")
+            return "\(name)_\(number)"
+        }
+    }
+
     package static func text(
         _ format: Format, columns: [String], rows: [[String?]], table: String = "table_name", header: Bool = true, insert style: InsertStyle? = nil
     ) -> String {
@@ -93,8 +107,9 @@ package enum ResultExport {
             return ((header ? [columns.map(field)] : []) + rows.map { $0.map(field) }).map { $0.joined(separator: ",") }.joined(separator: "\n")
                 + "\n"
         case .json:
+            let keys = distinct(columns)
             let objects = rows.map { row in
-                Dictionary(uniqueKeysWithValues: zip(columns, row).map { ($0, $1.map { $0 as Any } ?? NSNull()) })
+                Dictionary(uniqueKeysWithValues: zip(keys, row).map { ($0, $1.map { $0 as Any } ?? NSNull()) })
             }
             let data = try? JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             return data.map { String(decoding: $0, as: UTF8.self) } ?? "[]"
