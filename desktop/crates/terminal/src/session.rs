@@ -58,6 +58,8 @@ struct Shared {
     news: Mutex<News>,
     hushed: AtomicBool,
     pty: Mutex<Option<Arc<Pty>>>,
+    /// The program is in a console that asked for keys as records.
+    records: AtomicBool,
     /// When what was typed last had gone to the program.
     #[cfg(feature = "diagnose")]
     wrote: Mutex<Option<Instant>>,
@@ -141,6 +143,11 @@ impl Session {
         self.shared.hushed.store(hush, Ordering::SeqCst);
     }
 
+    /// Whether keys go as [`records`](crate::records).
+    pub fn takes_records(&self) -> bool {
+        self.shared.records.load(Ordering::Relaxed)
+    }
+
     #[cfg(feature = "diagnose")]
     pub fn wrote_at(&self) -> Option<Instant> {
         *lock(&self.shared.wrote)
@@ -181,6 +188,9 @@ impl Drop for Session {
     }
 }
 
+/// `win32-input-mode`.
+const ASKS: &[u8] = b"\x1b[?9001h";
+
 /// To the end, whatever comes: a program whose output is not read never ends.
 fn read(
     pty: &Pty,
@@ -191,6 +201,9 @@ fn read(
 ) {
     let mut reader = pty.reader();
     let mut buffer = vec![0; 64 << 10];
+    // A ConPTY asks before anything else it writes, and never takes it back
+    // while a program is in it; one from before 2020 doesn't.
+    let mut head = cfg!(windows).then(Vec::new);
     loop {
         let count = match reader.read(&mut buffer) {
             Ok(0) => return,
@@ -198,6 +211,16 @@ fn read(
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => return,
         };
+        if let Some(so_far) = &mut head {
+            so_far.extend_from_slice(&buffer[..count.min(ASKS.len())]);
+            let asks = so_far.starts_with(ASKS);
+            if let Some(shared) = shared.upgrade().filter(|_| asks) {
+                shared.records.store(true, Ordering::Relaxed);
+            }
+            if asks || !ASKS.starts_with(so_far) {
+                head = None;
+            }
+        }
         let output = terminal.feed(&buffer[..count]);
         if !output.replies.is_empty() {
             let _ = typed.send(output.replies);
@@ -268,6 +291,43 @@ mod tests {
         let size = Size { cols: 4000, rows: 10, cell_width: 20, cell_height: 40 };
         let size = pty_size(size);
         assert_eq!((size.width, size.height), (u16::MAX, 400));
+    }
+
+    #[cfg(windows)]
+    mod with_a_console {
+        use super::*;
+        use futures::StreamExt as _;
+        use ghostty_vt::Options;
+        use overterm_platform::process::find_program;
+        use overterm_platform::process::warden::Guard;
+        use overterm_platform::{App, Platform};
+
+        #[test]
+        fn cmd_answers_what_is_typed_before_it_began_and_its_end_is_told_last() {
+            let platform = Platform::isolated(App::OVERTERM).unwrap();
+            let kept = platform.clone();
+            let processes = Processes::new(Guard::Nobody).unwrap();
+            let size = Size { cols: 60, rows: 12, ..Size::default() };
+            let terminal = SharedTerminal::new(&Options { size, ..Options::default() }).unwrap();
+            let (wake, mut woken) = mpsc::channel(1);
+            let command = move || {
+                let environment = platform.environment().with("PROMPT", "$$ ");
+                Command::new(find_program("cmd", &environment).unwrap(), environment)
+            };
+            let session = Session::start(terminal.clone(), processes, size, command, wake);
+            session.write(b"set /a 40+2\r".to_vec());
+            session.write(b"exit 3\r".to_vec());
+            let ended = loop {
+                futures::executor::block_on(woken.next());
+                if let Some(ended) = session.news().ended {
+                    break ended;
+                }
+            };
+            let text = terminal.frame().text();
+            assert!(text.contains("42") && text.contains("exit 3"), "{text}");
+            assert!(matches!(ended, Ended::Exited(Exit::Code(3), _)), "{ended:?}");
+            drop((session, kept));
+        }
     }
 
     #[cfg(unix)]

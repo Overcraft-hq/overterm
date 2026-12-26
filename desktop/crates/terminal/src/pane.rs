@@ -11,7 +11,7 @@ use crate::questions::{self, Question};
 use crate::select::{self, Edge, Unit};
 use crate::session::{Asks, Ended, Session};
 use crate::settings::{Padding, TerminalSettings, rgb};
-use crate::{addresses, drops, shell};
+use crate::{addresses, drops, records, shell};
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use ghostty_config::{Action, CellColor, ClipboardAccess, CopyOnSelect};
@@ -600,8 +600,7 @@ impl TerminalPane {
 
     /// A key pressed from inside the app.
     pub fn press(&mut self, key: Key, modifiers: Modifiers, cx: &mut Context<Self>) {
-        let press = KeyPress { key, modifiers, ..KeyPress::default() };
-        let bytes = self.terminal.with(|terminal| terminal.encode_key(&press));
+        let bytes = self.encode(&Stroke { key, modifiers, ..Stroke::default() }, KeyAction::Press);
         self.typed(bytes, cx);
     }
 
@@ -614,6 +613,12 @@ impl TerminalPane {
     }
 
     fn encode(&self, stroke: &Stroke, action: KeyAction) -> Vec<u8> {
+        // The Kitty protocol says more, and a console hands it on.
+        let records = self.modes.kitty_keyboard == 0
+            && self.session.as_ref().is_some_and(Session::takes_records);
+        if let Some(record) = records.then(|| records::encode(stroke, action)).flatten() {
+            return record;
+        }
         self.terminal.with(|terminal| {
             let alt = !cfg!(target_os = "macos") || terminal.option_is_alt(stroke.modifiers);
             terminal.encode_key(&stroke.press(action, alt))
@@ -797,6 +802,10 @@ impl TerminalPane {
 
     /// Puts text in, once the person said so where it could run something.
     fn put(&mut self, text: &str, pasted: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // A line's end is two characters on Windows, and each would be a
+        // Return.
+        let lines = cfg!(windows).then(|| text.replace("\r\n", "\n"));
+        let text = lines.as_deref().unwrap_or(text);
         let put = move |terminal: &mut Terminal, text: &str, sure| {
             if pasted { terminal.paste(text, sure) } else { terminal.insert(text, sure) }
         };
@@ -839,7 +848,9 @@ impl TerminalPane {
 
     /// Files dropped on the pane: their paths typed, never a Return.
     pub fn drop_files(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
-        self.put(&drops::typed(paths), false, window, cx);
+        let shell = self.launch.as_ref().and_then(|launch| launch.shell.as_deref());
+        let words = drops::typed(paths, drops::Quotes::of(shell));
+        self.put(&words, false, window, cx);
         window.focus(&self.focus, cx);
     }
 

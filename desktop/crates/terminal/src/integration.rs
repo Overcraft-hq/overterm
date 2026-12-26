@@ -86,10 +86,20 @@ pub(crate) fn command(
     if let Some(Given::Arguments(arguments)) = given {
         return Command::new(shell, environment).named(name).args(arguments);
     }
+    if cfg!(windows) {
+        // PowerShell begins with its makers' name, and cmd knows no such word.
+        let quiet = is_powershell(&shell).then_some("-NoLogo");
+        return Command::new(shell, environment).args(quiet);
+    }
     // A dash before its name is how a shell is told it is a login's.
     let mut login = OsString::from("-");
     login.push(name);
     Command::new(shell, environment).named(login)
+}
+
+fn is_powershell(shell: &Path) -> bool {
+    let name = shell.file_stem().unwrap_or_default();
+    name.eq_ignore_ascii_case("pwsh") || name.eq_ignore_ascii_case("powershell")
 }
 
 enum Given {

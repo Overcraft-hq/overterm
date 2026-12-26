@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod protocols;
 #[cfg(unix)]
 mod shells;
+#[cfg(windows)]
+mod windows;
 
 type Pane = Entity<TerminalPane>;
 
@@ -611,17 +613,16 @@ fn until(pane: &Pane, cx: &mut VisualTestContext, wanted: impl Fn(&TerminalPane)
     }
 }
 
-/// With a real shell where there are terminals for one; where there are none
-/// yet, on Windows, the pane says so and stays.
 #[gpui::test]
-fn a_pane_starts_the_shell_or_says_why_not(cx: &mut TestAppContext) {
+fn a_pane_starts_the_shell(cx: &mut TestAppContext) {
     let (pane, cx) = open_shell(cx);
     if cfg!(windows) {
-        until(&pane, cx, |pane| pane.text().contains("The shell could not be started"));
-        return;
+        run(&pane, "\"$(40 + 2) $env:TERM_PROGRAM\"", cx);
+        until(&pane, cx, |pane| pane.text().contains("\n42 ghostty"));
+    } else {
+        run(&pane, "echo $((40 + 2)) $TERM", cx);
+        until(&pane, cx, |pane| pane.text().contains("42 xterm-ghostty"));
     }
-    run(&pane, "echo $((40 + 2)) $TERM", cx);
-    until(&pane, cx, |pane| pane.text().contains("42 xterm-ghostty"));
     // Ended by the person, it is gone. Well ended: a test is quick enough for
     // a failure to be taken for a shell that never came up.
     let closed = std::rc::Rc::new(std::cell::Cell::new(false));
