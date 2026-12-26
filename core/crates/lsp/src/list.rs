@@ -221,6 +221,15 @@ impl Spec {
             .or_else(|| Some(folder.to_owned()))
     }
 
+    /// The programs that may be it, by the names a person installs them under.
+    pub(crate) fn programs(&self) -> Vec<&'static str> {
+        let name = |candidate: &Candidate| match candidate {
+            Program(name, _) | Developer(name) => Some(*name),
+            ZedGopls | ZedTerraform | ZedNode(..) => None,
+        };
+        self.candidates.iter().filter_map(name).collect()
+    }
+
     /// What it is told at its start. Overterm runs `terraform validate`
     /// itself, without credentials; `terraform` is the one it uses, where
     /// known: the server would look for one of its own.
@@ -316,6 +325,16 @@ mod tests {
         for none in ["README.md", "Makefile", ".terraform.lock.hcl", "terragrunt.hcl", "go", ""] {
             assert_eq!(of(none), None, "{none}");
         }
+    }
+
+    #[test]
+    fn a_person_can_be_told_what_to_install() {
+        for (name, first) in
+            [("a.go", "gopls"), ("a.rs", "rust-analyzer"), ("a.py", "basedpyright-langserver")]
+        {
+            assert_eq!(spec(Path::new(name)).unwrap().0.programs().first(), Some(&first), "{name}");
+        }
+        assert!(SPECS.iter().all(|spec| !spec.programs().is_empty()));
     }
 
     #[test]
