@@ -18,7 +18,7 @@
 //! | API environments | `<id>.api-secrets` | `<collection's path>\|<environment>\|<name>` |
 //! | MCP servers | `Overterm MCP` | `<server>\|<name>` |
 //! | Docker domains | `<id>.docker-domains` | `ca` |
-//! | browser logins | `<id>.browser-logins.<profile>` | `<UUID>` |
+//! | browser logins | `<id>.browser-logins.<profile>` | `<UUID>`; its site is in a third field (`kSecAttrGeneric`), not read here yet |
 //! | browser, one a site | `<id>.browser-passwords` | the site's key |
 //! | web extensions | `<id>.browser-extensions` | the extension's |
 //!
