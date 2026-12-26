@@ -5,6 +5,7 @@
 //! nothing of Overterm's is kept in it. Files are named by their path in the
 //! vault, `Projects/Plan.md`, with `/` on every system, as links name them.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -35,6 +36,8 @@ pub enum Problem {
     /// Still in the cloud.
     Away(String),
     Taken(String),
+    /// Why a note can't have the name asked for: [`name_problem`]'s words.
+    Name(String),
     /// Nothing was written: read it again, and decide again.
     Changed(String),
     Outside(String),
@@ -52,6 +55,7 @@ impl fmt::Display for Problem {
         match self {
             Self::Away(name) => write!(f, "“{name}” is still downloading from iCloud."),
             Self::Taken(name) => write!(f, "There is a note named “{name}” here already."),
+            Self::Name(problem) => f.write_str(problem),
             Self::Changed(name) => write!(f, "“{name}” changed on disk since it was read."),
             Self::Outside(name) => write!(f, "“{name}” isn't in the vault."),
             Self::Obsidians => f.write_str(
@@ -84,6 +88,15 @@ impl Problem {
     pub fn is_not_found(&self) -> bool {
         matches!(self, Self::Io { error, .. } if error.kind() == io::ErrorKind::NotFound)
     }
+}
+
+/// A note to open that may have been made just now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Made {
+    /// As the disk spells it.
+    pub path: String,
+    /// The index must be told.
+    pub is_new: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -574,6 +587,25 @@ impl Vault {
         })
     }
 
+    /// The note at `path`, made with what `text` says when it isn't there;
+    /// one that is there is never written over.
+    pub fn ensure(
+        &self,
+        path: &str,
+        text: impl FnOnce() -> Result<String, Problem>,
+    ) -> Result<Made, Problem> {
+        self.place_to_write(path)?;
+        if let Some(path) = self.spelled(path) {
+            return Ok(Made { path, is_new: false });
+        }
+        let is_new = match self.add(path, text()?.as_bytes()) {
+            // Another program was quicker.
+            Err(Problem::Taken(_)) => false,
+            done => done.map(|()| true)?,
+        };
+        Ok(Made { path: path.to_owned(), is_new })
+    }
+
     pub fn add_folder(&self, path: &str) -> Result<(), Problem> {
         let place = self.place_to_write(path)?;
         if self.exists(path) {
@@ -617,32 +649,59 @@ impl Vault {
 
     /// The path of a new note called `name` in `folder`, or why there can be
     /// none.
-    pub fn new_note(&self, name: &str, folder: &str) -> Result<String, String> {
+    pub fn new_note(&self, name: &str, folder: &str) -> Result<String, Problem> {
         let name = name.trim();
         if let Some(problem) = name_problem(names::without_md(name), cfg!(windows)) {
-            return Err(problem);
+            return Err(Problem::Name(problem));
         }
-        let file = format!("{}.md", names::without_md(name));
-        let path = if folder.is_empty() { file } else { format!("{folder}/{file}") };
+        let path = joined(folder, &format!("{}.md", names::without_md(name)));
         match self.named_like(&path) {
-            Some(_) => Err(format!("There is a note named “{}” here already.", title(&path))),
+            Some(_) => Err(Problem::Taken(title(&path).to_owned())),
             None => Ok(path),
         }
+    }
+
+    /// The first of `Untitled.md`, `Untitled 1.md`… that nothing in `folder`
+    /// is called. No extension is a folder's.
+    pub fn free_name(&self, base: &str, extension: &str, folder: &str) -> String {
+        let ending = if extension.is_empty() { String::new() } else { format!(".{extension}") };
+        let taken: HashSet<String> = self.names_in(folder).map(|name| names::key(&name)).collect();
+        let numbered = (1..).map(|number| format!("{base} {number}{ending}"));
+        let mut names = std::iter::once(format!("{base}{ending}")).chain(numbered);
+        let free = names.find(|name| !taken.contains(&names::key(name)));
+        joined(folder, &free.unwrap_or_default())
+    }
+
+    /// `path` as the disk spells it, when something is there: whatever case
+    /// and however its accents are written.
+    pub fn spelled(&self, path: &str) -> Option<String> {
+        path.split('/').try_fold(String::new(), |folder, name| {
+            self.named_like(&joined(&folder, name)).map(|name| joined(&folder, &name))
+        })
     }
 
     /// The file beside `path` whose name is the same but for case and how its
     /// accents are written. Where the disk tells them apart links still
     /// can't, nor can the other computers the vault is on.
     fn named_like(&self, path: &str) -> Option<String> {
-        let folder = names::folder(path);
         let wanted = names::key(names::name(path));
-        let place = self.place(folder).ok()?;
-        fs::read_dir(place).ok()?.flatten().find_map(|entry| {
+        let like = self.names_in(names::folder(path)).filter(|name| names::key(name) == wanted);
+        like.min_by_key(|name| name != names::name(path))
+    }
+
+    /// What is in a folder, a placeholder by the name of its file.
+    fn names_in(&self, folder: &str) -> impl Iterator<Item = String> + use<> {
+        let entries = self.place(folder).ok().and_then(|place| fs::read_dir(place).ok());
+        entries.into_iter().flatten().flatten().filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            let name = placeholder_name(&name).unwrap_or(&name);
-            (names::key(name) == wanted).then(|| name.to_owned())
+            Some(placeholder_name(&name).map(str::to_owned).unwrap_or(name))
         })
     }
+}
+
+/// `name` in `folder`; nothing is the vault's own.
+fn joined(folder: &str, name: &str) -> String {
+    if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") }
 }
 
 /// Why a note can't be called `name`, given without `.md`: what Obsidian

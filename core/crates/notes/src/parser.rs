@@ -129,6 +129,11 @@ impl Note {
         self.headings.iter().find(|it| names::key(&it.text) == wanted).map(|it| it.line)
     }
 
+    /// The link that `at` is in: the one under the pointer or the caret.
+    pub fn link_at(&self, at: usize) -> Option<&Link> {
+        self.links.iter().find(|link| link.range.contains(&at))
+    }
+
     pub fn is_code(&self, at: usize) -> bool {
         holds(&self.code, at)
     }

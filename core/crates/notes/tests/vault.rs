@@ -320,7 +320,7 @@ fn a_change_of_case_only_is_the_same_file() {
     assert!(vault.is_same_file("Plan.md", "Plan.md") && !vault.is_same_file("a.md", "a.md"));
     // Neither links nor the other computers would tell them apart.
     let refused = "There is a note named “PLAN” here already.";
-    assert_eq!(vault.new_note("PLAN", "").unwrap_err(), refused);
+    assert_eq!(vault.new_note("PLAN", "").unwrap_err().to_string(), refused);
 }
 
 /// macOS gave names with their accents apart, and links have them together.

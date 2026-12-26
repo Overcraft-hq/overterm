@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use crate::names;
 use crate::parser::{self, Note};
 
 /// A heading and what is under it, to the next one as high.
@@ -94,6 +95,26 @@ pub fn part<'a>(text: &'a str, anchor: Option<&str>) -> Option<&'a str> {
     let start = own_start - above[above.len() - height..].iter().map(|it| it.len()).sum::<usize>();
     let part = text[start..own_start + words.len()].trim_end_matches(['\n', '\r']);
     Some(part).filter(|part| !part.is_empty())
+}
+
+/// A glance at a note where a link to it is: its first lines under its name,
+/// or those of the part that `anchor` names.
+pub fn glance(title: &str, text: &str, anchor: Option<&str>, lines: usize, most: usize) -> String {
+    let heading = match anchor {
+        Some(anchor) => format!("{title} › {anchor}"),
+        None => title.to_owned(),
+    };
+    let body = part(text, anchor).unwrap_or_default().trim();
+    if body.is_empty() {
+        let nothing =
+            if anchor.is_none() { "(an empty note)" } else { "(nothing under that heading)" };
+        return format!("{heading}\n\n{nothing}");
+    }
+    let end =
+        body.match_indices('\n').nth(lines.saturating_sub(1)).map_or(body.len(), |(at, _)| at);
+    let shown = names::cut(&body[..end], most);
+    let more = if shown.len() < body.len() { "\n…" } else { "" };
+    format!("{heading}\n\n{shown}{more}")
 }
 
 /// Where the line of this number ends, its ending too.

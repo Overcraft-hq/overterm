@@ -2,8 +2,9 @@
 //! notes and templates name them: <https://momentjs.com/docs/#/displaying/>.
 //! In English, as Obsidian is in English.
 
-use jiff::ZonedDateTime;
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Span, ZonedDateTime};
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -30,26 +31,182 @@ const TOKENS: &[&str] = &[
     "m", "ss", "s", "SSS", "SS", "S", "x", "X", "ZZ", "Z", "LTS", "LT", "LLLL", "LLL", "LL", "L",
 ];
 
+/// A part of a format.
+enum Piece<'a> {
+    Token(&'static str),
+    /// Said as it is.
+    Text(&'a str),
+}
+
+fn pieces(format: &str) -> impl Iterator<Item = Piece<'_>> {
+    let mut rest = format;
+    std::iter::from_fn(move || {
+        let first = rest.chars().next()?;
+        if let Some(literal) = rest.strip_prefix('[')
+            && let Some(close) = literal.find(']')
+        {
+            rest = &literal[close + 1..];
+            return Some(Piece::Text(&literal[..close]));
+        }
+        if let Some(token) = TOKENS.iter().find(|token| rest.starts_with(**token)) {
+            rest = &rest[token.len()..];
+            return Some(Piece::Token(token));
+        }
+        let (text, after) = rest.split_at(first.len_utf8());
+        rest = after;
+        Some(Piece::Text(text))
+    })
+}
+
 /// `at` as `format` says it; what is in `[brackets]`, and what is no token,
 /// as it is.
 pub fn moment(at: &ZonedDateTime, format: &str) -> String {
     let mut out = String::with_capacity(format.len() + 8);
-    let mut rest = format;
-    while let Some(first) = rest.chars().next() {
-        if let Some(literal) = rest.strip_prefix('[')
-            && let Some(close) = literal.find(']')
-        {
-            out.push_str(&literal[..close]);
-            rest = &literal[close + 1..];
-        } else if let Some(token) = TOKENS.iter().find(|token| rest.starts_with(**token)) {
-            out.push_str(&said(at, token));
-            rest = &rest[token.len()..];
-        } else {
-            out.push(first);
-            rest = &rest[first.len_utf8()..];
+    for piece in pieces(format) {
+        match piece {
+            Piece::Token(token) => out.push_str(&said(at, token)),
+            Piece::Text(text) => out.push_str(text),
         }
     }
     out
+}
+
+/// A day in a list: `today`, `Mar 7`, or `Mar 7, 2025` of another year.
+pub fn short(date: Date, today: Date) -> String {
+    if date == today {
+        return "today".to_owned();
+    }
+    let month = &MONTHS[usize::from(date.month().unsigned_abs()) - 1][..3];
+    let year =
+        if date.year() == today.year() { String::new() } else { format!(", {}", date.year()) };
+    format!("{month} {}{year}", date.day())
+}
+
+/// The day `format` calls `name`, letter for letter; None when it calls none
+/// so. Of a format that names a week, a month or a year, its first day.
+pub fn day(name: &str, format: &str) -> Option<Date> {
+    let read = read(name, format)?;
+    let year = i16::try_from(read.year?).ok()?;
+    let first = Date::new(year, 1, 1).ok()?;
+    let is_called = |date: &Date| {
+        let at = date.at(0, 0, 0, 0).to_zoned_datetime(TimeZone::UTC);
+        at.is_ok_and(|at| moment(&at, format) == name)
+    };
+    if let Some(week) = read.week {
+        // The first week begins up to six days before the year, or in it.
+        let near = |days: i64| first.checked_add(Span::new().days(days)).ok();
+        let week = i64::from(week) * 7;
+        return (week - 13..=week).filter_map(near).find(is_called);
+    }
+    let date = match read.of_year {
+        Some(day) => first.checked_add(Span::new().days(i64::from(day) - 1)).ok()?,
+        None => {
+            let part = |number: Option<u32>| i8::try_from(number.unwrap_or(1)).ok();
+            Date::new(year, part(read.month)?, part(read.day)?).ok()?
+        }
+    };
+    Some(date).filter(is_called)
+}
+
+/// The numbers in a day's name, of which some may be wrong.
+#[derive(Default)]
+struct Read {
+    year: Option<u32>,
+    month: Option<u32>,
+    day: Option<u32>,
+    of_year: Option<u32>,
+    week: Option<u32>,
+}
+
+fn read(name: &str, format: &str) -> Option<Read> {
+    let mut read = Read::default();
+    let mut rest = name;
+    for piece in pieces(format) {
+        let token = match piece {
+            Piece::Token(token) => token,
+            Piece::Text(text) => {
+                rest = rest.strip_prefix(text)?;
+                continue;
+            }
+        };
+        let most = match token {
+            "YYYY" | "GGGG" | "gggg" => 4,
+            "DDDD" | "DDD" | "DDDo" => 3,
+            _ => 2,
+        };
+        let digits = rest.bytes().take(most).take_while(u8::is_ascii_digit).count();
+        let mut number = rest[..digits].parse().ok();
+        let mut end = digits;
+        let field = match token {
+            "YYYY" | "GGGG" | "gggg" => &mut read.year,
+            "YY" | "GG" | "gg" => {
+                number = number.map(|year: u32| year + 2000);
+                &mut read.year
+            }
+            "M" | "MM" | "Mo" => &mut read.month,
+            "MMM" | "MMMM" => {
+                let length = |name: &str| if token == "MMM" { 3 } else { name.len() };
+                let is_it = |month: &&str| rest.starts_with(&month[..length(month)]);
+                let at = MONTHS.iter().position(is_it)?;
+                end = length(MONTHS[at]);
+                number = u32::try_from(at + 1).ok();
+                &mut read.month
+            }
+            "D" | "DD" | "Do" => &mut read.day,
+            "DDD" | "DDDD" | "DDDo" => &mut read.of_year,
+            "w" | "ww" | "wo" | "W" | "WW" | "Wo" => &mut read.week,
+            // What follows from the date is only gone past: the name is
+            // compared whole.
+            "dddd" | "ddd" | "dd" => {
+                let whole = DAYS.iter().find(|day| rest.starts_with(&day[..2]))?;
+                rest = rest.get(if token == "dddd" { whole.len() } else { token.len() }..)?;
+                continue;
+            }
+            "d" | "e" | "E" | "Q" => {
+                rest = rest.get(1..)?;
+                continue;
+            }
+            "do" | "Qo" => {
+                rest = rest.get(3..)?;
+                continue;
+            }
+            "L" | "LL" | "LLL" | "LLLL" => return self::read(name, &spelled_out(format)),
+            // The time: midnight's.
+            _ => {
+                let midnight = Date::constant(2000, 1, 1).at(0, 0, 0, 0);
+                let midnight = midnight.to_zoned_datetime(TimeZone::UTC).ok()?;
+                rest = rest.strip_prefix(&*said(&midnight, token))?;
+                continue;
+            }
+        };
+        *field = Some(number?);
+        rest = &rest[end..];
+        if token.ends_with('o') {
+            rest = rest.get(2..)?;
+        }
+    }
+    rest.is_empty().then_some(read)
+}
+
+/// `format` with what is short for more said in whole.
+fn spelled_out(format: &str) -> String {
+    let whole = pieces(format).map(|piece| match piece {
+        Piece::Text(text) => format!("[{text}]"),
+        Piece::Token(token) => long_form(token).unwrap_or(token).to_owned(),
+    });
+    whole.collect()
+}
+
+fn long_form(token: &str) -> Option<&'static str> {
+    Some(match token {
+        "LT" => "h:mm A",
+        "LTS" => "h:mm:ss A",
+        "L" => "MM/DD/YYYY",
+        "LL" => "MMMM D, YYYY",
+        "LLL" => "MMMM D, YYYY h:mm A",
+        "LLLL" => "dddd, MMMM D, YYYY h:mm A",
+        _ => return None,
+    })
 }
 
 fn said(at: &ZonedDateTime, token: &str) -> String {
@@ -64,6 +221,9 @@ fn said(at: &ZonedDateTime, token: &str) -> String {
     let half = if hour < 12 { ["am", "AM"] } else { ["pm", "PM"] };
     let two = |number: i32| format!("{number:02}");
     let again = |format: &str| moment(at, format);
+    if let Some(format) = long_form(token) {
+        return again(format);
+    }
     match token {
         "M" => month.to_string(),
         "Mo" => ordinal(month),
@@ -116,12 +276,6 @@ fn said(at: &ZonedDateTime, token: &str) -> String {
         "Hmmss" => again("H") + &again("mm") + &again("ss"),
         "hmm" => again("h") + &again("mm"),
         "hmmss" => again("h") + &again("mm") + &again("ss"),
-        "LT" => again("h:mm A"),
-        "LTS" => again("h:mm:ss A"),
-        "L" => again("MM/DD/YYYY"),
-        "LL" => again("MMMM D, YYYY"),
-        "LLL" => again("MMMM D, YYYY h:mm A"),
-        "LLLL" => again("dddd, MMMM D, YYYY h:mm A"),
         other => other.to_owned(),
     }
 }
@@ -183,6 +337,53 @@ mod tests {
         ] {
             assert_eq!(moment(&march, format), said, "{format}");
         }
+    }
+
+    #[test]
+    fn a_days_name_is_read_back() {
+        let formats = [
+            "YYYY-MM-DD",
+            "YYYY/MM-MMMM/YYYY-MM-DD-dddd",
+            "D MMM YYYY",
+            "MMMM Do, YYYY",
+            "[Day] DDDD, YY",
+            "ddd M.D.YYYY",
+            "GGGG-[W]WW-E",
+            "gggg/ww dd",
+            "YYYY-MM-DD HH:mm",
+            "LL",
+            "Qo, DDDo [of] YYYY",
+        ];
+        for format in formats {
+            for text in ["2026-03-07", "2025-12-31", "2027-01-01", "2024-02-29", "2026-10-11"] {
+                let date: Date = text.parse().unwrap();
+                let at = date.at(0, 0, 0, 0).to_zoned_datetime(TimeZone::UTC).unwrap();
+                let name = moment(&at, format);
+                assert_eq!(day(&name, format), Some(date), "{format}: {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_days_own_name_is_its() {
+        for (name, format) in [
+            ("2026-3-7", "YYYY-MM-DD"),
+            ("2026-03-07 more", "YYYY-MM-DD"),
+            ("2026-02-30", "YYYY-MM-DD"),
+            ("2026-13-01", "YYYY-MM-DD"),
+            ("Sunday 2026-03-07", "dddd YYYY-MM-DD"),
+            ("2026-W54", "GGGG-[W]WW"),
+            ("03-07", "MM-DD"),
+            ("çay", "ddd"),
+            ("Mo", "dddd YYYY"),
+            ("", "YYYY"),
+            ("notes", ""),
+        ] {
+            assert_eq!(day(name, format), None, "{name} {format}");
+        }
+        let first = |name, format| day(name, format).unwrap().to_string();
+        assert_eq!(first("2026-W10", "GGGG-[W]WW"), "2026-03-02");
+        assert_eq!(first("2026 March", "YYYY MMMM"), "2026-03-01");
     }
 
     #[test]

@@ -16,7 +16,7 @@ use overterm_text::Cancel;
 
 use crate::index::Index;
 use crate::names;
-use crate::vault::Vault;
+use crate::vault::{Vault, name_problem, title};
 
 /// Lines of one note: enough to know it by, and room for the others.
 const PER_NOTE: usize = 2;
@@ -133,4 +133,49 @@ pub fn away_note(count: usize) -> Option<String> {
             "{count} notes in iCloud aren't downloaded on this Mac, so they weren't searched"
         )),
     }
+}
+
+/// A note offered by its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row<'a> {
+    pub path: &'a str,
+    pub title: &'a str,
+    /// Its folder, and the alias it was found by when its name doesn't say
+    /// what was typed.
+    pub subtitle: String,
+}
+
+/// The notes a palette offers for `query`, the best first; none before
+/// something is typed.
+pub fn rows<'a>(index: &'a Index, query: &str, most: usize) -> Vec<Row<'a>> {
+    let typed = names::plain(query.trim());
+    if typed.is_empty() {
+        return Vec::new();
+    }
+    let holds = |text: &str| names::plain(text).contains(&typed);
+    let row = |path| {
+        let title = title(path);
+        let folder = names::folder(path);
+        let mut subtitle = if folder.is_empty() { "Note" } else { folder }.to_owned();
+        let aliases = index.note(path).map(|note| &*note.aliases).unwrap_or_default();
+        if !holds(title)
+            && let Some(alias) = aliases.iter().find(|alias| holds(alias))
+        {
+            subtitle = format!("alias “{alias}” — {subtitle}");
+        }
+        Row { path, title, subtitle }
+    };
+    index.find(query, most).into_iter().map(row).collect()
+}
+
+/// The note that what was typed could be the name of: None when it can't be
+/// one, or when a note has it.
+pub fn new_name<'a>(index: &Index, query: &'a str) -> Option<&'a str> {
+    let name = names::without_md(query.trim());
+    if name_problem(name, cfg!(windows)).is_some() {
+        return None;
+    }
+    let key = names::key(name);
+    let is_taken = index.notes().any(|path| names::key(title(path)) == key);
+    (!is_taken).then_some(name)
 }

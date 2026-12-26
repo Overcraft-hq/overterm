@@ -324,7 +324,7 @@ fn yaml_value(value: &Value) -> String {
 }
 
 /// Text as it is where YAML reads the same text back, else in quotes.
-fn yaml_word(text: &str) -> String {
+pub(crate) fn yaml_word(text: &str) -> String {
     let is_plain = text.chars().all(|char| !char.is_control())
         && !text.contains(['"', '\\', ':', '#', '[', ']', '{', '}', ','])
         && !text.starts_with(|char: char| "-?!&*|>%@`'\" ".contains(char))

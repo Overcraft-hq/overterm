@@ -11,18 +11,24 @@
 //!   what `/` offers; [`sections`], its parts; [`dates`], as Moment writes them.
 //! - [`search`]: the notes by what they say; [`query`], a table of them.
 //!   [`base`]: Obsidian's bases, run over the index.
+//! - [`template`]: what a new note starts with, and the daily notes;
+//!   [`append`], what is put into a note from elsewhere; [`work`], the notes
+//!   about a branch, a pull request, and an agent's; [`tasks`], what is open.
+//! - [`mention`]: a place in the code that a note names.
 //! - [`canvas`]: an Obsidian canvas, read.
 //!
 //! A file is named by its path in the vault, with `/` on every system. Places
 //! in a text are bytes, always between two characters; lines count from 0.
 
 pub mod access;
+pub mod append;
 pub mod base;
 pub mod canvas;
 pub mod code;
 pub mod dates;
 pub mod index;
 pub mod links;
+pub mod mention;
 pub mod names;
 pub mod obsidian;
 pub mod parser;
@@ -32,6 +38,9 @@ pub mod search;
 pub mod sections;
 pub mod slash;
 mod sort;
+pub mod tasks;
+pub mod template;
 pub mod vault;
+pub mod work;
 pub mod writing;
 pub mod yaml;
