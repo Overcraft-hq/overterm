@@ -387,4 +387,4 @@ state in `~/Library/Application Support/Overterm/` — `session.json`,
 
 More in `docs/`: [architecture](docs/architecture.md),
 [the Ghostty embedding](docs/ghostty.md), [testing](docs/testing.md),
-[debugging](docs/debugging.md). The house rules are in [CLAUDE.md](CLAUDE.md).
+[debugging](docs/debugging.md), [Overterm in Rust](docs/rust.md). The house rules are in [CLAUDE.md](CLAUDE.md).

@@ -1,0 +1,194 @@
+# Overterm in Rust
+
+Overterm is being written again in Rust: one app for macOS, Linux and Windows,
+its interface in GPUI, its terminal Ghostty's core drawn by us. The Swift app
+ships from `main` until this one takes its place. The work gathers on the
+branch `rust` — pull requests go there — and reaches `main` once.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `Cargo.toml` | the workspace: shared lints, edition, profiles, and the dependencies two crates or more use |
+| `core/crates/*` | what has no interface: files, processes, protocols, rules. Never GPUI, never a desktop crate |
+| `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
+| `core/crates/workspace-rules` | the rules below, as tests |
+| `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
+| `rust-toolchain.toml` | Rust's version, for rustup and mise |
+| `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
+| `deny.toml` | which licences a dependency may have |
+
+A new crate is a folder with a `Cargo.toml` under one of the two `crates`
+folders; the workspace finds it. Its manifest starts:
+
+```toml
+[package]
+name = "overterm-…"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+```
+
+## The rules
+
+`make rust-test` checks them (`core/crates/workspace-rules`), from the
+manifests and `Cargo.lock`, which holds every platform's dependencies at once:
+
+- **A core crate reaches no desktop crate and no GPUI**, directly or through
+  others. The failure says the way: `core-a → helper → gpui`.
+- **Every crate takes the shared fields and lints.** The root's lints hold
+  only where a crate asks for them.
+- **One version of what two crates use**, in the root's
+  `[workspace.dependencies]`. A dependency only one crate uses stays in that
+  crate, so adding a crate changes no shared file but `Cargo.lock`; the second
+  crate to need it moves it to the root.
+
+`unsafe` is refused by the shared lints. A crate that calls C allows it for
+itself, with the reason, and each block says why it is sound
+(`// SAFETY: …`, which clippy asks for).
+
+## Building
+
+```sh
+make rust-run     # build in debug and open the window
+make rust-test    # every crate's tests
+make rust-lint    # formatting and clippy as CI has them; FIX=1 formats
+make rust-deny    # licences and known vulnerabilities
+make rust         # the release build; CONFIG=debug the debug one
+make rust-clean   # this checkout's Rust builds
+```
+
+Without `make` (Windows): `cargo run -p overterm-app`,
+`cargo test --workspace`, `cargo clippy --workspace --all-targets`.
+
+A machine is set up once; a new clone or worktree then builds with no step of
+its own. Either way needs a C toolchain and the network the first time:
+
+- **With [mise](https://mise.jdx.dev)**: nothing more. It installs the pinned
+  Rust, Zig and cargo-deny when they are first used (`make` calls it; by hand,
+  `mise exec -- cargo …`). `mise.toml` needs no `mise trust`.
+- **With [rustup](https://rustup.rs)**: it installs the pinned Rust by itself.
+  Zig of the version in `mise.toml` has to be on `PATH`
+  ([downloads](https://ziglang.org/download)), or named by `OVERTERM_ZIG`. A
+  Zig of another version is passed over.
+
+### macOS
+
+Xcode or its command line tools. No Metal toolchain: GPUI compiles its shaders
+as the app starts (`runtime_shaders`).
+
+### Linux
+
+```sh
+sudo apt-get install build-essential libfontconfig-dev libxkbcommon-x11-dev
+```
+
+Those are Ubuntu's names; the two libraries bring FreeType's, xkbcommon's and
+XCB's with them. Wayland's and Vulkan's are found when the app starts, not
+linked.
+
+### Windows
+
+Visual Studio's Build Tools with "Desktop development with C++", for the
+linker and the Windows SDK. Git is only needed for the repository itself.
+
+## Ghostty's terminal core
+
+`ghostty-vt-sys` builds `libghostty-vt` from Ghostty 1.4.0's source.
+
+- **The pin** is `ghostty/build.zig.zon`: a commit, and the hash of its
+  contents, which Zig checks as it fetches. Ghostty's own dependencies are
+  pinned the same way by Ghostty.
+- **Always `ReleaseFast`**, in a debug build of ours too. Cargo's debug profile
+  once turned into Zig's, and the terminal was thousands of times slower. A
+  test asks the linked library how it was built.
+- **Built once a machine**, not once a worktree: about a minute, the result
+  (13 MB) kept in `~/.cargo/overterm/ghostty-vt/<what it was built from>`.
+  Another pin, Zig or platform is another folder; deleting the folder is safe.
+- It isn't cross-compiled: each platform builds its own.
+
+What the terminal work still has to add is the bindings. The crates.io
+packages (`libghostty-vt` and its `-sys` 0.2.2) are for an older Ghostty whose
+API 1.4.0 changed, so they can't be used as they are. The trial used a copy
+with the bindings generated again from 1.4.0's headers: 5,800 generated lines,
+the generator (180, `bindgen`), and a safe wrapper of 10,000 lines (MIT or
+Apache-2.0, so its licence goes with it). Either that copy goes on top of this
+crate, in place of its own `-sys`, or we generate the bindings and wrap what we
+use. The headers are at `DEP_GHOSTTY_VT_INCLUDE` in a dependent's build script.
+
+## Licences and advisories
+
+`make rust-deny` (CI too) refuses a crate whose licence isn't in `deny.toml`:
+every GPL, LGPL and AGPL, and one with no licence or an unknown one. It also
+refuses a crate with a known vulnerability, a yanked version, and anything not
+from crates.io. Zed's editor and terminal crates are GPL; GPUI is Apache-2.0.
+
+GPUI 0.3.0's whole tree passes, on every platform and with every feature we
+use. Three of its crates are MPL-2.0, which covers their own files and nothing
+of ours, and are allowed by name: `dwrote`, `option-ext`, and `cbindgen`, which
+only runs in a build.
+
+The weekly dependency check (`Scripts/check-dependencies.sh`) opens an issue
+for a new minor or major version of a crate ours name, and of Rust; patch
+releases come with `cargo update`. The same workflow looks for new advisories
+against crates that haven't moved. GitHub runs scheduled workflows from `main`
+only, so both begin when `rust` is merged; until then CI's own check is the
+only one, at each change.
+
+## CI
+
+`.github/workflows/rust.yml` runs for pull requests into `rust` and pushes to
+it: formatting, licences and advisories on Linux; clippy with warnings refused,
+the tests and the app's build on macOS, Linux and Windows. A push builds the
+app in release. The Swift app's CI (`ci.yml`), its version rule with it, is for
+`main` alone and doesn't run for `rust`.
+
+The version hook does run on commits (`make hooks`), and `VERSION` stays
+`main`'s: `SKIP_VERSION_CHECK=1 git commit …` when a commit here touches
+`Scripts/`, the `Makefile` or `mise.toml`.
+
+## Build times and disk
+
+On an M1 Max (10 cores), the crates already downloaded, the app an empty window
+and GPUI's 600 crates under it (December 2026):
+
+| | Time | `target` |
+|---|---|---|
+| Debug, from nothing, Ghostty's terminal core too | 81 s | 1.0 GB |
+| Debug, nothing changed | 0.4 s | |
+| Debug, a line in the app | 0.8 s | |
+| Tests and clippy after that | 2 s, 16 s | 1.1 GB |
+| Release, from nothing | 78 s | 0.8 GB more |
+| Release, a line in the app | 15 s | |
+
+The dependencies are built without debug info and our crates with line numbers
+only: `[profile.dev]` in the root. For a debugger's variables, build once with
+`CARGO_PROFILE_DEV_DEBUG=full`. A release is optimised across crates
+(`lto = "thin"`), which is its 15 seconds. The program is 8 MB.
+
+**Don't share a build folder between worktrees** (`CARGO_TARGET_DIR`,
+`build.build-dir`). Tried, with two checkouts whose only difference was the
+window's title: the second one's app wasn't compiled at all, and later the
+first one's was the second's. Cargo names a workspace's own crates by their
+place in the workspace, the same in every worktree, and trusts the files'
+dates. `cargo clean` in one also emptied it for both.
+
+What worktrees do share safely, with nothing to set: the crates' sources
+(`~/.cargo/registry`) and Ghostty's terminal core.
+
+To begin a new worktree without the first build and its GB:
+
+```sh
+make rust-seed FROM=../another-worktree
+```
+
+It copies that worktree's `target`, sharing its disk blocks where the file
+system can (APFS does), and drops our own crates' builds from the copy, so that
+only the dependencies', which are the same everywhere, are kept. Measured: 3
+seconds for the copy, 4 for the first build, 70 MB of disk; and its own code in
+its app in the case that failed above. Not while the other worktree is
+building.
