@@ -72,6 +72,14 @@ impl Workspace {
 
 const NAME: &str = "Overterm";
 
+/// Names of its own while it isn't finished: beside the app people have now, it
+/// writes nothing into that one's folders or keychain items.
+const APP: overterm_platform::App = overterm_platform::App {
+    id: "io.github.overcraft-hq.overterm.preview",
+    name: "Overterm Preview",
+    folder: "overterm-preview",
+};
+
 fn window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -124,9 +132,8 @@ fn main() {
     // First: this program is started again as the one that ends its children
     // if it is killed.
     warden::run_if_asked();
-    let started = Platform::from_environment(overterm_platform::App::OVERTERM)
-        .map_err(|error| error.to_string())
-        .and_then(|platform| {
+    let started =
+        Platform::from_environment(APP).map_err(|error| error.to_string()).and_then(|platform| {
             let processes = Processes::new(warden::Guard::ThisProgram);
             processes.map(|processes| (platform, processes)).map_err(|error| error.to_string())
         });

@@ -41,7 +41,7 @@ fn quoted(word: &str) -> String {
 
 /// Characters a terminal or a line editor would act on, or that hide what the
 /// name is: controls, line separators and the marks that turn text around.
-fn acts(char: char) -> bool {
+pub(crate) fn acts(char: char) -> bool {
     char.is_control()
         || matches!(char,
             '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
