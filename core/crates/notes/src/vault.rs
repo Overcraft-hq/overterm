@@ -498,22 +498,19 @@ impl Vault {
         let place = self.place(path)?;
         self.fetch(path, &place)?;
         let mut text = Ok(None);
-        self.access
-            .read(&place, false, &mut |place| text = text_of(place))
-            .map_err(Problem::io(path))?;
+        self.access.read(&place, &mut |place| text = text_of(place)).map_err(Problem::io(path))?;
         text.map_err(Problem::io(path))?.ok_or_else(|| Problem::NotText(title(path).to_owned()))
     }
 
     /// What a note says, when that is on this disk: a search over the vault
-    /// must not fetch every note the system put away.
+    /// must not fetch every note the system put away. Nor does it ask others
+    /// to wait, which takes a millisecond a note.
     pub fn read_if_here(&self, path: &str) -> Option<String> {
         let place = self.place(path).ok()?;
         if access::is_away(&fs::metadata(&place).ok()?) {
             return None;
         }
-        let mut text = None;
-        self.access.read(&place, true, &mut |place| text = text_of(place).ok().flatten()).ok()?;
-        text
+        text_of(&place).ok().flatten()
     }
 
     /// Whether a file is only in the cloud: named here, and not on this disk.

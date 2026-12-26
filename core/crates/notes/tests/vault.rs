@@ -396,7 +396,7 @@ fn what_another_program_wrote_is_not_lost() {
 struct Meddling(AtomicBool);
 
 impl Access for Meddling {
-    fn read(&self, path: &Path, _: bool, work: &mut dyn FnMut(&Path)) -> io::Result<()> {
+    fn read(&self, path: &Path, work: &mut dyn FnMut(&Path)) -> io::Result<()> {
         work(path);
         Ok(())
     }
@@ -602,7 +602,7 @@ fn coordinated_access_hands_over_the_file() {
     let access = overterm_notes::access::system();
     let place = dir.path().join("çay & #1.md");
     let mut read = String::new();
-    access.read(&place, false, &mut |place| read = fs::read_to_string(place).unwrap()).unwrap();
+    access.read(&place, &mut |place| read = fs::read_to_string(place).unwrap()).unwrap();
     access.write(&place, &mut |place| fs::write(place, "two").unwrap()).unwrap();
     let to = dir.path().join("moved.md");
     access.rename(&place, &to, &mut |from, to| fs::rename(from, to).unwrap()).unwrap();

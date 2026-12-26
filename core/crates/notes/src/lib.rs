@@ -49,6 +49,7 @@ pub mod slash;
 mod sort;
 pub mod tasks;
 pub mod template;
+mod threads;
 pub mod undo;
 pub mod vault;
 pub mod work;

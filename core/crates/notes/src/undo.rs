@@ -45,7 +45,8 @@ impl From<&Rewritten> for Written {
 pub struct Done {
     /// `Ticked a task in “Plan”`
     pub label: String,
-    /// The vault's folder.
+    /// The vault's folder. What is put back goes into that one, whichever is
+    /// open by now.
     pub root: PathBuf,
     pub at: Timestamp,
     pub written: Vec<Written>,

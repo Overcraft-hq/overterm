@@ -15,16 +15,17 @@
 //! ```
 //!
 //! A change costs what the changed notes hold, and what names them; not what
-//! the vault does.
+//! the vault does. The first update of a large vault takes a while to take in:
+//! make the whole `Index` on that thread, and hand it over.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::canvas;
 use crate::links::Resolver;
 use crate::names::{self, Order};
 use crate::parser::{self, Link, Note, Task};
+use crate::threads;
 use crate::vault::{self, Facts, Item, Kind, Vault};
 
 #[derive(Debug, Clone, Default)]
@@ -119,25 +120,7 @@ impl Update {
 /// Reads what isn't known, on several threads: a first index is mostly
 /// waiting for the disk and reading Markdown.
 fn read(vault: &Vault, files: &[&Item], known: &Known) -> Vec<(Arc<str>, Facts, Reading)> {
-    let next = AtomicUsize::new(0);
-    let work = || {
-        let mut done = Vec::new();
-        while let Some(item) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-            done.push((Arc::from(&*item.path), item.facts, reading(vault, item, known)));
-        }
-        done
-    };
-    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(8);
-    if files.len() < 32 || threads < 2 {
-        return work();
-    }
-    std::thread::scope(|scope| {
-        let running: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
-        let done = running
-            .into_iter()
-            .map(|thread| thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)));
-        done.flatten().collect()
-    })
+    threads::map(files, |item| (Arc::from(&*item.path), item.facts, reading(vault, item, known)))
 }
 
 fn reading(vault: &Vault, item: &Item, known: &Known) -> Reading {

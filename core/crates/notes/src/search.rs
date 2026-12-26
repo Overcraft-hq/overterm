@@ -15,15 +15,15 @@ use std::sync::Arc;
 use overterm_text::Cancel;
 
 use crate::index::Index;
-use crate::names;
 use crate::vault::{Vault, name_problem, title};
+use crate::{names, threads};
 
 /// Lines of one note: enough to know it by, and room for the others.
 const PER_NOTE: usize = 2;
 /// Letters of a line.
 const LINE: usize = 200;
 /// Notes read before looking whether there are lines enough.
-const AT_ONCE: usize = 64;
+const AT_ONCE: usize = 512;
 
 /// Every word on one line, case and accents aside.
 #[derive(Debug, Clone)]
@@ -68,27 +68,15 @@ impl Search {
         if self.words.is_empty() {
             return found;
         }
-        let threads = std::thread::available_parallelism().map_or(1, usize::from).min(8);
-        for notes in self.notes.chunks(AT_ONCE * threads) {
+        for notes in self.notes.chunks(AT_ONCE) {
             if cancel.is_cancelled() {
                 break;
             }
             let is_full = found.lines.len() >= most;
-            let look = |notes: &[Arc<str>]| {
-                let looked = notes.iter().map(|path| match vault.is_away(path) {
-                    true => None,
-                    false if is_full || cancel.is_cancelled() => Some(Vec::new()),
-                    false => Some(self.lines(vault, path)),
-                });
-                looked.collect::<Vec<_>>()
-            };
-            let looked: Vec<Option<Vec<Line>>> = std::thread::scope(|scope| {
-                let each = notes.chunks(notes.len().div_ceil(threads).max(1));
-                let running: Vec<_> = each.map(|notes| scope.spawn(|| look(notes))).collect();
-                let done = running.into_iter().map(|thread| {
-                    thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-                });
-                done.flatten().collect()
+            let looked = threads::map(notes, |path| match vault.is_away(path) {
+                true => None,
+                false if is_full || cancel.is_cancelled() => Some(Vec::new()),
+                false => Some(self.lines(vault, path)),
             });
             for lines in looked {
                 match lines {

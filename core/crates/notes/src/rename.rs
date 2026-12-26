@@ -22,10 +22,10 @@ use overterm_text::Change;
 
 use crate::index::Index;
 use crate::links::Resolver;
-use crate::names;
 use crate::obsidian::LinkFormat;
 use crate::parser::{self, Link};
 use crate::vault::{Problem, Vault};
+use crate::{names, threads};
 
 #[derive(Debug, Clone)]
 pub struct Rename {
@@ -190,12 +190,15 @@ impl Rename {
     /// change. An error means that nothing was moved.
     pub fn run(&self, vault: &Vault, open: &[&str]) -> Result<Renamed, Problem> {
         vault.rename(&self.from, &self.to)?;
-        let mut done = Renamed::default();
-        for source in self.sources().filter(|source| !open.contains(source)) {
-            let path = self.place(source);
-            let edited = vault.edit(path, |text| {
+        let sources: Vec<&str> = self.sources().filter(|it| !open.contains(it)).collect();
+        let edited = threads::map(&sources, |source| {
+            vault.edit(self.place(source), |text| {
                 Ok::<_, std::convert::Infallible>(applied(text, &self.changes(source, text)))
-            });
+            })
+        });
+        let mut done = Renamed::default();
+        for (source, edited) in sources.into_iter().zip(edited) {
+            let path = self.place(source);
             match edited {
                 Ok(Ok((before, after))) if before != after => {
                     done.written.push(Rewritten { path: path.to_owned(), before, after });

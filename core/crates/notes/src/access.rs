@@ -16,9 +16,9 @@ use std::sync::Arc;
 /// Where a file is while the others wait: what the work is given may not be
 /// the path that was asked for, if it was moved meanwhile.
 pub trait Access: fmt::Debug + Send + Sync {
-    /// Runs `work` while nobody writes `path`. Unless `quietly`, a program
-    /// that has it open is asked to save it first.
-    fn read(&self, path: &Path, quietly: bool, work: &mut dyn FnMut(&Path)) -> io::Result<()>;
+    /// Runs `work` while nobody writes `path`, once a program that has it open
+    /// has saved it.
+    fn read(&self, path: &Path, work: &mut dyn FnMut(&Path)) -> io::Result<()>;
 
     /// Runs `work` while nobody else reads or writes `path`.
     fn write(&self, path: &Path, work: &mut dyn FnMut(&Path)) -> io::Result<()>;
@@ -43,7 +43,7 @@ pub fn system() -> Arc<dyn Access> {
 pub struct Plain;
 
 impl Access for Plain {
-    fn read(&self, path: &Path, _: bool, work: &mut dyn FnMut(&Path)) -> io::Result<()> {
+    fn read(&self, path: &Path, work: &mut dyn FnMut(&Path)) -> io::Result<()> {
         work(path);
         Ok(())
     }
@@ -125,15 +125,14 @@ mod macos {
     }
 
     impl Access for Coordinated {
-        fn read(&self, asked: &Path, quietly: bool, work: &mut dyn FnMut(&Path)) -> io::Result<()> {
-            let how = if quietly { Reading::WithoutChanges } else { Reading::empty() };
+        fn read(&self, asked: &Path, work: &mut dyn FnMut(&Path)) -> io::Result<()> {
             autoreleasepool(|_| {
                 let mut error = None;
                 let work = RefCell::new(work);
                 let block = StackBlock::new(|url| (work.borrow_mut())(&path(url, asked)));
                 NSFileCoordinator::new().coordinateReadingItemAtURL_options_error_byAccessor(
                     &*url(asked)?,
-                    how,
+                    Reading::empty(),
                     Some(&mut error),
                     &block,
                 );
