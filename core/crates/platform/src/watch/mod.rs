@@ -1,0 +1,319 @@
+//! Watching folders: what changed in them, or each file with what happened to
+//! it, from everything below the roots.
+//!
+//! - **macOS**: FSEvents. The system watches; a root costs the same whether
+//!   it holds ten folders or a hundred thousand.
+//! - **Linux**: inotify, which watches one folder at a time, so each folder
+//!   below a root takes one of a number the system gives the user
+//!   (`fs.inotify.max_user_watches`). Leave out what nobody asks about
+//!   ([`Watch::skipping`]). When the number is used up, that is said:
+//!   [`WatchError::TooManyFolders`] at the start, [`Change::Unwatched`] later.
+//!   What another computer changes on a network disk isn't seen, nor is a
+//!   folder above a root being renamed.
+//! - **Windows**: not yet. It will be `ReadDirectoryChangesW`, one handle a
+//!   root, whose full buffer is a [`Change::Rescan`].
+//!
+//! A change is a hint, on every system: look at the disk for what is there
+//! now. Several changes to one thing are told as one, FSEvents repeats old
+//! kinds with new ones, and what came and went may be told or not.
+
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+mod system;
+#[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod system;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// More things than this between two tellings are told as a rescan: whoever
+/// listens reads the folder faster than the list.
+const MOST: usize = 10_000;
+
+type Skip = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Detail {
+    /// [`Change::In`]: a folder in which something changed.
+    Folders,
+    /// [`Change::Item`]: each file and folder that changed.
+    Files,
+}
+
+/// What to watch, and how.
+pub struct Watch {
+    roots: Vec<PathBuf>,
+    detail: Detail,
+    latency: Duration,
+    skip: Option<Skip>,
+    /// Plays the system's limit in a test: the real one is the person's.
+    #[cfg(all(test, target_os = "linux"))]
+    most_folders: usize,
+}
+
+impl Watch {
+    /// The folder `root` and everything below it.
+    pub fn new(root: impl Into<PathBuf>, detail: Detail) -> Self {
+        Self {
+            roots: vec![root.into()],
+            detail,
+            latency: Duration::from_millis(300),
+            skip: None,
+            #[cfg(all(test, target_os = "linux"))]
+            most_folders: usize::MAX,
+        }
+    }
+
+    /// Another folder, told of by the same watcher.
+    #[must_use]
+    pub fn and(mut self, root: impl Into<PathBuf>) -> Self {
+        self.roots.push(root.into());
+        self
+    }
+
+    /// How long changes are gathered. The first after a quiet time is told at
+    /// once. 300 ms unless said.
+    #[must_use]
+    pub fn latency(mut self, latency: Duration) -> Self {
+        self.latency = latency;
+        self
+    }
+
+    /// Leaves out every folder for which this is true, with all below it:
+    /// `node_modules`, `.git/objects`. It is asked with real paths, often and
+    /// from the watcher's thread, so it only looks at the path.
+    #[must_use]
+    pub fn skipping(mut self, skip: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Self {
+        self.skip = Some(Arc::new(skip));
+        self
+    }
+}
+
+impl fmt::Debug for Watch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Watch")
+            .field("roots", &self.roots)
+            .field("detail", &self.detail)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Paths are real ones, every link on the way resolved (`/private/var` on
+/// macOS): compare them with [`std::fs::canonicalize`]'s.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// Something directly in this folder changed. Only with [`Detail::Folders`].
+    In(PathBuf),
+    /// Only with [`Detail::Files`].
+    Item(Item),
+    /// Changes were lost, or too many: read this folder again, and all below.
+    Rescan(PathBuf),
+    /// This folder is not watched, or no longer, nor what is below it. The
+    /// person should hear of it.
+    Unwatched { folder: PathBuf, why: String },
+    /// A root was deleted, renamed or replaced: nothing more is told of it.
+    /// Watch it again once it is back.
+    RootGone(PathBuf),
+}
+
+/// What happened to a file or a folder since it was last told of; several at
+/// once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    pub path: PathBuf,
+    pub is_folder: bool,
+    pub created: bool,
+    pub removed: bool,
+    pub modified: bool,
+    /// This is one of the names, the old or the new; the other is another item
+    /// if it is watched.
+    pub renamed: bool,
+    /// Its permissions, owner or attributes.
+    pub metadata: bool,
+}
+
+impl Item {
+    #[cfg_attr(windows, allow(dead_code, reason = "nothing is watched there yet"))]
+    fn new(path: PathBuf, is_folder: bool) -> Self {
+        Self {
+            path,
+            is_folder,
+            created: false,
+            removed: false,
+            modified: false,
+            renamed: false,
+            metadata: false,
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum WatchError {
+    #[error("{} can't be watched: {why}", root.display())]
+    Root { root: PathBuf, why: String },
+    /// Linux: more folders than the user may watch, other programs' counted.
+    #[error(
+        "{} has more folders than this system lets a user watch{}: \
+         raise fs.inotify.max_user_watches",
+        root.display(),
+        limit.map(|limit| format!(" ({limit})")).unwrap_or_default()
+    )]
+    TooManyFolders { root: PathBuf, limit: Option<u64> },
+    /// Linux: more watchers than the user may have.
+    #[error(
+        "this system lets a user have no more file watchers: raise fs.inotify.max_user_instances"
+    )]
+    TooManyWatchers,
+    #[error("folders can't be watched: {0}")]
+    Failed(String),
+    #[error("folders can't be watched on Windows yet")]
+    NotYet,
+}
+
+/// Watches until it is dropped.
+pub struct Watcher {
+    #[cfg(unix)]
+    _system: system::System,
+}
+
+impl Watcher {
+    /// Starts watching. What changes after this returns is told; on Linux it
+    /// has walked every folder by then, so it blocks for as long.
+    ///
+    /// `tell` is called on a thread of the watcher's own, one call at a time.
+    /// The watcher may be dropped inside it. Once it is dropped no call
+    /// begins; one that is under way ends.
+    pub fn start(
+        watch: Watch,
+        tell: impl FnMut(Vec<Change>) + Send + 'static,
+    ) -> Result<Self, WatchError> {
+        #[cfg(windows)]
+        {
+            let _ = (watch, tell);
+            Err(WatchError::NotYet)
+        }
+        #[cfg(unix)]
+        {
+            let roots = roots(&watch.roots)?;
+            Ok(Self { _system: system::System::start(roots, &watch, Box::new(tell))? })
+        }
+    }
+}
+
+impl fmt::Debug for Watcher {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Watcher")
+    }
+}
+
+/// The roots' real paths, without those inside another.
+#[cfg(unix)]
+fn roots(given: &[PathBuf]) -> Result<Vec<PathBuf>, WatchError> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for root in given {
+        let failed = |why: String| WatchError::Root { root: root.clone(), why };
+        let real = root.canonicalize().map_err(|error| failed(error.to_string()))?;
+        if !real.is_dir() {
+            return Err(failed("it isn't a folder".to_owned()));
+        }
+        roots.push(real);
+    }
+    // A folder sorts before what is in it.
+    roots.sort();
+    roots.dedup_by(|later, kept| later.starts_with(&*kept));
+    Ok(roots)
+}
+
+/// What is to be told.
+#[cfg_attr(windows, allow(dead_code, reason = "nothing is watched there yet"))]
+#[derive(Default)]
+struct Pending {
+    folders: BTreeSet<PathBuf>,
+    items: BTreeMap<PathBuf, Item>,
+    rescans: BTreeSet<PathBuf>,
+    unwatched: BTreeMap<PathBuf, String>,
+    gone: BTreeSet<PathBuf>,
+}
+
+#[cfg_attr(windows, allow(dead_code, reason = "nothing is watched there yet"))]
+impl Pending {
+    fn is_empty(&self) -> bool {
+        self.folders.is_empty()
+            && self.items.is_empty()
+            && self.rescans.is_empty()
+            && self.unwatched.is_empty()
+            && self.gone.is_empty()
+    }
+
+    /// `item` happened, below one of `roots`.
+    fn add(&mut self, detail: Detail, item: Item, roots: &[PathBuf]) {
+        if self.folders.len() + self.items.len() >= MOST {
+            self.folders.clear();
+            self.items.clear();
+            self.rescans.extend(roots.iter().cloned());
+        }
+        match detail {
+            Detail::Folders => {
+                if let Some(folder) = item.path.parent()
+                    && !self.is_rescanned(folder)
+                {
+                    self.folders.insert(folder.to_owned());
+                }
+            }
+            Detail::Files => {
+                if self.is_rescanned(&item.path) {
+                    return;
+                }
+                match self.items.get_mut(&item.path) {
+                    Some(told) => {
+                        told.is_folder = item.is_folder;
+                        told.created |= item.created;
+                        told.removed |= item.removed;
+                        told.modified |= item.modified;
+                        told.renamed |= item.renamed;
+                        told.metadata |= item.metadata;
+                    }
+                    None => {
+                        self.items.insert(item.path.clone(), item);
+                    }
+                }
+            }
+        }
+    }
+
+    fn is_rescanned(&self, path: &Path) -> bool {
+        !self.rescans.is_empty() && path.ancestors().any(|above| self.rescans.contains(above))
+    }
+
+    fn take(&mut self) -> Vec<Change> {
+        let taken = std::mem::take(self);
+        let is_covered =
+            |path: &Path| path.ancestors().skip(1).any(|above| taken.rescans.contains(above));
+        let mut changes: Vec<Change> = Vec::new();
+        changes.extend(taken.gone.iter().cloned().map(Change::RootGone));
+        changes.extend(
+            taken.unwatched.iter().map(|(folder, why)| Change::Unwatched {
+                folder: folder.clone(),
+                why: why.clone(),
+            }),
+        );
+        changes.extend(
+            taken.rescans.iter().filter(|path| !is_covered(path)).cloned().map(Change::Rescan),
+        );
+        let is_rescanned = |path: &Path| is_covered(path) || taken.rescans.contains(path);
+        changes.extend(
+            taken.folders.iter().filter(|path| !is_rescanned(path)).cloned().map(Change::In),
+        );
+        let items = taken.items.values().filter(|item| !is_rescanned(&item.path));
+        changes.extend(items.cloned().map(Change::Item));
+        changes
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests;
