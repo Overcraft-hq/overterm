@@ -53,15 +53,22 @@ pub fn color(rgb: Rgb) -> Hsla {
 pub struct Inks {
     pub metrics: Metrics,
     size: Pixels,
-    /// By whether it is bold, and italic after that.
-    fonts: [Font; 4],
-    ids: [FontId; 4],
+    /// By whether it is bold, and italic after that; the last is for icons.
+    fonts: [Font; 5],
+    ids: [FontId; 5],
+    /// The symbols font by itself, where it can't stand in for another.
+    symbols: Option<Font>,
+    /// From the baseline up to the middle of the text.
+    middle: f32,
     rows: HashMap<u64, Rc<RowInk>>,
     colors: Arc<Colors>,
     contrast: f32,
     /// How many rows were shaped since it was made.
     pub shaped: u64,
 }
+
+/// The place of the font for icons.
+const ICONS: usize = 4;
 
 impl Inks {
     /// `size` is the font's, in the pixels of the window.
@@ -96,13 +103,19 @@ impl Inks {
             Font { weight, style, ..family }
         };
         let TerminalSettings { bold, italic, bold_italic, .. } = settings;
+        let mut stand_in = settings.fallbacks.clone();
+        stand_in.push(overterm_fonts::SYMBOLS.to_owned());
+        // DirectWrite is given only fonts of the system's to stand in.
+        let symbols =
+            Some(gpui::font(overterm_fonts::SYMBOLS)).filter(|font| cfg!(windows) && there(font));
         let fonts = [
             plain.clone(),
             made(bold, FontWeight::BOLD, FontStyle::Normal),
             made(italic, FontWeight::NORMAL, FontStyle::Italic),
             made(bold_italic, FontWeight::BOLD, FontStyle::Italic),
+            Font { fallbacks: Some(FontFallbacks::from_fonts(stand_in)), ..plain },
         ];
-        let ids = [0, 1, 2, 3].map(|index| system.resolve_font(&fonts[index]));
+        let ids = [0, 1, 2, 3, 4].map(|index| system.resolve_font(&fonts[index]));
         let advance = system.advance(ids[0], size, 'M').map_or(size * 0.6, |size| size.width);
         let measure = FontMeasure {
             advance: advance.into(),
@@ -111,6 +124,7 @@ impl Inks {
             line_gap: 0.0,
             size: measured,
         };
+        let middle = (measure.ascent - measure.descent) / 2.0;
         Self {
             metrics: Metrics::adjusted(
                 measure,
@@ -121,6 +135,8 @@ impl Inks {
             size,
             fonts,
             ids,
+            symbols,
+            middle,
             rows: HashMap::new(),
             colors: Arc::clone(colors),
             contrast: settings.minimum_contrast,
@@ -194,12 +210,13 @@ impl Inks {
                 push(&mut ink.shapes, moved(shape, left), color);
             }
         }
-        for span in runs::spans(row) {
-            let font = usize::from(span.bold) + 2 * usize::from(span.italic);
+        for span in runs::spans(row, self.family() == overterm_fonts::TEXT) {
+            let style = usize::from(span.bold) + 2 * usize::from(span.italic);
+            let font = if span.icons { ICONS } else { style };
             let mut glyphs = self.shape(&span.text, font, window, |byte| span.cell(byte));
             // A family without a bold face answers with its plain one, and so
             // does one whose weights are all in one file, on Linux.
-            if span.bold && self.ids[font] == self.ids[font - 1] {
+            if !span.icons && span.bold && self.ids[style] == self.ids[style - 1] {
                 glyphs = twice(glyphs, self.metrics.line * 0.6 / self.metrics.scale);
             }
             ink.glyphs.extend(glyphs.into_iter().map(|glyph| {
@@ -223,15 +240,28 @@ impl Inks {
         window: &Window,
         cell: impl Fn(usize) -> (u16, u16),
     ) -> Vec<Glyph> {
-        let run = TextRun {
-            len: text.len(),
-            font: self.fonts[font].clone(),
+        let system = window.text_system();
+        let run = |font: &Font, len| TextRun {
+            len,
+            font: font.clone(),
             color: Hsla::default(),
             background_color: None,
             underline: None,
             strikethrough: None,
         };
-        let layout = window.text_system().layout_line(text, self.size, &[run], None);
+        let lacks = |char| system.typographic_bounds(self.ids[font], self.size, char).is_err();
+        let symbols = self.symbols.as_ref().filter(|_| font == ICONS && text.chars().any(lacks));
+        // A line can't begin in a font without a space: one goes before it.
+        let before = usize::from(symbols.is_some());
+        let layout = match symbols {
+            Some(symbols) => {
+                let runs = [run(&self.fonts[font], 1), run(symbols, text.len())];
+                system.layout_line(format!(" {text}"), self.size, &runs, None)
+            }
+            None => {
+                system.layout_line(text, self.size, &[run(&self.fonts[font], text.len())], None)
+            }
+        };
         // What stands in one cell goes together: a letter and its accents.
         struct Part {
             col: u16,
@@ -244,7 +274,8 @@ impl Inks {
         let mut glyphs: Vec<(FontId, Glyph)> = Vec::new();
         for run in &layout.runs {
             for glyph in run.glyphs.iter() {
-                let (col, cols) = cell(glyph.index);
+                let Some(index) = glyph.index.checked_sub(before) else { continue };
+                let (col, cols) = cell(index);
                 let left = f32::from(glyph.position.x);
                 let own = run.font_id == self.ids[font];
                 match parts.last_mut() {
@@ -273,6 +304,8 @@ impl Inks {
             let end = next.map_or(f32::from(layout.width), |next| next.left);
             let (scale, inset) = if part.own {
                 (1.0, 0.0)
+            } else if font == ICONS {
+                runs::fit_icon(end - part.left, cell_width, part.cols)
             } else {
                 runs::fit(end - part.left, f32::from(part.cols) * cell_width)
             };
@@ -281,6 +314,14 @@ impl Inks {
             for (_, glyph) in &mut glyphs[part.from..to] {
                 glyph.x = from + (glyph.x - part.left) * scale;
                 glyph.y *= scale;
+                if font == ICONS && !part.own {
+                    let (ascent, descent) = (
+                        system.ascent(glyph.font, self.size),
+                        system.descent(glyph.font, self.size),
+                    );
+                    let middle = (f32::from(ascent) - f32::from(descent).abs()) / 2.0;
+                    glyph.y += middle * scale - self.middle;
+                }
                 glyph.size = self.size * scale;
             }
         }
@@ -380,6 +421,7 @@ pub fn columns(row: &RowContent, col: u16) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::AppContext as _;
 
     fn rect(x: f32, w: f32) -> Shape {
         Shape::Rect { x, y: 3.0, w, h: 1.0, alpha: 1.0 }
@@ -422,6 +464,69 @@ mod tests {
         let drawn = twice(vec![letter, Glyph { x: 16.0, emoji: true, ..letter }], 0.5);
         assert_eq!(drawn.iter().map(|glyph| glyph.x).collect::<Vec<_>>(), [8.0, 8.5, 16.0]);
         assert!(drawn.iter().take(2).all(|glyph| glyph.col == 1));
+    }
+
+    /// The system's own text drawing: the test window's knows no font.
+    #[cfg(target_os = "macos")]
+    fn text_system() -> Arc<dyn gpui::PlatformTextSystem> {
+        Arc::new(gpui_platform_apple::AppleTextSystem::new())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn text_system() -> Arc<dyn gpui::PlatformTextSystem> {
+        Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new_without_system_fonts("none"))
+    }
+
+    #[cfg(windows)]
+    fn text_system() -> Arc<dyn gpui::PlatformTextSystem> {
+        use gpui::Platform as _;
+        gpui_platform_windows::WindowsPlatform::new(false).unwrap().text_system()
+    }
+
+    /// How many glyphs a row takes in a font.
+    fn drawn(system: &Arc<dyn gpui::PlatformTextSystem>, family: &str, bytes: &str) -> usize {
+        let mut cx = gpui::HeadlessAppContext::new(Arc::clone(system));
+        let settings =
+            TerminalSettings { fonts: vec![family.to_owned()], ..TerminalSettings::default() };
+        let frame = runs::tests::frame(20, 1, bytes);
+        let size = gpui::size(px(400.0), px(100.0));
+        let window = cx.open_window(size, |_, cx| cx.new(|_| gpui::Empty)).unwrap();
+        cx.update_window(window.into(), |_, window, _| {
+            let colors = Arc::new(Colors::default());
+            let mut inks = Inks::new(&settings, 16.0, &colors, window);
+            assert_eq!(inks.family(), family);
+            inks.row(&frame.rows[0].content, &colors, window).glyphs.len()
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn the_apps_own_font_is_drawn_once_in_bold_and_so_is_an_icon() {
+        let system = text_system();
+        overterm_fonts::register(|fonts| system.add_fonts(fonts)).unwrap();
+        let own = |bytes| drawn(&system, overterm_fonts::TEXT, bytes);
+        assert_eq!(own("bold"), 4);
+        assert_eq!(own("\x1b[1mbold"), 4);
+        assert_eq!(own("\x1b[1;3mbold"), 4);
+        assert_eq!(own("\x1b[1m\u{f015}"), 1);
+    }
+
+    /// DirectWrite makes a bold of its own for one that has none.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_family_without_a_bold_face_is_drawn_twice_but_its_icons_once() {
+        let system = text_system();
+        let family = if cfg!(target_os = "macos") {
+            "Monaco"
+        } else {
+            // As a person's font: every weight in one file.
+            let files = [overterm_fonts::TEXT_UPRIGHT, overterm_fonts::SYMBOL];
+            system.add_fonts(files.map(Into::into).into()).unwrap();
+            overterm_fonts::TEXT
+        };
+        assert_eq!(drawn(&system, family, "bold"), 4);
+        assert_eq!(drawn(&system, family, "\x1b[1mbold"), 8);
+        assert_eq!(drawn(&system, family, "\x1b[1m\u{f015}"), 1);
     }
 
     #[test]

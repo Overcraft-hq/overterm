@@ -27,7 +27,7 @@ oo7 = { version = "0.7", default-features = false, features = ["async-std", "nat
 # Security-framework's own.
 core-foundation = "0.10"
 dispatch2 = "0.3"
-objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFString"] }
+objc2-core-foundation = { workspace = true, features = ["CFArray", "CFString"] }
 objc2-core-services = { version = "0.3", default-features = false, features = ["std", "dispatch2", "FSEvents"] }
 objc2-foundation = { workspace = true, features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
 security-framework = "3"

@@ -42,6 +42,7 @@ pub fn all() -> Vec<Scene> {
         Scene { light: true, ..plain("monitor-light", monitor()) },
         plain("prompt", prompt()),
         Scene { light: true, ..plain("prompt-light", prompt()) },
+        plain("fonts", fonts()),
         plain("images", images()),
         Scene {
             then: |shown, cx| {
@@ -157,6 +158,32 @@ fn text() -> String {
     line("wide  |あ|い|う|\u{ff21}|\u{ff22}|");
     line("one   |12|34|56|78|90|");
     out + "$ \x1b]8;;https://example.com\x1b\\a link\x1b]8;;\x1b\\ and the cursor: "
+}
+
+/// Each style, ligatures, and the icons of prompts and file lists.
+fn fonts() -> String {
+    let words = "The quick brown fox, 0123456789 {}[]() Il1| @&";
+    let mut out = String::new();
+    for style in ["", "1", "3", "1;3"] {
+        let _ = write!(out, "\x1b[{style}m{words} -> => != >= === |> <- ::\x1b[0m\r\n");
+    }
+    out.push_str(
+        "\r\n\x1b[30;44m \u{f179} \u{f07b} ~/code \x1b[34;42m\u{e0b0}\x1b[30m \u{e0a0} main \u{f00c} \x1b[32;49m\u{e0b0}\x1b[0m \
+         \x1b[1m\u{e0a0} bold \u{f0e7}\x1b[0m \x1b[3m\u{e0a0} italic\x1b[0m\r\n\r\n",
+    );
+    for (icon, name) in [
+        ('\u{f07b}', "src"),
+        ('\u{e7a8}', "main.rs"),
+        ('\u{e615}', "Cargo.toml"),
+        ('\u{f048a}', "README.md"),
+        ('\u{f1c5}', "icon.png"),
+        ('\u{f0a1e}', "a.py"),
+        ('\u{f408}', "github"),
+        ('\u{f023}', "Cargo.lock"),
+    ] {
+        let _ = write!(out, "{icon} {name}   {icon}{name}   {icon}{icon}{icon} |\r\n");
+    }
+    out + "\r\n\u{23fb} \u{2630} \u{2665} \u{276f} \u{2b58} ⚡ ⚡\u{fe0f} ❤\u{fe0f} ✔ ★ ⏺ | |xxxxxxxxxx|\r\n$ "
 }
 
 fn boxes() -> String {

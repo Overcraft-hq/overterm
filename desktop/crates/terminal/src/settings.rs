@@ -84,15 +84,15 @@ pub struct TerminalSettings {
 
 impl Default for TerminalSettings {
     fn default() -> Self {
-        // The first is inside Ghostty itself; the others stand in for it.
+        // The first is inside the app; the others are for a system that
+        // refused it.
         let fonts: &[&str] = if cfg!(target_os = "macos") {
-            &["JetBrains Mono", "JetBrainsMono Nerd Font", "Menlo"]
+            &[overterm_fonts::TEXT, "Menlo"]
         } else if cfg!(windows) {
-            &["JetBrains Mono", "JetBrainsMono Nerd Font", "Cascadia Mono", "Consolas"]
+            &[overterm_fonts::TEXT, "Cascadia Mono", "Consolas"]
         } else {
             &[
-                "JetBrains Mono",
-                "JetBrainsMono Nerd Font",
+                overterm_fonts::TEXT,
                 "Adwaita Mono",
                 "Ubuntu Mono",
                 "DejaVu Sans Mono",
@@ -106,7 +106,7 @@ impl Default for TerminalSettings {
         keybinds.retain(performs);
         Self {
             fonts: fonts.iter().map(|&name| name.to_owned()).collect(),
-            fallbacks: Vec::new(),
+            fallbacks: vec![overterm_fonts::TEXT.to_owned()],
             bold: Vec::new(),
             italic: Vec::new(),
             bold_italic: Vec::new(),
@@ -194,7 +194,7 @@ impl TerminalSettings {
         settings.cursor_text = config.cursor_text;
 
         if !config.font_family.is_empty() {
-            settings.fallbacks.clone_from(&config.font_family);
+            settings.fallbacks.splice(0..0, config.font_family.iter().cloned());
             settings.fonts.splice(0..0, config.font_family.iter().cloned());
         }
         settings.bold.clone_from(&config.font_family_bold);

@@ -19,8 +19,13 @@ futures = { version = "0.3", default-features = false, features = ["std"] }
 # Exact: before 1.0, any release may change what we use. gpui_platform, the
 # app's, goes with it.
 gpui = "=0.3.0"
+# Their text systems, for tests: GPUI's own test one draws nothing.
+gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+gpui_platform_windows = "=0.3.0"
+gpui_renderer_wgpu = "=0.3.0"
 # GPUI's own, for the type it takes a picture's pixels in.
 image = { version = "0.25", default-features = false }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
 serde_json = "1"
 tempfile = "3"
