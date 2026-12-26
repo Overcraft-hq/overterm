@@ -7,6 +7,8 @@ use overterm_platform::secure_input::SecureInput;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod protocols;
+
 type Pane = Entity<TerminalPane>;
 
 fn open(cx: &mut TestAppContext) -> (Pane, &mut VisualTestContext) {
@@ -550,10 +552,8 @@ fn a_program_that_ends_badly_at_once_is_said(cx: &mut TestAppContext) {
     assert!(text.contains("The shell could not be started: not here yet."), "{text}");
 }
 
-/// With a real shell where there are terminals for one; where there are none
-/// yet, on Windows, the pane says so and stays.
-#[gpui::test]
-fn a_pane_starts_the_shell_or_says_why_not(cx: &mut TestAppContext) {
+/// A pane with a shell in an empty home.
+fn open_shell(cx: &mut TestAppContext) -> (Pane, &mut VisualTestContext) {
     use overterm_platform::App as Name;
     use overterm_platform::process::warden::Guard;
     // The shell answers when it does, not when the test's clock says.
@@ -569,28 +569,42 @@ fn a_pane_starts_the_shell_or_says_why_not(cx: &mut TestAppContext) {
         pane
     });
     cx.run_until_parked();
-    let wanted = if cfg!(windows) {
-        "The shell could not be started"
-    } else {
-        pane.update(cx, |pane, cx| {
-            pane.type_text("echo $((40 + 2)) $TERM", cx);
-            pane.press(Key::Enter, Modifiers::NONE, cx);
-        });
-        "42 xterm-ghostty"
-    };
+    (pane, cx)
+}
+
+/// Types a line and Return.
+fn run(pane: &Pane, line: &str, cx: &mut VisualTestContext) {
+    pane.update(cx, |pane, cx| {
+        pane.type_text(line, cx);
+        pane.press(Key::Enter, Modifiers::NONE, cx);
+    });
+}
+
+/// Waits for the pane to be as `wanted`.
+fn until(pane: &Pane, cx: &mut VisualTestContext, wanted: impl Fn(&TerminalPane) -> bool) {
     let begun = Instant::now();
     loop {
         cx.run_until_parked();
-        let text = pane.update(cx, |pane, _| pane.text());
-        if text.contains(wanted) {
-            break;
+        let (there, text) = pane.update(cx, |pane, _| (wanted(pane), pane.text()));
+        if there {
+            return;
         }
         assert!(begun.elapsed() < Duration::from_secs(20), "{text}");
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// With a real shell where there are terminals for one; where there are none
+/// yet, on Windows, the pane says so and stays.
+#[gpui::test]
+fn a_pane_starts_the_shell_or_says_why_not(cx: &mut TestAppContext) {
+    let (pane, cx) = open_shell(cx);
     if cfg!(windows) {
+        until(&pane, cx, |pane| pane.text().contains("The shell could not be started"));
         return;
     }
+    run(&pane, "echo $((40 + 2)) $TERM", cx);
+    until(&pane, cx, |pane| pane.text().contains("42 xterm-ghostty"));
     // Ended by the person, it is gone. Well ended: a test is quick enough for
     // a failure to be taken for a shell that never came up.
     let closed = std::rc::Rc::new(std::cell::Cell::new(false));
@@ -600,19 +614,8 @@ fn a_pane_starts_the_shell_or_says_why_not(cx: &mut TestAppContext) {
             told.set(told.get() || matches!(event, PaneEvent::Closed));
         })
     });
-    pane.update(cx, |pane, cx| {
-        pane.type_text("exit 0", cx);
-        pane.press(Key::Enter, Modifiers::NONE, cx);
-    });
-    while !closed.get() {
-        assert!(
-            begun.elapsed() < Duration::from_secs(40),
-            "{}",
-            pane.update(cx, |pane, _| pane.text())
-        );
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    run(&pane, "exit 0", cx);
+    until(&pane, cx, |_| closed.get());
     // The isolated run's folder goes with the pane.
     drop(pane);
     cx.update(|window, _| window.remove_window());

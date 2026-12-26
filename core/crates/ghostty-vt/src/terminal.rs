@@ -7,6 +7,7 @@ use crate::raw::{Error, check, encoded, lend, read, set};
 use crate::search::Search;
 use crate::{Clipboard, Colors, CursorShape, Event, Mark, Output, Point, Size};
 use ghostty_vt_sys as sys;
+use std::path::{Path, PathBuf};
 use std::ptr::{NonNull, null};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -26,6 +27,11 @@ pub struct Options {
     pub scrollback_bytes: usize,
     /// Memory for images, for each of the two screens; 0 turns them off.
     pub image_bytes: u64,
+    /// Where a program may leave an image for the terminal to take (Kitty's
+    /// temporary files): the folder for such things in its environment. With
+    /// it the system's own are allowed too (`/tmp`, `/dev/shm`). None: images
+    /// come only in what the program writes.
+    pub image_folder: Option<PathBuf>,
     /// Whether a taller screen takes lines back from the scrollback. Not on
     /// Windows: ConPTY keeps no scrollback and would disagree.
     pub pull_scrollback: bool,
@@ -45,6 +51,7 @@ impl Default for Options {
             scrollback_lines: 10_000,
             scrollback_bytes: 50 << 20,
             image_bytes: 128 << 20,
+            image_folder: None,
             pull_scrollback: !cfg!(windows),
             option_as_alt: OptionAsAlt::default(),
             terminfo: String::new(),
@@ -152,11 +159,17 @@ impl Terminal {
             )?;
             // An image is sent in pieces of 4 KB; this is for one piece.
             set(raw, keys::GHOSTTY_TERMINAL_OPT_APC_MAX_BYTES, Some(&(1_usize << 20)))?;
-            // Files and shared memory a program names: read for it, they would
-            // be files it may not be able to read itself, over ssh above all.
+            // A file a program names, or a piece of memory, is of this machine
+            // and read with this person's rights, wherever the program runs:
+            // over ssh it would learn what is here, and a piece of memory is
+            // removed once read, whoever's it is. The temporary files are
+            // those with `tty-graphics-protocol` in their names, which are
+            // made to be read and removed.
             set(raw, keys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_FILE, Some(&false))?;
             set(raw, keys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_SHARED_MEM, Some(&false))?;
-            set(raw, keys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE, None)?;
+            let folder = options.image_folder.as_deref().and_then(Path::to_str);
+            let folder = folder.map(|folder| lend(folder.as_bytes()));
+            set(raw, keys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE, folder.as_ref())?;
             // Refused all the same, so it need not be kept first.
             set(raw, keys::GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE_MAX_BYTES, Some(&(1_usize << 20)))?;
             set(raw, keys::GHOSTTY_TERMINAL_OPT_GLYPH_PROTOCOL, Some(&false))?;

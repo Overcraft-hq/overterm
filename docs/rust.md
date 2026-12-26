@@ -220,6 +220,17 @@ crate; its `lib.rs` says which module does what. What holds it together:
   keyboard. It shuts every other app's shortcuts out, so it is held by a value
   whose drop ends it, and an isolated run has none. `macos-auto-secure-input =
   false` turns it off, at once.
+- **Kitty's keyboard is told of releases too** (`pane::tests::protocols` has
+  every flag). A Mac tells no app that a key was let go of while ⌘ is held, so
+  the pane says it as ⌘ goes. Flags a program left behind stay until a reset.
+- **A program's image comes with its bytes, or as a file it leaves in the
+  temporary folder** with `tty-graphics-protocol` in its name, which is removed
+  once read. One that names any other file or shared memory is refused, which
+  it hears if it asks: over ssh the name is of another machine's file, and
+  shared memory is removed by its name, whoever's it is. Ghostty's app takes
+  both. 128 MB of images are kept for each screen, the oldest going first.
+- **A shell's marks** (OSC 133) are events with a command's text, exit code and
+  time (`CommandStep`), and `jump_to_prompt` goes by them.
 - **No shell integration.** Ghostty's scripts for zsh and bash are under the
   GPL and can't ship with Overterm. Its description of the terminal
   (`terminfo/xterm-ghostty`, MIT) does, written to the support folder.

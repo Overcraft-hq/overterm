@@ -46,7 +46,9 @@ impl Stroke {
             action,
             modifiers: self.modifiers,
             consumed,
-            text: if action == KeyAction::Release { "" } else { text },
+            // Of a key let go too: no text comes of it, but the Kitty protocol
+            // names the key by what it types with Shift as well.
+            text,
             unshifted: self.unshifted,
             composing: false,
         }
@@ -54,10 +56,7 @@ impl Stroke {
 
     /// From what GPUI says alone.
     pub fn from_gpui(stroke: &Keystroke, caps_lock: bool) -> Self {
-        let mut modifiers = modifiers(stroke.modifiers);
-        if caps_lock {
-            modifiers = modifiers | Modifiers::CAPS_LOCK;
-        }
+        let mut modifiers = modifiers((stroke.modifiers, caps_lock));
         let (key, unshifted, shifted) = named(&stroke.key);
         if shifted {
             modifiers = modifiers | Modifiers::SHIFT;
@@ -103,13 +102,14 @@ fn without(modifiers: Modifiers, gone: Modifiers) -> Modifiers {
         .fold(Modifiers::NONE, |sum, one| sum | one)
 }
 
-pub fn modifiers(held: gpui::Modifiers) -> Modifiers {
+pub fn modifiers((held, caps_lock): Held) -> Modifiers {
     let mut modifiers = Modifiers::NONE;
     for (held, modifier) in [
         (held.shift, Modifiers::SHIFT),
         (held.control, Modifiers::CONTROL),
         (held.alt, Modifiers::ALT),
         (held.platform, Modifiers::SUPER),
+        (caps_lock, Modifiers::CAPS_LOCK),
     ] {
         if held {
             modifiers = modifiers | modifier;
@@ -118,9 +118,15 @@ pub fn modifiers(held: gpui::Modifiers) -> Modifiers {
     modifiers
 }
 
+/// The modifiers held, and whether Caps Lock is on.
+pub type Held = (gpui::Modifiers, bool);
+
 /// The keys whose letting go or pressing is all a change of modifiers says.
-pub fn changed(before: gpui::Modifiers, now: gpui::Modifiers) -> Vec<(Key, bool)> {
+/// Caps Lock is told as pressed when it goes on and let go when it goes off,
+/// as today's app does: no system says more.
+pub fn changed((before, was_on): Held, (now, is_on): Held) -> Vec<(Key, bool)> {
     [
+        (was_on, is_on, Key::CapsLock),
         (before.shift, now.shift, Key::ShiftLeft),
         (before.control, now.control, Key::ControlLeft),
         (before.alt, now.alt, Key::AltLeft),
@@ -567,6 +573,12 @@ mod tests {
         assert_eq!(bytes(&mut terminal, &a, KeyAction::Release), "\x1b[97;1:3u");
         let shifted = stroke("shift-a", Some("A"));
         assert_eq!(bytes(&mut terminal, &shifted, KeyAction::Press), "\x1b[97;2u");
+        // Where the key is on an American keyboard, for shortcuts that are
+        // places: Turkish ş is on the semicolon's.
+        terminal.feed(b"\x1b[=15u");
+        let turkish = Stroke { key: Key::Semicolon, ..stroke("shift-ş", Some("Ş")) };
+        assert_eq!(bytes(&mut terminal, &turkish, KeyAction::Press), "\x1b[351:350:59;2u");
+        assert_eq!(bytes(&mut terminal, &turkish, KeyAction::Release), "\x1b[351:350:59;2:3u");
     }
 
     #[test]
@@ -584,8 +596,9 @@ mod tests {
         let none = gpui::Modifiers::default();
         let shift = gpui::Modifiers { shift: true, ..none };
         let both = gpui::Modifiers { alt: true, ..shift };
-        assert_eq!(changed(none, shift), [(Key::ShiftLeft, true)]);
-        assert_eq!(changed(both, shift), [(Key::AltLeft, false)]);
-        assert!(changed(both, both).is_empty());
+        assert_eq!(changed((none, false), (shift, false)), [(Key::ShiftLeft, true)]);
+        assert_eq!(changed((both, true), (shift, true)), [(Key::AltLeft, false)]);
+        assert_eq!(changed((both, true), (both, false)), [(Key::CapsLock, false)]);
+        assert!(changed((both, true), (both, true)).is_empty());
     }
 }
