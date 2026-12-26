@@ -50,7 +50,7 @@ impl Default for Options {
             cursor_blinks: true,
             scrollback_lines: 10_000,
             scrollback_bytes: 50 << 20,
-            image_bytes: 128 << 20,
+            image_bytes: 320_000_000,
             image_folder: None,
             pull_scrollback: !cfg!(windows),
             option_as_alt: OptionAsAlt::default(),
@@ -315,6 +315,13 @@ impl Terminal {
         // SAFETY: our terminal; it may call back.
         unsafe { sys::ghostty_terminal_reset(self.raw) };
         self.notice();
+    /// Another limit for images, on both screens. Those over it go, the ones
+    /// that are shown last; 0 lets go of all.
+    pub fn set_image_bytes(&mut self, bytes: u64) -> Result<(), Error> {
+        // SAFETY: our terminal; a count.
+        unsafe { set(self.raw, keys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, Some(&bytes)) }
+    }
+
     }
 
     /// The cursor where no program asked for another.

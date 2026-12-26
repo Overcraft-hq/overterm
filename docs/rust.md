@@ -230,7 +230,15 @@ crate; its `lib.rs` says which module does what. What holds it together:
   once read. One that names any other file or shared memory is refused, which
   it hears if it asks: over ssh the name is of another machine's file, and
   shared memory is removed by its name, whoever's it is. Ghostty's app takes
-  both. 128 MB of images are kept for each screen, the oldest going first.
+  both.
+- **`image-storage-limit`** is Ghostty's: bytes for each of the two screens,
+  320 MB unless said, those not shown going first; 0 turns images off, and
+  another limit counts at once. The terminal holds every image; those on the
+  screen are held twice more, as GPUI's own copy and as the card's texture, so
+  a pane whose every image shows costs three times the limit at the most, and
+  one that shows none the limit; nearer four times for images sent without
+  transparency, held at three bytes a pixel and drawn at four.
+  `ghostty_vt::Pixels` are taken once, which saves another copy.
 - **A shell's marks** (OSC 133) are events with a command's text, exit code and
   time (`CommandStep`), and `jump_to_prompt` goes by them.
 - **Shells get our own integration** (`shell/`, given by `integration`): marks,
@@ -425,7 +433,9 @@ and icons, boxes, a process monitor, an agent's prompt, images), `configured` a 
 app and changed while the window is open, `shell` a real shell and vim in an
 empty home, `measure` what frames, output and idling cost,
 `busy` whether two panes full of output and a table scrolled beside them keep
-the screen's rate. Each run says first how
+the screen's rate, `images` what a pane costs when its images are at their
+limit (on a Mac with `MallocLargeCache=0`: its malloc keeps large blocks that
+were freed, and they count as the app's until the system wants them). Each run says first how
 long the first text took from the program's start. It never sends a key
 or a click to the system. On Linux GPUI can't take the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.

@@ -169,6 +169,8 @@ config! {
     /// `u64::MAX` for no limit.
     scrollback_bytes: Option<u64> = "scrollback-limit-bytes",
     scrollback_lines: Option<u64> = "scrollback-limit-lines",
+    /// For the images of each of the two screens; 0 for none.
+    image_bytes: Option<u32> = "image-storage-limit",
     option_as_alt: Option<OptionAsAlt> = "macos-option-as-alt",
     copy_on_select: Option<CopyOnSelect> = "copy-on-select",
     clipboard_read: Option<ClipboardAccess> = "clipboard-read",
@@ -266,6 +268,10 @@ impl Setting<'_> {
             "scrollback-limit-lines" => one(&mut config.scrollback_lines, value, limit),
             "macos-option-as-alt" => one(&mut config.option_as_alt, value, |text| {
                 word(
+            "image-storage-limit" => one(&mut config.image_bytes, value, |text| {
+                let bytes = integer(text, true).and_then(|bytes| u32::try_from(bytes).ok());
+                bytes.ok_or_else(|| Reason::bad("not a number of bytes, 4294967295 at most"))
+            }),
                     text,
                     &[
                         ("false", OptionAsAlt::None),

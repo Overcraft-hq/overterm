@@ -4,17 +4,45 @@ use crate::keys::{self, Key};
 use crate::raw::{get, guard};
 use ghostty_vt_sys as sys;
 use std::ffi::c_void;
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Mutex, Once, PoisonError};
 
-/// An image's pixels, four bytes each: red, green, blue, alpha (straight).
-#[derive(PartialEq, Eq)]
+/// An image a program sent.
 pub struct Image {
     pub id: u32,
     /// Changes with the pixels: with `id`, what a texture may be kept by.
     pub generation: u64,
     pub width: u32,
     pub height: u32,
-    pub pixels: Box<[u8]>,
+    pub pixels: Pixels,
+}
+
+/// By its names: the pixels are too many to compare, and may be gone.
+impl PartialEq for Image {
+    fn eq(&self, other: &Self) -> bool {
+        let names = |image: &Self| (image.id, image.generation, image.width, image.height);
+        names(self) == names(other)
+    }
+}
+
+impl Eq for Image {}
+
+/// An image's pixels, four bytes each: red, green, blue, alpha (straight).
+/// The terminal has its own, so these are for one taker: who draws them makes
+/// a texture of them, and a second copy would stay as long as the frame.
+pub struct Pixels(Mutex<Vec<u8>>);
+
+impl Pixels {
+    /// None when they were taken before.
+    pub fn take(&self) -> Option<Vec<u8>> {
+        let pixels = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        (!pixels.is_empty()).then_some(pixels)
+    }
+}
+
+impl From<Vec<u8>> for Pixels {
+    fn from(pixels: Vec<u8>) -> Self {
+        Self(Mutex::new(pixels))
+    }
 }
 
 impl std::fmt::Debug for Image {
@@ -47,7 +75,7 @@ pub enum Layer {
     AboveText,
 }
 
-/// Reads the images on screen, taking the pixels `before` has again.
+/// Reads the images on screen. Those that `before` has are the same again.
 ///
 /// # Safety
 /// `iterator` was filled from a finished render state, and `graphics` is the

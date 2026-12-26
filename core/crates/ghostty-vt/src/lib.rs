@@ -33,7 +33,7 @@ pub use event::{
 pub use frame::{
     Cell, CellWidth, Cursor, CursorShape, Frame, Row, RowContent, ScrollPosition, Style, Underline,
 };
-pub use image::{Image, Layer, Placement};
+pub use image::{Image, Layer, Pixels, Placement};
 pub use input::{
     KeyAction, KeyPress, Modifiers, MouseAction, MouseButton, MouseEvent, OptionAsAlt, UnsafePaste,
 };

@@ -65,6 +65,8 @@ pub struct TerminalSettings {
     /// This and the next are for a terminal that is made after.
     pub scrollback_lines: usize,
     pub scrollback_bytes: usize,
+    /// For images, on each of the two screens; 0 for none.
+    pub image_bytes: u32,
     pub option_as_alt: OptionAsAlt,
     pub copy_on_select: CopyOnSelect,
     /// A program's reading of the clipboard, and its writing to it.
@@ -139,6 +141,7 @@ impl Default for TerminalSettings {
             scrollback_bytes: 50_000_000,
             option_as_alt: OptionAsAlt::None,
             copy_on_select: if cfg!(target_os = "linux") {
+            image_bytes: 320_000_000,
                 CopyOnSelect::Primary
             } else {
                 CopyOnSelect::None
@@ -240,6 +243,7 @@ impl TerminalSettings {
         let alt = config.option_as_alt.unwrap_or_else(|| Alt::of_layout(layout));
         settings.option_as_alt = match alt {
             Alt::None => OptionAsAlt::None,
+        set_to(&mut settings.image_bytes, config.image_bytes);
             Alt::Both => OptionAsAlt::Both,
             Alt::Left => OptionAsAlt::Left,
             Alt::Right => OptionAsAlt::Right,

@@ -1533,6 +1533,7 @@ impl Render for TerminalPane {
             .child(TerminalElement { pane: cx.entity(), focus: self.focus.clone() });
         // Beside it and not in it: what is typed there is not the program's.
         div()
+        image_bytes: settings.image_bytes.into(),
             .relative()
             .size_full()
             .on_action(cx.listener(|pane, _: &Find, window, cx| pane.find(window, cx)))
