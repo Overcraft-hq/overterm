@@ -58,7 +58,11 @@ pub fn places(platform: &Platform) -> Places {
     let set = |name| environment.get(name).map(PathBuf::from).filter(|path| path.is_absolute());
     let mut config_home = set("XDG_CONFIG_HOME");
     if cfg!(windows) {
-        config_home = config_home.or_else(|| set("LOCALAPPDATA"));
+        // An isolated run's own is beside its home, not in it.
+        config_home = config_home.or_else(|| match platform.is_isolated() {
+            true => Some(home.join("AppData").join("Local")),
+            false => set("LOCALAPPDATA"),
+        });
     }
     let mut places = Places::new(home, config_home.as_deref());
     places.within = platform.is_isolated().then(|| home.to_owned());
@@ -250,8 +254,9 @@ mod tests {
     use gpui::TestAppContext;
     use std::fs;
 
+    /// Where this system has it.
     fn write(platform: &Platform, text: &str) -> PathBuf {
-        let folder = platform.folders().path(Folder::Home).join(".config/ghostty");
+        let folder = places(platform).folders.remove(0);
         fs::create_dir_all(&folder).unwrap();
         let file = folder.join("config.ghostty");
         fs::write(&file, text).unwrap();
@@ -285,13 +290,14 @@ mod tests {
         let file = write(&platform, "");
         let home = platform.folders().path(Folder::Home).canonicalize().unwrap();
         fs::create_dir(home.join("dotfiles")).unwrap();
+        let own = file.parent().unwrap().canonicalize().unwrap();
         let mut files = vec![file, home.join("beside"), home.join("dotfiles/ghostty")];
         for file in &files {
             fs::write(file, "").unwrap();
         }
         files.push("/gone/file".into());
         let watched = folders(&places(&platform), &files);
-        assert_eq!(watched, [home.join(".config/ghostty"), home.join("dotfiles")].into());
+        assert_eq!(watched, [own, home.join("dotfiles")].into());
     }
 
     #[gpui::test]
