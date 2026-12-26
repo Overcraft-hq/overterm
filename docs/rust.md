@@ -14,6 +14,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/*` | the app, over the core. `app` is the program (`overterm-app`) |
 | `core/crates/workspace-rules` | the rules below, as tests |
 | `core/crates/ghostty-vt-sys` | Ghostty's terminal core, built from its pinned source and linked |
+| `core/crates/ghostty-vt` | A terminal over that core: output, frames, events, input, scrollback, images |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
 | `deny.toml` | which licences a dependency may have |
@@ -111,14 +112,27 @@ linker and the Windows SDK. Git is only needed for the repository itself.
   Another pin, Zig or platform is another folder; deleting the folder is safe.
 - It isn't cross-compiled: each platform builds its own.
 
-What the terminal work still has to add is the bindings. The crates.io
-packages (`libghostty-vt` and its `-sys` 0.2.2) are for an older Ghostty whose
-API 1.4.0 changed, so they can't be used as they are. The trial used a copy
-with the bindings generated again from 1.4.0's headers: 5,800 generated lines,
-the generator (180, `bindgen`), and a safe wrapper of 10,000 lines (MIT or
-Apache-2.0, so its licence goes with it). Either that copy goes on top of this
-crate, in place of its own `-sys`, or we generate the bindings and wrap what we
-use. The headers are at `DEP_GHOSTTY_VT_INCLUDE` in a dependent's build script.
+- **The bindings** (`src/bindings.rs`) are generated from the pinned headers
+  and checked in: `make rust-bindings`, which needs libclang. The build stops
+  if the headers are not the ones they were made from, so a bump of Ghostty
+  can't misread memory; tests compare every size, offset and value with what
+  the library says of itself.
+
+`ghostty-vt` is the interface everything else uses, written here: the crates.io
+packages follow an older Ghostty, mirror its C header, and keep a terminal on
+one thread. A pane shares a `SharedTerminal` between two threads: the one that
+reads the pty feeds it and gets back replies and events, the interface takes a
+`Frame` (rows it can keep, shared with the frame before) and asks the rest
+through `with`. Nothing a program asks for is done by the crate: a clipboard
+request, a notification or a resize is an event for the pane to answer.
+
+- The types behind the library's untyped pointers are in `src/keys.rs`, which a
+  test compares with the headers' comments. A new field goes there.
+- `cargo run --release -p ghostty-vt --example measure` says how fast output is
+  parsed, what a frame costs, and how long one waits while output pours in.
+
+To bump Ghostty: the pin, `GHOSTTY` in `ghostty-vt-sys`, `make rust-bindings`,
+then read the diff of the bindings and run the tests on every platform.
 
 ## Licences and advisories
 

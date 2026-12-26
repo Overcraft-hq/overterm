@@ -1663,6 +1663,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ghostty-vt"
+version = "0.0.0"
+dependencies = [
+ "ghostty-vt-sys",
+ "png",
+]
+
+[[package]]
 name = "ghostty-vt-sys"
 version = "0.0.0"
 dependencies = [
