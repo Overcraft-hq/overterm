@@ -461,7 +461,28 @@ colour there: GPUI asks fonts in an order of its own and takes no emoji font.
 
 A window others cover isn't drawn, which is the point of it; `measure`
 and `busy` keep theirs above them, for half a minute and for some fifteen
-seconds, and say when nobody could see it.
+seconds, and say when nobody could see it. `images` does the same.
+
+### To try by hand
+
+What no test here can show, since it takes a real keyboard, an input method, a
+screen reader or another app. The pane is done when a person has seen each of
+these, on a Mac, on X11 and on Wayland; with the shell at its prompt unless it
+says otherwise.
+
+| Try | What should happen |
+|---|---|
+| Turkish Q: `ğ ü ş ı ö ç İ`, then the dead keys `^` `¨` `~` before `a` and before a space | Each letter once; `â ä ã`; with the space the accent alone. While it waits the accent shows underlined at the cursor, and Esc or Backspace takes it away with nothing sent |
+| Mac: Option-e, then e | With a U.S. layout Option is Alt: the shell gets Alt-e. With any other, or `macos-option-as-alt = false`: `´` underlined, then `é` |
+| Hold a letter, an arrow, Backspace | It repeats at the system's rate and stops as the key is let go of; no accent menu on a Mac |
+| Japanese (`nihongo`, Space, Return) and Chinese Pinyin (`nihao`, 1) | What is composed is underlined at the cursor, wide, over what is there; the suggestions open right below it, also at the right edge, on the last row, after a scroll and on a second screen of another scale; Return only accepts, and the text arrives once |
+| Change the input method or click another window while composing | Nothing is typed twice or lost without being seen, and the next key works |
+| VoiceOver (Mac), Orca (Linux) with the pane in front: run `echo hello` | It says it is a terminal and reads the last lines; new output can be read, and long output doesn't make it or the app stop |
+| Trackpad, slowly, over a long scrollback; then in `less` and `vim` | The text follows the finger by the pixel and stays where it is let go of, with no jump of a line; a flick runs out smoothly. In the programs whole lines, none lost in a slow move |
+| Drop a file named `a b'ş.txt` from the file manager, then two at once | The paths, quoted for the shell, with a space between; nothing is run. `ls` with them finds the files |
+| Mac: `sudo -k true`, and look at the password prompt; then change to another app and back; then Ctrl-C | Secure Keyboard Entry is on only while the prompt waits and this app is in front (`ioreg -l -w 0 \| grep SecureInput` has its process's number); after it, other apps' shortcuts work again. Nothing of it on Linux |
+| Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
+| Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 
 ## Licences and advisories
 
