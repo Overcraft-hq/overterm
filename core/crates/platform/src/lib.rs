@@ -9,6 +9,7 @@
 //! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | not yet: the Credential Manager |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | not yet: `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
+//! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
 //! | [`Platform`] | folders, and the switch of an isolated run | `~/Library` | XDG | `%APPDATA%` |
 //!
 //! What isn't there yet answers with an error that says so, never a panic.
@@ -31,6 +32,7 @@ pub mod secrets;
 pub mod secure_input;
 pub mod trash;
 pub mod watch;
+pub mod wsl;
 
 pub use folders::{App, Folder, Folders};
 pub use platform::{ISOLATED, Platform};
