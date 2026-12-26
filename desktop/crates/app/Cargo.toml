@@ -1,0 +1,17 @@
+[package]
+name = "overterm-app"
+description = "Overterm, the app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Exact: before 1.0, any release may change what we use. The two go together.
+gpui = "=0.3.0"
+# runtime_shaders: macOS compiles the shaders as the app starts, so a build
+# needs no Metal toolchain (a download of its own since Xcode 26).
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+
+[lints]
+workspace = true

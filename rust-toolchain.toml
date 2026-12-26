@@ -1,0 +1,7 @@
+# The one place the Rust version is named: rustup reads this file, and mise
+# reads it too (mise.toml, idiomatic_version_file_enable_tools). Zig's is in
+# mise.toml, which core/crates/ghostty-vt-sys/build.rs reads.
+[toolchain]
+channel = "1.101.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

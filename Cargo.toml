@@ -1,0 +1,42 @@
+# Overterm in Rust (docs/rust.md). A crate is a folder under core/crates (no
+# interface) or desktop/crates (the app): the patterns below find it, so
+# adding one changes no file here but Cargo.lock.
+[workspace]
+resolver = "3"
+members = ["core/crates/*", "desktop/crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# What two crates or more use, at one version: a crate says
+# `name.workspace = true`. One crate's own dependency stays in its Cargo.toml
+# until a second needs it (core/crates/workspace-rules checks both).
+[workspace.dependencies]
+
+# Every crate says `[lints] workspace = true` (checked too).
+[workspace.lints.rust]
+# FFI crates allow it for themselves, with the reason.
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+
+# Line numbers in our own backtraces and none for the dependencies: full
+# debug info is most of a target folder (docs/rust.md, Build times and disk).
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
