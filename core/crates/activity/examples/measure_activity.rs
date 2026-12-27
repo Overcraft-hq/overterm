@@ -136,10 +136,11 @@ fn own_pane() -> Context {
     let system = system::here();
     let me = system.process(std::process::id()).expect("this process");
     let mut context = Context::new(me.pid());
-    let shell = system.process(me.parent);
+    // Started in the background, it may have none but the first process.
+    let shell = system.process(me.parent).filter(|shell| shell.pid() > 1);
     let tab = TabId(1);
     context.tabs.push(Tab::new(tab, Title::masked("shell", &Bullets)));
-    let root = shell.map(|shell| shell.id);
+    let root = Some(shell.map_or(me.id, |shell| shell.id));
     context.panes.push(Pane { tag: "pane".into(), tab, root, terminal: me.terminal });
     context
 }
