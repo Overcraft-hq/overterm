@@ -6,6 +6,8 @@
 mod json;
 mod lines;
 mod moment;
+pub mod places;
+pub mod quota;
 mod scan;
 pub mod spending;
 mod tokens;
