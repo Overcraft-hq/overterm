@@ -206,6 +206,9 @@ fn a_proxy_that_didnt_start_says_why() {
          To see all it says, run: kubectl --context dev proxy"
     );
     assert_eq!(Problem::of_start(""), Problem::NotStarted(None));
+    // What it printed long ago is of something else.
+    let long_ago = format!("{printed}{}", "Starting to serve\n".repeat(1_000));
+    assert_eq!(Problem::of_start(&long_ago), Problem::NotStarted(None));
 }
 
 /// Every problem there is, made of `text` wherever a program may have printed it.
