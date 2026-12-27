@@ -10,16 +10,20 @@
 //! - Anything about it is another while it isn't well: how far it has come, what
 //!   stops it now. Of one that is well that would be a request every few minutes for
 //!   nothing: Argo CD writes down when it last looked.
-//! - It came. Or its row, listed after the object, says otherwise than the object did.
+//! - It came. Or its row says otherwise than the object did: the object may be of a
+//!   moment that no row told of. That is looked at until both were of the same version
+//!   once, for a server may say something in another way in its cells.
 //!
-//! None is asked for more often than every fifteen seconds, and those that aren't well
-//! are first. Where many of a kind changed at once, for they all deploy the same
+//! None is asked for more often than every fifteen seconds, whatever came of it. Only
+//! after one in vain needn't a press wait, or a way that is there again. Those that
+//! aren't well are first. Where many of a kind changed at once, for they all deploy the same
 //! commit, their list is read again in place of each of them.
 //!
 //! A kind that nobody follows, a HelmRepository say, is listed every five minutes. How
 //! this is driven: [`wire`](overterm_kube_rows::wire).
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::sync::Arc;
 use std::time::Duration;
 
 use overterm_kube_rows::ask::Ask;
@@ -134,8 +138,9 @@ struct List {
     /// Where it is read then.
     instead: Vec<String>,
     is_refused: bool,
-    /// Whether its rows came yet.
+    /// Whether its rows came yet, and what they say.
     has_rows: bool,
+    columns: Arc<Columns>,
     /// When it is read again.
     due: Option<Duration>,
     /// When it was read last, from its beginning.
@@ -175,6 +180,8 @@ struct Known {
     /// When that was asked for: what its row says since is newer.
     asked: Option<Duration>,
     row: Option<Row>,
+    /// Whether its row was of the object's own version, then or since.
+    is_met: bool,
     /// When its row last became another.
     changed: Duration,
     /// Whether it is well by its row.
@@ -183,6 +190,7 @@ struct Known {
     is_due: bool,
     /// It can't be read, as it is now.
     is_denied: bool,
+    /// When it was asked for in vain, or that was heard: the server was busy, or it won't.
     failed: Option<Duration>,
 }
 
@@ -212,6 +220,7 @@ impl Objects {
             instead: places(role, may, scope),
             is_refused: false,
             has_rows: false,
+            columns: Arc::default(),
             due: Some(Duration::ZERO),
             began: None,
             reading: Reading::default(),
@@ -280,6 +289,7 @@ impl Objects {
         let Some(list) = self.lists.iter_mut().find(|list| list.role == role) else { return };
         // What is in the first rows comes with the list, unless that was read before.
         let is_missed = std::mem::replace(&mut list.has_rows, true) || list.is_whole();
+        list.columns = columns.clone();
 
         if !rows.is_cut() {
             let is_there = |key: &Key| {
@@ -297,11 +307,11 @@ impl Objects {
                 continue;
             }
             known.is_well = section::state_by_cells(role, listed) == State::Ready;
-            let is_another = match &known.row {
-                None => match &known.object {
-                    Some(object) => is_other(object, row, columns),
-                    None => is_missed,
-                },
+            let before = known.row.replace(row.clone());
+            let is_same = known.is_same();
+            known.is_met |= is_same;
+            let says_more = match &before {
+                None => known.object.is_none() && is_missed,
                 Some(before) => {
                     let changed = row.changed_from(before);
                     let cells = ages.iter().fold(changed, |changed, at| changed.without(*at));
@@ -311,9 +321,9 @@ impl Objects {
                         || spec(row) != spec(before)
                 }
             };
-            known.row = Some(row.clone());
+            let is_another = !is_same && (says_more || known.is_other(columns));
             known.changed = now.since;
-            known.is_due |= is_another;
+            known.is_due = !is_same && known.is_due || is_another;
             known.is_denied &= !is_another;
             self.is_new = true;
         }
@@ -427,14 +437,14 @@ impl Objects {
                 self.is_stopped = true;
             }
             (Heard::TooLong(_), Of::Page(at)) => self.lists[*at].fewer(now),
-            (Heard::TooLong(_), Of::Object(key)) => self.denied(key),
+            (Heard::TooLong(_), Of::Object(key)) => self.denied(key, asked),
             (Heard::Answer { code: 200..300, body, .. }, of) => {
                 (self.failures, self.is_cut_off) = (0, false);
                 match of {
                     Of::Page(at) => self.page(*at, body, asked, now),
                     Of::Object(key) => match Object::read(body, now.clock) {
                         Ok(Some(object)) if object.key == *key => self.took(object, asked),
-                        _ => self.denied(key),
+                        _ => self.denied(key, asked),
                     },
                 }
             }
@@ -450,7 +460,7 @@ impl Objects {
                         self.lists[*at].refused(&status, now);
                         self.is_new = true;
                     }
-                    Of::Object(key) => self.denied(key),
+                    Of::Object(key) => self.denied(key, asked),
                 }
             }
             (_, of) => self.failed(of, true, None, now),
@@ -553,20 +563,22 @@ impl Objects {
             // Two asked for it, and the first to ask was answered last.
             return;
         }
-        let version = |row: &Row| row.kept().next().flatten().map(str::to_owned);
-        let is_same = known.row.as_ref().and_then(version) == object.resource_version;
-        // A change that came while it was asked for may not be in it.
-        known.is_due &= known.changed > asked && !is_same;
+        let list = self.lists.iter().find(|list| list.role == object.key.role);
         known.object = Some(object);
         known.asked = Some(asked);
+        known.is_met = known.is_same();
+        // A change that came while it was asked for may not be in it.
+        known.is_due = known.changed > asked
+            && !known.is_met
+            && (known.is_due || list.is_some_and(|list| known.is_other(&list.columns)));
         (known.is_denied, known.failed) = (false, None);
         self.is_new = true;
     }
 
-    /// It can't be read. That holds until its row is another.
-    fn denied(&mut self, key: &Key) {
+    /// It can't be read. That holds until its row is another, which may be at once.
+    fn denied(&mut self, key: &Key, asked: Duration) {
         if let Some(known) = self.known.get_mut(key) {
-            (known.is_denied, known.is_due) = (true, false);
+            (known.is_denied, known.is_due, known.failed) = (true, false, Some(asked));
             self.is_new = true;
         }
     }
@@ -587,11 +599,23 @@ impl Objects {
     }
 }
 
-/// Whether `row` says otherwise than `object`, which was read before it.
-fn is_other(object: &Object, row: &Row, columns: &Columns) -> bool {
-    if row.kept().next().flatten() == object.resource_version.as_deref() {
-        return false;
+impl Known {
+    /// Whether the object is of the version that its row is of.
+    fn is_same(&self) -> bool {
+        let row = self.row.as_ref().and_then(|row| row.kept().next().flatten());
+        let object = self.object.as_ref().and_then(|object| object.resource_version.as_deref());
+        row.is_some() && row == object
     }
+
+    /// Whether its row says otherwise than the object, and not only in another way.
+    fn is_other(&self, columns: &Columns) -> bool {
+        let both = self.object.as_ref().zip(self.row.as_ref());
+        !self.is_met && both.is_some_and(|(object, row)| is_other(object, row, columns))
+    }
+}
+
+/// Whether `row` says otherwise than `object`.
+fn is_other(object: &Object, row: &Row, columns: &Columns) -> bool {
     let is_other = |name: &str, said: Option<&str>| {
         let cell = columns.find(name).map(|at| row.cell(at).text).unwrap_or_default();
         !cell.is_empty() && Some(cell) != said
