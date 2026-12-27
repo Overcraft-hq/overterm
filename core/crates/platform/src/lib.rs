@@ -29,6 +29,7 @@ mod checkout;
 mod environment;
 mod folders;
 mod machine;
+pub mod openers;
 mod platform;
 mod private;
 pub mod process;
