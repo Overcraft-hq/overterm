@@ -26,6 +26,7 @@ use crate::kept::Kept;
 use crate::page::{Plan, Ranking, Subject, Topic};
 use crate::profile::{LIFETIME, Outcome, Probe, Profile};
 use crate::service::Service;
+use crate::sizing;
 use crate::span::{Range, Span};
 use crate::turns::{Asker, Place, Ticket, Turns};
 
@@ -68,6 +69,9 @@ pub enum What {
     Volumes(Vec<String>),
     /// What a namespace's pods ask for. Only as it is now.
     Shares(String),
+    /// What a pod's, a workload's or a namespace's containers should ask for, as of a time.
+    /// It reads a week, and so only when a person asks.
+    Sizing(Subject),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -183,9 +187,20 @@ impl Shown {
         self.when == other.when && self.object().is_some_and(|it| other.object() == Some(it))
     }
 
-    fn span(&self, scrape: i64, now: Now) -> Span {
+    /// Whether it is the cluster's as a whole, or a volume's. The others are of one object.
+    fn is_of_cluster(&self) -> bool {
+        !matches!(self.what, What::Page { .. } | What::Sizing(_))
+    }
+
+    fn span(&self, profile: &Profile, now: Now) -> Span {
+        let (scrape, clock) = (profile.scrape(), now.clock.div_euclid(1_000));
+        if matches!(self.what, What::Sizing(_)) {
+            let end = if let When::Between { end, .. } = self.when { end } else { clock };
+            return sizing::span(profile, end);
+        }
         let span = match self.when {
-            When::Last(range) => range.span(scrape, now.clock.div_euclid(1_000)),
+            When::Last(range) if self.is_of_cluster() => range.span_of_cluster(clock),
+            When::Last(range) => range.span(scrape, clock),
             When::Between { start, end } => Span::picked(start, end, scrape)
                 // It is too short for a line: its end, and a point before.
                 .unwrap_or(Span { start: end.saturating_sub(60), end, step: 60 }),
@@ -204,6 +219,10 @@ impl Shown {
         match (&self.what, self.when) {
             (What::Volumes(_), _) => Some(VOLUMES),
             (What::Shares(_), _) => Some(SHARES),
+            (What::Sizing(_), _) => None,
+            (_, When::Last(range)) if self.is_of_cluster() => {
+                Some(Duration::from_secs(range.again_of_cluster() as u64))
+            }
             (_, When::Last(range)) => Some(Duration::from_secs(range.again(scrape) as u64)),
             (_, When::Between { .. }) => None,
         }
@@ -316,7 +335,8 @@ impl Reads {
                 read.rejected.clear();
                 read.ranked = None;
             }
-            if is_press || read.reading.problem.is_some() {
+            let is_asked_once = matches!(read.shown.what, What::Sizing(_));
+            if is_press || (read.reading.problem.is_some() && !is_asked_once) {
                 read.due = now.since;
             }
         }

@@ -1,0 +1,13 @@
+{"answer":{"said":"7 days","window":604800},"input":{"kept":null}}
+{"answer":{"said":"7 days","window":604800},"input":{"kept":604800}}
+{"answer":{"said":"167 hours (what Prometheus keeps)","window":601200},"input":{"kept":604799}}
+{"answer":{"said":"7 days","window":604800},"input":{"kept":604801}}
+{"answer":{"said":"55 hours (what Prometheus keeps)","window":198000},"input":{"kept":200000}}
+{"answer":{"said":"2 days (what Prometheus keeps)","window":172800},"input":{"kept":172800}}
+{"answer":{"said":"1 day (what Prometheus keeps)","window":86400},"input":{"kept":86400}}
+{"answer":{"said":"23 hours (what Prometheus keeps)","window":82800},"input":{"kept":86399}}
+{"answer":{"said":"2 hours (what Prometheus keeps)","window":7200},"input":{"kept":7200}}
+{"answer":{"said":"1 hour (what Prometheus keeps)","window":3600},"input":{"kept":3600}}
+{"answer":null,"input":{"kept":3599}}
+{"answer":null,"input":{"kept":0}}
+{"answer":null,"input":{"kept":-60}}

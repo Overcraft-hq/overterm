@@ -765,3 +765,75 @@ proptest! {
         }
     }
 }
+
+fn sizing(subject: Subject, at: i64) -> Shown {
+    Shown { what: What::Sizing(subject), when: When::Between { start: at, end: at } }
+}
+
+fn api() -> Subject {
+    let (namespace, kind, name) = ("shop".into(), "Deployment".into(), "api".into());
+    Subject::Workload { namespace, kind, name, scaler: None }
+}
+
+#[test]
+fn seven_days_are_read_once_and_only_of_the_pods_that_were_found() {
+    let mut world = World::new();
+    let shown = sizing(api(), START);
+    world.show(1, vec![shown.clone()]);
+    let asked = world.settle();
+    let of_it: Vec<_> =
+        asked.iter().filter(|query| query.contains("[7d") || query.contains("[168h")).collect();
+    // Which pods there were, and then what they used; memory's highest is of all samples.
+    assert!(of_it[0].starts_with("max by (namespace,pod)("), "{}", of_it[0]);
+    assert!(of_it[1..].iter().all(|query| query.contains("pod=~\"a\"")), "{of_it:#?}");
+    assert_eq!(of_it.len(), 6, "{of_it:#?}");
+    assert!(world.moments.iter().rev().take(6).all(|at| *at == Some(START)));
+    let reading = world.reading(&shown);
+    assert_eq!(reading.series(sizing::WHOSE).len(), 1);
+    assert_eq!(reading.span, Some(Span { start: START - 7 * 86_400, end: START, step: 300 }));
+    assert_eq!((&reading.problem, reading.at), (&None, Some(seconds(10_000))));
+    // However long it is looked at, and whatever comes of the network. A press asks again.
+    let sent = |world: &World| {
+        world.asked.iter().filter(|(query, _)| query.contains("quantile_over_time")).count()
+    };
+    assert_eq!(sent(&world), 3);
+    world.go(3_000);
+    world.reads.retry(Occasion::Network, world.now());
+    world.settle();
+    assert_eq!(sent(&world), 3);
+    world.reads.retry(Occasion::Press, world.now());
+    world.settle();
+    assert_eq!(sent(&world), 6);
+}
+
+#[test]
+fn what_couldnt_be_sized_isnt_tried_again_by_itself() {
+    let mut world = World::new();
+    world.says("max by (namespace,pod)(", DOWN);
+    let shown = sizing(api(), START);
+    world.show(1, vec![shown.clone()]);
+    world.settle();
+    let reading = world.reading(&shown);
+    assert!(reading.problem.is_some() && reading.plan.queries.is_empty());
+    let sent = world.asked.len();
+    world.reads.retry(Occasion::Network, world.now());
+    assert_eq!(world.go(3_000), 0, "{:?}", &world.asked[sent..]);
+    world.says.clear();
+    world.reads.retry(Occasion::Press, world.now());
+    world.settle();
+    assert_eq!(world.reading(&shown).problem, None);
+    assert!(!world.reading(&shown).series("cpu-p95").is_empty());
+}
+
+#[test]
+fn a_cluster_goes_in_wider_steps_than_a_page() {
+    let mut world = World::new();
+    let shown = |what| Shown { what, when: When::Last(Range::SixHours) };
+    let (cluster, nodes) = (shown(What::Cluster), shown(What::Nodes));
+    world.show(1, vec![cluster.clone(), nodes.clone()]);
+    world.settle();
+    let step = |of| world.reading(of).span.unwrap().step;
+    assert_eq!((step(&cluster), step(&nodes)), (180, 360));
+    assert_eq!(world.go(179), 0);
+    assert!(world.go(1) > 0);
+}

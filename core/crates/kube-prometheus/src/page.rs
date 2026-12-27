@@ -26,6 +26,7 @@ use crate::query::{self, Resource, all, duration, is, union};
 use crate::span::Span;
 
 pub use owners::{By, pods_named};
+pub(crate) use owners::{of_namespace, with_owners};
 pub use ranking::{Counted, Ranked, Ranking, kind, read_ranking};
 
 /// Whose numbers.
@@ -183,10 +184,10 @@ impl Page<'_> {
 
 /// A workload, wherever it is written about here.
 #[derive(Clone, Copy)]
-struct Workload<'a> {
-    namespace: &'a str,
-    kind: &'a str,
-    name: &'a str,
+pub(crate) struct Workload<'a> {
+    pub(crate) namespace: &'a str,
+    pub(crate) kind: &'a str,
+    pub(crate) name: &'a str,
 }
 
 /// What containers use, a series for each.

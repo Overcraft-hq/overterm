@@ -15,6 +15,7 @@ use crate::page::{Counted, Page, Plan, Query, Ranked, Ranking, Topic, read_ranki
 use crate::profile::Profile;
 use crate::query::Resource;
 use crate::service::Service;
+use crate::sizing::{self, WHOSE};
 use crate::span::Span;
 use crate::turns::{Place, Ticket, Turns, What as Rank};
 
@@ -166,6 +167,7 @@ impl Shown {
                     Plan { refused: [(Topic::Storage, why)].into_iter().collect(), ..of(vec![]) }
                 }
             },
+            What::Sizing(subject) => sizing::plan(subject, profile, span, ranking),
             What::Shares(name) => of(vec![one("shares", Topic::Quota, profile.shares(name), true)]),
         }
     }
@@ -181,6 +183,12 @@ impl Shown {
                 let notes = note.map(|note| format!("The largest are {note}."));
                 Some(Ranked { queries, notes: notes.into_iter().collect() })
             }
+            What::Sizing(subject) => {
+                let (text, note) = sizing::whose(subject, profile, span)?;
+                let query = Query { id: WHOSE.into(), topic: Topic::Pods, text, is_instant: true };
+                let notes = note.map(str::to_owned).into_iter().collect();
+                Some(Ranked { queries: vec![query], notes })
+            }
             _ => None,
         }
     }
@@ -188,6 +196,7 @@ impl Shown {
     fn read_ranking(&self, answer: &Answer) -> Vec<String> {
         match &self.what {
             What::Page { subject, .. } => read_ranking(answer, subject),
+            What::Sizing(_) => sizing::pods(&answer.series),
             _ => {
                 let names = answer.series.iter().map(|series| series.label("namespace").to_owned());
                 names.filter(|name| !name.is_empty()).take(8).collect()
@@ -198,7 +207,7 @@ impl Shown {
 
 impl Read {
     pub(super) fn begin(&mut self, profile: &Profile, now: Now) {
-        let span = self.shown.span(profile.scrape(), now);
+        let span = self.shown.span(profile, now);
         let plan = self.shown.plan(profile, span, &Ranking::default());
         let of = RankedBy { when: self.shown.when, by: plan.by, source: plan.source };
         let mut ranks = self.ranked.take().filter(|ranks| ranks.of == of);
@@ -320,6 +329,7 @@ impl Read {
                 (service.range(&query.text, &asked), Some(asked))
             };
             let what = match query.topic {
+                _ if matches!(self.shown.what, What::Sizing(_)) => Rank::Beside,
                 Topic::CpuPeaks | Topic::Idle => Rank::Beside,
                 _ => Rank::Seen,
             };
@@ -336,7 +346,7 @@ impl Read {
         let Some(round) = self.round.take() else { return };
         let reading = &mut self.reading;
         let is_asked = |id: &Cow<str>| reading.plan.queries.iter().any(|query| query.id == *id);
-        reading.answers.retain(|id, _| is_asked(id));
+        reading.answers.retain(|id, _| id == WHOSE || is_asked(id));
         reading.span = Some(round.span);
         if round.was_answered || reading.plan.queries.is_empty() {
             reading.at = Some(now.since);
@@ -352,7 +362,9 @@ impl Read {
         }
         reading.notes = notes;
         let again = self.shown.again(scrape);
+        let is_asked_once = matches!(self.shown.what, What::Sizing(_));
         self.due = match (&round.problem, again) {
+            _ if is_asked_once => Duration::MAX,
             (None, None) => Duration::MAX,
             (_, again) => now.since + again.unwrap_or(AGAIN),
         };
@@ -388,6 +400,11 @@ impl Read {
             (For::Largest(topic), answer) => match answer {
                 Ok(answer) => {
                     let names = self.shown.read_ranking(answer);
+                    if matches!(self.shown.what, What::Sizing(_)) {
+                        // Whose they are is a part of what is shown.
+                        let series = Arc::new(answer.series.clone());
+                        self.reading.answers.insert(WHOSE.into(), series);
+                    }
                     let ranks = round.ranks.get_or_insert_with(|| Ranks {
                         of: round.of,
                         ranking: Ranking::default(),
