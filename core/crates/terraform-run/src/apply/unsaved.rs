@@ -60,6 +60,10 @@ pub(super) struct Belongs<'b> {
     /// The root's.
     pub(super) folder: &'b Path,
     pub(super) workspace: &'b str,
+    /// Whether its backend has any: one without refuses to select even `default`.
+    pub(super) has_workspaces: bool,
+    /// The file that is the state, where it is one of this computer's.
+    pub(super) state_file: Option<&'b str>,
 }
 
 impl Unsaved {
@@ -109,20 +113,32 @@ impl Unsaved {
         let (tool, workspace) = (escaped(belongs.tool), escaped(belongs.workspace));
         let folder = belongs.folder.display().to_string();
         let folder = escaped(&folder);
-        let select = format!("“{tool} workspace select {workspace}”");
-        let push = format!("{select} and then “{tool} state push {ERRORED}”");
+        // Another may be selected by now, and an empty one takes any state.
+        let select = match belongs.has_workspaces {
+            true => format!("“{tool} workspace select {workspace}” and then "),
+            false => String::new(),
+        };
+        let push = format!("{select}“{tool} state push {ERRORED}”");
+        // The disk that had no room for the one had none for the other.
+        let is_cut = belongs.state_file.map(escaped).map(|file| {
+            format!(
+                " If {tool} can't read the state that is there, {file} was cut short too: move \
+                 it aside first, and delete nothing."
+            )
+        });
+        let is_cut = is_cut.unwrap_or_default();
         match self {
             Self::File(..) => format!(
                 "Terraform couldn't save the state of the workspace {workspace}. It is in \
                  {ERRORED} in {folder}, and nowhere else. Run {push} in that folder, and delete \
-                 the file once that went well. {FORKS} {SECRETS}"
+                 the file once that went well.{is_cut} {FORKS} {SECRETS}"
             ),
             Self::Said(path) => format!(
                 "Terraform couldn't save the state of the workspace {workspace}, nor write it to \
                  a file. It stands in what terraform has said, and nowhere else: in {}, on the \
                  line with “Emergency state dump”. Save what is under “state” there, from the \
                  first {{ to the last }}, as {ERRORED} in {folder}, and run {push} in that \
-                 folder. {FORKS} {SECRETS}",
+                 folder.{is_cut} {FORKS} {SECRETS}",
                 escaped(&path.display().to_string())
             ),
             Self::Unclaimed(_, head) => {
@@ -130,22 +146,27 @@ impl Unsaved {
             }
             Self::Lost => format!(
                 "Terraform couldn't save the state of the workspace {workspace} anywhere. What \
-                 it has made is there and in no state. Run {select} in {folder}, and import it, \
-                 one by one."
+                 it has made is there and in no state. Run {select}“{tool} import” in {folder}, for \
+                 each."
             ),
             Self::NotKnown(file) => {
                 let file = match file {
                     Some(_) => format!(
-                        " There is an {ERRORED} in {folder}, and it isn't a whole state: don't \
-                         push it."
+                        " There is an {ERRORED} in {folder}, and it is broken, not a whole state: \
+                         don't push it, and don't delete it before all of this is settled."
                     ),
                     None => format!(" No {ERRORED} was found in {folder}."),
                 };
+                let before = belongs
+                    .state_file
+                    .map(escaped)
+                    .map(|file| format!(" What it was before the apply may be in {file}.backup."));
+                let before = before.unwrap_or_default();
                 format!(
                     "Terraform may not have saved the state of the workspace {workspace}: it \
                      says that it couldn't, or what it said was cut short.{file} What it has \
-                     made may be in no state. Run {select} and then “{tool} state list” in that \
-                     folder, look what is there and not in the list, and import it."
+                     made may be in no state. Run {select}“{tool} state list” in that folder, \
+                     look what is there and not in the list, and import it.{is_cut}{before}"
                 )
             }
         }
@@ -187,10 +208,10 @@ fn nobodys(folder: &str, head: Option<&Head>) -> String {
              and delete the file. A plan or an apply before that forks the state."
         ),
         None => format!(
-            "An {ERRORED} lies in {folder} that isn't a whole state: don't push it. Terraform \
-             couldn't save a state there, so what it has made may be in none. {rest} Compare \
-             that workspace's state with what is there, import what is missing, and delete the \
-             file."
+            "An {ERRORED} lies in {folder} that is broken, not a whole state: don't push it. \
+             Terraform couldn't save a state there, so what it has made may be in none. {rest} \
+             Compare that workspace's state with what is there and import what is missing. \
+             Delete the file only after that."
         ),
     }
 }
