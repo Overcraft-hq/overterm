@@ -627,6 +627,19 @@ fn paper(view: Entity<PagesView>, sheets: Vec<Sheet>, edge: Hsla) -> impl IntoEl
     .size_full()
 }
 
+impl PagesView {
+    /// The window has it no more: its fields are closed, and what was drawn is
+    /// another's to show.
+    pub fn leave_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_find(window, cx);
+        (self.held, self.menu) = (None, None);
+        let gone: Vec<_> = self.pictures.gone.drain(..).collect();
+        for image in gone.iter().chain(self.pictures.all()) {
+            let _ = window.drop_image(image.clone());
+        }
+    }
+}
+
 impl Render for PagesView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.factor = window.scale_factor();

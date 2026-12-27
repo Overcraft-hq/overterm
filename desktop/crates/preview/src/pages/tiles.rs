@@ -80,6 +80,10 @@ impl Pictures {
         self.all.push(Drawn { area, image, is_old: false });
     }
 
+    pub fn all(&self) -> impl Iterator<Item = &Arc<RenderImage>> {
+        self.all.iter().map(|one| &one.image)
+    }
+
     /// They are of another file: each stands in for the one that comes.
     pub fn outdate(&mut self) {
         self.all.iter_mut().for_each(|one| one.is_old = true);

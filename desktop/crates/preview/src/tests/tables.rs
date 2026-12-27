@@ -15,13 +15,13 @@ use super::{open, until};
 use crate::PreviewPane;
 use crate::table::Seen;
 
-fn seen(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
+pub(super) fn seen(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
     cx.run_until_parked();
     pane.read_with(cx, |pane, cx| pane.table().expect("a table").read(cx).seen())
 }
 
 /// Until all of it was gone through, and what is seen of it is here.
-fn settle(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
+pub(super) fn settle(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
     until(cx, "the table is at rest", |cx| {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
@@ -30,13 +30,13 @@ fn settle(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
     seen(pane, cx)
 }
 
-fn write(path: &Path, text: &str) {
+pub(super) fn write(path: &Path, text: &str) {
     let new = path.with_extension("new");
     std::fs::write(&new, text).unwrap();
     std::fs::rename(new, path).unwrap();
 }
 
-fn numbers(rows: usize) -> String {
+pub(super) fn numbers(rows: usize) -> String {
     let mut text = String::from("id,twice,name\n");
     for row in 0..rows {
         let _ = writeln!(text, "{row},{},name {}", row * 2, row % 10);

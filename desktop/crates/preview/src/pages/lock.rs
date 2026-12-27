@@ -56,6 +56,11 @@ impl Lock {
         field.clone()
     }
 
+    /// The next window makes its own.
+    pub fn leave_window(&mut self) {
+        (self.field, self.is_wanted) = (None, true);
+    }
+
     /// What was typed isn't it, or the file is another one by now.
     pub fn is_still_locked(&mut self, was_tried: bool, cx: &mut Context<Self>) {
         (self.was_wrong, self.is_trying, self.is_wanted) = (was_tried, false, true);
