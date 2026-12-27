@@ -1,7 +1,7 @@
 //! Why there is no way to a cluster, and that nothing a program printed is said.
 
 use overterm_kube_rows::problem::{Answer, Problem, SignIn, Why};
-use overterm_kube_rows::wire::Heard;
+use overterm_kube_rows::wire::{Heard, Occasion};
 use proptest::prelude::*;
 
 const PLAIN: Option<&str> = Some("text/plain; charset=utf-8");
@@ -209,6 +209,54 @@ fn a_proxy_that_didnt_start_says_why() {
     // What it printed long ago is of something else.
     let long_ago = format!("{printed}{}", "Starting to serve\n".repeat(1_000));
     assert_eq!(Problem::of_start(&long_ago), Problem::NotStarted(None));
+}
+
+#[test]
+fn a_sign_in_is_tried_again_only_when_a_person_asks_for_it() {
+    let by_themselves = |problem: &Problem| match problem {
+        Problem::AwsSignIn { .. }
+        | Problem::SignInTimedOut
+        | Problem::SignInFailed(_)
+        | Problem::NotInstalled { .. }
+        | Problem::NeedsTerminal
+        | Problem::SigningIn
+        | Problem::NoCredentials(_)
+        | Problem::Refused { .. } => false,
+        // Whoever asks for nobody runs no program, so there is nothing to spare.
+        Problem::NobodySignedIn
+        | Problem::Unreachable
+        | Problem::Broken(_)
+        | Problem::NoKubectl
+        | Problem::NoKubeconfig
+        | Problem::NotStarted(_)
+        | Problem::Closed => true,
+    };
+    let program = || "aws".to_owned();
+    for problem in [
+        Problem::AwsSignIn { profile: None },
+        Problem::SignInTimedOut,
+        Problem::SignInFailed(Some(Why::NotReached)),
+        Problem::NotInstalled { program: program(), hint: None },
+        Problem::NeedsTerminal,
+        Problem::SigningIn,
+        Problem::NoCredentials(None),
+        Problem::Refused { program: program() },
+        Problem::NobodySignedIn,
+        Problem::Unreachable,
+        Problem::Broken(None),
+        Problem::NoKubectl,
+        Problem::NoKubeconfig,
+        Problem::NotStarted(None),
+        Problem::Closed,
+    ] {
+        assert!(problem.retries_on(Occasion::Press), "{problem:?}");
+        for occasion in [Occasion::Front, Occasion::Network] {
+            assert_eq!(problem.retries_on(occasion), by_themselves(&problem), "{problem:?}");
+        }
+        // Who follows a list keeps to the same.
+        let is_stopped = matches!(problem.heard("x"), Heard::Stopped(_));
+        assert_eq!(is_stopped, !by_themselves(&problem), "{problem:?}");
+    }
 }
 
 /// Every problem there is, made of `text` wherever a program may have printed it.

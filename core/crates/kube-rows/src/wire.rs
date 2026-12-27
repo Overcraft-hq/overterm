@@ -70,6 +70,17 @@ pub enum Heard<'a> {
     Stopped(&'a str),
 }
 
+/// Why something is tried again before its time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Occasion {
+    /// A person asked for it: Try Again, Refresh.
+    Press,
+    /// The window came to the front.
+    Front,
+    /// The computer is in another network, or in one again.
+    Network,
+}
+
 /// How long to wait before asking again. Each time longer, and never as long as
 /// another: many watches that a server dropped at once would otherwise all come
 /// back at once, and again.

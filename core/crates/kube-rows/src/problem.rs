@@ -18,7 +18,7 @@ use std::fmt;
 use overterm_masking as masking;
 
 use crate::shell;
-use crate::wire::Heard;
+use crate::wire::{Heard, Occasion};
 
 /// How a context signs in, as its `users` entry says it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -312,6 +312,17 @@ impl Problem {
             | Self::NotStarted(_)
             | Self::Closed => false,
         }
+    }
+
+    /// Whether it is worth another try on that occasion. A sign-in that is
+    /// needed, credentials that failed and a program that isn't there are tried
+    /// again when a person asks for it and never by themselves; a way that was
+    /// missing and a proxy that didn't start, whenever they may be better.
+    ///
+    /// Who was told [`Heard::Stopped`] keeps to that by itself. This is for
+    /// whoever opens the connection.
+    pub fn retries_on(&self, occasion: Occasion) -> bool {
+        occasion == Occasion::Press || !self.stops()
     }
 
     /// What to tell a [`Follow`](crate::follow::Follow) or a

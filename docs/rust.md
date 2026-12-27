@@ -1119,10 +1119,13 @@ The Swift app decides what a list shows, `kubectl` how it says it.
   heard of is given up. A 403 leaves out its part. A 401, a 404 and a sign-in
   that is needed stop the rest until a person says to try again. While nobody
   looks nothing is asked, and it goes on from there after.
-- **A way that opens again is tried at once** where something tells of it: a
-  wait may last half a minute, so `retry` is called when a person presses for
-  it, when the window comes to the front and when the network is another. After a
-  sign-in that failed that runs the person's program for it again.
+- **A way that opens again is tried at once** where something tells of it, for a
+  wait may last half a minute: `retry` is called when a person presses for it,
+  when the window comes to the front and when the network is another, and is told
+  which (`Occasion`). The last two ask only for what nothing answered. A sign-in
+  that is needed, credentials that failed and a program that isn't installed are
+  tried again on a press alone (`Problem::retries_on`): each try runs the
+  person's program, and may open a browser.
 - **Why there is no way is said in our own words** (`problem`). `kubectl proxy`
   answers for itself, in plain text, when a sign-in is needed, credentials
   failed or nothing was reached. A sign-in only a person can put right, so nothing
