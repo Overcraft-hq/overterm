@@ -46,7 +46,7 @@ struct Target {
     path: String,
 }
 
-fn target(address: &str) -> Result<Target, String> {
+fn target(address: &str, options: &Options) -> Result<Target, String> {
     let parts = url::components(address).ok_or_else(|| format!("{address} isn't a URL."))?;
     let scheme = parts.scheme.clone().unwrap_or_default().to_lowercase();
     let host = parts.bare_host().unwrap_or_default().to_owned();
@@ -74,8 +74,17 @@ fn target(address: &str) -> Result<Target, String> {
         path.push('?');
         path.push_str(query);
     }
-    let address =
-        if scheme == "https" { Address::Tls { host, port } } else { Address::Tcp { host, port } };
+    let address = if scheme != "https" {
+        Address::Tcp { host, port }
+    } else if options.trusts(&host) {
+        // Taken as it is: Settings checks no certificate, or the collection
+        // made this host an exception. Encrypted still.
+        let config =
+            overterm_database_tls::client(&overterm_database_tls::Trust::Any { sni: true })?;
+        Address::TlsWith { name: host.clone(), host, port, config }
+    } else {
+        Address::Tls { host, port }
+    };
     Ok(Target { address, host_header, path })
 }
 
@@ -175,7 +184,6 @@ impl Client {
 
 impl Sender for Client {
     fn send(&self, plan: &Plan, options: &Options) -> Result<ScriptResponse, String> {
-        // TLS: certificates are checked; an exception to that isn't taken here yet.
         let started = Instant::now();
         let mut address = plan.url.clone();
         let mut method = plan.method.to_uppercase();
@@ -185,7 +193,7 @@ impl Sender for Client {
         let sent_cookie = if own_cookie { None } else { self.cookie_header(&address) };
         let mut redirects = 0;
         loop {
-            let place = target(&address)?;
+            let place = target(&address, options)?;
             let transport = self.net.transport(place.address, place.host_header).limits(Limits {
                 body: LARGEST_BODY,
                 timeout: Duration::from_secs_f64(options.timeout.max(0.001)),
@@ -315,5 +323,44 @@ impl Sender for Client {
                 redirects,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_trusted_host_is_reached_without_its_certificate_checked() {
+        let checked = Options::default();
+        let place = target("https://self-signed.test:8443/x?y=1", &checked).expect("a place");
+        assert!(matches!(place.address, Address::Tls { .. }));
+        assert_eq!(place.host_header, "self-signed.test:8443");
+        assert_eq!(place.path, "/x?y=1");
+        let excepted = Options {
+            unverified_hosts: ["self-signed.test".to_owned()].into(),
+            ..Options::default()
+        };
+        assert!(matches!(
+            target("https://SELF-SIGNED.test/", &excepted).expect("a place").address,
+            Address::TlsWith { .. }
+        ));
+        assert!(matches!(
+            target("https://other.test/", &excepted).expect("a place").address,
+            Address::Tls { .. }
+        ));
+        let unchecked = Options { verify_tls: false, ..Options::default() };
+        assert!(matches!(
+            target("https://any.test/", &unchecked).expect("a place").address,
+            Address::TlsWith { .. }
+        ));
+        assert!(matches!(
+            target("http://plain.test/", &unchecked).expect("a place").address,
+            Address::Tcp { .. }
+        ));
+        assert_eq!(
+            target("ftp://x/y", &checked).err().as_deref(),
+            Some("ftp: isn't sent here — only http and https.")
+        );
     }
 }
