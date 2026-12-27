@@ -30,6 +30,7 @@ use overterm_database_http::rabbit::RabbitMq;
 use overterm_database_http::search::Search;
 use overterm_database_kafka::identity::ClientIdentity;
 use overterm_database_kafka::oauth::OAuth;
+use overterm_database_kafka::schema::Registry;
 use overterm_database_kafka::{KafkaConfig, KafkaDriver};
 use overterm_database_mongo::dns::Resolver;
 use overterm_database_mongo::{MongoConfig, MongoDriver};
@@ -54,6 +55,8 @@ pub struct Secrets {
     /// passphrase (`SecretKind::ClientKey`, `ClientPassphrase`).
     pub client_key: Option<Zeroizing<String>>,
     pub client_passphrase: Option<Zeroizing<String>>,
+    /// Kafka's Schema Registry password (`SecretKind::Registry`).
+    pub registry: Option<Zeroizing<String>>,
 }
 
 /// What every driver is made with: the app's network, runtime and processes.
@@ -219,6 +222,13 @@ impl Drivers {
                     one_address: connection.uses_tunnel(),
                     oauth: kafka_oauth(net, connection, secrets)?,
                     client_identity: kafka_identity(connection, secrets, &self.home),
+                    registry: Registry::new(
+                        net,
+                        &connection.schema_registry,
+                        &connection.registry_user,
+                        secrets.registry.clone(),
+                    )
+                    .map(Arc::new),
                 },
                 self.runtime.clone(),
             )),

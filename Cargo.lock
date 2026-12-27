@@ -5314,6 +5314,7 @@ dependencies = [
  "snap",
  "tokio",
  "tokio-rustls",
+ "unicode-segmentation",
  "zeroize",
 ]
 
