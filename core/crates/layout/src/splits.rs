@@ -141,18 +141,26 @@ impl<P: Copy + PartialEq> SplitTree<P> {
     /// Splits `at` in two, `new` on that side of it, half each.
     #[must_use]
     pub fn inserting(self, new: P, at: P, direction: Direction) -> Self {
+        self.grafting(Self::Leaf(new), at, direction)
+    }
+
+    /// The same with panes that stand in splits of their own.
+    #[must_use]
+    pub fn grafting(self, new: Self, at: P, direction: Direction) -> Self {
         match self {
             Self::Leaf(leaf) if leaf == at => {
-                let (first, second) = if direction.comes_second() { (at, new) } else { (new, at) };
-                Self::split(direction.axis(), 0.5, Self::Leaf(first), Self::Leaf(second))
+                let (first, second) =
+                    if direction.comes_second() { (self, new) } else { (new, self) };
+                Self::split(direction.axis(), 0.5, first, second)
             }
             Self::Leaf(_) => self,
-            Self::Split { axis, ratio, first, second } => Self::Split {
-                axis,
-                ratio,
-                first: Box::new(first.inserting(new, at, direction)),
-                second: Box::new(second.inserting(new, at, direction)),
-            },
+            Self::Split { axis, ratio, first, second } => {
+                let (first, second) = match first.contains(at) {
+                    true => (Box::new(first.grafting(new, at, direction)), second),
+                    false => (first, Box::new(second.grafting(new, at, direction))),
+                };
+                Self::Split { axis, ratio, first, second }
+            }
         }
     }
 

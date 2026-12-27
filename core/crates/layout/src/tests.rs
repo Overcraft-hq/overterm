@@ -3,6 +3,7 @@
 
 mod activity;
 mod closing;
+mod dropping;
 mod groups;
 mod list;
 mod moving;

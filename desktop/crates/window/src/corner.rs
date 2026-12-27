@@ -13,6 +13,7 @@ use overterm_layout::{Rect, corner};
 
 use crate::card::button;
 use crate::icons::{Icon, icon};
+use crate::splits::rect;
 use crate::theme::{color, status};
 use crate::workspace::Workspace;
 
@@ -45,11 +46,6 @@ pub(crate) struct Shown {
     place: Option<Rect>,
     /// None while the pointer is on it.
     going: Option<Task<()>>,
-}
-
-fn rect(bounds: gpui::Bounds<gpui::Pixels>) -> Rect {
-    let (origin, size) = (bounds.origin, bounds.size);
-    Rect::new(origin.x.into(), origin.y.into(), size.width.into(), size.height.into())
 }
 
 impl Workspace {

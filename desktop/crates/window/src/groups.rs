@@ -453,6 +453,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if event.keystroke.key == "escape" && self.cancel_dropping(cx) {
+            return cx.stop_propagation();
+        }
         if !matches!(self.under, Some(Under::Belongs { .. })) {
             return;
         }

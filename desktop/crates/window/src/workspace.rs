@@ -25,6 +25,7 @@ use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
 use crate::checkout::{Checkout, Followed};
 use crate::corner::Shown;
+use crate::dropping::Dropping;
 use crate::groups::Under;
 use crate::keys::{self, CONTEXT, ShowPanel};
 use crate::menu::{Entry, Menu};
@@ -115,6 +116,8 @@ pub struct Workspace {
     pub(crate) asking: bool,
     /// While closed tabs run on.
     pub(crate) grace: Option<Task<()>>,
+    /// A tab is dragged over a pane.
+    pub(crate) dropping: Option<Dropping>,
     /// What is said in the corner.
     pub(crate) corner: Option<Shown>,
     /// Where all below the strip was drawn.
@@ -233,6 +236,7 @@ impl Workspace {
             is_leading: false,
             asking: false,
             grace: None,
+            dropping: None,
             corner: None,
             body: Area::default(),
             place: None,
@@ -1157,6 +1161,7 @@ impl Render for Workspace {
             .child(strip)
             .child(body)
             .children(self.corner_shown(cx))
+            .children(self.dropping_shown(cx))
             .children(self.edge_held(cx))
             .children(self.line_held(cx))
             .children(self.leads(window))

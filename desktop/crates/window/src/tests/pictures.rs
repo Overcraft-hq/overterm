@@ -246,6 +246,29 @@ fn a_menu_over_the_window() {
     }
 }
 
+/// Over the right one of two panes, at its foot.
+#[test]
+fn a_tab_over_the_panes() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 520.0), dark) else { return };
+        let dragged = shot.tab(&format!("\x1b]2;server\x07{PROMPT}"));
+        let front = shot.tab(PROMPT);
+        shot.update(|it, window, cx| {
+            let pane = it.tabs.get(front).unwrap().focused;
+            it.split(pane, Some(overterm_layout::Direction::Right), window, cx);
+        });
+        shot.picture("dropping-before");
+        shot.update(|it, window, cx| {
+            let at = gpui::point(px(640.0), px(440.0));
+            assert!(it.drag_over(dragged, Some(front), at, window, cx));
+        });
+        let picture = shot.picture(if dark { "dropping-dark" } else { "dropping-light" });
+        let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(520.)));
+        let works = color(status::WORKING);
+        assert!(count(&picture, whole, 900.0, works) > 1000, "no place is chosen");
+    }
+}
+
 /// Elsewhere than on a Mac: at the strip's end, and its lists to the left.
 #[test]
 fn the_menus_at_the_strips_end() {

@@ -48,12 +48,12 @@ pub(crate) struct Held {
     grabbed: f32,
 }
 
-fn rect(bounds: Bounds<Pixels>) -> Rect {
+pub(crate) fn rect(bounds: Bounds<Pixels>) -> Rect {
     let Bounds { origin, size } = bounds;
     Rect::new(origin.x.into(), origin.y.into(), size.width.into(), size.height.into())
 }
 
-fn bounds(rect: Rect) -> Bounds<Pixels> {
+pub(crate) fn bounds(rect: Rect) -> Bounds<Pixels> {
     Bounds::new(point(px(rect.x), px(rect.y)), size(px(rect.width), px(rect.height)))
 }
 

@@ -1321,11 +1321,19 @@ done with them and how they are drawn.
   as any other new one.
 - One that is alone for a while (zoomed) is the only one drawn. Going to
   another shows them all again.
+- **A tab dragged down out of the strip is dropped onto a pane** of the tab that
+  was in front as it was taken hold of, and joins that one with all its panes:
+  the one way to have two things side by side that run already. An edge of the
+  pane says which way it is split, the middle does it to the right (`Zone`), and
+  the places are drawn. As far down as the pane's bar the drag is still the
+  strip's; Esc ends it. A name given to the tab by hand is its pane's then. In
+  the Swift app this can't be done by hand: the drag selects the tab it carries,
+  and no tab is dropped onto itself.
 - The panes are placed as they are drawn, from the tree and the room there is
   then. Nothing keeps a pane's size.
 
 Still to be built of the panes: one that takes no input, keys mirrored to all of
-them, a tab dropped into a split, and the ports a pane's program listens on.
+them, and the ports a pane's program listens on.
 
 ### A notice in the corner
 
@@ -1656,6 +1664,7 @@ Mac by hand.
 | `vim` with something unsaved and, in a split beside it, a file with something unsaved; Move Tab to New Window; type in both; then Move Tab to Window, back | The same `vim` and the same text, each time in a window in front that has the keyboard. The first window goes when that was its last tab |
 | The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
 | Windows, Linux: the same three | The same. On Wayland the system places the windows |
+| Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 

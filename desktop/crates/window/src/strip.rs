@@ -112,6 +112,10 @@ struct Press {
     at: Option<Pixels>,
     /// The island a dragged tab is over.
     over: Option<GroupId>,
+    /// The tab that was in front: one is dropped onto its panes.
+    front: Option<TabId>,
+    /// It is over one of them, and not in the strip.
+    is_out: bool,
     /// The second press of two.
     twice: bool,
 }
@@ -184,7 +188,17 @@ impl Strip {
         let from = event.position;
         let start = self.places.get(part).map_or(from.x, |it| it.left());
         let twice = event.click_count == 2;
-        self.press = Some(Press { part, from, held: from.x - start, at: None, over: None, twice });
+        let front = self.workspace.upgrade().and_then(|it| it.read(cx).tabs.selected_id());
+        self.press = Some(Press {
+            part,
+            from,
+            held: from.x - start,
+            at: None,
+            over: None,
+            front,
+            is_out: false,
+            twice,
+        });
         cx.notify();
     }
 
@@ -195,18 +209,25 @@ impl Strip {
         if event.pressed_button != Some(MouseButton::Left) {
             // Let go of where nobody told us.
             self.press = None;
+            self.tell(cx, |it, _| it.dropping = None);
             return cx.notify();
         }
-        let (part, at) = (press.part, event.position.x);
+        let (part, at, front) = (press.part, event.position.x, press.front);
         if press.at.is_none() && (event.position - press.from).magnitude() < STILL {
             return;
         }
         let begins = press.at.replace(at).is_none();
         let frames = self.places.frames();
-        let mut over = None;
+        let (mut over, mut is_out) = (None, false);
         self.tell(cx, |it, cx| {
             if let (true, Part::Tab(tab)) = (begins, part) {
                 it.go_to(tab, window, cx);
+            }
+            if let Part::Tab(tab) = part {
+                is_out = it.drag_over(tab, front, event.position, window, cx);
+                if is_out {
+                    return;
+                }
             }
             let before = it.tabs.strip();
             match part {
@@ -218,7 +239,7 @@ impl Strip {
             }
         });
         if let Some(press) = &mut self.press {
-            press.over = over;
+            (press.over, press.is_out) = (over, is_out);
         }
         cx.notify();
     }
@@ -231,6 +252,7 @@ impl Strip {
         let at = event.position.x;
         let frames = self.places.frames();
         self.tell(cx, |it, cx| match (press.part, press.at) {
+            _ if it.drop_dragged(window, cx) => {}
             (Part::Tab(tab), Some(_)) => {
                 it.tabs.drop_tab(tab, at.into(), &frames);
                 it.settle(window, cx);
@@ -247,6 +269,12 @@ impl Strip {
             }
             (Part::Tab(tab), None) => it.begin_rename(tab, window, cx),
         });
+    }
+
+    /// What was dragged stays where it is.
+    pub(crate) fn let_go(&mut self, cx: &mut Context<Self>) {
+        self.press = None;
+        cx.notify();
     }
 
     /// The pointer everywhere in the window, for as long as a button is held:
@@ -370,7 +398,7 @@ impl Strip {
 
     /// The likeness of what is dragged, where the pointer has it.
     fn ghost(&self, it: &Workspace, cx: &App) -> Option<impl IntoElement + use<>> {
-        let press = self.press.as_ref()?;
+        let press = self.press.as_ref().filter(|it| !it.is_out)?;
         let at = press.at?;
         let shadow = BoxShadow::new(px(0.), px(2.), black().opacity(0.25)).blur_radius(px(6.));
         let (likeness, height, inset) = match press.part {

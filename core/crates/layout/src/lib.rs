@@ -13,6 +13,7 @@ mod closing;
 mod color;
 mod corner;
 mod dragging;
+mod dropping;
 mod groups;
 mod history;
 mod ids;
@@ -37,6 +38,7 @@ pub use closing::{Closing, GRACE, Recent, close_words, ending_words, grace_words
 pub use color::{Rgb, TabColor, Tint};
 pub use corner::corner;
 pub use dragging::{Frames, Span};
+pub use dropping::Zone;
 pub use groups::{Group, Piece};
 pub use history::{History, Place};
 pub use ids::{GroupId, PaneId, TabId};

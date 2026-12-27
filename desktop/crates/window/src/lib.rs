@@ -32,6 +32,7 @@ mod checkout;
 mod closing;
 pub mod commands;
 mod corner;
+mod dropping;
 mod files;
 mod groups;
 mod icons;
