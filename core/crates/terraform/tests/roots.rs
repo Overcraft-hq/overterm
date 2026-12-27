@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use overterm_terraform::config::Config;
 use overterm_terraform::disk::{Checkout, Workspace, is_workspace};
@@ -324,7 +324,9 @@ fn a_persons_own_folder_is_never_gone_through() {
     let open = |top: &str, home: &str| Checkout::open(&made.path(top), &made.path(home));
     assert!(open("repo", "repo").is_none(), "their own, with a repository in it");
     assert!(open("", "repo").is_none(), "what it is in");
-    assert!(Checkout::open(Path::new("/"), &made.path("home")).is_none());
+    let home = made.path("home");
+    let above = home.ancestors().last().unwrap();
+    assert!(Checkout::open(above, &home).is_none(), "the whole disk");
     assert!(open("nothing", "home").is_none());
     assert!(open("repo/main.tf", "home").is_none());
     assert!(open("repo", "home").is_some());
