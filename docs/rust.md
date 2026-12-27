@@ -1582,6 +1582,12 @@ The Swift app decides what a list shows, `kubectl` how it says it.
 - **What is left out**: `last-applied-configuration` and all other annotations
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
+- **A cell ends where a manifest begins** (`manifest`), whatever its kind. What
+  failed to be applied is quoted in a condition, a Secret too, and no masking
+  knows a value by the name `pin`. A cell may also just say `data: 3 keys` or name
+  an object as JSON, so it takes a field with more under it, or two that each begin
+  a line. Of a message, which is nothing else, one is enough. An object's name is
+  never cut: it is what the object is asked for by.
 - **Another crate may keep more of a row** (`Listing::keeping`): it is given each
   object's metadata and says which texts to keep. This crate doesn't know what
   they mean, only that a row in which one changed is another row. A Secret's
@@ -1596,7 +1602,7 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 | | |
 |---|---|
-| A list read, 1.7 MB | 5.0 to 5.2 ms; 2.3 MB kept |
+| A list read, 1.7 MB | 5.8 to 6.2 ms, 0.8 of it the look for a manifest; 2.3 MB kept |
 | The same with 11 KB of metadata an object, 107 MB | 161 to 167 ms; 3.0 MB kept |
 | The order, and a sorted and filtered view | 0.3 MB more |
 | One row changed: read, applied, the view right again | 15 µs |
@@ -1688,6 +1694,17 @@ is handed.
   kind of its is served is seen, that it "runs in another cluster" is read from
   that and the marks, and where only the label charts have too is there, neither
   is said.
+- **What is under an object its owners say** (`children`, `tree`), never a name that
+  begins alike. A pod has its own health and counts for nothing in the app's, as
+  in Argo CD; what carries a copy of an object's mark is shown under that object
+  and said to be no member.
+- **What a page shows is asked for once** (`opened`): the objects of one app, fifty
+  at most and four at a time, then what is under them, as rows. Nothing is
+  followed, and what couldn't be read is said beside what was. Each object it read
+  is given to the section, so the two say the same.
+- **What only an Application knows has its row all the same** (`about`), which says
+  where that is. Whether Argo CD will undo a change nobody here can tell, so it is
+  said that it may.
 
 Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how any
 of it is drawn. The objects in the tests are made up, and git runs there in a folder

@@ -61,6 +61,10 @@ impl Reason {
     }
 }
 
+/// How an app is that only the label makes which charts have too.
+pub(crate) const PROBABLY: &str = "only probably Argo CD's, grouped by app.kubernetes.io/instance \
+                                   — a label Helm and kustomize set too.";
+
 /// `1 app`, `12 apps`.
 fn counted(count: usize, what: &str) -> String {
     format!("{count} {what}{}", if count == 1 { "" } else { "s" })
@@ -162,16 +166,14 @@ impl Above<'_> {
             if reading.is_reading() {
                 return Some(reading.nothing());
             }
-            const ONLY: &str = "only probably Argo CD's, grouped by app.kubernetes.io/instance — \
-                                a label Helm and kustomize set too.";
             return Some(if reading.is_whole() {
                 let these =
                     if is_one { "this app is".into() } else { format!("these {apps} apps are") };
-                format!("No Argo CD tracking id is here: {these} {ONLY}")
+                format!("No Argo CD tracking id is here: {these} {PROBABLY}")
             } else {
                 let are = if is_one { "is" } else { "are" };
                 format!(
-                    "No Argo CD tracking id in what could be read: at least {} {are} {ONLY} Not \
+                    "No Argo CD tracking id in what could be read: at least {} {are} {PROBABLY} Not \
                      read: {}.",
                     counted(apps, "app"),
                     reading.unread().join("; ")

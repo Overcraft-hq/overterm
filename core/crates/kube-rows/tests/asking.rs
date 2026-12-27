@@ -27,6 +27,9 @@ fn a_list_is_asked_for_in_pages_of_rows() {
     let ask = shop.page(None);
     assert_eq!(ask.path, "/api/v1/namespaces/shop/pods?limit=500&includeObject=None");
     assert_eq!(ask.accept, format!("{TABLE}, application/json"));
+    let ask = shop.first(200);
+    assert_eq!(ask.path, "/api/v1/namespaces/shop/pods?limit=200&includeObject=None");
+    assert_eq!(ask.accept, TABLE, "for a look nobody is sent whole objects");
     let (selectors, _) =
         Selectors::read(&Filter::new("label:app=web field:status.phase!=Running,spec.nodeName=n1"));
     assert_eq!(

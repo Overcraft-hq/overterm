@@ -9,6 +9,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use crate::app::App;
+use crate::image;
 use crate::ladder::{Peers, State};
 use crate::object::{Key, Object, Role, Tool};
 use crate::repository::Repository;
@@ -148,7 +149,7 @@ impl Belongs {
     /// is in its Application.
     pub(crate) fn of_app(app: &App) -> Self {
         Self {
-            source: app.images().first().map(|image| Heading::Image(without_tag(image).into())),
+            source: app.images().first().map(|image| Heading::Image(image::parts(image).0.into())),
             destination: Some(Heading::of_namespaces(app.namespaces())),
             ..Self::default()
         }
@@ -165,16 +166,6 @@ impl Belongs {
             owner: None,
             destination: is_source.then_some(Heading::Sources),
         }
-    }
-}
-
-/// `registry.acme.example:5000/acme/web:4.12.0` without its tag and digest.
-fn without_tag(image: &str) -> &str {
-    let name = image.split_once('@').map_or(image, |(name, _)| name);
-    // What comes after a colon and has a slash is a port and a path.
-    match name.rsplit_once(':') {
-        Some((before, tag)) if !tag.contains('/') => before,
-        _ => name,
     }
 }
 
@@ -416,22 +407,5 @@ mod tests {
         assert_eq!(names, sorted);
         assert_eq!(natural("a007"), natural("A7"));
         assert!(natural(&"9".repeat(1_000)) > natural(&"8".repeat(1_000)), "of any length");
-    }
-
-    #[test]
-    fn an_image_without_its_tag() {
-        for (image, name) in [
-            ("registry.acme.example/acme/web:4.12.0", "registry.acme.example/acme/web"),
-            ("registry.acme.example:5000/acme/web", "registry.acme.example:5000/acme/web"),
-            (
-                "registry.acme.example:5000/acme/web:1@sha256:ab",
-                "registry.acme.example:5000/acme/web",
-            ),
-            ("web@sha256:ab", "web"),
-            ("web", "web"),
-            (":", ""),
-        ] {
-            assert_eq!(without_tag(image), name, "{image}");
-        }
     }
 }

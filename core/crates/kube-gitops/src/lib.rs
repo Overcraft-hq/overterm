@@ -40,12 +40,16 @@
 //! - [`section`]: all of it as rows; [`filter`], [`groups`]: some of them, put
 //!   together by what they have in common.
 //! - [`above`], [`hover`]: what is said over them, and of each at length.
+//! - [`tree`], [`about`]: the page of an app that only marks tell of; [`opened`],
+//!   [`children`]: what is asked for while it is open.
 //! - [`command`]: the line that asks Argo CD's or Flux's own program.
 
+pub mod about;
 pub mod above;
 pub mod app;
 pub mod apps;
 pub mod beside;
+pub mod children;
 pub mod command;
 pub mod detail;
 pub mod filter;
@@ -53,12 +57,14 @@ pub mod git;
 pub mod groups;
 pub mod health;
 pub mod hover;
+mod image;
 pub mod ladder;
 pub mod lists;
 pub mod marked;
 pub mod message;
 pub mod minute;
 pub mod object;
+pub mod opened;
 pub mod owner;
 pub mod path;
 mod plain;
@@ -72,6 +78,7 @@ pub mod source;
 pub mod summary;
 pub mod time;
 pub mod tracking;
+pub mod tree;
 mod wire;
 pub mod workload;
 

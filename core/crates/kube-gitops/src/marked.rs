@@ -189,6 +189,16 @@ fn is_installation(text: &str) -> bool {
 }
 
 impl Marked {
+    /// Whether Argo CD deploys it: by its own id or else by its own label, and not
+    /// by the label that charts have too. What was copied is of another.
+    pub fn is_argos(&self) -> bool {
+        match self.tracking {
+            Tracking::Own(_) => true,
+            Tracking::Copied(_) => false,
+            Tracking::None | Tracking::Unreadable => self.argo_instance.is_some(),
+        }
+    }
+
     /// What a row keeps for [`of_row`](Self::of_row): see
     /// [`Listing::keeping`](overterm_kube_rows::ask::Listing::keeping).
     ///
