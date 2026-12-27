@@ -1,0 +1,24 @@
+[package]
+name = "overterm-database"
+description = "What a database client knows without a database: SQL as text, values as text, completion, exports, the connections file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hmac = "0.13"
+icu_normalizer.workspace = true
+jiff.workspace = true
+overterm-platform = { path = "../platform" }
+regex.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+tempfile.workspace = true

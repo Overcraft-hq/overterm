@@ -1,0 +1,8 @@
+{"answer":"This run doesn't run Docker Scout (an isolated run, or a test).","input":{"failure":"isolated"}}
+{"answer":"docker isn't on this Mac: Scout is its plugin.","input":{"failure":"noDocker"}}
+{"answer":"Docker Scout isn't installed: it comes with Docker Desktop, or as a CLI plugin (github.com/docker/scout-cli).","input":{"failure":"notInstalled"}}
+{"answer":"Docker Scout needs you signed in to Docker: sign in once with docker login, or in Docker Desktop, then scan again.","input":{"failure":"signedOut"}}
+{"answer":"Scout couldn't find x on the engine.","input":{"failure":"notFound(\"x\")"}}
+{"answer":"Scout didn't finish in 1 minute. A big image's first scan can take that long — run it in a tab to watch it.","input":{"failure":"timedOut(minutes: 1)"}}
+{"answer":"Scout didn't finish in 3 minutes. A big image's first scan can take that long — run it in a tab to watch it.","input":{"failure":"timedOut(minutes: 3)"}}
+{"answer":"Scout answered with something other than a report — run it in a tab to see what it says.","input":{"failure":"unreadable"}}

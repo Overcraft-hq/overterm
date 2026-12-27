@@ -1,0 +1,7 @@
+{"answer":"always restarts","input":{"policy":"always","retries":0}}
+{"answer":"restarts unless stopped","input":{"policy":"unless-stopped","retries":0}}
+{"answer":"restarts on failure","input":{"policy":"on-failure","retries":0}}
+{"answer":"restarts on failure, once at most","input":{"policy":"on-failure","retries":1}}
+{"answer":"restarts on failure, 4 times at most","input":{"policy":"on-failure","retries":4}}
+{"answer":"doesn't restart","input":{"policy":"no","retries":0}}
+{"answer":"doesn't restart","input":{"policy":"x","retries":2}}

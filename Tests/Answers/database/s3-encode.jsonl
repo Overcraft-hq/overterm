@@ -1,0 +1,8 @@
+{"answer":"plain","input":{"text":"plain"}}
+{"answer":"a%20b","input":{"text":"a b"}}
+{"answer":"a%2Fb","input":{"text":"a/b"}}
+{"answer":"%C3%A9%F0%9F%98%80","input":{"text":"é😀"}}
+{"answer":"~-._","input":{"text":"~-._"}}
+{"answer":"%2541","input":{"text":"%41"}}
+{"answer":"%2B%3D%26%3F","input":{"text":"+=&?"}}
+{"answer":"","input":{"text":""}}

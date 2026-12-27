@@ -1604,6 +1604,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "fallible-iterator"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4443176a9f2c162692bd3d352d745ef9413eec5782a80d8fd6f8a1ac692a07f7"
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3500,6 +3506,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "libsqlite3-sys"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa"
+dependencies = [
+ "cc",
+ "pkg-config",
+ "vcpkg",
+]
+
+[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4568,6 +4585,55 @@ name = "overterm-command-line"
 version = "0.0.0"
 
 [[package]]
+name = "overterm-database"
+version = "0.0.0"
+dependencies = [
+ "hmac",
+ "icu_normalizer",
+ "jiff 1.1.1",
+ "overterm-answers",
+ "overterm-platform",
+ "regex",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-database-postgres"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "fallible-iterator",
+ "futures",
+ "overterm-database",
+ "postgres-protocol",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "overterm-database-redis"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "overterm-database",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "overterm-database-sqlite"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "libsqlite3-sys",
+ "overterm-database",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-disk"
 version = "0.0.0"
 dependencies = [
@@ -4581,6 +4647,25 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-docker"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "jiff 1.1.1",
+ "overterm-answers",
+ "overterm-command-line",
+ "overterm-logs",
+ "overterm-masking",
+ "overterm-net",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -4716,6 +4801,19 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "overterm-logs"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "icu_normalizer",
+ "overterm-answers",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -5438,6 +5536,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "postgres-protocol"
+version = "0.6.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66fa7b6325c7a79f4910bff926c57c858fd5fcd64ce0d8e8da19ab0719466ce0"
+dependencies = [
+ "base64 0.23.1",
+ "byteorder",
+ "bytes",
+ "fallible-iterator",
+ "hmac",
+ "md-5",
+ "memchr",
+ "rand 0.10.5",
+ "sha2",
+ "stringprep",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5639,6 +5755,7 @@ version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
+ "chacha20",
  "getrandom 0.4.4",
  "rand_core 0.10.1",
 ]
@@ -6604,6 +6721,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "stringprep"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b4df3d392d81bd458a8a621b8bffbd2302a12ffe288a9d931670948749463b1"
+dependencies = [
+ "unicode-bidi",
+ "unicode-normalization",
+ "unicode-properties",
+]
+
+[[package]]
 name = "strum"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7290,6 +7418,12 @@ dependencies = [
  "num-traits",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "vcpkg"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vello_common"

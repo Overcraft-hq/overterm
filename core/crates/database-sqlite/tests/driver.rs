@@ -1,0 +1,180 @@
+//! The driver against SQLite itself, in files of the test's own and in memory
+//! — the cases of Swift's `DatabaseDriverTests` and `SQLErrorPlaceTests` that
+//! need a SQLite.
+
+use std::time::Duration;
+
+use futures::executor::block_on;
+use overterm_database::driver::Driver;
+use overterm_database::result::DatabaseError;
+use overterm_database::sql;
+use overterm_database_sqlite::{SqliteConfig, SqliteDriver};
+
+fn memory() -> SqliteDriver {
+    let driver = SqliteDriver::new(SqliteConfig { path: ":memory:".into(), read_only: false });
+    block_on(driver.connect()).expect("opened");
+    driver
+}
+
+fn run(driver: &SqliteDriver, sql: &str) -> overterm_database::result::QueryResult {
+    block_on(driver.execute(sql, 100)).unwrap_or_else(|error| panic!("{sql}: {error}"))
+}
+
+#[test]
+fn values_as_sqlite_says_them() {
+    let driver = memory();
+    let made = run(
+        &driver,
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, price REAL, note TEXT NOT NULL, data BLOB, odd)",
+    );
+    assert_eq!(made.message.as_deref(), Some("Done"));
+    assert!(made.columns.is_empty());
+    let inserted = run(
+        &driver,
+        "INSERT INTO t VALUES (1, 0.1, 'ığ👍', x'00ff10', NULL), (2, 3.0, 'it''s', NULL, 7), (3, 1e20, '', x'', 2.5)",
+    );
+    assert_eq!(inserted.affected, Some(3));
+    let result = run(&driver, "SELECT * FROM t ORDER BY id");
+    assert_eq!(result.columns, ["id", "price", "note", "data", "odd"]);
+    assert_eq!(result.types, ["INTEGER", "REAL", "TEXT", "BLOB", ""]);
+    let text = |row: usize| result.rows[row].iter().map(|it| it.as_deref()).collect::<Vec<_>>();
+    assert_eq!(text(0), [Some("1"), Some("0.1"), Some("ığ👍"), Some("<3 bytes>"), None]);
+    assert_eq!(text(1), [Some("2"), Some("3.0"), Some("it's"), None, Some("7")]);
+    assert_eq!(text(2), [Some("3"), Some("1.0e+20"), Some(""), Some("<0 bytes>"), Some("2.5")]);
+    let expression = run(&driver, "SELECT 1 + 1 AS two, NULL AS empty");
+    assert_eq!(expression.types, ["", ""], "an expression declares no type");
+    assert!(!expression.truncated);
+}
+
+#[test]
+fn rows_past_the_limit_are_said() {
+    let driver = memory();
+    let result = block_on(driver.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50) SELECT i FROM n", 10))
+        .expect("ran");
+    assert_eq!(result.rows.len(), 10);
+    assert!(result.truncated);
+    let exact = block_on(driver.execute("SELECT 1 UNION ALL SELECT 2", 2)).expect("ran");
+    assert!(!exact.truncated, "as many as the limit is not more");
+}
+
+fn place(driver: &SqliteDriver, sql: &str) -> Option<String> {
+    match block_on(driver.execute(sql, 10)) {
+        Err(DatabaseError::Failed(_, at)) => at.map(|it| sql::substring(sql, &it)),
+        other => panic!("{sql}: {other:?}"),
+    }
+}
+
+/// `SQLErrorPlaceTests.testSQLiteSaysWhere`: the library itself, each error
+/// through the driver.
+#[test]
+fn sqlite_says_where() {
+    let driver = memory();
+    run(&driver, "CREATE TABLE orders (id INTEGER, note TEXT)");
+    for (sql, word) in [
+        ("SELECT id,\r\n 'şğ👍', nope\r\nFROM orders", "nope"),
+        ("SELECT * FORM orders", "FORM"),
+        ("SELECT 'ı' FROM orders o WHERE o.nope = 1", "o"),
+        ("SELECT nofunc(id) FROM orders", "nofunc"),
+    ] {
+        assert_eq!(place(&driver, sql).as_deref(), Some(word), "{sql}");
+    }
+    run(&driver, "CREATE VIEW v AS SELECT id AS total, note FROM orders");
+    run(&driver, "ALTER TABLE orders RENAME TO gone");
+    match block_on(driver.execute("SELECT note FROM nowhere", 1)) {
+        Err(DatabaseError::Failed(message, _)) => {
+            assert!(message.contains("no such table: nowhere"), "{message}")
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_catalog() {
+    let driver = memory();
+    run(&driver, "CREATE TABLE orders (id INTEGER NOT NULL, \"odd \"\"name\"\"\" TEXT)");
+    run(&driver, "CREATE VIEW totals AS SELECT id FROM orders");
+    assert_eq!(block_on(driver.schemas()).expect("schemas"), ["main"]);
+    let tables = block_on(driver.tables("main")).expect("tables");
+    assert_eq!(
+        tables.iter().map(|it| (it.name.as_str(), it.is_view)).collect::<Vec<_>>(),
+        [("orders", false), ("totals", true)]
+    );
+    let columns = block_on(driver.columns("main")).expect("columns");
+    let seen: Vec<(&str, &str, &str, bool)> = columns
+        .iter()
+        .map(|it| (it.table.as_str(), it.name.as_str(), it.kind.as_str(), it.nullable))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("orders", "id", "INTEGER", false),
+            ("orders", "odd \"name\"", "TEXT", true),
+            ("totals", "id", "INTEGER", true)
+        ]
+    );
+}
+
+#[test]
+fn a_read_only_file_is_read_only_at_its_own_level() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("shop.db");
+    let missing = SqliteDriver::new(SqliteConfig { path: path.clone(), read_only: true });
+    match block_on(missing.connect()) {
+        Err(DatabaseError::Failed(message, _)) => {
+            assert!(message.starts_with("No file at "), "{message}")
+        }
+        other => panic!("{other:?}"),
+    }
+    let writer = SqliteDriver::new(SqliteConfig { path: path.clone(), read_only: false });
+    block_on(writer.connect()).expect("made");
+    run(&writer, "CREATE TABLE t (x)");
+    block_on(writer.close());
+    let reader = SqliteDriver::new(SqliteConfig { path, read_only: true });
+    block_on(reader.connect()).expect("opened");
+    match block_on(reader.execute("INSERT INTO t VALUES (1)", 1)) {
+        Err(DatabaseError::Failed(message, _)) => {
+            assert!(message.contains("readonly"), "{message}")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(run(&reader, "SELECT count(*) FROM t").rows, [[Some("0".to_string())]]);
+}
+
+#[test]
+fn not_connected_says_so() {
+    let driver = SqliteDriver::new(SqliteConfig { path: ":memory:".into(), read_only: false });
+    assert_eq!(block_on(driver.execute("SELECT 1", 1)), Err(DatabaseError::NotConnected));
+    block_on(driver.connect()).expect("opened");
+    block_on(driver.close());
+    assert_eq!(block_on(driver.execute("SELECT 1", 1)), Err(DatabaseError::NotConnected));
+}
+
+#[test]
+fn a_transaction_is_known() {
+    let driver = memory();
+    assert_eq!(driver.in_transaction(), Some(false));
+    run(&driver, "BEGIN");
+    assert_eq!(driver.in_transaction(), Some(true));
+    run(&driver, "ROLLBACK");
+    assert_eq!(driver.in_transaction(), Some(false));
+}
+
+#[test]
+fn a_running_statement_is_stopped_from_beside_it() {
+    let driver = std::sync::Arc::new(memory());
+    let running = {
+        let driver = driver.clone();
+        std::thread::spawn(move || {
+            block_on(driver.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n", 1))
+        })
+    };
+    std::thread::sleep(Duration::from_millis(300));
+    block_on(driver.cancel_running().expect("it can")).expect("asked");
+    match running.join().expect("joined") {
+        Err(DatabaseError::Failed(message, _)) => {
+            assert!(message.contains("interrupt"), "{message}")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(run(&driver, "SELECT 1").rows, [[Some("1".to_string())]], "the connection goes on");
+}

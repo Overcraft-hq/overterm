@@ -1,0 +1,6 @@
+{"answer":"pw=•••••• •••••• made-up_x _made-up (••••••)","input":{"text":"pw=made-up made-up made-up_x _made-up (made-up)","values":["made-up"]}}
+{"answer":"•••••• ••••••","input":{"text":"abc abcdef","values":["abc","abcdef"]}}
+{"answer":"•••••• ••••••","input":{"text":"a.b a.b","values":["a.b"]}}
+{"answer":"••••••é ••••••","input":{"text":"café caf","values":["caf"]}}
+{"answer":"nothing","input":{"text":"nothing","values":[]}}
+{"answer":"x","input":{"text":"x","values":[""]}}

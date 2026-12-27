@@ -31,8 +31,10 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/terraform-agents` | what an agent may ask of Terraform, as the bridge's tools |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
+| `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net`, a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written; what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
+| `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |

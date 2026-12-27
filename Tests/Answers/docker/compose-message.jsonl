@@ -1,0 +1,7 @@
+{"answer":"service \"web\" refers to undefined volume data: invalid compose project","input":{"status":1,"stderr":"time=\"2026\" level=warning msg=\"The \\\"X\\\" variable is not set\"\nservice \"web\" refers to undefined volume data: invalid compose project\n"}}
+{"answer":"no configuration file provided: not found","input":{"status":1,"stderr":"level=error msg=\"no configuration file provided: not found\""}}
+{"answer":"docker compose config failed (15).","input":{"status":15,"stderr":""}}
+{"answer":"docker compose config didn't answer in time.","input":{"status":-1,"stderr":"anything"}}
+{"answer":"a\nb\nc","input":{"status":1,"stderr":"a\r\nb\n\nc\nd\n   \n"}}
+{"answer":"only\"","input":{"status":2,"stderr":"  msg=\"only\"   "}}
+{"answer":"unterminated","input":{"status":1,"stderr":"msg=\"unterminated"}}

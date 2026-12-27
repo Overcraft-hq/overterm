@@ -1,0 +1,6 @@
+{"answer":true,"input":{"planned":{"name":"shop","workingDir":"/w/shop"},"project":{"configFiles":[],"name":"shop","workingDir":null}}}
+{"answer":true,"input":{"planned":{"name":"shop","workingDir":"/w/shop/"},"project":{"configFiles":[],"name":"other","workingDir":"/w/shop"}}}
+{"answer":true,"input":{"planned":{"name":"shop","workingDir":"/w/shop"},"project":{"configFiles":["/w/shop/compose.yaml"],"name":"other","workingDir":"/w/shop"}}}
+{"answer":false,"input":{"planned":{"name":"shop","workingDir":"/w/shop"},"project":{"configFiles":["/w/shop/custom.yaml"],"name":"other","workingDir":"/w/shop"}}}
+{"answer":true,"input":{"planned":{"name":"shop","workingDir":"/w/shop/"},"project":{"configFiles":["/w/shop/docker-compose.yml"],"name":"other","workingDir":"/w/x"}}}
+{"answer":false,"input":{"planned":{"name":"shop","workingDir":null},"project":{"configFiles":[],"name":"other","workingDir":"/w/shop"}}}

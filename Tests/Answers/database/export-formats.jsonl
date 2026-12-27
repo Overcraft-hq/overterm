@@ -1,0 +1,5 @@
+{"answer":{"extension":"tsv","title":"Tab-Separated"},"input":{"format":"tsv"}}
+{"answer":{"extension":"csv","title":"CSV"},"input":{"format":"csv"}}
+{"answer":{"extension":"json","title":"JSON"},"input":{"format":"json"}}
+{"answer":{"extension":"md","title":"Markdown Table"},"input":{"format":"markdown"}}
+{"answer":{"extension":"sql","title":"INSERT Statements"},"input":{"format":"insert"}}

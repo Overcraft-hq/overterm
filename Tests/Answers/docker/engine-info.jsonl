@@ -1,0 +1,3 @@
+{"answer":{"containerdStore":true,"platform":null},"input":{"info":"{\"DriverStatus\":[[\"driver-type\",\"io.containerd.snapshotter.v1\"]]}"}}
+{"answer":{"containerdStore":false,"platform":{"architecture":"arm64","description":"linux/arm64","os":"linux","short":"arm64","variant":null}},"input":{"info":"{\"DriverStatus\":[[\"Backing Filesystem\",\"extfs\"]],\"Architecture\":\"aarch64\",\"OSType\":\"linux\"}"}}
+{"answer":{"containerdStore":false,"platform":null},"input":{"info":"{}"}}

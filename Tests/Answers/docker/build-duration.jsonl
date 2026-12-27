@@ -1,0 +1,6 @@
+{"answer":"0.0 s","input":{"seconds":0}}
+{"answer":"6.9 s","input":{"seconds":6.9400000000000004}}
+{"answer":"60.0 s","input":{"seconds":59.960000000000001}}
+{"answer":"1 min 0 s","input":{"seconds":60}}
+{"answer":"2 min 14 s","input":{"seconds":134.5}}
+{"answer":"62 min 5 s","input":{"seconds":3725}}

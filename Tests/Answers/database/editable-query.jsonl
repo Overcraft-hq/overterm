@@ -1,0 +1,42 @@
+{"answer":{"name":"orders","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM orders LIMIT 100;"}}
+{"answer":{"name":"orders","named":["id","note"],"schema":"public","star":false},"input":{"sql":"select id, o.note from public.orders o where id > 1 order by id desc limit 10 offset 5"}}
+{"answer":{"name":"my\"table","named":["a b","c"],"schema":"my schema","star":false},"input":{"sql":"SELECT \"a b\", `c` FROM \"my schema\".\"my\"\"table\" AS t"}}
+{"answer":{"name":"t","named":["rowid"],"schema":null,"star":true},"input":{"sql":"SELECT rowid, * FROM t"}}
+{"answer":{"name":"t","named":[],"schema":null,"star":true},"input":{"sql":"SELECT t.* FROM t"}}
+{"answer":{"name":"a","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM a WHERE id IN (SELECT a_id FROM b JOIN c ON c.id = b.c_id GROUP BY a_id)"}}
+{"answer":{"name":"a","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM a -- JOIN b\nWHERE note = 'x JOIN y'"}}
+{"answer":{"name":"t","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM t FETCH FIRST 10 ROWS ONLY"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM a JOIN b ON a.id = b.id"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM a, b"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM a LEFT JOIN b USING (id)"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT status FROM a GROUP BY status"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT DISTINCT status FROM a"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM a UNION SELECT * FROM b"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT 1"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM (SELECT * FROM a) s"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM a NATURAL JOIN b"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * INTO b FROM a"}}
+{"answer":{"refused":"Rows are edited when the columns are selected by name or *, not computed or renamed."},"input":{"sql":"SELECT email AS id FROM users"}}
+{"answer":{"refused":"Rows are edited when the columns are selected by name or *, not computed or renamed."},"input":{"sql":"SELECT count(*) FROM users"}}
+{"answer":{"refused":"Rows are edited when the columns are selected by name or *, not computed or renamed."},"input":{"sql":"SELECT a + 1 FROM users"}}
+{"answer":{"refused":"One statement at a time."},"input":{"sql":"SELECT * FROM a; SELECT * FROM b"}}
+{"answer":{"name":"a","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM a WHERE b IS NOT DISTINCT FROM c"}}
+{"answer":{"name":"a","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM a WHERE b IS DISTINCT FROM c"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":""}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT"}}
+{"answer":{"refused":"Rows are edited when the columns are selected by name or *, not computed or renamed."},"input":{"sql":"SELECT *"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM s.t.u"}}
+{"answer":{"name":"odd name","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM [odd name]"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT a, FROM t"}}
+{"answer":{"name":"t","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM t x WHERE (a, b) IN ((1, 2))"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM t t2, u"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT 'x' FROM t"}}
+{"answer":{"name":"tablö","named":["ä"],"schema":null,"star":false},"input":{"sql":"SELECT ä FROM tablö"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM t WINDOW w AS ()"}}
+{"answer":{"name":"t","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM t ORDER BY a; "}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT * FROM t FOR UPDATE"}}
+{"answer":{"refused":"Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION."},"input":{"sql":"SELECT NULL FROM t"}}
+{"answer":{"name":"t","named":["NULL"],"schema":null,"star":false},"input":{"sql":"SELECT \"NULL\" FROM t"}}
+{"answer":{"name":"t","named":[],"schema":null,"star":true},"input":{"sql":"select * from t # mysql comment\n where a = 1"}}
+{"answer":{"name":"t","named":[],"schema":null,"star":true},"input":{"sql":"SELECT * FROM t WHERE a = 'it''s \\' JOIN'"}}

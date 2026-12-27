@@ -1,0 +1,22 @@
+{"answer":1793095200,"input":{"stamp":"2026-10-27T10:00:00Z"}}
+{"answer":1793095200,"input":{"stamp":"2026-10-27T10:00:00.123456789Z"}}
+{"answer":1793075400,"input":{"stamp":"2026-10-27T10:00:00+05:30"}}
+{"answer":1793115000,"input":{"stamp":"2026-10-27T10:00:00.5-05:30"}}
+{"answer":1793075400,"input":{"stamp":"2026-10-27T10:00:00+0530"}}
+{"answer":1793077200,"input":{"stamp":"2026-10-27T10:00:00+05"}}
+{"answer":-1,"input":{"stamp":"1969-12-31T23:59:59Z"}}
+{"answer":0,"input":{"stamp":"1970-01-01T00:00:00Z"}}
+{"answer":1709208000,"input":{"stamp":"2024-02-29T12:00:00Z"}}
+{"answer":1772445600,"input":{"stamp":"2026-02-30T10:00:00Z"}}
+{"answer":null,"input":{"stamp":"2026-13-01T10:00:00Z"}}
+{"answer":null,"input":{"stamp":"2026-10-27T25:00:00Z"}}
+{"answer":null,"input":{"stamp":"2026-10-27T10:00:60Z"}}
+{"answer":null,"input":{"stamp":"2026-10-32T10:00:00Z"}}
+{"answer":null,"input":{"stamp":"2026-10-27T10:00:00"}}
+{"answer":null,"input":{"stamp":"2026-10-27 10:00:00Z"}}
+{"answer":null,"input":{"stamp":"2026-10-27t10:00:00Z"}}
+{"answer":null,"input":{"stamp":"2026-10-27T10:00Z"}}
+{"answer":null,"input":{"stamp":""}}
+{"answer":null,"input":{"stamp":"Timeout"}}
+{"answer":null,"input":{"stamp":"2026-10-27"}}
+{"answer":1793095200,"input":{"stamp":"2026-10-27T10:00:00Zjunk"}}

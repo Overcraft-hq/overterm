@@ -1,0 +1,10 @@
+{"answer":true,"input":{"version":"5.6.0"}}
+{"answer":true,"input":{"version":"v2.24.4"}}
+{"answer":true,"input":{"version":"2.29.1-desktop.1"}}
+{"answer":false,"input":{"version":"2.24.3"}}
+{"answer":false,"input":{"version":"1.29.2"}}
+{"answer":false,"input":{"version":"x"}}
+{"answer":false,"input":{"version":""}}
+{"answer":false,"input":{"version":"2.24"}}
+{"answer":true,"input":{"version":"v3"}}
+{"answer":true,"input":{"version":" 2.30.0\n"}}

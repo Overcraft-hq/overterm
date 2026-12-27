@@ -1,0 +1,14 @@
+{"answer":{"displayName":"shadow","name":"shadow","namespace":"debian","purl":"pkg:deb/debian/shadow@1%3A4.8.1-1?os_distro=bullseye&os_name=debian&os_version=11","reference":"pkg:deb/debian/shadow@1%3A4.8.1-1?os_distro=bullseye&os_name=debian&os_version=11","type":"deb","version":"1:4.8.1-1"},"input":{"purl":"pkg:deb/debian/shadow@1%3A4.8.1-1?os_distro=bullseye&os_name=debian&os_version=11"}}
+{"answer":{"displayName":"@babel/traverse","name":"traverse","namespace":"@babel","purl":"pkg:npm/%40babel/traverse@7.22.5","reference":"pkg:npm/%40babel/traverse@7.22.5","type":"npm","version":"7.22.5"},"input":{"purl":"pkg:npm/%40babel/traverse@7.22.5"}}
+{"answer":{"displayName":"golang.org/x/net","name":"net","namespace":"golang.org/x","purl":"pkg:golang/golang.org/x/net@v0.17.0","reference":"pkg:golang/golang.org/x/net@v0.17.0","type":"golang","version":"v0.17.0"},"input":{"purl":"pkg:golang/golang.org/x/net@v0.17.0"}}
+{"answer":{"displayName":"io.netty:netty-codec-http2","name":"netty-codec-http2","namespace":"io.netty","purl":"pkg:maven/io.netty/netty-codec-http2@4.1.100.Final","reference":"pkg:maven/io.netty/netty-codec-http2@4.1.100.Final","type":"maven","version":"4.1.100.Final"},"input":{"purl":"pkg:maven/io.netty/netty-codec-http2@4.1.100.Final"}}
+{"answer":{"displayName":"django","name":"django","namespace":null,"purl":"pkg:pypi/django@1.11.1?repository_url=https://x.example/simple#src/django","reference":"pkg:pypi/django@1.11.1?repository_url=https://x.example/simple#src/django","type":"pypi","version":"1.11.1"},"input":{"purl":"pkg:pypi/django@1.11.1?repository_url=https://x.example/simple#src/django"}}
+{"answer":{"displayName":"@babel/core","name":"core","namespace":"@babel","purl":"pkg:npm/@babel/core","reference":"pkg:npm/@babel/core","type":"npm","version":null},"input":{"purl":"pkg:npm/@babel/core"}}
+{"answer":null,"input":{"purl":"not-a-purl"}}
+{"answer":null,"input":{"purl":"pkg:"}}
+{"answer":{"displayName":"x","name":"x","namespace":"alpine","purl":"PKG:Apk/alpine/x@","reference":"PKG:Apk/alpine/x@","type":"apk","version":null},"input":{"purl":"PKG:Apk/alpine/x@"}}
+{"answer":{"displayName":"curl","name":"curl","namespace":"fedora","purl":"pkg:rpm/fedora/curl@7.0","reference":"pkg:rpm/fedora/curl@7.0","type":"rpm","version":"7.0"},"input":{"purl":" pkg:rpm/fedora/curl@7.0 "}}
+{"answer":null,"input":{"purl":"pkg:/x"}}
+{"answer":{"displayName":"b","name":"b","namespace":"a","purl":"pkg://deb//a//b@1","reference":"pkg://deb//a//b@1","type":"deb","version":"1"},"input":{"purl":"pkg://deb//a//b@1"}}
+{"answer":{"displayName":"bad","name":"bad","namespace":"%zz","purl":"pkg:deb/%zz/bad@%E9","reference":"pkg:deb/%zz/bad@%E9","type":"deb","version":"%E9"},"input":{"purl":"pkg:deb/%zz/bad@%E9"}}
+{"answer":{"displayName":"pacman","name":"pacman","namespace":"arch","purl":"pkg:alpm/arch/pacman@6","reference":"pkg:alpm/arch/pacman@6","type":"alpm","version":"6"},"input":{"purl":"pkg:alpm/arch/pacman@6"}}

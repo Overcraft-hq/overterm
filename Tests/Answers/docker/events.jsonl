@@ -1,0 +1,6 @@
+{"answer":{"listed":true,"typeRead":true,"verb":"health_status"},"input":{"event":"{\"Type\":\"container\",\"Action\":\"health_status: healthy\",\"Actor\":{\"ID\":\"abc\",\"Attributes\":{\"name\":\"web\"}},\"time\":1}"}}
+{"answer":{"listed":false,"typeRead":true,"verb":"exec_start"},"input":{"event":"{\"Type\":\"container\",\"Action\":\"exec_start: sh -c true\",\"Actor\":{\"ID\":\"abc\"}}"}}
+{"answer":{"listed":true,"typeRead":true,"verb":"pull"},"input":{"event":"{\"Type\":\"image\",\"Action\":\"pull\",\"Actor\":{\"ID\":\"nginx\"}}"}}
+{"answer":{"listed":false,"typeRead":true,"verb":""},"input":{"event":"{\"Type\":\"container\",\"Action\":\"\",\"Actor\":{\"ID\":\"abc\"}}"}}
+{"answer":{"listed":true,"typeRead":true,"verb":"stop"},"input":{"event":"{\"Type\":\"container\",\"Action\":\" stop \",\"Actor\":{\"ID\":\"abc\"}}"}}
+{"answer":null,"input":{"event":"{\"Type\":\"container\",\"Action\":\"stop\"}"}}

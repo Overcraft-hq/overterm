@@ -1,0 +1,5 @@
+{"answer":{"composeProject":"shop","isAnonymous":false,"shortName":"shop_data"},"input":{"volume":"{\"Name\":\"shop_data\",\"Driver\":\"local\",\"Mountpoint\":\"/var/lib/docker/volumes/shop_data/_data\",\"Labels\":{\"com.docker.compose.project\":\"shop\"}}"}}
+{"answer":{"composeProject":null,"isAnonymous":false,"shortName":"ab12ab12ab12"},"input":{"volume":"{\"Name\":\"ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12\",\"Driver\":\"local\",\"Mountpoint\":\"/m\"}"}}
+{"answer":{"composeProject":null,"isAnonymous":false,"shortName":"ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12z"},"input":{"volume":"{\"Name\":\"ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12z\",\"Driver\":\"local\",\"Mountpoint\":\"/m\"}"}}
+{"answer":{"composeProject":null,"isAnonymous":true,"shortName":"anon-but-nam"},"input":{"volume":"{\"Name\":\"anon-but-named\",\"Driver\":\"local\",\"Mountpoint\":\"/m\",\"Labels\":{\"com.docker.volume.anonymous\":\"\"}}"}}
+{"answer":null,"input":{"volume":"{\"Name\":\"x\",\"Driver\":\"local\"}"}}
