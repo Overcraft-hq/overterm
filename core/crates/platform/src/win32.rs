@@ -23,10 +23,10 @@ use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{GetTokenInformation, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Threading::{
-    CreateEventW, GetCurrentProcess, INFINITE, OpenProcessToken, ResetEvent, SetEvent,
-    WaitForMultipleObjects,
+    CreateEventW, EVENT_MODIFY_STATE, GetCurrentProcess, INFINITE, OpenEventW, OpenProcessToken,
+    ResetEvent, SetEvent, WaitForMultipleObjects,
 };
-use windows::core::PWSTR;
+use windows::core::{HSTRING, PWSTR};
 
 /// The system's own number of an error, which `std` knows by kind; the crate
 /// has it wrapped in another.
@@ -70,6 +70,26 @@ impl Event {
     pub(crate) fn new() -> io::Result<Self> {
         // SAFETY: no pointer is passed, and the new handle is nobody else's.
         unsafe { Ok(Self(owned(CreateEventW(None, true, false, None).map_err(error)?))) }
+    }
+
+    /// One that others find by its name, and that is reset by the wait that
+    /// it ends. The same one if it is there already.
+    pub(crate) fn named(name: &str) -> io::Result<Self> {
+        // SAFETY: the name is ended by a zero and there until the call returns;
+        // the new handle is nobody else's.
+        unsafe {
+            let event = CreateEventW(None, false, false, &HSTRING::from(name)).map_err(error)?;
+            Ok(Self(owned(event)))
+        }
+    }
+
+    /// Somebody else's of that name, to be rung.
+    pub(crate) fn find(name: &str) -> Option<Self> {
+        // SAFETY: as above.
+        unsafe {
+            let event = OpenEventW(EVENT_MODIFY_STATE, false, &HSTRING::from(name)).ok()?;
+            Some(Self(owned(event)))
+        }
     }
 
     pub(crate) fn raw(&self) -> HANDLE {

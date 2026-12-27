@@ -3,6 +3,7 @@
 use std::fmt;
 use std::io;
 use std::os::fd::OwnedFd;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -90,6 +91,27 @@ impl Processes {
     /// it would die too.
     pub fn hold_detached(&self, command: Command) -> Result<Held, ProcessError> {
         Held::start(&self.0, command)
+    }
+
+    /// The same with a launcher in front, for a program whose end somebody has
+    /// to know who wasn't there: the app's next run finds it in the file
+    /// `outcome` ([`Outcome`]), which isn't there yet and whose folder is. The
+    /// launcher is this app's own program again
+    /// ([`run_if_asked`](super::warden::run_if_asked)), so there has to be a
+    /// [`Guard`]. It starts the program, hears every interrupt it hears and
+    /// goes on waiting, ends what the program leaves behind and writes the
+    /// file. It says nothing itself: the environment, the folder, the streams
+    /// and the rest are the program's, handed on.
+    ///
+    /// The [`Held::id`] is the launcher's, and so is what [`Detached`] says.
+    /// Killed alone, it leaves no file and the program running, which the
+    /// launcher's [`session`](ProcessId::session) still names.
+    /// [`Signal::Kill`] ends both, and there is no file either.
+    ///
+    /// [`Outcome`]: crate::process::Outcome
+    /// [`Detached`]: super::Detached
+    pub fn hold_launched(&self, command: Command, outcome: &Path) -> Result<Held, ProcessError> {
+        Held::launch(&self.0, command, outcome)
     }
 
     /// Signals what a detached program started here or by an earlier run of
@@ -232,6 +254,11 @@ impl Inner {
             // Killed and still not gone: stuck in the kernel. Collected later.
             live.detached.push(member.leader.clone());
         }
+    }
+
+    /// The app's program, which guards, and launches what is to outlive it.
+    pub(super) fn program(&self) -> Option<&Path> {
+        self.warden.as_ref().map(Warden::program)
     }
 
     pub(super) fn let_go(&self, leader: Arc<Leader>) {

@@ -1,8 +1,10 @@
 use std::fmt;
 use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::launcher;
 use super::leader::Leader;
 use super::processes::Inner;
 use super::spawn::{Hold, Plan, collect_failed, exec_error, start_error};
@@ -14,14 +16,38 @@ pub struct Held {
     inner: Arc<Inner>,
     leader: Option<Arc<Leader>>,
     hold: Option<Hold>,
-    program: std::path::PathBuf,
-    folder: Option<std::path::PathBuf>,
+    program: PathBuf,
+    folder: Option<PathBuf>,
 }
 
 impl Held {
     pub(super) fn start(inner: &Arc<Inner>, command: Command) -> Result<Self, ProcessError> {
         let (program, folder) = (command.program.clone(), command.directory.clone());
-        let plan = Plan::new(command)?.in_a_session();
+        Self::of(inner, Plan::new(command)?, program, folder)
+    }
+
+    /// With a launcher in front of it.
+    pub(super) fn launch(
+        inner: &Arc<Inner>,
+        command: Command,
+        outcome: &Path,
+    ) -> Result<Self, ProcessError> {
+        let Some(launcher) = inner.program() else {
+            return Err(ProcessError::Refused("there is no program of the app's to launch it"));
+        };
+        crate::process::outcome::check(&command, outcome)?;
+        let folder = command.directory.clone();
+        let command = launcher::command(launcher, command, outcome);
+        Self::of(inner, Plan::new(command)?.that_listens(), launcher.to_owned(), folder)
+    }
+
+    fn of(
+        inner: &Arc<Inner>,
+        plan: Plan,
+        program: PathBuf,
+        folder: Option<PathBuf>,
+    ) -> Result<Self, ProcessError> {
+        let plan = plan.in_a_session();
         if inner.is_quitting() {
             return Err(ProcessError::Quitting);
         }
@@ -38,7 +64,7 @@ impl Held {
     }
 
     /// Its number and start, which stay the same once it runs. Until then the
-    /// program it runs is the app's own.
+    /// program it runs is the app's own, and a launcher's is that for good.
     pub fn id(&self) -> ProcessId {
         self.leader.as_ref().map_or(ProcessId { pid: 0, start: 0, boot: 0 }, |leader| leader.id)
     }
@@ -105,8 +131,8 @@ pub struct Detached {
 impl Detached {
     /// Kept in a file, it finds the program again in the app's next run:
     /// [`ProcessId::is_running`], [`ProcessId::session`]. How it ended only
-    /// the run that started it can know; a launcher that writes the exit code
-    /// to a file tells the next.
+    /// the run that started it can know, unless it was
+    /// [launched](super::Processes::hold_launched).
     pub fn id(&self) -> ProcessId {
         self.leader.id
     }
@@ -153,17 +179,23 @@ impl ProcessId {
     pub(super) fn signal_session(&self, signal: Signal) -> io::Result<bool> {
         let mut sent = Ok(false);
         for id in self.session() {
-            let Some(pid) = rustix::process::Pid::from_raw(id.pid.cast_signed()) else { continue };
-            if !id.is_running() {
-                continue;
-            }
-            match rustix::process::kill_process(pid, super::leader::number(signal)) {
-                Ok(()) => sent = Ok(true),
-                Err(rustix::io::Errno::SRCH) => {}
-                Err(error) if matches!(sent, Ok(false)) => sent = Err(error.into()),
-                Err(_) => {}
+            match id.signal(signal) {
+                Ok(true) => sent = Ok(true),
+                Err(error) if matches!(sent, Ok(false)) => sent = Err(error),
+                _ => {}
             }
         }
         sent
+    }
+
+    /// This process alone. `false` when it has ended.
+    pub(super) fn signal(&self, signal: Signal) -> io::Result<bool> {
+        let pid = rustix::process::Pid::from_raw(self.pid.cast_signed());
+        let Some(pid) = pid.filter(|_| self.is_running()) else { return Ok(false) };
+        match rustix::process::kill_process(pid, super::leader::number(signal)) {
+            Ok(()) => Ok(true),
+            Err(rustix::io::Errno::SRCH) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 }

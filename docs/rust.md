@@ -123,7 +123,29 @@ is descriptor 3, `/dev/fd/3`. Windows has no such thing: there the app's own is
 open to nobody else and gone when it is closed, and a run reads a copy that
 nobody can change, rename or delete while the program runs. That its path leads
 to it takes that no folder above can be renamed meanwhile: NTFS refuses it while
-a file below is open, and `tests/sealed.rs` tries whether it does.
+a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
+
+**A program that outlives the app**, as Terraform's apply has to:
+
+- `Processes::hold_launched` starts it suspended behind a launcher, the app's own
+  program with an argument of its own (`run_if_asked`). `Held::id` is written
+  down before `release`. The launcher hears an interrupt and goes on waiting,
+  ends what the program leaves, deletes its copy on Windows and writes how it
+  ended to a file (`Outcome`), whole or not at all.
+- **The app's next run** asks `ProcessId::is_running` first and reads the
+  `Outcome` after. Neither: the launcher was killed or the computer went down,
+  and how it ended nobody knows. The program may run on then: `ProcessId::session`
+  still names it on macOS and Linux, on Windows nothing does. As long as the
+  launcher is there, `Processes::signal_session` interrupts the program.
+- **It may not outlive the app after all**: in a job that lets nobody out, as some
+  remote logins on Windows are, it ends with it. `Held::outlives_the_app` says so
+  before it runs, for the person to know. systemd does the same to what a service
+  starts, which nothing says.
+- On Windows the app has no console, nor has its launcher: an interrupt goes to it
+  by an event with a name of this logon's own, and it presses Ctrl-Break for the
+  program alone. From another logon (ssh, another desktop) it isn't heard.
+  GitHub's machine tries all of this with a program of ours. With the real
+  terraform, from an installed app and across a sign-out nobody has yet.
 
 One test is ignored by default, since it mounts a disk image to try the real
 macOS Trash: `cargo test -p overterm-platform -- --ignored`.

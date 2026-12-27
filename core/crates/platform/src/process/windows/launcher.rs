@@ -1,0 +1,210 @@
+//! What is there when a detached program ends, though the app may not be: the
+//! app's own program again, started with an argument of its own.
+//!
+//! The app has no console, being made for windows, and neither has its
+//! launcher: nobody can press Ctrl-Break for it. So who wants to interrupt the
+//! program rings an event whose name follows from the launcher's id, and the
+//! launcher presses the key in the program's console. It hears nothing of that
+//! itself: the program is in a group of its own.
+//!
+//! The program is in a job of its own too, which the launcher ends once the
+//! program has ended. That it ends with the launcher's handle is taken from it
+//! before: a launcher that is killed leaves the program running.
+
+#![allow(unsafe_code, reason = "a handle that was handed on by its number")]
+
+use std::ffi::OsString;
+use std::io;
+use std::os::windows::io::{AsHandle, OwnedHandle};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, HANDLE};
+
+use super::job::Job;
+use super::leader::code;
+use super::line::Word;
+use super::script::Start;
+use super::spawn::{How, Plan, Started};
+use super::warden::press;
+use crate::process::{Command, Environment, Exit, Outcome, ProcessError, ProcessId, Stream};
+use crate::sealed::Lent;
+use crate::win32::{Event, inheritable, owned, raw, wait_for};
+
+pub(super) const ARGUMENT: &str = "--overterm-launch";
+
+/// How long what is ended may take to be gone.
+const MOST: Duration = Duration::from_secs(1);
+
+/// How long a program may take from its start to its console.
+const CONSOLE: Duration = Duration::from_secs(2);
+
+/// What is rung to interrupt the program that `launcher` launched. Whoever
+/// comes first makes it: the app does before the launcher runs.
+pub(super) fn bell(launcher: &ProcessId) -> io::Result<Event> {
+    Event::named(&name(launcher))
+}
+
+/// Rings it. False when `id` is no launcher, or none of this logon.
+pub(super) fn interrupt(id: &ProcessId) -> bool {
+    Event::find(&name(id)).is_some_and(|bell| {
+        bell.ring();
+        true
+    })
+}
+
+fn name(launcher: &ProcessId) -> String {
+    format!(r"Local\overterm-launcher-{launcher}")
+}
+
+/// The launcher in place of `command`, with all that was to be the program's.
+/// The copy it reads stays the caller's until the launcher runs.
+pub(super) fn plan(
+    launcher: &Path,
+    mut command: Command,
+    outcome: &Path,
+) -> Result<(Plan, Option<Lent>), ProcessError> {
+    if command.confined.is_some() {
+        return Err(ProcessError::Refused("a confined program ends with the app"));
+    }
+    // What the launcher could only say as a number.
+    let folder = command.directory.as_deref();
+    Start::of(&command.program, &command.arguments, &command.environment, folder)?;
+    let lent = command.lent.take();
+    // The launcher closes it before it deletes the copy, so it is told which
+    // of its handles that is.
+    let open = lent.as_ref().and_then(|lent| lent.0.file()).map(inheritable).transpose();
+    let open = open.map_err(ProcessError::io("prepare a program's files"))?;
+    let copy = lent.as_ref().map(|lent| lent.name().to_owned()).unwrap_or_default();
+    let number = open.as_ref().map_or(0, |open| raw(open).0 as usize);
+    let mut words: Vec<Word> = [
+        ARGUMENT.into(),
+        outcome.into(),
+        copy,
+        number.to_string().into(),
+        OsString::from(command.program),
+    ]
+    .map(Word::Argument)
+    .into();
+    for word in command.arguments {
+        match word {
+            Word::Argument(_) => words.push(word),
+            Word::Raw(_) => {
+                return Err(ProcessError::Refused("a launched program has whole arguments only"));
+            }
+        }
+    }
+    let command = Command { program: launcher.to_owned(), arguments: words, ..command };
+    let mut plan = Plan::new(command)?;
+    plan.handles.extend(open);
+    Ok((plan, lent))
+}
+
+/// The launcher's whole life. What it ends with is as the program did, for an
+/// app that is still there to see it.
+pub(super) fn launch(mut arguments: impl Iterator<Item = OsString>) -> i32 {
+    // Its streams are the program's, and get no word of its own.
+    std::panic::set_hook(Box::new(|_| {}));
+    let mut next = || arguments.next();
+    let (Some(file), Some(copy), Some(number), Some(program)) = (next(), next(), next(), next())
+    else {
+        return 125;
+    };
+    let number = number.to_str().and_then(|number| number.parse::<usize>().ok()).unwrap_or(0);
+    // SAFETY: the app had this process inherit the handle for this alone, and
+    // tells nobody else of its number.
+    let open = (number != 0).then(|| unsafe { owned(HANDLE(number as *mut _)) });
+    let outcome = run(&PathBuf::from(program), arguments, open);
+    if !copy.is_empty() {
+        // Nobody has it open any more. If somebody has, it is for who empties
+        // the run's folder.
+        let _ = crate::sealed::remove(Path::new(&copy));
+    }
+    // Nobody is there to be told that it can't be written.
+    let _ = outcome.write(&PathBuf::from(file));
+    outcome.code()
+}
+
+fn run(
+    program: &Path,
+    arguments: impl Iterator<Item = OsString>,
+    open: Option<OwnedHandle>,
+) -> Outcome {
+    let started =
+        bell(&ProcessId::current()).map_err(ProcessError::io("listen")).and_then(|bell| {
+            if bell.is_rung() {
+                return Ok(None);
+            }
+            let (started, job) = start(program, arguments, open)?;
+            Ok(Some((bell, started, job)))
+        });
+    let (bell, started, job) = match started {
+        Ok(Some(started)) => started,
+        Ok(None) => return Outcome::Interrupted,
+        Err(error) => return Outcome::NotStarted(number(&error)),
+    };
+    loop {
+        match wait_for(&[raw(&started.process), bell.raw()], None) {
+            Some(0) => break,
+            Some(_) => interrupt_program(&started),
+            None => {}
+        }
+    }
+    let exit = code(raw(&started.process));
+    // What it left behind.
+    let _ = job.terminate();
+    let until = Instant::now() + MOST;
+    while !job.is_empty() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Outcome::Ended(exit.map_or(Exit::Unknown, |code| Exit::Code(code.cast_signed())))
+}
+
+fn start(
+    program: &Path,
+    arguments: impl Iterator<Item = OsString>,
+    open: Option<OwnedHandle>,
+) -> Result<(Started, Job), ProcessError> {
+    let own = |stream: io::Result<OwnedHandle>| {
+        stream.map(|stream| Stream::File(stream.into())).unwrap_or_default()
+    };
+    // A name that begins with `=` is `cmd`'s own way to remember folders.
+    let environment: Environment = std::env::vars_os()
+        .filter(|(name, _)| !name.as_encoded_bytes().starts_with(b"="))
+        .collect();
+    let mut command = Command::new(program, environment)
+        .args(arguments)
+        .stdin(own(io::stdin().as_handle().try_clone_to_owned()))
+        .stdout(own(io::stdout().as_handle().try_clone_to_owned()))
+        .stderr(own(io::stderr().as_handle().try_clone_to_owned()));
+    if let Some(open) = open {
+        // From here on the program alone keeps the copy as it is.
+        command = command.keeps_open(open);
+    }
+    let failed = || ProcessError::io("make a job for a program");
+    let job = Job::new().map_err(failed())?;
+    job.let_go().map_err(failed())?;
+    let (started, _) = Plan::new(command)?
+        .start(How::Beside, &job)
+        .map_err(|source| ProcessError::Start { program: program.to_owned(), source })?;
+    Ok((started, job))
+}
+
+fn number(error: &ProcessError) -> i32 {
+    let source = match error {
+        ProcessError::Start { source, .. } | ProcessError::Io { source, .. } => source,
+        _ => return ERROR_INVALID_PARAMETER.0.cast_signed(),
+    };
+    source.raw_os_error().unwrap_or(0)
+}
+
+/// Its console is there a moment after it is, and for one made for windows
+/// never.
+fn interrupt_program(started: &Started) {
+    let until = Instant::now() + CONSOLE;
+    while !press(started.pid) && Instant::now() < until {
+        if wait_for(&[raw(&started.process)], Some(Duration::from_millis(20))).is_some() {
+            return;
+        }
+    }
+}

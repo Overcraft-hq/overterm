@@ -71,7 +71,7 @@ pub(super) fn lend(sealed: &Sealed, folder: &Path) -> Result<Lent, SealedError> 
     let (mut file, path) = copy.into_parts();
     io::copy(&mut sealed.reader(), &mut file)?;
     drop(file);
-    let mut lent = Lent { file: None, path };
+    let mut lent = Lent { file: None, path, is_left: false };
     let mut how = File::options();
     how.read(true).share_mode(FILE_SHARE_READ.0);
     let file = patiently(|| how.open(&lent.path))?;
@@ -80,15 +80,28 @@ pub(super) fn lend(sealed: &Sealed, folder: &Path) -> Result<Lent, SealedError> 
     Ok(lent)
 }
 
+/// Deletes a program's copy. Whoever had it open may have it for a moment yet.
+pub(crate) fn remove(path: &Path) -> io::Result<()> {
+    patiently(|| fs::remove_file(path))
+}
+
 /// A copy, deleted with this: once the program has ended.
 pub(crate) struct Lent {
     file: Option<File>,
     path: TempPath,
+    /// Somebody else deletes it.
+    is_left: bool,
 }
 
 impl Lent {
     pub(super) fn name(&self) -> &OsStr {
         self.path.as_os_str()
+    }
+
+    /// Leaves it to a launcher, which has it open and deletes it.
+    pub(crate) fn leave(mut self) {
+        self.is_left = true;
+        self.path.disable_cleanup(true);
     }
 
     /// What the program is to keep open.
@@ -103,6 +116,8 @@ impl Drop for Lent {
         self.file = None;
         // What can't be deleted now is there until somebody empties the run's
         // folder; `path` has a last try.
-        let _ = patiently(|| fs::remove_file(&self.path));
+        if !self.is_left {
+            let _ = remove(&self.path);
+        }
     }
 }

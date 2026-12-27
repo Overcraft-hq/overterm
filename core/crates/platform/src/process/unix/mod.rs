@@ -1,5 +1,6 @@
 mod child;
 mod detached;
+mod launcher;
 mod leader;
 mod processes;
 mod pty;

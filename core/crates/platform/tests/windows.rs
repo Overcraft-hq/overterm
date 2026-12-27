@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{
-    Cancel, Command, Confined, Environment, Exit, Finished, Keep, Leftovers, ProcessError,
+    Cancel, Command, Confined, Environment, Exit, Finished, Keep, Leftovers, Outcome, ProcessError,
     ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service, ServiceError,
     ServiceStart, Signal, Stopped, Stream, find_program,
 };
@@ -26,6 +26,7 @@ use windows::Win32::System::JobObjects::{
 };
 use windows::Win32::System::Threading::{
     GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_TERMINATE, TerminateProcess,
 };
 
 const HELPER: &str = env!("CARGO_BIN_EXE_overterm-platform-helper");
@@ -808,6 +809,155 @@ fn one_that_cannot_leave_a_job_around_the_app_ends_with_it_and_says_so() {
         }
         eventually(&format!("{name} ends"), || !detached.is_running());
     }
+}
+
+// Launched
+
+/// The app as people have it, made for windows and without a console, and as it
+/// is built to be worked on.
+fn launching(folder: &Path) -> [Processes; 2] {
+    let app = windowed(folder);
+    [Guard::Program(app), Guard::Program(HELPER.into())].map(|guard| Processes::new(guard).unwrap())
+}
+
+#[test]
+fn a_launched_program_has_all_that_is_its_own_and_its_end_is_written_down() {
+    let folder = Desk::new();
+    for (count, processes) in launching(folder.path()).iter().enumerate() {
+        let at = |name: &str| folder.path().join(format!("{count}-{name}"));
+        let stream = |name: &str| Stream::File(File::create(at(name)).unwrap());
+        let command = helper(&["say", "two words", "", "3"])
+            .directory(folder.path())
+            .stdout(stream("out"))
+            .stderr(stream("err"));
+        let held = processes.hold_launched(command, &at("outcome")).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(Outcome::read(&at("outcome")).unwrap(), None);
+        assert_eq!(held.release().unwrap().wait(), Exit::Code(3));
+        let outcome = Outcome::read(&at("outcome")).unwrap();
+        assert_eq!(outcome, Some(Outcome::Ended(Exit::Code(3))));
+        assert_eq!(fs::read_to_string(at("out")).unwrap(), "two words");
+        assert_eq!(fs::read_to_string(at("err")).unwrap(), "");
+        let again = processes.hold_launched(helper(&["folder"]), &at("outcome"));
+        assert!(matches!(again, Err(ProcessError::Refused(_))));
+
+        let command = Command::new(HELPER, environment().with("MINE", "a variable"));
+        let command = command.arg("environment").stdout(stream("variables"));
+        processes.hold_launched(command, &at("second")).unwrap().release().unwrap().wait();
+        let variables = fs::read_to_string(at("variables")).unwrap();
+        let mut names: Vec<_> =
+            variables.lines().filter_map(|line| line.split('=').next()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["MINE", "PATH", "SystemRoot"]);
+    }
+}
+
+/// By its own run and by the next.
+#[test]
+fn a_launcher_passes_the_interrupt_on_and_waits_for_the_program() {
+    let folder = Desk::new();
+    for (count, processes) in launching(folder.path()).into_iter().enumerate() {
+        for by_the_next in [false, true] {
+            let name = |what: &str| format!("{count}-{by_the_next}-{what}");
+            let at = |what: &str| folder.path().join(name(what));
+            let command = helper(&["asked", &name("program"), "7"])
+                .directory(folder.path())
+                .stdout(Stream::File(File::create(at("out")).unwrap()));
+            let launched =
+                processes.hold_launched(command, &at("outcome")).unwrap().release().unwrap();
+            let id: ProcessId = launched.id().to_string().parse().unwrap();
+            let program = written(folder.path(), &name("program"));
+            assert!(id.session().contains(&program));
+            if by_the_next {
+                drop(launched);
+                assert!(self::processes().signal_session(&id, Signal::Interrupt).unwrap());
+            } else {
+                launched.signal(Signal::Interrupt).unwrap();
+            }
+            eventually("it ends", || !id.is_running());
+            let outcome = Outcome::read(&at("outcome")).unwrap();
+            assert_eq!(outcome, Some(Outcome::Ended(Exit::Code(7))));
+            assert_eq!(fs::read_to_string(at("out")).unwrap().trim(), "break", "once");
+            assert!(!self::processes().signal_session(&id, Signal::Interrupt).unwrap());
+        }
+    }
+}
+
+#[test]
+fn an_interrupt_before_the_start_lets_nothing_start() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let outcome = folder.path().join("outcome");
+    let command = helper(&["wait", "ran", "0"]).directory(folder.path());
+    let held = processes.hold_launched(command, &outcome).unwrap();
+    assert!(processes.signal_session(&held.id(), Signal::Interrupt).unwrap());
+    held.release().unwrap().wait();
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Interrupted));
+    assert!(!folder.path().join("ran").exists());
+}
+
+#[test]
+fn what_a_launched_program_leaves_ends_before_its_outcome_is_there() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let outcome = folder.path().join("outcome");
+    let command = helper(&["leave", "left"]).directory(folder.path());
+    let held = processes.hold_launched(command, &outcome).unwrap();
+    let launched = held.release().unwrap();
+    eventually("an outcome", || outcome.exists());
+    assert_eq!(named(folder.path(), "left"), None);
+    assert!(folder.path().join("left").exists());
+    assert_eq!(launched.wait(), Exit::Code(0));
+}
+
+#[test]
+fn a_launched_program_outlives_its_launcher() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let outcome = folder.path().join("outcome");
+    let command = helper(&["wait", "program", "1000"]).directory(folder.path());
+    let launched = processes.hold_launched(command, &outcome).unwrap().release().unwrap();
+    let program = written(folder.path(), "program");
+    end_alone(launched.id());
+    assert_eq!(launched.wait(), KILLED);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(program.is_running());
+    assert_eq!(Outcome::read(&outcome).unwrap(), None);
+    program.kill_session();
+}
+
+/// As a person does in the Task Manager: not what it started.
+#[allow(unsafe_code, reason = "ending one process")]
+fn end_alone(id: ProcessId) {
+    // SAFETY: the handle is new and closed here, and nothing is asked of it
+    // that it wasn't opened for.
+    unsafe {
+        let process = OpenProcess(PROCESS_TERMINATE, false, id.pid()).unwrap();
+        let process = OwnedHandle::from_raw_handle(process.0);
+        TerminateProcess(HANDLE(process.as_raw_handle()), 137).unwrap();
+    }
+}
+
+#[test]
+fn a_launched_program_that_cannot_start_is_told_before_or_in_the_outcome() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let outcome = folder.path().join("outcome");
+    let launch = |command| processes.hold_launched(command, &outcome).map(|_| ());
+    let missing = launch(Command::new(r"C:\nonexistent\x.exe", environment()));
+    assert!(matches!(missing, Err(ProcessError::Start { .. })));
+    let raw = launch(helper(&["say"]).raw("two words"));
+    assert!(matches!(raw, Err(ProcessError::Refused(_))));
+    let nobody = Processes::new(Guard::Nobody).unwrap();
+    let nobody = nobody.hold_launched(helper(&["folder"]), &outcome).map(|_| ());
+    assert!(matches!(nobody, Err(ProcessError::Refused(_))));
+
+    let plain = folder.path().join("plain.exe");
+    fs::write(&plain, "").unwrap();
+    let command = Command::new(plain, environment());
+    processes.hold_launched(command, &outcome).unwrap().release().unwrap().wait();
+    let outcome = Outcome::read(&outcome).unwrap();
+    assert!(matches!(outcome, Some(Outcome::NotStarted(error)) if error != 0), "{outcome:?}");
 }
 
 // Services and the runner

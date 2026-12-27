@@ -43,12 +43,18 @@ const ARGUMENT: &str = "--overterm-warden";
 const GRACE: Duration = Duration::from_secs(2);
 
 /// Call it first thing in `main`: the warden is this same program, started
-/// with an argument of its own, and it never returns from here. Any other
-/// start goes on at once.
+/// with an argument of its own, and so is what launches a detached program
+/// ([`hold_launched`](super::Processes::hold_launched)). Neither ever returns
+/// from here. Any other start goes on at once.
 pub fn run_if_asked() {
-    if std::env::args_os().nth(1).as_deref() == Some(OsStr::new(ARGUMENT)) {
+    let mut arguments = std::env::args_os().skip(1);
+    let first = arguments.next();
+    if first.as_deref() == Some(OsStr::new(ARGUMENT)) {
         watch(io::stdin().lock());
         std::process::exit(0);
+    }
+    if first.as_deref() == Some(OsStr::new(super::launcher::ARGUMENT)) {
+        std::process::exit(super::launcher::launch(arguments));
     }
 }
 
@@ -138,6 +144,11 @@ impl Warden {
         let warden = Self { program, now: Mutex::new(None) };
         warden.with(std::iter::empty, |_| Ok(()))?;
         Ok(Some(warden))
+    }
+
+    /// The app's program, or what stands for it.
+    pub(crate) fn program(&self) -> &std::path::Path {
+        &self.program
     }
 
     /// Does `work` with the warden's pipe, the warden there: started again if

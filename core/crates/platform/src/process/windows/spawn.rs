@@ -52,7 +52,7 @@ pub(super) struct Plan {
     directory: Option<Vec<u16>>,
     /// Its three streams and then what it only keeps open. Empty for one on a
     /// terminal.
-    handles: Vec<OwnedHandle>,
+    pub(super) handles: Vec<OwnedHandle>,
     container: Option<Container>,
     lent: Option<Lent>,
 }

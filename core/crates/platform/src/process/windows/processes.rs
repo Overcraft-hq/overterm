@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::io;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -10,6 +11,7 @@ use super::child::Child;
 use super::console::Console;
 use super::detached::Held;
 use super::job::Job;
+use super::launcher;
 use super::leader::Leader;
 use super::pty::Pty;
 use super::spawn::{How, Plan, start_error};
@@ -95,10 +97,32 @@ impl Processes {
         Held::start(&self.0, command)
     }
 
+    /// The same with a launcher in front, for a program whose end somebody has
+    /// to know who wasn't there: the app's next run finds it in the file
+    /// `outcome` ([`Outcome`]), which isn't there yet and whose folder is. The
+    /// launcher is this app's own program again
+    /// ([`run_if_asked`](super::warden::run_if_asked)), so there has to be a
+    /// [`Guard`]. It starts the program, hears every interrupt it hears and
+    /// goes on waiting, ends what the program leaves behind and writes the
+    /// file. It says nothing itself: the environment, the folder, the streams
+    /// and the rest are the program's, handed on.
+    ///
+    /// The [`Held::id`] is the launcher's, and so is what [`Detached`] says.
+    /// Killed alone, it leaves no file and the program running, which nobody
+    /// finds again by the launcher's id. [`Signal::Kill`] ends both, and there
+    /// is no file either.
+    ///
+    /// [`Outcome`]: crate::process::Outcome
+    /// [`Detached`]: super::Detached
+    pub fn hold_launched(&self, command: Command, outcome: &Path) -> Result<Held, ProcessError> {
+        Held::launch(&self.0, command, outcome)
+    }
+
     /// Signals what a detached program started here or by an earlier run of
     /// the app has running, found again by the program's [`Held::id`]. An
     /// interrupt is Ctrl-Break in its console, heard by the program and all it
-    /// started there; it can only be asked while the program itself runs.
+    /// started there; it can only be asked while the program itself runs, and
+    /// a [launched](Self::hold_launched) one only from the same logon.
     /// [`Signal::Kill`] ends each process of its
     /// [`session`](ProcessId::session). `false` when it has ended.
     ///
@@ -189,6 +213,12 @@ impl Inner {
         self.live().children.retain(|other| !Arc::ptr_eq(other, member));
     }
 
+    /// The app's program, which presses keys, and launches what is to outlive
+    /// it.
+    pub(super) fn program(&self) -> Option<&Path> {
+        self.presser.program()
+    }
+
     pub(super) fn is_quitting(&self) -> bool {
         self.live().quitting
     }
@@ -241,7 +271,7 @@ impl Inner {
             _ => {
                 // Open while the key is pressed: the number stays its own.
                 let Some(process) = id.open() else { return Ok(false) };
-                if self.presser.press(&[id.pid]) {
+                if launcher::interrupt(id) || self.presser.press(&[id.pid]) {
                     return Ok(true);
                 }
                 if wait_for(&[raw(&process)], Some(Duration::ZERO)).is_some() {

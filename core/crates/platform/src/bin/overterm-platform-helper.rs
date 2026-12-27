@@ -7,6 +7,13 @@ fn main() {
     match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["read", path] => return read(path),
         ["seal", path] => return seal(path),
+        ["launch", folder] => return launch(folder.as_ref()),
+        ["read-later", path, go] => {
+            while !std::path::Path::new(go).exists() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            return read(path);
+        }
         _ => {}
     }
     #[cfg(unix)]
@@ -37,6 +44,29 @@ fn seal(path: &str) {
     println!("sealed");
     std::thread::sleep(std::time::Duration::from_secs(1000));
     drop(sealed);
+}
+
+/// An app that launches what reads its plan, and is killed before that has.
+fn launch(folder: &std::path::Path) {
+    use overterm_platform::process::warden::Guard;
+    use overterm_platform::process::{Command, Processes, Stream};
+    let stream = |name: &str| Stream::File(std::fs::File::create(folder.join(name)).unwrap());
+    let sealed = overterm_platform::sealed::Sealed::take(&folder.join("plan")).unwrap();
+    let lent = sealed.lend(folder).unwrap();
+    let program = std::env::current_exe().unwrap();
+    let command = Command::new(program, std::env::vars_os().collect())
+        .arg("read-later")
+        .arg(lent.name())
+        .arg(folder.join("go"))
+        .stdout(stream("out"))
+        .stderr(stream("err"))
+        .reading(lent);
+    let processes = Processes::new(Guard::ThisProgram).unwrap();
+    let held = processes.hold_launched(command, &folder.join("outcome")).unwrap();
+    let id = held.id();
+    let _launched = held.release().unwrap();
+    println!("{id}");
+    std::thread::sleep(std::time::Duration::from_secs(1000));
 }
 
 #[cfg(unix)]

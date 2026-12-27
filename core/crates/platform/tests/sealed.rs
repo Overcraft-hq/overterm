@@ -7,7 +7,9 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use overterm_platform::process::warden::Guard;
-use overterm_platform::process::{Cancel, Command, Environment, Exit, Processes, Run};
+use overterm_platform::process::{
+    Cancel, Command, Environment, Exit, Outcome, ProcessId, Processes, Run,
+};
 use overterm_platform::sealed::Sealed;
 
 const HELPER: &str = env!("CARGO_BIN_EXE_overterm-platform-helper");
@@ -79,6 +81,35 @@ fn an_app_that_is_killed_leaves_nothing_of_it() {
     app.kill().unwrap();
     app.wait().unwrap();
     eventually("gone", || names(folder.path()).is_empty());
+}
+
+/// As an apply does, whose app is closed or crashes.
+#[test]
+fn what_was_launched_reads_it_without_the_app() {
+    let folder = tempfile::tempdir().unwrap();
+    written(folder.path());
+    let mut app = std::process::Command::new(HELPER)
+        .arg("launch")
+        .arg(folder.path())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut id = String::new();
+    BufReader::new(app.stdout.take().unwrap()).read_line(&mut id).unwrap();
+    let launcher: ProcessId = id.trim().parse().unwrap();
+    app.kill().unwrap();
+    app.wait().unwrap();
+    let outcome = folder.path().join("outcome");
+    assert_eq!(Outcome::read(&outcome).unwrap(), None);
+    assert!(launcher.is_running());
+    fs::write(folder.path().join("go"), "").unwrap();
+    eventually("it ends", || !launcher.is_running());
+    let said = fs::read_to_string(folder.path().join("err")).unwrap();
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Ended(Exit::Code(0))), "{said}");
+    assert_eq!(fs::read_to_string(folder.path().join("out")).unwrap(), PLAN);
+    let mut left = names(folder.path());
+    left.sort();
+    assert_eq!(left, ["err", "go", "out", "outcome"], "and no copy of it");
 }
 
 #[cfg(windows)]

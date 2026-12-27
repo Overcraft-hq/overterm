@@ -29,6 +29,8 @@ mod system;
 
 #[cfg(unix)]
 pub(crate) use system::NUMBER;
+#[cfg(windows)]
+pub(crate) use system::remove;
 
 use std::ffi::OsStr;
 use std::fmt;

@@ -3,17 +3,20 @@
 use std::fmt;
 use std::io;
 use std::os::windows::io::OwnedHandle;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use windows::Win32::System::Threading::ResumeThread;
 
 use super::job::Job;
+use super::launcher;
 use super::leader::Leader;
 use super::processes::Inner;
 use super::spawn::{How, Plan, start_error};
 use crate::process::{Command, Exit, ProcessError, ProcessId, Signal};
-use crate::win32::raw;
+use crate::sealed::Lent;
+use crate::win32::{Event, raw};
 
 /// A detached program that hasn't begun: suspended before its first
 /// instruction. Dropped, it ends without ever having run. Until it is let go
@@ -23,6 +26,10 @@ pub struct Held {
     leader: Option<Leader>,
     thread: OwnedHandle,
     is_in_anothers: bool,
+    /// Only with a launcher: what it is interrupted by, and the copy it will
+    /// have. After the leader, whose end lets go of that.
+    bell: Option<Event>,
+    lent: Option<Lent>,
 }
 
 impl Held {
@@ -32,22 +39,50 @@ impl Held {
             return Err(ProcessError::Refused("a confined program ends with the app"));
         }
         if command.lent.is_some() {
-            return Err(ProcessError::Refused("nobody would delete what the program reads"));
+            return Err(ProcessError::Refused("it needs a launcher, to delete what it reads"));
         }
-        let plan = Plan::new(command)?;
+        Self::of(inner, Plan::new(command)?, &program, folder.as_deref())
+    }
+
+    /// With a launcher in front of it.
+    pub(super) fn launch(
+        inner: &Arc<Inner>,
+        command: Command,
+        outcome: &Path,
+    ) -> Result<Self, ProcessError> {
+        let Some(launcher) = inner.program() else {
+            return Err(ProcessError::Refused("there is no program of the app's to launch it"));
+        };
+        crate::process::outcome::check(&command, outcome)?;
+        let folder = command.directory.clone();
+        let (plan, lent) = launcher::plan(launcher, command, outcome)?;
+        let mut held = Self::of(inner, plan, launcher, folder.as_deref())?;
+        held.lent = lent;
+        let bell = launcher::bell(&held.id());
+        held.bell = Some(bell.map_err(ProcessError::io("listen for an interrupt"))?);
+        Ok(held)
+    }
+
+    fn of(
+        inner: &Arc<Inner>,
+        plan: Plan,
+        program: &Path,
+        folder: Option<&Path>,
+    ) -> Result<Self, ProcessError> {
         if inner.is_quitting() {
             return Err(ProcessError::Quitting);
         }
         let job = Job::new().map_err(ProcessError::io("make a job for a program"))?;
-        let (started, thread) = plan
-            .start(How::Held, &job)
-            .map_err(|error| start_error(&program, folder.as_deref(), error))?;
+        let (started, thread) =
+            plan.start(How::Held, &job).map_err(|error| start_error(program, folder, error))?;
         let is_in_anothers = started.is_in_anothers;
         let leader = Some(Leader::new(started, job));
-        Ok(Self { inner: inner.clone(), leader, thread, is_in_anothers })
+        let inner = inner.clone();
+        Ok(Self { inner, leader, thread, is_in_anothers, bell: None, lent: None })
     }
 
-    /// Its number and start, which stay the same once it runs.
+    /// Its number and start, which stay the same once it runs. With a launcher
+    /// they are the launcher's.
     pub fn id(&self) -> ProcessId {
         self.leader.as_ref().map_or(ProcessId { pid: 0, start: 0, boot: 0 }, |leader| leader.id)
     }
@@ -74,7 +109,11 @@ impl Held {
             let _ = leader.kill();
             return Err(ProcessError::Io { doing: "let a program go", source });
         }
-        Ok(Detached { inner: self.inner.clone(), leader })
+        // The launcher's from here on, which has it open.
+        if let Some(lent) = self.lent.take() {
+            lent.0.leave();
+        }
+        Ok(Detached { inner: self.inner.clone(), leader, bell: self.bell.take() })
     }
 }
 
@@ -98,13 +137,15 @@ impl fmt::Debug for Held {
 pub struct Detached {
     inner: Arc<Inner>,
     leader: Leader,
+    /// There as long as this, so that the launcher needn't have made it yet.
+    bell: Option<Event>,
 }
 
 impl Detached {
     /// Kept in a file, it finds the program again in the app's next run:
     /// [`ProcessId::is_running`], [`ProcessId::session`]. How it ended only
-    /// the run that started it can know; a launcher that writes the exit code
-    /// to a file tells the next.
+    /// the run that started it can know, unless it was
+    /// [launched](super::Processes::hold_launched).
     pub fn id(&self) -> ProcessId {
         self.leader.id
     }
@@ -123,6 +164,10 @@ impl Detached {
 
     /// As [`Child::signal`](super::Child::signal).
     pub fn signal(&self, signal: Signal) -> io::Result<()> {
+        if let (Some(bell), Signal::Interrupt | Signal::Terminate) = (&self.bell, signal) {
+            bell.ring();
+            return Ok(());
+        }
         self.inner.press(&self.leader, signal)
     }
 }

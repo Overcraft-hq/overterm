@@ -10,6 +10,7 @@
 //! | keep a tunnel or a proxy open | [`Service::start`], in a [`Pool`] |
 //! | open a terminal | [`Processes::open_pty`] → [`Pty`] |
 //! | start what must outlive the app | [`Processes::hold_detached`] → [`Held::release`] |
+//! | the same, and learn how it ended even when the app was gone by then | [`Processes::hold_launched`], [`Outcome`] |
 //! | find that again in the app's next run | [`Held::id`], kept in a file, and [`Processes::signal_session`] |
 //!
 //! # What is promised
@@ -76,6 +77,7 @@
 mod cancel;
 mod command;
 mod id;
+mod outcome;
 mod run;
 mod runner;
 mod service;
@@ -98,6 +100,7 @@ use std::path::PathBuf;
 pub use cancel::Cancel;
 pub use command::{Command, Confined, Environment, Stream, find_program};
 pub use id::{NotAProcessId, ProcessId};
+pub use outcome::Outcome;
 pub use run::{Finished, Keep, Leftovers, Run, Stopped};
 pub use runner::{Runner, Running};
 pub use service::{Pool, Pooled, Ready, Service, ServiceError, ServiceStart};
