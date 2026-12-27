@@ -1,0 +1,554 @@
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":""}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":""}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":""}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":""}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":""}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":""}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":""}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"-- CREATE TABLE x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"-- CREATE TABLE x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"-- CREATE TABLE x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"-- CREATE TABLE x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"-- CREATE TABLE x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"-- CREATE TABLE x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"-- CREATE TABLE x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"postgres","statement":"CREATE TABLE orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"mysql","statement":"CREATE TABLE orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"clickhouse","statement":"CREATE TABLE orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"sqlite","statement":"CREATE TABLE orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"duckdb","statement":"CREATE TABLE orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"oracle","statement":"CREATE TABLE orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"bigquery","statement":"CREATE TABLE orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"postgres","statement":"CREATE TABLE IF NOT EXISTS shop.orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"mysql","statement":"CREATE TABLE IF NOT EXISTS shop.orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"clickhouse","statement":"CREATE TABLE IF NOT EXISTS shop.orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"sqlite","statement":"CREATE TABLE IF NOT EXISTS shop.orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"duckdb","statement":"CREATE TABLE IF NOT EXISTS shop.orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"oracle","statement":"CREATE TABLE IF NOT EXISTS shop.orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"bigquery","statement":"CREATE TABLE IF NOT EXISTS shop.orders (id int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"v"]]},"input":{"engine":"postgres","statement":"CREATE OR REPLACE VIEW v AS SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"v"]]},"input":{"engine":"mysql","statement":"CREATE OR REPLACE VIEW v AS SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"v"]]},"input":{"engine":"clickhouse","statement":"CREATE OR REPLACE VIEW v AS SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"v"]]},"input":{"engine":"sqlite","statement":"CREATE OR REPLACE VIEW v AS SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"v"]]},"input":{"engine":"duckdb","statement":"CREATE OR REPLACE VIEW v AS SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"v"]]},"input":{"engine":"oracle","statement":"CREATE OR REPLACE VIEW v AS SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"v"]]},"input":{"engine":"bigquery","statement":"CREATE OR REPLACE VIEW v AS SELECT 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"postgres","statement":"CREATE TEMP TABLE t (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"mysql","statement":"CREATE TEMP TABLE t (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"clickhouse","statement":"CREATE TEMP TABLE t (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"sqlite","statement":"CREATE TEMP TABLE t (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"duckdb","statement":"CREATE TEMP TABLE t (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"oracle","statement":"CREATE TEMP TABLE t (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"bigquery","statement":"CREATE TEMP TABLE t (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"postgres","statement":"CREATE UNIQUE INDEX i ON orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"mysql","statement":"CREATE UNIQUE INDEX i ON orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"clickhouse","statement":"CREATE UNIQUE INDEX i ON orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"sqlite","statement":"CREATE UNIQUE INDEX i ON orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"duckdb","statement":"CREATE UNIQUE INDEX i ON orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"oracle","statement":"CREATE UNIQUE INDEX i ON orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"bigquery","statement":"CREATE UNIQUE INDEX i ON orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"postgres","statement":"CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON ONLY shop.orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"mysql","statement":"CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON ONLY shop.orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"clickhouse","statement":"CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON ONLY shop.orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"sqlite","statement":"CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON ONLY shop.orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"duckdb","statement":"CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON ONLY shop.orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"oracle","statement":"CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON ONLY shop.orders (id)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"bigquery","statement":"CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON ONLY shop.orders (id)"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"CREATE INDEX i"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"CREATE INDEX i"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"CREATE INDEX i"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"CREATE INDEX i"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"CREATE INDEX i"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"CREATE INDEX i"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"CREATE INDEX i"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","b"],["table",null,"a"]]},"input":{"engine":"postgres","statement":"DROP TABLE a, shop.b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","b"],["table",null,"a"]]},"input":{"engine":"mysql","statement":"DROP TABLE a, shop.b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","b"],["table",null,"a"]]},"input":{"engine":"clickhouse","statement":"DROP TABLE a, shop.b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","b"],["table",null,"a"]]},"input":{"engine":"sqlite","statement":"DROP TABLE a, shop.b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","b"],["table",null,"a"]]},"input":{"engine":"duckdb","statement":"DROP TABLE a, shop.b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","b"],["table",null,"a"]]},"input":{"engine":"oracle","statement":"DROP TABLE a, shop.b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","b"],["table",null,"a"]]},"input":{"engine":"bigquery","statement":"DROP TABLE a, shop.b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"]]},"input":{"engine":"postgres","statement":"DROP TABLE IF EXISTS a CASCADE"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"]]},"input":{"engine":"mysql","statement":"DROP TABLE IF EXISTS a CASCADE"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"]]},"input":{"engine":"clickhouse","statement":"DROP TABLE IF EXISTS a CASCADE"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"]]},"input":{"engine":"sqlite","statement":"DROP TABLE IF EXISTS a CASCADE"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"]]},"input":{"engine":"duckdb","statement":"DROP TABLE IF EXISTS a CASCADE"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"]]},"input":{"engine":"oracle","statement":"DROP TABLE IF EXISTS a CASCADE"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"]]},"input":{"engine":"bigquery","statement":"DROP TABLE IF EXISTS a CASCADE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"DROP VIEW"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"DROP VIEW"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"DROP VIEW"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"DROP VIEW"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"DROP VIEW"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"DROP VIEW"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"DROP VIEW"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"postgres","statement":"DROP INDEX i"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"mysql","statement":"DROP INDEX i"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"clickhouse","statement":"DROP INDEX i"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"sqlite","statement":"DROP INDEX i"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"duckdb","statement":"DROP INDEX i"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"oracle","statement":"DROP INDEX i"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"bigquery","statement":"DROP INDEX i"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"],["schema",null]]},"input":{"engine":"postgres","statement":"DROP INDEX shop.i, j"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"],["schema",null]]},"input":{"engine":"mysql","statement":"DROP INDEX shop.i, j"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"],["schema",null]]},"input":{"engine":"clickhouse","statement":"DROP INDEX shop.i, j"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"],["schema",null]]},"input":{"engine":"sqlite","statement":"DROP INDEX shop.i, j"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"],["schema",null]]},"input":{"engine":"duckdb","statement":"DROP INDEX shop.i, j"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"],["schema",null]]},"input":{"engine":"oracle","statement":"DROP INDEX shop.i, j"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"],["schema",null]]},"input":{"engine":"bigquery","statement":"DROP INDEX shop.i, j"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"postgres","statement":"DROP INDEX i ON orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"mysql","statement":"DROP INDEX i ON orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"clickhouse","statement":"DROP INDEX i ON orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"sqlite","statement":"DROP INDEX i ON orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"duckdb","statement":"DROP INDEX i ON orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"oracle","statement":"DROP INDEX i ON orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"bigquery","statement":"DROP INDEX i ON orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"postgres","statement":"ALTER TABLE orders ADD COLUMN x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"mysql","statement":"ALTER TABLE orders ADD COLUMN x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"clickhouse","statement":"ALTER TABLE orders ADD COLUMN x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"sqlite","statement":"ALTER TABLE orders ADD COLUMN x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"duckdb","statement":"ALTER TABLE orders ADD COLUMN x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"oracle","statement":"ALTER TABLE orders ADD COLUMN x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"bigquery","statement":"ALTER TABLE orders ADD COLUMN x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","archive"],["table","shop","orders"]]},"input":{"engine":"postgres","statement":"ALTER TABLE shop.orders RENAME TO archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","archive"],["table","shop","orders"]]},"input":{"engine":"mysql","statement":"ALTER TABLE shop.orders RENAME TO archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","archive"],["table","shop","orders"]]},"input":{"engine":"clickhouse","statement":"ALTER TABLE shop.orders RENAME TO archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","archive"],["table","shop","orders"]]},"input":{"engine":"sqlite","statement":"ALTER TABLE shop.orders RENAME TO archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","archive"],["table","shop","orders"]]},"input":{"engine":"duckdb","statement":"ALTER TABLE shop.orders RENAME TO archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","archive"],["table","shop","orders"]]},"input":{"engine":"oracle","statement":"ALTER TABLE shop.orders RENAME TO archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","archive"],["table","shop","orders"]]},"input":{"engine":"bigquery","statement":"ALTER TABLE shop.orders RENAME TO archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"postgres","statement":"ALTER TABLE orders RENAME COLUMN a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"mysql","statement":"ALTER TABLE orders RENAME COLUMN a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"clickhouse","statement":"ALTER TABLE orders RENAME COLUMN a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"sqlite","statement":"ALTER TABLE orders RENAME COLUMN a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"duckdb","statement":"ALTER TABLE orders RENAME COLUMN a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"oracle","statement":"ALTER TABLE orders RENAME COLUMN a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"bigquery","statement":"ALTER TABLE orders RENAME COLUMN a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"postgres","statement":"ALTER TABLE orders RENAME a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"mysql","statement":"ALTER TABLE orders RENAME a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"clickhouse","statement":"ALTER TABLE orders RENAME a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"sqlite","statement":"ALTER TABLE orders RENAME a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"duckdb","statement":"ALTER TABLE orders RENAME a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"oracle","statement":"ALTER TABLE orders RENAME a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"bigquery","statement":"ALTER TABLE orders RENAME a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"old"],["table",null,"orders"]]},"input":{"engine":"postgres","statement":"ALTER TABLE orders RENAME AS old"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"old"],["table",null,"orders"]]},"input":{"engine":"mysql","statement":"ALTER TABLE orders RENAME AS old"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"old"],["table",null,"orders"]]},"input":{"engine":"clickhouse","statement":"ALTER TABLE orders RENAME AS old"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"old"],["table",null,"orders"]]},"input":{"engine":"sqlite","statement":"ALTER TABLE orders RENAME AS old"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"old"],["table",null,"orders"]]},"input":{"engine":"duckdb","statement":"ALTER TABLE orders RENAME AS old"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"old"],["table",null,"orders"]]},"input":{"engine":"oracle","statement":"ALTER TABLE orders RENAME AS old"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"old"],["table",null,"orders"]]},"input":{"engine":"bigquery","statement":"ALTER TABLE orders RENAME AS old"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","archive"],["table",null,"orders"]]},"input":{"engine":"postgres","statement":"ALTER TABLE orders SET SCHEMA archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","archive"],["table",null,"orders"]]},"input":{"engine":"mysql","statement":"ALTER TABLE orders SET SCHEMA archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","archive"],["table",null,"orders"]]},"input":{"engine":"clickhouse","statement":"ALTER TABLE orders SET SCHEMA archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","archive"],["table",null,"orders"]]},"input":{"engine":"sqlite","statement":"ALTER TABLE orders SET SCHEMA archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","archive"],["table",null,"orders"]]},"input":{"engine":"duckdb","statement":"ALTER TABLE orders SET SCHEMA archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","archive"],["table",null,"orders"]]},"input":{"engine":"oracle","statement":"ALTER TABLE orders SET SCHEMA archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","archive"],["table",null,"orders"]]},"input":{"engine":"bigquery","statement":"ALTER TABLE orders SET SCHEMA archive"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"ALTER SESSION SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"ALTER SESSION SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"ALTER SESSION SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"ALTER SESSION SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"ALTER SESSION SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"ALTER SESSION SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"ALTER SESSION SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"ALTER SYSTEM SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"ALTER SYSTEM SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"ALTER SYSTEM SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"ALTER SYSTEM SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"ALTER SYSTEM SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"ALTER SYSTEM SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"ALTER SYSTEM SET x = 1"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"ALTER FUNCTION f() OWNER TO u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"ALTER FUNCTION f() OWNER TO u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"ALTER FUNCTION f() OWNER TO u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"ALTER FUNCTION f() OWNER TO u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"ALTER FUNCTION f() OWNER TO u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"ALTER FUNCTION f() OWNER TO u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"ALTER FUNCTION f() OWNER TO u"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"postgres","statement":"CREATE SCHEMA billing"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"mysql","statement":"CREATE SCHEMA billing"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"clickhouse","statement":"CREATE SCHEMA billing"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"sqlite","statement":"CREATE SCHEMA billing"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"duckdb","statement":"CREATE SCHEMA billing"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"oracle","statement":"CREATE SCHEMA billing"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"bigquery","statement":"CREATE SCHEMA billing"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"postgres","statement":"CREATE SCHEMA"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"mysql","statement":"CREATE SCHEMA"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"clickhouse","statement":"CREATE SCHEMA"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"sqlite","statement":"CREATE SCHEMA"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"duckdb","statement":"CREATE SCHEMA"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"oracle","statement":"CREATE SCHEMA"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"bigquery","statement":"CREATE SCHEMA"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"postgres","statement":"DROP SCHEMA IF EXISTS billing CASCADE"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"mysql","statement":"DROP SCHEMA IF EXISTS billing CASCADE"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"clickhouse","statement":"DROP SCHEMA IF EXISTS billing CASCADE"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"sqlite","statement":"DROP SCHEMA IF EXISTS billing CASCADE"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"duckdb","statement":"DROP SCHEMA IF EXISTS billing CASCADE"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"oracle","statement":"DROP SCHEMA IF EXISTS billing CASCADE"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","billing"]]},"input":{"engine":"bigquery","statement":"DROP SCHEMA IF EXISTS billing CASCADE"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"CREATE DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"mysql","statement":"CREATE DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"clickhouse","statement":"CREATE DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"sqlite","statement":"CREATE DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"duckdb","statement":"CREATE DATABASE d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"CREATE DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"bigquery","statement":"CREATE DATABASE d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"DROP DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"mysql","statement":"DROP DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"clickhouse","statement":"DROP DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"sqlite","statement":"DROP DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"duckdb","statement":"DROP DATABASE d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"DROP DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","d"]]},"input":{"engine":"bigquery","statement":"DROP DATABASE d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","n"]]},"input":{"engine":"postgres","statement":"CREATE NAMESPACE n"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","n"]]},"input":{"engine":"mysql","statement":"CREATE NAMESPACE n"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","n"]]},"input":{"engine":"clickhouse","statement":"CREATE NAMESPACE n"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","n"]]},"input":{"engine":"sqlite","statement":"CREATE NAMESPACE n"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","n"]]},"input":{"engine":"duckdb","statement":"CREATE NAMESPACE n"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","n"]]},"input":{"engine":"oracle","statement":"CREATE NAMESPACE n"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","n"]]},"input":{"engine":"bigquery","statement":"CREATE NAMESPACE n"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"CREATE USER u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"CREATE USER u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"CREATE USER u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"CREATE USER u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"CREATE USER u"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"oracle","statement":"CREATE USER u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"CREATE USER u"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"postgres","statement":"CREATE TYPE mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"mysql","statement":"CREATE TYPE mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"clickhouse","statement":"CREATE TYPE mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"sqlite","statement":"CREATE TYPE mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"duckdb","statement":"CREATE TYPE mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"oracle","statement":"CREATE TYPE mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema",null]]},"input":{"engine":"bigquery","statement":"CREATE TYPE mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"postgres","statement":"CREATE TYPE shop.mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"mysql","statement":"CREATE TYPE shop.mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"clickhouse","statement":"CREATE TYPE shop.mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"sqlite","statement":"CREATE TYPE shop.mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"duckdb","statement":"CREATE TYPE shop.mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"oracle","statement":"CREATE TYPE shop.mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"bigquery","statement":"CREATE TYPE shop.mood AS ENUM ('a')"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"postgres","statement":"DROP DOMAIN IF EXISTS shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"mysql","statement":"DROP DOMAIN IF EXISTS shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"clickhouse","statement":"DROP DOMAIN IF EXISTS shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"sqlite","statement":"DROP DOMAIN IF EXISTS shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"duckdb","statement":"DROP DOMAIN IF EXISTS shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"oracle","statement":"DROP DOMAIN IF EXISTS shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","shop"]]},"input":{"engine":"bigquery","statement":"DROP DOMAIN IF EXISTS shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"CREATE TRIGGER t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"CREATE TRIGGER t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"CREATE TRIGGER t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"CREATE TRIGGER t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"CREATE TRIGGER t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"CREATE TRIGGER t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"CREATE TRIGGER t"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"CREATE EXTENSION x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"CREATE EXTENSION x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"CREATE EXTENSION x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"CREATE EXTENSION x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"CREATE EXTENSION x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"CREATE EXTENSION x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"CREATE EXTENSION x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"postgres","statement":"TRUNCATE TABLE a, b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"mysql","statement":"TRUNCATE TABLE a, b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"clickhouse","statement":"TRUNCATE TABLE a, b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"sqlite","statement":"TRUNCATE TABLE a, b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"duckdb","statement":"TRUNCATE TABLE a, b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"oracle","statement":"TRUNCATE TABLE a, b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"bigquery","statement":"TRUNCATE TABLE a, b"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"TRUNCATE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"TRUNCATE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"TRUNCATE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"TRUNCATE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"TRUNCATE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"TRUNCATE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"TRUNCATE"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","a"]]},"input":{"engine":"postgres","statement":"TRUNCATE ONLY shop.a"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","a"]]},"input":{"engine":"mysql","statement":"TRUNCATE ONLY shop.a"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","a"]]},"input":{"engine":"clickhouse","statement":"TRUNCATE ONLY shop.a"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","a"]]},"input":{"engine":"sqlite","statement":"TRUNCATE ONLY shop.a"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","a"]]},"input":{"engine":"duckdb","statement":"TRUNCATE ONLY shop.a"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","a"]]},"input":{"engine":"oracle","statement":"TRUNCATE ONLY shop.a"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","a"]]},"input":{"engine":"bigquery","statement":"TRUNCATE ONLY shop.a"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","d"],["table",null,"a"],["table",null,"b"],["table",null,"c"]]},"input":{"engine":"postgres","statement":"RENAME TABLE a TO b, c TO shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","d"],["table",null,"a"],["table",null,"b"],["table",null,"c"]]},"input":{"engine":"mysql","statement":"RENAME TABLE a TO b, c TO shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","d"],["table",null,"a"],["table",null,"b"],["table",null,"c"]]},"input":{"engine":"clickhouse","statement":"RENAME TABLE a TO b, c TO shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","d"],["table",null,"a"],["table",null,"b"],["table",null,"c"]]},"input":{"engine":"sqlite","statement":"RENAME TABLE a TO b, c TO shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","d"],["table",null,"a"],["table",null,"b"],["table",null,"c"]]},"input":{"engine":"duckdb","statement":"RENAME TABLE a TO b, c TO shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","d"],["table",null,"a"],["table",null,"b"],["table",null,"c"]]},"input":{"engine":"oracle","statement":"RENAME TABLE a TO b, c TO shop.d"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","d"],["table",null,"a"],["table",null,"b"],["table",null,"c"]]},"input":{"engine":"bigquery","statement":"RENAME TABLE a TO b, c TO shop.d"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","a"],["schema","b"]]},"input":{"engine":"postgres","statement":"RENAME DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","a"],["schema","b"]]},"input":{"engine":"mysql","statement":"RENAME DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","a"],["schema","b"]]},"input":{"engine":"clickhouse","statement":"RENAME DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","a"],["schema","b"]]},"input":{"engine":"sqlite","statement":"RENAME DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","a"],["schema","b"]]},"input":{"engine":"duckdb","statement":"RENAME DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","a"],["schema","b"]]},"input":{"engine":"oracle","statement":"RENAME DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","a"],["schema","b"]]},"input":{"engine":"bigquery","statement":"RENAME DATABASE a TO b"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"RENAME"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"RENAME"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"RENAME"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"RENAME"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"RENAME"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"RENAME"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"RENAME"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"postgres","statement":"EXCHANGE TABLES a AND b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"mysql","statement":"EXCHANGE TABLES a AND b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"clickhouse","statement":"EXCHANGE TABLES a AND b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"sqlite","statement":"EXCHANGE TABLES a AND b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"duckdb","statement":"EXCHANGE TABLES a AND b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"oracle","statement":"EXCHANGE TABLES a AND b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"bigquery","statement":"EXCHANGE TABLES a AND b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"postgres","statement":"COMMENT ON TABLE orders IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"mysql","statement":"COMMENT ON TABLE orders IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"clickhouse","statement":"COMMENT ON TABLE orders IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"sqlite","statement":"COMMENT ON TABLE orders IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"duckdb","statement":"COMMENT ON TABLE orders IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"oracle","statement":"COMMENT ON TABLE orders IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"orders"]]},"input":{"engine":"bigquery","statement":"COMMENT ON TABLE orders IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"postgres","statement":"COMMENT ON COLUMN shop.orders.total IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"mysql","statement":"COMMENT ON COLUMN shop.orders.total IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"clickhouse","statement":"COMMENT ON COLUMN shop.orders.total IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"sqlite","statement":"COMMENT ON COLUMN shop.orders.total IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"duckdb","statement":"COMMENT ON COLUMN shop.orders.total IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"oracle","statement":"COMMENT ON COLUMN shop.orders.total IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","shop","orders"]]},"input":{"engine":"bigquery","statement":"COMMENT ON COLUMN shop.orders.total IS 'x'"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"COMMENT ON COLUMN total IS 'x'"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"COMMENT ON COLUMN total IS 'x'"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"COMMENT ON COLUMN total IS 'x'"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"COMMENT ON COLUMN total IS 'x'"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"COMMENT ON COLUMN total IS 'x'"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"COMMENT ON COLUMN total IS 'x'"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"COMMENT ON COLUMN total IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","s"]]},"input":{"engine":"postgres","statement":"COMMENT ON SCHEMA s IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","s"]]},"input":{"engine":"mysql","statement":"COMMENT ON SCHEMA s IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","s"]]},"input":{"engine":"clickhouse","statement":"COMMENT ON SCHEMA s IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","s"]]},"input":{"engine":"sqlite","statement":"COMMENT ON SCHEMA s IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","s"]]},"input":{"engine":"duckdb","statement":"COMMENT ON SCHEMA s IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","s"]]},"input":{"engine":"oracle","statement":"COMMENT ON SCHEMA s IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["schema","s"]]},"input":{"engine":"bigquery","statement":"COMMENT ON SCHEMA s IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"COMMENT ON FUNCTION f IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"COMMENT ON FUNCTION f IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"COMMENT ON FUNCTION f IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"COMMENT ON FUNCTION f IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"COMMENT ON FUNCTION f IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"COMMENT ON FUNCTION f IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"COMMENT ON FUNCTION f IS 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"COMMENT 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"COMMENT 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"COMMENT 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"COMMENT 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"COMMENT 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"COMMENT 'x'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"COMMENT 'x'"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"postgres","statement":"ATTACH 'other.db' AS other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"mysql","statement":"ATTACH 'other.db' AS other"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"ATTACH 'other.db' AS other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"sqlite","statement":"ATTACH 'other.db' AS other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"duckdb","statement":"ATTACH 'other.db' AS other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"oracle","statement":"ATTACH 'other.db' AS other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"bigquery","statement":"ATTACH 'other.db' AS other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"postgres","statement":"DETACH other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"mysql","statement":"DETACH other"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"DETACH other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"sqlite","statement":"DETACH other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"duckdb","statement":"DETACH other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"oracle","statement":"DETACH other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"bigquery","statement":"DETACH other"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"postgres","statement":"ATTACH TABLE t"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"mysql","statement":"ATTACH TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"clickhouse","statement":"ATTACH TABLE t"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"sqlite","statement":"ATTACH TABLE t"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"duckdb","statement":"ATTACH TABLE t"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"oracle","statement":"ATTACH TABLE t"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[]},"input":{"engine":"bigquery","statement":"ATTACH TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"FLASHBACK TABLE t TO BEFORE DROP"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"FLASHBACK TABLE t TO BEFORE DROP"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"FLASHBACK TABLE t TO BEFORE DROP"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"FLASHBACK TABLE t TO BEFORE DROP"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"FLASHBACK TABLE t TO BEFORE DROP"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"oracle","statement":"FLASHBACK TABLE t TO BEFORE DROP"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"FLASHBACK TABLE t TO BEFORE DROP"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"PURGE RECYCLEBIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"PURGE RECYCLEBIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"PURGE RECYCLEBIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"PURGE RECYCLEBIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"PURGE RECYCLEBIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"PURGE RECYCLEBIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"PURGE RECYCLEBIN"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"IMPORT FOREIGN SCHEMA x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"IMPORT FOREIGN SCHEMA x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"IMPORT FOREIGN SCHEMA x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"IMPORT FOREIGN SCHEMA x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"IMPORT FOREIGN SCHEMA x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"IMPORT FOREIGN SCHEMA x"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"IMPORT FOREIGN SCHEMA x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"copy"]]},"input":{"engine":"postgres","statement":"SELECT * INTO TEMP TABLE copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"SELECT * INTO TEMP TABLE copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"SELECT * INTO TEMP TABLE copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"SELECT * INTO TEMP TABLE copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"SELECT * INTO TEMP TABLE copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"SELECT * INTO TEMP TABLE copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"SELECT * INTO TEMP TABLE copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"copy"]]},"input":{"engine":"postgres","statement":"SELECT * INTO copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"SELECT * INTO copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"SELECT * INTO copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"SELECT * INTO copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"SELECT * INTO copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"SELECT * INTO copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"SELECT * INTO copy FROM orders"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"SELECT (SELECT 1 INTO x) FROM y"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"SELECT (SELECT 1 INTO x) FROM y"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"SELECT (SELECT 1 INTO x) FROM y"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"SELECT (SELECT 1 INTO x) FROM y"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"SELECT (SELECT 1 INTO x) FROM y"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"SELECT (SELECT 1 INTO x) FROM y"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"SELECT (SELECT 1 INTO x) FROM y"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"COPY FROM DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"COPY FROM DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"COPY FROM DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"COPY FROM DATABASE a TO b"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"COPY FROM DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"COPY FROM DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"COPY FROM DATABASE a TO b"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"COPY t FROM 'f'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"COPY t FROM 'f'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"COPY t FROM 'f'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"COPY t FROM 'f'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"COPY t FROM 'f'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"COPY t FROM 'f'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"COPY t FROM 'f'"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"BEGIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"BEGIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"BEGIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"BEGIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"BEGIN"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"BEGIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"BEGIN"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"DECLARE x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"DECLARE x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"DECLARE x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"DECLARE x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"DECLARE x int"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"DECLARE x int"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"DECLARE x int"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"DO $$ BEGIN END $$"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"DO $$ BEGIN END $$"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"DO $$ BEGIN END $$"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"DO $$ BEGIN END $$"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"DO $$ BEGIN END $$"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"DO $$ BEGIN END $$"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"DO $$ BEGIN END $$"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"CALL p()"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"CALL p()"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"CALL p()"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"CALL p()"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"CALL p()"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"CALL p()"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"CALL p()"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"EXEC p"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"EXEC p"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"EXEC p"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"EXEC p"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"EXEC p"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"EXEC p"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"EXEC p"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"ROLLBACK"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"ROLLBACK"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"ROLLBACK"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"ROLLBACK"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"ROLLBACK"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"ROLLBACK"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"ROLLBACK"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"ABORT"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"ABORT"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"ABORT"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"ABORT"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"ABORT"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"ABORT"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"ABORT"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"INSERT INTO t VALUES (1)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"INSERT INTO t VALUES (1)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"INSERT INTO t VALUES (1)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"INSERT INTO t VALUES (1)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"INSERT INTO t VALUES (1)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"INSERT INTO t VALUES (1)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"INSERT INTO t VALUES (1)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"VACUUM"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"VACUUM"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"VACUUM"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"VACUUM"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"VACUUM"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"VACUUM"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"VACUUM"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"MERGE INTO t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"MERGE INTO t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"MERGE INTO t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"MERGE INTO t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"MERGE INTO t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"MERGE INTO t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"MERGE INTO t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"OPTIMIZE TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"OPTIMIZE TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"OPTIMIZE TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"OPTIMIZE TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"OPTIMIZE TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"OPTIMIZE TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"OPTIMIZE TABLE t"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"SOMETHING ELSE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"SOMETHING ELSE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"SOMETHING ELSE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"SOMETHING ELSE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"SOMETHING ELSE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"SOMETHING ELSE"}}
+{"answer":{"everything":true,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"SOMETHING ELSE"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"postgres","statement":"UNDROP TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"mysql","statement":"UNDROP TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"clickhouse","statement":"UNDROP TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"sqlite","statement":"UNDROP TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"duckdb","statement":"UNDROP TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"oracle","statement":"UNDROP TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"t"]]},"input":{"engine":"bigquery","statement":"UNDROP TABLE t"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"proj.ds.events"]]},"input":{"engine":"postgres","statement":"CREATE TABLE `proj.ds.events` (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"proj.ds.events"]]},"input":{"engine":"mysql","statement":"CREATE TABLE `proj.ds.events` (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"proj.ds.events"]]},"input":{"engine":"clickhouse","statement":"CREATE TABLE `proj.ds.events` (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"proj.ds.events"]]},"input":{"engine":"sqlite","statement":"CREATE TABLE `proj.ds.events` (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"proj.ds.events"]]},"input":{"engine":"duckdb","statement":"CREATE TABLE `proj.ds.events` (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"proj.ds.events"]]},"input":{"engine":"oracle","statement":"CREATE TABLE `proj.ds.events` (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table","ds","events"]]},"input":{"engine":"bigquery","statement":"CREATE TABLE `proj.ds.events` (a int)"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"WITH x AS (SELECT 1) SELECT * FROM x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"WITH x AS (SELECT 1) SELECT * FROM x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"WITH x AS (SELECT 1) SELECT * FROM x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"WITH x AS (SELECT 1) SELECT * FROM x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"WITH x AS (SELECT 1) SELECT * FROM x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"WITH x AS (SELECT 1) SELECT * FROM x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"WITH x AS (SELECT 1) SELECT * FROM x"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"mv"]]},"input":{"engine":"postgres","statement":"DROP MATERIALIZED VIEW mv"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"mv"]]},"input":{"engine":"mysql","statement":"DROP MATERIALIZED VIEW mv"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"mv"]]},"input":{"engine":"clickhouse","statement":"DROP MATERIALIZED VIEW mv"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"mv"]]},"input":{"engine":"sqlite","statement":"DROP MATERIALIZED VIEW mv"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"mv"]]},"input":{"engine":"duckdb","statement":"DROP MATERIALIZED VIEW mv"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"mv"]]},"input":{"engine":"oracle","statement":"DROP MATERIALIZED VIEW mv"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"mv"]]},"input":{"engine":"bigquery","statement":"DROP MATERIALIZED VIEW mv"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"postgres","statement":"CREATE EDITIONABLE PACKAGE p"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"mysql","statement":"CREATE EDITIONABLE PACKAGE p"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"clickhouse","statement":"CREATE EDITIONABLE PACKAGE p"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"sqlite","statement":"CREATE EDITIONABLE PACKAGE p"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"duckdb","statement":"CREATE EDITIONABLE PACKAGE p"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"oracle","statement":"CREATE EDITIONABLE PACKAGE p"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[]},"input":{"engine":"bigquery","statement":"CREATE EDITIONABLE PACKAGE p"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"postgres","statement":"ALTER TABLE a RENAME TO b; DROP TABLE c"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"mysql","statement":"ALTER TABLE a RENAME TO b; DROP TABLE c"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"clickhouse","statement":"ALTER TABLE a RENAME TO b; DROP TABLE c"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"sqlite","statement":"ALTER TABLE a RENAME TO b; DROP TABLE c"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"duckdb","statement":"ALTER TABLE a RENAME TO b; DROP TABLE c"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"oracle","statement":"ALTER TABLE a RENAME TO b; DROP TABLE c"}}
+{"answer":{"everything":false,"schemaList":false,"targets":[["table",null,"a"],["table",null,"b"]]},"input":{"engine":"bigquery","statement":"ALTER TABLE a RENAME TO b; DROP TABLE c"}}
+{"answer":{"everything":false,"schemaList":true,"targets":[["schema","s"],["table",null,"a"]]},"input":{"engine":"postgres","statements":["DROP TABLE a","CREATE SCHEMA s","SELECT 1"]}}
