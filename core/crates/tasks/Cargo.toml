@@ -13,6 +13,8 @@ workspace = true
 jiff.workspace = true
 # Which agents there are.
 overterm-activity = { path = "../activity" }
+# What a tab has to say.
+overterm-layout = { path = "../layout" }
 # Its file is this user's alone, and whole.
 overterm-platform = { path = "../platform" }
 serde_json.workspace = true

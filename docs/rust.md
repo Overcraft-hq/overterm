@@ -2514,6 +2514,8 @@ interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
 - **A file that can't be read isn't an empty one.** It is laid aside, beside it
   (`tasks.unreadable-2026-12-27-143005.json`); one that can't even be looked at is
   not written over until Overterm is started again. `Tasks::note` says either.
+- **The board** (`board::rows`) has a row for each worktree, with a task or without: by
+  what its most urgent tab says, then by its pull request.
 - **An archived task keeps its place in the list**, also when another task takes its
   folder: `archive::place` finds one beside it when it is taken up again.
 - **Deleted is a worktree that is gone from a disk that is there**
