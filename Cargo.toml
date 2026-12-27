@@ -34,8 +34,6 @@ http = "1"
 http-body-util = "0.1"
 hyper = "1"
 hyper-util = "0.1"
-# The system's randomness: keys, nonces.
-getrandom = "0.4"
 # GPUI's own, for the type it takes a picture's pixels in.
 image = { version = "0.25", default-features = false }
 # Names on a disk may be written with their accents apart (NFD). GPUI's own
