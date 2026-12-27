@@ -47,6 +47,7 @@ use overterm_database::kafka_wire::{
     self as wire, Api, Failure, GroupListing, Message, Metadata, Partition, Topic,
 };
 use overterm_database::mongo::{self, Mechanism, Scram};
+use overterm_database::monitoring::{MonitorPart, Monitoring, ServerFact, ServerOverview};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_database_tls::Trust;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -1694,6 +1695,10 @@ pub async fn rows(messages: &[Message], registry: Option<&schema::Registry>) -> 
 }
 
 impl Driver for KafkaDriver {
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         self.with(|_, _| Box::pin(async { Ok(()) }))
     }
@@ -1835,8 +1840,190 @@ impl Driver for KafkaDriver {
     }
 }
 
+/// What a cluster's metadata says of its health (Swift's `KafkaOps.Health`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Health {
+    pub topics: usize,
+    pub internal_topics: usize,
+    pub partitions: usize,
+    pub under_replicated: usize,
+    pub leaderless: usize,
+}
+
+pub fn health(metadata: &Metadata) -> Health {
+    let mut health = Health::default();
+    for topic in metadata.topics.iter().filter(|it| it.error == 0) {
+        if topic.is_internal {
+            health.internal_topics += 1;
+        } else {
+            health.topics += 1;
+        }
+        for partition in &topic.partitions {
+            health.partitions += 1;
+            if partition.in_sync.len() < partition.replicas.len() {
+                health.under_replicated += 1;
+            }
+            if partition.leader < 0 {
+                health.leaderless += 1;
+            }
+        }
+    }
+    health
+}
+
+/// The page's overview from Metadata and the groups listed — `None`, not
+/// listed (Swift's `KafkaDriver.overview`).
+pub fn overview(metadata: &Metadata, groups: Option<usize>, one_address: bool) -> ServerOverview {
+    let health = health(metadata);
+    let facts = vec![
+        ServerFact::new(
+            "Cluster",
+            metadata.cluster_id.clone().unwrap_or_else(|| "—".into()),
+            Some("its id".into()),
+        ),
+        ServerFact::new(
+            "Brokers",
+            metadata.brokers.len().to_string(),
+            (metadata.controller >= 0).then(|| format!("controller {}", metadata.controller)),
+        ),
+        ServerFact::new(
+            "Topics",
+            health.topics.to_string(),
+            (health.internal_topics > 0)
+                .then(|| format!("and {} internal", health.internal_topics)),
+        ),
+        ServerFact::new("Partitions", health.partitions.to_string(), None),
+        ServerFact::new(
+            "Under-replicated",
+            health.under_replicated.to_string(),
+            Some(if health.under_replicated > 0 {
+                "fewer in sync than replicas".into()
+            } else {
+                "every replica in sync".into()
+            }),
+        ),
+        ServerFact::new(
+            "Offline",
+            health.leaderless.to_string(),
+            Some(if health.leaderless > 0 {
+                "partitions without a leader".into()
+            } else {
+                "every partition led".into()
+            }),
+        ),
+        ServerFact::new(
+            "Consumer groups",
+            groups.map_or_else(|| "—".into(), |it| it.to_string()),
+            groups.is_none().then(|| "not listed — no permission?".into()),
+        ),
+    ];
+    let mut notes = Vec::new();
+    if one_address {
+        notes.push("Through an SSH tunnel: every request goes to the one broker given.".into());
+    }
+    let mut brokers: Vec<&wire::Broker> = metadata.brokers.iter().collect();
+    brokers.sort_by_key(|it| it.id);
+    for broker in brokers {
+        let rack = broker.rack.as_ref().map(|it| format!(", rack {it}")).unwrap_or_default();
+        notes.push(format!("Broker {}: {}:{}{rack}", broker.id, broker.host, broker.port));
+    }
+    ServerOverview { facts, notes, measures: Vec::new() }
+}
+
+/// A cluster's page: the overview alone — from Metadata and ListGroups;
+/// nothing a broker doesn't say over the protocol (no JMX).
+impl Monitoring for KafkaDriver {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![MonitorPart::Overview]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        self.with(|session, state| {
+            Box::pin(async move {
+                session.link(state, To::Bootstrap).await?;
+                let metadata = session.refresh(state).await?;
+                let groups = session.group_list(state).await.ok().map(|it| it.len());
+                Ok(overview(&metadata, groups, session.config.one_address))
+            })
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_clusters_health_and_its_page() {
+        use overterm_database::kafka_wire::Broker;
+        let partition = |leader, replicas: &[i32], in_sync: &[i32]| Partition {
+            index: 0,
+            error: 0,
+            leader,
+            replicas: replicas.to_vec(),
+            in_sync: in_sync.to_vec(),
+            offline: vec![],
+        };
+        let topic = |name: &str, internal, partitions| Topic {
+            name: name.into(),
+            error: 0,
+            is_internal: internal,
+            partitions,
+            id: None,
+        };
+        let metadata = Metadata {
+            brokers: vec![
+                Broker { id: 2, host: "b".into(), port: 9092, rack: None },
+                Broker { id: 1, host: "a".into(), port: 9092, rack: Some("eu-1a".into()) },
+            ],
+            cluster_id: Some("abc".into()),
+            controller: -1,
+            topics: vec![
+                topic(
+                    "orders",
+                    false,
+                    vec![partition(1, &[1, 2], &[1]), partition(-1, &[1], &[1])],
+                ),
+                topic("__consumer_offsets", true, vec![partition(2, &[2], &[2])]),
+                Topic { error: 3, ..topic("broken", false, vec![partition(1, &[1], &[1])]) },
+            ],
+        };
+        assert_eq!(
+            health(&metadata),
+            Health {
+                topics: 1,
+                internal_topics: 1,
+                partitions: 3,
+                under_replicated: 1,
+                leaderless: 1
+            }
+        );
+        let page = overview(&metadata, None, true);
+        let said: Vec<(&str, &str, Option<&str>)> = page
+            .facts
+            .iter()
+            .map(|it| (it.title.as_str(), it.value.as_str(), it.detail.as_deref()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("Cluster", "abc", Some("its id")),
+                ("Brokers", "2", None),
+                ("Topics", "1", Some("and 1 internal")),
+                ("Partitions", "3", None),
+                ("Under-replicated", "1", Some("fewer in sync than replicas")),
+                ("Offline", "1", Some("partitions without a leader")),
+                ("Consumer groups", "—", Some("not listed — no permission?")),
+            ]
+        );
+        assert_eq!(
+            page.notes,
+            [
+                "Through an SSH tunnel: every request goes to the one broker given.",
+                "Broker 1: a:9092, rack eu-1a",
+                "Broker 2: b:9092",
+            ]
+        );
+    }
+
     use super::*;
 
     #[test]
