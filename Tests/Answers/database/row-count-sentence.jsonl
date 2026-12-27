@@ -1,0 +1,4 @@
+{"answer":"This changes 1 row of public.users on “Shop”.","input":{"outcome":"one"}}
+{"answer":"This deletes 0 rows of t on “Shop”.","input":{"outcome":"none"}}
+{"answer":"This deletes 12 rows of t on “Shop”, and may cascade to a, b, c, d, e and 2 more.","input":{"outcome":"cascades"}}
+{"answer":"Overterm couldn't count the rows this changes: it starts with WITH.","input":{"outcome":"not"}}
