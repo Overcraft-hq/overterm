@@ -28,6 +28,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
+| `core/crates/fakes` | servers that are made up, for tests: where one listens (the loopback, or a socket in an isolated run's folder), its end with its value, an area's own in its folder; the Swift scenarios' Docker engine and Kubernetes API server run on the Mac until an area has its own (docs/scenarios/README.md) |
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
@@ -64,7 +65,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/database` | the database client's core: SQL's text and dialects, completion, export, every console language and the per-kind dispatcher, connections and their secrets, table edits, S3's signer, the SSH tunnel, Kafka's wire, BSON and Mongo's sign-in |
 | `core/crates/database-sqlite` | SQLite through its C library, bundled: the one database crate with `unsafe`, each block with its reason; a file of the app's own beside the client (`file`: opened only if there, never through a link, values bound, rows as SQLite holds them) |
 | `core/crates/database-postgres` | PostgreSQL's protocol: SCRAM, TLS, cancel, the catalog, values as the server writes them |
-| `core/crates/database-kafka` | Kafka over `KafkaWire` on a socket: SASL PLAIN, SCRAM and OAUTHBEARER (the client credentials grant at the token URL, its token kept until 80 % of its life), TLS with a client certificate when the connection names one (`identity`: the PEM chain's file, the key or PKCS#12 bundle and its passphrase the keychain's — Swift's `KafkaClientIdentity`), each partition's leader, topics, PEEK by offset (gzip, Snappy, LZ4, zstd), PUBLISH, groups and their lag; topics created, deleted, their configs read and changed; an empty group's offsets reset, the plan first, EXECUTE an admin's OffsetCommit |
+| `core/crates/database-kafka` | Kafka over `KafkaWire` on a socket: SASL PLAIN, SCRAM and OAUTHBEARER (the client credentials grant at the token URL, its token kept until 80 % of its life), TLS with a client certificate when the connection names one (`identity`: the PEM chain's file, the key or PKCS#12 bundle and its passphrase the keychain's — Swift's `KafkaClientIdentity`), each partition's leader, topics, PEEK by offset (gzip, Snappy, LZ4, zstd), PUBLISH, groups and their lag; topics created, deleted, their configs read and changed; an empty group's offsets reset, the plan first, EXECUTE an admin's OffsetCommit; a Schema Registry's values (`schema`: Confluent's five-byte frame, the schema fetched by id over `overterm-net` and kept for the connection, a failure a minute; Avro's binary encoding and Protobuf's wire format against the registry's own text — both read here, every count and nesting bounded —, JSON Schema as text, a `schema` column saying how) |
 | `core/crates/database-mongo` | MongoDB's and DocumentDB's OP_MSG on a socket: SCRAM, TLS, a replica set's primary, `mongodb+srv://`'s DNS (`dns::system`: macOS's own resolver through `overterm-dnssd`, a VPN's split DNS too; elsewhere `/etc/resolv.conf`'s servers over UDP), cursors, the catalog by sampling, the mongo shell's statements |
 | `core/crates/dnssd` | macOS's system resolver through dnssd's `DNSServiceQueryRecord`, as Swift's `MongoSRV` asks it: a name's records as the Mac resolves them, scoped resolvers included, five seconds at most; the C binding is the crate's purpose and its `unsafe`, each block with its reason; empty elsewhere |
 | `core/crates/database-mysql` | MySQL's and MariaDB's protocol, spoken here: the v10 handshake, mysql_native_password and caching_sha2_password (its RSA step too), TLS, text queries, values as the server writes them, KILL QUERY |
@@ -79,6 +80,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/quick-look` | a Mac's own preview of a file, for the files' panel |
+| `desktop/crates/simulator` | the iOS simulator beside the terminal, on a Mac: what `simctl` lists and is asked, where a tap lands and the keys that type a text, the screenshots' fallback, the agents' `sim_` tools; what needs no Xcode, built everywhere |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `desktop/crates/update` | is there a newer Overterm: versions compared, the preview's releases read and its file picked for this computer, the release's signed sums checked before a download is used, what each system does with it, what is said of it, the changelog's entries and the What's new chip (Building, Updates) |
 | `desktop/crates/import` | what the shipped app keeps for a person, copied into the preview's own folder |
@@ -86,6 +88,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
 | `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
+| `desktop/crates/e2e` | the app tried end to end from inside: scenarios an area a folder, the window read as text, the runner (Scenarios) |
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
@@ -5295,6 +5298,51 @@ and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
 cargo-about was tried in its place (0.9.3). For a crate without a text it fills
 in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one
 crate's copyright line under another's name, and it lists procedural macros.
+
+## Scenarios
+
+`desktop/crates/e2e` (`overterm-e2e`) tries the app end to end, from inside it:
+a scenario drives one fresh window of an isolated run through `Drive`, and
+never the desktop's input, so it can't type into anything else on the screen.
+What the Swift scenarios asked, and which of it a scenario here will ask, is
+in `docs/scenarios/`, a file an area.
+
+- **A scenario is a file in its area's folder**, `src/areas/<area>/<name>.rs`
+  with `pub fn scenario() -> Scenario`, named once in that folder's `mod.rs` by
+  `crate::scenarios![…]`. Its name is `area::name`. The areas are declared once,
+  an issue each; adding a scenario changes no file another area uses. A Rust
+  module has to be named by its parent anyway: that one line registers it too.
+  A link-time registry (inventory, linkme) would save nothing, and a build
+  script that found the files would hide them from rustfmt and the editor.
+- **Most need no screen** (`Needs::Headless`: GPUI's test window, seconds); one
+  that needs a picture, the system's drag or full screen says `.window()`, and
+  one for a system's own things `.only(&[System::Mac])`.
+- **A check** is `run.check(what, ok, || what was seen)`, said as the Swift ones
+  were (`E2E PASS area::name: …`, `E2E FAIL … — why`, `E2E DONE <failures>`). A
+  scenario that panics, checks nothing, or names a command `keybindings.json`
+  doesn't have fails; the others still run. `runner::select` takes
+  `area::name`, `area` or `*`, and a word that names nothing is an error.
+- **A server it needs is a fake** (`overterm-fakes`); its files are the isolated
+  run's (`Drive::platform`). Nothing of the person's is reached.
+
+**What the window has to give** (issue-tracker#160) is `Drive`, over GPUI's test
+window and over a real one, the app one fresh isolated run a scenario:
+
+- `view()`: the window as text, a tree of what is drawn (`View`): each node its
+  role (`window`, `strip`, `tab`, `pane`, `button`, `field`, `row`…), the id the
+  code gave it, stable across runs (`tab.1`), its states (`selected`,
+  `focused`, `disabled`), the words it shows — never a secret's. Its text form,
+  a line a node (`tab #tab.1 [selected] "zsh"`), is what the diagnostic mode
+  can write too; `View::parse` reads it back.
+- `perform(id)`: a command by its `keybindings.json` id, as its menu item or
+  key would do it, or why it couldn't.
+- `press(id)`: the node with that id pressed, as a click on it.
+- `type_text(text)`: to what has the keyboard, through the app's own input.
+- `settle(most)`: the app run until it has nothing left to do.
+- `platform()`: the isolated run it is.
+
+Until the window gives it, the runner is tried against a stand-in
+(`tests/runner.rs`), and `app::smoke` is the shape a scenario takes.
 
 ## CI
 

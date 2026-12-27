@@ -343,10 +343,17 @@ impl Connection {
             .duplex(self.request(path, metadata, Some(timeout)), &cancel);
         let (mut writer, answer) = (duplex.writer, duplex.answer);
         let result = (|| {
-            for message in messages {
-                writer.write_blocking(frame(message)).map_err(|error| failed(&error))?;
+            // A server may answer, and end the stream, before reading what
+            // was sent (a status at once): the body then can't be written,
+            // but the answer is still the call's. So a write that fails stops
+            // the writing and the answer decides; its own failure says why.
+            let written =
+                messages.iter().all(|message| writer.write_blocking(frame(message)).is_ok());
+            if written {
+                writer.finish();
+            } else {
+                drop(writer);
             }
-            writer.finish();
             let mut stream = answer.wait_blocking().map_err(|error| failed(&error))?;
             let mut reply = Reply::default();
             let ended = read_headers(&stream, &mut reply)?;

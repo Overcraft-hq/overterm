@@ -5318,6 +5318,7 @@ dependencies = [
  "snap",
  "tokio",
  "tokio-rustls",
+ "unicode-segmentation",
  "zeroize",
 ]
 
@@ -5446,6 +5447,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-e2e"
+version = "0.0.0"
+dependencies = [
+ "overterm-platform",
+ "overterm-settings",
+]
+
+[[package]]
 name = "overterm-editor"
 version = "0.0.0"
 dependencies = [
@@ -5467,6 +5476,13 @@ dependencies = [
  "proptest",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-fakes"
+version = "0.0.0"
+dependencies = [
+ "overterm-platform",
 ]
 
 [[package]]
@@ -5987,6 +6003,18 @@ dependencies = [
  "overterm-answers",
  "regex",
  "serde_json",
+]
+
+[[package]]
+name = "overterm-simulator"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-browser",
+ "overterm-platform",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]

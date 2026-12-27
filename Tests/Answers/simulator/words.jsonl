@@ -1,0 +1,18 @@
+{"answer":"Extra Small","input":{"contentSize":"extra-small"}}
+{"answer":"Small","input":{"contentSize":"small"}}
+{"answer":"Medium","input":{"contentSize":"medium"}}
+{"answer":"Large (the default)","input":{"contentSize":"large"}}
+{"answer":"Extra Large","input":{"contentSize":"extra-large"}}
+{"answer":"Extra Extra Large","input":{"contentSize":"extra-extra-large"}}
+{"answer":"Extra Extra Extra Large","input":{"contentSize":"extra-extra-extra-large"}}
+{"answer":"Accessibility Medium","input":{"contentSize":"accessibility-medium"}}
+{"answer":"Accessibility Large","input":{"contentSize":"accessibility-large"}}
+{"answer":"Accessibility Extra Large","input":{"contentSize":"accessibility-extra-large"}}
+{"answer":"Accessibility Extra Extra Large","input":{"contentSize":"accessibility-extra-extra-large"}}
+{"answer":"Accessibility Extra Extra Extra Large","input":{"contentSize":"accessibility-extra-extra-extra-large"}}
+{"answer":{"needsBundle":true,"title":"Grant"},"input":{"privacyAction":"grant"}}
+{"answer":{"needsBundle":true,"title":"Revoke"},"input":{"privacyAction":"revoke"}}
+{"answer":{"needsBundle":false,"title":"Reset"},"input":{"privacyAction":"reset"}}
+{"answer":["simctl","ui","11111111-2222-3333-4444-555555555555","appearance"],"input":{"reading":"appearance"}}
+{"answer":["simctl","ui","11111111-2222-3333-4444-555555555555","content_size"],"input":{"reading":"content_size"}}
+{"answer":["simctl","ui","11111111-2222-3333-4444-555555555555","increase_contrast"],"input":{"reading":"increase_contrast"}}

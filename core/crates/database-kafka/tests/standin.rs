@@ -576,6 +576,7 @@ impl Standin {
             one_address: false,
             oauth: None,
             client_identity: None,
+            registry: None,
         }
     }
 }
@@ -647,6 +648,7 @@ fn oauth_driver(standin: &Standin, token_port: u16) -> KafkaDriver {
         password: Some(Zeroizing::new("s3cret".into())),
         oauth: Some(Arc::new(source)),
         client_identity: None,
+        registry: None,
         ..standin.config("s3cret")
     };
     KafkaDriver::new(config, standin.runtime.handle().clone())
@@ -979,6 +981,7 @@ fn mtls_driver(standin: &Standin, identity: Option<ClientIdentity>) -> KafkaDriv
         ssl_mode: SslMode::VerifyFull,
         ca_file: fixture("ca.pem").display().to_string(),
         client_identity: identity,
+        registry: None,
         ..standin.config("")
     };
     KafkaDriver::new(config, standin.runtime.handle().clone())
@@ -1065,6 +1068,7 @@ fn a_client_certificate_that_cant_be_read_is_said_before_connecting() {
     let config = KafkaConfig {
         mechanism: String::new(),
         client_identity: Some(ClientIdentity { stored: None, ..pem("client.key", "") }),
+        registry: None,
         ..plain.config("")
     };
     let topics = run(&KafkaDriver::new(config, plain.runtime.handle().clone()), "TOPICS");
@@ -1083,4 +1087,58 @@ fn what_the_keychain_keeps_for_a_file_picked() {
     let big = vec![b'x'; (1 << 20) + 1];
     let over = identity::stored(&big, ClientCertificate::Pkcs12).err().unwrap();
     assert_eq!(over.to_string(), "That file is over 1 MB — it isn't a key or a PKCS#12 bundle.");
+}
+
+/// A registry on 127.0.0.1 that knows one schema, 3: a record of one int.
+fn one_schema_registry(runtime: &tokio::runtime::Runtime) -> u16 {
+    let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    runtime.spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 4096];
+                while !request.windows(4).any(|it| it == b"\r\n\r\n") {
+                    match socket.read(&mut chunk).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(read) => request.extend_from_slice(&chunk[..read]),
+                    }
+                }
+                let (status, body) = if request.starts_with(b"GET /schemas/ids/3 ") {
+                    (200, r#"{"schema":"{\"type\":\"record\",\"name\":\"R\",\"fields\":[{\"name\":\"n\",\"type\":\"int\"}]}"}"#)
+                } else {
+                    (404, r#"{"error_code":40403,"message":"Schema not found"}"#)
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    port
+}
+
+#[test]
+fn peek_reads_a_framed_value_through_the_registry() {
+    let standin = Standin::start("PLAIN");
+    // Magic 0, schema 3, then Avro's 21 — bytes that happen to be UTF-8.
+    standin.broker.log.lock().unwrap().get_mut(&0).unwrap().push(("\0\0\0\0\u{3}*".into(), 4000));
+    let port = one_schema_registry(&standin.runtime);
+    let net = overterm_net::Net::new().unwrap();
+    let registry = overterm_database_kafka::schema::Registry::new(
+        &net,
+        &format!("http://127.0.0.1:{port}"),
+        "",
+        None,
+    )
+    .map(Arc::new);
+    let config = KafkaConfig { registry, ..standin.config("otpass") };
+    let driver = KafkaDriver::new(config, standin.runtime.handle().clone());
+    // Newest first.
+    let peeked = run(&driver, "PEEK orders 2 PARTITION 0");
+    assert_eq!(column(&peeked, "value"), [Some(r#"{"n":21}"#.to_string()), Some("a2".into())]);
+    assert_eq!(column(&peeked, "schema"), [Some("Avro #3".to_string()), None]);
+    assert_eq!(peeked.message, None);
 }
