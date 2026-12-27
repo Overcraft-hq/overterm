@@ -1156,6 +1156,30 @@ terminal theme of its own, the keyboard mirrored to all its tabs, a group left
 out when the app starts again, and what the list of tabs says in the Swift app
 of a branch, its pull request and its ports.
 
+### A tab's panes
+
+How they share the room is `SplitTree` in `overterm-layout`: a tree of splits,
+each with the part its first half has. `splits` in `overterm-window` is what is
+done with them and how they are drawn.
+
+- **A tab is about one of its panes**, the one that has the keyboard: its title,
+  its folder and its icon are that one's, and so is where a new tab opens. It
+  changes with the keyboard (`pane_focused`), by whatever way that moved.
+- **The mark on a tab is of any of them.** The bar of the pane that raised it
+  says it too (`Tab::told_by`).
+- **Closing a pane asks only when something runs in it**, or a file in it isn't
+  saved. The tab's last pane is the tab, which always asks. A shell that ends
+  takes its pane with it, and the keyboard goes to the one that gets its room.
+- **A pane moved to a tab of its own keeps what runs in it.** The tab is placed
+  as any other new one.
+- One that is alone for a while (zoomed) is the only one drawn. Going to
+  another shows them all again.
+- The panes are placed as they are drawn, from the tree and the room there is
+  then. Nothing keeps a pane's size.
+
+Still to be built of the panes: one that takes no input, keys mirrored to all of
+them, a tab dropped into a split, and the ports a pane's program listens on.
+
 ### The files beside it (`overterm-files`)
 
 The tree is of the checkout that the tab in front is in; outside of one, of the
@@ -1204,6 +1228,11 @@ takes it back; any other key goes to the program, the first one before it.
 | Group switcher | ⌃⌘G | Ctrl+Shift+G, G | ours |
 | This group alone; stash it; type in all its tabs | ⌃⌘F, ⌃⌘S, ⌃⌘B | Ctrl+Shift+G, then F, S, B | ours |
 | Group 1 to 9, as they lie in the strip | ⌃⌘1 … ⌃⌘9 | Ctrl+Shift+G, then 1 … 9 | ours |
+| Split right, down | ⌘D, ⇧⌘D | Ctrl+Shift+O, Ctrl+Shift+E | Ghostty's |
+| Next, previous pane | ⌘], ⌘[ | Ctrl+Super+], Ctrl+Super+[ | Ghostty's |
+| The pane beside it | ⌥⌘ and an arrow | Ctrl+Alt and an arrow | Ghostty's |
+| The pane alone, and back | ⇧⌘↩ | Ctrl+Shift+Enter | Ghostty's |
+| A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow | Ghostty's |
 | New window | ⌘N | Ctrl+Shift+N | Ghostty's |
 | Close the window | ⇧⌘W | Alt+F4 | Ghostty's |
 | Quit | ⌘Q | Ctrl+Shift+Q | Ghostty's |
@@ -1220,10 +1249,6 @@ What is still to be built, and where it will be:
 
 | | Mac | Linux, Windows | |
 |---|---|---|---|
-| Split right, down | ⌘D, ⇧⌘D | Ctrl+Shift+O, Ctrl+Shift+E | Ghostty's |
-| The pane beside it | ⌘], ⌘[, ⌥⌘ and an arrow | Ctrl+Alt and an arrow | Ghostty's |
-| The pane alone, and back | ⇧⌘↩ | Ctrl+Shift+Enter | Ghostty's |
-| A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow | Ghostty's |
 | Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
 | Settings | ⌘, | Ctrl+, | Ghostty's |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
