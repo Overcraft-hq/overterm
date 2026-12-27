@@ -4906,11 +4906,26 @@ dependencies = [
 name = "overterm-git"
 version = "0.0.0"
 dependencies = [
+ "icu_normalizer",
  "overterm-answers",
  "overterm-masking",
  "overterm-platform",
  "serde_json",
  "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-github"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-git",
+ "overterm-masking",
+ "overterm-platform",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]

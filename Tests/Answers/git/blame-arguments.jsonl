@@ -1,0 +1,3 @@
+{"answer":["blame","--porcelain","-L","12,12","--","a.swift"],"input":{"file":"a.swift","line":12}}
+{"answer":["blame","--porcelain","-L","1,1","--","-rf"],"input":{"file":"-rf","line":0}}
+{"answer":["blame","--porcelain","-L","1,1","--","dir/b c.swift"],"input":{"file":"dir/b c.swift","line":-3}}

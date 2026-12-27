@@ -1,0 +1,9 @@
+{"answer":{"supported":true,"unsupported":"Conflict check needs git 2.38 or later (this is 2.39)","version":[2,39]},"input":{"output":"git version 2.39.3 (Apple Git-146)"}}
+{"answer":{"supported":true,"unsupported":"Conflict check needs git 2.38 or later (this is 2.38)","version":[2,38]},"input":{"output":"git version 2.38.0"}}
+{"answer":{"supported":false,"unsupported":"Conflict check needs git 2.38 or later (this is 2.37)","version":[2,37]},"input":{"output":"git version 2.37.9"}}
+{"answer":{"supported":true,"unsupported":"Conflict check needs git 2.38 or later (this is 3.0)","version":[3,0]},"input":{"output":"git version 3.0"}}
+{"answer":{"supported":true,"unsupported":"Conflict check needs git 2.38 or later (this is 10.1)","version":[10,1]},"input":{"output":"git version 10.1.2.windows.1"}}
+{"answer":{"supported":null,"unsupported":"Conflict check needs git 2.38 or later (this is unknown)","version":null},"input":{"output":"git version abc"}}
+{"answer":{"supported":null,"unsupported":"Conflict check needs git 2.38 or later (this is unknown)","version":null},"input":{"output":""}}
+{"answer":{"supported":true,"unsupported":"Conflict check needs git 2.38 or later (this is 2.45)","version":[2,45]},"input":{"output":"2.45.1"}}
+{"answer":{"supported":null,"unsupported":"Conflict check needs git 2.38 or later (this is unknown)","version":null},"input":{"output":"git version 2"}}

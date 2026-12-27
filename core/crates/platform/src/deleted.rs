@@ -8,16 +8,25 @@ use std::path::{Component, Path, PathBuf};
 ///
 /// What Overterm keeps for a checkout goes with it. One on a disk that nobody has
 /// plugged in is there again with the disk, however long that takes. Where it can't be
-/// told (no right to look, a link that leads nowhere), it isn't.
+/// told (no right to look, a link that leads nowhere, a path that begins nowhere), it
+/// isn't.
 pub fn is_deleted(path: &Path) -> bool {
     is_deleted_where(path, is_disks)
 }
 
 fn is_deleted_where(path: &Path, is_disks: impl Fn(&Path) -> bool) -> bool {
+    if !path.is_absolute() {
+        return false;
+    }
     let mut at = PathBuf::new();
     // From the top down: what isn't there first says why.
     for part in path.components().filter(|part| *part != Component::CurDir) {
         at.push(part);
+        // `C:` is the folder that this program stands in on that disk, and `\\?\C:` the
+        // disk itself, which can't be looked at as a folder. What comes next is its top.
+        if matches!(part, Component::Prefix(_)) {
+            continue;
+        }
         match fs::symlink_metadata(&at) {
             // Such a link may lead to a disk that isn't there.
             Ok(found) if found.is_symlink() && fs::metadata(&at).is_err() => return false,
@@ -74,7 +83,27 @@ mod tests {
         for away in ["disks/away", "disks/away/r/shop"] {
             assert!(!is_deleted(away), "{away}");
         }
-        assert!(!super::is_deleted(Path::new("")));
+        for nowhere in ["", "overterm-none", "overterm-none/shop"] {
+            assert!(!super::is_deleted(Path::new(nowhere)), "{nowhere}");
+        }
+    }
+
+    /// As git says it, as a person does, and as the system does when it is asked where
+    /// something is.
+    #[cfg(windows)]
+    #[test]
+    fn a_path_may_be_written_in_any_way() {
+        let folder = tempfile::tempdir().unwrap();
+        let plain = folder.path().to_str().unwrap().to_owned();
+        let whole = folder.path().canonicalize().unwrap().to_str().unwrap().to_owned();
+        assert!(whole.starts_with(r"\\?\"), "{whole}");
+        for top in [plain.replace('\\', "/"), plain, whole] {
+            assert!(!is_deleted(Path::new(&top)), "{top}");
+            for gone in ["shop", r"shop\deep\er"] {
+                let gone = format!(r"{top}\{gone}");
+                assert!(is_deleted(Path::new(&gone)), "{gone}");
+            }
+        }
     }
 
     #[cfg(unix)]
@@ -98,7 +127,13 @@ mod tests {
         let away = ["/mnt/overterm-none/shop", "/media/overterm-none/disk/shop"];
         // A letter that no computer of ours has, and a server that there can't be.
         #[cfg(windows)]
-        let away = [r"Q:\r\shop", r"\\overterm-none.invalid\share\shop"];
+        let away = [
+            r"Q:\r\shop",
+            "Q:/r/shop",
+            r"\\?\Q:\r\shop",
+            r"\\overterm-none.invalid\share\shop",
+            r"\\?\UNC\overterm-none.invalid\share\shop",
+        ];
         for path in away {
             assert!(!is_deleted(Path::new(path)), "{path}");
         }

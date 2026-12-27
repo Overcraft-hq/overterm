@@ -1,0 +1,5 @@
+{"answer":[["main","a"],["main","b"],["main","c"],["a","b"],["a","c"],["b","c"]],"input":{"branches":["main","a","b","c"],"limit":10}}
+{"answer":[["main","a"],["main","b"],["main","c"],["a","b"]],"input":{"branches":["main","a","b","c"],"limit":4}}
+{"answer":[],"input":{"branches":["x"],"limit":5}}
+{"answer":[],"input":{"branches":[],"limit":5}}
+{"answer":[],"input":{"branches":["a","b"],"limit":0}}

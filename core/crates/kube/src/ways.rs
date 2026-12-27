@@ -152,6 +152,12 @@ const UNANSWERED: Duration = Duration::from_secs(120);
 /// for them (three minutes): it says why it gave up.
 const UNANSWERED_IN_A_BROWSER: Duration = Duration::from_secs(300);
 
+/// How long a proxy that says that a program failed is waited for to have printed why,
+/// and how often it is looked at meanwhile. Both come from it at once, by two ways, and on
+/// a busy computer the answer is read first.
+const PRINTS: Duration = Duration::from_secs(2);
+const A_LOOK: Duration = Duration::from_millis(20);
+
 #[derive(Clone)]
 pub struct Ways(Arc<Inner>);
 
@@ -303,7 +309,7 @@ impl Ways {
             let given_up = GivesUp(overterm_net::Cancel::new());
             let transport = asking.transport(way.as_ref(), MOST);
             let answer = transport.send(request(ask), &given_up.0).await;
-            asking.hears(answer, way.as_ref())
+            asking.hears(answer, way.as_ref()).await
         }
     }
 
@@ -322,7 +328,9 @@ impl Ways {
             let transport = asking.transport(way.as_ref(), MOST);
             let mut stream = match transport.stream(request(ask), &given_up.0).await {
                 Ok(stream) => stream,
-                Err(error) => return asking.hears(Err(error), way.as_ref()).map(Began::Refused),
+                Err(error) => {
+                    return asking.hears(Err(error), way.as_ref()).await.map(Began::Refused);
+                }
             };
             if (200..300).contains(&stream.status) {
                 asking.answered();
@@ -337,7 +345,7 @@ impl Ways {
             }
             let (status, headers) = (stream.status, std::mem::take(&mut stream.headers));
             let refusal = overterm_net::Response { status, headers, body };
-            asking.hears(Ok(refusal), way.as_ref()).map(Began::Refused)
+            asking.hears(Ok(refusal), way.as_ref()).await.map(Began::Refused)
         }
     }
 
@@ -535,9 +543,22 @@ impl Asking {
         });
     }
 
+    /// What the way printed, once that is all it has to say of this answer.
+    async fn printed(&self, way: &dyn Way, body: &[u8]) -> String {
+        let clock = self.ways.clock();
+        let until = clock.now().since + PRINTS;
+        loop {
+            let (printed, now) = (way.printed(), clock.now().since);
+            if told::has_said(&printed, body) || now >= until || !self.is_held() {
+                return printed;
+            }
+            clock.sleep_until(now + A_LOOK).await;
+        }
+    }
+
     /// What came back: the server's answer, or `kubectl`'s own word that it has
     /// none.
-    fn hears(
+    async fn hears(
         &mut self,
         came: Result<overterm_net::Response, overterm_net::Error>,
         way: &dyn Way,
@@ -550,14 +571,25 @@ impl Asking {
             }
             Err(error) => return Err(self.has_none(&error)),
         };
-        let printed = way.printed();
-        let whole = Whole {
-            code: response.status,
-            content_type: response.header("Content-Type"),
-            body: &response.body,
-            printed: &printed,
+        let sign_in = self.sign_in();
+        let problem = |printed: &str| {
+            let whole = Whole {
+                code: response.status,
+                content_type: response.header("Content-Type"),
+                body: &response.body,
+                printed,
+            };
+            Problem::of_answer(whole, &sign_in)
         };
-        if let Some(problem) = Problem::of_answer(whole, &self.sign_in()) {
+        let mut found = problem("");
+        // Only of a program that failed is there more to know than the answer says.
+        if let Some(
+            Problem::AwsSignIn { .. } | Problem::SignInFailed(_) | Problem::NoCredentials(_),
+        ) = found
+        {
+            found = problem(&self.printed(way, &response.body).await);
+        }
+        if let Some(problem) = found {
             if !self.is_held() {
                 // Its sign-in program was ended with it, and `kubectl` tells that.
                 return Err(Problem::Closed.into());

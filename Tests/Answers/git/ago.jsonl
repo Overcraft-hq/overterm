@@ -1,0 +1,16 @@
+{"answer":"just now","input":{"seconds":0}}
+{"answer":"just now","input":{"seconds":59}}
+{"answer":"1 minute ago","input":{"seconds":60}}
+{"answer":"59 minutes ago","input":{"seconds":3599}}
+{"answer":"1 hour ago","input":{"seconds":3600}}
+{"answer":"2 hours ago","input":{"seconds":7200}}
+{"answer":"23 hours ago","input":{"seconds":86399}}
+{"answer":"1 day ago","input":{"seconds":86400}}
+{"answer":"6 days ago","input":{"seconds":518400}}
+{"answer":"1 week ago","input":{"seconds":604800}}
+{"answer":"4 weeks ago","input":{"seconds":2505600}}
+{"answer":"1 month ago","input":{"seconds":2592000}}
+{"answer":"12 months ago","input":{"seconds":31449600}}
+{"answer":"1 year ago","input":{"seconds":31536000}}
+{"answer":"2 years ago","input":{"seconds":69120000}}
+{"answer":"just now","input":{"seconds":-50}}

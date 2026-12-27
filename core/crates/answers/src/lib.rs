@@ -98,7 +98,7 @@ pub fn load_from(folder: &Path, area: &str, name: &str) -> Result<Answers, Strin
         let (Some(input), Some(answer)) = (object.get("input"), object.get("answer")) else {
             return Err(format!("{}:{line}: a case has an input and an answer", file.display()));
         };
-        if !inputs.insert(input.to_string()) {
+        if !inputs.insert(input.clone()) {
             return Err(format!("{}:{line}: {input} is asked twice", file.display()));
         }
         cases.push(Case { line, input: input.clone(), answer: answer.clone() });
@@ -121,7 +121,7 @@ pub fn load_from(folder: &Path, area: &str, name: &str) -> Result<Answers, Strin
             if why.trim().is_empty() {
                 return Err(format!("{}:{line}: a difference says why", differs.display()));
             }
-            if !seen.insert(input.to_string()) {
+            if !seen.insert(input.clone()) {
                 return Err(format!("{}:{line}: {input} differs twice", differs.display()));
             }
             differences.push(Difference {
@@ -211,7 +211,7 @@ impl Answers {
         let mut used = 0;
         let mut asked = HashSet::new();
         for case in &self.cases {
-            asked.insert(case.input.to_string());
+            asked.insert(&case.input);
             let rust = answer(&case.input);
             let meant = self.differences.iter().find(|it| it.input == case.input);
             match meant {
@@ -232,7 +232,7 @@ impl Answers {
             }
         }
         for difference in &self.differences {
-            if !asked.contains(&difference.input.to_string()) {
+            if !asked.contains(&difference.input) {
                 wrong.push(format!(
                     "the difference at line {} asks what Swift no longer asks: {}",
                     difference.line, difference.input
