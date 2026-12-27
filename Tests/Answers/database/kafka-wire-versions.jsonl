@@ -1,0 +1,10 @@
+{"answer":{"version":12},"input":{"api":"Metadata","broker":[[3,0,12]],"upTo":null}}
+{"answer":{"version":13},"input":{"api":"Metadata","broker":[[3,0,20]],"upTo":null}}
+{"answer":{"version":8},"input":{"api":"Metadata","broker":[[3,0,20]],"upTo":8}}
+{"answer":{"version":1},"input":{"api":"Metadata","broker":[[3,0,20]],"upTo":-3}}
+{"answer":{"code":null,"error":"The broker speaks Metadata only from version 14; Overterm speaks 1–13."},"input":{"api":"Metadata","broker":[[3,14,20]],"upTo":null}}
+{"answer":{"code":null,"error":"The broker speaks Fetch only up to version 3; Overterm speaks 4–18."},"input":{"api":"Fetch","broker":[[1,0,3]],"upTo":null}}
+{"answer":{"code":null,"error":"The broker doesn't speak Fetch."},"input":{"api":"Fetch","broker":[],"upTo":null}}
+{"answer":{"version":0},"input":{"api":"ApiVersions","broker":[[18,0,4]],"upTo":null}}
+{"answer":{"version":1},"input":{"api":"SaslHandshake","broker":[[17,0,1]],"upTo":null}}
+{"answer":{"version":13},"input":{"api":"Produce","broker":[[0,3,13]],"upTo":99}}

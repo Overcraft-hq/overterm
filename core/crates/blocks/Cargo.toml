@@ -1,0 +1,17 @@
+[package]
+name = "overterm-blocks"
+description = "What a pane has run: the command ledger assembled from the shell's titles, its exits and the scrollbar; the list of those commands, each one's output out of the scrollback, and what is said of one"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true

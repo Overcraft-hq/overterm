@@ -45,3 +45,4 @@ pub use checkout::{checkout_of, watched_from};
 pub use folders::{App, Folder, Folders};
 pub use machine::{Machine, is_this_machine, this_boot, this_machine};
 pub use platform::{ISOLATED, Platform};
+pub use private::is_ours_alone;

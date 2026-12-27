@@ -1,0 +1,39 @@
+{"answer":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","input":{"challengeFor":"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"}}
+{"answer":"47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU","input":{"challengeFor":""}}
+{"answer":"ofc2ZIXy9wWVT2SQl2fvJl9UwLEqnB3JRPTYGvJgyXs","input":{"challengeFor":"a b+c/d=é"}}
+{"answer":"","input":{"base64URL":[]}}
+{"answer":"AA","input":{"base64URL":[0]}}
+{"answer":"-_8","input":{"base64URL":[251,255]}}
+{"answer":"AQIDBAU","input":{"base64URL":[1,2,3,4,5]}}
+{"answer":"files:read","input":{"scope":"files:read","supported":["x"]}}
+{"answer":"a b","input":{"scope":"","supported":["a","b"]}}
+{"answer":null,"input":{"scope":null,"supported":[]}}
+{"answer":"only","input":{"scope":null,"supported":["only"]}}
+{"answer":"https://auth.test/authorize?response_type=code&client_id=client%20id%2B1&redirect_uri=http://127.0.0.1:5000/callback?x%3D1&code_challenge=ch_al-lenge&code_challenge_method=S256&state=st%3Date%261&resource=https://mcp.test/mcp&scope=read%20write","input":{"authorize":"https://auth.test/authorize","scope":"read write"}}
+{"answer":"https://auth.test/authorize?prompt=consent&x=a%20b&response_type=code&client_id=client%20id%2B1&redirect_uri=http://127.0.0.1:5000/callback?x%3D1&code_challenge=ch_al-lenge&code_challenge_method=S256&state=st%3Date%261&resource=https://mcp.test/mcp","input":{"authorize":"https://auth.test/authorize?prompt=consent&x=a%20b","scope":null}}
+{"answer":"https://auth.test/a?response_type=code&client_id=client%20id%2B1&redirect_uri=http://127.0.0.1:5000/callback?x%3D1&code_challenge=ch_al-lenge&code_challenge_method=S256&state=st%3Date%261&resource=https://mcp.test/mcp&scope=a%2Bb%26c%3Dd/%C3%A9","input":{"authorize":"https://auth.test/a?","scope":"a+b&c=d/é"}}
+{"answer":true,"input":{"advertised":true,"iss":"https://auth.test"}}
+{"answer":false,"input":{"advertised":true,"iss":"https://auth.test/"}}
+{"answer":false,"input":{"advertised":true,"iss":null}}
+{"answer":true,"input":{"advertised":false,"iss":null}}
+{"answer":{"code":"c"},"input":{"callback":{"code":"c","iss":"https://auth.test","state":"s"}}}
+{"answer":{"error":"The sign-in came back with another state — it was not this one, and is ignored."},"input":{"callback":{"code":"c","state":"other"}}}
+{"answer":{"error":"The sign-in came back from another issuer than https://auth.test — it is ignored."},"input":{"callback":{"code":"c","state":"s"}}}
+{"answer":{"error":"The authorization server refused: access_denied — No."},"input":{"callback":{"error":"access_denied","error_description":"No.","iss":"https://auth.test","state":"s"}}}
+{"answer":{"error":"The authorization server refused: x"},"input":{"callback":{"error":"x","iss":"https://auth.test","state":"s"}}}
+{"answer":{"error":"The sign-in came back without a code."},"input":{"callback":{"iss":"https://auth.test","state":"s"}}}
+{"answer":{"error":"The sign-in came back without a code."},"input":{"callback":{"code":"","iss":"https://auth.test","state":"s"}}}
+{"answer":{"error":"The sign-in came back from another issuer than https://auth.test — it is ignored."},"input":{"callback":{"code":"c","iss":"https://evil","state":"s"}}}
+{"answer":{"accessToken":"a1","expiresAt":800003600,"expiringLater":true,"expiringNow":false,"refreshToken":"r1","scope":"s"},"input":{"tokens":"{\"access_token\": \"a1\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"r1\", \"scope\": \"s\"}"}}
+{"answer":{"accessToken":"a2","expiresAt":null,"expiringLater":false,"expiringNow":false,"refreshToken":"r0","scope":"old scope"},"input":{"tokens":"{\"access_token\": \"a2\", \"token_type\": \"bearer\"}"}}
+{"answer":{"accessToken":"a3","expiresAt":800000120.5,"expiringLater":true,"expiringNow":false,"refreshToken":"r0","scope":"old scope"},"input":{"tokens":"{\"access_token\": \"a3\", \"expires_in\": \"120.5\"}"}}
+{"answer":{"accessToken":"a4","expiresAt":800000001.5,"expiringLater":true,"expiringNow":true,"refreshToken":"r0","scope":"old scope"},"input":{"tokens":"{\"access_token\": \"a4\", \"expires_in\": 1.5}"}}
+{"answer":{"error":"The token endpoint gave a DPoP token; MCP takes Bearer tokens only."},"input":{"tokens":"{\"access_token\": \"a5\", \"token_type\": \"DPoP\"}"}}
+{"answer":{"error":"The token endpoint gave no access token: invalid_grant — Expired."},"input":{"tokens":"{\"error\": \"invalid_grant\", \"error_description\": \"Expired.\"}"}}
+{"answer":{"error":"The token endpoint gave no access token: x"},"input":{"tokens":"{\"error\": \"x\"}"}}
+{"answer":{"error":"The token endpoint gave no access token."},"input":{"tokens":"{}"}}
+{"answer":{"error":"The token endpoint gave no access token."},"input":{"tokens":"{\"access_token\": \"\"}"}}
+{"answer":{"accessToken":"a6","expiresAt":null,"expiringLater":false,"expiringNow":false,"refreshToken":"r0","scope":"old scope"},"input":{"tokens":"{\"access_token\": \"a6\", \"expires_in\": true}"}}
+{"answer":"grant_type=authorization_code&code=a%20b%2Bc%2F%3D%26%C3%A9&redirect_uri=http%3A%2F%2F127.0.0.1%2Fcb","input":{"form":[["grant_type","authorization_code"],["code","a b+c/=&é"],["redirect_uri","http://127.0.0.1/cb"]]}}
+{"answer":"x~y=-._~","input":{"form":[["x~y","-._~"]]}}
+{"answer":"","input":{"form":[]}}

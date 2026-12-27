@@ -830,3 +830,341 @@ mod connect_answers {
         });
     }
 }
+
+mod search_answers {
+    use overterm_answers::text;
+    use overterm_database::console::search::{self, Address, Request};
+    use overterm_database::result::QueryResult;
+    use serde_json::{Map, Value, json};
+
+    fn result(r: &QueryResult) -> Value {
+        json!({
+            "columns": r.columns, "types": r.types, "rows": r.rows, "truncated": r.truncated, "message": r.message, "affected": r.affected,
+        })
+    }
+
+    #[test]
+    fn requests() {
+        let answers = overterm_answers::load("database", "search-requests");
+        answers.check(|input| {
+            let text = text(input, "text");
+            let request = match Request::parse(text) {
+                Ok(r) => json!({
+                    "method": r.method, "path": r.path, "body": r.body, "route": r.route(), "parts": r.parts(), "endpoint": r.endpoint(),
+                    "indices": r.indices(), "ndjson": r.is_ndjson(), "reads": r.only_reads(), "agent": r.agent_reads(), "danger": r.danger(), "verb": r.verb(),
+                }),
+                Err(error) => json!({"error": error.to_string()}),
+            };
+            json!({"request": request, "subject": search::subject(text)})
+        });
+        answers.survives("text", 32, Request::parse);
+        overterm_answers::load("database", "search-statements").check(|input| {
+            json!(
+                search::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+    }
+
+    #[test]
+    fn answers() {
+        let get = Request { method: "GET".into(), path: "/orders/_search".into(), body: None };
+        let head = Request { method: "HEAD".into(), path: "/orders".into(), body: None };
+        let results = overterm_answers::load("database", "search-results");
+        results.check(|input| {
+            let request = if text(input, "method") == "HEAD" { &head } else { &get };
+            result(&search::result(
+                text(input, "data").as_bytes(),
+                request,
+                input["status"].as_u64().unwrap_or(0) as u16,
+                input["limit"].as_u64().unwrap_or(0) as usize,
+            ))
+        });
+        results.survives("data", 32, |it| search::result(it.as_bytes(), &get, 200, 10));
+        overterm_answers::load("database", "search-errors").check(|input| {
+            json!(search::error(
+                text(input, "data").as_bytes(),
+                input["status"].as_u64().unwrap_or(0) as u16
+            ))
+        });
+        overterm_answers::load("database", "search-keys")
+            .check(|input| json!(search::ordered_keys(text(input, "data").as_bytes())));
+    }
+
+    #[test]
+    fn catalog_addresses_auth() {
+        overterm_answers::load("database", "search-mappings").check(|input| {
+            let found = search::mappings(text(input, "data").as_bytes());
+            Value::Object(
+                found
+                    .into_iter()
+                    .map(|(index, fields)| {
+                        (
+                            index,
+                            json!(
+                                fields
+                                    .iter()
+                                    .map(|(name, kind)| json!([name, kind]))
+                                    .collect::<Vec<_>>()
+                            ),
+                        )
+                    })
+                    .collect::<Map<_, _>>(),
+            )
+        });
+        overterm_answers::load("database", "search-docs").check(|input| {
+            let count = text(input, "count");
+            json!({"docs": search::docs(Some(count)), "hidden": search::is_hidden(count)})
+        });
+        let addresses = overterm_answers::load("database", "search-addresses");
+        addresses.check(|input| match Address::parse(text(input, "text")) {
+            Some(it) => json!({"host": it.host, "port": it.port, "tls": it.tls, "path": it.path, "user": it.user, "password": it.password}),
+            None => Value::Null,
+        });
+        addresses.survives("text", 32, Address::parse);
+        overterm_answers::load("database", "search-auth").check(|input| {
+            json!(search::auth_header(text(input, "user"), input["secret"].as_str()))
+        });
+        overterm_answers::load("database", "search-aws").check(|input| {
+            let host = text(input, "host");
+            json!({"service": search::aws_service(host), "region": search::aws_region(host)})
+        });
+    }
+}
+
+mod mongo_shell_answers {
+    use overterm_answers::text;
+    use overterm_database::bson::{Document, ObjectId, Value};
+    use overterm_database::console::mongo::{self, Action, Command, Fresh, Parser, SystemFresh};
+    use overterm_database::result::QueryResult;
+    use serde_json::{Value as Json, json};
+
+    /// Ids, times and UUIDs that never come out the same twice: a made one
+    /// is said as `<made>`.
+    struct Made(u32);
+
+    impl Fresh for Made {
+        fn object_id(&mut self) -> ObjectId {
+            self.0 += 1;
+            let mut bytes = [0xEEu8; 12];
+            bytes[8..].copy_from_slice(&self.0.to_be_bytes());
+            ObjectId(bytes)
+        }
+
+        fn now(&mut self) -> i64 {
+            0
+        }
+
+        fn uuid(&mut self) -> [u8; 16] {
+            [0; 16]
+        }
+    }
+
+    fn action(action: &Action) -> String {
+        match action {
+            Action::Command => "command".into(),
+            Action::Cursor => "cursor".into(),
+            Action::FindOne => "findOne".into(),
+            Action::Count => "count".into(),
+            Action::Distinct => "distinct".into(),
+            Action::Write => "write".into(),
+            Action::FindAndModify => "findAndModify".into(),
+            Action::ShowDatabases => "showDatabases".into(),
+            Action::ShowCollections => "showCollections".into(),
+            Action::CollectionNames => "collectionNames".into(),
+            Action::Use(db) => format!("use {db}"),
+        }
+    }
+
+    fn body(command: &Command, statement: &str) -> String {
+        let mut body = command.body.clone();
+        if command.name() == "insert"
+            && let Some(Value::Array(documents)) = body.get("documents").cloned()
+        {
+            let documents = documents
+                .into_iter()
+                .map(|value| match value {
+                    Value::Document(mut document) => {
+                        if let Some(Value::ObjectId(id)) = document.get("_id")
+                            && !statement.contains(&id.hex())
+                        {
+                            document.set("_id", Some(Value::String("<made>".into())));
+                        }
+                        Value::Document(document)
+                    }
+                    other => other,
+                })
+                .collect();
+            body.set("documents", Some(Value::Array(documents)));
+        }
+        Value::Document(body).shell()
+    }
+
+    fn table(r: &QueryResult) -> Json {
+        json!({"columns": r.columns, "types": r.types, "rows": r.rows, "truncated": r.truncated})
+    }
+
+    #[test]
+    fn values() {
+        let answers = overterm_answers::load("database", "mongo-shell-values");
+        answers.check(|input| {
+            let mut fresh = Made(0);
+            let mut parser = Parser::new(text(input, "text"), &mut fresh);
+            match parser.value() {
+                Ok(value) => json!({"shell": value.shell(), "type": value.type_name(), "end": parser.at_end()}),
+                Err(error) => json!({"error": error.0}),
+            }
+        });
+        answers.survives("text", 64, |it| Parser::new(it, &mut Made(0)).value());
+        overterm_answers::load("database", "mongo-shell-dates")
+            .check(|input| json!(mongo::date(text(input, "text")).map(|it| it.to_string())));
+    }
+
+    #[test]
+    fn statements() {
+        let answers = overterm_answers::load("database", "mongo-shell-statements");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            let mut answer = json!({
+                "verb": mongo::verb(statement), "reads": mongo::only_reads(statement), "danger": mongo::danger(statement),
+                "subject": mongo::subject(statement),
+            });
+            match mongo::read(statement, &mut Made(0)) {
+                Ok(command) => {
+                    answer["command"] = json!({
+                        "database": command.database, "collection": command.collection, "method": command.method, "body": body(&command, statement),
+                        "action": action(&command.action), "limit": command.limit, "name": command.name(),
+                    })
+                }
+                Err(error) => answer["error"] = json!(error.0),
+            }
+            answer
+        });
+        answers.survives("statement", 64, |it| mongo::read(it, &mut SystemFresh));
+        overterm_answers::load("database", "mongo-shell-ranges").check(|input| {
+            json!(
+                mongo::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        overterm_answers::load("database", "mongo-shell-finds").check(|input| {
+            json!(mongo::find(text(input, "collection"), text(input, "database"), 50))
+        });
+    }
+
+    #[test]
+    fn results() {
+        let id = Value::ObjectId(ObjectId::from_hex("507f1f77bcf86cd799439011").expect("an id"));
+        let doc = |fields: Vec<(&str, Value)>| {
+            Document::new(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+        };
+        let documents = vec![
+            doc(vec![
+                ("name", Value::String("Ada".into())),
+                ("_id", id.clone()),
+                ("n", Value::Null),
+            ]),
+            doc(vec![
+                ("_id", Value::Int32(2)),
+                ("n", Value::Int32(3)),
+                ("tags", Value::Array(vec![Value::String("a".into())])),
+            ]),
+            doc(vec![
+                ("_id", Value::Int32(3)),
+                ("n", Value::String("x".into())),
+                ("when", Value::Date(1_700_000_000_000)),
+                ("sub", Value::Document(doc(vec![("k", Value::Bool(true))]))),
+            ]),
+            doc(vec![("_id", Value::Int32(4)), ("n", Value::Int64(1))]),
+        ];
+        overterm_answers::load("database", "mongo-shell-rows").check(|input| {
+            table(&mongo::rows(&documents, input["limit"].as_u64().unwrap_or(0) as usize))
+        });
+        overterm_answers::load("database", "mongo-shell-tables").check(|input| {
+            match text(input, "which") {
+                "fields" => {
+                    let r = mongo::fields(&doc(vec![
+                        ("ok", Value::Double(1.0)),
+                        ("version", Value::String("8.0".into())),
+                        ("none", Value::Null),
+                    ]));
+                    json!({"columns": r.columns, "types": r.types, "rows": r.rows})
+                }
+                "values" => table(&mongo::values(
+                    &[Value::String("a".into()), Value::Int32(1), Value::Null],
+                    2,
+                )),
+                _ => json!({"types": mongo::values(&[], 5).types}),
+            }
+        });
+        let replies: Vec<(&str, Document)> = vec![
+            ("db.c.insertMany([{ _id: 1 }, { _id: 'b' }])", doc(vec![("n", Value::Int32(1))])),
+            (
+                "db.c.updateMany({}, { $set: { a: 1 } })",
+                doc(vec![("n", Value::Int32(3)), ("nModified", Value::Int32(2))]),
+            ),
+            (
+                "db.c.updateOne({}, { $set: { a: 1 } }, { upsert: true })",
+                doc(vec![
+                    ("n", Value::Int32(1)),
+                    ("nModified", Value::Int32(0)),
+                    (
+                        "upserted",
+                        Value::Array(vec![Value::Document(doc(vec![
+                            ("index", Value::Int32(0)),
+                            ("_id", id.clone()),
+                        ]))]),
+                    ),
+                ]),
+            ),
+            ("db.c.deleteMany({ a: 1 })", doc(vec![("n", Value::Int64(4))])),
+            (
+                "db.c.deleteOne({})",
+                doc(vec![
+                    ("n", Value::Int32(0)),
+                    (
+                        "writeErrors",
+                        Value::Array(vec![
+                            Value::Document(doc(vec![("errmsg", Value::String("boom".into()))])),
+                            Value::Document(Document::default()),
+                        ]),
+                    ),
+                ]),
+            ),
+            (
+                "db.c.insertOne({ _id: 9 })",
+                doc(vec![(
+                    "writeErrors",
+                    Value::Array(vec![Value::Document(Document::default())]),
+                )]),
+            ),
+            ("db.c.drop()", Document::default()),
+        ];
+        overterm_answers::load("database", "mongo-shell-writes").check(|input| {
+            let statement = text(input, "statement");
+            let (_, reply) = replies.iter().find(|it| it.0 == statement).expect("a reply");
+            assert_eq!(Value::Document(reply.clone()).shell(), text(input, "reply"));
+            let r = mongo::write(reply, &mongo::read(statement, &mut Made(0)).expect("a command"));
+            json!({"columns": r.columns, "types": r.types, "rows": r.rows, "message": r.message, "affected": r.affected})
+        });
+    }
+
+    #[test]
+    fn completion() {
+        overterm_answers::load("database", "mongo-shell-completion").check(|input| {
+            let collections: Vec<String> =
+                input["collections"].as_array().map(|it| it.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default();
+            match mongo::complete(text(input, "before"), &collections) {
+                Some((typed, candidates)) => json!({
+                    "typed": typed,
+                    "candidates": candidates.iter().map(|it| json!([it.label, it.insert, it.kind.name(), it.detail])).collect::<Vec<_>>(),
+                }),
+                None => Json::Null,
+            }
+        });
+    }
+}

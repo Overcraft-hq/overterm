@@ -1,0 +1,16 @@
+{"answer":{"flexible":9,"high":13,"key":0,"low":3},"input":{"api":"Produce"}}
+{"answer":{"flexible":12,"high":18,"key":1,"low":4},"input":{"api":"Fetch"}}
+{"answer":{"flexible":6,"high":11,"key":2,"low":1},"input":{"api":"ListOffsets"}}
+{"answer":{"flexible":9,"high":13,"key":3,"low":1},"input":{"api":"Metadata"}}
+{"answer":{"flexible":6,"high":9,"key":9,"low":2},"input":{"api":"OffsetFetch"}}
+{"answer":{"flexible":3,"high":6,"key":10,"low":0},"input":{"api":"FindCoordinator"}}
+{"answer":{"flexible":5,"high":6,"key":15,"low":0},"input":{"api":"DescribeGroups"}}
+{"answer":{"flexible":3,"high":5,"key":16,"low":0},"input":{"api":"ListGroups"}}
+{"answer":{"flexible":null,"high":1,"key":17,"low":1},"input":{"api":"SaslHandshake"}}
+{"answer":{"flexible":3,"high":0,"key":18,"low":0},"input":{"api":"ApiVersions"}}
+{"answer":{"flexible":2,"high":2,"key":36,"low":0},"input":{"api":"SaslAuthenticate"}}
+{"answer":{"flexible":5,"high":7,"key":19,"low":2},"input":{"api":"CreateTopics"}}
+{"answer":{"flexible":4,"high":6,"key":20,"low":1},"input":{"api":"DeleteTopics"}}
+{"answer":{"flexible":4,"high":4,"key":32,"low":1},"input":{"api":"DescribeConfigs"}}
+{"answer":{"flexible":1,"high":1,"key":44,"low":0},"input":{"api":"IncrementalAlterConfigs"}}
+{"answer":{"flexible":8,"high":9,"key":8,"low":2},"input":{"api":"OffsetCommit"}}

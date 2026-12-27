@@ -494,7 +494,9 @@ fn parse_command(statement: &str) -> Result<Command, Problem> {
                     "CONFIG" => match rest.token()?.as_deref().and_then(setting) {
                         Some(pair) => topic.configs.push(pair),
                         None => {
-                            return problem("CONFIG takes name=value: CONFIG retention.ms=86400000");
+                            return problem(
+                                "CONFIG takes name=value: CONFIG retention.ms=86400000",
+                            );
                         }
                     },
                     _ => {
@@ -644,55 +646,65 @@ fn days(year: i64, month: i64, day: i64) -> i64 {
 /// (its zone, else UTC), or a day — its midnight UTC. As Foundation's ISO
 /// 8601 reader takes them, a day rolling over (02-30 is 03-02).
 pub fn milliseconds(text: &str) -> Option<i64> {
+    static DAY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\A(\d{4})-(\d{2})-(\d{2})").expect("a pattern"));
+    if let Ok(ms) = text.parse::<i64>() {
+        return (ms >= 0).then_some(ms);
+    }
+    if let Some(ms) = internet_time(text) {
+        return Some(ms);
+    }
+    let found = DAY.captures(text)?;
+    let int = |it: Option<regex::Match>| it.map_or(0, |it| it.as_str().parse::<i64>().unwrap_or(0));
+    let month = int(found.get(2));
+    if !(1..=12).contains(&month) {
+        return None;
+    }
+    Some(days(int(found.get(1)), month, int(found.get(3))) * 86_400_000)
+}
+
+/// An internet date and time, as Foundation's ISO 8601 reader takes one
+/// with `.withInternetDateTime` (and, again, with fractional seconds): its
+/// zone, else UTC; a fraction only with a zone; a day rolling over.
+pub(crate) fn internet_time(text: &str) -> Option<i64> {
     static FULL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
             r"\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?\z",
         )
         .expect("a pattern")
     });
-    static DAY: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\A(\d{4})-(\d{2})-(\d{2})").expect("a pattern"));
-    if let Ok(ms) = text.parse::<i64>() {
-        return (ms >= 0).then_some(ms);
-    }
     let int = |it: Option<regex::Match>| it.map_or(0, |it| it.as_str().parse::<i64>().unwrap_or(0));
-    if let Some(found) = FULL.captures(text) {
-        let (hour, minute, second) = (int(found.get(4)), int(found.get(5)), int(found.get(6)));
-        let month = int(found.get(2));
-        let fraction = found.get(7);
-        let zone = found.get(8);
-        // A fraction needs a zone; a zone's minutes and hours are bounded.
-        let fits = hour < 24
-            && minute < 60
-            && second < 60
-            && (1..=12).contains(&month)
-            && (fraction.is_none() || zone.is_some());
-        if fits {
-            let offset = match zone.map(|it| it.as_str()) {
-                None | Some("Z") => 0,
-                Some(said) => {
-                    let digits: String = said[1..].chars().filter(char::is_ascii_digit).collect();
-                    let minutes = digits[..2].parse::<i64>().unwrap_or(0) * 60
-                        + digits[2..].parse::<i64>().unwrap_or(0);
-                    if said.starts_with('-') { -minutes } else { minutes }
-                }
-            };
-            let seconds = days(int(found.get(1)), month, int(found.get(3))) * 86400
-                + hour * 3600
-                + minute * 60
-                + second
-                - offset * 60;
-            let millis = fraction
-                .map_or(0.0, |it| format!("0.{}", it.as_str()).parse::<f64>().unwrap_or(0.0));
-            return Some(seconds * 1000 + (millis * 1000.0).round() as i64);
-        }
-    }
-    let found = DAY.captures(text)?;
+    let found = FULL.captures(text)?;
+    let (hour, minute, second) = (int(found.get(4)), int(found.get(5)), int(found.get(6)));
     let month = int(found.get(2));
-    if !(1..=12).contains(&month) {
+    let fraction = found.get(7);
+    let zone = found.get(8);
+    // A fraction needs a zone; a zone's minutes and hours are bounded.
+    let fits = hour < 24
+        && minute < 60
+        && second < 60
+        && (1..=12).contains(&month)
+        && (fraction.is_none() || zone.is_some());
+    if !fits {
         return None;
     }
-    Some(days(int(found.get(1)), month, int(found.get(3))) * 86_400_000)
+    let offset = match zone.map(|it| it.as_str()) {
+        None | Some("Z") => 0,
+        Some(said) => {
+            let digits: String = said[1..].chars().filter(char::is_ascii_digit).collect();
+            let minutes = digits[..2].parse::<i64>().unwrap_or(0) * 60
+                + digits[2..].parse::<i64>().unwrap_or(0);
+            if said.starts_with('-') { -minutes } else { minutes }
+        }
+    };
+    let seconds = days(int(found.get(1)), month, int(found.get(3))) * 86400
+        + hour * 3600
+        + minute * 60
+        + second
+        - offset * 60;
+    let millis =
+        fraction.map_or(0.0, |it| format!("0.{}", it.as_str()).parse::<f64>().unwrap_or(0.0));
+    Some(seconds * 1000 + (millis * 1000.0).round() as i64)
 }
 
 /// FROM's word for TAIL: BEGINNING (or LATEST), an offset, a time in `zone`

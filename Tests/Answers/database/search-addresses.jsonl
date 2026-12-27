@@ -1,0 +1,11 @@
+{"answer":{"host":"host.example.com","password":"pa@ss","path":"/prefix","port":9243,"tls":true,"user":"elastic"},"input":{"text":"https://elastic:pa%40ss@host.example.com:9243/prefix"}}
+{"answer":{"host":"host","password":null,"path":"","port":9200,"tls":false,"user":""},"input":{"text":"host:9200"}}
+{"answer":{"host":"h","password":null,"path":"","port":9200,"tls":false,"user":""},"input":{"text":"http://h/"}}
+{"answer":{"host":"localhost","password":null,"path":"","port":9200,"tls":false,"user":""},"input":{"text":"localhost"}}
+{"answer":{"host":"h","password":null,"path":"","port":443,"tls":true,"user":"u"},"input":{"text":"https://u@h"}}
+{"answer":{"host":"abc.us-east-1.aws.found.io","password":null,"path":"","port":443,"tls":true,"user":""},"input":{"text":"my-deploy:dXMtZWFzdC0xLmF3cy5mb3VuZC5pbyRhYmMkZGVm"}}
+{"answer":{"host":"abc.us-east-1.aws.found.io","password":null,"path":"","port":9243,"tls":true,"user":""},"input":{"text":"x:dXMtZWFzdC0xLmF3cy5mb3VuZC5pbzo5MjQzJGFiYyRkZWY="}}
+{"answer":null,"input":{"text":"x:bm90aGluZw"}}
+{"answer":null,"input":{"text":""}}
+{"answer":null,"input":{"text":"https://"}}
+{"answer":{"host":"[::1]","password":null,"path":"","port":9200,"tls":false,"user":""},"input":{"text":"http://[::1]:9200"}}

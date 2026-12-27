@@ -1,0 +1,15 @@
+{"answer":null,"input":{"labels":{},"line":"plain"}}
+{"answer":"warn","input":{"labels":{"level":"WARNING"},"line":"x"}}
+{"answer":"error","input":{"labels":{"detected_level":"nope","severity":"err"},"line":"x"}}
+{"answer":"error","input":{"labels":{},"line":"ts=1 level=error msg=boom"}}
+{"answer":"debug","input":{"labels":{},"line":"{\"msg\":\"a\",\"level\":\"debug\"}"}}
+{"answer":"error","input":{"labels":{},"line":"2024-01-01 ERROR something"}}
+{"answer":"info","input":{"labels":{},"line":"INFO: ok"}}
+{"answer":"critical","input":{"labels":{},"line":"lvl : \"Fatal\""}}
+{"answer":"warn","input":{"labels":{},"line":"severity=unknown then WARN later"}}
+{"answer":null,"input":{"labels":{},"line":"one two three four five six seven eight nine ERROR"}}
+{"answer":null,"input":{"labels":{},"line":"ERR short"}}
+{"answer":"trace","input":{"labels":{},"line":"[TRACE] deep"}}
+{"answer":null,"input":{"labels":{},"line":"élevel=info"}}
+{"answer":null,"input":{"labels":{},"line":"level=información"}}
+{"answer":"info","input":{"labels":{},"line":"NOTICE: x"}}

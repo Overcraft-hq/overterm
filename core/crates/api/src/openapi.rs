@@ -511,7 +511,7 @@ pub fn make(document: &Json, base_url: Option<&str>) -> ApiImport {
     }
 }
 
-fn path_braces() -> &'static Regex {
+pub(crate) fn path_braces() -> &'static Regex {
     static BRACES: OnceLock<Regex> = OnceLock::new();
     BRACES.get_or_init(|| Regex::new(r"\{([^}/]+)\}").expect("a pattern"))
 }

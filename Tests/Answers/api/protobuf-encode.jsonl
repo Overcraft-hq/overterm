@@ -1,0 +1,77 @@
+{"answer":{"back":{"itemId":"a-1"},"bytes":"0a03612d31"},"input":{"json":"{\"itemId\": \"a-1\"}","type":".shop.Item"}}
+{"answer":{"back":{"itemId":"snake"},"bytes":"0a05736e616b65"},"input":{"json":"{\"item_id\": \"snake\"}","type":".shop.Item"}}
+{"answer":{"back":{"price":{"double":"1.5"}},"bytes":"11000000000000f83f"},"input":{"json":"{\"price\": 1.5}","type":".shop.Item"}}
+{"answer":{"back":{"price":"NaN"},"bytes":"11000000000000f87f"},"input":{"json":"{\"price\": \"NaN\"}","type":".shop.Item"}}
+{"answer":{"back":{"price":"-Infinity"},"bytes":"11000000000000f0ff"},"input":{"json":"{\"price\": \"-Infinity\"}","type":".shop.Item"}}
+{"answer":{"back":{"ratio":{"double":"0.10000000149011612"}},"bytes":"1dcdcccc3d"},"input":{"json":"{\"ratio\": 0.1}","type":".shop.Item"}}
+{"answer":{"back":{"count":-5},"bytes":"20fbffffffffffffffff01"},"input":{"json":"{\"count\": -5}","type":".shop.Item"}}
+{"answer":{"back":{"count":12},"bytes":"200c"},"input":{"json":"{\"count\": \"12\"}","type":".shop.Item"}}
+{"answer":{"back":{"count":2},"bytes":"2002"},"input":{"json":"{\"count\": 2.0}","type":".shop.Item"}}
+{"answer":{"error":"count is a whole number."},"input":{"json":"{\"count\": 2.5}","type":".shop.Item"}}
+{"answer":{"back":{"big":"-9223372036854775808"},"bytes":"2880808080808080808001"},"input":{"json":"{\"big\": \"-9223372036854775808\"}","type":".shop.Item"}}
+{"answer":{"back":{"ubig":"18446744073709551615"},"bytes":"30ffffffffffffffffff01"},"input":{"json":"{\"ubig\": \"18446744073709551615\"}","type":".shop.Item"}}
+{"answer":{"back":{"ubig":"18446744073709551615"},"bytes":"30ffffffffffffffffff01"},"input":{"json":"{\"ubig\": -1}","type":".shop.Item"}}
+{"answer":{"back":{"small":4294967295},"bytes":"38ffffffff0f"},"input":{"json":"{\"small\": 4294967295}","type":".shop.Item"}}
+{"answer":{"back":{"fixed":7},"bytes":"4507000000"},"input":{"json":"{\"fixed\": 7}","type":".shop.Item"}}
+{"answer":{"back":{"sfixed":-7},"bytes":"4df9ffffff"},"input":{"json":"{\"sfixed\": -7}","type":".shop.Item"}}
+{"answer":{"back":{"sbig":"-2"},"bytes":"51feffffffffffffff"},"input":{"json":"{\"sbig\": \"-2\"}","type":".shop.Item"}}
+{"answer":{"back":{"zig":-3},"bytes":"5805"},"input":{"json":"{\"zig\": -3}","type":".shop.Item"}}
+{"answer":{"back":{"zag":"-4"},"bytes":"6007"},"input":{"json":"{\"zag\": \"-4\"}","type":".shop.Item"}}
+{"answer":{"back":{"flag":true},"bytes":"6801"},"input":{"json":"{\"flag\": true}","type":".shop.Item"}}
+{"answer":{"error":"flag is true or false."},"input":{"json":"{\"flag\": 1}","type":".shop.Item"}}
+{"answer":{"back":{"data":"aGVsbG8="},"bytes":"720568656c6c6f"},"input":{"json":"{\"data\": \"aGVsbG8=\"}","type":".shop.Item"}}
+{"answer":{"error":"data is bytes: base64 text."},"input":{"json":"{\"data\": \"_-8\"}","type":".shop.Item"}}
+{"answer":{"error":"data is bytes: base64 text."},"input":{"json":"{\"data\": \"%%\"}","type":".shop.Item"}}
+{"answer":{"back":{"kind":"BOOK"},"bytes":"7801"},"input":{"json":"{\"kind\": \"BOOK\"}","type":".shop.Item"}}
+{"answer":{"back":{"kind":"NEGATIVE"},"bytes":"78ffffffffffffffffff01"},"input":{"json":"{\"kind\": \"NEGATIVE\"}","type":".shop.Item"}}
+{"answer":{"back":{"kind":7},"bytes":"7807"},"input":{"json":"{\"kind\": 7}","type":".shop.Item"}}
+{"answer":{"error":"kind is one of KIND_UNSET, BOOK, NEGATIVE, not “NOPE”."},"input":{"json":"{\"kind\": \"NOPE\"}","type":".shop.Item"}}
+{"answer":{"back":{"tags":["a","b"]},"bytes":"8201016182010162"},"input":{"json":"{\"tags\": [\"a\", \"b\"]}","type":".shop.Item"}}
+{"answer":{"error":"tags is repeated: a list, [ … ]."},"input":{"json":"{\"tags\": \"a\"}","type":".shop.Item"}}
+{"answer":{"back":{"scores":[1,-2,300]},"bytes":"8a010d01feffffffffffffffff01ac02"},"input":{"json":"{\"scores\": [1, -2, 300]}","type":".shop.Item"}}
+{"answer":{"back":{"labels":{"x":1}},"bytes":"9201050a01781001"},"input":{"json":"{\"labels\": {\"x\": 1}}","type":".shop.Item"}}
+{"answer":{"error":"labels is a map: an object."},"input":{"json":"{\"labels\": [1]}","type":".shop.Item"}}
+{"answer":{"back":{"child":{"deep":{"name":"inner"}}},"bytes":"9a010912070a05696e6e6572"},"input":{"json":"{\"child\": {\"deep\": {\"name\": \"inner\"}}}","type":".shop.Item"}}
+{"answer":{"back":{"child":{"level":"HIGH"}},"bytes":"9a01021801"},"input":{"json":"{\"child\": {\"level\": \"HIGH\"}}","type":".shop.Item"}}
+{"answer":{"back":{"note":"n"},"bytes":"a201016e"},"input":{"json":"{\"note\": \"n\"}","type":".shop.Item"}}
+{"answer":{"back":{"maybe":0},"bytes":"b00100"},"input":{"json":"{\"maybe\": 0}","type":".shop.Item"}}
+{"answer":{"back":{"when":"2026-01-02T03:04:05Z"},"bytes":"ba010608a5ebdcca06"},"input":{"json":"{\"when\": \"2026-01-02T03:04:05Z\"}","type":".shop.Item"}}
+{"answer":{"back":{"when":"2026-01-02T03:04:05.250Z"},"bytes":"ba010b08a5ebdcca061080e59a77"},"input":{"json":"{\"when\": \"2026-01-02T03:04:05.250Z\"}","type":".shop.Item"}}
+{"answer":{"back":{"when":"1969-12-31T23:59:59.500Z"},"bytes":"ba011108ffffffffffffffffff011080cab5ee01"},"input":{"json":"{\"when\": \"1969-12-31T23:59:59.5Z\"}","type":".shop.Item"}}
+{"answer":{"error":"A Timestamp is RFC 3339 text: \"2026-01-02T03:04:05Z\"."},"input":{"json":"{\"when\": \"yesterday\"}","type":".shop.Item"}}
+{"answer":{"back":{"custom":"c"},"bytes":"c2010163"},"input":{"json":"{\"custom\": \"c\"}","type":".shop.Item"}}
+{"answer":{"error":"shop.Item has no field “customJson” — it has itemId, price, ratio, count, big, ubig, small, fixed, sfixed, sbig, zig, zag, flag, data, kind, tags, scores, labels, child, note, code, maybe, when, custom, u64s, children, wrapped, weird."},"input":{"json":"{\"customJson\": \"c\"}","type":".shop.Item"}}
+{"answer":{"back":{"custom":"c"},"bytes":"c2010163"},"input":{"json":"{\"custom_json\": \"c\"}","type":".shop.Item"}}
+{"answer":{"back":{"u64s":["1","2"]},"bytes":"ca011001000000000000000200000000000000"},"input":{"json":"{\"u64s\": [\"1\", 2]}","type":".shop.Item"}}
+{"answer":{"back":{"children":[{"name":"a"},{"name":"b"}]},"bytes":"d201030a0161d201030a0162"},"input":{"json":"{\"children\": [{\"name\": \"a\"}, {\"name\": \"b\"}]}","type":".shop.Item"}}
+{"answer":{"back":{"wrapped":5},"bytes":"da01020805"},"input":{"json":"{\"wrapped\": 5}","type":".shop.Item"}}
+{"answer":{"error":"weird's type (10) isn't written."},"input":{"json":"{\"weird\": 1}","type":".shop.Item"}}
+{"answer":{"error":"shop.Item has no field “nope” — it has itemId, price, ratio, count, big, ubig, small, fixed, sfixed, sbig, zig, zag, flag, data, kind, tags, scores, labels, child, note, code, maybe, when, custom, u64s, children, wrapped, weird."},"input":{"json":"{\"nope\": 1}","type":".shop.Item"}}
+{"answer":{"back":{},"bytes":""},"input":{"json":"{\"itemId\": null}","type":".shop.Item"}}
+{"answer":{"error":"shop.Item is a message: an object, { … }, not \"text\"."},"input":{"json":"\"text\"","type":".shop.Item"}}
+{"answer":{"error":"shop.Item is a message: an object, { … }, not [\n  1,\n  2\n]."},"input":{"json":"[1, 2]","type":".shop.Item"}}
+{"answer":{"error":"itemId is a string."},"input":{"json":"{\"itemId\": 5}","type":".shop.Item"}}
+{"answer":{"error":"count is a number, not “x”."},"input":{"json":"{\"count\": \"x\"}","type":".shop.Item"}}
+{"answer":{"error":"count is a number."},"input":{"json":"{\"count\": [1]}","type":".shop.Item"}}
+{"answer":{"error":"flag is true or false."},"input":{"json":"{\"flag\": \"yes\"}","type":".shop.Item"}}
+{"answer":{"error":"The schema has no message shop.Missing."},"input":{"json":"{}","type":".shop.Missing"}}
+{"answer":{"back":{},"bytes":""},"input":{"json":"{}","type":".shop.Empty"}}
+{"answer":{"error":"count is a whole number."},"input":{"json":"{\"count\": 1e19}","type":".shop.Item"}}
+{"answer":{"back":{"child":{"level":"LOW","name":"c"},"count":3,"itemId":"a","labels":{"a":1,"b":2},"tags":["x"]},"bytes":null},"input":{"json":"{\"itemId\": \"a\", \"count\": 3, \"tags\": [\"x\"], \"child\": {\"name\": \"c\", \"level\": \"LOW\"}, \"labels\": {\"b\": 2, \"a\": 1}}","type":".shop.Item"}}
+{"answer":{"error":"key is a number, not “true”."},"input":{"json":"{\"on\": [true, false], \"byId\": {\"5\": true, \"true\": false}}","type":".shop.Flags"}}
+{"answer":{"back":"1.5s","bytes":"08011080cab5ee01"},"input":{"json":"\"1.5s\"","type":".google.protobuf.Duration"}}
+{"answer":{"back":"-2s","bytes":"08feffffffffffffffff01"},"input":{"json":"\"-2s\"","type":".google.protobuf.Duration"}}
+{"answer":{"back":"1e-09s","bytes":"1001"},"input":{"json":"\"0.000000001s\"","type":".google.protobuf.Duration"}}
+{"answer":{"error":"A Duration is seconds with an s: \"1.5s\"."},"input":{"json":"\"5\"","type":".google.protobuf.Duration"}}
+{"answer":{"back":{},"bytes":""},"input":{"json":"{\"a\": 1}","type":".google.protobuf.Empty"}}
+{"answer":{"back":{"a":[1,"s",true,{"k":{"double":"2.5"}}],"z":null},"bytes":null},"input":{"json":"{\"z\": null, \"a\": [1, \"s\", true, {\"k\": 2.5}]}","type":".google.protobuf.Struct"}}
+{"answer":{"error":"A Struct is an object."},"input":{"json":"[1]","type":".google.protobuf.Struct"}}
+{"answer":{"back":7,"bytes":"110000000000001c40"},"input":{"json":"7","type":".google.protobuf.Value"}}
+{"answer":{"back":[{"a":"b"},[]],"bytes":"0a0c2a0a0a080a016112031a01620a023200"},"input":{"json":"[{\"a\": \"b\"}, []]","type":".google.protobuf.ListValue"}}
+{"answer":{"error":"A ListValue is a list."},"input":{"json":"{}","type":".google.protobuf.ListValue"}}
+{"answer":{"back":"w","bytes":"0a0177"},"input":{"json":"\"w\"","type":".google.protobuf.StringValue"}}
+{"answer":{"back":true,"bytes":"0801"},"input":{"json":"true","type":".google.protobuf.BoolValue"}}
+{"answer":{"back":"AAE=","bytes":"0a020001"},"input":{"json":"\"AAE=\"","type":".google.protobuf.BytesValue"}}
+{"answer":{"back":"42","bytes":"082a"},"input":{"json":"\"42\"","type":".google.protobuf.UInt64Value"}}
+{"answer":{"back":{"double":"0.25"},"bytes":"09000000000000d03f"},"input":{"json":"0.25","type":".google.protobuf.DoubleValue"}}
+{"answer":{"back":"2026-06-01T10:00:00Z","bytes":"08a0b0f5d006"},"input":{"json":"\"2026-06-01T12:00:00+02:00\"","type":".google.protobuf.Timestamp"}}

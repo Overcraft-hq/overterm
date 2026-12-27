@@ -1,0 +1,9 @@
+{"answer":[],"input":""}
+{"answer":[["a.swift",12,"let x = 1"],["b.swift",3,"func y()"]],"input":"a.swift\u000012\u0000  let x = 1\nb.swift\u00003\u0000\tfunc y()\n"}
+{"answer":[],"input":"bad record\n"}
+{"answer":[],"input":"c\u0000x\u0000not a number\n"}
+{"answer":[["d",7,"text with \u0000 nul"]],"input":"d\u00007\u0000text with \u0000 nul\n"}
+{"answer":[["e",-2,"negative"]],"input":"e\u0000-2\u0000negative\n"}
+{"answer":[["f",4,"plus"]],"input":"f\u0000+4\u0000plus\n"}
+{"answer":[["no newline",1,"end"]],"input":"no newline\u00001\u0000end"}
+{"answer":[["with space/a b.txt",9,"hit"]],"input":"with space/a b.txt\u00009\u0000hit\n\n\n"}

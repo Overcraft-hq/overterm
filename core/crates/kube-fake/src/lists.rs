@@ -1,17 +1,16 @@
-//! A small API server that is made up: it holds the truth, answers what is asked
-//! of it, and does wrong when it is told to.
+//! The objects of one kind, as a server has them: it holds the truth, answers what
+//! is asked of it, and does wrong when it is told to.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use overterm_kube_rows::ask::Ask;
 use serde_json::{Value, json};
 
-use super::common::{definitions, table};
+use crate::table::{definitions, table};
 
 /// One kind's objects, by namespace and name, each with the status it has.
 #[derive(Default)]
-pub struct Server {
+pub struct Lists {
     objects: BTreeMap<Place, String>,
     /// Every change there was: its place in here, from 1, is the version.
     log: Vec<Change>,
@@ -136,7 +135,7 @@ pub fn refusal(code: u16, reason: &str) -> Vec<u8> {
         .into_bytes()
 }
 
-impl Server {
+impl Lists {
     pub fn new() -> Self {
         Self { page: 500, ..Self::default() }
     }
@@ -183,8 +182,8 @@ impl Server {
         objects
     }
 
-    pub fn answer(&self, ask: &Ask) -> Answer {
-        let asked = Asked::of(&ask.path);
+    pub fn answer(&self, path: &str) -> Answer {
+        let asked = Asked::of(path);
         if self.refuses.contains(&asked.namespace) || (asked.is_watch() && self.refuses_watches) {
             return Answer::Whole(403, refusal(403, "Forbidden"));
         }
@@ -203,7 +202,7 @@ impl Server {
         };
         let version = match asked.version() {
             Some(version) => version.parse().expect("a version it gave"),
-            None if first == First::Told => panic!("a watch from nowhere: {}", ask.path),
+            None if first == First::Told => panic!("a watch from nowhere: {path}"),
             None => self.version(),
         };
         if version < self.oldest {

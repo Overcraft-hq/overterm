@@ -1,0 +1,8 @@
+{"answer":{"docs":"0 docs","hidden":false},"input":{"count":"0"}}
+{"answer":{"docs":"1 doc","hidden":false},"input":{"count":"1"}}
+{"answer":{"docs":"9999 docs","hidden":false},"input":{"count":"9999"}}
+{"answer":{"docs":"10k docs","hidden":false},"input":{"count":"10000"}}
+{"answer":{"docs":"1.5M docs","hidden":false},"input":{"count":"1500000"}}
+{"answer":{"docs":"2.5B docs","hidden":false},"input":{"count":"2500000000"}}
+{"answer":{"docs":null,"hidden":false},"input":{"count":"x"}}
+{"answer":{"docs":"-3 docs","hidden":false},"input":{"count":"-3"}}

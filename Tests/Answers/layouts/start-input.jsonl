@@ -1,0 +1,9 @@
+{"answer":"claude\n","input":{"agentCommand":"claude","command":"npm run dev","holdReturn":false}}
+{"answer":"npm run dev\n","input":{"agentCommand":null,"command":"npm run dev","holdReturn":false}}
+{"answer":"kubectl get pods","input":{"agentCommand":null,"command":"kubectl get pods","holdReturn":true}}
+{"answer":"a rm -rf x","input":{"agentCommand":null,"command":"a\nrm -rf x","holdReturn":true}}
+{"answer":null,"input":{"agentCommand":null,"command":"  ","holdReturn":false}}
+{"answer":null,"input":{"agentCommand":null,"command":null,"holdReturn":false}}
+{"answer":"ls\n","input":{"agentCommand":null,"command":" ls \n","holdReturn":false}}
+{"answer":"codex --yolo\n","input":{"agentCommand":"codex --yolo","command":null,"holdReturn":true}}
+{"answer":"a\r b\n","input":{"agentCommand":null,"command":"a\r\nb","holdReturn":false}}

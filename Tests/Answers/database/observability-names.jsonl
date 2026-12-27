@@ -1,0 +1,3 @@
+{"answer":["C","a","b"],"input":{"data":"{\"status\":\"success\",\"data\":[\"b\",\"a\",\"C\"]}"}}
+{"answer":[],"input":{"data":"{\"status\":\"success\",\"data\":[\"a\",1]}"}}
+{"answer":[],"input":{"data":"{\"data\":null}"}}

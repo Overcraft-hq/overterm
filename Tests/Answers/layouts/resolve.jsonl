@@ -1,0 +1,14 @@
+{"answer":"/w/two/web","input":{"checkout":"/w/two","folder":"web","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two","input":{"checkout":"/w/two","folder":"api","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two","input":{"checkout":"/w/two","folder":"","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/var/log","input":{"checkout":"/w/two","folder":"/var/log","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two","input":{"checkout":"/w/two","folder":"../../etc","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two","input":{"checkout":"/w/two","folder":"web/../web","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two/a b","input":{"checkout":"/w/two","folder":"a b","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two/web/src","input":{"checkout":"/w/two/","folder":"web/src","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two/web/src","input":{"checkout":"/w/two","folder":"web//src","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two/web/src","input":{"checkout":"/w/two","folder":"web/src/","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/var/log","input":{"checkout":"/w/two","folder":"/var//log/","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two","input":{"checkout":"/w/two","folder":"/var/nothing","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two","input":{"checkout":"/w/two","folder":"..","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}
+{"answer":"/w/two","input":{"checkout":"/w/two","folder":"x..y","present":["/w/two","/w/two/web","/var/log","/w/two/a b","/w/two/web/src"]}}

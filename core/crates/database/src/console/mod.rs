@@ -8,5 +8,7 @@ pub mod dynamo;
 pub mod influx;
 pub mod kafka;
 pub mod ksql;
+pub mod mongo;
 pub mod oracle;
 pub mod rabbit;
+pub mod search;

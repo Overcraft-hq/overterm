@@ -12,13 +12,19 @@ workspace = true
 [dependencies]
 # Look-arounds, as the Swift app's regular expressions have them.
 fancy-regex = "0.14"
+# SCRAM's nonce, from the system.
+getrandom.workspace = true
 hmac = "0.13"
 icu_normalizer.workspace = true
 jiff.workspace = true
+# MongoDB's SCRAM-SHA-1 digest of the password, and SCRAM's key derivation.
+md-5 = "0.11"
 overterm-masking = { path = "../masking" }
 overterm-platform = { path = "../platform" }
+pbkdf2 = "0.13"
 regex.workspace = true
 serde_json.workspace = true
+sha1 = "0.11"
 sha2.workspace = true
 unicode-segmentation.workspace = true
 
