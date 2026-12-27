@@ -1,0 +1,237 @@
+{"answer":"… manifest omitted","input":"\napiVersion: v1\nkind: Secret\nstringData:\n  pin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\napiVersion: v1\nkind: Secret\nstringData:\n  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \napiVersion: v1\nkind: Secret\nstringData:\n  pin: hunter22"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\napiVersion: v1\nkind: Secret\nstringData:\n  pin: hunter22"}
+{"answer":"… manifest omitted","input":"\n  apiVersion: v1\n  kind: Secret\n  data:\n    pin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\n  apiVersion: v1\n  kind: Secret\n  data:\n    pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \n  apiVersion: v1\n  kind: Secret\n  data:\n    pin: hunter22"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\n  apiVersion: v1\n  kind: Secret\n  data:\n    pin: hunter22"}
+{"answer":"… manifest omitted","input":"\nkind: Secret\nstringData: # its pin\n  pin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\nkind: Secret\nstringData: # its pin\n  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \nkind: Secret\nstringData: # its pin\n  pin: hunter22"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\nkind: Secret\nstringData: # its pin\n  pin: hunter22"}
+{"answer":"… manifest omitted","input":"\nstringData: \t\n  pin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\nstringData: \t\n  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \nstringData: \t\n  pin: hunter22"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\nstringData: \t\n  pin: hunter22"}
+{"answer":"… manifest omitted","input":"\nstringData: {pin: hunter22}"}
+{"answer":"it failed … manifest omitted","input":"it failed\nstringData: {pin: hunter22}"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \nstringData: {pin: hunter22}"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\nstringData: {pin: hunter22}"}
+{"answer":"… manifest omitted","input":"\nmetadata:\n  annotations: {pin: hunter22}"}
+{"answer":"it failed … manifest omitted","input":"it failed\nmetadata:\n  annotations: {pin: hunter22}"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \nmetadata:\n  annotations: {pin: hunter22}"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\nmetadata:\n  annotations: {pin: hunter22}"}
+{"answer":"… manifest omitted","input":"\n- apiVersion: v1\n  stringData: {pin: hunter22}"}
+{"answer":"it failed … manifest omitted","input":"it failed\n- apiVersion: v1\n  stringData: {pin: hunter22}"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \n- apiVersion: v1\n  stringData: {pin: hunter22}"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\n- apiVersion: v1\n  stringData: {pin: hunter22}"}
+{"answer":"… manifest omitted","input":"\n -\tkind: Secret\n  binaryData:\n   pin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\n -\tkind: Secret\n  binaryData:\n   pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \n -\tkind: Secret\n  binaryData:\n   pin: hunter22"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\n -\tkind: Secret\n  binaryData:\n   pin: hunter22"}
+{"answer":"… manifest omitted","input":"\n---\nkind: Secret\nstringData:\n  pin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\n---\nkind: Secret\nstringData:\n  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \n---\nkind: Secret\nstringData:\n  pin: hunter22"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\n---\nkind: Secret\nstringData:\n  pin: hunter22"}
+{"answer":"… manifest omitted","input":"\n--- # shop\npin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\n--- # shop\npin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \n--- # shop\npin: hunter22"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\n--- # shop\npin: hunter22"}
+{"answer":"… manifest omitted","input":"\ndata:{ pin: hunter22}"}
+{"answer":"it failed … manifest omitted","input":"it failed\ndata:{ pin: hunter22}"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \ndata:{ pin: hunter22}"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\ndata:{ pin: hunter22}"}
+{"answer":"… manifest omitted","input":"\nkind: Shop\nspec: {}\ndata: 3 keys"}
+{"answer":"it failed … manifest omitted","input":"it failed\nkind: Shop\nspec: {}\ndata: 3 keys"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \nkind: Shop\nspec: {}\ndata: 3 keys"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\nkind: Shop\nspec: {}\ndata: 3 keys"}
+{"answer":"… manifest omitted","input":"\n{\"stringData\":{\"pin\":\"hunter22\"}}\nto:"}
+{"answer":"it failed … manifest omitted","input":"it failed\n{\"stringData\":{\"pin\":\"hunter22\"}}\nto:"}
+{"answer":"it failed: … manifest omitted","input":"it failed: \n{\"stringData\":{\"pin\":\"hunter22\"}}\nto:"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\n{\"stringData\":{\"pin\":\"hunter22\"}}\nto:"}
+{"answer":"… manifest omitted","input":" {\"apiVersion\":\"v1\",\"data\":{\"pin\":\"hunter22\"}}"}
+{"answer":"it failed … manifest omitted","input":"it failed {\"apiVersion\":\"v1\",\"data\":{\"pin\":\"hunter22\"}}"}
+{"answer":"it failed: … manifest omitted","input":"it failed:  {\"apiVersion\":\"v1\",\"data\":{\"pin\":\"hunter22\"}}"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond {\"apiVersion\":\"v1\",\"data\":{\"pin\":\"hunter22\"}}"}
+{"answer":"{\"spec\":1, … manifest omitted","input":" {\"spec\":1, \"stringData\" : { \"pin\":\"hunter22\"}}"}
+{"answer":"it failed {\"spec\":1, … manifest omitted","input":"it failed {\"spec\":1, \"stringData\" : { \"pin\":\"hunter22\"}}"}
+{"answer":"it failed:  {\"spec\":1, … manifest omitted","input":"it failed:  {\"spec\":1, \"stringData\" : { \"pin\":\"hunter22\"}}"}
+{"answer":"first\nsecond {\"spec\":1, … manifest omitted","input":"first\nsecond {\"spec\":1, \"stringData\" : { \"pin\":\"hunter22\"}}"}
+{"answer":"\" … manifest omitted","input":" \"{\\\"data\\\":{\\\"pin\\\":\\\"hunter22\\\"}}\""}
+{"answer":"it failed \" … manifest omitted","input":"it failed \"{\\\"data\\\":{\\\"pin\\\":\\\"hunter22\\\"}}\""}
+{"answer":"it failed:  \" … manifest omitted","input":"it failed:  \"{\\\"data\\\":{\\\"pin\\\":\\\"hunter22\\\"}}\""}
+{"answer":"first\nsecond \" … manifest omitted","input":"first\nsecond \"{\\\"data\\\":{\\\"pin\\\":\\\"hunter22\\\"}}\""}
+{"answer":"\" … manifest omitted","input":" \"{\\\\\\\"data\\\\\\\":{\\\\\\\"pin\\\\\\\":\\\\\\\"hunter22\\\\\\\"}}\""}
+{"answer":"it failed \" … manifest omitted","input":"it failed \"{\\\\\\\"data\\\\\\\":{\\\\\\\"pin\\\\\\\":\\\\\\\"hunter22\\\\\\\"}}\""}
+{"answer":"it failed:  \" … manifest omitted","input":"it failed:  \"{\\\\\\\"data\\\\\\\":{\\\\\\\"pin\\\\\\\":\\\\\\\"hunter22\\\\\\\"}}\""}
+{"answer":"first\nsecond \" … manifest omitted","input":"first\nsecond \"{\\\\\\\"data\\\\\\\":{\\\\\\\"pin\\\\\\\":\\\\\\\"hunter22\\\\\\\"}}\""}
+{"answer":"… manifest omitted","input":" {\n  \"metadata\": {\n    \"name\": \"shop\"\n  }\n}"}
+{"answer":"it failed … manifest omitted","input":"it failed {\n  \"metadata\": {\n    \"name\": \"shop\"\n  }\n}"}
+{"answer":"it failed: … manifest omitted","input":"it failed:  {\n  \"metadata\": {\n    \"name\": \"shop\"\n  }\n}"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond {\n  \"metadata\": {\n    \"name\": \"shop\"\n  }\n}"}
+{"answer":"… manifest omitted","input":" {\"kind\":\"Secret\",\"apiVersion\":\"v1\"}"}
+{"answer":"it failed … manifest omitted","input":"it failed {\"kind\":\"Secret\",\"apiVersion\":\"v1\"}"}
+{"answer":"it failed: … manifest omitted","input":"it failed:  {\"kind\":\"Secret\",\"apiVersion\":\"v1\"}"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond {\"kind\":\"Secret\",\"apiVersion\":\"v1\"}"}
+{"answer":" \"data\" \"metadata\"","input":" \"data\" \"metadata\""}
+{"answer":"it failed \"data\" \"metadata\"","input":"it failed \"data\" \"metadata\""}
+{"answer":"it failed:  \"data\" \"metadata\"","input":"it failed:  \"data\" \"metadata\""}
+{"answer":"first\nsecond \"data\" \"metadata\"","input":"first\nsecond \"data\" \"metadata\""}
+{"answer":"&{map[ … manifest omitted","input":" &{map[\"apiVersion\":\"v1\" \"data\":map[\"pin\":\"hunter22\"] \"kind\":\"Secret\"]}"}
+{"answer":"it failed &{map[ … manifest omitted","input":"it failed &{map[\"apiVersion\":\"v1\" \"data\":map[\"pin\":\"hunter22\"] \"kind\":\"Secret\"]}"}
+{"answer":"it failed:  &{map[ … manifest omitted","input":"it failed:  &{map[\"apiVersion\":\"v1\" \"data\":map[\"pin\":\"hunter22\"] \"kind\":\"Secret\"]}"}
+{"answer":"first\nsecond &{map[ … manifest omitted","input":"first\nsecond &{map[\"apiVersion\":\"v1\" \"data\":map[\"pin\":\"hunter22\"] \"kind\":\"Secret\"]}"}
+{"answer":"map[apiVersion:v1 … manifest omitted","input":" map[apiVersion:v1 data:map[pin:hunter22] kind:Secret]"}
+{"answer":"it failed map[apiVersion:v1 … manifest omitted","input":"it failed map[apiVersion:v1 data:map[pin:hunter22] kind:Secret]"}
+{"answer":"it failed:  map[apiVersion:v1 … manifest omitted","input":"it failed:  map[apiVersion:v1 data:map[pin:hunter22] kind:Secret]"}
+{"answer":"first\nsecond map[apiVersion:v1 … manifest omitted","input":"first\nsecond map[apiVersion:v1 data:map[pin:hunter22] kind:Secret]"}
+{"answer":"Object:map[ … manifest omitted","input":" Object:map[stringData:map[pin:hunter22]]"}
+{"answer":"it failed Object:map[ … manifest omitted","input":"it failed Object:map[stringData:map[pin:hunter22]]"}
+{"answer":"it failed:  Object:map[ … manifest omitted","input":"it failed:  Object:map[stringData:map[pin:hunter22]]"}
+{"answer":"first\nsecond Object:map[ … manifest omitted","input":"first\nsecond Object:map[stringData:map[pin:hunter22]]"}
+{"answer":" map[data:map[] kind:Shop]","input":" map[data:map[] kind:Shop]"}
+{"answer":"it failed map[data:map[] kind:Shop]","input":"it failed map[data:map[] kind:Shop]"}
+{"answer":"it failed:  map[data:map[] kind:Shop]","input":"it failed:  map[data:map[] kind:Shop]"}
+{"answer":"first\nsecond map[data:map[] kind:Shop]","input":"first\nsecond map[data:map[] kind:Shop]"}
+{"answer":"… manifest omitted","input":" error found in #10 byte of ...|{\"pin\":\"hunter22\"},\"kind|..., bigger"}
+{"answer":"it failed … manifest omitted","input":"it failed error found in #10 byte of ...|{\"pin\":\"hunter22\"},\"kind|..., bigger"}
+{"answer":"it failed: … manifest omitted","input":"it failed:  error found in #10 byte of ...|{\"pin\":\"hunter22\"},\"kind|..., bigger"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond error found in #10 byte of ...|{\"pin\":\"hunter22\"},\"kind|..., bigger"}
+{"answer":"… manifest omitted","input":" error found in #9 byte of ...|=hunter22|..."}
+{"answer":"it failed … manifest omitted","input":"it failed error found in #9 byte of ...|=hunter22|..."}
+{"answer":"it failed: … manifest omitted","input":"it failed:  error found in #9 byte of ...|=hunter22|..."}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond error found in #9 byte of ...|=hunter22|..."}
+{"answer":" error found in # byte of ...|x|...","input":" error found in # byte of ...|x|..."}
+{"answer":"it failed error found in # byte of ...|x|...","input":"it failed error found in # byte of ...|x|..."}
+{"answer":"it failed:  error found in # byte of ...|x|...","input":"it failed:  error found in # byte of ...|x|..."}
+{"answer":"first\nsecond error found in # byte of ...|x|...","input":"first\nsecond error found in # byte of ...|x|..."}
+{"answer":"it failed … manifest omitted","input":"it failed\nkind: Secret\nstringData:\n  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed:\nstringData:\npin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready\ndata: 3 keys"}
+{"answer":"… manifest omitted","input":"\nkind: Shop\nmetadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed\n---\npin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\r\nkind: Secret\r\nstringData:\r\n  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed:\r\nstringData:\r\npin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready\r\ndata: 3 keys"}
+{"answer":"… manifest omitted","input":"\r\nkind: Shop\r\nmetadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed\r\n---\r\npin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\rkind: Secret\rstringData:\r  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed:\rstringData:\rpin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready\rdata: 3 keys"}
+{"answer":"… manifest omitted","input":"\rkind: Shop\rmetadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed\r---\rpin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failedkind: SecretstringData:  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed:stringData:pin: hunter22"}
+{"answer":"ready … manifest omitted","input":"readydata: 3 keys"}
+{"answer":"… manifest omitted","input":"kind: Shopmetadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed---pin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed kind: Secret stringData:   pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed: stringData: pin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready data: 3 keys"}
+{"answer":"… manifest omitted","input":" kind: Shop metadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed --- pin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed kind: Secret stringData:   pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed: stringData: pin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready data: 3 keys"}
+{"answer":"… manifest omitted","input":" kind: Shop metadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed --- pin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\u000bkind: Secret\u000bstringData:\u000b  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed:\u000bstringData:\u000bpin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready\u000bdata: 3 keys"}
+{"answer":"… manifest omitted","input":"\u000bkind: Shop\u000bmetadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed\u000b---\u000bpin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\fkind: Secret\fstringData:\f  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed:\fstringData:\fpin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready\fdata: 3 keys"}
+{"answer":"… manifest omitted","input":"\fkind: Shop\fmetadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed\f---\fpin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\\nkind: Secret\\nstringData:\\n  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed:\\nstringData:\\npin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready\\ndata: 3 keys"}
+{"answer":"… manifest omitted","input":"\\nkind: Shop\\nmetadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed\\n---\\npin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\\r\\nkind: Secret\\r\\nstringData:\\r\\n  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed:\\r\\nstringData:\\r\\npin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready\\r\\ndata: 3 keys"}
+{"answer":"… manifest omitted","input":"\\r\\nkind: Shop\\r\\nmetadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed\\r\\n---\\r\\npin: hunter22"}
+{"answer":"it failed … manifest omitted","input":"it failed\\rkind: Secret\\rstringData:\\r  pin: hunter22"}
+{"answer":"it failed: … manifest omitted","input":"it failed:\\rstringData:\\rpin: hunter22"}
+{"answer":"ready … manifest omitted","input":"ready\\rdata: 3 keys"}
+{"answer":"… manifest omitted","input":"\\rkind: Shop\\rmetadata: x"}
+{"answer":"it failed … manifest omitted","input":"it failed\\r---\\rpin: hunter22"}
+{"answer":"it failed\\tkind: Secret\\tstringData:\\t  pin: hunter22","input":"it failed\\tkind: Secret\\tstringData:\\t  pin: hunter22"}
+{"answer":"it failed:\\tstringData:\\tpin: hunter22","input":"it failed:\\tstringData:\\tpin: hunter22"}
+{"answer":"ready\\tdata: 3 keys","input":"ready\\tdata: 3 keys"}
+{"answer":"\\tkind: Shop\\tmetadata: x","input":"\\tkind: Shop\\tmetadata: x"}
+{"answer":"it failed\\t---\\tpin: hunter22","input":"it failed\\t---\\tpin: hunter22"}
+{"answer":"it failed kind: Secret stringData:   pin: hunter22","input":"it failed kind: Secret stringData:   pin: hunter22"}
+{"answer":"it failed: stringData: pin: hunter22","input":"it failed: stringData: pin: hunter22"}
+{"answer":"ready data: 3 keys","input":"ready data: 3 keys"}
+{"answer":"… manifest omitted","input":" kind: Shop metadata: x"}
+{"answer":"it failed --- pin: hunter22","input":"it failed --- pin: hunter22"}
+{"answer":"it failedkind: SecretstringData:  pin: hunter22","input":"it failedkind: SecretstringData:  pin: hunter22"}
+{"answer":"it failed:stringData:pin: hunter22","input":"it failed:stringData:pin: hunter22"}
+{"answer":"readydata: 3 keys","input":"readydata: 3 keys"}
+{"answer":"… manifest omitted","input":"kind: Shopmetadata: x"}
+{"answer":"it failed---pin: hunter22","input":"it failed---pin: hunter22"}
+{"answer":"","input":""}
+{"answer":" ","input":" "}
+{"answer":"sync failed","input":"sync failed"}
+{"answer":"… manifest omitted","input":"data: 3 keys"}
+{"answer":"… manifest omitted","input":"kind:x"}
+{"answer":"… manifest omitted","input":"kind: Secret"}
+{"answer":"… manifest omitted","input":" kind: Secret"}
+{"answer":"… manifest omitted","input":"data:"}
+{"answer":"… manifest omitted","input":"data: {}"}
+{"answer":"… manifest omitted","input":"data: { }"}
+{"answer":"… manifest omitted","input":"data: {\n}"}
+{"answer":"… manifest omitted","input":"metadata: ok, kind: ok"}
+{"answer":"… manifest omitted","input":"metadata: x"}
+{"answer":"bad metadata: x","input":"bad metadata: x"}
+{"answer":"the data: none","input":"the data: none"}
+{"answer":"… manifest omitted","input":"kind: Role\nkind: ClusterRole"}
+{"answer":"… manifest omitted","input":"kind: Role\nkind: ClusterRole\ndata: x"}
+{"answer":"… manifest omitted","input":"---"}
+{"answer":"… manifest omitted","input":"--- \nnone"}
+{"answer":"a -- b","input":"a -- b"}
+{"answer":"a --- b","input":"a --- b"}
+{"answer":"-- data: x","input":"-- data: x"}
+{"answer":"first\nsecond … manifest omitted","input":"first\nsecond\n--- \nkind: ConfigMap"}
+{"answer":"first … manifest omitted","input":"first \n\n \t kind: ConfigMap"}
+{"answer":"Kind: Secret\nData:\n  pin: x","input":"Kind: Secret\nData:\n  pin: x"}
+{"answer":"kinds: 3, data: 7","input":"kinds: 3, data: 7"}
+{"answer":"4 (2m ago)","input":"4 (2m ago)"}
+{"answer":"no matches for kind \"Shop\"","input":"no matches for kind \"Shop\""}
+{"answer":"no matches for kind \"Shop\" in version \"acme.example/v1\"","input":"no matches for kind \"Shop\" in version \"acme.example/v1\""}
+{"answer":"registry.acme.example:5000/acme/data:1.2","input":"registry.acme.example:5000/acme/data:1.2"}
+{"answer":"https://acme.example/kind:\n/data","input":"https://acme.example/kind:\n/data"}
+{"answer":"https://acme.example/#kind:x","input":"https://acme.example/#kind:x"}
+{"answer":"Secret.data of type map[string][]uint8","input":"Secret.data of type map[string][]uint8"}
+{"answer":"mydata:map[pin:x]","input":"mydata:map[pin:x]"}
+{"answer":"my_data:map[pin:x]","input":"my_data:map[pin:x]"}
+{"answer":"my- … manifest omitted","input":"my-data:map[pin:x]"}
+{"answer":"é … manifest omitted","input":"édata:map[pin:x]"}
+{"answer":"… manifest omitted","input":"data:map[]"}
+{"answer":"… manifest omitted","input":"data: map[pin:x]"}
+{"answer":"… manifest omitted","input":"{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"name\":\"web\"}"}
+{"answer":"… manifest omitted","input":"{\"data\":[{\"secretKey\":\"pin\"}],\"metadata\":{}}"}
+{"answer":"… manifest omitted","input":"{\"data\":\"3 keys\"}"}
+{"answer":"… manifest omitted","input":"{\"data\":{}}"}
+{"answer":"… manifest omitted","input":"{\"data\": { } }"}
+{"answer":"… manifest omitted","input":"{\"data\":{\"a\":1}}"}
+{"answer":"… manifest omitted","input":"{\"data\":map[a:1]}"}
+{"answer":"{\"mydata\":{\"a\":1}}","input":"{\"mydata\":{\"a\":1}}"}
+{"answer":"[\"kind: Secret\",\"data: {a: b}\"]","input":"[\"kind: Secret\",\"data: {a: b}\"]"}
+{"answer":"[\"ready … manifest omitted","input":"[\"ready\\ndata:\\n a: b\"]"}
+{"answer":"… manifest omitted","input":"data: {a: b}"}
+{"answer":"… manifest omitted","input":"data: |\n  a: b"}
+{"answer":"… manifest omitted","input":"data: >-"}
+{"answer":"… manifest omitted","input":"- data: x"}
+{"answer":"-data: {a: b}","input":"-data: {a: b}"}
+{"answer":"* data: {a: b}","input":"* data: {a: b}"}
+{"answer":"… manifest omitted","input":"​\nkind: Secret"}
+{"answer":"é … manifest omitted","input":"é\ndata: {ü: ö}"}
+{"answer":"é … manifest omitted","input":"é\ndata:\n a: b"}
+{"answer":"👩‍👩‍👧 … manifest omitted","input":"👩‍👩‍👧\ndata:\n a: b"}

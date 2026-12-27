@@ -24,7 +24,8 @@ static MANIFEST: LazyLock<Regex> = LazyLock::new(|| {
     let field = "apiVersion|kind|data|stringData|binaryData|metadata";
     // Whatever ends one: a cell comes as the server wrote it.
     let end = r"[\r\n\u{85}\u{2028}\u{2029}]|\\r\\n|\\r|\\n";
-    let line = format!(r"(?:^|{end})[ \t]*");
+    // Two more begin one, as they do for Swift.
+    let line = format!(r"(?:^|{end}|[\x0b\x0c])[ \t]*");
     let full = r"\{\s*[^}\s]";
     let map = r"map\[[^\]]";
     let pattern = [
@@ -56,8 +57,10 @@ pub fn without(text: &str) -> Cow<'_, str> {
 /// reference to an object, `{"apiVersion":"apps/v1","kind":"Deployment",…}`, is
 /// none. `None` for a cell that stays as it is.
 pub(crate) fn of_cell(text: &str) -> Option<String> {
-    // All but the last of them have a colon.
-    if !(text.contains(':') || text.contains('#')) || !MAY_BE.is_match(text) {
+    // None of them is without one of these, and few of ten thousand rows have one.
+    const NEEDED: [char; 10] =
+        ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}', '"', '\\', '#', '[', '{'];
+    if !text.contains(NEEDED) || !MAY_BE.is_match(text) {
         return None;
     }
     let mut begins = None;
@@ -126,6 +129,14 @@ mod tests {
         }
         // Two fields, whatever is between them.
         assert_eq!(of_cell("kind: Shop\n---\ndata: 3 keys").as_deref(), Some(OMITTED));
+    }
+
+    #[test]
+    fn a_text_ends_where_swift_ends_it() {
+        let text = |input: &serde_json::Value| input.as_str().expect("a text").to_owned();
+        let load = |name| overterm_answers::load("kubernetes", name);
+        load("manifest-message").check(|input| without(&text(input)).into());
+        load("manifest-cell").check(|input| of_cell(&text(input)).into());
     }
 
     #[test]
