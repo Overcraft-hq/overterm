@@ -490,3 +490,109 @@ pub fn pretty_if_json(text: &str) -> String {
         None => text.to_owned(),
     }
 }
+
+impl Json {
+    /// An object's value for `key`.
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Object(entries) => {
+                entries.iter().find(|(it, _)| it == key).map(|(_, value)| value)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Json::String(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Json::Bool(it) => Some(*it),
+            _ => None,
+        }
+    }
+
+    pub fn as_array(&self) -> Option<&[Json]> {
+        match self {
+            Json::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    pub fn is_object(&self) -> bool {
+        matches!(self, Json::Object(_))
+    }
+
+    /// Swift's `as? [[String: Any]]`: an array of objects, or nothing when
+    /// any item isn't one.
+    pub fn objects(&self) -> Option<&[Json]> {
+        self.as_array().filter(|items| items.iter().all(Json::is_object))
+    }
+
+    /// Swift's `as? [String]`: an array of strings, or nothing.
+    pub fn strings(&self) -> Option<Vec<&str>> {
+        self.as_array()?.iter().map(Json::as_str).collect()
+    }
+
+    /// A value as the importers say one in a field: a string as it is, a
+    /// number as written, a boolean as Foundation's `1`/`0`, none empty,
+    /// and anything else as compact JSON.
+    pub fn field_text(&self) -> String {
+        match self {
+            Json::String(text) => text.clone(),
+            Json::Integer(digits) => digits.clone(),
+            Json::Float(value) => value.to_string(),
+            Json::Bool(it) => if *it { "1" } else { "0" }.into(),
+            Json::Null => String::new(),
+            other => compact_json(other),
+        }
+    }
+}
+
+/// `value` on one line, keys as they came.
+pub fn compact_json(value: &Json) -> String {
+    let mut out = String::new();
+    write_compact(&mut out, value);
+    out
+}
+
+fn write_compact(out: &mut String, value: &Json) {
+    match value {
+        Json::Null => out.push_str("null"),
+        Json::Bool(it) => out.push_str(if *it { "true" } else { "false" }),
+        Json::Integer(digits) => out.push_str(digits),
+        Json::Float(it) => out.push_str(&g17(*it)),
+        Json::String(text) => write_string(out, text),
+        Json::Array(items) => {
+            out.push('[');
+            for (at, item) in items.iter().enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                write_compact(out, item);
+            }
+            out.push(']');
+        }
+        Json::Object(entries) => {
+            out.push('{');
+            for (at, (key, item)) in entries.iter().enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                write_string(out, key);
+                out.push(':');
+                write_compact(out, item);
+            }
+            out.push('}');
+        }
+    }
+}
+
+/// A JSON document whose top is an object, as the importers read one.
+pub fn parse_document(text: &str) -> Option<Json> {
+    parse_json(text).filter(Json::is_object)
+}
