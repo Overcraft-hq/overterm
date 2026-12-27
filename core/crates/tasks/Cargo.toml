@@ -20,4 +20,5 @@ overterm-platform = { path = "../platform" }
 serde_json.workspace = true
 
 [dev-dependencies]
+overterm-answers = { path = "../answers" }
 tempfile.workspace = true

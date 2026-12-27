@@ -4602,8 +4602,10 @@ name = "overterm-checkpoints"
 version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
+ "overterm-answers",
  "overterm-git",
  "overterm-platform",
+ "serde_json",
  "sha2",
  "tempfile",
 ]
@@ -5056,6 +5058,7 @@ version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
  "overterm-activity",
+ "overterm-answers",
  "overterm-layout",
  "overterm-platform",
  "serde_json",

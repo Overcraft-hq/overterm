@@ -1,0 +1,12 @@
+{"answer":null,"input":{"now":"a","trees":[]}}
+{"answer":null,"input":{"now":null,"trees":[]}}
+{"answer":"c1","input":{"now":"a","trees":["a"]}}
+{"answer":"c1","input":{"now":null,"trees":["a"]}}
+{"answer":"c1","input":{"now":"a","trees":["a","b"]}}
+{"answer":"c2","input":{"now":null,"trees":["a","b"]}}
+{"answer":"c2","input":{"now":"a","trees":["b","a"]}}
+{"answer":"c2","input":{"now":null,"trees":["b","a"]}}
+{"answer":"c1","input":{"now":"a","trees":["a","a","b"]}}
+{"answer":"c3","input":{"now":null,"trees":["a","a","b"]}}
+{"answer":"c2","input":{"now":"a","trees":["b","b"]}}
+{"answer":"c2","input":{"now":null,"trees":["b","b"]}}

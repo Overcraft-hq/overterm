@@ -1,0 +1,6 @@
+{"answer":"A preset needs a name.","input":{"name":""}}
+{"answer":"A preset needs a name.","input":{"name":" "}}
+{"answer":null,"input":{"name":"Bug fix"}}
+{"answer":"A preset’s name is one line.","input":{"name":"a\nb"}}
+{"answer":null,"input":{"name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{"answer":"A preset’s name is at most 60 characters.","input":{"name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
