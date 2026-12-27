@@ -1,6 +1,7 @@
 use super::*;
 use crate::made::{Disk, MB, paths};
 use crate::system::Computer;
+use crate::text::slashed;
 
 fn on(_: Seen) -> ControlFlow<()> {
     ControlFlow::Continue(())
@@ -14,9 +15,9 @@ fn walked(disk: &Disk, root: &str) -> Scan {
 fn rows(scan: &Scan) -> Vec<(String, u64)> {
     let mut rows = Vec::new();
     scan.each(|path, folder| {
-        rows.push((path.to_string_lossy().into_owned(), folder.size));
+        rows.push((slashed(&path.to_string_lossy()), folder.size));
         for file in &folder.files {
-            rows.push((path.join(&file.name).to_string_lossy().into_owned(), file.size));
+            rows.push((slashed(&path.join(&file.name).to_string_lossy()), file.size));
         }
     });
     rows
@@ -202,7 +203,7 @@ fn a_total_of_what_isnt_there_is_none_and_not_zero() {
 #[test]
 fn a_real_tree_is_as_its_files_say() {
     let folder = tempfile::tempdir().unwrap();
-    let root = folder.path().canonicalize().unwrap();
+    let root = Computer.real(folder.path()).unwrap();
     std::fs::create_dir_all(root.join("a/b/c")).unwrap();
     std::fs::create_dir(root.join("empty")).unwrap();
     for (path, length) in [("a/one", 3_000_000), ("a/b/two", 1_500_000), ("a/b/c/three", 10)] {
@@ -241,7 +242,7 @@ fn a_real_tree_is_as_its_files_say() {
 #[test]
 fn a_link_is_not_followed_but_where_it_starts() {
     let folder = tempfile::tempdir().unwrap();
-    let root = folder.path().canonicalize().unwrap();
+    let root = Computer.real(folder.path()).unwrap();
     std::fs::create_dir_all(root.join("far")).unwrap();
     std::fs::create_dir_all(root.join("near")).unwrap();
     std::fs::write(root.join("far/file"), vec![7; 2_000_000]).unwrap();

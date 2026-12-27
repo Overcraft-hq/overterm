@@ -22,7 +22,7 @@ use overterm_disk::git::Program;
 use overterm_disk::guard::Guard;
 use overterm_disk::rows::{Sort, rows};
 use overterm_disk::space::Line;
-use overterm_disk::system::{Computer, Os};
+use overterm_disk::system::{Computer, Files as _, Os};
 use overterm_disk::tree::Scan;
 use overterm_disk::treemap::{Rect, layout};
 use overterm_disk::walk::{self, Limits};
@@ -60,7 +60,7 @@ fn main() {
     let words: Vec<_> = std::env::args_os().skip(1).collect();
     let folder = |at: usize| {
         let folder = PathBuf::from(words.get(at).expect("a folder's name"));
-        folder.canonicalize().expect("a folder that is there")
+        Computer.real(&folder).expect("a folder that is there")
     };
     match words.first().and_then(|word| word.to_str()) {
         None => {
@@ -103,7 +103,7 @@ fn made_up(count: usize) {
     let begun = Instant::now();
     made(folder.path(), count);
     println!("{count} files made in {:.1} s", begun.elapsed().as_secs_f64());
-    walked(&folder.path().canonicalize().expect("it was just made"));
+    walked(&Computer.real(folder.path()).expect("it was just made"));
 }
 
 /// So many empty files, fifty in a folder, as a store of packages has them.
