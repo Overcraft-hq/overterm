@@ -41,7 +41,7 @@ fn what_an_agent_leaves_is_said_on_its_tab(cx: &mut TestAppContext) {
     cx.update(overterm_editor::init);
     let mut editing = cx.update(Editing::isolated);
     editing.launch.shell = Some("/bin/sh".into());
-    cx.update(|cx| editing.says_what_was_left(cx));
+    cx.update(|cx| editing.says_what_happens(cx));
     let window = cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
     cx.run_until_parked();
     window.update(cx, |_, window, _| window.activate_window()).unwrap();

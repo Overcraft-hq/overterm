@@ -20,7 +20,7 @@ fn followed(cx: &mut TestAppContext, minds: Minds) -> (Desk, News) {
     let (reads, hears) = (it.reads.clone(), news.clone());
     let pane = it.pane("pane-b");
     it.cx.update(|_, cx| {
-        let told = move |it: crate::LeftRunning, _: &mut gpui::App| {
+        let told = move |it: crate::Said, _: &mut gpui::App| {
             hears.borrow_mut().push(it.is_marked);
         };
         reads.tells_what_agents_left(move |_| minds, told, cx);
@@ -32,7 +32,7 @@ fn followed(cx: &mut TestAppContext, minds: Minds) -> (Desk, News) {
 }
 
 impl Desk {
-    fn pane(&mut self, tag: &str) -> Entity<TerminalPane> {
+    pub fn pane(&mut self, tag: &str) -> Entity<TerminalPane> {
         let id = self.hands.tags.borrow().iter().find(|it| &**it.1 == tag).map(|it| *it.0).unwrap();
         let find = |it: &mut Workspace, _: &mut gpui::Window, _: &mut gpui::Context<_>| {
             it.terminals().find(|it| it.1.entity_id() == id).unwrap().1.clone()
@@ -40,7 +40,7 @@ impl Desk {
         self.window.update(&mut self.cx, find).unwrap()
     }
 
-    fn feed(&mut self, bytes: &str) {
+    pub fn feed(&mut self, bytes: &str) {
         let pane = self.pane("pane-b");
         let feed = |_: &mut Workspace, window: &mut gpui::Window, cx: &mut gpui::Context<_>| {
             pane.update(cx, |it, cx| it.feed(bytes.as_bytes(), window, cx));
@@ -50,7 +50,7 @@ impl Desk {
     }
 
     /// Seconds, with the readings that are due in them.
-    fn passes(&mut self, seconds: u64) {
+    pub fn passes(&mut self, seconds: u64) {
         self.computer.advance(Duration::from_secs(seconds));
         for _ in 0..seconds * 4 {
             self.cx.executor().advance_clock(Duration::from_millis(250));
@@ -68,7 +68,7 @@ impl Desk {
     }
 
     /// The mark of “prices”, and what is said there.
-    fn mark(&mut self) -> Option<(Mark, String)> {
+    pub fn mark(&mut self) -> Option<(Mark, String)> {
         let pane = self.pane("pane-b");
         let read = |it: &mut Workspace, _: &mut gpui::Window, _: &mut gpui::Context<_>| {
             let tab = it.terminals().find(|it| *it.1 == pane).unwrap().0;

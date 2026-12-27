@@ -148,6 +148,12 @@ const MEASURES: [Measure; 5] = [
     },
 ];
 
+/// One's that has ended: the history has it a while longer.
+pub(crate) fn of_ended(id: Id, snapshot: &Snapshot) -> Vec<Named> {
+    let subject = format!("ended.{}.{}", id.pid, id.start);
+    charts(Key::Process(id), &subject, &MEASURES[..2], snapshot)
+}
+
 /// The computer's own two, for the page's side.
 pub(crate) fn of_the_computer(snapshot: &Snapshot) -> Vec<Named> {
     charts(Key::System, "computer", &MEASURES[..2], snapshot)

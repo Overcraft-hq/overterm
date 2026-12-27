@@ -9,6 +9,7 @@ use gpui::{
 };
 use overterm_activity::chips::{Chip, Tone};
 use overterm_activity::column::{Column, MISSING, PortColumn, ports};
+use overterm_activity::context::{TabId, Title};
 use overterm_activity::list::{Fold, Group, Item, Line, Name};
 use overterm_activity::page::{Page, Section};
 use overterm_activity::policy::Verb;
@@ -18,7 +19,9 @@ use overterm_activity::ring::Key;
 use overterm_activity::role::Role;
 use overterm_activity::row::Row;
 use overterm_activity::text::size as bytes;
-use overterm_chart::strip::{Heat, strip};
+use overterm_activity::watch::{Wait, may_watch_free};
+use overterm_chart::strip::{Heat, highest, strip};
+use overterm_info::Mask;
 use overterm_resource_list::{self as resource_list, Cell, Listing, Lists, Look, Sort};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, status, tip};
 use serde::{Deserialize, Serialize};
@@ -215,20 +218,8 @@ impl ActivityPage {
             let read = read.len();
             format!("CPU over 15 min: at most {most:.1}%, {read} of {} cells read", cells.len())
         };
-        let theme = self.theme;
-        let picture = canvas(
-            |_, _, _| {},
-            move |bounds, (), window, _| {
-                window.paint_quad(fill(bounds, theme.text3.opacity(0.08)));
-                let (wide, high) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                for bar in strip(&cells, 100.0, (wide, high)) {
-                    let from = bounds.origin + point(px(bar.x), px(bar.y));
-                    let place = gpui::bounds(from, size(px(bar.width), px(bar.height)));
-                    window.paint_quad(fill(place, heat(bar.heat, &theme)));
-                }
-            },
-        );
-        Cell::drawn(div().size_full().py(px(5.0)).child(picture.size_full())).help(help)
+        let picture = bars_of(cells, Some(100.0), &self.theme);
+        Cell::drawn(div().size_full().py(px(5.0)).child(picture)).help(help)
     }
 
     fn port_cell(&self, row: &PortRow, column: PortColumn) -> Cell {
@@ -322,6 +313,29 @@ impl ActivityPage {
         });
         lines.collect::<Vec<_>>().join("\n")
     }
+}
+
+/// A bar for each stretch of time, as high as its part of `whole`, and the louder
+/// the more of it. Without one it is of the highest of them, which says nothing of
+/// how much that is: all in one colour then.
+pub(crate) fn bars_of(
+    cells: Vec<Option<f64>>,
+    whole: Option<f64>,
+    theme: &ChromeTheme,
+) -> impl IntoElement + use<> {
+    let theme = *theme;
+    let draw = move |bounds: gpui::Bounds<Pixels>, (), window: &mut Window, _: &mut gpui::App| {
+        window.paint_quad(fill(bounds, theme.text3.opacity(0.08)));
+        let (wide, high) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let highest = whole.unwrap_or_else(|| highest(&cells));
+        for bar in strip(&cells, highest, (wide, high)) {
+            let from = bounds.origin + point(px(bar.x), px(bar.y));
+            let place = gpui::bounds(from, size(px(bar.width), px(bar.height)));
+            let shade = whole.map_or(theme.text3, |_| heat(bar.heat, &theme));
+            window.paint_quad(fill(place, shade));
+        }
+    };
+    canvas(|_, _, _| {}, draw).size_full()
 }
 
 /// A bar's: the busier, the louder.
@@ -490,7 +504,7 @@ impl Lists for ActivityPage {
         let page = cx.entity().downgrade();
         let single = <[At; 1]>::try_from(chosen.to_vec()).ok().and_then(|[it]| self.place(&it));
         let is = single.and_then(|it| self.is_at(it));
-        let row = match is {
+        let row = match &is {
             Some(Is::Item(Item::Process(line))) => Some(&line.row),
             _ => None,
         };
@@ -517,6 +531,11 @@ impl Lists for ActivityPage {
         let verbs = self.verbs(chosen, cx);
         if !verbs.is_empty() {
             entries.extend(verbs);
+            entries.push(Entry::Line);
+        }
+        let watches = self.watches_of(is.as_ref(), cx);
+        if !watches.is_empty() {
+            entries.extend(watches);
             entries.push(Entry::Line);
         }
         if let Some(row) = row {
@@ -550,6 +569,29 @@ impl ActivityPage {
 }
 
 impl ActivityPage {
+    /// What of that row can be waited for.
+    fn watches_of(&self, is: Option<&Is<'_>>, cx: &Context<Self>) -> Vec<Entry> {
+        let of = |title: String, wait: Wait, tab: Option<TabId>| {
+            let page = cx.entity().downgrade();
+            let waits = move |_: &mut Window, cx: &mut gpui::App| {
+                let _ = page.update(cx, |it, cx| it.wait_for(wait.clone(), tab, cx));
+            };
+            Entry::from(MenuItem::new(title, waits))
+        };
+        match is {
+            Some(Is::Item(Item::Process(line))) if !line.row.is_ended => {
+                let (id, name) = (line.row.id(), Title::masked(line.row.name(), &Mask));
+                vec![of("Tell Me When It Ends".to_owned(), Wait::Ends { id, name }, line.row.tab)]
+            }
+            Some(Is::Port(row)) if may_watch_free(row) => {
+                let Some(protocol) = row.protocol else { return Vec::new() };
+                let title = format!("Tell Me When :{} Is Free", row.port);
+                vec![of(title, Wait::Frees { port: row.port, protocol }, row.tab)]
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// What can be done to the chosen rows; for one alone, everything there is.
     fn verbs(&self, chosen: &[At], cx: &Context<Self>) -> Vec<Entry> {
         let mut entries = Vec::new();

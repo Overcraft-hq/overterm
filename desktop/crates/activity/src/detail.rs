@@ -72,10 +72,19 @@ pub(crate) fn unknown_holder(port: &PortRow, os: Os) -> String {
 
 impl ActivityPage {
     pub(crate) fn beside(&self, cx: &Context<Self>) -> Option<AnyElement> {
-        let closer = self.closer.as_ref().filter(|_| self.shows_detail)?;
-        let port = closer.port.as_ref().map(|it| self.port_block(it, closer.process.is_none(), cx));
-        let process =
-            closer.process.as_ref().map(|it| self.process_blocks(it, closer.port.as_ref(), cx));
+        let closer = self.closer.as_ref().filter(|_| self.shows_detail);
+        let ended = self.chosen_ended().filter(|_| self.shows_detail);
+        let blocks: Vec<AnyElement> = match (closer, ended) {
+            (Some(it), _) => {
+                let port = it.port.as_ref();
+                let of_port = port.map(|port| self.port_block(port, it.process.is_none(), cx));
+                let process = it.process.as_ref().map(|it| self.process_blocks(it, port, cx));
+                let of_port = of_port.map(IntoElement::into_any_element);
+                of_port.into_iter().chain(process.into_iter().flatten()).collect()
+            }
+            (None, Some(ended)) => self.ended_blocks(ended, cx),
+            (None, None) => return None,
+        };
         let close = cx.listener(|this, _: &ClickEvent, window, cx| {
             this.show_detail(false, cx);
             window.focus(&this.focus, cx);
@@ -97,15 +106,14 @@ impl ActivityPage {
                         .flex()
                         .flex_col()
                         .gap(px(12.0))
-                        .children(port)
-                        .children(process.into_iter().flatten()),
+                        .children(blocks),
                 )
                 .child(div().absolute().top(px(8.0)).right(px(8.0)).child(shut.on_click(close)))
                 .into_any_element(),
         )
     }
 
-    fn block(&self, title: &str) -> Div {
+    pub(crate) fn block(&self, title: &str) -> Div {
         let title = div()
             .text_size(px(10.0))
             .font_weight(FontWeight::SEMIBOLD)
@@ -114,12 +122,12 @@ impl ActivityPage {
         div().flex().flex_none().flex_col().gap(px(5.0)).text_size(px(11.0)).child(title)
     }
 
-    fn quiet(&self, words: impl Into<SharedString>) -> Div {
+    pub(crate) fn quiet(&self, words: impl Into<SharedString>) -> Div {
         div().text_color(self.theme.text3).child(words.into())
     }
 
     /// What it is called and a line below.
-    fn title(&self, title: String, below: String) -> Div {
+    pub(crate) fn title(&self, title: String, below: String) -> Div {
         let title = div()
             .pr(px(24.0))
             .truncate()
@@ -137,7 +145,7 @@ impl ActivityPage {
     }
 
     /// A small button with words on it.
-    fn press(
+    pub(crate) fn press(
         &self,
         id: impl Into<gpui::ElementId>,
         words: impl Into<SharedString>,
@@ -484,7 +492,7 @@ impl ActivityPage {
     }
 
     /// Its name and what it is now, over the picture.
-    fn chart(&self, drawn: &Drawn) -> Div {
+    pub(crate) fn chart(&self, drawn: &Drawn) -> Div {
         let chart = &drawn.chart;
         let now = chart.series.iter().filter_map(|it| Some(chart.unit.say(it.last()?)));
         let now = now.collect::<Vec<_>>().join(" · ");

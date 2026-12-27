@@ -39,12 +39,15 @@ mod pictures;
 
 mod closer;
 mod earlier;
+mod ended;
 mod errands;
+mod filters;
 mod left;
 mod left_behind;
 mod links;
 mod switcher;
 mod verbs;
+mod watching;
 
 pub fn theme(dark: bool) -> ChromeTheme {
     let (ground, text) = (Tone(0.086, 0.09, 0.102), Tone(0.922, 0.922, 0.941));
@@ -153,7 +156,8 @@ impl Hands for Made {
 pub fn reads(readings: Entity<Readings>, hands: Made, cx: &mut gpui::App) -> Reads {
     let platform = Platform::isolated(App::PREVIEW).unwrap();
     let holding = cx.new(|_| Holding::default());
-    Reads::new(readings, hands, holding, &platform, &Processes::new(Guard::Nobody).unwrap())
+    let processes = Processes::new(Guard::Nobody).unwrap();
+    Reads::new(readings, hands, holding, &platform, &processes, cx)
 }
 
 struct Stage<'a> {

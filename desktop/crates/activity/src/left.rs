@@ -11,7 +11,7 @@ use gpui::{App, AsyncApp, Entity};
 use overterm_activity::context::{Context, TabId};
 use overterm_activity::left_behind::{AgentRun, Ledger, note};
 use overterm_activity::snapshot::{Demand, Level, Snapshot};
-use overterm_agents::attention::{Mark, Source};
+use overterm_agents::attention::Source;
 use overterm_agents::shown;
 use overterm_layout::PaneId;
 use overterm_terminal::{PaneEvent, TerminalPane};
@@ -19,15 +19,10 @@ use overterm_window::window_of;
 
 use crate::hands::place_of;
 use crate::reads::Reads;
+use crate::saying::{Said, say_on};
 
 /// A command that has run so long may be an agent that is there to stay.
 const BEGUN: Duration = Duration::from_secs(3);
-
-/// Something was said of a tab: which one, and whether its mark is another by it.
-pub struct LeftRunning {
-    pub tab: overterm_layout::TabId,
-    pub is_marked: bool,
-}
 
 /// What the person wants of it, by the settings of now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,8 +66,12 @@ impl Reads {
     ) {
         use ghostty_vt::{CommandStep, Event};
         let reads = self.clone();
+        self.holding.update(cx, |it, _| it.entered(tag.clone()));
         let hears = move |_: Entity<TerminalPane>, event: &PaneEvent, cx: &mut App| {
             let PaneEvent::Said(Event::Command(mark)) = event else { return };
+            if let CommandStep::End { exit_code: Some(code), ran: Some(ran), .. } = &mark.step {
+                reads.holding.update(cx, |it, _| it.finished(&tag, *code, *ran));
+            }
             let after = match &mark.step {
                 CommandStep::Output { command } => {
                     let agent = command.as_deref().and_then(overterm_layout::Agent::of);
@@ -111,7 +110,7 @@ impl Reads {
     pub fn tells_what_agents_left(
         &self,
         minds: impl Fn(&App) -> Minds + 'static,
-        told: impl Fn(LeftRunning, &mut App) + 'static,
+        told: impl Fn(Said, &mut App) + 'static,
         cx: &mut App,
     ) {
         let (reads, minds, told) = (self.clone(), Rc::new(minds), Rc::new(told));
@@ -134,18 +133,10 @@ impl Reads {
                     }
                     let Some(place) = place_of(&run.tag, &reads.hands, cx) else { return };
                     let words = shown::line(&note(run.agent, &left));
-                    let news = place.window.update(cx, |it, window, cx| {
-                        let mark = |it: &overterm_window::Workspace| {
-                            it.attention(place.tab).map(|it| it.mark()).unwrap_or_default()
-                        };
-                        let before = mark(it);
-                        let (from, done) = (Source::LeftBehind, Mark::Done);
-                        let is_news = it.tell(place.pane, from, done, &words, window, cx);
-                        is_news
-                            .then(|| LeftRunning { tab: place.tab, is_marked: mark(it) != before })
-                    });
+                    let at = (place.tab, place.pane);
+                    let news = say_on(place.window, at, Source::LeftBehind, &words, cx);
                     said.borrow_mut().push((place.pane, run.tab));
-                    if let Ok(Some(left)) = news {
+                    if let Some(left) = news {
                         told(left, cx);
                     }
                 });

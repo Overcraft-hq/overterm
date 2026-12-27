@@ -2268,7 +2268,7 @@ it.
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
-| | Activity; Activity Switcher; Activity: Listening; Free a Port… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
+| | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
@@ -3632,6 +3632,21 @@ has it.
   Inbox, which leads to Left Behind. A pane is read when a command begins and when
   one ends where an agent ran; two seconds later what stayed is left behind. It is
   said, with `activity.leftBehindNotice`, and nothing is done to it.
+- **What ended in the tabs is under the list** for a quarter of an hour
+  (`ended.rs`), and is kept over a hide. How one ended is said only where it is
+  known: by the shell that ran it in the foreground (`Reads::follows` hears its
+  commands' codes) or because it was sent something from here just before
+  (`Holding::sent`). Otherwise the row says why nobody can tell.
+- **"Tell me when"** (`watching.rs`) waits for a process to end, a port to listen
+  or to be let go, also while no page shows; every reading that somebody else
+  wanted is looked at, and one is asked for only as long as somebody waits. It
+  is said once, on the tab that it was asked in, or in the window's corner to
+  who has that tab in front. It ends with the app and after four hours.
+- **A filter has a name** (`filters.rs`): Overterm's own, then the person's in
+  `activity-filters.json`, read and written off the window's thread. The
+  bookmark beside the box shows, saves and removes them.
+- **One line over the window** (`typed.rs`) asks for a name or a port. What can't
+  be taken stays there with why.
 - **Rows are in the order of their start**, as the table is: one is found by its
   `Id` (`Census::row`), never by its number alone.
 - **A tab whose checkout nobody can tell** is in a group that says so, not among

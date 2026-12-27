@@ -10,6 +10,7 @@ use std::time::Duration;
 use futures::channel::oneshot;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{App, AsyncApp, AsyncWindowContext, Context, PromptLevel, WeakEntity, Window};
+use jiff::Timestamp;
 use overterm_activity::context::Context as Known;
 use overterm_activity::owner::Owners;
 use overterm_activity::policy::{Action, Policy, Route, Rule, Verb};
@@ -264,7 +265,7 @@ impl ActivityPage {
     }
 
     /// What became of it, for a moment.
-    fn say(&mut self, words: String, cx: &mut Context<Self>) {
+    pub(crate) fn say(&mut self, words: String, cx: &mut Context<Self>) {
         self.done = Some(words);
         self.watching = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAID).await;
@@ -591,6 +592,7 @@ impl Run {
         let (aim, id) = (asked.aim.clone(), asked.aim.id);
         // Before anything is sent: who starts later came after it.
         let sent = now.snapshot.now.clock;
+        let at = Timestamp::now();
         let questions = now.questions();
         let refused = |answer: &Answer| match questions.answer(answer, id.pid) {
             Some(why) => Err(No::told(NOT_SENT, why)),
@@ -600,10 +602,12 @@ impl Run {
         match rule {
             Rule::Allowed { action: Action::InterruptPane, .. } => {
                 self.type_interrupt(now, asked, subject)?;
+                self.holding(|it| it.sent([id], "Ctrl-C", at));
             }
             Rule::Allowed { action: Action::Signal(signal), .. } => {
                 let signal = *signal;
                 refused(&self.send(move |it| it.send(signal, &aim)).await)?;
+                self.holding(|it| it.sent([id], &format!("SIG{}", signal.name()), at));
                 asks_to_stop = matches!(signal, Signal::Terminate | Signal::Interrupt);
                 let may_live_on = matches!(
                     signal,
@@ -618,11 +622,13 @@ impl Run {
             Rule::Allowed { action: action @ (Action::QuitApp | Action::ForceQuitApp), .. } => {
                 let force = *action == Action::ForceQuitApp;
                 refused(&self.send(move |it| it.quit(&aim, force)).await)?;
+                self.holding(|it| it.sent([id], if force { "Force Quit" } else { "Quit" }, at));
                 asks_to_stop = !force;
             }
             Rule::Allowed { action: Action::SignalTree(signal), .. } => {
                 let (signal, aims) = (*signal, Subject::tree_to_send(asked, subject));
                 let answers = self.send(move |it| it.send_to_each(signal, &aims)).await;
+                self.note_sent(&answers, signal, at);
                 let left = unsent(&answers, &questions);
                 if !left.is_empty() {
                     let went = answers.len() - left.len();
@@ -636,6 +642,7 @@ impl Run {
             Rule::Allowed { action: Action::SignalGroup(signal), .. } => {
                 let signal = *signal;
                 let shown: HashSet<Id> = asked.group_members.iter().map(|it| it.aim.id).collect();
+                let shown_in_group = shown.clone();
                 // Its providers are part of the change, whoever joined.
                 let is_write = asked.target.is_terraform() && signal == Signal::Interrupt;
                 let answer = self.send(move |it| match is_write {
@@ -643,6 +650,8 @@ impl Run {
                     false => it.send_to_group(signal, &aim, &shown),
                 });
                 refused(&answer.await)?;
+                let all = shown_in_group.into_iter().chain([id]);
+                self.holding(|it| it.sent(all, &format!("SIG{}", signal.name()), at));
             }
             Rule::Route { route: Route::ClosePane, .. } => {
                 let gone = || No::told("Not closed", "Its pane is gone.");
@@ -661,6 +670,13 @@ impl Run {
         let watched = port.unwrap_or_else(|| Watched::of(asked));
         let _ = self.page.update(&mut self.cx, |it, cx| it.watch(watched, sent, cx));
         Ok(None)
+    }
+
+    /// Those that it reached end by it, should they end.
+    fn note_sent(&mut self, answers: &[(Aim, Answer)], signal: Signal, at: Timestamp) {
+        let went = answers.iter().filter(|it| it.1.was_sent()).map(|it| it.0.id);
+        let went: Vec<Id> = went.collect();
+        self.holding(|it| it.sent(went, &format!("SIG{}", signal.name()), at));
     }
 
     /// Ctrl-C as a key of the pane, as long as that is the one's still.
@@ -897,7 +913,7 @@ impl Run {
         let (now, checked) = self.check(errand, asked.send.clone()).await?;
         let Checked { send, refused } = asked.at_button(checked);
         let total = send.len() + refused.len();
-        let signal = errand.signal(os);
+        let (signal, at) = (errand.signal(os), Timestamp::now());
         let answers = self.send(move |it| match errand {
             // Each alone: a tree is suspended by its own verb.
             Errand::Suspend => {
@@ -906,6 +922,9 @@ impl Run {
             _ => it.send_to_each(signal, &send),
         });
         let answers: Vec<(Aim, Answer)> = answers.await;
+        if errand != Errand::Suspend {
+            self.note_sent(&answers, signal, at);
+        }
         let sent: Vec<&Aim> = answers.iter().filter(|it| it.1.was_sent()).map(|it| &it.0).collect();
         let clock = now.snapshot.now.clock;
         self.holding(|it| {
