@@ -392,10 +392,8 @@ package struct BruPair: Equatable, Hashable, Sendable {
         var rest = Substring(line)
         enabled = !rest.hasPrefix("~")
         if !enabled { rest = rest.dropFirst() }
-        if rest.hasPrefix("\""), let close = rest.dropFirst().firstIndex(of: "\"") {
-            // A quoted key may hold a colon.
-            key = String(rest[rest.index(after: rest.startIndex)..<close])
-            rest = rest[rest.index(after: close)...]
+        if let quoted = Self.quotedKey(rest) {
+            (key, rest) = quoted
             guard let colon = rest.firstIndex(of: ":") else { return nil }
             rest = rest[rest.index(after: colon)...]
         } else {
@@ -406,9 +404,26 @@ package struct BruPair: Equatable, Hashable, Sendable {
         value = rest.trimmingCharacters(in: .whitespaces)
     }
 
+    /// `"a: \"b\""` and what follows it: a quoted key may hold a colon, and
+    /// a quote behind a backslash, as Bruno writes one (`BruExample.quoteKey`).
+    private static func quotedKey(_ text: Substring) -> (key: String, rest: Substring)? {
+        let scalars = text.unicodeScalars
+        guard scalars.first == "\"" else { return nil }
+        var key = String.UnicodeScalarView()
+        var at = scalars.index(after: scalars.startIndex)
+        while at < scalars.endIndex {
+            let next = scalars.index(after: at)
+            if scalars[at] == "\"" { return (String(key), Substring(scalars[next...])) }
+            let isEscape = scalars[at] == "\\" && next < scalars.endIndex && scalars[next] == "\""
+            key.append(isEscape ? "\"" : scalars[at])
+            at = isEscape ? scalars.index(after: next) : next
+        }
+        return nil
+    }
+
     package var written: String {
-        let needsQuotes = key.contains(":") || key.hasPrefix("~") || key.hasPrefix("\"") || key != key.trimmingCharacters(in: .whitespaces)
-        let name = (enabled ? "" : "~") + (needsQuotes ? "\"\(key)\"" : key)
+        let needsQuotes = key.contains(":") || key.hasPrefix("~") || key.unicodeScalars.contains("\"") || key != key.trimmingCharacters(in: .whitespaces)
+        let name = (enabled ? "" : "~") + (needsQuotes ? "\"" + key.replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\"" : key)
         guard value.contains("\n") || multiline else { return value.isEmpty ? "\(name): " : "\(name): \(value)" }
         let lines = value.components(separatedBy: "\n").map { "    " + $0 }.joined(separator: "\n")
         return "\(name): '''\n\(lines)\n  '''"
