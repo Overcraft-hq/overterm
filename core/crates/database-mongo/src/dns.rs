@@ -3,9 +3,11 @@
 //! `authSource`, `replicaSet` and `loadBalanced`, and a host outside the
 //! name's own domain is refused, as every driver refuses it.
 //!
-//! Swift asked dnssd. Here a [`Resolver`] answers: [`SystemDns`] sends the
-//! query over UDP to the servers `/etc/resolv.conf` names; a test gives its
-//! own.
+//! A [`Resolver`] answers, the app's from [`system`]: on macOS [`Dnssd`],
+//! the system resolver as Swift asks it (dnssd, through `overterm-dnssd`),
+//! which follows a VPN's split DNS and the other scoped resolvers; elsewhere
+//! [`SystemDns`], the query over UDP to the servers `/etc/resolv.conf`
+//! names. A test gives its own.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -75,6 +77,47 @@ pub async fn resolve(resolver: &dyn Resolver, name: &str) -> Result<Found, Strin
     }
     hosts.sort();
     Ok(Found { hosts, options })
+}
+
+/// The app's resolver: the system's own where there is a binding to it
+/// (macOS's dnssd), else `/etc/resolv.conf`'s servers over UDP.
+#[cfg(target_os = "macos")]
+pub fn system() -> std::sync::Arc<dyn Resolver> {
+    std::sync::Arc::new(Dnssd)
+}
+
+/// The app's resolver: `/etc/resolv.conf`'s servers over UDP.
+#[cfg(not(target_os = "macos"))]
+pub fn system() -> std::sync::Arc<dyn Resolver> {
+    std::sync::Arc::new(SystemDns)
+}
+
+/// macOS's system resolver (Swift's `MongoSRV.query`): dnssd asked on a
+/// thread of its own, up to five seconds a question.
+#[cfg(target_os = "macos")]
+#[derive(Clone, Debug, Default)]
+pub struct Dnssd;
+
+#[cfg(target_os = "macos")]
+impl Resolver for Dnssd {
+    fn records<'a>(&'a self, name: &'a str, kind: u16) -> Records<'a> {
+        let name = name.to_owned();
+        Box::pin(async move {
+            let (send, answer) = tokio::sync::oneshot::channel();
+            // dnssd's wait blocks: never on the runtime's own threads.
+            std::thread::Builder::new()
+                .name("dnssd".into())
+                .spawn(move || {
+                    let _ = send.send(overterm_dnssd::query(&name, kind, Duration::from_secs(5)));
+                })
+                .map_err(|error| format!("Couldn't ask DNS: {error}"))?;
+            let answer = answer.await.map_err(|_| "DNS gave no answer".to_string())??;
+            match answer.error {
+                Some(error) if answer.records.is_empty() => Err(error),
+                _ => Ok(answer.records),
+            }
+        })
+    }
 }
 
 /// The servers `/etc/resolv.conf` names, asked over UDP in turn.
@@ -230,6 +273,19 @@ async fn ask(server: SocketAddr, name: &str, kind: u16) -> Result<Vec<Vec<u8>>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The system resolver answers `localhost` on this Mac (mDNSResponder
+    /// reads /etc/hosts): nothing goes on the network. `srv`'s own names
+    /// are a stand-in's in the driver's tests.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn dnssd_answers_from_the_system_resolver() {
+        let resolver = system();
+        let records = futures::executor::block_on(resolver.records("localhost", 1)).unwrap();
+        assert!(records.contains(&vec![127, 0, 0, 1]), "{records:?}");
+        let refused = futures::executor::block_on(Dnssd.records("a\0b", SRV)).unwrap_err();
+        assert!(refused.contains("NUL"), "{refused}");
+    }
 
     #[test]
     fn nameservers_are_read_from_resolv_conf() {

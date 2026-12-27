@@ -17,6 +17,10 @@ overterm-database-tls = { path = "../database-tls" }
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
 zeroize.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# mongodb+srv://'s DNS as the system resolves it, split DNS too.
+overterm-dnssd = { path = "../dnssd" }
+
 [dev-dependencies]
 base64.workspace = true
 futures = { workspace = true, features = ["executor"] }

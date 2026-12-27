@@ -31,18 +31,20 @@ impl Repository {
         std::fs::create_dir_all(&path).expect("the folder");
         let repository = Repository { platform, path, git };
         repository.ok(&["init", "--quiet", "--initial-branch=main"]);
-        // For what is tested as well, which is given none: a computer may have no name to guess.
-        for (key, value) in
-            [("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")]
-        {
-            repository.ok(&["config", "--local", key, value]);
-        }
+        // The restack's own git (a rebase) needs a person too, and CI's
+        // runners have none configured: the repository's own config says it.
+        repository.ok(&["config", "user.name", "T"]);
+        repository.ok(&["config", "user.email", "t@example.com"]);
+        repository.ok(&["config", "commit.gpgsign", "false"]);
         repository
     }
 
     fn ok(&self, arguments: &[&str]) -> String {
+        let person =
+            ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+        let all: Vec<&str> = person.iter().chain(arguments).copied().collect();
         self.git
-            .run(&self.path, arguments, &Cancel::new())
+            .run(&self.path, &all, &Cancel::new())
             .unwrap_or_else(|error| panic!("git {arguments:?}: {error}"))
             .text
     }

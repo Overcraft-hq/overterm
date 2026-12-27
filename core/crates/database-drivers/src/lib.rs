@@ -4,16 +4,18 @@
 //! bastion — the driver aimed at its SSH tunnel's local end, TLS still
 //! checking the database's own name.
 //!
-//! The kinds not ported yet (Oracle, DuckDB) say so rather than open; storage has its own client.
+//! The kind not ported yet (Oracle) says so rather than open; DuckDB built
+//! without its library says so when it connects; storage has its own client.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use futures::channel::oneshot;
-use overterm_database::connection::{Connection, Kind};
+use overterm_database::connection::{ClientCertificate, Connection, Kind};
 use overterm_database::driver::Driver;
 use overterm_database::result::DatabaseError;
 use overterm_database::tunnel::{self, Kept, Ssh, Tunnels};
+use overterm_database_duckdb::{DuckDbConfig, DuckDbDriver};
 use overterm_database_http::aws::AwsProfiles;
 use overterm_database_http::bigquery::{self, BigQuery, Gcloud};
 use overterm_database_http::clickhouse::ClickHouse;
@@ -26,6 +28,8 @@ use overterm_database_http::neo4j::Neo4j;
 use overterm_database_http::observability::Observability;
 use overterm_database_http::rabbit::RabbitMq;
 use overterm_database_http::search::Search;
+use overterm_database_kafka::identity::ClientIdentity;
+use overterm_database_kafka::oauth::OAuth;
 use overterm_database_kafka::{KafkaConfig, KafkaDriver};
 use overterm_database_mongo::dns::Resolver;
 use overterm_database_mongo::{MongoConfig, MongoDriver};
@@ -46,6 +50,10 @@ pub struct Secrets {
     pub service_account: Option<Zeroizing<String>>,
     /// The SSH password or key passphrase.
     pub ssh: Option<Zeroizing<String>>,
+    /// Kafka's mTLS: the PEM key or the PKCS#12 bundle (base64), and its
+    /// passphrase (`SecretKind::ClientKey`, `ClientPassphrase`).
+    pub client_key: Option<Zeroizing<String>>,
+    pub client_passphrase: Option<Zeroizing<String>>,
 }
 
 /// What every driver is made with: the app's network, runtime and processes.
@@ -65,8 +73,8 @@ pub struct Drivers {
     pub gcloud: Option<Gcloud>,
     /// BigQuery's address: [`bigquery::API`], or a test's server.
     pub bigquery_api: String,
-    /// What answers `mongodb+srv://`'s DNS: [`overterm_database_mongo::dns::SystemDns`],
-    /// or a test's.
+    /// What answers `mongodb+srv://`'s DNS: [`overterm_database_mongo::dns::system`]
+    /// (dnssd on macOS, else `/etc/resolv.conf`'s servers), or a test's.
     pub dns: Arc<dyn Resolver>,
 }
 
@@ -76,8 +84,42 @@ pub struct Opened {
     pub tunnel: Option<Kept>,
 }
 
+/// OAUTHBEARER's token source, when that is the connection's mechanism: the
+/// client ID its user, the secret its password.
+fn kafka_oauth(
+    net: &Net,
+    connection: &Connection,
+    secrets: &Secrets,
+) -> Result<Option<Arc<OAuth>>, DatabaseError> {
+    if !connection.auth_source.trim().eq_ignore_ascii_case("OAUTHBEARER") {
+        return Ok(None);
+    }
+    let secret = secrets.password.clone().unwrap_or_default();
+    let made =
+        OAuth::new(net, &connection.token_url, &connection.user, secret, &connection.oauth_scope)?;
+    Ok(Some(Arc::new(made)))
+}
+
 fn not_yet(kind: Kind) -> DatabaseError {
     DatabaseError::failed(format!("{} isn't in this version of Overterm yet.", kind.title()))
+}
+
+/// Kafka's client certificate, when the connection names one: the PEM
+/// chain's file under `home`, the key or bundle and passphrase the keychain's.
+fn kafka_identity(
+    connection: &Connection,
+    secrets: &Secrets,
+    home: &std::path::Path,
+) -> Option<ClientIdentity> {
+    if connection.client_certificate == ClientCertificate::None {
+        return None;
+    }
+    Some(ClientIdentity {
+        format: connection.client_certificate,
+        chain_file: expanded(connection.client_certificate_file.trim(), home),
+        stored: secrets.client_key.clone(),
+        passphrase: secrets.client_passphrase.clone(),
+    })
 }
 
 /// `~/…` as `home` makes it.
@@ -175,6 +217,8 @@ impl Drivers {
                     read_only: connection.read_only,
                     // Through a tunnel only the address given is reachable.
                     one_address: connection.uses_tunnel(),
+                    oauth: kafka_oauth(net, connection, secrets)?,
+                    client_identity: kafka_identity(connection, secrets, &self.home),
                 },
                 self.runtime.clone(),
             )),
@@ -211,7 +255,11 @@ impl Drivers {
             Kind::KafkaConnect => Box::new(KafkaConnect::new(net, config, password, server_name)?),
             Kind::Ksqldb => Box::new(KsqlDb::new(net, config, password, server_name)?),
             Kind::S3 | Kind::Gcs => return Err(DatabaseError::failed("Storage runs no SQL.")),
-            kind @ (Kind::Oracle | Kind::Duckdb) => return Err(not_yet(kind)),
+            Kind::Duckdb => Box::new(DuckDbDriver::new(DuckDbConfig {
+                path: expanded(&connection.file_path, &self.home),
+                read_only: connection.read_only,
+            })),
+            kind @ Kind::Oracle => return Err(not_yet(kind)),
         })
     }
 

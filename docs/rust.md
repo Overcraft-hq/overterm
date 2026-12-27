@@ -58,16 +58,18 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/cli` | the `overterm` command: its words, the app it reaches and what it is told |
 | `core/crates/git` | git as Overterm reads it: status, diffs, the log and its graph, refs, stashes, worktrees, blame, search, conflicts, stacks' readers, a remote's address without its password |
 | `core/crates/net` | HTTP/1.1 — or HTTP/2 (`Protocol::Http2`: prior knowledge over TCP or a unix socket, ALPN `h2` over TLS) — to a server over TCP, TLS (the system's certificates, or a configuration of the caller's) or a unix socket: bounded, cancellable, streamed, upgraded into bytes both ways; a body written as it goes beside its answer read as it comes (`duplex`), an answer's trailers |
-| `core/crates/api` | the API client's files and plans: Bruno's `.bru` written back byte for byte, a request, variables, the plan that goes out, AWS SigV4, the importers (cURL, `.http`, Postman, OpenAPI in JSON or YAML), GraphQL's schema, Protobuf by descriptor, saved examples, the mock server's answers, a collection on disk, cookies, MCP servers' configs and OAuth's pure parts, an environment's secrets, a WebSocket's plan |
-| `core/crates/api-script` | the API client running: Bruno's scripts in Boa over the Swift app's own prelude, a request from start to end, the HTTP client over `overterm-net`, the collection runner, WebSockets; the MCP client (`mcp`: JSON-RPC over a process's stdio started by `overterm-platform`, Streamable HTTP and the 2024 SSE transport, the server's own requests answered, refused or waited on) and MCP authorization's network side (`mcp_sign_in`: discovery, registration, the loopback redirect, the token exchange and refresh); gRPC (`grpc`: over `overterm-net`'s HTTP/2, unary and every stream, length-prefixed messages by `overterm_api::protobuf`, gzip read, status and trailers, server reflection, a call left open) |
+| `core/crates/api` | the API client's files and plans: Bruno's `.bru` written back byte for byte, a request, variables, the plan that goes out, AWS SigV4, the importers (cURL, `.http`, Postman, OpenAPI in JSON or YAML), GraphQL's schema, Protobuf by descriptor, saved examples, the mock server's answers, a collection on disk, cookies, MCP servers' configs and OAuth's pure parts, an environment's secrets, a WebSocket's plan, a gRPC request's plan (`grpc`: metadata, auth, messages, .proto files, the client certificate bruno.json names), what a checkout offers to start from (`discovery`: OpenAPI, Postman and .http files) |
+| `core/crates/api-script` | the API client running: Bruno's scripts in Boa over the Swift app's own prelude, a request from start to end, the HTTP client over `overterm-net`, the collection runner, WebSockets; the MCP client (`mcp`: JSON-RPC over a process's stdio started by `overterm-platform`, Streamable HTTP and the 2024 SSE transport, the server's own requests answered, refused or waited on) and MCP authorization's network side (`mcp_sign_in`: discovery, registration, the loopback redirect, the token exchange and refresh); gRPC (`grpc`: over `overterm-net`'s HTTP/2, unary and every stream, length-prefixed messages by `overterm_api::protobuf`, gzip read, status and trailers, server reflection, a call left open; mTLS — `identity`: bruno.json's files read, a PEM certificate and key, PKCS#8 encrypted or not, or a PKCS#12 bundle, by `overterm-database-tls`'s loader and presented through it; `protoc`: a collection's .proto files compiled by the machine's protoc, run through `overterm-platform`, its descriptor set read by `overterm_api::protobuf::file_set`); an API a tab serves, found at the paths frameworks publish OpenAPI at (`discovery`); the agents' `api_` tools as far as they are pure (`agent`: their definitions, arguments, what an agent is told — credentials masked, secrets taken out) and a request's responses this session (`history`) |
 | `core/crates/database` | the database client's core: SQL's text and dialects, completion, export, every console language and the per-kind dispatcher, connections and their secrets, table edits, S3's signer, the SSH tunnel, Kafka's wire, BSON and Mongo's sign-in |
 | `core/crates/database-sqlite` | SQLite through its C library, bundled: the one database crate with `unsafe`, each block with its reason |
 | `core/crates/database-postgres` | PostgreSQL's protocol: SCRAM, TLS, cancel, the catalog, values as the server writes them |
-| `core/crates/database-kafka` | Kafka over `KafkaWire` on a socket: SASL PLAIN and SCRAM, TLS, each partition's leader, topics, PEEK by offset (gzip, Snappy, LZ4, zstd), PUBLISH, groups and their lag |
-| `core/crates/database-mongo` | MongoDB's and DocumentDB's OP_MSG on a socket: SCRAM, TLS, a replica set's primary, `mongodb+srv://`'s DNS over UDP, cursors, the catalog by sampling, the mongo shell's statements |
+| `core/crates/database-kafka` | Kafka over `KafkaWire` on a socket: SASL PLAIN, SCRAM and OAUTHBEARER (the client credentials grant at the token URL, its token kept until 80 % of its life), TLS with a client certificate when the connection names one (`identity`: the PEM chain's file, the key or PKCS#12 bundle and its passphrase the keychain's — Swift's `KafkaClientIdentity`), each partition's leader, topics, PEEK by offset (gzip, Snappy, LZ4, zstd), PUBLISH, groups and their lag; topics created, deleted, their configs read and changed; an empty group's offsets reset, the plan first, EXECUTE an admin's OffsetCommit |
+| `core/crates/database-mongo` | MongoDB's and DocumentDB's OP_MSG on a socket: SCRAM, TLS, a replica set's primary, `mongodb+srv://`'s DNS (`dns::system`: macOS's own resolver through `overterm-dnssd`, a VPN's split DNS too; elsewhere `/etc/resolv.conf`'s servers over UDP), cursors, the catalog by sampling, the mongo shell's statements |
+| `core/crates/dnssd` | macOS's system resolver through dnssd's `DNSServiceQueryRecord`, as Swift's `MongoSRV` asks it: a name's records as the Mac resolves them, scoped resolvers included, five seconds at most; the C binding is the crate's purpose and its `unsafe`, each block with its reason; empty elsewhere |
 | `core/crates/database-mysql` | MySQL's and MariaDB's protocol, spoken here: the v10 handshake, mysql_native_password and caching_sha2_password (its RSA step too), TLS, text queries, values as the server writes them, KILL QUERY |
+| `core/crates/database-duckdb` | DuckDB through its own release library, fetched pinned and SHA-checked (Building, DuckDB): values cast to text in DuckDB, the catalog, keys and a Save in one transaction; its C calls written by hand, the crate's `unsafe` in two modules, each block with its reason |
 | `core/crates/database-redis` | Redis over RESP, plain or TLS |
-| `core/crates/database-tls` | TLS for the databases' sockets (and the API client's trusted hosts): any certificate, the system's, or a CA's bundle |
+| `core/crates/database-tls` | TLS for the databases' sockets (and the API client's trusted hosts): any certificate, the system's, or a CA's bundle; a client's certificate presented when the server asks (`client_with`), read by the one loader the drivers and the API client share (`identity`: a PEM chain and key — PKCS#8 encrypted or not, PKCS#1, SEC1 — or a PKCS#12 bundle with p12-keystore, AES or the legacy 3DES/RC2; what failed said as a kind, its words the caller's) |
 | `core/crates/database-http` | the databases reached over HTTP: ClickHouse, InfluxDB, Neo4j, Elasticsearch/OpenSearch, RabbitMQ, Kafka Connect, ksqlDB, DynamoDB, Prometheus/Loki/Tempo |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -287,6 +289,77 @@ linked.
 
 Visual Studio's Build Tools with "Desktop development with C++", for the
 linker and the Windows SDK. Git is only needed for the repository itself.
+
+### DuckDB
+
+The DuckDB driver links DuckDB's own library as its release ships it, never
+its C++ compiled here (minutes, and gigabytes of disk). Fetch it once a
+machine, a version:
+
+```sh
+Scripts/fetch-duckdb.sh --rust
+```
+
+It is the Swift app's script and pin: the release's archive for this system
+(macOS's universal one, Linux's and Windows' for x86-64 and arm64), each
+checked against its SHA-256, put with `duckdb.h` in
+`$CARGO_HOME/overterm/duckdb/<version>-<system>` — or `OVERTERM_DUCKDB_DIR`,
+which the crate's build.rs reads too. The build fetches nothing. Without the
+library the crate builds all the same, says so in a warning, and its driver
+says so when it connects; its tests skip. `OVERTERM_DUCKDB_REQUIRED=1` makes
+that a failure, as CI and a release build have it. build.rs links a hard link
+to the library (else a copy) in its OUT_DIR, which Cargo puts on the loader's
+path for every test and `cargo run`. Nothing puts it there for a shipped app:
+that is the packaging's, below.
+
+To bump DuckDB: the script's version and its five digests, from the release's
+page, and `core/crates/licenses/pinned/duckdb` (its version, pin and
+LICENSE; `make rust-licenses CHECK=1` refuses the old pin).
+
+#### What the packaging must do for DuckDB
+
+No packager exists on `rust` yet (Stage 4: macOS's bundle, Linux's AppImage
+and .deb, #166; Windows' installer, #168), and `overterm-app` doesn't depend
+on the database drivers yet. When it does, the library is linked by name and
+found by the loader at run time, never from the build machine's folder. Each
+packager then has to do the following.
+
+- **Build with `OVERTERM_DUCKDB_REQUIRED=1`.** A release without the library
+  builds otherwise, and its DuckDB kind only says so when it connects.
+- **macOS.** The release's `libduckdb.dylib` is universal (x86_64, arm64).
+  Its install name is `@rpath/libduckdb.dylib`, and it links only
+  `libc++` and `libSystem`.
+  - Copy it to `Overterm.app/Contents/Frameworks/libduckdb.dylib`, thinned
+    to the app's architectures with `lipo` if the app isn't universal.
+  - Give the binary an rpath `@executable_path/../Frameworks`. Either
+    `overterm-app`'s own build.rs prints
+    `cargo::rustc-link-arg-bins=-Wl,-rpath,@executable_path/../Frameworks`
+    (a dependency's build script can't add link arguments to the binary,
+    so `database-duckdb`'s can't do it), or the packager runs
+    `install_name_tool -add_rpath` before signing.
+  - Sign the dylib again with the app's identity, before the app.
+    DuckDB's own signature (hardened runtime, their team) fails the hardened
+    runtime's library validation in an app signed by another team. Any
+    `strip` or `lipo` happens before signing.
+  - Check: `otool -l` on the binary shows the `LC_RPATH`, and the bundle opens
+    a DuckDB connection with `DYLD_*` unset.
+- **Linux.**
+  - Ship `libduckdb.so` in the package's own library folder: the AppImage's
+    `usr/lib`, or the .deb's `/usr/lib/overterm`. Never the system's
+    `/usr/lib`, where it could clash with a distribution's DuckDB.
+  - Link the binary with a RUNPATH to that folder relative to itself
+    (`-Wl,-rpath,$ORIGIN/../lib`, or wherever the package puts it beside
+    the binary).
+  - Check with `readelf -d` that the binary's `NEEDED` names `libduckdb.so`
+    and its `RUNPATH` is there.
+  - `LD_LIBRARY_PATH` must not be what finds it.
+- **Windows.** Ship `duckdb.dll` beside `overterm.exe`: the loader searches
+  the executable's own folder first. `duckdb.lib` is only the import library
+  for linking, and doesn't ship.
+- **The licence.** DuckDB's MIT text is on the Acknowledgements page already.
+  `core/crates/licenses/pinned/duckdb`, pinned to the script's
+  `DUCKDB_VERSION`, puts it in `target/licenses`, the folder the packager
+  ships, for all three systems.
 
 ## Ten minutes by hand
 
@@ -4412,7 +4485,8 @@ Swift app's fields (`group`, `name`, `version`, `license`, `url`), with
 It holds the crates in `overterm-app` for `deny.toml`'s targets, not those that
 only run in a build or a test (build scripts', procedural macros'), then
 Ghostty's terminal core, what is linked into it, the fonts, tree-sitter's
-grammars and Helix's queries, and Zig's and Rust's own libraries.
+grammars and Helix's queries, Zig's and Rust's own libraries, and DuckDB's
+release library.
 
 **The list isn't checked in.** It is made from `Cargo.lock` and the crates' own
 sources, so it can't fall behind and two people can't conflict over it: a
@@ -4427,7 +4501,9 @@ and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
   pass and a new series is looked at. Where the authors gave no text, `note`
   says so. A line whose crate is gone or has its own text now is refused.
 - `pinned/<part>`: what isn't a crate. `pin` is a line that has to stand in
-  `pin_file`: a new Ghostty, Zig or Rust asks for its texts to be looked at.
+  `pin_file`: a new Ghostty, Zig, Rust or DuckDB asks for its texts to be
+  looked at. `group` names its group ("Database" for DuckDB), else it is
+  "Terminal and runtime".
 
 cargo-about was tried in its place (0.9.3). For a crate without a text it fills
 in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one
@@ -4437,7 +4513,8 @@ crate's copyright line under another's name, and it lists procedural macros.
 
 `.github/workflows/rust.yml` runs for pull requests into `rust` and pushes to
 it: formatting, licences, their texts and advisories on Linux; clippy with warnings refused,
-the tests and the app's build on macOS, Linux and Windows. A push builds the
+the tests and the app's build on macOS, Linux and Windows, DuckDB's pinned
+library fetched first for its crate (Building, DuckDB). A push builds the
 app in release. The Swift app's CI (`ci.yml`), its version rule with it, is for
 `main` alone and doesn't run for `rust`.
 
