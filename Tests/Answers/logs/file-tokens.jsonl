@@ -1,0 +1,22 @@
+{"answer":["src/orders/handler.ts:42"],"input":{"line":"Error at src/orders/handler.ts:42:7 (thrown)"}}
+{"answer":["/app/lib/util.py:9"],"input":{"line":"  File \"/app/lib/util.py\", line 9, in run"}}
+{"answer":[],"input":{"line":"GET https://acme.test:8443/v1 from 10.0.0.1:5432 at 12:30:45"}}
+{"answer":["a.go:1","b.go:2","c.go:3"],"input":{"line":"a.go:1 b.go:2 c.go:3 d.go:4 a.go:1"}}
+{"answer":["/app/src/orders/handler.ts:42"],"input":{"line":"at handler (/app/src/orders/handler.ts:42:7)"}}
+{"answer":["~/proj/x.rb:3","./y.rb:4","../z.rb:5"],"input":{"line":"~/proj/x.rb:3 ./y.rb:4 ../z.rb:5"}}
+{"answer":["word.ts:1","x.ts:2"],"input":{"line":"word.ts:1x and x.ts:2"}}
+{"answer":["@scope/pkg/index.js:10"],"input":{"line":"@scope/pkg/index.js:10"}}
+{"answer":["über/straße.py:7"],"input":{"line":"über/straße.py:7"}}
+{"answer":["y.cs:3"],"input":{"line":"C:\\x\\y.cs:3"}}
+{"answer":["foo.c:12"],"input":{"line":"foo.c:12:  error"}}
+{"answer":[],"input":{"line":"/v1.2/a:3"}}
+{"answer":[],"input":{"line":"x:1"}}
+{"answer":["a.b-c+d.rs:9",".hidden.yml:2"],"input":{"line":"a.b-c+d.rs:9 .hidden.yml:2"}}
+{"answer":["/a b/c.py:1","c.py:2"],"input":{"line":"File \"/a b/c.py\", line 1 and c.py:2"}}
+{"answer":["src/a.ts:42"],"input":{"line":"src/a.ts:42 then src/a.ts:42 again"}}
+{"answer":[],"input":{"line":"name.toolongext1:1"}}
+{"answer":[],"input":{"line":"a.1go:3"}}
+{"answer":[],"input":{"line":""}}
+{"answer":["path/to/file.swift:٣"],"input":{"line":"path/to/file.swift:٣"}}
+{"answer":["user@host.example.com:22"],"input":{"line":"user@host.example.com:22"}}
+{"answer":["x/y.js:99999999999999999999"],"input":{"line":"x/y.js:99999999999999999999"}}
