@@ -1926,8 +1926,10 @@ the app depends on it.
   that may change something goes by `Marks::Read` alone. A mark that nobody
   understands (a pattern that is no regular expression, an account of eleven
   digits) is "not read" too, for the person meant something by it, and the
-  window says which. *Not asked about* is such a pattern or list taken out of the
-  file by somebody else: it held nothing, so nothing seems to change.
+  window says which. It stays so until the person sets it in the app
+  (`Settings::set`) or keeps what somebody else has put there, though the setting
+  held nothing by it: the app remembers it beside what is confirmed, over a
+  restart.
 - **At once, in what is open**: the editor's (`EditorPane::prefer`: the text, its
   folds, the caret and what can be undone stay) and those over Ghostty's
   configuration. Of `appearance.*` and `terminal.*` that is what the pane does;
@@ -3897,8 +3899,9 @@ Terraform's tools (`core/crates/terraform-agents`) are behind `terraform.enabled
 production (`agents/roots.rs`): an agent that calls one reads that. They and the editor's
 help have one `Runs` and one `Session`. *Not as in a terminal*: terraform has the app's own
 environment and not the login shell's, so what only the person's shell sets, `AWS_PROFILE`
-say, an agent's plan hasn't got. An agent finds the bridge only if it is started with it
-(`overterm_agents::start`), which no command of the app does yet.
+say, an agent's plan hasn't got. The question says which profile it is, or that none is
+set. An agent finds the bridge only if it is started with it (`overterm_agents::start`),
+which no command of the app does yet.
 
 ## The notices
 
