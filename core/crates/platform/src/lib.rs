@@ -27,6 +27,7 @@
 //! - A test makes [`Platform::isolated`]; the person's is refused to it.
 
 mod checkout;
+mod deleted;
 mod environment;
 mod folders;
 pub mod kept;
@@ -44,6 +45,7 @@ mod win32;
 pub mod wsl;
 
 pub use checkout::{checkout_of, watched_from};
+pub use deleted::is_deleted;
 pub use folders::{App, Folder, Folders};
 pub use machine::is_this_machine;
 pub use platform::{ISOLATED, Platform};
