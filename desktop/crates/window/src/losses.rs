@@ -1,0 +1,181 @@
+//! What a close would take with it that neither a shell nor a file says: a program that
+//! changes something and dies with its pane, a run of the app's own. Whoever knows of such
+//! things [says so once](would_lose); this asks about them whatever the person has set
+//! about closing, and about each only once while the app waits to quit.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use gpui::{AnyWindowHandle, App, AsyncApp, AsyncWindowContext, Entity, Global, Task};
+use overterm_agents::quit::Answered;
+use overterm_layout::TabId;
+use overterm_terminal::TerminalPane;
+
+use crate::closing::{ask, windows};
+use crate::workspace::Workspace;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Closes {
+    Pane,
+    Tab,
+    /// One of several: the last takes the app with it.
+    Window,
+    App,
+}
+
+/// What goes.
+pub struct Going {
+    pub closes: Closes,
+    /// Each with its tab's title. Those that were closed a moment ago too, where they end
+    /// now.
+    pub terminals: Vec<(Entity<TerminalPane>, String)>,
+}
+
+/// What of a feature's would be lost.
+pub struct Losses {
+    /// By a name that is another for another thing (`process:501:1735`), with a number that
+    /// changes as it does.
+    pub there: BTreeMap<String, u64>,
+    /// The question about those of these names. None: about these nobody has to be asked.
+    pub asks: Asks,
+}
+
+pub type Asks = Box<dyn FnOnce(&BTreeSet<String>) -> Option<Losing>>;
+
+pub struct Losing {
+    pub title: String,
+    pub detail: String,
+    /// What each button is called. The last one is what Escape does.
+    pub answers: Vec<(String, Then)>,
+}
+
+pub enum Then {
+    Goes,
+    Stays,
+    /// It stays, and something is done so that it can go: once that is over the person is
+    /// asked this. None where there is nothing to ask any more.
+    Ends(Ends),
+}
+
+pub type Ends = Box<dyn FnOnce(&mut App) -> Task<Option<Losing>>>;
+
+/// Asked at each close, in the interface's thread: what takes its time belongs in the task.
+type Looks = Rc<dyn Fn(&Going, &mut App) -> Task<Option<Losses>>>;
+
+#[derive(Default)]
+struct Known(Vec<Looks>);
+
+impl Global for Known {}
+
+/// Has `looks` say from now on what of its feature a close would take.
+pub fn would_lose(
+    looks: impl Fn(&Going, &mut App) -> Task<Option<Losses>> + 'static,
+    cx: &mut App,
+) {
+    cx.default_global::<Known>().0.push(Rc::new(looks));
+}
+
+impl Workspace {
+    /// The terminals of these tabs, with their titles.
+    pub(crate) fn terminals_of(&self, ids: &[TabId]) -> Vec<(Entity<TerminalPane>, String)> {
+        let title = |id| {
+            let mut closing = self.tabs.closing().iter().map(|it| &it.tab);
+            self.tabs.get(id).or_else(|| closing.find(|it| it.id == id)).map(|it| it.title())
+        };
+        let all = self.terminals().filter(|(id, _)| ids.contains(id));
+        all.map(|(id, it)| (it.clone(), title(id).unwrap_or_default().to_owned())).collect()
+    }
+
+    /// Of all its tabs, and of those that were closed a moment ago.
+    pub(crate) fn all_terminals(&self) -> Vec<(Entity<TerminalPane>, String)> {
+        let closing = self.tabs.closing().iter().map(|it| it.tab.id);
+        self.terminals_of(&self.tabs.iter().map(|it| it.id).chain(closing).collect::<Vec<_>>())
+    }
+}
+
+/// All there is in the app.
+pub(crate) fn all(cx: &App) -> Going {
+    let windows = windows(cx).into_iter().filter_map(|it| it.read(cx).ok());
+    Going { closes: Closes::App, terminals: windows.flat_map(|it| it.all_terminals()).collect() }
+}
+
+/// Asks about what would be lost, but for what the person has `answered` before. What was
+/// there, or None where nothing is to go. `again`: the close itself, for when the person
+/// lets something end first.
+pub(crate) async fn may_lose(
+    going: Going,
+    answered: Option<&Answered>,
+    again: impl Fn(&mut App) + 'static,
+    cx: &mut AsyncWindowContext,
+) -> Option<BTreeMap<String, u64>> {
+    let looks = cx.update(|_, cx| {
+        let known = cx.try_global::<Known>().map(|it| it.0.clone()).unwrap_or_default();
+        known.iter().map(|looks| looks(&going, cx)).collect::<Vec<_>>()
+    });
+    // The terminals aren't held while the person thinks.
+    drop(going);
+    let mut there = BTreeMap::new();
+    let mut again = Some(again);
+    for look in looks.ok()? {
+        let Some(losses) = look.await else { continue };
+        let new = match answered {
+            Some(answered) => {
+                let new = answered.new_in(&losses.there);
+                new.into_iter().map(str::to_owned).collect()
+            }
+            None => losses.there.keys().cloned().collect::<BTreeSet<_>>(),
+        };
+        there.extend(losses.there);
+        if new.is_empty() {
+            continue;
+        }
+        let Some(losing) = (losses.asks)(&new) else { continue };
+        match put(losing, cx).await {
+            Some(Then::Goes) => {}
+            Some(Then::Ends(ends)) => {
+                let front = cx.window_handle();
+                if let Some(again) = again.take() {
+                    let _ = cx.update(|_, cx| when_ended(ends, again, front, cx));
+                }
+                return None;
+            }
+            Some(Then::Stays) | None => return None,
+        }
+    }
+    Some(there)
+}
+
+async fn put(losing: Losing, cx: &mut AsyncWindowContext) -> Option<Then> {
+    let (words, mut then): (Vec<_>, Vec<_>) = losing.answers.into_iter().unzip();
+    let answer = ask(&losing.title, &losing.detail, &words, cx).await?;
+    (answer < then.len()).then(|| then.swap_remove(answer))
+}
+
+/// In the window that was asked, or in another where that is gone.
+fn when_ended(
+    ends: Ends,
+    again: impl Fn(&mut App) + 'static,
+    front: AnyWindowHandle,
+    cx: &mut App,
+) {
+    let ended = ends(cx);
+    let asks = cx.spawn(async move |cx| {
+        let Some(losing) = ended.await else { return };
+        let Some(mut inside) = inside(front, cx) else { return };
+        if matches!(put(losing, &mut inside).await, Some(Then::Goes)) {
+            cx.update(again);
+        }
+    });
+    asks.detach();
+}
+
+fn inside(front: AnyWindowHandle, cx: &mut AsyncApp) -> Option<AsyncWindowContext> {
+    let into = |it: AnyWindowHandle, cx: &mut AsyncApp| {
+        it.update(cx, |_, window, cx| window.to_async(cx)).ok()
+    };
+    if let Some(inside) = into(front, cx) {
+        return Some(inside);
+    }
+    let first = cx.update(|cx| windows(cx).first().copied())?;
+    into(first.into(), cx)
+}

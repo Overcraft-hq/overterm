@@ -163,6 +163,11 @@ impl Panes {
         }
     }
 
+    /// The one way to send something to what runs in the panes.
+    pub fn signals(&self) -> &Arc<Signals> {
+        &self.signals
+    }
+
     /// Stops all that runs in these terminals, read now: a program started a
     /// moment ago would go on under a shell that doesn't. An error says why
     /// nothing was stopped.

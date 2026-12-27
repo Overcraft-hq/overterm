@@ -1817,6 +1817,12 @@ is still a shell. Anything else would be given the line, an agent or a program t
 waits for a "yes", so what isn't known counts as a no and a new terminal is opened. A
 shell that makes no marks (`sh`) always has a new one.
 
+In a new terminal the line waits until the shell does (`host::type_in`): what the shell
+reads first may ask something, as oh-my-zsh does of its updates, and would take the line
+for the answer. A shell that never says so, `sh`, is given it once it has printed
+something and nothing else runs in it. After twenty seconds, or when something else was
+typed there first, it isn't typed and a corner says so.
+
 The repository chose the names. One with a character in it that a terminal acts on isn't
 offered, nor one that begins with `-`, and the others are quoted.
 
@@ -4021,9 +4027,10 @@ needs, and read neither the person's credentials nor another task's worktree.
 - **Nothing says "isolated" that wasn't seen** (`was_seen`). Codex on macOS and Linux
   is tried by `tests/isolation.rs` with the real program: a made-up key, another
   worktree, git's hooks and config are refused, and the same commands work without it.
-  GitHub installs one for that; elsewhere `OVERTERM_CODEX` says where one is, or the test
-  skips. Claude Code's settings are made (`isolation::claude`) and not given to anybody
-  until somebody saw them hold. On Windows neither was seen.
+  `OVERTERM_CODEX` says where one is, and without it the test skips. So it does on
+  GitHub, which has no Codex yet: only who sets it on their own computer runs it. Claude
+  Code's settings are made (`isolation::claude`) and not given to anybody until somebody
+  saw them hold. On Windows neither was seen.
 - **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
 - **A mode of Codex's that only reads stays its own.** It is the stricter one for
   writing and reads everything, which the pane says too.
@@ -4224,8 +4231,24 @@ quitting has Quit When Agents Finish first, then Quit Now. The menu has a line f
   questions stands, nothing ends by itself.
 - It is written down nowhere. When the system logs the person out it doesn't come
   through here, and nothing is offered.
-- *Not yet:* closing the last window doesn't offer it, as the Swift app's does. What
-  terraform or an apply has to say at a quit isn't joined to the window yet.
+- **The last window's close offers it too**, for the app ends with that window. Closing
+  the last tab doesn't.
+
+**What a close would take is asked about in one place** (`desktop/crates/window/src/losses.rs`),
+whatever the person has set about closing: of a pane, a tab, a window and the app.
+
+- A feature says once, by `would_lose`, how to find what it would lose, each thing by a
+  name of its own; what is asked about them and what each button does is its own too. The
+  window asks, and at the end of a wait only about what is new since.
+- An answer may let something end first (`Then::Ends`). Nothing is closed meanwhile, the
+  person goes on working, and is asked once more when it has ended.
+- **Terraform is in there** (`desktop/crates/app/src/terraform/losses.rs`; the words are
+  `overterm_terraform::closing`'s): a write that somebody typed in a pane, read among the
+  processes at that moment, and with the app its own applies, which go on without it, and
+  the tests that make real things. Interrupt sends to the terraform in the pane what
+  Ctrl-C does.
+- *Not yet:* the pane doesn't say that its terraform was interrupted and is ending, beyond
+  what terraform prints.
 
 ## The notices
 

@@ -7,6 +7,7 @@ use overterm_layout::TabId;
 
 use super::support::{Stage, note};
 use crate::workspace::Workspace;
+use crate::{Losing, Then};
 
 const WORKS: &str = "\x1b]9;4;3;0\x07";
 const RESTS: &str = "\x1b]9;4;0;0\x07";
@@ -167,5 +168,125 @@ fn a_question_holds_it(cx: &mut TestAppContext) {
     assert_eq!(ended.get(), 0);
     stage.feed(asks, super::attending::CLEAR);
     pass(12, &mut stage);
+    assert_eq!(ended.get(), 1);
+}
+
+/// Has a feature say that these would be lost, and counts how often it is asked.
+fn loses(what: &std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>, stage: &mut Stage) {
+    let what = what.clone();
+    let looks = move |going: &crate::Going, _: &mut gpui::App| {
+        let there = what.borrow().iter().map(|it| ((*it).to_owned(), 0)).collect();
+        let closes = going.closes;
+        let asks = move |new: &std::collections::BTreeSet<String>| {
+            let title =
+                format!("{closes:?}: {}", new.iter().cloned().collect::<Vec<_>>().join(", "));
+            let ends: crate::Ends = Box::new(|cx| {
+                let timer = cx.background_executor().timer(Duration::from_secs(5));
+                cx.spawn(async move |_| {
+                    timer.await;
+                    let answers = vec![("Now".into(), Then::Goes), ("Cancel".into(), Then::Stays)];
+                    Some(Losing { title: "It has ended".into(), detail: String::new(), answers })
+                })
+            });
+            let answers = vec![
+                ("Interrupt".into(), Then::Ends(ends)),
+                ("Anyway".into(), Then::Goes),
+                ("Cancel".into(), Then::Stays),
+            ];
+            Some(Losing { title, detail: String::new(), answers })
+        };
+        gpui::Task::ready(Some(crate::Losses { there, asks: Box::new(asks) }))
+    };
+    stage.cx.update(|_, cx| crate::would_lose(looks, cx));
+}
+
+fn title(stage: &mut Stage) -> Option<String> {
+    stage.cx.run_until_parked();
+    stage.question().map(|it| it.0)
+}
+
+#[gpui::test]
+fn what_would_be_lost_is_asked_about_once(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ended = listens(&mut stage);
+    let what = std::rc::Rc::new(std::cell::RefCell::new(vec!["a", "b"]));
+    loses(&what, &mut stage);
+    let tab = stage.ids()[0];
+    works(tab, &mut stage);
+    quits(&mut stage);
+    stage.answer("Quit When Agents Finish");
+    assert_eq!(title(&mut stage).as_deref(), Some("App: a, b"));
+    stage.answer("Cancel");
+    assert_eq!((says(&mut stage), ended.get()), (None, 0));
+    stage.cx.update(|_, cx| crate::quit_when_done(cx));
+    assert_eq!(title(&mut stage).as_deref(), Some("App: a, b"));
+    stage.answer("Anyway");
+    assert!(says(&mut stage).is_some());
+    // One began while the app waited.
+    what.borrow_mut().push("c");
+    stage.feed(tab, RESTS);
+    pass(8, &mut stage);
+    assert_eq!((title(&mut stage).as_deref(), ended.get()), (Some("App: c"), 0));
+    stage.answer("Cancel");
+    assert_eq!((says(&mut stage), ended.get()), (None, 0));
+    // It may end first: the person goes on meanwhile, and is asked again from the start.
+    quits(&mut stage);
+    stage.answer("Quit");
+    assert_eq!(title(&mut stage).as_deref(), Some("App: a, b, c"));
+    stage.answer("Interrupt");
+    assert_eq!((title(&mut stage), ended.get()), (None, 0));
+    what.borrow_mut().clear();
+    pass(6, &mut stage);
+    assert_eq!(title(&mut stage).as_deref(), Some("It has ended"));
+    stage.answer("Now");
+    assert_eq!(title(&mut stage).as_deref(), Some("Quit Overterm and close 2 tabs?"));
+    stage.answer("Quit");
+    assert_eq!((title(&mut stage), ended.get()), (None, 1));
+}
+
+#[gpui::test]
+fn a_tab_a_pane_and_a_window_ask_too(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    stage.host.wishes.set(crate::Wishes { asks_always: false, ..crate::Wishes::default() });
+    loses(&std::rc::Rc::new(std::cell::RefCell::new(vec!["a"])), &mut stage);
+    let ids = stage.ids();
+    stage.close(ids[0]);
+    assert_eq!(title(&mut stage).as_deref(), Some("Tab: a"));
+    stage.answer("Cancel");
+    assert_eq!(stage.titles().len(), 2);
+    stage.close(ids[0]);
+    stage.answer("Anyway");
+    assert_eq!(stage.titles().len(), 1);
+    // With the last the app goes.
+    stage.close(ids[1]);
+    assert_eq!(title(&mut stage).as_deref(), Some("App: a"));
+    stage.answer("Cancel");
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    assert_eq!(title(&mut stage).as_deref(), Some("App: a"));
+    stage.answer("Anyway");
+    assert!(stage.is_closed());
+}
+
+/// The app ends with its last window: that can wait too.
+#[gpui::test]
+fn the_last_window_offers_to_wait(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let ended = listens(&mut stage);
+    let tab = stage.ids()[0];
+    works(tab, &mut stage);
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    assert_eq!(title(&mut stage).as_deref(), Some("Close the window?"));
+    let (_, detail) = stage.question().unwrap();
+    assert!(detail.contains("in the middle of a turn"), "{detail}");
+    stage.answer("Quit When Agents Finish");
+    assert!(says(&mut stage).is_some() && !stage.is_closed());
+    // It waits already: to close it now is to go at once.
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    stage.cx.run_until_parked();
+    let (_, detail) = stage.question().unwrap();
+    assert!(!detail.contains("in the middle of a turn"), "{detail}");
+    stage.answer("Cancel");
+    stage.feed(tab, RESTS);
+    pass(8, &mut stage);
     assert_eq!(ended.get(), 1);
 }
