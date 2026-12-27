@@ -15,7 +15,7 @@ use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
     About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList, Takes,
-    TellCheckout, Workspace,
+    TellCheckout, Wishes, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -183,6 +183,7 @@ pub(crate) struct Scripted {
     pub info: RefCell<Option<WeakEntity<Page>>>,
     /// What wants a window of its own.
     pub takes: RefCell<Vec<Takes>>,
+    pub wishes: Cell<Wishes>,
 }
 
 impl Scripted {
@@ -204,6 +205,7 @@ impl Scripted {
             stays_up: RefCell::default(),
             info: RefCell::default(),
             takes: RefCell::default(),
+            wishes: Cell::default(),
         }
     }
 }
@@ -239,6 +241,10 @@ impl Host for Scripted {
             stays: Cell::new(None),
             moves: RefCell::default(),
         })
+    }
+
+    fn wishes(&self, _: &App) -> Wishes {
+        self.wishes.get()
     }
 
     fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, _: &App) -> Task<()> {

@@ -31,7 +31,7 @@ use overterm_settings::held::{Held, banner_lines};
 use overterm_settings::schema::SPECS;
 use overterm_settings::store::Store;
 use overterm_settings::value::Value;
-use overterm_window::{Corner, Question, Workspace};
+use overterm_window::{Corner, Question, Wishes, Workspace};
 
 use disk::Disk;
 use words::{Fault, pages};
@@ -149,7 +149,11 @@ impl Now {
             values: keys().filter_map(value).collect(),
             set: keys().filter(|key| store.is_set(key)).collect(),
             held: store.held().clone(),
-            fault: store.files().fault().or_else(|| Fault::of(store.problems())),
+            fault: store
+                .files()
+                .fault()
+                .or_else(|| Fault::of(store.problems()))
+                .or_else(|| theme_by_path(store)),
             is_known: store.files().is_known(),
         }
     }
@@ -313,8 +317,17 @@ impl Settings {
     }
 
     /// How many of a pane's last lines come back with it.
-    pub fn lines(&self) -> usize {
+    fn lines(&self) -> usize {
         self.number("general.scrollbackLines") as usize
+    }
+
+    pub fn wishes(&self) -> Wishes {
+        Wishes {
+            asks_always: self.word("general.confirmClose") != "whenRunning",
+            grace: Duration::from_secs(self.number("general.closeGrace") as u64),
+            lines: self.lines(),
+            opens_at_home: self.word("general.newTabDirectory") == "home",
+        }
     }
 
     /// What goes over the person's Ghostty configuration: what they set here of
@@ -337,8 +350,7 @@ impl Settings {
     fn theme(&self) -> Option<String> {
         let name = |key: &str| {
             let name = self.now.set.contains(key).then(|| self.word(key))?;
-            let is_path = name.contains(['/', '\\', '\n']) || name.starts_with('~');
-            (!name.is_empty() && !is_path).then_some(name)
+            (!name.is_empty() && !is_path(&name)).then_some(name)
         };
         let dark = name("appearance.theme")?;
         let light = name("appearance.themeLight");
@@ -461,6 +473,23 @@ impl Settings {
             cx,
         );
     }
+}
+
+fn is_path(theme: &str) -> bool {
+    theme.contains(['/', '\\', '\n']) || theme.starts_with('~')
+}
+
+/// The first of the two themes that isn't a name, and where it stands.
+fn theme_by_path(store: &Store<Disk>) -> Option<Fault> {
+    let is_one =
+        |key: &&str| store.value(key).and_then(|it| it.as_str().map(is_path)) == Some(true);
+    let key = ["appearance.theme", "appearance.themeLight"].into_iter().find(is_one)?;
+    let text = store.file_text();
+    let is_its = |line: &str| {
+        let after = line.trim_start().trim_start_matches(['"', '\'']).strip_prefix(key);
+        after.is_some_and(|it| !it.starts_with(char::is_alphanumeric))
+    };
+    Some(Fault::no_theme(key, text.lines().position(is_its).map(|at| at + 1)))
 }
 
 /// A setting as Ghostty's lines say it, as the Swift app writes them.

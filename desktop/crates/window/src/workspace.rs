@@ -350,7 +350,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> TabId {
-        let directory = after.and_then(|it| self.tabs.get(it)?.directory.clone());
+        let after_it = after.filter(|_| !self.host.wishes(cx).opens_at_home);
+        let directory = after_it.and_then(|it| self.tabs.get(it)?.directory.clone());
         self.open_terminal(directory, Opening::Here, after, window, cx)
     }
 

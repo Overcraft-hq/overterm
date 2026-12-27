@@ -41,6 +41,15 @@ impl Fault {
         Some(Self { words: format!("{first}{more}"), line: None, may_pass: true })
     }
 
+    /// Their theme would be gone and nobody would say why.
+    pub fn no_theme(key: &str, line: Option<usize>) -> Self {
+        let words = format!(
+            "{key} names a file, and a theme goes by its name here. Put the file into Ghostty's \
+             folder of themes and write its name."
+        );
+        Self { words, line, may_pass: false }
+    }
+
     pub fn unread(why: &str) -> Self {
         let words = format!("Not taken: {why}. What was set before holds.");
         Self { words, line: None, may_pass: true }

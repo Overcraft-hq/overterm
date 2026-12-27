@@ -20,7 +20,7 @@ use overterm_layout::{Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Host, Item, Panel, TAB_LIST, TabList, Takes, TellCheckout, Where, Workspace,
+    About, Host, Item, Panel, TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes, Workspace,
 };
 
 use crate::NAME;
@@ -63,8 +63,8 @@ impl Host for Editing {
         Some(self.launch.platform.folders().path(Folder::Home).to_owned())
     }
 
-    fn lines_kept(&self, cx: &App) -> usize {
-        self.settings.read(cx).lines()
+    fn wishes(&self, cx: &App) -> Wishes {
+        self.settings.read(cx).wishes()
     }
 
     fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, cx: &App) -> Task<()> {

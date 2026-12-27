@@ -156,6 +156,17 @@ fn what_is_set_holds_and_the_rest_is_by_default(cx: &mut TestAppContext) {
         assert_eq!(it.restores(), Restores { tabs: true, lines: Some(500) });
         assert_eq!(it.over_ghostty(), []);
     });
+    let wishes =
+        |bench: &Bench, cx: &mut TestAppContext| bench.settings.read_with(cx, |it, _| it.wishes());
+    assert_eq!(wishes(&bench, cx), Wishes { lines: 500, ..Wishes::default() });
+    let others = r#"{
+        "general.confirmClose": "whenRunning", "general.closeGrace": 0,
+        "general.newTabDirectory": "home"
+    }"#;
+    let others = Bench::new(others, cx);
+    let grace = Duration::ZERO;
+    let wanted = Wishes { asks_always: false, grace, lines: 2000, opens_at_home: true };
+    assert_eq!(wishes(&others, cx), wanted);
     let without = Bench::new(r#"{ "general.restoreTabs": false }"#, cx);
     let restores = without.settings.read_with(cx, |it, _| it.restores());
     assert_eq!(restores, Restores { tabs: false, lines: None });
@@ -245,6 +256,29 @@ fn what_holds_stays_while_the_file_is_wrong(cx: &mut TestAppContext) {
     settings.update(cx, Settings::reload);
     settle(&settings, cx);
     assert_eq!(size(cx), 4.0);
+}
+
+/// The Swift app takes one by its path: their theme isn't gone unsaid.
+#[gpui::test]
+fn a_theme_that_is_a_file_is_said_once(cx: &mut TestAppContext) {
+    let editing = app(cx);
+    let window = window(&editing, cx);
+    let corner = |cx: &mut TestAppContext| {
+        window.update(cx, |it, _, _| it.corner_words()).unwrap().map(String::from)
+    };
+    let text = "{\n  \"appearance.themeLight\": \"Day\",\n  \"appearance.theme\": \"~/mine\"\n}";
+    writes(&editing.settings, text, cx);
+    let said = corner(cx).expect("it is said");
+    assert!(said.starts_with("appearance.theme names a file"), "{said}");
+    let line = editing.settings.read_with(cx, |it, _| it.now.fault.as_ref().unwrap().line);
+    assert_eq!(line, Some(3));
+    window.update(cx, |it, window, cx| it.open_corner(window, cx)).unwrap();
+    cx.run_until_parked();
+    writes(&editing.settings, &text.replace("Day", "Dawn"), cx);
+    assert_eq!(corner(cx), None, "once");
+    let light = r#"{ "appearance.themeLight": "C:\\mine", "appearance.theme": "Nord" }"#;
+    writes(&editing.settings, light, cx);
+    assert!(corner(cx).expect("it is another").starts_with("appearance.themeLight names a file"));
 }
 
 /// Whatever an agent writes into the file, what a person marked holds until they

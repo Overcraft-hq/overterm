@@ -1692,12 +1692,16 @@ the app depends on it.
   folds, the caret and what can be undone stay) and those over Ghostty's
   configuration. Of `appearance.*` and `terminal.*` that is what the pane does;
   the others are among what wasn't applied. A theme is one by its name, not a
-  file by its path: its lines could name a program to start.
+  file by its path, whose lines could name a program to start; the corner says so
+  to a person whose file has a path.
+- **How tabs open and close** (`Host::wishes`): `general.confirmClose` with
+  `whenRunning` closes unasked what nobody would miss. Whatever runs is asked
+  about still, and so are closed tabs that run out their time and would end with
+  the window.
 - **A test and an isolated run have a file of their own**, in their own folder.
 
-Nothing here writes a setting yet but Take Back: there is no page for them. Not
-taken yet are `general.newTabDirectory`, `general.confirmClose` and
-`general.closeGrace`, which are the tabs', and `notifications.*`.
+Nothing here writes a setting yet but Take Back: there is no page for them.
+`notifications.*` isn't taken yet.
 
 ### What comes back
 

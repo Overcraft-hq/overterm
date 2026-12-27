@@ -60,7 +60,7 @@ impl Workspace {
 
     /// A tab that goes, with what its shells printed.
     pub(crate) fn closed(&self, tab: &Tab, after: Option<TabId>, cx: &App) -> Closed {
-        let lines = self.host.lines_kept(cx);
+        let lines = self.host.wishes(cx).lines;
         let text = |id: PaneId| {
             let pane = self.panes.get(&id).filter(|it| it.keeps_text())?;
             let text = pane.terminal()?.read(cx).printed(lines)()?;

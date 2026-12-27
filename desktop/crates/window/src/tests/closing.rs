@@ -4,6 +4,7 @@ use ghostty_config::Action;
 use gpui::TestAppContext;
 
 use super::support::{Stage, note};
+use crate::Wishes;
 
 #[gpui::test]
 fn closing_a_tab_asks(cx: &mut TestAppContext) {
@@ -285,4 +286,84 @@ fn quitting_asks_once_for_every_window(cx: &mut TestAppContext) {
     first.cx.update(|_, cx| crate::quit(cx));
     first.cx.run_until_parked();
     assert!(second.question().is_some());
+}
+
+/// What nobody needs to be asked about goes at once, and whatever runs is still
+/// asked about: in a tab, in the window, in the app.
+#[gpui::test]
+fn asked_only_when_something_runs(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 4);
+    stage.host.wishes.set(Wishes { asks_always: false, ..Wishes::default() });
+    let ids = stage.ids();
+    stage.close(ids[0]);
+    assert_eq!((stage.question(), stage.titles().len()), (None, 3));
+    stage.runs(ids[1]);
+    stage.close(ids[1]);
+    assert!(stage.question().unwrap().1.starts_with("Still running"));
+    stage.answer("Close Tab");
+    assert_eq!(stage.titles().len(), 2);
+    // Nothing runs in the two that are left, but the one that was closed runs on.
+    let both = ids[2..].to_vec();
+    stage.update(|it, window, cx| it.close_tabs(both, window, cx));
+    stage.cx.run_until_parked();
+    assert!(stage.question().is_some(), "it would have ended unsaid");
+    stage.answer("Cancel");
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    stage.cx.run_until_parked();
+    assert!(stage.question().is_some());
+    stage.answer("Cancel");
+    stage.cx.update(|_, cx| crate::quit(cx));
+    stage.cx.run_until_parked();
+    assert!(stage.question().is_some());
+    stage.answer("Cancel");
+    // Its time is out: the window goes unasked.
+    stage.cx.executor().advance_clock(Duration::from_secs(31));
+    stage.cx.run_until_parked();
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    stage.cx.run_until_parked();
+    assert_eq!(*stage.host.gone.borrow(), [2]);
+}
+
+#[gpui::test]
+fn a_closed_tab_runs_on_for_as_long_as_one_wants(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    let ids = stage.ids();
+    let wish = |stage: &Stage, seconds| {
+        let grace = Duration::from_secs(seconds);
+        stage.host.wishes.set(Wishes { grace, ..Wishes::default() });
+    };
+    let runs_on = |stage: &mut Stage| stage.read(|it, _| it.tabs.closing().len());
+    wish(&stage, 5);
+    stage.runs(ids[0]);
+    stage.close(ids[0]);
+    assert!(stage.question().unwrap().1.contains("It keeps running for 5 seconds"));
+    stage.answer("Close Tab");
+    assert_eq!(runs_on(&mut stage), 1);
+    stage.cx.executor().advance_clock(Duration::from_secs(6));
+    stage.cx.run_until_parked();
+    assert_eq!(runs_on(&mut stage), 0);
+    wish(&stage, 0);
+    stage.runs(ids[1]);
+    stage.close(ids[1]);
+    assert!(stage.question().unwrap().1.ends_with("Closing kills it."));
+    stage.answer("Close Tab");
+    assert_eq!((runs_on(&mut stage), stage.titles().len()), (0, 1));
+}
+
+#[gpui::test]
+fn a_new_tab_is_beside_the_one_in_front_or_at_home(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let id = stage.ids()[0];
+    let root = if cfg!(windows) { "/C:" } else { "" };
+    stage.feed(id, &format!("\x1b]7;file://localhost{root}/work/shop\x07"));
+    let mut opens = |stage: &mut Stage| {
+        stage.update(|it, window, cx| {
+            it.tabs.select(id);
+            it.new_tab(window, cx);
+        });
+        stage.host.opened.borrow().last().cloned().unwrap()
+    };
+    assert!(opens(&mut stage).unwrap().ends_with("work/shop"));
+    stage.host.wishes.set(Wishes { opens_at_home: true, ..Wishes::default() });
+    assert_eq!(opens(&mut stage), None);
 }
