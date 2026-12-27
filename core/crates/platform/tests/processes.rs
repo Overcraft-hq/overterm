@@ -513,16 +513,18 @@ fn an_interrupt_before_the_start_lets_nothing_start() {
 fn what_a_launched_program_leaves_ends_before_its_outcome_is_there() {
     let folder = tempfile::tempdir().unwrap();
     let outcome = folder.path().join("outcome");
-    // One of them in a group of its own.
+    // One of them in a group of its own. They go on until they were seen: what
+    // has ended names no process any more.
     let script = "sh -c 'trap \"\" INT TERM; echo $$ > one; while :; do sleep 1; done' &
         perl -e 'setpgrp; open F, \">two\"; print F $$; close F; sleep 1000' &
-        while [ ! -s one ] || [ ! -s two ]; do sleep 0.02; done; kill -9 $$";
+        while [ ! -e seen ]; do sleep 0.02; done; kill -9 $$";
     let launched = launching()
         .hold_launched(shell(script).directory(folder.path()), &outcome)
         .unwrap()
         .release()
         .unwrap();
     let left = ["one", "two"].map(|name| written(&folder.path().join(name)));
+    fs::write(folder.path().join("seen"), "").unwrap();
     eventually("an outcome", || outcome.exists());
     assert!(left.iter().all(|one| !one.is_running()));
     assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Ended(Exit::Signal(9))));
