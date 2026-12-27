@@ -15,7 +15,7 @@ use gpui::{
 };
 use overterm_layout::{Frames, GroupId, Mark, Piece, Span, Tab, TabId, Tabs, grace_words};
 
-use crate::card::{TEXT, button, tip, with_key};
+use crate::card::{TEXT, button, keeps_keyboard, tip, with_key};
 use crate::commands::{NewTab, NextAttention, ReopenTab};
 use crate::icons::{Icon, icon};
 use crate::island;
@@ -730,6 +730,7 @@ impl Render for Strip {
             .items_center()
             .size_full()
             .bg(theme.card)
+            .map(keeps_keyboard)
             .on_mouse_down(MouseButton::Left, press)
             .on_mouse_down(MouseButton::Right, |event, window, _| {
                 Space::menu(event.position, window);

@@ -22,7 +22,7 @@ use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
 use crate::bars::Broadcast;
-use crate::card::{GAP, card};
+use crate::card::{GAP, card, keeps_keyboard};
 use crate::checkout::{Checkout, Followed};
 use crate::corner::Shown;
 use crate::groups::Under;
@@ -1132,7 +1132,7 @@ impl Render for Workspace {
         let column = self.column(window, cx);
         let drawn = self.body.clone();
         let whole = gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, (), _, _| ());
-        let body = div().relative().flex().flex_1().min_h_0().p(GAP).gap(GAP);
+        let body = keeps_keyboard(div()).relative().flex().flex_1().min_h_0().p(GAP).gap(GAP);
         let body = body.child(whole.absolute().inset(GAP));
         let body = body.children(column).children(self.body(cx));
         let strip = self
