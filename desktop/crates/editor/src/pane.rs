@@ -1,33 +1,42 @@
 //! The editor: the view and all that is around it, put together.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, IntoElement, Pixels, Render, Role, SharedString, Subscription, Task, Window, canvas,
-    div, prelude::*, px, relative,
+    AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, Entity, EventEmitter,
+    FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent, NavigationDirection, Pixels,
+    Render, Role, ScrollEvent, SharedString, Subscription, Task, Window, canvas, div, prelude::*,
+    px, relative,
 };
 use gpui_base::input::{
     Editor, EditorState, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll, SelectToEnd,
     TabSize,
 };
-use overterm_lsp::Location;
 use overterm_platform::watch::Watchers;
 use overterm_platform::{Folder, Platform};
 use overterm_syntax::Language;
 use overterm_text::{Document, IndentStyle, OpenError, Rope, Selection, position};
 use overterm_vim::Memory;
 
+use crate::aiming::Aim;
+use crate::breadcrumb::Breadcrumb;
 use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
 use crate::completion::Completing;
 use crate::disk::Disk;
+use crate::files::Files;
 use crate::filling::{Filling, Going, PIECE};
+use crate::history::History;
 use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
+use crate::menu::Menu;
 use crate::picker::Picker;
+use crate::places::{Target, top};
+use crate::problems::ProblemsOf;
 use crate::renaming::Renaming;
 use crate::search::Search;
 use crate::servers::{Service, Serving};
@@ -66,6 +75,8 @@ pub struct Options {
     pub language: Option<&'static Language>,
     pub shape: Shape,
     pub read_only: bool,
+    /// Over the text: where the file is, and what the caret is in.
+    pub breadcrumb: bool,
     pub line_numbers: bool,
     /// Counted from the caret's line, which keeps its own number.
     pub relative_line_numbers: bool,
@@ -75,6 +86,10 @@ pub struct Options {
     /// Vim's keys, when it is some: what they remember, the same for all the
     /// panes of an app.
     pub vim: Option<Memory>,
+    /// Where the person was: the same for all the panes they go between.
+    pub history: History,
+    /// The checkouts' files, to go to one: the same for all the panes.
+    pub files: Option<Files>,
     /// The app's language servers: a file's is started as it is opened.
     pub servers: Option<Serving>,
     /// Whether what a word may become is offered as one types; asked for, it
@@ -92,11 +107,14 @@ impl Default for Options {
             language: None,
             shape: Shape::Fills,
             read_only: false,
+            breadcrumb: false,
             line_numbers: true,
             relative_line_numbers: false,
             wraps: Wraps::Prose,
             tab_width: 4,
             vim: None,
+            history: History::default(),
+            files: None,
             servers: None,
             completions: true,
             format_on_save: false,
@@ -134,9 +152,9 @@ pub enum EditorEvent {
     CloseAll {
         discard: bool,
     },
-    /// A definition or a reference is in another file: open that, and give
+    /// The person goes to another file: open that, or turn to it, and give
     /// this to its [`go_to`](EditorPane::go_to).
-    GoTo(Location),
+    GoTo(Target),
 }
 
 /// Places in a text that isn't here yet.
@@ -161,6 +179,7 @@ pub struct EditorPane {
     pub(crate) search: Option<Search>,
     /// A list of places, to go to one.
     pub(crate) picker: Option<Picker>,
+    pub(crate) menu: Option<Menu>,
     /// What its file's language server knows.
     pub(crate) service: Service,
     /// What the word at the caret may become.
@@ -189,6 +208,8 @@ pub struct EditorPane {
     pub(crate) whole_word: bool,
     pub(crate) has_long_lines: bool,
     wraps: bool,
+    /// Where the view was last told to go, until a frame has shown it.
+    pub(crate) aim: Cell<Option<Aim>>,
     stage: Stage,
     _reading: Option<Task<()>>,
     /// While the view has only the beginning of the text.
@@ -197,6 +218,9 @@ pub struct EditorPane {
     pub(crate) piece: usize,
     /// The file, until the document has it.
     opening: Option<PathBuf>,
+    /// The top of the checkout it is in.
+    pub(crate) top: Option<PathBuf>,
+    pub(crate) breadcrumb: Breadcrumb,
     /// What is to be selected when it is read.
     asked_for: Option<AskedFor>,
     was_unsaved: bool,
@@ -247,12 +271,16 @@ impl EditorPane {
         Self::is_known(cx);
         let language = pane.options.language;
         let read = cx.background_executor().spawn(async move {
-            Document::open(path).map(|document| Read::of(document, language))
+            let top = top(&path).map(Path::to_owned);
+            (top, Document::open(path).map(|document| Read::of(document, language)))
         });
         pane.stage = Stage::Reading;
         pane._reading = Some(cx.spawn_in(window, async move |pane, cx| {
-            let read = read.await;
-            let _ = pane.update_in(cx, |pane, window, cx| pane.opened(read, window, cx));
+            let (top, read) = read.await;
+            let _ = pane.update_in(cx, |pane, window, cx| {
+                pane.top = top;
+                pane.opened(read, window, cx);
+            });
         }));
         pane
     }
@@ -289,27 +317,34 @@ impl EditorPane {
     ) -> Self {
         let colors = Colors::default();
         let is_line = options.shape == Shape::Line;
+        let wraps = options.wraps != Wraps::Never && !is_line;
+        let pane = cx.weak_entity();
         let view = cx.new(|cx| {
             let mut view = EditorState::new(window, cx)
                 .line_number(options.line_numbers && !is_line)
-                .soft_wrap(false)
+                // Wrapped or not is known with the text. Turned on before the
+                // first frame, every line would be measured for no width.
+                .soft_wrap(wraps)
                 .searchable(false)
                 .auto_close(false)
                 .smart_indent(false)
                 .folding(false)
                 .indent_guides(!is_line)
                 .tab_size(TabSize { tab_size: options.tab_width, hard_tabs: false })
-                .context_menu(false)
                 .scroll_beyond_last_line(is_line.then_some(0))
                 .placeholder(options.placeholder.clone());
             view.set_highlighter_factory(colors.reader(), cx);
             // For good: what is typed goes to the buffer, and comes from there.
             view.set_readonly(true, cx);
+            view.on_context_menu(Rc::new(move |_, _, at, window, cx| {
+                let _ = pane.update(cx, |pane, cx| pane.open_menu(at, window, cx));
+            }));
             view
         });
         let focus = view.focus_handle(cx);
         let subscriptions = vec![
             cx.observe(&view, |pane, _, cx| pane.looked_at(cx)),
+            cx.on_focus(&focus, window, |pane, _, cx| pane.is_used(cx)),
             cx.on_blur(&focus, window, |pane, _, cx| {
                 pane.dismiss_completion(cx);
                 pane.dismiss_signature(cx);
@@ -331,6 +366,7 @@ impl EditorPane {
             options,
             search: None,
             picker: None,
+            menu: None,
             service: Service::default(),
             completing: None,
             hover: None,
@@ -347,12 +383,15 @@ impl EditorPane {
             seen: Vec::new(),
             whole_word: false,
             has_long_lines: false,
-            wraps: false,
+            wraps,
+            aim: Cell::default(),
             stage: Stage::Ready,
             _reading: None,
             filling: None,
             piece: PIECE,
             opening: None,
+            top: None,
+            breadcrumb: Breadcrumb::default(),
             asked_for: None,
             was_unsaved: false,
             _subscriptions: subscriptions,
@@ -373,6 +412,7 @@ impl EditorPane {
                 self.take(read, window, cx);
                 self.follow_file(window, cx);
                 self.serve(cx);
+                self.is_used(cx);
                 cx.emit(EditorEvent::Opened);
             }
             Err(error) => {
@@ -402,6 +442,8 @@ impl EditorPane {
         self.vim_looks(cx);
         self.dress(cx);
         self.parse(cx);
+        self.breadcrumb = Breadcrumb::default();
+        self.breadcrumb_asks(cx);
     }
 
     fn wants_wrap(&self, language: Option<&'static Language>) -> bool {
@@ -497,6 +539,7 @@ impl EditorPane {
         self.options.language = language;
         self.colors.reset(language, self.document.buffer().text());
         self.parse(cx);
+        self.breadcrumb_asks(cx);
         cx.notify();
     }
 
@@ -594,6 +637,11 @@ impl EditorPane {
     fn see(pane: &Entity<Self>, window: &mut Window, cx: &mut App) {
         let this = pane.read(cx);
         this.vim_was_drawn();
+        if let Some(aim) = this.missed(cx) {
+            let pane = pane.clone();
+            window.defer(cx, move |_, cx| pane.update(cx, |pane, cx| pane.aim_again(aim, cx)));
+        }
+        let this = pane.read(cx);
         let Some(seen) = this.seen(cx) else { return };
         if this.lacks_colors(&seen) || this.lacks_marks(&seen) || this.lacks_highlight(&seen) {
             let pane = pane.clone();
@@ -623,6 +671,18 @@ impl EditorPane {
                     window.handle_input(&focus, input, cx);
                 }
                 Self::see(&pane, window, cx);
+                // Whoever scrolls wants to be there, not where it was going.
+                let (by_wheel, by_bar) = (pane.clone(), pane.clone());
+                window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && bounds.contains(&event.position) {
+                        by_wheel.read(cx).aim_ends();
+                    }
+                });
+                window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && bounds.contains(&event.position) {
+                        by_bar.read(cx).aim_ends();
+                    }
+                });
                 Self::paint_problems(&pane, window, cx);
                 Self::paint_link(&pane, window, cx);
                 Self::paint_cursors(&pane, window, cx);
@@ -636,7 +696,16 @@ impl EditorPane {
             .on_mouse_move(cx.listener(Self::pointer_moves))
             .on_hover(cx.listener(Self::pointer_enters))
             .capture_any_mouse_down(cx.listener(Self::pointer_presses))
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|pane, _, _, cx| pane.go_through(true, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|pane, _, _, cx| pane.go_through(false, cx)),
+            )
             .on_modifiers_changed(cx.listener(Self::modifiers_change))
+            .on_action(cx.listener(Self::show_menu))
             .when(typing, |area| {
                 area.on_action(cx.listener(Self::undo))
                     .on_action(cx.listener(Self::redo))
@@ -719,7 +788,7 @@ impl Focusable for EditorPane {
 }
 
 impl Render for EditorPane {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = &self.look;
         let pane = div()
             .key_context(keys::EDITOR)
@@ -742,21 +811,31 @@ impl Render for EditorPane {
                 pane.choose(false, window, cx);
             }))
             .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
-                pane.list_problems(window, cx);
+                pane.list_problems(ProblemsOf::OpenFiles, window, cx);
             }))
-            .on_action(cx.listener(Self::list_symbols));
+            .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
+            .on_action(cx.listener(Self::list_symbols))
+            .on_action(cx.listener(Self::go_back))
+            .on_action(cx.listener(Self::go_forward))
+            .on_action(cx.listener(Self::go_to_line))
+            .on_action(cx.listener(Self::go_to_file));
         if self.is_line() {
-            return pane.h(self.line_height()).child(self.text_area(cx)).into_any_element();
+            let menu = self.menu_box(window, cx);
+            let pane = pane.h(self.line_height()).child(self.text_area(cx));
+            return pane.children(menu).into_any_element();
         }
         let failed = match &self.stage {
             Stage::Failed(why) => Some(div().p(px(16.)).text_color(look.dim).child(why.clone())),
             Stage::Reading | Stage::Ready => None,
         };
         pane.size_full()
+            // Without a text its keys, to go to another file say, are heard here.
+            .when(failed.is_some(), |pane| pane.track_focus(&self.view.focus_handle(cx)))
+            .children(self.breadcrumb_line(cx))
             .children(self.notice(cx))
             .child(div().relative().flex_1().min_h_0().map(|area| {
                 match failed {
-                    Some(failed) => area.child(failed),
+                    Some(failed) => area.child(failed).children(self.picker_box(cx)),
                     None => area
                         .child(self.text_area(cx))
                         .children(self.find_bar(cx))
@@ -765,6 +844,7 @@ impl Render for EditorPane {
                 }
             }))
             .children(self.foot(cx))
+            .children(self.menu_box(window, cx))
             .into_any_element()
     }
 }

@@ -6,13 +6,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px};
-use overterm_lsp::Location;
+use overterm_syntax::Language;
 use serde_json::{Value, json};
 
 use super::completing::put;
 use super::serving::{Bench, until};
 use super::{of_text, select, shown};
-use crate::{EditorEvent, EditorPane, Options, VimMemory};
+use crate::{EditorEvent, EditorPane, Options, Target, VimMemory};
 
 fn hovered(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
     cx.run_until_parked();
@@ -24,23 +24,26 @@ fn signature(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<St
     pane.read_with(cx, |pane, _| pane.signature())
 }
 
-fn said(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn said(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
     cx.run_until_parked();
     pane.read_with(cx, |pane, _| pane.said.as_ref().map(ToString::to_string))
 }
 
-fn rows(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<Vec<String>> {
+pub(super) fn rows(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<Vec<String>> {
     cx.run_until_parked();
     pane.read_with(cx, |pane, _| pane.picker.as_ref().map(|picker| picker.texts()))
 }
 
-fn gone_to(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Rc<RefCell<Vec<Location>>> {
+pub(super) fn gone_to(
+    pane: &Entity<EditorPane>,
+    cx: &mut VisualTestContext,
+) -> Rc<RefCell<Vec<Target>>> {
     let gone = Rc::new(RefCell::new(Vec::new()));
     let kept = gone.clone();
     cx.update(|_, cx| {
         let told = cx.subscribe(pane, move |_, event: &EditorEvent, _| {
-            if let EditorEvent::GoTo(location) = event {
-                kept.borrow_mut().push(location.clone());
+            if let EditorEvent::GoTo(target) = event {
+                kept.borrow_mut().push(target.clone());
             }
         });
         told.detach();
@@ -234,8 +237,8 @@ fn into_another_file(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("f12");
     until("told to go there", cx, |_| gone.borrow().len() == 1);
     assert_eq!(shown(&pane, cx), "|one()\n");
-    let location = gone.borrow()[0].clone();
-    assert_eq!(location.path.canonicalize().unwrap(), other.canonicalize().unwrap());
+    let target = gone.borrow()[0].clone();
+    assert_eq!(target.file().canonicalize().unwrap(), other.canonicalize().unwrap());
 
     cx.simulate_keystrokes("shift-f12");
     until("a list", cx, |cx| rows(&pane, cx).is_some());
@@ -259,7 +262,7 @@ fn into_another_file(cx: &mut TestAppContext) {
         cx.new(|cx| {
             let look = crate::Look::default();
             let mut pane = EditorPane::open(other, &platform, Options::default(), look, window, cx);
-            pane.go_to(&location, cx);
+            pane.go_to(&target, cx);
             pane
         })
     });
@@ -302,6 +305,8 @@ fn a_server_that_takes_its_time(cx: &mut TestAppContext) {
     assert_eq!(said(&pane, cx), None);
     wait(500, cx);
     assert_eq!(said(&pane, cx).as_deref(), Some("Asking the language server…"));
+    // One that isn't sent yet has nothing to be taken back.
+    until("asked", cx, |_| bench.told("textDocument/definition") == 1);
     cx.simulate_keystrokes("right");
     assert_eq!(said(&pane, cx), None);
     until("taken back", cx, |_| bench.told("$/cancelRequest") == 1);
@@ -318,8 +323,7 @@ fn the_symbols_of_the_file(cx: &mut TestAppContext) {
     let bench = Bench::answering(|_| json!({"textDocument/documentSymbol": symbols}));
     let text = "func One\ntype Two\nfunc lateOne\n";
     let (pane, cx) = bench.open("a.go", text, bench.options(), cx);
-    let key = if cfg!(target_os = "macos") { "cmd-shift-o" } else { "ctrl-shift-o" };
-    cx.simulate_keystrokes(key);
+    cx.simulate_keystrokes(SYMBOLS);
     let (one, two) = ("fn|One|function · line 1", "T|Two|struct · line 2");
     let late = "fn|lateOne|function · line 3";
     until("symbols", cx, |cx| rows(&pane, cx).is_some_and(|rows| rows == [two, late, one]));
@@ -329,9 +333,112 @@ fn the_symbols_of_the_file(cx: &mut TestAppContext) {
     assert_eq!(shown(&pane, cx), "func «One»\ntype Two\nfunc lateOne\n");
     // What is typed before they are here is looked for in them, and in
     // nobody's text.
-    cx.simulate_keystrokes(key);
+    cx.simulate_keystrokes(SYMBOLS);
     cx.simulate_input("two");
     until("symbols", cx, |cx| rows(&pane, cx).is_some_and(|rows| rows == [two]));
     cx.simulate_keystrokes("enter");
     assert_eq!(shown(&pane, cx), "func One\ntype «Two»\nfunc lateOne\n");
+}
+
+const SYMBOLS: &str = if cfg!(target_os = "macos") { "cmd-shift-o" } else { "ctrl-shift-o" };
+
+/// Where no server says it, the grammar does.
+#[gpui::test]
+fn the_symbols_without_a_server(cx: &mut TestAppContext) {
+    let options = Options { language: Language::named("go"), ..Options::default() };
+    let (pane, cx) = of_text(DEFINED, options, cx);
+    defined_here(&pane, cx);
+    // One whose grammar knows no definitions.
+    let options = Options { language: Language::named("json"), ..Options::default() };
+    let (pane, cx) = of_text("{}\n", options, cx);
+    cx.simulate_keystrokes(SYMBOLS);
+    assert_eq!(said(&pane, cx).as_deref(), Some("No language server is there for this file"));
+    assert!(rows(&pane, cx).is_none());
+}
+
+/// And where one has no answer.
+#[gpui::test]
+fn the_symbols_beside_a_server(cx: &mut TestAppContext) {
+    let bench = Bench::answering(|_| json!({"textDocument/documentSymbol": []}));
+    let (pane, cx) = bench.open("a.go", DEFINED, bench.options(), cx);
+    defined_here(&pane, cx);
+}
+
+const DEFINED: &str = "// One.\nfunc One() {\n}\n\ntype Two int\n\nfunc (t Two) one() {\n}\n";
+
+fn defined_here(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
+    let (one, two) = ("fn|One|function · line 2", "T|Two|type · line 5");
+    let method = "fn|one|method · line 7";
+    cx.simulate_keystrokes(SYMBOLS);
+    until("symbols", cx, |cx| rows(pane, cx).is_some_and(|rows| rows == [one, two, method]));
+    cx.simulate_input("two");
+    assert_eq!(rows(pane, cx).unwrap(), [two]);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(shown(pane, cx), DEFINED.replace("type Two", "type «Two»"));
+}
+
+/// Where the file is, and what the caret is in.
+fn breadcrumb(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
+    cx.run_until_parked();
+    pane.read_with(cx, |pane, _| pane.breadcrumb_words().0.replace("  ›  ", "/"))
+}
+
+#[gpui::test]
+fn what_the_caret_is_in(cx: &mut TestAppContext) {
+    let bench = Bench::new(&[]);
+    let text = "import a\n\ntype T int\n\nfunc One() {\n\tif a {\n\t}\n}\n";
+    let options = Options { breadcrumb: true, servers: None, ..Options::default() };
+    let (pane, cx) = bench.open_only("src/a.go", text, options, cx);
+    until("it is read", cx, |cx| !pane.read_with(cx, |pane, _| pane.is_reading()));
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go");
+    let within = text.find("if a").unwrap();
+    select(&pane, &[within..within], cx);
+    wait(500, cx);
+    until("it is known", cx, |cx| breadcrumb(&pane, cx) == "repo/src/a.go/One");
+    // Not before the caret rests.
+    let of_type = text.find("T int").unwrap();
+    select(&pane, &[of_type..of_type], cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go/One");
+    wait(60, cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go/T");
+    select(&pane, &[0..0], cx);
+    wait(60, cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go");
+    // What was typed since moves them; and a new name is known when it rests.
+    cx.simulate_input("// More.\n");
+    let within = pane.read_with(cx, |pane, _| pane.text().to_string().find("T int").unwrap());
+    select(&pane, &[within..within], cx);
+    wait(60, cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go/T");
+    cx.simulate_input("New");
+    wait(60, cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go/T");
+    wait(500, cx);
+    until("the new name", cx, |cx| breadcrumb(&pane, cx) == "repo/src/a.go/NewT");
+    // It leads to all there is, and the text has the keyboard afterwards.
+    let name = pane.read_with(cx, |pane, cx| pane.view.read(cx).input_bounds().origin);
+    cx.simulate_click(name + point(px(30.), px(-10.)), Modifiers::none());
+    until("the symbols", cx, |cx| rows(&pane, cx).is_some_and(|rows| rows.len() == 2));
+    cx.simulate_keystrokes("escape");
+    cx.simulate_input("x");
+    assert!(shown(&pane, cx).contains("Newx|T"), "{}", shown(&pane, cx));
+}
+
+/// The server knows better than the grammar, once it runs.
+#[gpui::test]
+fn what_the_caret_is_in_by_a_server(cx: &mut TestAppContext) {
+    let whole = place("", 0, 0, 9)["range"].clone();
+    let one = json!({"name": "One\n of it", "kind": 12, "range": whole, "selectionRange": whole});
+    let bench = Bench::answering(|_| json!({"textDocument/documentSymbol": [one]}));
+    let options = Options { breadcrumb: true, ..bench.options() };
+    let deep = "a/b/c/d/e/f/g.go";
+    let (pane, cx) = bench.open(deep, "func Two() {}\n", options, cx);
+    cx.run_until_parked();
+    wait(500, cx);
+    until("it is known", cx, |cx| breadcrumb(&pane, cx) == "repo/…/d/e/f/g.go/One of it");
+    // One without a file, and one that doesn't want it, have none.
+    for options in [Options::default(), Options { breadcrumb: true, ..Options::default() }] {
+        let (pane, cx) = of_text("one\n", options, cx);
+        assert!(!pane.read_with(cx, |pane, _| pane.has_breadcrumb()));
+    }
 }

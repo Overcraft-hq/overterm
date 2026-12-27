@@ -23,10 +23,10 @@ const PIN: &str = include_str!("grammars/build.zig.zon");
 const FETCHER: &str = include_str!("grammars/build.zig");
 const LIST: &str = include_str!("grammars/list.txt");
 /// Raised when how it is built changes: a build kept from before isn't used.
-const RECIPE: u32 = 2;
+const RECIPE: u32 = 3;
 const LIBRARY: &str = "overterm-grammars";
 const FAILED: &str = "the grammars could not be compiled";
-const KINDS: [&str; 2] = ["highlights", "injections"];
+const KINDS: [&str; 3] = ["highlights", "injections", "tags"];
 
 struct Grammar {
     name: &'static str,
@@ -185,7 +185,10 @@ fn build(kept: &Path, finished: &Path, grammars: &[Grammar], zig_version: &str) 
     let helix = packages["helix"].join("runtime/queries");
     for grammar in grammars {
         for kind in KINDS {
-            let text = query(&helix, grammar.queries, kind, 0);
+            let mut text = query(&helix, grammar.queries, kind, 0);
+            if kind == "tags" {
+                text += &more_tags(&helix, grammar, &packages[grammar.package], !text.is_empty());
+            }
             fs::write(queries.join(format!("{}.{kind}.scm", grammar.name)), text).expect("written");
         }
     }
@@ -243,6 +246,17 @@ fn query(folder: &Path, name: &str, kind: &str, depth: usize) -> String {
         whole.push('\n');
     }
     whole
+}
+
+/// What Helix's queries for a text's definitions leave out. TypeScript's have
+/// only what JavaScript has not; and where it has none at all, those who wrote
+/// the grammar may have some.
+fn more_tags(helix: &Path, grammar: &Grammar, package: &Path, has_some: bool) -> String {
+    if grammar.package == "typescript" {
+        return query(helix, "_javascript", "tags", 0);
+    }
+    let own = package.join("queries").join("tags.scm");
+    if has_some { String::new() } else { fs::read_to_string(own).unwrap_or_default() }
 }
 
 /// The text after `name`.

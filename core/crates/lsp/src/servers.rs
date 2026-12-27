@@ -207,6 +207,17 @@ impl OpenText {
         self.server.status()
     }
 
+    /// Ends the server and starts it again: one that went wrong, that was
+    /// given up on, or that wasn't here before. All texts of it go along.
+    pub fn restart(&self) {
+        self.server.restart();
+    }
+
+    /// Why the last one that ended by itself did, be another running or not.
+    pub fn last_end(&self) -> Option<String> {
+        self.server.last_end()
+    }
+
     /// What a person calls the server (`gopls`), once it was found.
     pub fn server_name(&self) -> Option<String> {
         self.server.state().name.clone()

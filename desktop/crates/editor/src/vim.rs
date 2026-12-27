@@ -815,10 +815,14 @@ impl EditorPane {
         };
         // Never away from the cursor.
         let above = above.clamp((row + 1.) * line - seen, row * line).max(0.);
+        self.scroll_to(above, cursor, cx);
+    }
+
+    /// It is scrolled there at the next frame.
+    pub(crate) fn vim_scrolls(&self, above: f64) {
         if let Some(vim) = &self.vim {
             vim.scrolled.set(Some(above));
         }
-        self.view.update(cx, |view, cx| view.set_scroll_y_f64(-above, cx));
     }
 
     fn fold(&mut self, what: Fold, window: &mut Window, cx: &mut Context<Self>) {

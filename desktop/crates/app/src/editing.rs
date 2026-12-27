@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Window, prelude::*};
-use overterm_editor::{EditorEvent, EditorPane, Location, Options, Servers, Serving, VimMemory};
+use overterm_editor::{
+    EditorEvent, EditorPane, Files, Options, Servers, Serving, Target, VimMemory,
+};
 use overterm_terminal::Launch;
 
 use crate::Workspace;
@@ -32,7 +34,8 @@ fn named(file: OsString) -> Option<PathBuf> {
 pub struct Editing {
     pub launch: Launch,
     pub configuration: Entity<Configuration>,
-    /// Vim's memory and the servers in it are the same for all of them.
+    /// Vim's memory, the servers, the checkouts' files and where the person
+    /// was, all in it, are the same for all of them.
     pub options: Options,
 }
 
@@ -43,7 +46,10 @@ impl Editing {
         servers: &Arc<Servers>,
     ) -> Self {
         let asked = std::env::var("OVERTERM_EDITOR").unwrap_or_default();
-        Self { launch, configuration, options: options(&asked, servers) }
+        let environment = launch.platform.environment();
+        let files = Files::new(&launch.platform, &launch.processes, environment);
+        let options = Options { files: Some(files), ..options(&asked, servers) };
+        Self { launch, configuration, options }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -70,6 +76,7 @@ fn options(asked: &str, servers: &Arc<Servers>) -> Options {
     };
     Options {
         vim: is_on("vimMode", false).then(VimMemory::default),
+        breadcrumb: true,
         relative_line_numbers: is_on("relativeLineNumbers", false),
         servers: is_on("languageServers", true).then(|| Serving::new(servers.clone())),
         completions: is_on("completions", true),
@@ -105,9 +112,9 @@ impl Workspace {
             // app there is, closing always asks.
             EditorEvent::Close { .. } => window.defer(cx, close),
             EditorEvent::CloseAll { .. } => cx.defer(quit),
-            EditorEvent::GoTo(location) => {
-                let (location, all) = (location.clone(), all.clone());
-                cx.defer(move |cx| go_to(location, all, cx));
+            EditorEvent::GoTo(target) => {
+                let (target, all) = (target.clone(), all.clone());
+                cx.defer(move |cx| go_to(target, all, cx));
             }
             _ => {}
         })
@@ -144,16 +151,16 @@ fn is_unsaved(window: &Window, cx: &App) -> bool {
 }
 
 /// A place in another file: in the window that has it, or in one of its own.
-fn go_to(location: Location, editing: Editing, cx: &mut App) {
+fn go_to(target: Target, editing: Editing, cx: &mut App) {
     // A server may know the file by another name than the person gave.
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    let file = real(&location.path);
+    let file = real(target.file());
     for window in cx.windows() {
         let is_there = window.update(cx, |_, window, cx| {
             let document = document(window, cx)?;
             Some(document.read(cx).file()).filter(|one| real(one) == file)?;
             window.activate_window();
-            document.update(cx, |document, cx| document.go_to(&location, window, cx));
+            document.update(cx, |document, cx| document.go_to(&target, window, cx));
             Some(())
         });
         if let Ok(Some(())) = is_there {
@@ -163,9 +170,9 @@ fn go_to(location: Location, editing: Editing, cx: &mut App) {
     let window = cx.open_window(crate::window_options(cx), move |window, cx| {
         crate::appearance::true_colors(window);
         cx.new(|cx| {
-            let workspace = Workspace::editing(location.path.clone(), &editing, window, cx);
+            let workspace = Workspace::editing(target.file().to_owned(), &editing, window, cx);
             if let Some(document) = &workspace.document {
-                document.update(cx, |document, cx| document.go_to(&location, window, cx));
+                document.update(cx, |document, cx| document.go_to(&target, window, cx));
             }
             workspace
         })
@@ -299,7 +306,7 @@ mod tests {
     /// A file is in one window, whoever goes there.
     #[gpui::test]
     fn a_place_in_another_file_has_its_window(cx: &mut TestAppContext) {
-        use overterm_lsp::{Encoding, Position, Range};
+        use overterm_lsp::{Encoding, Location, Position, Range};
 
         let folder = tempfile::tempdir().unwrap();
         let other = folder.path().join("b.rs");
@@ -309,9 +316,10 @@ mod tests {
         let place = |character| Position { line: 1, character };
         let range = Range { start: place(3), end: place(6) };
         let location = Location { path: other, range, encoding: Encoding::default() };
+        let target = Target::Location(location);
         let go = |cx: &mut TestAppContext| {
             let from = cx.update_window(window, |_, window, cx| editor(window, cx).unwrap());
-            let there = EditorEvent::GoTo(location.clone());
+            let there = EditorEvent::GoTo(target.clone());
             from.unwrap().update(cx, |_, cx| cx.emit(there));
             cx.run_until_parked();
             assert_eq!(cx.windows().len(), 2);
@@ -331,6 +339,49 @@ mod tests {
         is_there(&new, cx);
     }
 
+    /// Back is where one was, though that is another window; also when it has
+    /// been closed since.
+    #[gpui::test]
+    fn back_is_in_another_window(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let files = ["a.rs", "b.rs"].map(|name| folder.path().join(name));
+        files.iter().for_each(|file| std::fs::write(file, "one\ntwo\n").unwrap());
+        let window = open(files[0].clone(), cx);
+        let editor_of = |window: AnyWindowHandle, cx: &mut TestAppContext| {
+            cx.update_window(window, |_, window, cx| editor(window, cx).unwrap()).unwrap()
+        };
+        let from = editor_of(window, cx);
+        is_read(&from, cx);
+        let file = files[1].clone();
+        from.update(cx, |editor, cx| {
+            let (place, start) = (4..7, 0..0);
+            editor.select(&[place], cx);
+            editor.leave_place(cx);
+            cx.emit(EditorEvent::GoTo(Target::Place { file, place: start.clone() }));
+            editor.select(&[start], cx);
+        });
+        cx.run_until_parked();
+        let new = cx.windows().into_iter().find(|one| *one != window).unwrap();
+        is_read(&editor_of(new, cx), cx);
+        let back = |cx: &mut TestAppContext| {
+            VisualTestContext::from_window(new, cx).dispatch_action(overterm_editor::GoBack);
+            cx.run_until_parked();
+            assert_eq!(cx.windows().len(), 2);
+            let there = cx.windows().into_iter().find(|one| *one != new).unwrap();
+            let editor = editor_of(there, cx);
+            is_read(&editor, cx);
+            let selections = editor.read_with(cx, |editor, cx| editor.selections(cx));
+            assert_eq!(selections.first(), Some(&(4..4)));
+            there
+        };
+        assert_eq!(back(cx), window);
+        assert_eq!(cx.update(|cx| cx.active_window()), Some(window));
+        cx.update_window(window, |_, window, _| window.remove_window()).unwrap();
+        cx.run_until_parked();
+        from.update(cx, |editor, cx| editor.leave_place(cx));
+        assert_ne!(back(cx), window);
+    }
+
     fn is_read(editor: &Entity<EditorPane>, cx: &mut TestAppContext) {
         let begun = std::time::Instant::now();
         while editor.read_with(cx, |editor, _| editor.is_reading()) {
@@ -343,7 +394,7 @@ mod tests {
     /// it, and keeps what is unsaved there; a picture has no text to turn to.
     #[gpui::test]
     fn a_place_in_a_previewed_file_is_in_its_text(cx: &mut TestAppContext) {
-        use overterm_lsp::{Encoding, Position, Range};
+        use overterm_lsp::{Encoding, Location, Position, Range};
 
         let folder = tempfile::tempdir().unwrap();
         let (text, drawing) = (folder.path().join("a.rs"), folder.path().join("b.svg"));
@@ -358,7 +409,8 @@ mod tests {
             let range = Range { start: place(1), end: place(4) };
             let location = Location { path: path.into(), range, encoding: Encoding::default() };
             let from = cx.update_window(from, |_, window, cx| editor(window, cx).unwrap());
-            from.unwrap().update(cx, |_, cx| cx.emit(EditorEvent::GoTo(location)));
+            from.unwrap()
+                .update(cx, |_, cx| cx.emit(EditorEvent::GoTo(Target::Location(location))));
             cx.run_until_parked();
         };
         let shown = |window: AnyWindowHandle, cx: &mut TestAppContext| {
@@ -391,8 +443,20 @@ mod tests {
         is_there(&there, 42, cx);
         assert!(there.read_with(cx, |editor, _| editor.is_unsaved()));
 
+        // The file and no place in it: as it is, or as it would open.
+        let to_file = |path: &Path, cx: &mut TestAppContext| {
+            let from = cx.update_window(from, |_, window, cx| editor(window, cx).unwrap());
+            let target = Target::File(path.to_owned());
+            from.unwrap().update(cx, |_, cx| cx.emit(EditorEvent::GoTo(target)));
+            cx.run_until_parked();
+        };
+        VisualTestContext::from_window(window, cx).dispatch_action(crate::document::SwitchView);
+        to_file(&drawing, cx);
+        assert!(!shown(window, cx).0);
+
         // One that opened in its preview, and one that isn't open yet.
-        let window = open(model.clone(), cx);
+        to_file(&model, cx);
+        let window = cx.windows()[2];
         let (is_text, none) = shown(window, cx);
         assert!(!is_text && none.is_none());
         go(&model, cx);
