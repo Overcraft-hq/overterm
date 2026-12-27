@@ -7,6 +7,7 @@
 
 pub mod aws;
 pub mod bigquery;
+pub mod bigquery_monitor;
 pub mod clickhouse;
 pub mod clickhouse_monitor;
 pub mod connect;

@@ -7,6 +7,7 @@
 //! own gcloud (`gcloud auth print-access-token`, run through
 //! overterm-platform). A token is kept until a minute before it expires.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -16,6 +17,10 @@ use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::{BigQueryAuth, Connection, Kind, SslMode};
 use overterm_database::driver::{Answer, Driver};
 use overterm_database::error_place;
+use overterm_database::monitoring::{
+    self, MonitorPart, Monitored, Monitoring, ServerOverview, Session, SessionStop, Sizes,
+    SlowQuery,
+};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_database::s3::Url;
 use overterm_net::{Method, Net, Request};
@@ -23,6 +28,7 @@ use overterm_platform::process::{Command, Environment, Exit, Run, Runner};
 use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
 
+use crate::bigquery_monitor as page;
 use crate::http::{Http, Place, escaped, text};
 
 /// Where BigQuery's API is.
@@ -163,6 +169,10 @@ pub struct BigQuery {
     /// `/bigquery/v2/projects/<project>`, after the API's own path.
     base: String,
     token: Mutex<Option<(Zeroizing<String>, u64)>>,
+    /// The jobs the Server page's own reads ran: never cancelled from it.
+    own_jobs: Mutex<HashSet<String>>,
+    /// Where each listed job runs, for its cancel.
+    job_locations: Mutex<HashMap<String, String>>,
 }
 
 impl BigQuery {
@@ -184,6 +194,8 @@ impl BigQuery {
             http,
             base,
             token: Mutex::new(None),
+            own_jobs: Mutex::new(HashSet::new()),
+            job_locations: Mutex::new(HashMap::new()),
         })
     }
 
@@ -271,6 +283,16 @@ impl BigQuery {
 
     /// A statement as a job, its results asked for until it is done.
     async fn query(&self, sql: &str, limit: usize) -> Result<QueryResult, DatabaseError> {
+        self.query_as(sql, limit, false).await
+    }
+
+    /// The same; `own`, the Server page's read, its job remembered.
+    async fn query_as(
+        &self,
+        sql: &str,
+        limit: usize,
+        own: bool,
+    ) -> Result<QueryResult, DatabaseError> {
         let started = Instant::now();
         let mut body =
             json!({"query": sql, "useLegacySql": false, "maxResults": limit, "timeoutMs": 30_000});
@@ -291,6 +313,12 @@ impl BigQuery {
             }
             other => other,
         })?;
+        if own
+            && let Some(id) =
+                answer.get("jobReference").and_then(|it| it.get("jobId")).and_then(Value::as_str)
+        {
+            self.own_jobs.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_owned());
+        }
         // Not done in time: its results, asked for until it is.
         while answer.get("jobComplete").and_then(Value::as_bool) == Some(false) {
             let job = answer.get("jobReference").cloned().unwrap_or_default();
@@ -407,6 +435,10 @@ pub fn value(v: Option<&Value>, kind: &str) -> Option<String> {
 }
 
 impl Driver for BigQuery {
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         Box::pin(async move { self.get("/datasets?maxResults=1").await.map(|_| ()) })
     }
@@ -484,5 +516,135 @@ impl Driver for BigQuery {
                 })
                 .collect())
         })
+    }
+}
+
+impl BigQuery {
+    /// Running and pending jobs — everyone's with `bigquery.jobs.listAll`,
+    /// else this account's own — and whether they are everyone's.
+    async fn jobs(&self) -> Result<(Vec<Session>, bool), DatabaseError> {
+        let query = "/jobs?stateFilter=running&stateFilter=pending&projection=full&maxResults=200";
+        let (answer, everyone) = match self.get(&format!("{query}&allUsers=true")).await {
+            Ok(answer) => (answer, true),
+            Err(_) => (self.get(query).await?, false),
+        };
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |it| it.as_secs_f64());
+        let own = self.own_jobs.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let (jobs, locations) = page::jobs(&answer, now, &own);
+        self.job_locations.lock().unwrap_or_else(PoisonError::into_inner).extend(locations);
+        Ok((jobs, everyone))
+    }
+
+    fn region(&self) -> (String, bool) {
+        page::region(&self.config.location)
+    }
+}
+
+/// BigQuery's Server page: the project's jobs, INFORMATION_SCHEMA's costliest
+/// statements and storage (Swift's `BigQueryDriver` monitoring). No Locks:
+/// nothing waits on a row. A job is cancelled; no session is ended.
+impl Monitoring for BigQuery {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![
+            MonitorPart::Overview,
+            MonitorPart::Activity,
+            MonitorPart::SlowQueries,
+            MonitorPart::Sizes,
+        ]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let (jobs, everyone) = self.jobs().await?;
+            let datasets = self
+                .get("/datasets?maxResults=1000")
+                .await
+                .ok()
+                .and_then(|it| it.get("datasets").and_then(Value::as_array).map(Vec::len));
+            Ok(page::overview(
+                &self.config.project,
+                &self.config.location,
+                datasets,
+                &jobs,
+                everyone,
+            ))
+        })
+    }
+
+    fn activity(&self) -> Answer<'_, Monitored<Vec<Session>>> {
+        Box::pin(async move { Ok(Monitored::Value(self.jobs().await?.0)) })
+    }
+
+    fn slow_queries(&self) -> Answer<'_, Monitored<Vec<SlowQuery>>> {
+        Box::pin(async move {
+            let (region, assumed) = self.region();
+            Ok(match self.query_as(&page::slow_sql(&region), 200, true).await {
+                Ok(result) => Monitored::Value(page::slow_queries(&result)),
+                Err(error) => {
+                    Monitored::Unavailable(page::jobs_gap(&error.to_string(), &region, assumed))
+                }
+            })
+        })
+    }
+
+    fn sizes(&self) -> Answer<'_, Monitored<Sizes>> {
+        Box::pin(async move {
+            let (region, assumed) = self.region();
+            let read = async {
+                let datasets = self.query_as(&page::dataset_sizes_sql(&region), 200, true).await?;
+                let tables = self.query_as(&page::table_sizes_sql(&region), 50, true).await?;
+                Ok::<_, DatabaseError>((datasets, tables))
+            };
+            Ok(match read.await {
+                Ok((datasets, tables)) => Monitored::Value(Sizes {
+                    databases: monitoring::sizes_of(&datasets),
+                    tables: monitoring::sizes_of(&tables),
+                    indexes: Vec::new(),
+                    notes: vec![page::sizes_note(&region, assumed)],
+                }),
+                Err(error) => {
+                    Monitored::Unavailable(page::sizes_gap(&error.to_string(), &region, assumed))
+                }
+            })
+        })
+    }
+
+    /// `jobs.cancel` — a job is cancelled; there is no session to end.
+    fn stop_session<'a>(&'a self, session: &'a str, terminate: bool) -> Answer<'a, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("cancelling a job".into()));
+            }
+            if terminate {
+                return Err(DatabaseError::failed("BigQuery ends no session: a job is cancelled."));
+            }
+            if !page::is_job_id(session) {
+                return Err(DatabaseError::failed(format!("No job {session}.")));
+            }
+            if self.own_jobs.lock().unwrap_or_else(PoisonError::into_inner).contains(session) {
+                return Err(DatabaseError::failed("That is this page's own read."));
+            }
+            let mut path = format!("{}/jobs/{session}/cancel", self.base);
+            let known = self
+                .job_locations
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(session)
+                .cloned();
+            let location = known.or_else(|| {
+                (!self.config.location.is_empty()).then(|| self.config.location.clone())
+            });
+            if let Some(location) = location {
+                path.push_str(&format!("?location={}", escaped(&location)));
+            }
+            let request = Request::new(Method::POST, path)
+                .header("Content-Type", "application/json")
+                .body(b"{}".to_vec());
+            self.send(request).await.map(|_| ())
+        })
+    }
+
+    fn session_stops(&self, session: &Session) -> Option<Vec<SessionStop>> {
+        Some(page::session_stops(session))
     }
 }
