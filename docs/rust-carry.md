@@ -27,7 +27,8 @@ Each line: the pull request, what changed, the area and its issue, who.
 - [ ] #525 The right object behind a Namespace column. Kubernetes page (#172, Ali)
 - [x] #525 A password in a URL masked where it stayed readable: `GitRemoteURL.withoutUserinfo` takes what isn't one address from its start as a text; `overterm-git` follows (#157, Bahattin)
 - [ ] #525 A formula in an exported CSV cell made inert. Databases (#173, Bahattin)
-- [ ] #530 Quotes escaped whatever follows them; names in an INSERT quoted. Shell words (#156, Bahattin), databases (#173, Bahattin), API client (#176, Bahattin), Docker (#169, Bahattin), Kubernetes (#171, Ali), Terraform (#175, Ali), notes (#180, Ali), Activity (#177, Ali); shared answers `masking` may change
+- [x] #530 A word typed into a shell quoted as Swift's `ShellWord` does: `overterm-command-line::quote` (#156, Bahattin)
+- [ ] #530 Quotes escaped whatever follows them; names in an INSERT quoted. databases (#173, Bahattin), API client (#176, Bahattin), Docker (#169, Bahattin), Kubernetes (#171, Ali), Terraform (#175, Ali), notes (#180, Ali), Activity (#177, Ali); shared answers `masking` may change
 - [x] #535 Credentials that stayed readable are masked: Swift's `scrubCredentials` and the Rust `masking` crate are one rule now, the best of both, on `main` too (Masking, #156, Bahattin)
 - [ ] #535 An agent's hidden write is asked about. Databases (#173, Bahattin), API client (#176, Bahattin), Disk (#177, Ali), Kubernetes (#171, Ali)
 - [x] #504 Tests only: no test leaves a plist in ~/Library/Preferences. Nothing to carry
