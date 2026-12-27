@@ -168,3 +168,22 @@ fn a_state_in_words() {
     tab.handle(Event::Bell, AWAY);
     assert_eq!(tab.0.words(), "Waiting for you", "the mark before the work");
 }
+
+/// The strip shows what a program asks until it is answered.
+#[test]
+fn a_waiting_tab_shows_its_question() {
+    let asked = |title: &str, body: &str| {
+        let mut activity = Activity::default();
+        let said = Event::Notification { title: title.into(), body: body.into() };
+        activity.handle(said, Listening::new(false), Instant::now());
+        activity.question()
+    };
+    assert_eq!(asked("Claude Code", "needs your\n permission").unwrap(), "Needs your permission");
+    assert_eq!(asked("Codex", "").unwrap(), "Codex");
+    assert_eq!(asked("deploy", "done?").unwrap(), "deploy — done?");
+    assert_eq!(asked("", "x".repeat(200).as_str()).unwrap().chars().count(), 120);
+    assert_eq!(asked("", ""), None);
+    let mut bell = Activity::default();
+    bell.handle(Event::Bell, Listening::new(false), Instant::now());
+    assert_eq!(bell.question(), None);
+}

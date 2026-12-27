@@ -95,6 +95,32 @@ impl Activity {
         self.told.note.as_deref()
     }
 
+    /// What it asks, on one line, while it waits and said something: shown in
+    /// place of its name. An agent's name in front is left out, since the
+    /// tab's icon says that.
+    pub fn question(&self) -> Option<String> {
+        const MOST: usize = 120;
+        let note = self.note().filter(|_| self.told.mark == Mark::Waiting)?;
+        let line = note.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut asked = line.as_str();
+        for name in ["Claude Code", "Claude", "Codex", "opencode", "pi", "Gemini CLI", "Gemini"] {
+            let sent = asked.strip_prefix(name).and_then(|it| it.strip_prefix(" — "));
+            if let Some(rest) = sent.filter(|it| !it.is_empty()) {
+                asked = rest;
+                break;
+            }
+        }
+        let is_named = asked.len() < line.len();
+        let mut chars = asked.chars();
+        let first = chars.next()?;
+        let first = if is_named { first.to_uppercase().to_string() } else { first.into() };
+        let line = first + chars.as_str();
+        Some(match line.char_indices().nth(MOST) {
+            Some(_) => line.chars().take(MOST - 1).chain(['…']).collect(),
+            None => line,
+        })
+    }
+
     pub fn waiting_since(&self) -> Option<Instant> {
         self.told.waiting_since
     }
