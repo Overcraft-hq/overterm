@@ -1,6 +1,6 @@
 //! A root as the panel's list has it, without the panel: where its state is, on one line, and
-//! what a person should know before they run anything there. Whether it is production, and by
-//! which mark, stands beside it.
+//! what a person should know before they run anything there. Whether it is production is said
+//! in the words of the question before an apply ([`Judged`]), from one reading of the marks.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -9,6 +9,7 @@ use std::path::Path;
 use crate::backend::{DEFAULT, Identity};
 use crate::config::{Address, Locked};
 use crate::disk::{LOCK, Root};
+use crate::marked::{Badge, Judged};
 use crate::said::escaped;
 use crate::version::{OpenTofu, Tool, Version};
 
@@ -29,8 +30,27 @@ pub struct Twin {
     pub locked: Option<Vec<Locked>>,
 }
 
+/// What is known of a root beside what its own folder says.
+#[derive(Clone, Copy, Debug)]
+pub struct Beside<'a> {
+    /// The root's.
+    pub folder: &'a Path,
+    pub twins: &'a [Twin],
+    /// The program that Overterm would run there.
+    pub runs: Tool,
+    /// Which one that is, once somebody has asked it.
+    pub version: Option<&'a Version>,
+    /// Of the workspace that is selected.
+    pub judged: &'a Judged,
+    /// Those of its other workspaces that have been judged, by name.
+    pub others: &'a [(String, Judged)],
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
+    pub badge: Option<Badge>,
+    /// By what it is production, or that it isn't marked: `None` for a person who marks none.
+    pub marks: Option<String>,
     /// `s3 · acme/net.tfstate · eu-west-1`.
     pub state: String,
     /// `None` where nobody can say which is selected.
@@ -51,6 +71,10 @@ pub enum Note {
     Unread(Vec<String>),
     /// What is selected is no workspace's name.
     OddWorkspace,
+    /// The one that is selected isn't production, and these are, or may be.
+    OtherWorkspaces(Vec<String>),
+    /// He has said that nothing is applied here.
+    PlansOnly,
     /// With what does it, terraform or tofu.
     Tofus(OpenTofu, Tool),
     BackendChanged,
@@ -75,15 +99,8 @@ pub enum Weight {
 }
 
 impl Card {
-    /// `folder` is the root's. `runs` is the program that Overterm would run there, and
-    /// `version` which one that is, once somebody has asked it.
-    pub fn of(
-        root: &Root,
-        folder: &Path,
-        twins: &[Twin],
-        runs: Tool,
-        version: Option<&Version>,
-    ) -> Self {
+    pub fn of(root: &Root, beside: Beside<'_>) -> Self {
+        let Beside { folder, twins, runs, version, judged, others } = beside;
         let (backend, workspace) = (root.backend(), root.workspace.name());
         let mut notes = Vec::new();
         let lacks_state = root.has_local_state == Some(false);
@@ -97,6 +114,12 @@ impl Card {
         }
         if workspace.is_none() {
             notes.push(Note::OddWorkspace);
+        }
+        let badge = judged.badge();
+        let marked = others.iter().filter(|(_, other)| badge.is_none() && other.badge().is_some());
+        let marked: Vec<_> = marked.map(|(name, _)| name.clone()).collect();
+        if !marked.is_empty() {
+            notes.push(Note::OtherWorkspaces(marked));
         }
         notes.extend(root.tofu.clone().map(|sign| Note::Tofus(sign, runs)));
         if root.has_changed_since_init() {
@@ -122,6 +145,9 @@ impl Card {
                 notes.push(Note::SameState(same));
             }
         }
+        if judged.is_writable == Some(false) {
+            notes.push(Note::PlansOnly);
+        }
         if root.lacks_init {
             notes.push(Note::NotInitialised);
         }
@@ -140,6 +166,8 @@ impl Card {
         workspaces.sort();
         workspaces.dedup();
         Self {
+            badge,
+            marks: judged.words(),
             state: state + if is_none_yet { " · no state yet" } else { "" },
             workspace: workspace.map(str::to_owned),
             workspaces,
@@ -154,12 +182,13 @@ impl Note {
             Self::StateElsewhere(_) => Weight::Danger,
             Self::Unread(_)
             | Self::OddWorkspace
+            | Self::OtherWorkspaces(_)
             | Self::Tofus(..)
             | Self::BackendChanged
             | Self::Unlocked(_)
             | Self::Version(_)
             | Self::Locks(_) => Weight::Careful,
-            Self::SameState(_) | Self::NotInitialised => Weight::Plain,
+            Self::SameState(_) | Self::PlansOnly | Self::NotInitialised => Weight::Plain,
         }
     }
 }
@@ -182,6 +211,14 @@ impl fmt::Display for Note {
             Self::OddWorkspace => out.write_str(
                 "Which workspace is selected can't be told: .terraform/environment has no \
                  workspace's name in it.",
+            ),
+            Self::OtherWorkspaces(workspaces) => write!(
+                out,
+                "Another workspace here is production, or may be: {}.",
+                names(workspaces)
+            ),
+            Self::PlansOnly => out.write_str(
+                "Overterm only plans here: terraform.roots says that nothing is written.",
             ),
             Self::Tofus(sign, Tool::Terraform) => write!(
                 out,

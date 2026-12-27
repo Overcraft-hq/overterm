@@ -125,6 +125,23 @@ pub struct Judged {
     pub has_marks: bool,
 }
 
+/// What stands beside a root's name wherever it is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Badge {
+    Production,
+    /// A mark may mean it, and nobody can say.
+    MayBeProduction,
+}
+
+impl fmt::Display for Badge {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(match self {
+            Self::Production => "PRODUCTION",
+            Self::MayBeProduction => "MAY BE PRODUCTION",
+        })
+    }
+}
+
 /// Whether a root is production.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
@@ -482,12 +499,26 @@ impl Judged {
         }
     }
 
-    /// The answer in words, for a person to read. That a root isn't marked is no news to one
+    pub fn badge(&self) -> Option<Badge> {
+        match self.answer {
+            Answer::Marked(_) => Some(Badge::Production),
+            Answer::NotKnown(_) => Some(Badge::MayBeProduction),
+            Answer::NotMarked { .. } => None,
+        }
+    }
+
+    /// The answer in a sentence, for a person to read. That a root isn't marked is no news to one
     /// who marks none, and to one who does it is: he may have forgotten this one.
     pub fn words(&self) -> Option<String> {
         let is_news = self.has_marks || !matches!(self.answer, Answer::NotMarked { .. });
-        is_news.then(|| self.answer.to_string())
+        is_news.then(|| sentence(&self.answer.to_string()))
     }
+}
+
+/// "Production: account 123456789012".
+fn sentence(words: &str) -> String {
+    let (first, rest) = words.split_at(words.chars().next().map_or(0, char::len_utf8));
+    format!("{}{rest}", first.to_uppercase())
 }
 
 impl States {

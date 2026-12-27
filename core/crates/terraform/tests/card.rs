@@ -5,17 +5,72 @@ use std::path::{Path, PathBuf};
 
 use overterm_answers::{load, text};
 use overterm_terraform::backend::{Backend, written_down};
-use overterm_terraform::card::{Card, Note, Twin, Weight};
+use overterm_terraform::card::{Beside, Card, Note, Twin, Weight};
 use overterm_terraform::config::{Config, locked};
 use overterm_terraform::disk::{Checkout, Root, Workspace};
+use overterm_terraform::marked::{Answer, Badge, Judged, Unknown, Why};
 use overterm_terraform::version::{OpenTofu, Pin, Tool, Version};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const FOLDER: &str = "/work/acme/envs/dev";
 
+static NOTHING_MARKED: Judged = Judged {
+    answer: Answer::NotMarked { unseen: Vec::new() },
+    is_writable: None,
+    has_marks: false,
+};
+
+fn beside<'a>(folder: &'a Path, twins: &'a [Twin]) -> Beside<'a> {
+    Beside {
+        folder,
+        twins,
+        runs: Tool::Terraform,
+        version: None,
+        judged: &NOTHING_MARKED,
+        others: &[],
+    }
+}
+
 fn card(root: &Root, twins: &[Twin]) -> Card {
-    Card::of(root, Path::new(FOLDER), twins, Tool::Terraform, None)
+    Card::of(root, beside(Path::new(FOLDER), twins))
+}
+
+#[test]
+fn it_says_what_the_question_says() {
+    let of = |answer, has_marks| Judged { answer, is_writable: None, has_marks };
+    let unmarked = |names: &[&str], has_marks| {
+        let unseen = names.iter().map(|name| (*name).to_owned()).collect();
+        of(Answer::NotMarked { unseen }, has_marks)
+    };
+    let production = of(Answer::Marked(Why::Set), true);
+    let may_be = of(Answer::NotKnown(Unknown::Workspace), true);
+    let of_judged = |judged: &Judged, others: &[(String, Judged)]| {
+        Card::of(&root(""), Beside { judged, others, ..beside(Path::new(FOLDER), &[]) })
+    };
+    for (judged, badge, starts) in [
+        (&production, Some(Badge::Production), Some("Production: set by hand")),
+        (&may_be, Some(Badge::MayBeProduction), Some("May be production: which workspace")),
+        (&unmarked(&[], true), None, Some("Not marked as production")),
+        (&unmarked(&["backend key"], true), None, Some("Not marked as production by what")),
+        // One who marks none is told nothing of marks.
+        (&unmarked(&[], false), None, None),
+    ] {
+        let card = of_judged(judged, &[]);
+        assert_eq!(card.badge, badge);
+        assert_eq!(card.marks.is_some(), starts.is_some());
+        assert!(card.marks.unwrap_or_default().starts_with(starts.unwrap_or_default()));
+        assert!(card.notes.is_empty());
+    }
+
+    let others = [("live", &production), ("dev", &unmarked(&[], true)), ("eu", &may_be)]
+        .map(|(name, judged)| (name.to_owned(), judged.clone()));
+    let notes = said(&of_judged(&unmarked(&[], true), &others));
+    assert_eq!(notes, ["Another workspace here is production, or may be: live, eu."]);
+    assert!(of_judged(&production, &others).notes.is_empty(), "the badge says more");
+
+    let held = Judged { is_writable: Some(false), ..production };
+    assert_eq!(of_judged(&held, &[]).notes, [Note::PlansOnly]);
 }
 
 fn root(config: &str) -> Root {
@@ -79,7 +134,7 @@ fn a_root_of_tofus() {
             _ => Tool::Terraform,
         };
         let root = Root { tofu: Some(sign), ..Root::default() };
-        let card = Card::of(&root, Path::new(FOLDER), &[], runs, None);
+        let card = Card::of(&root, Beside { runs, ..beside(Path::new(FOLDER), &[]) });
         said(&card).concat().into()
     });
 }
@@ -117,7 +172,7 @@ impl Made {
         let root = here.root("envs/dev").unwrap();
         let twin = self.open("main").twin("main", "envs/dev", root.workspace.name());
         let folder = here.top().join("envs/dev");
-        Card::of(&root, &folder, twin.as_slice(), Tool::Terraform, None)
+        Card::of(&root, beside(&folder, twin.as_slice()))
     }
 }
 
@@ -225,7 +280,7 @@ fn an_init_that_is_missing_is_said() {
         let root = here.root("envs/dev").unwrap();
         let version = version.map(|version| Version::parse(version).unwrap());
         let folder = here.top().join("envs/dev");
-        said(&Card::of(&root, &folder, &[], Tool::Terraform, version.as_ref()))
+        said(&Card::of(&root, Beside { version: version.as_ref(), ..beside(&folder, &[]) }))
     };
     let not_yet = "Not initialised here yet: Init… fetches its providers.";
     assert_eq!(notes(None), [not_yet]);
