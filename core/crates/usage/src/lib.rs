@@ -3,6 +3,7 @@
 //! network, and nothing writes.
 #![allow(dead_code, reason = "what reads the agents' own formats comes next")]
 
+pub mod claude;
 mod json;
 mod lines;
 mod moment;
