@@ -131,7 +131,11 @@ fn copy_one(from: &Path, to: &Path, kind: FileType) -> Result<(), TransferError>
         }
     }
     // The place is taken first: `fs::copy` writes over what it finds.
-    drop(File::create_new(to)?);
+    if let Err(error) = File::create_new(to) {
+        // Windows says of a folder that nobody may write to it, not that it is there.
+        let is_there = fs::symlink_metadata(to).is_ok();
+        return Err(if is_there { TransferError::Taken } else { error.into() });
+    }
     fs::copy(from, to).map_err(TransferError::Partly)?;
     drop(file);
     Ok(())

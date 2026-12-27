@@ -38,13 +38,19 @@ pub fn is_missing(
 mod tests {
     use super::*;
 
+    /// A path from the top, which on Windows is a drive's.
+    fn from_the_top(path: &str) -> String {
+        let drive = if cfg!(windows) && path.starts_with('/') { "C:" } else { "" };
+        format!("{drive}{path}")
+    }
+
     fn is_missing(agent: Agent, path: &[&str], there: &[&str]) -> bool {
-        let path = std::env::join_paths(path).unwrap();
+        let path = std::env::join_paths(path.iter().map(|it| from_the_top(it))).unwrap();
         let has = |folder: &Path, name: &str| {
             assert!(!folder.ends_with("Documents/bin"), "it was looked into");
-            there.iter().any(|it| folder.join(name) == Path::new(it))
+            there.iter().any(|it| folder.join(name) == Path::new(&from_the_top(it)))
         };
-        super::is_missing(agent, &path, Path::new("/home/me"), has)
+        super::is_missing(agent, &path, Path::new(&from_the_top("/home/me")), has)
     }
 
     #[test]
