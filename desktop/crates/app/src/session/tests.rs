@@ -488,6 +488,7 @@ fn measure_twenty_shells(cx: &mut TestAppContext) {
     took("opening them", begun);
 }
 
+#[cfg(unix)]
 fn set(editing: &Editing, text: &str, cx: &mut TestAppContext) {
     fs::write(editing.settings.read_with(cx, |it, _| it.file().to_owned()), text).unwrap();
     editing.settings.update(cx, Settings::reload);
