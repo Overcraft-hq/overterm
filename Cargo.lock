@@ -5213,6 +5213,7 @@ dependencies = [
  "overterm-field",
  "overterm-fonts",
  "overterm-layout",
+ "overterm-masking",
  "overterm-platform",
  "overterm-settings",
  "overterm-terminal",

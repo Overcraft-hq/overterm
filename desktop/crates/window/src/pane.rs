@@ -285,7 +285,8 @@ impl Pane {
         self.agent().is_none() && !self.has_secrets
     }
 
-    fn command(&self) -> Option<&str> {
+    /// The command line that runs in it, once that is no matter of a moment.
+    pub fn command(&self) -> Option<&str> {
         self.running.as_ref().filter(|it| it.settled).map(|it| it.line.as_str())
     }
 
