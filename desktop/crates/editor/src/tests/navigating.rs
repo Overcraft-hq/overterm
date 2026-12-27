@@ -8,7 +8,7 @@ use gpui::{
 };
 use overterm_platform::Platform;
 
-use super::going::{gone_to, said};
+use super::going::{gone_to, rows, said};
 use super::{APP, select, shown, with};
 use crate::{EditorPane, History, Look, Options, Target, VimMemory};
 
@@ -96,4 +96,44 @@ fn back_to_another_file(cx: &mut TestAppContext) {
     one.update(cx, |pane, cx| pane.go_to(&from_other.borrow()[0], cx));
     one.update(cx, |pane, cx| pane.go_through(false, cx));
     assert_eq!(*from_one.borrow(), [there(1, 2)]);
+}
+
+#[gpui::test]
+fn to_a_line(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    fs::write(&file, "one\n  two şey\nthree").unwrap();
+    let (pane, cx) = super::of_file(&file, &Platform::isolated(APP).unwrap(), cx);
+    read(&pane, cx);
+    let go = |typed: &str, cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes("ctrl-g");
+        cx.simulate_input(typed);
+        cx.run_until_parked();
+        let rows = rows(&pane, cx).unwrap();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let is_open = pane.read_with(cx, |pane, _| pane.picker.is_some());
+        (rows, is_open, shown(&pane, cx))
+    };
+    let is_at = |row: &str, text: &str| (vec![row.to_owned()], false, text.to_owned());
+    assert_eq!(go("2", cx), is_at("|Line 2|two şey", "one\n«  two şey»\nthree"));
+    assert_eq!(go("2:8", cx), is_at("|Line 2, column 8|two şey", "one\n  two ş|ey\nthree"));
+    // The most there is, and the least.
+    assert_eq!(go("2:99", cx), is_at("|Line 2, column 10|two şey", "one\n  two şey|\nthree"));
+    assert_eq!(go(" 70 : ", cx), is_at("|Line 3|three", "one\n  two şey\n«three»"));
+    assert_eq!(go("0:0", cx), is_at("|Line 1, column 1|one", "|one\n  two şey\nthree"));
+    let huge = go("99999999999999999999999", cx);
+    assert_eq!(huge, (Vec::new(), true, "|one\n  two şey\nthree".to_owned()));
+    // Without a line it says where one is, and Return is no way out.
+    cx.simulate_keystrokes("escape");
+    let nothing = go("x", cx);
+    assert_eq!((nothing.0, nothing.1), (Vec::new(), true));
+    let empty = pane.read_with(cx, |pane, _| pane.picker.as_ref().unwrap().empty());
+    assert_eq!(empty, "Line 1 of 3");
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes(BACK);
+    assert_eq!(shown(&pane, cx), "one\n  two şey\n|three");
+    // To Vim what is selected is its visual mode, which nobody asked for.
+    pane.update_in(cx, |pane, window, cx| pane.set_vim(Some(VimMemory::default()), window, cx));
+    assert_eq!(go("2", cx).2, "one\n|  two şey\nthree");
 }

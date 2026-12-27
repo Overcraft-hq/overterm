@@ -51,10 +51,10 @@ mod vim;
 pub use history::History;
 pub use keys::{
     Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
-    FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToSymbol, InsertLineAbove,
-    InsertLineBelow, JoinLines, ListProblems, MoveLinesDown, MoveLinesUp, NextProblem, Place,
-    PreviousProblem, RenameSymbol, RestartServer, Save, SelectAllMatches, SelectNextMatch,
-    ShowHover, ShowSignature, ToggleComment, ToggleWrap, bind_keys,
+    FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToLine, GoToSymbol,
+    InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown, MoveLinesUp,
+    NextProblem, Place, PreviousProblem, RenameSymbol, RestartServer, Save, SelectAllMatches,
+    SelectNextMatch, ShowHover, ShowSignature, ToggleComment, ToggleWrap, bind_keys,
 };
 pub use look::{Look, SyntaxColors};
 pub use overterm_lsp::{Location, Servers};

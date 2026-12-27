@@ -42,6 +42,7 @@ actions!(
         RestartServer,
         GoBack,
         GoForward,
+        GoToLine,
     ]
 );
 
@@ -178,6 +179,7 @@ const ALL: &[Command] = commands![
     "editor.goBack", "Go Back", Editor, GoBack, ["ctrl--"], ["alt-left"], ["alt-left", "ctrl-alt--"];
     // With Shift the key gives another sign, and is known by that.
     "editor.goForward", "Go Forward", Editor, GoForward, ["ctrl-_"], ["alt-right"], ["alt-right", "ctrl-_"];
+    "editor.goToLine", "Go to Line…", Editor, GoToLine, ["ctrl-g"], ["ctrl-g"], ["ctrl-g"];
     "editor.restartServer", "Restart Language Server", Editor, RestartServer, [], [], [];
     "editor.goToSymbol", "Go to Symbol in File…", Editor, GoToSymbol, ["cmd-shift-o"], ["ctrl-shift-o"], ["ctrl-shift-o"];
 

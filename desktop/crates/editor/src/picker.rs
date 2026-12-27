@@ -14,13 +14,13 @@ use gpui_base::input::{
     Enter, Escape, Input, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown,
     MovePageDown, MovePageUp, MoveUp,
 };
-use overterm_text::{Selection, Splice};
+use overterm_text::{Rope, Selection, Splice};
 
 use crate::bridge::{Since, moved};
 use crate::look::Look;
 use crate::matching::Matcher;
 use crate::pane::EditorPane;
-use crate::places::Target;
+use crate::places::{self, Target};
 
 /// As many are seen at once.
 const SEEN: usize = 12;
@@ -33,6 +33,8 @@ pub(crate) enum Order {
     AsGiven,
     /// Those whose text what is typed may stand for, the likeliest first.
     Ranked,
+    /// What is typed is a line, and the only row is that one.
+    Line,
 }
 
 pub(crate) struct Row {
@@ -76,8 +78,11 @@ pub(crate) struct Picker {
 }
 
 impl Picker {
-    fn filter(&mut self, typed: &str) {
+    fn filter(&mut self, typed: &str, text: &Rope) {
         let typed = typed.trim();
+        if self.order == Order::Line {
+            self.rows = places::line_row(typed, text).into_iter().collect();
+        }
         let all = self.rows.iter().enumerate();
         self.shown = match self.order {
             Order::AsGiven => {
@@ -87,10 +92,7 @@ impl Picker {
                     .map(|(row, _)| Shown { row, letters: Vec::new() })
                     .collect()
             }
-            Order::Ranked if typed.is_empty() => {
-                all.map(|(row, _)| Shown { row, letters: Vec::new() }).collect()
-            }
-            Order::Ranked => {
+            Order::Ranked if !typed.is_empty() => {
                 let mut matcher = Matcher::new(typed);
                 let mut found: Vec<_> = all
                     .filter_map(|(row, one)| {
@@ -100,6 +102,9 @@ impl Picker {
                     .collect();
                 found.sort_by_key(|(score, _)| Reverse(*score));
                 found.into_iter().map(|(_, shown)| shown).collect()
+            }
+            Order::Ranked | Order::Line => {
+                all.map(|(row, _)| Shown { row, letters: Vec::new() }).collect()
             }
         };
         self.chosen = 0;
@@ -111,12 +116,18 @@ impl Picker {
         self.waiting = Some((Since::default(), asking));
     }
 
-    pub fn fill(&mut self, rows: impl FnOnce(&Since) -> Vec<Row>, empty: &'static str, cx: &App) {
+    pub fn fill(
+        &mut self,
+        rows: impl FnOnce(&Since) -> Vec<Row>,
+        empty: &'static str,
+        text: &Rope,
+        cx: &App,
+    ) {
         let (since, _asked) = self.waiting.take().unzip();
         self.rows = rows(&since.unwrap_or_default());
         self.empty = empty.into();
         let typed = self.field.read(cx).text().to_string();
-        self.filter(&typed);
+        self.filter(&typed, text);
     }
 
     fn go(&mut self, by: isize, turns: bool) {
@@ -137,6 +148,11 @@ impl Picker {
         let row = &self.rows[shown.row];
         let (at, all) = (self.chosen + 1, self.shown.len());
         format!("{}, {}, {}, {at} of {all}", row.text, row.badge, row.detail).into()
+    }
+
+    #[cfg(test)]
+    pub fn empty(&self) -> SharedString {
+        self.empty.clone()
     }
 
     /// Each as "badge|text|detail".
@@ -180,12 +196,15 @@ impl EditorPane {
     pub(crate) fn choose_from(
         &mut self,
         title: impl Into<SharedString>,
-        empty: &'static str,
+        empty: impl Into<SharedString>,
         order: Order,
         rows: Vec<Row>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_line() {
+            return;
+        }
         let title = title.into();
         let field = cx.new(|cx| {
             let mut field =
@@ -200,7 +219,7 @@ impl EditorPane {
                 InputEvent::Change => {
                     let typed = field.read(cx).text().to_string();
                     if let Some(picker) = &mut pane.picker {
-                        picker.filter(&typed);
+                        picker.filter(&typed, pane.document.buffer().text());
                         cx.notify();
                     }
                 }
@@ -224,7 +243,7 @@ impl EditorPane {
             waiting: None,
             _events: events,
         };
-        picker.filter("");
+        picker.filter("", self.text());
         self.picker = Some(picker);
         cx.notify();
     }
@@ -275,6 +294,7 @@ impl EditorPane {
         picker.field.update(cx, |field, _| field.set_editor_style(field_style(look)));
         let (count, said) = (picker.shown.len(), picker.said());
         let at = if count == 0 { 0 } else { picker.chosen + 1 };
+        let of = (picker.order != Order::Line).then(|| format!("{at}/{count}").into());
         let list = uniform_list(
             "rows",
             count,
@@ -301,7 +321,7 @@ impl EditorPane {
                     .aria_label(said)
                     .flex_none()
                     .text_color(look.dim)
-                    .child(SharedString::from(format!("{at}/{count}"))),
+                    .children(of as Option<SharedString>),
             );
         let list = div()
             .id("list")

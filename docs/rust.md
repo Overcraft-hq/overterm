@@ -930,6 +930,8 @@ the interface; it is one type, `EditorPane`.
   panes share one `Options::history`, so the way leads through its windows; a
   place goes with the edits of its file. Whoever takes the person elsewhere
   calls `leave_place` first.
+- **Go to Line** (Ctrl-G) takes `12` or `12:4`, a character of the line, and
+  shows the line before one goes there; past the end it is the last one.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.

@@ -759,7 +759,8 @@ impl Render for EditorPane {
             .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
             .on_action(cx.listener(Self::list_symbols))
             .on_action(cx.listener(Self::go_back))
-            .on_action(cx.listener(Self::go_forward));
+            .on_action(cx.listener(Self::go_forward))
+            .on_action(cx.listener(Self::go_to_line));
         if self.is_line() {
             return pane.h(self.line_height()).child(self.text_area(cx)).into_any_element();
         }
