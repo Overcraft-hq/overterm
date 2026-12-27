@@ -24,6 +24,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
+| `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
@@ -1614,6 +1615,40 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 `cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
 a minute. The clusters in the tests are made up, and no test looks for a real one.
+
+## The way to a cluster
+
+`core/crates/kube` (`overterm-kube`) has the connection the crate above has none
+of. It only reads: nothing in it can change anything in a cluster.
+
+### Contexts
+
+- **A kubeconfig's credentials are overwritten in the bytes they were read
+  into**, before anything reads YAML out of them (`kubeconfig/blank.rs`), and the
+  bytes are wiped afterwards. `kubectl` signs in, not Overterm, so what is kept has
+  no place for a credential: a user is `Auth::Token`, and never which one. Of a
+  sign-in program's arguments only the AWS profile is kept, of its environment
+  nothing. What overwrites finds keys by itself, so a test holds it to the parser:
+  documents in every style, with pieces of YAML dropped into them, and nothing the
+  parser takes for a credential may be left.
+- **What a file says wrong is told by its line**, never with the line: it may be a
+  token.
+- **No test and no isolated run reads the person's files**, whatever variable or
+  setting names them. There is one way to read a kubeconfig, `Kubeconfigs::of` the
+  `Platform`, and a test can't have the person's `Platform`. Any other opens only
+  what is in its own home, links followed. `Contexts` come from there alone, and
+  whatever reaches a cluster is to begin with one.
+- **The files are `kubectl`'s**: `KUBECONFIG`'s, else `~/.kube/config`, and of
+  several the first that names something. After them a person's own, from
+  `kubernetes.kubeconfigs`. One that can't be read, or is no kubeconfig, is said and
+  not handed to `kubectl`, for which a single such file spoils all the others.
+- **A file that is being written isn't believed** until it was left alone for a
+  second: `kubectl` empties it first, and half a kubeconfig is one too. Until then
+  what it said before counts, and `Reading::again` says when to look.
+- **Only a person makes a context production.** A name with `prod` in it is a name.
+  Without a class of their own a context is `Remote`, or `Local` when it is called
+  what kind, minikube and the like call theirs. A setting that forbids (`writable`,
+  `shells`) forbids too when it is anything but `true`.
 
 ## What Argo CD and Flux deploy
 

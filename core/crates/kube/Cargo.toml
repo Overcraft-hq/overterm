@@ -1,0 +1,28 @@
+[package]
+name = "overterm-kube"
+description = "The way to a cluster: whose contexts there are, and what is asked of one through kubectl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# How a context signs in, in the words its problems are said with.
+overterm-kube-rows = { path = "../kube-rows" }
+# A server's address without the password somebody wrote into it.
+overterm-masking = { path = "../masking" }
+# The person's home, and that a test has none of theirs.
+overterm-platform = { path = "../platform" }
+# What a person set for a context.
+overterm-settings = { path = "../settings" }
+# YAML as events, so that nothing of a kubeconfig is kept but what is asked for:
+# no tree of it is made. Pure Rust with no unsafe code, and it bounds how deep
+# a file may nest.
+saphyr-parser = "0.5"
+zeroize.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

@@ -232,6 +232,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4607,6 +4613,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-rows",
+ "overterm-masking",
+ "overterm-platform",
+ "overterm-settings",
+ "proptest",
+ "saphyr-parser",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-kube-gitops"
 version = "0.0.0"
 dependencies = [
@@ -6029,6 +6048,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "saphyr-parser"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27fbff2b37a9ac0b496eff9046f702203a77d64c5364f7ada7191ed0d02d9b07"
+dependencies = [
+ "arraydeque",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
