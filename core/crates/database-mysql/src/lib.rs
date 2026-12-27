@@ -12,6 +12,7 @@
 //! Verify Full (Swift's MySQLNIO went on in plain), used in plain under
 //! Prefer.
 
+pub mod monitor;
 mod rsa;
 pub mod wire;
 
@@ -23,6 +24,10 @@ use std::time::Instant;
 use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::SslMode;
 use overterm_database::driver::{Answer, Driver, literal};
+use overterm_database::monitoring::{
+    self, LockWait, MonitorGap, MonitorPart, Monitored, Monitoring, ServerOverview, Session, Sizes,
+    SlowQuery,
+};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_database::{error_place, sql};
 use overterm_database_tls::{ClientConfig, Trust};
@@ -317,6 +322,181 @@ impl Driver for MySqlDriver {
     /// The server's own word, from its last OK's status.
     fn in_transaction(&self) -> Option<bool> {
         Some(*self.in_transaction.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+}
+
+impl MySqlDriver {
+    /// Whether the server is MariaDB, by its version: the greeting's, else asked.
+    async fn is_mariadb(&self) -> bool {
+        let version = match self.server_version() {
+            Some(version) => version,
+            None => self
+                .execute("SELECT VERSION()", 1)
+                .await
+                .ok()
+                .and_then(|it| it.rows.into_iter().next())
+                .and_then(|row| row.into_iter().next().flatten())
+                .unwrap_or_default(),
+        };
+        version.contains("MariaDB")
+    }
+
+    async fn read(&self, sql: &str) -> Result<QueryResult, DatabaseError> {
+        self.execute(sql, 10_000).await
+    }
+}
+
+/// MySQL's and MariaDB's Server page, from information_schema,
+/// performance_schema and the mysql schema, through the driver's one
+/// connection (Swift's `MySQLDriver` monitoring): every part.
+impl Monitoring for MySqlDriver {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![
+            MonitorPart::Overview,
+            MonitorPart::Activity,
+            MonitorPart::SlowQueries,
+            MonitorPart::Locks,
+            MonitorPart::Sizes,
+        ]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let status = self.read(monitor::STATUS_SQL).await?;
+            let variables = self.read(monitor::VARIABLES_SQL).await?;
+            let replica = self.read(monitor::REPLICA_SQL).await.ok();
+            Ok(monitor::overview(&status, &variables, replica.as_ref()))
+        })
+    }
+
+    fn activity(&self) -> Answer<'_, Monitored<Vec<Session>>> {
+        Box::pin(async move {
+            Ok(Monitored::Value(monitor::activity(&self.read(monitor::ACTIVITY_SQL).await?)))
+        })
+    }
+
+    fn slow_queries(&self) -> Answer<'_, Monitored<Vec<SlowQuery>>> {
+        Box::pin(async move {
+            let settings = self.read(monitor::SLOW_SETTINGS_SQL).await?;
+            let rows = monitoring::ResultRow::rows(&settings);
+            let settings = rows.first();
+            if settings.is_some_and(|it| it.bool("ps")) {
+                return match self.read(&monitor::digest_sql()).await {
+                    Ok(result) => Ok(Monitored::Value(monitoring::slow_queries_of(&result))),
+                    Err(error) if monitor::is_privilege(&error.to_string()) => {
+                        Ok(Monitored::Unavailable(MonitorGap {
+                            reason: format!("This user can't read performance_schema: {error}"),
+                            fix: Some("GRANT SELECT ON performance_schema.* TO <this user>; (by an administrator)".into()),
+                        }))
+                    }
+                    Err(error) => Err(error),
+                };
+            }
+            // MariaDB keeps it off by default; its slow log can be a table.
+            let to_table = settings
+                .and_then(|it| it.get("output"))
+                .is_some_and(|it| it.to_uppercase().contains("TABLE"));
+            if to_table && settings.is_some_and(|it| it.bool("slow")) {
+                return match self.read(monitor::SLOW_LOG_SQL).await {
+                    Ok(result) => Ok(Monitored::Value(monitoring::slow_queries_of(&result))),
+                    Err(error) if monitor::is_privilege(&error.to_string()) => {
+                        Ok(Monitored::gap(&format!("This user can't read mysql.slow_log: {error}")))
+                    }
+                    Err(error) => Err(error),
+                };
+            }
+            Ok(Monitored::Unavailable(monitor::performance_schema_off(self.is_mariadb().await)))
+        })
+    }
+
+    fn locks(&self) -> Answer<'_, Monitored<Vec<LockWait>>> {
+        Box::pin(async move {
+            let mariadb = self.is_mariadb().await;
+            if !mariadb {
+                let answer = self.read(monitor::PERFORMANCE_SCHEMA_SQL).await?;
+                let on =
+                    monitoring::ResultRow::rows(&answer).first().is_some_and(|it| it.bool("ps"));
+                if !on {
+                    return Ok(Monitored::Unavailable(monitor::performance_schema_off(false)));
+                }
+            }
+            let sql = if mariadb { monitor::MARIA_LOCKS_SQL } else { monitor::MYSQL_LOCKS_SQL };
+            match self.read(sql).await {
+                Ok(result) => Ok(Monitored::Value(monitoring::locks_of(&result))),
+                Err(error) if monitor::is_privilege(&error.to_string()) => {
+                    Ok(Monitored::Unavailable(MonitorGap {
+                        reason: format!("This user can't read who waits on whom: {error}"),
+                        fix: Some(
+                            if mariadb {
+                                "GRANT PROCESS ON *.* TO <this user>;"
+                            } else {
+                                "GRANT SELECT ON performance_schema.* TO <this user>;"
+                            }
+                            .into(),
+                        ),
+                    }))
+                }
+                Err(error) => Err(error),
+            }
+        })
+    }
+
+    fn sizes(&self) -> Answer<'_, Monitored<Sizes>> {
+        Box::pin(async move {
+            let mut sizes = Sizes::default();
+            let tables = monitor::table_sizes_sql();
+            let indexes = monitor::index_sizes_sql();
+            for (part, sql) in [
+                ("Databases", monitor::DATABASE_SIZES_SQL),
+                ("Tables", tables.as_str()),
+                ("Indexes", indexes.as_str()),
+            ] {
+                match self.execute(sql, 200).await {
+                    Ok(result) => {
+                        let entries = monitoring::sizes_of(&result);
+                        match part {
+                            "Databases" => sizes.databases = entries,
+                            "Tables" => sizes.tables = entries,
+                            _ => sizes.indexes = entries,
+                        }
+                    }
+                    Err(error) => sizes.notes.push(format!("{part}: {error}")),
+                }
+            }
+            if !self.is_mariadb().await {
+                sizes.notes.push(monitor::MYSQL_SIZES_NOTE.into());
+            }
+            Ok(Monitored::Value(sizes))
+        })
+    }
+
+    /// `KILL QUERY` or `KILL`, never of this connection's own thread nor on
+    /// a read-only connection.
+    fn stop_session<'a>(&'a self, session: &'a str, terminate: bool) -> Answer<'a, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly(
+                    if terminate { "KILL" } else { "KILL QUERY" }.into(),
+                ));
+            }
+            let Ok(id) = session.parse::<u64>() else {
+                return Err(DatabaseError::failed(format!("No session {session}.")));
+            };
+            if Some(id) == self.thread_id() {
+                return Err(DatabaseError::failed("That is this connection's own session."));
+            }
+            let statement =
+                if terminate { format!("KILL {id}") } else { format!("KILL QUERY {id}") };
+            self.execute(&statement, 10_000).await.map(|_| ())
+        })
+    }
+
+    fn session_stops(&self, session: &Session) -> Option<Vec<monitoring::SessionStop>> {
+        Some(monitoring::SessionStop::sql(session, true))
     }
 }
 
