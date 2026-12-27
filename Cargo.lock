@@ -4728,6 +4728,7 @@ dependencies = [
  "jiff 1.1.1",
  "memchr",
  "proptest",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
