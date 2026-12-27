@@ -63,6 +63,11 @@ final class NotificationAnswersTests: XCTestCase {
             "more choices than buttons: answered in the tab")
     }
 
+    func testAButtonShowsNoPassword() {
+        let choice = AgentPrompt.Choice(key: "2", label: "Yes, always for mysql -pmade-up-pw", isDefault: false)
+        XCTAssertEqual(NotificationAnswers.title(choice), "2. Yes, always for mysql -p••••••")
+    }
+
     func testTheSameButtonsShareACategory() throws {
         let asked = try prompt()
         let one = NotificationAnswers.make(enabled: true, waiting: true, agent: .claude, terraformAsking: false, mcpAsked: false, prompt: asked, repliable: false)

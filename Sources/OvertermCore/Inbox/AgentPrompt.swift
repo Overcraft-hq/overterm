@@ -18,7 +18,10 @@ package struct AgentPrompt: Equatable {
     package struct Choice: Equatable {
         /// What to type: "1", "2", …
         package let key: String
+        /// In the agent's words: what is compared before a key is pressed.
         package let label: String
+        /// The label as a button shows it, its credentials masked.
+        package let shown: String
         /// The one the agent has highlighted, which Return would take.
         package let isDefault: Bool
         /// The key alone is known to answer (Gemini CLI), the marked choice
@@ -28,6 +31,7 @@ package struct AgentPrompt: Equatable {
         package init(key: String, label: String, isDefault: Bool, confirmsOnKey: Bool = false) {
             self.key = key
             self.label = label
+            self.shown = AgentPrompt.masked(label)
             self.isDefault = isDefault
             self.confirmsOnKey = confirmsOnKey
         }
@@ -37,7 +41,9 @@ package struct AgentPrompt: Equatable {
         package var refuses: Bool { label.prefix(while: \.isLetter).lowercased() == "no" }
     }
 
-    /// "Do you want to make this edit?"
+    /// "Do you want to make this edit?" In the agent's words, as the
+    /// preview is: two commands masked alike are two questions, and what is
+    /// compared before a key is pressed is these.
     package let question: String
     package let choices: [Choice]
     /// What it asks about — the diff, or the command: every line of it on
@@ -46,12 +52,60 @@ package struct AgentPrompt: Equatable {
     /// Where the preview begins wasn't seen on the screen: more of it may
     /// stand above, and a card says so.
     package let beginsAbove: Bool
+    /// The question and the preview as a card, a notification or VoiceOver
+    /// may have them: a command's passwords and every credential masked.
+    package let shownQuestion: String
+    package let shownPreview: [String]
 
     package init(question: String, choices: [Choice], preview: [String], beginsAbove: Bool = false) {
         self.question = question
         self.choices = choices
         self.preview = preview
         self.beginsAbove = beginsAbove
+        self.shownQuestion = Self.masked(question)
+        self.shownPreview = Self.masked(lines: preview)
+    }
+
+    /// An agent's words as they may be shown, through `Secrets`.
+    package static func masked(_ text: String) -> String { masked(lines: [text]).joined(separator: "\n") }
+
+    /// Lines that belong together, masked together: a password may stand
+    /// under its flag. As many lines come back, but where a key had lines
+    /// of its own.
+    package static func masked(lines: [String]) -> [String] {
+        guard !lines.isEmpty else { return [] }
+        var words = lines.map { $0.components(separatedBy: " ") }
+        // A shell's words are those between the spaces, however many, and a
+        // backslash at a line's end is none of them: else one of these were
+        // taken for the flag's password.
+        let places = words.indices.flatMap { line in
+            words[line].indices.filter { word in
+                let isLast = words[line][(word + 1)...].allSatisfy(\.isEmpty)
+                return !words[line][word].isEmpty && !(isLast && words[line][word] == "\\")
+            }.map { (line: line, word: $0) }
+        }
+        // A command in a sentence stands between backquotes: "`mysql" is no
+        // program's name.
+        let marks = CharacterSet(charactersIn: "`")
+        let all = places.map { words[$0.line][$0.word].trimmingCharacters(in: marks) }
+        var masked = Secrets.maskArguments(all)
+        guard masked.count == all.count else { return AgentText.scrub(lines.joined(separator: "\n")).components(separatedBy: "\n") }
+        // `--password 'two words'` is one value, and two words here.
+        var quote: Character?
+        for index in all.indices {
+            if let open = quote {
+                masked[index] = Secrets.credentialMask
+                if all[index].contains(open) { quote = nil }
+            } else if masked[index] != all[index] {
+                quote = ["'", "\""].first { open in all[index].count { $0 == open } % 2 == 1 }
+            }
+        }
+        for (place, (bare, shown)) in zip(places, zip(all, masked)) where bare != shown {
+            let word = words[place.line][place.word]
+            let from = word.prefix { $0 == "`" }
+            words[place.line][place.word] = from + shown + word.dropFirst(from.count + bare.count)
+        }
+        return AgentText.scrub(words.map { $0.joined(separator: " ") }.joined(separator: "\n")).components(separatedBy: "\n")
     }
 
     /// The choice Return takes: the marked one, else the first.
@@ -278,12 +332,12 @@ package struct AgentPrompt: Equatable {
     /// says how much of it is left out.
     package func shown(_ count: Int) -> (lines: [String], more: Int) {
         // "1 more line" takes a line itself.
-        let kept = preview.count > count + 1 ? count : preview.count
+        let kept = shownPreview.count > count + 1 ? count : shownPreview.count
         let longest = 600
-        let lines = preview.prefix(kept).map { line in
+        let lines = shownPreview.prefix(kept).map { line in
             line.count > longest ? String(line.prefix(longest)) + "… (\(line.count - longest) more characters)" : line
         }
-        return (lines, preview.count - kept)
+        return (lines, shownPreview.count - kept)
     }
 
     /// "9 more lines", "Its beginning isn't on the screen": what the card
@@ -295,7 +349,7 @@ package struct AgentPrompt: Equatable {
 
     /// A one-line summary for the card's title: "wants to make this edit".
     package var summary: String {
-        var text = question
+        var text = shownQuestion
         for prefix in ["Do you want to ", "Would you like to ", "Do you want "] where text.hasPrefix(prefix) {
             text = "wants to " + text.dropFirst(prefix.count)
         }

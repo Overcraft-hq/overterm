@@ -89,7 +89,7 @@ package struct AgentOverviewView: View {
                         .contextMenu {
                             if let prompt = card.prompt, let onAnswer {
                                 ForEach(prompt.choices, id: \.key) { choice in
-                                    Button("\(choice.key). \(choice.label)" as String) { onAnswer(card, choice) }
+                                    Button("\(choice.key). \(choice.shown)" as String) { onAnswer(card, choice) }
                                 }
                                 Divider()
                             }
@@ -326,7 +326,7 @@ private struct AgentCard: View {
             }
             if let prompt = card.prompt, let onAnswer {
                 ForEach(prompt.choices, id: \.key) { choice in
-                    Button("Answer: \(choice.label)" as String) { onAnswer(choice) }
+                    Button("Answer: \(choice.shown)" as String) { onAnswer(choice) }
                 }
             }
             if let usage = card.usage, let onOpen {
@@ -359,14 +359,14 @@ private struct AgentCard: View {
                     Button {
                         answer(choice)
                     } label: {
-                        Text(verbatim: choice.label).lineLimit(1).truncationMode(.tail)
+                        Text(verbatim: choice.shown).lineLimit(1).truncationMode(.tail)
                             .font(.system(size: ChromeMetrics.text(11), weight: choice.isDefault ? .semibold : .regular))
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(Capsule().fill(choice.isDefault ? TabStatusStyle.signal.opacity(0.22) : theme.dimText.opacity(0.14)))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(theme.text)
-                    .help("Type \(choice.key) into its agent: \(choice.label)" as String)
+                    .help("Type \(choice.key) into its agent: \(choice.shown)" as String)
                     .accessibilityIdentifier("overview.answer.\(choice.key)")
                 }
             }

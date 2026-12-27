@@ -48,6 +48,13 @@ final class TabActivityTests: XCTestCase {
         XCTAssertEqual(activity.note, "Claude Code — needs your permission")
     }
 
+    /// Codex's says the whole command it asks for.
+    func testANotificationShowsNoPassword() {
+        var activity = TabActivity()
+        activity.handle(.notification(title: "Codex", body: "Approval requested: mysql -pmade-up-pw shop"), visible: false)
+        XCTAssertEqual(activity.note, "Codex — Approval requested: mysql -p•••••• shop")
+    }
+
     func testFinishingOutOfSightMarksDone() {
         var activity = TabActivity()
         activity.handle(.progress(active: true, failed: false), visible: false)

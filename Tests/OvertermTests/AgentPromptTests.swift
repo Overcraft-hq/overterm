@@ -180,6 +180,39 @@ final class AgentPromptTests: XCTestCase {
         XCTAssertEqual(of([String(repeating: "x", count: 700)]).shown(2).lines, [String(repeating: "x", count: 600) + "… (100 more characters)"])
     }
 
+    /// A card, a notification, the strip and VoiceOver show no password of
+    /// what is asked. What is compared before a key is pressed is still the
+    /// agent's own words: two commands masked alike are two questions.
+    func testWhatIsShownIsMaskedAndWhatIsComparedIsNot() throws {
+        func asked(_ command: String) throws -> AgentPrompt {
+            try XCTUnwrap(
+                AgentPrompt.question(
+                    in: "Would you like to run the following command?\n\n  $ \(command)\n\n› 1. Yes\n  2. Yes, and don't ask again for `\(command)`\n  3. No"))
+        }
+        let one = try asked("mysql -u root -pmade-up-pw shop")
+        XCTAssertEqual(one.shown(14).lines, ["$ mysql -u root -p•••••• shop"])
+        XCTAssertEqual(one.choices[1].shown, "Yes, and don't ask again for `mysql -u root -p•••••• shop`")
+        XCTAssertEqual(one.preview, ["$ mysql -u root -pmade-up-pw shop"])
+        let other = try asked("mysql -u root -pmade-up-too shop")
+        XCTAssertEqual(one.shownPreview, other.shownPreview)
+        XCTAssertNotEqual(one, other)
+        XCTAssertFalse(
+            one.isMarked(
+                one.choices[2],
+                on: "Would you like to run the following command?\n\n  $ mysql -u root -pmade-up-too shop\n\n  1. Yes\n  2. Yes, and don't ask again for `mysql -u root -pmade-up-pw shop`\n› 3. No"))
+
+        XCTAssertEqual(AgentPrompt.masked("psql postgres://me:made-up-pw@db.test/shop"), "psql postgres://me:••••••@db.test/shop")
+        XCTAssertEqual(AgentPrompt.masked("curl -H 'Authorization: Bearer made-up-token-made-up-1234'"), "curl -H 'Authorization: Bearer ••••••'")
+        XCTAssertEqual(AgentPrompt.masked("login --password 'made up pw' --now"), "login --password •••••• •••••• •••••• --now")
+        XCTAssertEqual(AgentPrompt.masked(lines: ["login --password", "made-up-pw --now"]), ["login --password", "•••••• --now"], "under its flag")
+        XCTAssertEqual(
+            AgentPrompt.masked(lines: ["login --password \\", "  made-up-pw  --now"]), ["login --password \\", "  ••••••  --now"], "a line that goes on")
+        XCTAssertEqual(AgentPrompt.masked("npm run test:unit  -- --watch"), "npm run test:unit  -- --watch")
+
+        let question = try XCTUnwrap(AgentPrompt.question(in: "Do you want to run psql postgres://me:made-up-pw@db.test/shop?\n❯ 1. Yes\n  2. No"))
+        XCTAssertEqual(question.summary, "wants to run psql postgres://me:••••••@db.test/shop")
+    }
+
     /// Output that happens to be a numbered list is not a question, and
     /// neither is a single choice.
     func testOrdinaryOutputIsNotAPrompt() {

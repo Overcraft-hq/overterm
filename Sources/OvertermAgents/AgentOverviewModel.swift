@@ -317,8 +317,8 @@ package final class AgentOverviewModel: ObservableObject {
             let about = prompt.shown(4)
             let lines = about.lines.filter { !$0.isEmpty }.joined(separator: " / ") + (AgentPrompt.rest(more: about.more, beginsAbove: prompt.beginsAbove).map { " \($0)" } ?? "")
             parts.append(
-                "It asks: \(oneLine(prompt.question))" + (lines.isEmpty ? "" : ", about \(oneLine(lines, limit: 400))") + "; answers "
-                    + prompt.choices.map(\.label).joined(separator: ", "))
+                "It asks: \(oneLine(prompt.shownQuestion))" + (lines.isEmpty ? "" : ", about \(oneLine(lines, limit: 400))") + "; answers "
+                    + prompt.choices.map(\.shown).joined(separator: ", "))
         }
         if let status = card.status { parts.append(status.shown(now: now)) }
         var place: [String] = []

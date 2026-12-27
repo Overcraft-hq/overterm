@@ -66,7 +66,7 @@ package struct NotificationAnswers: Equatable {
 
     /// "1. Yes", cut to `titleLimit`.
     package static func title(_ choice: AgentPrompt.Choice) -> String {
-        let label = choice.label.trimmingCharacters(in: .whitespaces)
+        let label = choice.shown.trimmingCharacters(in: .whitespaces)
         let whole = "\(choice.key). \(label)"
         return whole.count <= titleLimit ? whole : String(whole.prefix(titleLimit - 1)) + "…"
     }

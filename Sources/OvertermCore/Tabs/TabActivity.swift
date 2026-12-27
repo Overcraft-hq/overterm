@@ -148,7 +148,9 @@ package struct TabActivity: Equatable {
             raised = .waiting
         case .notification(let title, let body):
             raised = .waiting
-            text = [title, body].filter { !$0.isEmpty }.joined(separator: " — ")
+            // Codex says the command it asks for: masked, wherever the note
+            // is shown (the card, the strip, macOS's notification).
+            text = [title, body].filter { !$0.isEmpty }.map(AgentPrompt.masked).joined(separator: " — ")
         case .progress(let active, let failed, let reported):
             if active { lastSeen = nil }
             let finished = isWorking && !active

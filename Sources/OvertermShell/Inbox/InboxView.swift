@@ -225,10 +225,10 @@ private struct InboxCard: View {
                 }
                 HStack(spacing: 6) {
                     if let answer = prompt.default {
-                        button(answer.label.prefix(18) + "  ↩", filled: true) { actions.answer(entry.id, answer) }
+                        button(answer.shown.prefix(18) + "  ↩", filled: true) { actions.answer(entry.id, answer) }
                     }
                     if let always = prompt.always, always != prompt.default {
-                        button(always.label.prefix(24) + "  A") { actions.answer(entry.id, always) }.accessibilityIdentifier("inbox.always")
+                        button(always.shown.prefix(24) + "  A") { actions.answer(entry.id, always) }.accessibilityIdentifier("inbox.always")
                     }
                     if let deny = prompt.deny, deny != prompt.default {
                         button("Deny  ⌫") { actions.answer(entry.id, deny) }.accessibilityIdentifier("inbox.deny")

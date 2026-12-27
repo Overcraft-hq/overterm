@@ -89,6 +89,8 @@ final class AgentOverviewTests: XCTestCase {
         XCTAssertTrue(
             AgentOverviewModel.spokenSummary(of: card).contains("It asks: Do you want to proceed?, about rm -rf build / make; answers Yes, No"),
             AgentOverviewModel.spokenSummary(of: card))
+        card.prompt = AgentPrompt(question: "Do you want to proceed?", choices: choices, preview: ["mysql -pmade-up-pw shop"])
+        XCTAssertFalse(AgentOverviewModel.spokenSummary(of: card).contains("made-up-pw"))
         card.prompt = AgentPrompt(question: "Do you want to proceed?", choices: choices, preview: (1...9).map { "step \($0)" })
         XCTAssertTrue(AgentOverviewModel.spokenSummary(of: card).contains("step 4 … 5 more lines"), AgentOverviewModel.spokenSummary(of: card))
     }
