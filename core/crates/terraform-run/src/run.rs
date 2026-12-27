@@ -40,13 +40,15 @@ const LONG_AT_ONCE: usize = 8;
 /// files on the way. **Dropped before it is done, the run is ended.**
 #[derive(Clone, Debug)]
 pub struct Runs {
+    /// What starts the one that outlives the app.
+    pub(crate) processes: Processes,
     runner: Runner,
     pub(crate) long: Runner,
     pub(crate) turns: Turns,
     environment: Environment,
     pub(crate) places: Places,
     pub(crate) scratch: Scratch,
-    folders: Folders,
+    pub(crate) folders: Folders,
     time: Option<Duration>,
 }
 
@@ -54,6 +56,7 @@ impl Runs {
     /// `environment` is that of the person's login shell.
     pub fn new(platform: &Platform, processes: &Processes, environment: &Environment) -> Self {
         Self {
+            processes: processes.clone(),
             runner: Runner::new(processes, AT_ONCE),
             long: Runner::new(processes, LONG_AT_ONCE),
             turns: Turns::default(),

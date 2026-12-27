@@ -2,13 +2,19 @@
 //! an agent that has asked for it. In memory alone, for a plan holds every secret.
 
 use std::collections::{BTreeSet, VecDeque};
+use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use futures::executor::block_on;
+use overterm_platform::process::Environment;
+use overterm_terraform::apply::Mark;
+use overterm_terraform::backend::{Backend, Identity};
+use overterm_terraform::closing::Ours;
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::hidden::Hidden;
 use overterm_terraform::plan::Plan;
@@ -16,15 +22,18 @@ use overterm_terraform::state::{Listed, State};
 use overterm_terraform::stream::Message;
 use overterm_terraform::testing::Reach;
 
+use crate::apply::ApplyRun;
 use crate::ask::{Ask, Scope};
+use crate::basis::Basis;
 use crate::ending::{Holds, Stopper};
+use crate::environment::Purpose;
 use crate::heard::Told;
 use crate::long::{Going, Outcome, Waiting};
 use crate::plan_file::{PlanFile, SealedPlan};
 use crate::report::Report;
 use crate::run::{Refused, Terraform};
 use crate::test::Test;
-use crate::turns::Who;
+use crate::turns::{Shared, Who};
 
 /// So many ended plans are kept of a root and workspace: the last, and what it is compared
 /// with. And so many in all.
@@ -51,12 +60,30 @@ struct Kept {
 }
 
 #[derive(Default)]
-struct All {
+pub(crate) struct All {
     began: usize,
+    /// How often a state was written that anybody told of.
+    clock: usize,
+    writes: Vec<Write>,
+    pub(crate) applies: Vec<ApplyRun>,
     plans: VecDeque<PlanRun>,
     /// The last of each root.
     tests: Vec<TestRun>,
     states: Vec<(Place, Instant, Arc<Contents>)>,
+}
+
+/// A state that was written: the last time.
+struct Write {
+    place: Place,
+    state: Option<Shared>,
+    at: usize,
+}
+
+impl Write {
+    /// The same root and workspace, or the same state by whichever root.
+    fn is_of(&self, plan: &PlanRun) -> bool {
+        self.place == *plan.place() || self.state.as_ref() == Some(&plan.0.before.state)
+    }
 }
 
 /// What a person has read of a state.
@@ -68,21 +95,37 @@ pub struct Contents {
 }
 
 impl Session {
-    fn all(&self) -> MutexGuard<'_, All> {
+    pub(crate) fn all(&self) -> MutexGuard<'_, All> {
         self.0.all.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Plans `root`, which is what `terraform`'s folder says now, on a thread of its own, and
     /// keeps what comes of it. It answers as soon as the plan is on its way or in line.
+    /// `mark` is what the person has said of the root now.
     pub async fn plan(
         &self,
         terraform: &Terraform,
         root: &Root,
         place: Place,
+        mark: Mark,
         ask: &Ask,
     ) -> Result<PlanRun, Refused> {
         let file = terraform.runs().plan_file().map_err(Refused::Scratch)?;
         let waiting = terraform.plan(root, ask, file).await?;
+        let workspace = root.workspace.name().ok_or(Refused::OddWorkspace)?.to_owned();
+        let before = Before {
+            mark,
+            state: terraform.state_of(root, &workspace),
+            environment: terraform.environment(
+                Purpose::Reaching,
+                Some(&workspace),
+                terraform.folder(),
+            ),
+            program: terraform.program().to_owned(),
+            folder: terraform.folder().to_owned(),
+            backend: root.backend(),
+            workspace,
+        };
         let run = {
             let mut all = self.all();
             all.began += 1;
@@ -93,6 +136,8 @@ impl Session {
                 place,
                 scope: ask.scope.clone(),
                 began: SystemTime::now(),
+                before,
+                was_overtaken: AtomicBool::new(false),
                 now: Watched::new(now),
                 stopper: OnceLock::new(),
             }));
@@ -100,9 +145,10 @@ impl Session {
             all.make_room(&run);
             run
         };
-        let (own, terraform) = (run.clone(), terraform.clone());
+        let (own, session, terraform) = (run.clone(), self.clone(), terraform.clone());
         let thread = thread::Builder::new().name("terraform plan".to_owned());
-        if let Err(error) = thread.spawn(move || block_on(own.follow(&terraform, waiting))) {
+        let follow = move || block_on(own.follow(&session, &terraform, waiting));
+        if let Err(error) = thread.spawn(follow) {
             run.0.now.set(PlanNow::Failed(Arc::new(Failure {
                 why: format!("no thread for it: {error}"),
                 told: Told::default(),
@@ -146,6 +192,7 @@ impl Session {
         let run = TestRun(Arc::new(TestInner {
             place,
             only: only.map(str::to_owned),
+            began: SystemTime::now(),
             stopper,
             now: Watched::new(TestNow { report: Report::default(), end: None }),
         }));
@@ -183,9 +230,68 @@ impl Session {
         Some((contents.clone(), read.elapsed()))
     }
 
-    /// Something has written that state.
-    pub fn forget_state(&self, place: &Place) {
-        self.all().states.retain(|(one, ..)| one != place);
+    /// Something has written the state at `place`: an apply of ours does say so itself, one in
+    /// a terminal is told of here. `identity` says which state it is, where that is known.
+    /// Every plan of it that was begun before is old from now on, and what was read of it is
+    /// forgotten.
+    pub fn state_was_written(&self, place: &Place, identity: Option<&Identity>) {
+        self.wrote(place, identity.cloned().map(Shared::State));
+    }
+
+    pub(crate) fn wrote(&self, place: &Place, state: Option<Shared>) {
+        let mut all = self.all();
+        all.states.retain(|(one, ..)| one != place);
+        all.clock += 1;
+        let write = Write { place: place.clone(), state, at: all.clock };
+        // Whoever still waits is told before its turn comes.
+        let waits = |plan: &&PlanRun| matches!(*plan.0.now.lock(), PlanNow::Waiting(_));
+        for plan in all.plans.iter().filter(|plan| write.is_of(plan)).filter(waits) {
+            plan.0.was_overtaken.store(true, Ordering::Release);
+        }
+        all.writes.retain(|one| (&one.place, &one.state) != (&write.place, &write.state));
+        all.writes.push(write);
+    }
+
+    /// Whether its state was written since it was begun.
+    pub(crate) fn is_behind(&self, plan: &PlanRun, shown: &Shown) -> bool {
+        self.all().writes.iter().any(|write| write.at > shown.made.at && write.is_of(plan))
+    }
+
+    /// What something is asked for by.
+    pub(crate) fn new_id(&self, kind: &str) -> String {
+        let mut all = self.all();
+        all.began += 1;
+        format!("{kind}-{}", all.began)
+    }
+
+    /// The applies that Overterm has started or found, until each one's end was
+    /// [seen](ApplyRun::seen).
+    pub fn applies(&self) -> Vec<ApplyRun> {
+        self.all().applies.clone()
+    }
+
+    /// The applies, and the tests that make real things, that run now: for
+    /// [`question`](overterm_terraform::closing::question).
+    pub fn going(&self) -> (Vec<Ours>, Vec<Ours>) {
+        let all = self.all();
+        let applies = all.applies.iter().filter(|run| !run.is_over()).map(ApplyRun::ours);
+        let tests = all.tests.iter().filter(|run| !run.is_over() && !run.is_mocked());
+        let tests = tests.map(|run| Ours {
+            root: run.place().name().to_owned(),
+            age: run.0.began.elapsed().unwrap_or_default(),
+            outlives_the_app: true,
+        });
+        (applies.collect(), tests.collect())
+    }
+}
+
+impl Place {
+    /// As a person calls the root: its path, or its checkout's folder where it is the top.
+    pub fn name(&self) -> &str {
+        match &*self.root {
+            "" => self.checkout.file_name().and_then(|name| name.to_str()).unwrap_or("?"),
+            root => root,
+        }
     }
 }
 
@@ -208,21 +314,21 @@ impl All {
 }
 
 /// Something that somebody waits for.
-struct Watched<T> {
+pub(crate) struct Watched<T> {
     now: Mutex<T>,
     changed: Condvar,
 }
 
 impl<T: Clone> Watched<T> {
-    fn new(now: T) -> Self {
+    pub(crate) fn new(now: T) -> Self {
         Self { now: Mutex::new(now), changed: Condvar::new() }
     }
 
-    fn lock(&self) -> MutexGuard<'_, T> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, T> {
         self.now.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn change(&self, change: impl FnOnce(&mut T)) {
+    pub(crate) fn change(&self, change: impl FnOnce(&mut T)) {
         change(&mut self.lock());
         self.changed.notify_all();
     }
@@ -232,7 +338,7 @@ impl<T: Clone> Watched<T> {
     }
 
     /// What it is once `is_it`, or after `most`.
-    fn wait(&self, most: Duration, is_it: impl Fn(&T) -> bool) -> T {
+    pub(crate) fn wait(&self, most: Duration, is_it: impl Fn(&T) -> bool) -> T {
         let now = self.changed.wait_timeout_while(self.lock(), most, |now| !is_it(now));
         now.unwrap_or_else(PoisonError::into_inner).0.clone()
     }
@@ -240,15 +346,49 @@ impl<T: Clone> Watched<T> {
 
 /// A plan that was started, and what came of it.
 #[derive(Clone)]
-pub struct PlanRun(Arc<PlanInner>);
+pub struct PlanRun(pub(crate) Arc<PlanInner>);
 
-struct PlanInner {
+pub(crate) struct PlanInner {
     id: String,
     place: Place,
     scope: Scope,
     began: SystemTime,
+    pub(crate) before: Before,
+    was_overtaken: AtomicBool,
     now: Watched<PlanNow>,
     stopper: OnceLock<Stopper>,
+}
+
+/// What it was asked for with, which has to be the same when it is applied. The environment
+/// holds credentials: in memory alone.
+pub(crate) struct Before {
+    pub(crate) mark: Mark,
+    pub(crate) state: Shared,
+    pub(crate) environment: Environment,
+    pub(crate) program: PathBuf,
+    pub(crate) folder: PathBuf,
+    pub(crate) backend: Option<Backend>,
+    pub(crate) workspace: String,
+}
+
+impl Before {
+    /// The variables that aren't as they were, by their names.
+    pub(crate) fn changed(&self, now: &Environment) -> Vec<String> {
+        let both = self.environment.iter().chain(now.iter());
+        let names: BTreeSet<OsString> = both.map(|(name, _)| name.to_owned()).collect();
+        let changed = names.into_iter().filter(|it| self.environment.get(it) != now.get(it));
+        changed.map(|name| name.to_string_lossy().into_owned()).collect()
+    }
+}
+
+/// What it was made with.
+pub(crate) struct Made {
+    /// `None` where that changed while it was made.
+    pub(crate) basis: Option<Basis>,
+    pub(crate) has_overrides: bool,
+    /// When it had its turn, by the clock and by the session's writes.
+    pub(crate) began: SystemTime,
+    at: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -267,14 +407,19 @@ pub enum PlanNow {
 pub struct Progress {
     pub refreshed: usize,
     pub planned: usize,
+    /// While it was in line somebody has written its state, so it is of another one than it
+    /// was asked for.
+    pub was_overtaken: bool,
 }
 
 /// A plan that can be read, and applied.
 pub struct Shown {
     pub plan: Plan,
     pub hidden: Hidden,
-    pub sealed: SealedPlan,
     pub has_changes: bool,
+    /// Taken by its apply: there is one for a plan.
+    pub(crate) sealed: Mutex<Option<SealedPlan>>,
+    pub(crate) made: Made,
 }
 
 #[derive(Clone, Debug)]
@@ -320,10 +465,18 @@ impl PlanRun {
         self.0.stopper.get()
     }
 
-    async fn follow(&self, terraform: &Terraform, waiting: Waiting<crate::Plan<PlanFile>>) {
+    async fn follow(
+        &self,
+        session: &Session,
+        terraform: &Terraform,
+        waiting: Waiting<crate::Plan<PlanFile>>,
+    ) {
+        waiting.turn().await;
+        let (began, at) = (SystemTime::now(), session.all().clock);
+        let was_overtaken = self.0.was_overtaken.load(Ordering::Acquire);
         let going = waiting.await;
         let _ = self.0.stopper.set(going.stopper());
-        let mut progress = Progress::default();
+        let mut progress = Progress { was_overtaken, ..Progress::default() };
         self.0.now.set(PlanNow::Running(progress));
         while let Some(heard) = going.next().await {
             for message in &heard.messages {
@@ -344,8 +497,14 @@ impl PlanRun {
                     Ok((plan, hidden)) => PlanNow::Planned(Arc::new(Shown {
                         plan,
                         hidden,
-                        sealed: planned.plan,
                         has_changes: planned.has_changes,
+                        sealed: Mutex::new(Some(planned.plan)),
+                        made: Made {
+                            basis: planned.basis,
+                            has_overrides: ended.told.has_overrides,
+                            began,
+                            at,
+                        },
                     })),
                     Err(error) => failed(error.to_string(), ended.told, ended.left_behind),
                 },
@@ -377,6 +536,7 @@ pub struct TestRun(Arc<TestInner>);
 struct TestInner {
     place: Place,
     only: Option<String>,
+    began: SystemTime,
     stopper: Stopper,
     now: Watched<TestNow>,
 }
@@ -464,7 +624,15 @@ impl TestRun {
 impl fmt::Debug for Session {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         let all = self.all();
-        write!(out, "Session({} plans, {} tests)", all.plans.len(), all.tests.len())
+        let (plans, tests, applies) = (all.plans.len(), all.tests.len(), all.applies.len());
+        write!(out, "Session({plans} plans, {tests} tests, {applies} applies)")
+    }
+}
+
+impl Shown {
+    /// Whether its plan can still be applied, as far as only that goes.
+    pub(crate) fn is_there(&self) -> bool {
+        self.sealed.lock().unwrap_or_else(PoisonError::into_inner).is_some()
     }
 }
 

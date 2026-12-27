@@ -18,6 +18,8 @@ const LONGEST_LINE: usize = 1 << 20;
 const WAITING: usize = 16 << 20;
 /// So many errors are kept for the end, and so many warnings.
 const DIAGNOSTICS: usize = 100;
+/// Of Terraform's own warning.
+const OVERRIDES: &str = "rovider development overrides";
 /// So many addresses of what tests left, and so many of their files.
 const LEFT: usize = 2_000;
 
@@ -45,6 +47,11 @@ pub struct Told {
     pub left: Vec<String>,
     /// Test files that were begun and not ended. What they made may still be there.
     pub unfinished: Vec<String>,
+    /// It has warned that a provider is another than the lock file has
+    /// (`dev_overrides`).
+    pub has_overrides: bool,
+    /// So many lines were held back, whole or in part ([`Ears::holding_back`]).
+    pub held_back: usize,
 }
 
 impl Told {
@@ -76,6 +83,7 @@ impl Told {
                 if self.lock.is_none() {
                     self.lock = Lock::of(diagnostic);
                 }
+                self.has_overrides |= diagnostic.summary.contains(OVERRIDES);
                 let of_its_kind =
                     self.diagnostics.iter().filter(|it| it.severity == diagnostic.severity);
                 match of_its_kind.count() < DIAGNOSTICS {
@@ -137,6 +145,10 @@ impl Board {
         (!notes.is_over).then(|| (unfinished.clone(), left.clone()))
     }
 
+    pub(crate) fn held_back(&self) -> usize {
+        self.notes().told.held_back
+    }
+
     /// After the end.
     pub(crate) fn told(&self) -> Told {
         std::mem::take(&mut self.notes().told)
@@ -153,12 +165,23 @@ pub(crate) struct Ears {
     dropped: usize,
     /// The state is free again when terraform is gone, and not before.
     place: Option<Place>,
+    /// Nobody knows any more which values are secret.
+    holds_back: bool,
 }
 
 impl Ears {
     pub(crate) fn new(board: &Board, hidden: &Hidden, place: Place) -> Self {
         let lines = Lines::new(hidden);
-        Self { board: board.clone(), lines, rest: Vec::new(), dropped: 0, place: Some(place) }
+        let (board, rest) = (board.clone(), Vec::new());
+        Self { board, lines, rest, dropped: 0, place: Some(place), holds_back: false }
+    }
+
+    /// The same for a run whose plan is gone, and with it what is marked as sensitive:
+    /// what may have a value in it isn't passed on ([`Message::held_back`]).
+    pub(crate) fn holding_back(board: &Board, place: Place) -> Self {
+        let mut ears = Self::new(board, &Hidden::default(), place);
+        ears.holds_back = true;
+        ears
     }
 
     pub(crate) fn hear(&mut self, bytes: &[u8]) {
@@ -199,6 +222,15 @@ impl Ears {
         }
         let mut notes = self.board.notes();
         for (bytes, message) in said {
+            let message = match self.holds_back {
+                true => {
+                    let (shown, is_whole) = message.held_back();
+                    notes.told.held_back += usize::from(!is_whole);
+                    shown
+                }
+                false => Some(message),
+            };
+            let Some(message) = message else { continue };
             notes.told.hear(&message);
             notes.bytes += bytes;
             notes.messages.push_back((bytes, message));

@@ -26,6 +26,9 @@ const VALUES: [&str; 7] = [
 ];
 
 fn main() {
+    // An app's launcher and its warden are the app's own program again, and here that is
+    // this.
+    overterm_platform::process::warden::run_if_asked();
     let program = std::env::current_exe().unwrap();
     let here = program.parent().unwrap();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -49,8 +52,9 @@ fn main() {
         io::stdin().read_to_string(&mut input).unwrap();
         note("input", &format!("{input:?}"));
     }
-    // `show` is given a plan, by a path or as a descriptor.
-    if let Some(plan) = arguments.last().filter(|last| name == "show" && !last.starts_with('-')) {
+    // They are given a plan, by a path or as a descriptor.
+    let has_plan = matches!(&*name, "show" | "apply");
+    if let Some(plan) = arguments.last().filter(|last| has_plan && !last.starts_with('-')) {
         note("plan", &format!("{:?}", fs::read_to_string(plan).unwrap()));
     }
     write_down(here, &call);

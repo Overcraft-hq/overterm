@@ -189,7 +189,7 @@ impl Agents {
         let is_drift = scope == Scope::Drift;
         // Not a word of it is the agent's.
         let ask = Ask { scope, patience: Patience::None, ..Ask::default() };
-        let started = call.wait(self.session.plan(&terraform, &at.root, place, &ask))?;
+        let started = call.wait(self.session.plan(&terraform, &at.root, place, at.mark, &ask))?;
         let run = started.map_err(|why| ToolError::refused(format!("{}: {why}.", at.name())))?;
         let what = if is_drift { "Checking the drift of" } else { "Planning" };
         Ok(format!("{what} {} · workspace {}: {}", at.name(), at.workspace(), ask_for(&run)))

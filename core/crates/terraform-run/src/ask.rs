@@ -14,6 +14,11 @@ pub(crate) const INIT: [&str; 4] = ["init", "-input=false", "-json", "-lockfile=
 /// The exit code tells changes from none.
 const PLAN: [&str; 5] = ["plan", "-input=false", "-json", "-detailed-exitcode", "-lock=true"];
 
+/// A plan's file comes after it, and nothing else ever does: without one it would plan by
+/// itself, and ask nobody.
+pub(crate) const APPLY: [&str; 5] =
+    ["apply", "-input=false", "-json", "-lock=true", "-lock-timeout=60s"];
+
 /// Never `-verbose`, which says every value of every plan. One file's is `-filter=`, with
 /// a path that was found in the folder.
 pub(crate) const TEST: [&str; 3] = ["test", "-json", "-no-color"];

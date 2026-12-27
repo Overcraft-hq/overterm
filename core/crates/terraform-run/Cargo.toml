@@ -16,6 +16,9 @@ futures = { workspace = true, features = ["executor"] }
 overterm-masking = { path = "../masking" }
 overterm-platform = { path = "../platform" }
 overterm-terraform = { path = "../terraform" }
+# What is written down of an apply for the next run of the app.
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 tempfile.workspace = true
 
 # What the tests have for a terraform, on every system (tests/runs).

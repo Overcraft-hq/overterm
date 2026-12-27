@@ -15,6 +15,7 @@ use overterm_terraform::disk::Root;
 use overterm_terraform::hidden::Hidden;
 
 use crate::ask::{Ask, INIT};
+use crate::basis::{Basis, Ground};
 use crate::ending::{Early, Ending, Holds, Stopper, left_behind};
 use crate::environment::Purpose;
 use crate::heard::{Board, Ears, Heard, Told};
@@ -45,6 +46,10 @@ pub trait Work: sealed::Sealed + Unpin {
     #[doc(hidden)]
     const DOES: Does;
 
+    /// It has its turn, and terraform isn't started yet.
+    #[doc(hidden)]
+    fn begins(&mut self) {}
+
     /// `None` where the exit code says that it failed.
     #[doc(hidden)]
     fn done(self, exit: Exit, told: &Told) -> Option<io::Result<Self::Done>>;
@@ -61,12 +66,19 @@ pub(crate) mod sealed {
 pub struct Init(());
 
 #[derive(Debug)]
-pub struct Plan<O>(O);
+pub struct Plan<O> {
+    out: O,
+    ground: Ground,
+    before: Option<Basis>,
+}
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Planned<P> {
     pub plan: P,
     pub has_changes: bool,
+    /// What it was made with; `None` where that changed meanwhile. It can be read all the
+    /// same, and isn't applied.
+    pub basis: Option<Basis>,
 }
 
 impl Work for Init {
@@ -82,13 +94,19 @@ impl<O: Out + Unpin> Work for Plan<O> {
     type Done = Planned<O::Plan>;
     const DOES: Does = Does::Plan;
 
+    fn begins(&mut self) {
+        self.before = Some(self.ground.now());
+    }
+
     fn done(self, exit: Exit, _: &Told) -> Option<io::Result<Self::Done>> {
         let has_changes = match exit {
             Exit::Code(0) => false,
             Exit::Code(2) => true,
             _ => return None,
         };
-        Some(self.0.take().map(|plan| Planned { plan, has_changes }))
+        let now = self.ground.now();
+        let basis = self.before.filter(|before| before.differs(&now).is_none());
+        Some(self.out.take().map(|plan| Planned { plan, has_changes, basis }))
     }
 }
 
@@ -107,7 +125,7 @@ impl Terraform {
         out: O,
     ) -> Result<Waiting<Plan<O>>, Refused> {
         let arguments = ask.arguments(out.path())?;
-        self.line_up(root, Plan(out), arguments).await
+        self.line_up(root, Plan { out, ground: self.ground(), before: None }, arguments).await
     }
 
     async fn line_up<W: Work>(
@@ -137,6 +155,17 @@ impl Terraform {
         let runner = self.runs().long.clone();
         let holds = if is_init { Holds::Folder } else { Holds::Lock };
         Ok(Waiting(Some(Ready { runner, command, holds, work, place })))
+    }
+
+    pub(crate) fn ground(&self) -> Ground {
+        Ground { program: self.program().to_owned(), folder: self.folder().to_owned() }
+    }
+
+    /// What a plan and an apply of `root` have to themselves: its state, or the folder where
+    /// nobody can say which that is.
+    pub(crate) fn state_of(&self, root: &Root, workspace: &str) -> Shared {
+        let identity = root.backend().and_then(|it| it.identity(workspace, self.folder()));
+        identity.map_or_else(|| self.own(), Shared::State)
     }
 
     /// What `init` keeps in this folder.
@@ -176,10 +205,11 @@ pub(crate) struct Ready<W> {
     pub(crate) place: Place,
 }
 
-impl<W> Ready<W> {
+impl<W: Work> Ready<W> {
     /// Once it has the turn.
     pub(crate) fn start(self) -> Going<W> {
-        let Self { runner, command, holds, work, place } = self;
+        let Self { runner, command, holds, mut work, place } = self;
+        work.begins();
         let insist = Insist::new();
         let run = holds.run(command, &insist);
         let board = Board::default();
@@ -191,6 +221,13 @@ impl<W> Ready<W> {
 }
 
 impl<W> Waiting<W> {
+    /// Waits for its turn, and starts nothing: awaited itself, it starts at once then.
+    pub async fn turn(&self) {
+        if let Some(ready) = &self.0 {
+            ready.place.turn().await;
+        }
+    }
+
     /// Whose run it waits for, of Overterm's own. That one may change while it waits, as
     /// others before it go; asked again, it is the one of now.
     pub fn behind(&self) -> Option<Who> {

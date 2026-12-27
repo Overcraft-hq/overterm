@@ -85,7 +85,7 @@ fn the_exit_code_says_whether_there_is_a_plan() {
         block_on(plan(&desk).ended()).unwrap()
     };
     let changed = ended("2");
-    let Outcome::Done(Planned { plan, has_changes: true }) = changed.outcome else {
+    let Outcome::Done(Planned { plan, has_changes: true, .. }) = changed.outcome else {
         panic!("{changed:?}")
     };
     assert_eq!((&*plan, changed.told.counts.unwrap().add), ("a plan", 1));

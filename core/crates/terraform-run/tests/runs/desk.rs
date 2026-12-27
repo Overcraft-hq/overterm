@@ -21,6 +21,24 @@ pub const SECRET: &str = "acme-hunter2";
 const WAIT_FOR: &str = "wait_for() { n=0; while [ ! -e \"$1\" ] && [ $n -lt 1500 ]; do \
                             n=$((n+1)); /bin/sleep 0.02; done; }; ";
 
+/// Ends when there is the file `go`, and writes down who has interrupted it until then,
+/// each by its number. A shell's `trap` doesn't say who, and that its children die of the
+/// same interrupt is one more thing to think of.
+#[cfg(unix)]
+const HEARS: &str = r#"
+use POSIX ();
+my $hears = POSIX::SigAction->new(sub {
+    open my $file, '>>', 'heard';
+    syswrite $file, $_[1]{pid} . "\n";
+}, POSIX::SigSet->new(), POSIX::SA_SIGINFO());
+$hears->safe(0);
+POSIX::sigaction(POSIX::SIGINT(), $hears);
+open my $ready, '>', 'ready';
+close $ready;
+for (1..1500) { last if -e 'go'; select undef, undef, undef, 0.02; }
+exit 1;
+"#;
+
 /// A computer of the test's own, with a checkout and a stand-in in `~/bin`.
 pub struct Desk {
     pub platform: Platform,
@@ -37,6 +55,13 @@ impl Desk {
         let desk = Self { platform, processes: Processes::new(Guard::Nobody).unwrap(), root };
         desk.program("bin", "terraform");
         fs::create_dir_all(desk.checkout().join("envs/dev")).unwrap();
+        desk
+    }
+
+    /// With somebody to look after what outlives the app.
+    pub fn launching() -> Self {
+        let mut desk = Self::new();
+        desk.processes = Processes::new(Guard::Program(STAND_IN.into())).unwrap();
         desk
     }
 
@@ -81,6 +106,26 @@ impl Desk {
     pub fn does(&self, command: &str, script: &str) {
         let script = format!("cd '{}'; {WAIT_FOR}{script}", self.bin().display());
         self.says(&format!("{command}.sh"), script);
+    }
+
+    /// `command` hears interrupts, once there is the file `ready`.
+    #[cfg(unix)]
+    pub fn hears(&self, command: &str) {
+        self.says("hears.pl", HEARS);
+        self.does(command, "exec /usr/bin/perl hears.pl");
+    }
+
+    /// How often it was interrupted, all by this process: `at_least` times, and as often as
+    /// more have come a while after that.
+    #[cfg(unix)]
+    #[track_caller]
+    pub fn interrupts(&self, at_least: usize) -> usize {
+        let heard = || fs::read_to_string(self.bin().join("heard")).unwrap_or_default();
+        eventually("it is interrupted", || heard().lines().count() >= at_least);
+        std::thread::sleep(Duration::from_millis(300));
+        let own = std::process::id().to_string();
+        assert!(heard().lines().all(|by| by == own), "{own}: {}", heard());
+        heard().lines().count()
     }
 
     /// A shell's, with what no terraform here may have.

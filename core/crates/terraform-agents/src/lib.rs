@@ -34,6 +34,7 @@ use overterm_bridge::{Answer, Call, Feature, Tool, ToolError};
 use overterm_git::program::Git;
 use overterm_platform::process::{Environment, Processes};
 use overterm_platform::{Folder, Platform};
+pub use overterm_terraform::apply::Mark;
 use overterm_terraform::backend::{Backend, Identity};
 use overterm_terraform::said::cut;
 use overterm_terraform_run::Runs;
@@ -64,13 +65,6 @@ pub struct About<'a> {
     pub backend: Option<&'a Backend>,
     /// Which state it is, where the settings say it.
     pub identity: Option<&'a Identity>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Mark {
-    pub is_production: bool,
-    /// Whether things may be made there, where the person has said so either way.
-    pub is_writable: Option<bool>,
 }
 
 /// What the tools work with. One for the app.

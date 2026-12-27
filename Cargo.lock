@@ -4973,6 +4973,8 @@ dependencies = [
  "overterm-masking",
  "overterm-platform",
  "overterm-terraform",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 
