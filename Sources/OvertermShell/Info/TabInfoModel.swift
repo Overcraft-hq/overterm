@@ -260,7 +260,7 @@ package final class TabInfoModel: ObservableObject {
             guard let self else { return }
             self.readingTerraform = false
             if self.terraform != rows { self.terraform = rows }
-            TerraformRootStore.shared.rememberProduction(rows.compactMap(\.rememberIdentity))
+            TerraformRootStore.shared.rememberProduction(rows.flatMap(\.rememberIdentities))
         }
     }
 

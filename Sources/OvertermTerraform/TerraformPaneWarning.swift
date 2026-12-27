@@ -169,9 +169,9 @@ package struct TerraformPaneWarning: Equatable, Sendable {
     package var inheritedWorkspace: String?
     package var inheritedDataDir = false
     package var isWrite = false
-    /// The state identity to keep as production (`TerraformRootCard.identityToRemember`):
+    /// The state identities to keep as production (`TerraformRootCard.identitiesToRemember`):
     /// production by a mark on the root's own names, the run's var files among them.
-    package var rememberIdentity: TerraformMarkedIdentity?
+    package var rememberIdentities: [TerraformMarkedIdentity] = []
     /// The state it touches: a write there makes Overterm's plans of it stale (3.6).
     package var identity: TerraformStateIdentity?
     /// The checkout it runs in, by its folder's name: "applied from `bump-eks`".
@@ -225,14 +225,13 @@ package struct TerraformPaneWarning: Equatable, Sendable {
         let (verdict, identity) = TerraformRootCard.verdict(
             path: path, folder: folder, facts: facts, workspace: workspace, varFiles: names, awsProfile: awsProfile, terragruntTree: terragruntTree,
             settings: settings, productionIdentities: identities)
-        let remember = TerraformRootCard.identityToRemember(
-            verdict: verdict, identity: identity, awsProfile: awsProfile, path: path, folder: folder, facts: facts, workspace: workspace,
-            varFiles: names, terragruntTree: terragruntTree, settings: settings, productionIdentities: identities)
+        let remember = TerraformRootCard.identitiesToRemember(
+            path: path, folder: folder, facts: facts, workspace: workspace, varFiles: names, terragruntTree: terragruntTree, settings: settings)
         return TerraformPaneWarning(
             tool: tool, operation: operation, root: TerraformRootSettings.entry(for: path, in: settings.roots)?.displayName ?? (path.isEmpty ? folder.lastPathComponent : path),
             workspace: workspace, backend: TerraformStateIdentity.summary(of: facts.backend, workspace: workspace), awsProfile: awsProfile,
             rootClass: verdict.rootClass, reason: verdict.reason, probably: probably, inheritedWorkspace: workspaceVariable,
-            inheritedDataDir: dataDirVariable != nil, isWrite: isWrite, rememberIdentity: remember, identity: identity,
+            inheritedDataDir: dataDirVariable != nil, isWrite: isWrite, rememberIdentities: remember, identity: identity,
             worktree: checkout?.lastPathComponent)
     }
 
@@ -428,7 +427,7 @@ package final class TerraformPaneMonitor: ObservableObject {
         if asks != found.asks { asks = found.asks }
         for tag in found.sensitive { panes[tag]?.terraformSensitive = true }
         TerraformRootStore.shared.rememberProduction(
-            found.warnings.values.compactMap(\.rememberIdentity) + found.asks.values.compactMap { $0.warning?.rememberIdentity })
+            found.warnings.values.flatMap(\.rememberIdentities) + found.asks.values.flatMap { $0.warning?.rememberIdentities ?? [] })
     }
 
     /// A terraform write a pane's command line finished: its folder, its line.
@@ -630,7 +629,7 @@ package struct TerraformInfoRow: Equatable, Sendable {
     package var providers: Int
     package var dataBytes: UInt64?
     /// What Tab Info's caller keeps as production (`TerraformRootStore`).
-    package var rememberIdentity: TerraformMarkedIdentity?
+    package var rememberIdentities: [TerraformMarkedIdentity] = []
 
     private static let sizeLock = NSLock()
     nonisolated(unsafe) private static var sizes: [String: (at: Date, bytes: UInt64)] = [:]
@@ -659,7 +658,7 @@ package struct TerraformInfoRow: Equatable, Sendable {
             runFiles: process.line.namedFiles, probably: false, settings: settings, identities: identities)
         return TerraformInfoRow(
             pid: process.pid, operation: operation, root: warning.root, workspace: warning.workspace, production: warning.isProduction,
-            started: process.started, providers: process.providers, dataBytes: dataSize(of: folder), rememberIdentity: warning.rememberIdentity)
+            started: process.started, providers: process.providers, dataBytes: dataSize(of: folder), rememberIdentities: warning.rememberIdentities)
     }
 
     /// "2m 14s", from a start in µs since 1970.

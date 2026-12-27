@@ -21,7 +21,7 @@ package struct TerraformClassSettings: Equatable, Sendable {
     @MainActor package static var current: TerraformClassSettings {
         let settings = Settings.shared
         return TerraformClassSettings(
-            pattern: settings.terraformProductionPattern, accounts: Set(settings.terraformProductionAccounts), roots: settings.terraformRoots,
+            pattern: settings.terraformProductionPattern, accounts: Set(settings.terraformProductionAccounts.map(TerraformClassifier.account)), roots: settings.terraformRoots,
             kubeContexts: settings.kubernetesContexts.compactMapValues(\.contextClass))
     }
 }
@@ -106,7 +106,9 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
             varFiles: varFiles, awsProfile: awsProfile, config: facts.config, terragruntTree: terragruntTree)
     }
 
-    /// The class of `facts`' root for `workspace` (its own by default).
+    /// The class of `facts`' root for `workspace` (its own by default), and
+    /// the state in effect. A backend changed in the files but not yet
+    /// initialised is asked about too: the next `init` goes there.
     package static func verdict(
         path: String, folder: URL, facts: TerraformRootFacts, workspace: String? = nil, varFiles: [String], awsProfile: String?,
         terragruntTree: Bool, settings: TerraformClassSettings, productionIdentities: Set<TerraformStateIdentity>
@@ -116,31 +118,45 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
         let identity = TerraformStateIdentity.of(backend: backend, workspace: workspace, root: folder)
         let signals = signals(path: path, facts: facts, workspace: workspace, varFiles: varFiles, awsProfile: awsProfile, terragruntTree: terragruntTree)
         let verdict = TerraformClassifier.classify(
-            signals, backend: backend, lockProviders: facts.lockProviders, identity: identity, productionIdentities: productionIdentities,
+            signals, backend: backend, lockProviders: facts.lockProviders,
+            identities: backends(of: facts).compactMap { TerraformStateIdentity.of(backend: $0, workspace: workspace, root: folder) },
+            productionIdentities: productionIdentities,
             set: TerraformRootSettings.entry(for: path, in: settings.roots)?.rootClass, pattern: settings.regex,
             accounts: settings.accounts, kubeContexts: settings.kubeContexts)
         return (verdict, identity)
     }
 
-    /// The identity to remember as production for this verdict, with its
-    /// mark: production by a mark on something tied to the root or its
-    /// state — its workspace, path, backend, var files, providers, its
-    /// class — and not by `AWS_PROFILE` alone, the environment's
-    /// (the app's login shell's, or a process's), which follows whoever
-    /// exported it rather than the state: one `export
-    /// AWS_PROFILE=acme-prod-admin` would otherwise make every state
-    /// production for good. Nil when there is nothing to remember.
-    package static func identityToRemember(
-        verdict: TerraformClassifier.Verdict, identity: TerraformStateIdentity?, awsProfile: String?, path: String, folder: URL,
-        facts: TerraformRootFacts, workspace: String, varFiles: [String], terragruntTree: Bool, settings: TerraformClassSettings,
-        productionIdentities: Set<TerraformStateIdentity>
-    ) -> TerraformMarkedIdentity? {
-        guard let mark = verdict.mark, let identity else { return nil }
-        guard awsProfile != nil else { return TerraformMarkedIdentity(identity, mark) }
-        let (without, _) = Self.verdict(
-            path: path, folder: folder, facts: facts, workspace: workspace, varFiles: varFiles, awsProfile: nil, terragruntTree: terragruntTree,
-            settings: settings, productionIdentities: productionIdentities)
-        return without.mark.map { TerraformMarkedIdentity(identity, $0) }
+    /// The backends a root names: `init`'s record, which is what terraform
+    /// reads now, and the files', where they say another one.
+    private static func backends(of facts: TerraformRootFacts) -> [TerraformConfigFacts.Backend] {
+        var backends = [facts.backend]
+        if let config = facts.config.backend, config != facts.backend { backends.append(config) }
+        return backends
+    }
+
+    /// The states to remember as production, each with its mark: production
+    /// by a mark on something tied to the root or that very state — its
+    /// workspace, path, backend, var files, providers, its class. Never by
+    /// what the root's other backend names: a root moving from a
+    /// development bucket to production's leaves a state behind that is
+    /// none. And not by `AWS_PROFILE` alone, the environment's (the app's
+    /// login shell's, or a process's), which follows whoever exported it
+    /// rather than the state: one `export AWS_PROFILE=acme-prod-admin`
+    /// would otherwise make every state production for good.
+    package static func identitiesToRemember(
+        path: String, folder: URL, facts: TerraformRootFacts, workspace: String, varFiles: [String], terragruntTree: Bool,
+        settings: TerraformClassSettings
+    ) -> [TerraformMarkedIdentity] {
+        backends(of: facts).compactMap { backend in
+            guard let identity = TerraformStateIdentity.of(backend: backend, workspace: workspace, root: folder) else { return nil }
+            var signals = signals(path: path, facts: facts, workspace: workspace, varFiles: varFiles, awsProfile: nil, terragruntTree: terragruntTree)
+            signals.backends = [backend]
+            let verdict = TerraformClassifier.classify(
+                signals, backend: backend, lockProviders: facts.lockProviders, identities: [], productionIdentities: [],
+                set: TerraformRootSettings.entry(for: path, in: settings.roots)?.rootClass, pattern: settings.regex,
+                accounts: settings.accounts, kubeContexts: settings.kubeContexts)
+            return verdict.mark.map { TerraformMarkedIdentity(identity, $0) }
+        }
     }
 
     package static func make(
@@ -157,16 +173,13 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
         card.backendChanged = TerraformStateIdentity.changedSinceInit(config: facts.config.backend, record: facts.initRecord)
         card.terragruntTree = terragruntTree
         for workspace in Set(facts.localWorkspaces + [facts.workspace, "default"]).sorted() {
-            let (each, eachIdentity) = Self.verdict(
+            let (each, _) = Self.verdict(
                 path: path, folder: url, facts: facts, workspace: workspace, varFiles: root.autoVarFiles, awsProfile: awsProfile,
                 terragruntTree: terragruntTree, settings: settings, productionIdentities: productionIdentities)
             card.workspaceClasses[workspace] = each.rootClass
-            if let remembered = identityToRemember(
-                verdict: each, identity: eachIdentity, awsProfile: awsProfile, path: path, folder: url, facts: facts, workspace: workspace,
-                varFiles: root.autoVarFiles, terragruntTree: terragruntTree, settings: settings, productionIdentities: productionIdentities)
-            {
-                card.rememberedIdentities.append(remembered)
-            }
+            card.rememberedIdentities += identitiesToRemember(
+                path: path, folder: url, facts: facts, workspace: workspace, varFiles: root.autoVarFiles, terragruntTree: terragruntTree,
+                settings: settings)
         }
         return card
     }

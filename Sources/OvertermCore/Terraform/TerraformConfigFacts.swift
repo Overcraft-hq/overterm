@@ -15,18 +15,18 @@ package struct TerraformConfigFacts: Equatable, Sendable {
     /// `secret_key`, `token`, `*_pem` are never decoded. Never
     /// `Secrets.isSecret` here: its match on `KEY` would hide the S3 `key`.
     package static let backendKeys: Set<String> = [
-        "bucket", "key", "prefix", "region", "profile", "role_arn", "organization", "address", "path", "workspace_dir", "workspace_key_prefix",
+        "bucket", "key", "prefix", "region", "profile", "role_arn", "organization", "address", "endpoint", "path", "workspace_dir", "workspace_key_prefix",
         "use_lockfile", "dynamodb_table", "storage_account_name", "container_name", "secret_suffix", "hostname", "namespace", "schema_name",
         "config_context",
     ]
 
     /// A backend key's value as it is kept: an `address` (http's, and any
-    /// URL) loses its userinfo, query and fragment at decode —
+    /// URL) or an `endpoint` (S3's, another store's than AWS') loses its userinfo, query and fragment at decode —
     /// `https://ci:glpat-…@gitlab.example/…/state/prod?token=…` is kept as
     /// `https://gitlab.example/…/state/prod` (4.11: host and path; 5.6
     /// rule 11: a credential is never decoded). Nil drops the key.
     package static func kept(_ key: String, _ value: String) -> String? {
-        guard key == "address" else { return value }
+        guard key == "address" || key == "endpoint" else { return value }
         return addressWithoutCredentials(value)
     }
 
