@@ -111,6 +111,20 @@ pub fn plain(path: &Path) -> PathBuf {
     rest.map_or_else(|| path.to_owned(), PathBuf::from)
 }
 
+/// The other way round: a full path that Windows takes as it is, however long,
+/// and with a point or a space at the end of a name, which it leaves out of
+/// others. `name.` would be another file.
+pub fn verbatim(path: &Path) -> PathBuf {
+    let Some(text) = path.to_str() else { return path.to_owned() };
+    let text = text.replace('/', r"\");
+    match text.as_bytes() {
+        [b'\\', b'\\', b'?' | b'.', ..] => path.to_owned(),
+        [b'\\', b'\\', ..] => format!(r"\\?\UNC\{}", &text[2..]).into(),
+        [_, b':', b'\\', ..] => format!(r"\\?\{text}").into(),
+        _ => path.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -126,6 +140,21 @@ mod tests {
             (r"C:\x", r"C:\x"),
         ] {
             assert_eq!(plain(Path::new(given)), Path::new(expected));
+        }
+    }
+
+    #[test]
+    fn a_path_that_is_taken_as_it_is() {
+        for (given, expected) in [
+            (r"C:\a b\c.", r"\\?\C:\a b\c."),
+            (r"C:\a/b/c", r"\\?\C:\a\b\c"),
+            (r"\\server\share\x", r"\\?\UNC\server\share\x"),
+            (r"\\?\C:\x", r"\\?\C:\x"),
+            (r"\\?\Volume{1}\x", r"\\?\Volume{1}\x"),
+            (r"C:x", r"C:x"),
+        ] {
+            assert_eq!(verbatim(Path::new(given)), Path::new(expected));
+            assert_eq!(plain(&verbatim(Path::new(expected))), plain(Path::new(expected)));
         }
     }
 

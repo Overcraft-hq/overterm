@@ -14,4 +14,4 @@ mod listing;
 #[cfg(windows)]
 pub use self::calls::{Reader, is_mount, look, quiet, volume};
 #[cfg(windows)]
-pub use self::listing::plain;
+pub use self::listing::{plain, verbatim};

@@ -7,12 +7,13 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use super::{Item, changed};
-use crate::system::windows::calls;
+use crate::system::windows::{self, calls};
 use crate::system::{Kind, Look, Reader};
 use crate::tree::Identity;
 
 #[derive(Debug)]
 pub struct Held {
+    /// As Windows takes it to the letter: what is removed is what was listed.
     path: PathBuf,
     folder: fs::File,
 }
@@ -32,7 +33,7 @@ impl Held {
         if calls::path_of(&folder)? != real {
             return Err(io::Error::other("its folder isn’t where it was looked at"));
         }
-        Ok(Self { path: real.to_owned(), folder })
+        Ok(Self { path: windows::verbatim(real), folder })
     }
 
     pub fn look(&self, name: &OsStr) -> io::Result<Look> {
@@ -70,11 +71,7 @@ impl Held {
     pub fn remove_file(&self, name: &OsStr) -> io::Result<()> {
         let path = self.path.join(name);
         // A link to a folder is a folder to Windows; only the link goes.
-        if fs::symlink_metadata(&path)?.is_dir() || calls::is_folder(&path)? {
-            fs::remove_dir(path)
-        } else {
-            fs::remove_file(path)
-        }
+        if calls::is_folder(&path)? { remove_dir(&path) } else { fs::remove_file(path) }
     }
 
     /// `folder`, emptied, is what `name` was. Only an empty folder goes, and of
@@ -85,8 +82,23 @@ impl Held {
             return Err(changed());
         }
         drop(folder);
-        fs::remove_dir(path)
+        remove_dir(&path)
     }
+}
+
+/// An empty folder, or a link to one. Windows keeps one that is marked as only
+/// for reading, which says nothing about what may be done in it; for files the
+/// library sees to that.
+fn remove_dir(path: &Path) -> io::Result<()> {
+    let Err(error) = fs::remove_dir(path) else { return Ok(()) };
+    let mut mark = fs::symlink_metadata(path)?.permissions();
+    if error.kind() != io::ErrorKind::PermissionDenied || !mark.readonly() {
+        return Err(error);
+    }
+    #[allow(clippy::permissions_set_readonly_false, reason = "it is one mark on Windows")]
+    mark.set_readonly(false);
+    fs::set_permissions(path, mark)?;
+    fs::remove_dir(path)
 }
 
 /// Moves what went to the recycle bin back, but over nothing.

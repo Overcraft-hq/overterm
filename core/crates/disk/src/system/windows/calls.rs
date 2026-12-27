@@ -139,7 +139,7 @@ pub fn is_folder(path: &Path) -> io::Result<bool> {
 
 /// Another name for `from`, on the same disk and only where there is nothing.
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
-    let (from, to) = (wide(from), wide(to));
+    let (from, to) = (wide(&listing::verbatim(from)), wide(&listing::verbatim(to)));
     let flags = MOVE_FILE_FLAGS(0);
     // SAFETY: two texts with their ends.
     unsafe { MoveFileExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), flags) }?;

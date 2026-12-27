@@ -185,8 +185,10 @@ mod tests {
         let platform = overterm_platform::Platform::isolated(APP).unwrap();
         let environment = platform.environment();
         let cmd = find_program("cmd.exe", &environment).unwrap();
-        let made =
-            Command::new(cmd, environment.clone()).args(["/c", "mklink", "/J"]).arg(at).arg(to);
+        // With a `/` in it `cmd` takes a part of a path for a switch.
+        let plain = |path: &Path| path.components().collect::<std::path::PathBuf>();
+        let made = Command::new(cmd, environment.clone()).args(["/c", "mklink", "/J"]);
+        let made = made.arg(plain(at)).arg(plain(to));
         let processes = Processes::new(Guard::Nobody).unwrap();
         let run = Run::new(made);
         assert!(processes.run(run, &Default::default()).unwrap().succeeded());
@@ -203,6 +205,83 @@ mod tests {
         assert_eq!(removal, Removal { removed: 8, stop: None });
         assert!(!top.join("out").exists());
         assert!(top.join("kept/c.txt").exists() && top.join("beside.txt").exists());
+    }
+
+    #[test]
+    fn what_is_only_for_reading_goes_too() {
+        let (_own, top) = own();
+        let only_read = |path: &Path| {
+            let mut mark = fs::metadata(path).unwrap().permissions();
+            mark.set_readonly(true);
+            fs::set_permissions(path, mark).unwrap();
+        };
+        write(&top.join("out/deep/a.o"), "x");
+        only_read(&top.join("out/deep/a.o"));
+        // Elsewhere nothing goes from such a folder, and that is said.
+        if cfg!(windows) {
+            only_read(&top.join("out/deep"));
+            only_read(&top.join("out"));
+        }
+        let removal = remove(&top.join("out"), Limits::default());
+        assert_eq!(removal, Removal { removed: 3, stop: None });
+        assert!(!top.join("out").exists());
+    }
+
+    /// A path through a folder that is held leads there for as long as it is.
+    #[cfg(windows)]
+    #[test]
+    fn nobody_renames_a_folder_that_is_held_nor_one_above_it() {
+        let (_own, top) = own();
+        write(&top.join("a/b/c/x"), "x");
+        let held = Held::open(&top.join("a").join("b")).unwrap();
+        assert!(fs::rename(top.join("a/b"), top.join("a/other")).is_err());
+        assert!(fs::rename(top.join("a"), top.join("other")).is_err());
+        // What is in it may still be.
+        fs::rename(top.join("a/b/c"), top.join("a/b/d")).unwrap();
+        drop(held);
+        fs::rename(top.join("a"), top.join("other")).unwrap();
+        assert!(top.join("other/b/d/x").exists());
+    }
+
+    /// A program has a file open that it lets nobody remove.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_is_in_use_stops_it() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (_own, top) = own();
+        write(&top.join("out/deep/used"), "x");
+        /// `FILE_SHARE_READ`.
+        const OTHERS_READ: u32 = 1;
+        let file = fs::File::options()
+            .read(true)
+            .share_mode(OTHERS_READ)
+            .open(top.join("out/deep/used"))
+            .unwrap();
+        let removal = remove(&top.join("out"), Limits::default());
+        let stop = removal.stop.unwrap();
+        assert_eq!((removal.removed, &*stop.at.replace('\\', "/")), (0, "deep/used"));
+        assert!(top.join("out/deep/used").exists());
+        drop(file);
+        let removal = remove(&top.join("out"), Limits::default());
+        assert_eq!(removal, Removal { removed: 3, stop: None });
+    }
+
+    /// `name.` and `name` are two files, and to most programs one.
+    #[cfg(windows)]
+    #[test]
+    fn a_name_that_ends_in_a_point_is_its_own() {
+        let (_own, top) = own();
+        write(&top.join("out/name"), "x");
+        let exact = crate::system::windows::verbatim(&top.join("out"));
+        fs::write(exact.join("name."), "y").unwrap();
+        let held = Held::open(&top.join("out")).unwrap();
+        held.remove_file(OsStr::new("name.")).unwrap();
+        assert!(top.join("out/name").exists());
+        assert_eq!(fs::read_to_string(top.join("out/name")).unwrap(), "x");
+        drop(held);
+        fs::write(exact.join("name."), "y").unwrap();
+        let removal = remove(&top.join("out"), Limits::default());
+        assert_eq!(removal, Removal { removed: 3, stop: None });
     }
 
     #[test]
