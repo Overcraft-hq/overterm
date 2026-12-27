@@ -82,6 +82,8 @@ mod tests {
             ..Default::default()
         };
         assert_eq!((chart.to_string(), chart.repository()), ("api@1.4.2".into(), None));
+        let helm = Source { url: "https://charts.acme.example/acme/web".into(), ..chart };
+        assert_eq!(helm.repository(), None, "charts are in no git repository");
         let bucket = Source { url: "s3://acme/x".into(), ..Default::default() };
         assert_eq!(bucket.to_string(), "s3://acme/x");
         let path = Source { path: Some("./apps".into()), ..Default::default() };

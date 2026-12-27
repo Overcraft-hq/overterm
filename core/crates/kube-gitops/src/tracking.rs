@@ -40,16 +40,12 @@ pub struct Identity<'a> {
     pub name: &'a str,
 }
 
-const LONGEST: usize = 1024;
 const LONGEST_NAME: usize = 253;
 /// A namespace, a kind, a label's value.
 const LONGEST_LABEL: usize = 63;
 
 impl TrackingId {
     pub fn of(mark: &str) -> Option<Self> {
-        if mark.len() > LONGEST {
-            return None;
-        }
         let mut parts = mark.split(':');
         let (app, what, place) = (parts.next()?, parts.next()?, parts.next()?);
         let (group, kind) = what.split_once('/')?;

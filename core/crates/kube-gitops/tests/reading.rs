@@ -161,6 +161,15 @@ fn an_address_loses_what_signs_in() {
     let queried = to("https://kube.acme.example:6443/?token=hunter22&x=1");
     assert!(!format!("{queried:?}").contains("hunter22"), "{queried:?}");
 
+    // In whatever stands where a name should.
+    let path = format!("https://u:{TOKEN}@git.acme.example/x");
+    let object = application_with(
+        json!({ "source": { "path": path } }),
+        json!({ "summary": { "images": [path] } }),
+    );
+    assert_eq!(object.sources[0].path.as_deref(), Some("https://git.acme.example/x"));
+    assert!(!format!("{object:?}").contains(TOKEN));
+
     let bucket = flux(
         Role::Bucket,
         "acme-bucket",
@@ -194,6 +203,10 @@ fn an_application_as_it_is_read() {
     assert_eq!(api.revisions.wanted, ["1.5.0", TARGET], "one for each source");
     assert_eq!(api.revision(), "→ 1.5.0 · 77e1a02", "nothing was deployed yet");
     assert_eq!(find("acme-web", Role::Application).revision(), "5d0c1e2 → 77e1a02");
+    let same = json!({
+        "sync": { "status": "OutOfSync", "revision": TARGET }, "history": [{ "revision": TARGET }],
+    });
+    assert_eq!(application_with(json!({}), same).revision(), "77e1a02", "somebody changed it here");
     let values: Vec<_> = api.sources.iter().map(|source| source.values_for.as_deref()).collect();
     assert_eq!(values, [None, Some("values")]);
 
@@ -304,6 +317,61 @@ fn fluxs_objects_as_they_are_read() {
 }
 
 #[test]
+fn what_fluxs_objects_say_in_other_ways() {
+    let own = |role, spec, status| read(&flux(role, "x", spec, status));
+    // A release goes to its own namespace where it names none.
+    let release = own(Role::HelmRelease, json!({}), json!({}));
+    let here = Destination { elsewhere: None, namespace: Some("flux-system".into()) };
+    assert_eq!(release.destination, Some(here));
+    let config = json!({ "kubeConfig": { "configMapRef": { "name": "edge" } } });
+    let remote = own(Role::Kustomization, config, json!({}));
+    assert_eq!(remote.elsewhere(), Some("spec.kubeConfig.configMapRef edge"));
+    let odd = own(Role::HelmRelease, json!({ "kubeConfig": {} }), json!({}));
+    assert_eq!(odd.elsewhere(), Some("spec.kubeConfig"), "elsewhere all the same");
+
+    let followed = own(Role::OciRepository, json!({ "url": "oci://ghcr.io/acme/x" }), json!({}));
+    assert_eq!(followed.flux().unwrap().follows, None);
+    let going = own(Role::Kustomization, json!({ "suspend": false }), json!({}));
+    assert_eq!(going.flux().unwrap().suspended, None);
+    let unsaid = json!({ "conditions": [{ "type": "Ready", "message": "x" }] });
+    let unsaid = own(Role::Kustomization, json!({}), unsaid);
+    assert_eq!(unsaid.condition("Ready").unwrap().status, "Unknown");
+}
+
+#[test]
+fn who_changed_an_object_last() {
+    let entry = |manager: &str, since, fields: Value| json!({ "manager": manager, "time": ago(since), "fieldsV1": { "f:spec": fields } });
+    let suspend = || json!({ "f:suspend": {} });
+    let fields = [
+        entry("ada", 500, suspend()),
+        entry("grace", 100, suspend()),
+        entry("flux", 50, json!({ "f:path": {} })),
+        entry("kubectl", 300, suspend()),
+    ];
+    let whole = flux(Role::Kustomization, "x", json!({ "suspend": true }), json!({}));
+    let object = read(&with_metadata(whole.clone(), json!({ "managedFields": fields })));
+    let suspended = object.flux().unwrap().suspended.clone().unwrap();
+    assert_eq!((suspended.at, suspended.by.as_deref()), (Some(NOW - 100_000), Some("grace")));
+    assert_eq!(object.spec_changed, Some(NOW - 50_000));
+    // Nobody remembers.
+    assert_eq!(read(&whole).flux().unwrap().suspended, Some(Default::default()));
+
+    let deleted = |at: Value| {
+        read(&with_metadata(whole.clone(), json!({ "deletionTimestamp": at }))).is_deleting
+    };
+    assert!(deleted(json!(ago(5))) && !deleted(Value::Null));
+}
+
+#[test]
+fn each_source_keeps_its_place_among_the_revisions() {
+    let wanted =
+        |sync: Value| application_with(json!({}), json!({ "sync": sync })).revisions.wanted;
+    assert_eq!(wanted(json!({ "revisions": ["1.5.0", 7, TARGET] })), ["1.5.0", "", TARGET]);
+    assert_eq!(wanted(json!({ "revisions": [], "revision": TARGET })), [TARGET]);
+    assert!(wanted(json!({ "revision": "" })).is_empty());
+}
+
+#[test]
 fn a_git_repository_follows_the_first_that_is_said() {
     let follows = |reference: Value| {
         let spec = json!({ "url": "https://git.acme.example/acme/shop", "ref": reference });
@@ -387,6 +455,10 @@ fn the_error_that_says_most_is_the_last_error() {
     assert_eq!(of(json!([retrying, stalled, failed])).as_deref(), Some("BuildFailed: the build"));
     assert_eq!(of(json!([retrying, stalled])).as_deref(), Some("InvalidPath: no path"));
     assert_eq!(of(json!([retrying])).as_deref(), Some("ProgressingWithRetry: again"));
+    let released = condition("Released", "False", "UpgradeFailed", "the release", 0);
+    let remediated = condition("Remediated", "False", "RollbackFailed", "the rollback", 0);
+    assert_eq!(of(json!([remediated, released])).as_deref(), Some("UpgradeFailed: the release"));
+    assert_eq!(of(json!([remediated])).as_deref(), Some("RollbackFailed: the rollback"));
     let long = of(json!([ready("False", "BuildFailed", &"x".repeat(1_000), 60)])).unwrap();
     assert_eq!(long.chars().count(), LINE);
 }

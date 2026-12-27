@@ -275,6 +275,31 @@ fn argo_cds_rules_in_their_order() {
 }
 
 #[test]
+fn what_auto_sync_does_by_itself_is_no_drift() {
+    let auto = || json!({ "syncPolicy": automated() });
+    let resource = json!({
+        "kind": "ConfigMap", "name": "a", "status": "OutOfSync", "requiresPruning": true,
+    });
+    let pruning = with(out_of_sync(Value::Null), json!({ "resources": [resource] }));
+    let pruning = with_metadata(app(auto(), pruning), json!({ "creationTimestamp": ago(60) }));
+    is(&now(&pruning), State::Progressing, "auto-sync on, syncing 77e1a02 soon");
+    let ending = out_of_sync(json!({
+        "phase": "Terminating", "startedAt": ago(60), "syncResult": { "revision": TARGET },
+    }));
+    is(&now(&app(auto(), ending)), State::Progressing, "auto-sync on, syncing 77e1a02 soon");
+
+    // One that was never synced: since it was made.
+    let made = |since| {
+        let whole = app(auto(), out_of_sync(Value::Null));
+        now(&with_metadata(whole, json!({ "creationTimestamp": ago(since) })))
+    };
+    is(&made(180), State::Progressing, "auto-sync on, syncing 77e1a02 soon");
+    let late = made(181);
+    is(&late, State::Drift, "auto-sync on, not started for 77e1a02");
+    assert_eq!(late.since, Some(NOW - 181_000));
+}
+
+#[test]
 fn argo_cds_edges_pass_with_time_alone() {
     // The last sync was of an older revision, 170 seconds ago.
     let not_started = app(
@@ -356,6 +381,13 @@ fn fluxs_edges_pass_with_time_alone() {
     is(&now(&reconciling), State::Progressing, "reconciling: applying");
     is(&at(&reconciling, NOW + 20_000, &[]), State::Stuck, "reconciling for 10m: applying");
 
+    // One that looks every minute isn't stuck after two.
+    let often = |since| {
+        let conditions = json!([condition("Reconciling", "True", "Progressing", "", since)]);
+        now(&kustomization("x", json!({ "interval": "1m" }), json!({ "conditions": conditions })))
+    };
+    assert_eq!((often(300).state, often(301).state), (State::Progressing, State::Stuck));
+
     // Its source has another revision than it tried.
     let source = flux(
         Role::GitRepository,
@@ -382,6 +414,15 @@ fn fluxs_edges_pass_with_time_alone() {
         State::Drift,
         "fetched main@77e1a02, not applied; main@a77b0d1 applied",
     );
+    // It was fetched 30 seconds ago, and has an interval and a retry's; where
+    // that isn't said, two intervals.
+    let after = |whole: &Value, seconds: i64| at(whole, NOW + (seconds - 30) * 1_000, &peers).state;
+    let mut unsaid = behind.clone();
+    unsaid["spec"]["retryInterval"] = Value::Null;
+    for (whole, patience) in [(&behind, 360), (&unsaid, 600)] {
+        assert_eq!(after(whole, patience), State::Progressing);
+        assert_eq!(after(whole, patience + 1), State::Drift);
+    }
 
     // Its controller hasn't looked at its last change.
     let lagging = with_metadata(
@@ -403,6 +444,13 @@ fn fluxs_edges_pass_with_time_alone() {
     );
     assert_eq!(read(&lagging).spec_changed, Some(NOW - 30_000), "the newest who has its spec");
     is(&now(&lagging), State::Progressing, "Flux is looking at its latest change");
+    // Flux writes -1 before it has looked at all, and a server restored from a
+    // copy may be behind.
+    for seen in [-1, 5] {
+        let mut whole = lagging.clone();
+        whole["status"]["observedGeneration"] = json!(seen);
+        assert_eq!(now(&whole).state, State::Ready, "{seen}");
+    }
     is(
         &at(&lagging, NOW + MINUTE, &[]),
         State::Unknown,

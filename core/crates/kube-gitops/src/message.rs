@@ -69,6 +69,7 @@ mod tests {
             "\n  apiVersion: v1\n  kind: Secret\n  data:\n    pw: s3cr3t-sentinel",
             "\n---\nkind: Secret\nstringData:\n  pw: s3cr3t-sentinel",
             "\n- apiVersion: v1\n  stringData: {pw: s3cr3t-sentinel}",
+            "\nmetadata:\n  annotations: {pw: s3cr3t-sentinel}",
             "\r\n  data:\r\n    pw: s3cr3t-sentinel",
             r"\napiVersion: v1\nstringData:\n  pw: s3cr3t-sentinel",
             r#" {"apiVersion":"v1","data":{"pw":"s3cr3t-sentinel"}}"#,
