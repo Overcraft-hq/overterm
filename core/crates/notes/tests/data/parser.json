@@ -1,0 +1,170 @@
+[
+  {
+    "name": "front matter becomes properties",
+    "text": "---\ntitle: Plan\ntags: [work, project/overterm]\naliases:\n  - The plan\ndone: false\ncount: 3\n---\n# Heading",
+    "note": {
+      "properties": {"title": "Plan", "tags": ["work", "project/overterm"], "aliases": ["The plan"], "done": false, "count": 3},
+      "all_tags": ["work", "project/overterm"],
+      "aliases": ["The plan"],
+      "headings": [{"text": "Heading", "line": 8}],
+      "title": "Heading"
+    }
+  },
+  {
+    "name": "wikilinks with headings, blocks, aliases and embeds",
+    "text": "See [[Folder/Note#Part|this]], [[Other#^abc]] and ![[image.png]].",
+    "note": {
+      "links": [
+        {"target": "Folder/Note", "heading": "Part", "alias": "this", "is_embed": false, "says": "[[Folder/Note#Part|this]]"},
+        {"target": "Other", "block": "abc", "heading": null},
+        {"target": "image.png", "is_embed": true, "is_markdown": false, "says": "![[image.png]]"}
+      ]
+    }
+  },
+  {
+    "name": "Markdown links to the vault but not the web",
+    "text": "[a](My%20Note.md#Top) [b](https://x.dev) ![c](assets/p.png) [d](#local)",
+    "note": {
+      "links": [
+        {"target": "My Note.md", "heading": "Top", "alias": "a", "target_says": "My%20Note.md"},
+        {"target": "assets/p.png", "is_embed": true, "is_markdown": true}
+      ]
+    }
+  },
+  {
+    "name": "tags follow Obsidian's rules",
+    "text": "#todo and #área/sub, not a#b, not #123, (#paren) `#code`\n# Heading",
+    "note": {"all_tags": ["todo", "área/sub", "paren"], "headings": [{"text": "Heading"}]}
+  },
+  {
+    "name": "nothing is read from code",
+    "text": "```swift\n// [[NotALink]] #nottag\n# not a heading\n- [ ] not a task\n```\n`[[inline]]` [[Real]]\n~~~\nunterminated #x",
+    "note": {"links": [{"target": "Real"}], "tags": [], "headings": [], "tasks": []}
+  },
+  {
+    "name": "tasks know where their status is",
+    "text": "intro\n- [ ] one\n  * [x] two ^blk\n1. [/] three\n- [] not",
+    "note": {
+      "tasks": [
+        {"text": "one", "status": " ", "is_done": false, "line": 1, "says": " "},
+        {"text": "two ^blk", "status": "x", "is_done": true, "line": 2, "says": "x"},
+        {"text": "three", "status": "/", "is_done": false, "line": 3, "says": "/"}
+      ],
+      "blocks": [{"id": "blk", "line": 2}]
+    }
+  },
+  {
+    "name": "headings, and a carriage return before each line's end",
+    "text": "---\r\na: 1\r\n---\r\n## Two ##\r\n#Not\r\n###### Six\r\n",
+    "note": {
+      "properties": {"a": 1},
+      "headings": [{"text": "Two", "level": 2, "line": 3, "says": "## Two ##\r\n"}, {"text": "Six", "level": 6, "line": 5}],
+      "title": null
+    }
+  },
+  {
+    "name": "front matter that is never closed is text",
+    "text": "---\nnot: closed\n# Heading",
+    "note": {"front_matter": null, "properties": {}, "headings": [{"text": "Heading", "line": 2}]}
+  },
+  {
+    "name": "links know their line, and a title is no path",
+    "text": "---\na: 1\n---\nfirst\n  see [[A]] here\n[x](Note.md \"A title\") [y](<My Note.md>)",
+    "note": {
+      "links": [
+        {"target": "A", "line": 4, "context": "see [[A]] here"},
+        {"target": "Note.md", "line": 5},
+        {"target": "My Note.md", "line": 5}
+      ]
+    }
+  },
+  {
+    "name": "an anchor is found at its line",
+    "text": "---\ntags: [a]\n---\n# Plan\n\n## Next Steps \nA line. ^step1\n```\nnot here ^code\n```\n- item\n^tail\n",
+    "lines_of": {
+      "Plan": 3, "next steps": 5, "Plan#Next Steps": 5, "^step1": 6, "^tail": 11,
+      "^code": null, "Missing": null, "": null, "^": null
+    }
+  },
+
+  {
+    "name": "beyond Swift: a heading keeps the # that is its text",
+    "text": "# C#\n## F# ##\n### ###\n# ends #hash",
+    "note": {"headings": [{"text": "C#"}, {"text": "F#"}, {"text": "ends #hash"}]}
+  },
+  {
+    "name": "beyond Swift: code between two backticks may hold one",
+    "text": "``a ` [[no]] #no`` [[yes]]\n```inline``` #tag\n# Still read",
+    "note": {"links": [{"target": "yes"}], "all_tags": ["tag"], "headings": [{"text": "Still read"}]}
+  },
+  {
+    "name": "beyond Swift: a fence in a quote ends with it",
+    "text": "> ```sh\n> # not a heading [[no]]\n> ```\n> [[a]]\n> ~~~\n> #no\n[[b]]",
+    "note": {"links": [{"target": "a"}, {"target": "b"}], "tags": []}
+  },
+  {
+    "name": "beyond Swift: a shorter fence doesn't close a longer one",
+    "text": "````\n```\n[[no]]\n````\n[[yes]]",
+    "note": {"links": [{"target": "yes"}]}
+  },
+  {
+    "name": "beyond Swift: a tag may have an emoji",
+    "text": "#🚀 #a/👩‍👩‍👧. #1984 #2026-plan “#no” x #a…",
+    "note": {"all_tags": ["🚀", "a/👩‍👩‍👧", "2026-plan", "a"]}
+  },
+  {
+    "name": "beyond Swift: a picture that is a link is both",
+    "text": "[![logo](a%20b.png)](Home.md) [see [1]](c.md)",
+    "note": {
+      "links": [
+        {"target": "Home.md", "says": "[![logo](a%20b.png)](Home.md)", "is_embed": false},
+        {"target": "a b.png", "says": "![logo](a%20b.png)", "is_embed": true},
+        {"target": "c.md", "alias": "see [1]"}
+      ]
+    }
+  },
+  {
+    "name": "beyond Swift: brackets, escapes and schemes in a Markdown link",
+    "text": "[a](b(1).md) [c](d%23e.md#^id) [tel](tel:+1) [x](not a link.md) [y]() \\[z](n.md) [p](50%.md) [q](<r s.md> 'T')",
+    "note": {
+      "links": [
+        {"target": "b(1).md"},
+        {"target": "d#e.md", "block": "id", "heading": null, "target_says": "d%23e.md"},
+        {"target": "50%.md"},
+        {"target": "r s.md", "target_says": "r s.md"}
+      ]
+    }
+  },
+  {
+    "name": "beyond Swift: a link in a property's quotes is a link, a list in a list is not",
+    "text": "---\nup: \"[[Home|H]]\"\nalso: see [[Other]]\nlist:\n  - \"[[A#B]]\"\nraw: [[No]]\n---\n[[Body]]",
+    "note": {
+      "links": [
+        {"target": "Home", "alias": "H", "is_property": true, "line": 1, "context": "up: \"[[Home|H]]\""},
+        {"target": "Other", "line": 2},
+        {"target": "A", "heading": "B", "line": 4},
+        {"target": "Body", "is_property": false, "line": 7}
+      ]
+    }
+  },
+  {
+    "name": "beyond Swift: tags and aliases in their other shapes",
+    "text": "---\nTags: \"#a, b\"\ntag: 2026\naliases:\n---\n",
+    "note": {"all_tags": ["a", "b"], "aliases": []}
+  },
+  {
+    "name": "beyond Swift: properties that aren't YAML are none",
+    "text": "---\na: 1\n b: [\n---\n# H",
+    "note": {"properties": {}, "headings": [{"text": "H", "line": 4}]}
+  },
+  {
+    "name": "beyond Swift: a status past the first 65,536 characters",
+    "text": "- [🔥] hot\n- [x]\n- [x]no\n-[ ] no",
+    "note": {"tasks": [{"status": "🔥", "says": "🔥", "text": "hot"}]}
+  },
+  {
+    "name": "a table's bar, spaces and an empty link",
+    "text": "| [[ Plan \\| p ]] | [[]] | [[a\n]] [[[b]]] |",
+    "note": {"links": [{"target": "Plan", "alias": " p ", "target_says": "Plan"}, {"target": "b"}]}
+  }
+]

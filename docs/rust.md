@@ -21,6 +21,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
+| `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
@@ -79,7 +80,13 @@ documentation has the interface and what each system does
 - **pass over a watcher's `Rescan` or `Unwatched`**: changes were lost, or will be;
 - **start a watcher of its own** for a folder others follow too, as a checkout:
   `Platform::watchers()` has one for all, gone with the last;
+- **run a `.cmd` through `cmd /c` itself**: npm's programs are such files on
+  Windows, agents and language servers among them. `find_program` finds them
+  and `Command` starts them, node with its script for those npm, pnpm and yarn
+  made (`Shim`), so that Ctrl+C asks nothing and arguments arrive as they are;
 - **name a socket in the runtime folder** with more than 30 bytes;
+- **leave a program that reads others' files open on Windows**: there one can't
+  close itself off, it is started so, with `Command::confined`;
 - **ask for `Platform::the_persons` in a test**: it is refused there.
 
 **Isolated runs.** A test makes `Platform::isolated`. The app is isolated by
@@ -281,19 +288,34 @@ crate; its `lib.rs` says which module does what. What holds it together:
     a name alone is looked for in every module there is, and with hundreds the
     first prompt took more than 20 s. Without PSReadLine prompts are told
     and commands aren't. Only signed scripts allowed by an administrator, or
-    PowerShell's constrained language: none of it. `cmd` has no script.
+    PowerShell's constrained language: none of it.
+  - **`cmd`** reads no file and runs nothing at its prompt, but the prompt is
+    text with words of its own, from `PROMPT`: the marks, the folder (OSC 9;9)
+    and the title go around the person's. That a command starts, its line and
+    how it ended can't be told, nor is there a bar for the cursor. Ours marks
+    what is typed as ending with its line (`133;I`), since nobody says that it
+    has. Two things follow: after a resize that wraps the line, a click doesn't
+    move the cursor until the next prompt; and who types `prompt` has theirs
+    alone from then on.
+  - **Git's bash, MSYS2's and Cygwin's** on Windows get `overterm.bash` too.
+    They are known by their library (`msys-2.0.dll`, `cygwin1.dll`); the `bash`
+    in Windows' own folder is WSL's and starts plain. Their folders have names
+    nobody else knows (`/c/Users`), so the script asks them for the usual one,
+    once a folder. Their prompt has a title of its own, which stays.
   - A shell starts plain when `shell-integration` is `none`, when it is none of
-    these, when the scripts can't be written, when `/etc/zshenv` minds
-    `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`. One started inside the
-    first (`exec zsh`, ssh, sudo) is plain too.
+    these (on Windows zsh and fish too), when the scripts can't be written,
+    when `/etc/zshenv` minds `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`.
+    One started inside the first (`exec zsh`, ssh, sudo) is plain too.
   - Bash 3.2 has no `PS0`: commands are told by a `DEBUG` trap, only if the
     person has none, and a line that is one `( … )` isn't told.
   - After each command the shell takes the keyboard back from a program that
     asked for Kitty's keys and died.
   - `shell/` is tried with real shells in empty homes (`pane::tests::shells`,
-    `powershell`), those the machine has. PowerShell finds a profile by the
-    registry, whatever home it is given: an isolated run's starts without the
-    person's and reads `profile.ps1` in its own home.
+    `powershell`, `cmd`), those the machine has. Git's bash is looked for
+    in its usual places (`git_bash`), and elsewhere has a stand-in for its
+    answers; MSYS2's and Cygwin's have only that. PowerShell finds a profile by
+    the registry, whatever home it is given: an isolated run's starts without
+    the person's and reads `profile.ps1` in its own home.
 
 ### On Windows
 
@@ -487,7 +509,7 @@ What holds it together:
   (`Launch.started`). A line without a sign the system's shell would read is
   started as it is, any other by `/bin/sh -c` or `cmd /c`; `shell:` always goes
   there, `direct:` never. On Windows Ghostty has no `cmd` in between and knows
-  no quotes; here both work, and so do a path with spaces and an npm script's
+  no quotes; here both work, and so do a path with spaces and an npm program's
   name. A program that isn't found is said in the pane, and no other shell is
   started for it. Its name is looked for in the app's own `PATH`, which is
   short when a Mac's Finder started it: a whole path is safer.
@@ -637,6 +659,7 @@ prompt unless it says otherwise.
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 | Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
+| Windows with Git, `command = "C:\Program Files\Git\bin\bash.exe" -l`: `cd` to a folder with a space, then a new tab; a click in what is typed; `less` of a long file; `ping 127.0.0.1`, then close the tab | The prompt is as in Git Bash and `~/.bash_profile` was read. The new tab is in the same folder, the click moves the cursor, `less` fills the window and leaves it as it was, and nothing is left running |
 
 ## The editor
 
@@ -659,10 +682,22 @@ Cores without an interface, and what people see over them.
   file changed outside is never written over: the save, or `Outcome`, gives a
   `Conflict` back, and the person chooses its `Resolution`. A file that isn't
   text is refused, one that isn't Unicode opens read only, and past 256 MB
-  nothing opens. **On Windows two things are missing**: rights given to the file
-  alone, and its other streams, go with the old file (the new one has its
-  folder's rights), and a file another program holds open isn't saved, however
-  it shares it: "Access is denied", and the file stays as it was.
+  nothing opens.
+- **Saving on Windows** (`replace.rs`) takes more: a rename gives the file its
+  folder's rights, so that a private one could be read by others, and is refused
+  while anybody has it open. `ReplaceFileW` hands on the rights, the other
+  streams and the time it was made; the new file has the old one's rights before
+  there is any text in it. Where that can't be (a program has the file open and
+  doesn't let it be renamed, or the disk doesn't know how) the file itself is
+  written, once the text is whole beside it: that stays until it is on the disk,
+  and the error names it if the writing fails half way. A program that allows
+  neither, or has locked a part, still stops a save, and nothing has changed.
+  The owner stays too: a new file is whoever's saves, or all administrators' if
+  Overterm runs as one, so a file that belongs to anybody else is always written
+  in place. So is one that has fewer rights than its folder hands on and doesn't
+  say that it is to stay so (moved there, or a tool's doing): `ReplaceFileW`
+  works a file's list out anew, and it would come out open to everybody the
+  folder lets in. What comes out as much is set again as it was, to the letter.
 - **`Finder`** searches a copy of the text on any thread, until its `Cancel`.
 
 ### The syntax (`overterm-syntax`)
@@ -962,6 +997,56 @@ Wayland.
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
 
+## The notes
+
+`core/crates/notes` (`overterm-notes`) is a vault with no interface.
+`cargo doc -p overterm-notes --open` has all of it; its front page says which
+module does what. Obsidian's documentation decides what a text means, and the
+Swift app where that is silent.
+
+- **The vault is a folder that others write too.** `Vault` compares a file with
+  what was read and replaces it in one step; when it says something else by
+  now, nothing is written and `Problem::Changed` says so. On a Mac the system's
+  file coordinator is asked first, as iCloud and Obsidian expect (`access.rs`),
+  but not to go over the whole vault: it takes a millisecond a note. A note
+  that is only in the cloud is named, never fetched by a search. `.obsidian/`
+  is read and never written.
+- **A file is named by its path in the vault**, with `/` on every system. Names
+  are compared in one case and one Unicode form (`names::key`), since macOS may
+  give `é` as two characters and a link is typed with one. The spelling on the
+  disk stays.
+- **Places are bytes, between two characters; lines count from 0.** A text is
+  changed by `Change`s of `overterm-text`, so an editor applies what `writing`,
+  `completion` or a rename gives it as any other edit, and undoes it.
+- **The disk is read elsewhere, the index is asked here.** `Update::all` and
+  `Update::of` run on another thread, `Index::take` takes what they read, one
+  changed note in less than a millisecond. The same split holds for a search,
+  a rename and the graph's layout: a value is made from the index, then run.
+- **Obsidian's rules are data**, in `tests/data`: a text and what it means.
+  Random texts are held to one rule: nothing panics, and every place is in the
+  text.
+- **What Overterm wrote into closed notes can be put back** for a week
+  (`undo`), from its own folder, while the notes still say it.
+- **`Scope` says which notes agents may reach**, by the path as written and as
+  the disk has it, and `is_withheld` which notes keep themselves out.
+
+Not here: the reading view, Live Preview's attributes, and the agents' tools.
+
+On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
+
+| | |
+|---|---|
+| First index: read, then taken in | 140 ms, 235 ms; 40 MB |
+| One changed note: read, then taken in | 0.1 ms, 0.4 ms |
+| Every note searched for two words | 110 ms |
+| A note by its name; what `[[` offers | 2 ms; 3 ms |
+| A notes table; a base | 3 ms; 5 ms |
+| The graph: made, then laid out | 32 ms, 780 ms |
+| A rename that writes 2,000 notes | 9 s, of the disk having each for certain |
+
+`cargo run --release -p overterm-notes --example measure_notes` says them again, in a
+temporary folder. No test and no measurement opens a person's vault.
+
 ## 3D files (`overterm-model3d`)
 
 A file's bytes in; meshes, where each stands, colours, pictures, units and
@@ -1022,13 +1107,15 @@ A file beside the model, a texture or a USD layer, is asked for by name; the
 app answers from the model's own folder, never through a link that leads out.
 
 Before the process reads a byte of the file it closes itself off. This needs no
-privileges and no crate:
+privileges and no crate. On Windows nearly all of it is done as the process is
+started (`Command::confined`, in `overterm-platform`), and one that wasn't
+started so reads nothing:
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
-| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | a job, mitigations, low integrity |
-| files | none | none | can't write; **can read** |
-| network | none | none | **open** |
+| by | a sandbox profile that allows nothing | a seccomp filter with 24 calls, and memory that can't be run | an AppContainer without capabilities, a job; by itself, mitigations |
+| files | none | none | none |
+| network | none | none | none |
 | other programs | none | none | none |
 | memory (4 GB) | counted | counted, `RLIMIT_AS` | counted, the job's |
 | processor (300 s) | `RLIMIT_CPU` | `RLIMIT_CPU` | the job's |
@@ -1037,9 +1124,24 @@ privileges and no crate:
 Memory is counted by the process's allocator: past the limit it says so and
 ends. Where the system won't close it off, nothing is read. `overterm-model
 --check <folder with a file called "file">` tries each way out and says how
-that went. Reading and the network on Windows are for an AppContainer, which
-only who starts a process can put it in: `overterm-platform` has no such start
-yet.
+that went; from a shell on Windows it says "not closed".
+
+**What stays on a person's computer (Windows).** Windows starts nothing in an
+AppContainer it has no profile of. The app's is made with the first file it
+reads and kept: the folder `%LOCALAPPDATA%\Packages\overterm.confined`, and keys
+under `HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\
+Windows\CurrentVersion\AppContainer`. Nothing is ever put in it. **An uninstaller
+has to take it away**, with `DeleteAppContainerProfile("overterm.confined")`.
+Isolated runs and tests have `overterm.confined.isolated`, deleted when the last
+of them has no such process any more; one that was killed leaves it to the next.
+The tests that need it run only where `OVERTERM_CONFINED_TESTS` is set, as on
+GitHub.
+
+Two readers at once are in the same container, and not closed off from each
+other: one that a file has taken over could read what the other holds, or change
+the model it gives. It can tell nobody, having no files and no network but its
+answer to the app, which is a model and names of files beside its own. So the
+worst is a wrong picture of another file.
 
 **Damaged files.** `tests/models/hostile.rs` damages every test file from fixed
 seeds, thirty times each in a normal run. No reader panics; `spade` can, at a

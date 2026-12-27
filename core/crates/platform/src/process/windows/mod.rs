@@ -7,14 +7,19 @@
 //! | `line` | the command line and the environment, as the system takes them |
 //! | `pipes` | pipes whose reads and writes can be waited for beside other things |
 //! | `job` | what holds a child and everything it starts |
+//! | `script` | what is started for a `.cmd` |
 //! | `spawn` | `CreateProcessW` |
+//! | `container` | what a confined child is put in |
 //! | `windowed` | what stays when its terminal closes |
+//! | `front` | what a terminal has in front |
 //! | `leader` | one child: its end, its job, its Ctrl-Break |
 //! | `processes`, `run`, `child`, `pty`, `detached` | as on the Unix side |
 
 mod child;
 mod console;
+mod container;
 mod detached;
+mod front;
 mod id;
 mod job;
 mod leader;
@@ -23,6 +28,7 @@ mod pipes;
 mod processes;
 mod pty;
 mod run;
+mod script;
 mod spawn;
 pub mod warden;
 mod windowed;

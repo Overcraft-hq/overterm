@@ -92,10 +92,10 @@ impl Host {
     /// Slow, the first time.
     pub(crate) fn launch(&self, spec: &Spec) -> Option<Launch> {
         let set = lock(&self.programs).get(spec.id).cloned();
-        if let Some(Launch { program, arguments }) = set {
+        if let Some(set) = set {
             // One of npm's for Windows is a script, as a found one is.
-            let mut launch = self.places.launch(&program)?;
-            launch.arguments.extend(arguments);
+            let mut launch = self.places.launch(&set.program)?;
+            launch.arguments.extend(set.arguments);
             return Some(launch);
         }
         if self.is_guarded {

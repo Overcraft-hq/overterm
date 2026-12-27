@@ -32,27 +32,28 @@ const GONE: Duration = Duration::from_secs(1);
 /// What a program's file says of one made for windows.
 const WINDOWS: u16 = 2;
 
-struct One {
-    pid: u32,
-    start: u64,
-    is_windowed: bool,
+/// A running program.
+pub(super) struct One {
+    pub(super) pid: u32,
+    pub(super) start: u64,
+    pub(super) is_windowed: bool,
     process: OwnedHandle,
 }
 
 impl One {
-    fn of(pid: u32, job: &Job) -> Option<Self> {
+    pub(super) fn of(pid: u32) -> Option<Self> {
         let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
         let process = open(pid, rights)?;
-        // The number may be another's since it was read.
-        if !job.holds(raw(&process)) {
-            return None;
-        }
         // One that can't be read is taken for a windowed one: better a helper
         // too many than somebody's window gone.
         let is_windowed = program(raw(&process))
             .and_then(|program| subsystem(&program).ok())
             .is_none_or(|subsystem| subsystem == WINDOWS);
         Some(Self { pid, start: started(raw(&process))?, is_windowed, process })
+    }
+
+    pub(super) fn is_in(&self, job: &Job) -> bool {
+        job.holds(raw(&self.process))
     }
 }
 
@@ -71,12 +72,16 @@ fn subsystem(program: &Path) -> io::Result<u16> {
 /// Those in `job` that end with its terminal; `None` when all do, since no
 /// windowed program is among them.
 pub(super) fn others(job: &Job) -> Option<Vec<OwnedHandle>> {
-    let all: Vec<One> = job.processes().into_iter().filter_map(|pid| One::of(pid, job)).collect();
+    let all = job.processes().into_iter().filter_map(One::of);
+    // A number may be another's since it was read.
+    let all: Vec<One> = all.filter(|one| one.is_in(job)).collect();
     if !all.iter().any(|one| one.is_windowed) {
         return None;
     }
     // It takes most of the time, and with windows alone nobody asks.
-    let above = LazyCell::new(|| everyone().into_iter().collect::<HashMap<u32, u32>>());
+    let above = LazyCell::new(|| {
+        everyone().into_iter().map(|one| (one.pid, one.parent)).collect::<HashMap<u32, u32>>()
+    });
     let parent = |one: &One| {
         let pid = above.get(&one.pid)?;
         // One younger than its child has the number of the real one.

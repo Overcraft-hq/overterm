@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-use overterm_platform::process::{Child, Command, Environment, Exit, Processes, Signal, Stream};
+use overterm_platform::process::{
+    Child, Command, Confined, Environment, Exit, Processes, Signal, Stream,
+};
 
 use super::answer::Request;
 use super::{PIECE, said};
@@ -16,6 +18,10 @@ use crate::wire::{self, In, Out};
 
 /// How often a stop is looked for while a file is read.
 const LOOK: Duration = Duration::from_millis(20);
+
+/// Of memory, beside what the program counts itself: its stacks and what its
+/// heap sets aside.
+const BESIDE: u64 = 512 << 20;
 
 /// What the process may use.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +110,10 @@ impl Reader {
         let failed = || Error::new(Kind::Reader, "The 3D reader couldn't be started.");
         // Nothing of the person's environment: it needs none.
         let command = Command::new(&self.program, Environment::empty())
+            .confined(Confined {
+                memory: self.bounds.memory.saturating_add(BESIDE),
+                processor: self.bounds.processor.max(Duration::from_secs(1)),
+            })
             .stdin(Stream::Piped)
             .stdout(Stream::Piped);
         let mut child = self.processes.spawn(command).map_err(|_| failed())?;
