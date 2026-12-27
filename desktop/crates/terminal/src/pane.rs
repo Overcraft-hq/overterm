@@ -1566,14 +1566,18 @@ impl TerminalPane {
         }
     }
 
-    /// The pane is `bounds` large: starts the program the first time, and
-    /// tells it of every change after, though not of each on the way.
-    fn fit(&mut self, bounds: Bounds<Pixels>, metrics: &Metrics, cx: &mut Context<Self>) {
-        let Padding { left, right, top, bottom } = self.settings.padding;
-        let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        let (cols, rows) = metrics.grid(width - left - right, height - top - bottom);
-        let (cell_width, cell_height) = (metrics.width as u32, metrics.height as u32);
-        self.wanted = Size { cols, rows, cell_width, cell_height };
+    /// Its program starts now, though nobody has looked at it: as large as `like`, a pane of
+    /// the same window. What several agents are given at once goes on in each of their tabs,
+    /// and only one of them is in front.
+    pub fn starts_unseen(&mut self, like: Option<&Self>) {
+        if let Some(like) = like.filter(|_| self.launch.is_some()) {
+            self.wanted = like.wanted;
+        }
+        self.starts();
+    }
+
+    /// Starts the program, once.
+    fn starts(&mut self) {
         if let Some(launch) = self.launch.take() {
             self.terminal.with(|terminal| terminal.resize(self.wanted)).ok();
             self.size = self.wanted;
@@ -1608,6 +1612,17 @@ impl TerminalPane {
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));
             }
         }
+    }
+
+    /// The pane is `bounds` large: starts the program the first time, and
+    /// tells it of every change after, though not of each on the way.
+    fn fit(&mut self, bounds: Bounds<Pixels>, metrics: &Metrics, cx: &mut Context<Self>) {
+        let Padding { left, right, top, bottom } = self.settings.padding;
+        let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (cols, rows) = metrics.grid(width - left - right, height - top - bottom);
+        let (cell_width, cell_height) = (metrics.width as u32, metrics.height as u32);
+        self.wanted = Size { cols, rows, cell_width, cell_height };
+        self.starts();
         if self.wanted == self.size || self.resizing.is_some() {
             return;
         }
