@@ -5226,14 +5226,18 @@ dependencies = [
 name = "overterm-database-kafka"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "flate2",
  "futures",
  "getrandom 0.4.4",
+ "http",
  "jiff 1.1.1",
  "lz4_flex",
  "overterm-database",
  "overterm-database-tls",
+ "overterm-net",
  "ruzstd",
+ "serde_json",
  "snap",
  "tokio",
  "zeroize",

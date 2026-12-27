@@ -2,8 +2,9 @@
 //! own protocol with no client library (`overterm_database::kafka_wire`):
 //! the bootstrap servers, then each partition's leader as Metadata names it
 //! — or, through an SSH tunnel, the one address given for everything. TLS
-//! from the first byte or none; SASL PLAIN or SCRAM-SHA-256/512 (the
-//! connection's `authSource`), the password from the keychain.
+//! from the first byte or none; SASL PLAIN, SCRAM-SHA-256/512 or
+//! OAUTHBEARER (the connection's `authSource`; [`oauth`]), the password or
+//! client secret from the keychain.
 //!
 //! Never a consumer group of its own: PEEK fetches by offset, so nobody's
 //! committed offset moves. The tree: topics (partitions below, their
@@ -14,10 +15,11 @@
 //! offsets are reset — the plan first, EXECUTE commits it as an admin's
 //! OffsetCommit, never as a member.
 //!
-//! Not here yet, each said when asked: OAUTHBEARER and GSSAPI, a client
+//! Not here yet, each said when asked: GSSAPI, a client
 //! certificate, the Schema Registry's decoding, and TAIL.
 
 pub mod compression;
+pub mod oauth;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -44,7 +46,7 @@ use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
 /// SASL mechanisms this driver signs in with; none is no SASL.
-pub const MECHANISMS: [&str; 3] = ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"];
+pub const MECHANISMS: [&str; 4] = ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512", "OAUTHBEARER"];
 
 /// What a Kafka connection opens.
 #[derive(Clone)]
@@ -65,6 +67,9 @@ pub struct KafkaConfig {
     pub read_only: bool,
     /// Through a tunnel: only the address given is reachable.
     pub one_address: bool,
+    /// OAUTHBEARER's tokens, when that is the mechanism: the client ID is
+    /// `user`, the secret `password`.
+    pub oauth: Option<Arc<oauth::OAuth>>,
 }
 
 impl std::fmt::Debug for KafkaConfig {
@@ -391,7 +396,8 @@ impl Session {
             "PLAIN" => None,
             "SCRAM-SHA-256" => Some(Mechanism::Sha256),
             "SCRAM-SHA-512" => Some(Mechanism::Sha512),
-            "OAUTHBEARER" | "GSSAPI" => {
+            "OAUTHBEARER" => None,
+            "GSSAPI" => {
                 return Err(not_yet(&format!("Signing in to Kafka with {mechanism}")));
             }
             other => {
@@ -402,10 +408,14 @@ impl Session {
         };
         let password = self.config.password.as_ref().map(|it| it.as_str()).unwrap_or_default();
         if password.is_empty() {
-            return Err(DatabaseError::failed(format!(
-                "Kafka signs {} in with {mechanism} and a password, and none was given (authMechanismRequiresPassword).",
-                self.config.user
-            )));
+            return Err(DatabaseError::failed(if mechanism == "OAUTHBEARER" {
+                "Kafka signs in with OAUTHBEARER and the client secret, and none was given (authMechanismRequiresPassword).".to_string()
+            } else {
+                format!(
+                    "Kafka signs {} in with {mechanism} and a password, and none was given (authMechanismRequiresPassword).",
+                    self.config.user
+                )
+            }));
         }
         let ten = Duration::from_secs(10);
         let handshake = link
@@ -419,6 +429,11 @@ impl Session {
             )));
         }
         let version = self.version(versions, Api::SaslAuthenticate, None)?;
+        let wrong = if mechanism == "OAUTHBEARER" {
+            "the broker refused the token"
+        } else {
+            "the user or the password is wrong"
+        };
         let round = async |token: &[u8], link: &mut Link| -> Result<Vec<u8>, DatabaseError> {
             let body = wire::sasl_authenticate_request(token, version);
             let answer =
@@ -437,12 +452,33 @@ impl Session {
                     } else {
                         format!("Authentication failed: {}", failure.message)
                     };
-                    Err(DatabaseError::failed(format!(
-                        "{said} — the user or the password is wrong."
-                    )))
+                    Err(DatabaseError::failed(format!("{said} — {wrong}.")))
                 }
             }
         };
+        if mechanism == "OAUTHBEARER" {
+            let Some(oauth) = self.config.oauth.clone() else {
+                return Err(DatabaseError::failed(
+                    "OAUTHBEARER needs the token URL Kafka's clients get their tokens from.",
+                ));
+            };
+            let token = oauth.current().await?;
+            let challenge = round(&oauth::initial_response(&token.value), link).await?;
+            // A refusal comes as a challenge first (RFC 7628, 3.2.2): ^A ends
+            // the exchange, and the broker's error follows.
+            if !challenge.is_empty() {
+                oauth.forget().await;
+                let _ = round(&[1], link).await;
+                return Err(DatabaseError::failed(format!(
+                    "Authentication failed: {} — check the token URL, the client and the scope the broker wants.",
+                    oauth::refusal(&challenge)
+                )));
+            }
+            // Never longer than the token: the next link fetches anew.
+            let end = Instant::now() + token.life;
+            link.session_ends = Some(link.session_ends.map_or(end, |it| it.min(end)));
+            return Ok(());
+        }
         let Some(scram) = scram else {
             let mut token = Zeroizing::new(vec![0u8]);
             token.extend_from_slice(self.config.user.as_bytes());
@@ -1747,6 +1783,7 @@ mod tests {
             server_name: None,
             read_only: false,
             one_address: false,
+            oauth: None,
         };
         assert_eq!(config.seeds(), [("a".to_string(), 9093), ("b".into(), 9092)]);
         assert_eq!(
