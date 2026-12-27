@@ -16,6 +16,7 @@ use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace}
 
 use crate::disk;
 use crate::follow::{Follower, News, Read, Way};
+use crate::marks::Marks;
 use crate::moves::Copying;
 use crate::tree::Tree;
 use crate::verbs::Naming;
@@ -28,12 +29,21 @@ pub static FILES: About =
 const REST: u32 = 5;
 
 /// The panel as a window has it.
+#[derive(Clone)]
 pub struct Files(pub(crate) Entity<FilesPanel>);
 
 impl Files {
     pub fn new(platform: Platform, cx: &mut Context<Workspace>) -> Self {
         let window = cx.weak_entity();
         Self(cx.new(|cx| FilesPanel::new(platform, window, cx)))
+    }
+
+    /// What is said of the rows from now on, in place of what was.
+    pub fn set_marks(&self, marks: Marks, cx: &mut App) {
+        self.0.update(cx, |it, cx| {
+            it.marks = marks;
+            cx.notify();
+        });
     }
 }
 
@@ -104,6 +114,7 @@ pub(crate) struct FilesPanel {
     pub failed: Option<String>,
     pub naming: Option<Naming>,
     pub copying: Vec<Copying>,
+    pub marks: Marks,
     /// The row that is being dragged, while the pointer is in the window.
     pub dragged: Option<PathBuf>,
     /// How often folders were read, and for how many a change was drawn.
@@ -137,6 +148,7 @@ impl FilesPanel {
             failed: None,
             naming: None,
             copying: Vec::new(),
+            marks: Marks::new(),
             dragged: None,
             #[cfg(test)]
             reads: 0,

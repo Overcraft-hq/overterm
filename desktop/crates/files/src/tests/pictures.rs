@@ -12,10 +12,11 @@ use gpui::{
 };
 use overterm_platform::Platform;
 use overterm_terminal::TerminalSettings;
-use overterm_window::Workspace;
+use overterm_window::{ChromeTheme, Workspace};
 
 use super::panel::{APP, Scripted, put};
-use crate::panel::FilesPanel;
+use crate::marks::Mark;
+use crate::panel::{Files, FilesPanel};
 use crate::verbs::What;
 
 #[cfg(target_os = "macos")]
@@ -137,6 +138,15 @@ fn picture(dark: bool) {
     #[cfg(unix)]
     assert!(has(&picture, theme.orange_text) > 10, "nothing says that the link leads nowhere");
 
+    // What somebody says of them: the green is nobody else's here.
+    let green: fn(&ChromeTheme) -> gpui::Hsla = |theme| theme.green_text;
+    let mark = |is_faint| Mark { color: Some(green), is_faint, says: "added".into() };
+    assert_eq!(has(&picture, theme.green_text), 0);
+    let marks = [("src", false), ("Cargo.toml", false), ("Cargo.lock", true)]
+        .map(|(name, is_faint)| (top.join(name), mark(is_faint)));
+    let panel = Files(files.clone());
+    cx.update(|cx| panel.set_marks(marks.into_iter().collect(), cx));
+
     // The last row dragged over the first, a folder's, while something is copied.
     update(&mut cx, &mut |window, cx| {
         files.update(cx, |it, cx| {
@@ -178,6 +188,7 @@ fn picture(dark: bool) {
     keep(&dragged, "files-dragged", dark);
     // The chip that goes with the pointer.
     assert!(has(&dragged, theme.menu) > 1000, "nothing goes with the pointer");
+    assert!(has(&dragged, theme.green_text) > 40, "no mark is drawn");
 }
 
 fn keep(picture: &image::RgbaImage, name: &str, dark: bool) {

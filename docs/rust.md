@@ -2033,8 +2033,12 @@ tab's folder. It is read folder by folder, those that are open, never on the
 interface's thread, and what changes comes by the platform's watcher: on macOS
 and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
-followed everywhere. Git's marks have their place in a row (`Entry`) and aren't
-there yet; nor is Quick Look.
+followed everywhere. Quick Look isn't there yet.
+
+Nor are git's marks. The panel reads no repository; it draws what it is given
+(`Files::set_marks`): of each file or folder a colour, whether it is faint, and
+the words for who can't see it. Whoever reads a checkout's changes says what they
+mean.
 
 What is renamed, moved or copied takes nothing's place: the system is asked to do
 it only where there is nothing (`overterm_platform::transfer`), not asked first

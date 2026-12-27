@@ -17,7 +17,9 @@ use overterm_platform::Platform;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, OpenFile, Panel, Runs, Takes, Workspace};
 
+use crate::marks::Mark;
 use crate::panel::{Files, FilesPanel};
+use crate::tree::Row;
 use crate::verbs::What;
 
 pub const APP: overterm_platform::App = overterm_platform::App {
@@ -604,4 +606,24 @@ fn a_long_copy_can_be_stopped(cx: &mut TestAppContext) {
     let stop = point(panel.right() - px(24.), (panel.bottom() + before.bottom()) / 2.);
     stage.cx.simulate_click(stop, gpui::Modifiers::default());
     assert!(is_stopped.load(Relaxed));
+}
+
+/// Whoever knows something of a file says it here; without him nothing is said.
+#[gpui::test]
+fn a_row_has_the_mark_it_is_given(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &["src/main", "readme"]);
+    stage.until_rows(&["src", "readme"]);
+    let says = |stage: &mut Stage| {
+        stage.files(|it, _, _| {
+            let words = |row: &Row| row.words(it.marks.get(&row.path()), None).to_string();
+            it.tree.rows().iter().map(words).collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(says(&mut stage), ["src, folder, collapsed", "readme"]);
+    let top = stage.folder.path().to_owned();
+    let mark = |says: &'static str| Mark { says: says.into(), ..Mark::default() };
+    let marks = [(top.join("src"), mark("has changes")), (top.join("readme"), mark("modified"))];
+    let panel = Files(stage.files.clone());
+    stage.cx.update(|_, cx| panel.set_marks(marks.into_iter().collect(), cx));
+    assert_eq!(says(&mut stage), ["src, folder, collapsed, has changes", "readme, modified"]);
 }

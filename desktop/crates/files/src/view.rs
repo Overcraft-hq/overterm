@@ -12,6 +12,7 @@ use gpui::{
 use gpui_base::Scrollbar;
 use overterm_window::{Icon, button, icon, panel_header, tip};
 
+use crate::marks::Mark;
 use crate::moves::Copying;
 use crate::panel::FilesPanel;
 use crate::tree::Row;
@@ -21,10 +22,11 @@ const ROW: Pixels = px(26.0);
 const INDENT: f32 = 14.0;
 /// How much of the accent is behind what something can be dropped on.
 const TAKING: f32 = 0.25;
+const FAINT: f32 = 0.45;
 
 impl Row {
     /// What is said of it to who can't see it.
-    fn words(&self, failure: Option<&str>) -> SharedString {
+    pub fn words(&self, mark: Option<&Mark>, failure: Option<&str>) -> SharedString {
         let entry = self.entry();
         let mut words = vec![entry.name.to_string()];
         if entry.is_folder {
@@ -34,6 +36,7 @@ impl Row {
             let missing = if link.is_broken { ", missing" } else { "" };
             words.push(format!("link to {}{missing}", link.to));
         }
+        words.extend(mark.map(|it| it.says.to_string()).filter(|it| !it.is_empty()));
         words.extend(failure.map(ToOwned::to_owned));
         words.join(", ").into()
     }
@@ -182,6 +185,9 @@ impl FilesPanel {
         let is_selected = self.tree.selection() == Some(path.as_path());
         let color = if is_selected { theme.text } else { theme.text2 };
         let failure = self.tree.failure_of(row);
+        let mark = self.marks.get(&path);
+        let marked = mark.and_then(|it| it.color).map(|color| color(theme));
+        let is_faint = !is_selected && mark.is_some_and(|it| it.is_faint);
         let (pressed, menu) = (row.clone(), row.clone());
         let full: SharedString = path.to_string_lossy().into_owned().into();
         let (hovered, taking) = (theme.row_hovered, theme.accent.opacity(TAKING));
@@ -193,6 +199,7 @@ impl FilesPanel {
                 .min_w_0()
                 .text_ellipsis_middle()
                 .whitespace_nowrap()
+                .when_some(marked.filter(|_| !entry.is_folder), Styled::text_color)
                 .child(SharedString::from(entry.name.clone()))
                 .into_any_element(),
         };
@@ -206,6 +213,9 @@ impl FilesPanel {
                 .text_color(color)
                 .child(text)
         };
+        let dot = marked
+            .filter(|_| entry.is_folder)
+            .map(|color| div().flex_none().size(px(5.0)).rounded_full().bg(color));
         let link = entry.link.as_ref().map(|link| {
             let color = if link.is_broken { theme.orange_text } else { theme.text3 };
             after(format!("→ {}", link.to), color)
@@ -237,15 +247,17 @@ impl FilesPanel {
         let line = if entry.is_folder { self.takes_drops(line, path, cx) } else { line };
         line.group("row")
             .role(Role::TreeItem)
-            .aria_label(row.words(failure))
+            .aria_label(row.words(mark, failure))
             .aria_selected(is_selected)
             .aria_level(row.depth + 1)
             .when(entry.is_folder, |it| it.aria_expanded(row.is_open))
             .text_color(color)
+            .when(is_faint, |it| it.opacity(FAINT))
             .child(ground)
             .child(folded)
             .child(div().flex_none().child(icon(kind, px(14.0), color)))
             .child(name)
+            .children(dot)
             .children(link)
             .children(failure.map(|why| after(why.to_owned(), theme.orange_text)))
             .on_click(cx.listener(move |this, event, window, cx| {
