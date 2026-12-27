@@ -63,6 +63,14 @@ impl Agent {
         })
     }
 
+    /// What it is given.
+    fn tools(&self) -> Vec<String> {
+        let (status, said) = self.asks("tools/list", json!({}));
+        assert_eq!(status, 200);
+        let tools = said["result"]["tools"].as_array().unwrap().iter();
+        tools.map(|tool| tool["name"].as_str().unwrap().to_owned()).collect()
+    }
+
     fn asks_the_person(&self) -> JoinHandle<String> {
         self.calls("ask_user", json!({"question": "Which one?", "choices": ["Staging", "Local"]}))
     }
@@ -79,7 +87,11 @@ struct Stage {
 
 impl Stage {
     fn new(cx: &mut TestAppContext) -> Self {
-        let (editing, window, folder) = Self::pane(None, cx);
+        Self::with(None, None, cx)
+    }
+
+    fn with(settings: Option<&str>, directory: Option<&Path>, cx: &mut TestAppContext) -> Self {
+        let (editing, window, folder) = Self::pane(settings, directory, cx);
         let tab = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
         let agent = Agent::of(&folder.path().join("made"));
         Self { editing, window, tab, agent, _folder: folder }
@@ -88,13 +100,14 @@ impl Stage {
     /// A pane whose shell has written down, in `made`, what it was given.
     fn pane(
         settings: Option<&str>,
+        directory: Option<&Path>,
         cx: &mut TestAppContext,
     ) -> (Editing, WindowHandle<Workspace>, tempfile::TempDir) {
         cx.executor().allow_parking();
         cx.update(overterm_editor::init);
         let mut editing = cx.update(|cx| Editing::isolated_with(settings, cx));
         editing.launch.shell = Some("/bin/sh".into());
-        let first = First::Terminal(None);
+        let first = First::Terminal(directory.map(Path::to_owned));
         let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
         window.update(cx, |_, window, _| window.activate_window()).unwrap();
         cx.run_until_parked();
@@ -301,22 +314,66 @@ fn a_pane_without_the_bridge_starts_and_says_so(cx: &mut TestAppContext) {
     assert_eq!(stage.says(cx).bar, None, "the first has them");
 }
 
-/// Terraform's tools go by what the person marked as production, which the app doesn't
-/// read yet: until it does no agent is given them.
+/// Terraform's go by what the person marked as production. Here that is nothing, and it is
+/// known to be nothing.
 #[gpui::test]
-fn agents_have_the_tools_that_need_no_mark_of_the_persons(cx: &mut TestAppContext) {
-    let stage = Stage::new(cx);
-    let (status, said) = stage.agent.asks("tools/list", json!({}));
-    let tools: Vec<_> = said["result"]["tools"].as_array().unwrap().iter().collect();
-    let names: Vec<_> = tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
-    assert_eq!((status, names), (200, vec!["set_status", "ask_user"]));
+fn agents_have_tools_of_their_own_and_terraforms(cx: &mut TestAppContext) {
+    let tools = Stage::new(cx).agent.tools();
+    assert_eq!(tools[..2], ["set_status", "ask_user"]);
+    assert!(tools.len() > 2 && tools[2..].iter().all(|it| it.starts_with("tf_")), "{tools:?}");
+}
+
+/// He meant something by it, so any root may be production: an agent has none of the tools,
+/// and reads why.
+#[gpui::test]
+fn terraforms_tools_are_off_while_nobody_knows_what_is_marked(cx: &mut TestAppContext) {
+    let odd = r#"{ "terraform.productionAccounts": ["12345678901"] }"#;
+    let (_editing, _window, folder) = Stage::pane(Some(odd), None, cx);
+    let agent = Agent::of(&folder.path().join("made"));
+    assert_eq!(agent.tools(), ["set_status", "ask_user"]);
+    let said = answer(agent.calls("tf_roots", json!({})), cx);
+    let why = "doesn't know what the person marked as production (terraform.roots)";
+    assert!(said.contains(why), "{said}");
+}
+
+/// The checkout is the pane's, and the marks are the person's.
+#[gpui::test]
+fn terraforms_tools_go_by_the_marks_of_the_panes_checkout(cx: &mut TestAppContext) {
+    let checkout = tempfile::tempdir().unwrap();
+    std::fs::create_dir(checkout.path().join(".git")).unwrap();
+    for root in ["live", "dev"] {
+        let folder = checkout.path().join("envs").join(root);
+        std::fs::create_dir_all(&folder).unwrap();
+        let text = "terraform {\n  backend \"local\" {}\n}\n";
+        std::fs::write(folder.join("main.tf"), text).unwrap();
+    }
+    let marked = r#"{ "terraform.roots": { "envs/live": { "class": "production" } } }"#;
+    let stage = Stage::with(Some(marked), Some(checkout.path()), cx);
+    let said = answer(stage.agent.calls("tf_roots", json!({})), cx);
+    let line = |root: &str| said.lines().find(|it| it.contains(root)).unwrap_or(&said).to_owned();
+    assert!(line("envs/live").contains("PRODUCTION"), "{said}");
+    assert!(!line("envs/dev").contains("PRODUCTION"), "{said}");
+
+    // Production isn't even asked about, and of another root the person says no.
+    let said = answer(stage.agent.calls("tf_plan", json!({"root": "envs/live"})), cx);
+    assert!(said.contains("envs/live is production: an agent doesn't plan it"), "{said}");
+    assert!(!stage.is_asked(cx));
+    let call = stage.agent.calls("tf_plan", json!({"root": "envs/dev"}));
+    stage.card_comes(cx);
+    assert!(!call.is_finished());
+    stage.clicks("answer-0", cx);
+    let said = answer(call, cx);
+    assert!(
+        said.starts_with("The person declined tf_plan in Overterm: nothing was done."),
+        "{said}"
+    );
 }
 
 /// Off is no failure: the pane has none of it, and nothing in its bar.
 #[gpui::test]
 fn switched_off_no_pane_is_given_a_way_in(cx: &mut TestAppContext) {
-    let off = r#"{ "agents.coordination": false }"#;
-    let (editing, window, folder) = Stage::pane(Some(off), cx);
+    let off = r#"{ "agents.coordination": false, "terraform.agentAccess": false }"#;
+    let (editing, window, folder) = Stage::pane(Some(off), None, cx);
     let given = std::fs::read_to_string(folder.path().join("made")).unwrap();
     assert!(given.contains("OVERTERM_TAB_ID=") && !given.contains("OVERTERM_MCP"), "{given}");
     let terminal = window.update(cx, |it, _, _| it.front_terminal().unwrap().clone()).unwrap();
@@ -330,7 +387,8 @@ fn a_switch_holds_until_the_person_has_seen_that_it_is_another(cx: &mut TestAppC
     let stage = Stage::new(cx);
     let host = stage.agent.address["http://".len()..].split('/').next().unwrap().to_owned();
     let listens = |_: &mut TestAppContext| TcpStream::connect(&host).is_ok();
-    stage.is_set(r#"{ "agents.coordination": false }"#, cx);
+    let off = r#"{ "agents.coordination": false, "terraform.agentAccess": false }"#;
+    stage.is_set(off, cx);
     assert!(listens(cx), "nobody has kept it");
     stage.keeps(cx);
     until(cx, "nothing listens any more", |cx| !listens(cx));
@@ -339,8 +397,7 @@ fn a_switch_holds_until_the_person_has_seen_that_it_is_another(cx: &mut TestAppC
     assert!(!listens(cx));
     stage.keeps(cx);
     until(cx, "it listens again", listens);
-    let tools = stage.agent.asks("tools/list", json!({})).1;
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 2);
+    assert!(stage.agent.tools().contains(&"set_status".to_owned()));
 }
 
 #[gpui::test]

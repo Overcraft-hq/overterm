@@ -12,7 +12,7 @@ use overterm_terraform::said::escaped;
 use overterm_terraform_run::session::Place;
 use overterm_terraform_run::{Asked, Terraform};
 
-use crate::{About, Agents, Files, Mark};
+use crate::{About, Agents, Files, Mark, Marks};
 
 /// The checkout of a call, as it is now.
 pub(crate) struct Here {
@@ -106,7 +106,16 @@ impl Agents {
             )
         })?;
         let unread = || ToolError::refused("Your checkout isn't one that Overterm can list.");
-        Here::read(&top, &self.home, |asked| self.git_in(call, &top, asked)).ok_or_else(unread)
+        let here = Here::read(&top, &self.home, |asked| self.git_in(call, &top, asked));
+        let here = here.ok_or_else(unread)?;
+        // A root is production by its state too, which may be known by another root alone:
+        // the one that is marked. So each is asked about, whichever the call is about.
+        if matches!(self.host.marks(), Marks::These(_)) {
+            for root in here.roots() {
+                self.at(&here, &root.path);
+            }
+        }
+        Ok(here)
     }
 
     /// What is said of the root at `path` now.
