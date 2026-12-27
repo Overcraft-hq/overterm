@@ -19,7 +19,7 @@ use overterm_notify::{
     Settings, Unable, desktop, nobody,
 };
 use overterm_platform::Platform;
-use overterm_window::{Corner, CornerId, Workspace, windows};
+use overterm_window::{Corner, CornerId, Workspace, go_to_tab, wanted, windows};
 
 use crate::APP;
 
@@ -126,7 +126,7 @@ impl Told {
         let front = cx.active_window();
         let mut orders = Vec::new();
         let mut marks = HashMap::new();
-        let (mut count, mut is_focused) = (0, false);
+        let mut is_focused = false;
         let mut asking = Vec::new();
         for window in &open {
             let Ok(workspace) = window.read(cx) else { continue };
@@ -141,7 +141,6 @@ impl Told {
                     orders.extend(self.notices.quiet(tab.id));
                     continue;
                 }
-                count += 1;
                 // As `Activity::handle` has it: news is what a mark goes up for.
                 if mark <= before {
                     continue;
@@ -172,7 +171,8 @@ impl Told {
         for gone in self.marks.keys().filter(|it| !marks.contains_key(it)) {
             orders.extend(self.notices.quiet(*gone));
         }
-        (self.marks, self.count) = (marks, count);
+        // As the Dock's menu and the item in the menu bar have them.
+        (self.marks, self.count) = (marks, wanted(cx).0.len());
         if std::mem::replace(&mut self.is_focused, is_focused) && !is_focused {
             orders.extend(self.notices.focus_ended(front.is_some(), &self.settings));
         }
@@ -183,7 +183,7 @@ impl Told {
             for window in asking {
                 let _ = window.update(cx, |_, window, _| window.request_attention());
             }
-            let count = if self.settings.badge { count } else { 0 };
+            let count = if self.settings.badge { self.count } else { 0 };
             badge.say(count, open.into_iter().map(AnyWindowHandle::from).collect(), cx);
         }
         self.corner_is_over(cx);
@@ -211,7 +211,7 @@ impl Told {
             Corner { title: said.title.into(), words: said.body.into(), open: Some("Open".into()) };
         let shown = front.update(cx, |workspace, window, cx| {
             let opened = move |_: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
-                cx.defer(move |cx| go_to(tab, cx));
+                cx.defer(move |cx| go_to_tab(tab, cx));
             };
             workspace.show_corner(corner, opened, window, cx)
         });
@@ -273,21 +273,9 @@ fn in_front(cx: &App) -> Option<WindowHandle<Workspace>> {
 /// no notice offers one before the windows know what an agent asks.
 fn follow_press(pressed: &Pressed, cx: &mut App) {
     match pressed.about.as_ref().and_then(About::tab) {
-        Some(tab) => go_to(tab, cx),
+        Some(tab) => go_to_tab(tab, cx),
         None => cx.activate(true),
     }
-}
-
-/// To a tab in whichever window it is.
-fn go_to(tab: TabId, cx: &mut App) {
-    cx.activate(true);
-    let has =
-        |it: &WindowHandle<Workspace>| it.read(cx).is_ok_and(|it| it.tabs().get(tab).is_some());
-    let Some(window) = windows(cx).into_iter().find(has) else { return };
-    let _ = window.update(cx, |workspace, window, cx| {
-        window.activate_window();
-        workspace.go_to(tab, window, cx);
-    });
 }
 
 // With shells in the tabs, which on Windows take their time.
