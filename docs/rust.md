@@ -25,12 +25,13 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-rows` | a cluster's lists and watches as rows: what to ask, reading, following, sorting, filtering |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
-| `desktop/crates/preview` | a file that isn't text, shown: 3D models and pictures |
+| `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
+| `core/crates/table` | the rows of a CSV, TSV or JSON Lines file of any size, read where they are looked at |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
 | `deny.toml` | which licences a dependency may have |
@@ -1254,17 +1255,17 @@ The program is 3 MB.
 
 ## Previews (`overterm-preview`)
 
-A file that isn't text, shown. `Preview::of` alone decides which files those
+A file shown other than as text. `Preview::of` alone decides which files those
 are, by name and first 4 KB, and `PreviewPane` shows one as `EditorPane` shows a
 text. The app's `document.rs` holds the two for a file: one that is text as well
-(OBJ, STEP, a text STL, SVG) has a bar to choose, and ⇧⌘V or Ctrl+Shift+V; an
-SVG opens as text, the others as they look. Tables, PDF and office documents
-will each be a case in `kind.rs` and a view more.
+(OBJ, STEP, a text STL, SVG, a table) has a bar to choose, and ⇧⌘V or
+Ctrl+Shift+V; an SVG opens as text, the others as they look. PDF and office
+documents will each be a case in `kind.rs` and a view more.
 
 Its parts that know nothing of a window are tested as such: `model/camera.rs`,
 `model/facts.rs`, `model/viewing.rs` (what a person has chosen, and which part is under
 the pointer), `picture/place.rs` (fit, zoom, moving), `pointer.rs`. `surface.rs`
-is what both views draw with: something slow makes pictures on another thread,
+is what models and pictures are drawn with: something slow makes pictures on another thread,
 always of the newest view, and the interface's thread only shows the last one.
 Colours and controls are all in `look.rs`, to be replaced by the design system.
 
@@ -1386,8 +1387,55 @@ A moving picture of 1920 × 1080 holds 37 MB in its process for as long as it
 plays. The program has 6.5 MB. `cargo run --release -p overterm-pictures
 --example read -- <overterm-picture's full path> <times> <files>` measures.
 
+### Tables
+
+CSV (`.csv`), TSV (`.tsv`, `.tab`) and JSON Lines (`.jsonl`, `.ndjson`), with
+their names as the first row and as many rows as there are: the Swift app shows
+the first 5,000. `overterm-table` keeps no row. It goes through the file once,
+remembers where every 256th begins, or one after each 64 KB, and reads what is
+looked at from there; the view keeps 40 pages of 32 rows and 64 MB at most.
+What is on the screen is drawn, no more, and a table's place is counted in
+64 bits: GPUI's lists count in 32, which stand still no longer after some
+hundred thousand rows.
+
+- **Read as** RFC 4180 has it, quotes with separators, line breaks and quotes in
+  them. A `.csv` whose first row has no comma but semicolons, or tabs, is read
+  by those, as Excel writes it in half of Europe. UTF-8, UTF-16 by its first two
+  bytes, and what is neither is Latin-1, which the line below says. A row with
+  more cells than names has its further ones without a name; 16,384 columns.
+- **Of the text**: with edits that aren't saved, the table is of what is written
+  in the editor, which costs no copy. Saved, or without any, it is of the file,
+  and follows it: from where one looks, as wide, sorted as it was.
+- **Sorted** by a press on a name, up, down and as the file has them: numbers as
+  numbers, words with numbers in them by those, what is empty last. Two million
+  rows can be; the order is all that is kept.
+- **Copied** as text with tabs, CSV, JSON, a Markdown table or INSERT
+  statements, 64 MB at most, off the interface's thread.
+- A cell shows 1,000 bytes, a row 256 KB, and "Copy Value" gives all of it.
+
+There is no process of its own for it: the bytes are looked at one by one, in
+safe Rust, by nothing that anybody else wrote but `memchr` and, for JSON Lines,
+`serde_json`. `tests/random.rs` compares it with a plain reader of a page's length.
+
+In release, on an M1 Max (`cargo run --release -p overterm-table --example rows`):
+
+| | First rows | All of it known | 32 rows anywhere | Sorted |
+|---|---|---|---|---|
+| CSV, 116 MB, 1.9 million rows | 0.5 ms | 124 ms | 0.04 ms | 0.6 s |
+| CSV, 493 MB, 8 million rows | 0.5 ms | 524 ms | 0.04 ms | too many |
+| CSV, 320 MB in one line, 40 million cells | | 503 ms | 0.65 ms | |
+| JSON Lines, 191 MB, 2 million rows | 0.5 ms | 438 ms | 0.04 ms | 1.3 s |
+
+The program that measures has 5 MB at most while it goes through 493 MB. In the
+app's window (`OVERTERM_DIAGNOSE_ONLY=preview`), 251 MB with 5 million rows are
+there after 33 ms and known after 0.44 s; scrolled by a line or by 10,000 the
+window is held 8 ms at most, and the app has 2 MB more than before.
+
 ### What it doesn't do
 
+- In a table: columns aren't moved, and nothing in it is changed or searched,
+  which the text beside it is for. A file that is rewritten every moment is gone
+  through each time.
 - What the Swift app does: two fingers' double tap to fit (GPUI doesn't tell
   of it; a double click does). Its toolbar gives up its words where
   it is narrow, ours scrolls.
@@ -1408,9 +1456,13 @@ plays. The program has 6.5 MB. `cargo run --release -p overterm-pictures
 | Export the model again from a CAD program while it is open, and once with a damaged file | The new one from where you were looking; the old one stays, and a bar says why |
 | A file of some hundred megabytes, and Stop | The window stays quick, seconds are counted, and it stops at once |
 | A transparent PNG, a photograph from a telephone, a GIF, a screenshot of 5K | The board; upright; it plays, and Space holds it; sharp at 100% |
+| A table: arrows, Page Up and Down, Home, End, with Shift; ⌘A, ⌘C; a drag over rows; a press with ⌘ or Ctrl | Rows are chosen, and copied into a spreadsheet as cells |
+| Press a name three times; drag its right side; double-click that; right-click a name, a row | Up, down, as before; wider; as wide as what is in it; the menus stay inside the window |
+| A table of some hundred megabytes: the scroll bar to its middle, two fingers, the wheel | The rows are there at once, and stand still where they are let go |
+| Change a table's text, don't save, turn to Preview | The table has the change |
 | Pull the window onto a screen of another scale | Sharp there too |
 | Change the theme while one is open | Its ground and bars follow |
-| VoiceOver (Mac), Orca (Linux) | A model's name, size and from where it is seen; each control's name and whether it is on |
+| VoiceOver (Mac), Orca (Linux) | A table's name, its rows and columns, and which are chosen; a model's name, size and from where it is seen; each control's name and whether it is on |
 
 ## Licences and advisories
 

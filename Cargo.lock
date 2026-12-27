@@ -4299,6 +4299,7 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "gpui",
+ "gpui-base",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
@@ -4307,6 +4308,8 @@ dependencies = [
  "overterm-pictures",
  "overterm-platform",
  "overterm-reader",
+ "overterm-table",
+ "overterm-text",
  "rayon",
  "tempfile",
 ]
@@ -4328,6 +4331,18 @@ dependencies = [
  "proptest",
  "tree-sitter",
  "tree-sitter-language",
+]
+
+[[package]]
+name = "overterm-table"
+version = "0.0.0"
+dependencies = [
+ "memchr",
+ "overterm-text",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

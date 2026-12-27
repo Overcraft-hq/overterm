@@ -14,11 +14,14 @@ use gpui::{
 use overterm_platform::process::Processes;
 use overterm_platform::{Folder, Platform};
 use overterm_reader::{Cancel, size};
+use overterm_table::{Scan, Source};
+use overterm_text::Rope;
 
 use crate::kind::{Kind, Preview};
 use crate::look::{Look, control, empty, note};
 use crate::model::{ModelView, Scene};
 use crate::picture::{Picture, PictureView};
+use crate::table::{Opened, TableView};
 use crate::threads::on_threads;
 use crate::watch::{POLL, Stamp, watch};
 
@@ -70,6 +73,8 @@ pub struct PreviewPane {
     /// Why what is seen isn't the file as it is.
     stale: Option<String>,
     is_unsaved: bool,
+    /// What is written in it and not saved, where that can be shown.
+    text: Option<Rope>,
     /// Somebody looks at something else in its place.
     is_hidden: bool,
     reading: Option<Reading>,
@@ -86,6 +91,7 @@ enum Shown {
     Nothing,
     Model(Entity<ModelView>),
     Picture(Entity<PictureView>),
+    Table(Entity<TableView>),
 }
 
 struct Reading {
@@ -105,6 +111,7 @@ impl Drop for Reading {
 enum Answer {
     Model(Arc<Scene>),
     Picture(Picture),
+    Table(Opened),
 }
 
 impl PreviewPane {
@@ -131,6 +138,7 @@ impl PreviewPane {
             failed: None,
             stale: None,
             is_unsaved: false,
+            text: None,
             is_hidden: false,
             reading: None,
             stamp: None,
@@ -157,17 +165,26 @@ impl PreviewPane {
             Shown::Nothing => {}
             Shown::Model(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
             Shown::Picture(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
+            Shown::Table(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
         }
         cx.notify();
     }
 
-    /// The file's text is open too, and changed there: what is shown is the
-    /// file, and says so.
-    pub fn set_unsaved(&mut self, is_unsaved: bool, cx: &mut Context<Self>) {
-        if self.is_unsaved != is_unsaved {
-            self.is_unsaved = is_unsaved;
-            cx.notify();
+    /// The file's text is open too, and changed there: this is it, or none
+    /// once it is saved. What can show it does; the others show the file, and
+    /// say so.
+    pub fn set_unsaved(&mut self, text: Option<&Rope>, cx: &mut Context<Self>) {
+        self.is_unsaved = text.is_some();
+        if self.preview.is_of_the_text() {
+            let was = std::mem::replace(&mut self.text, text.cloned());
+            if self.text.is_some() {
+                self.read(cx);
+            } else if was.is_some() {
+                self.was_read = false;
+                self.look_at_file(cx);
+            }
         }
+        cx.notify();
     }
 
     /// Hidden, it reads nothing and nothing in it moves; seen again, it looks
@@ -186,6 +203,11 @@ impl PreviewPane {
     /// For a check, and for whoever wants to say it: what is shown.
     pub fn is_ready(&self) -> bool {
         !matches!(self.shown, Shown::Nothing)
+    }
+
+    /// How many rows a table has, as far as is known.
+    pub fn rows(&self, cx: &App) -> Option<u64> {
+        if let Shown::Table(view) = &self.shown { Some(view.read(cx).rows()) } else { None }
     }
 
     /// Why nothing is shown.
@@ -209,6 +231,11 @@ impl PreviewPane {
         if let Shown::Picture(view) = &self.shown { Some(view) } else { None }
     }
 
+    #[cfg(test)]
+    pub(crate) fn table(&self) -> Option<&Entity<TableView>> {
+        if let Shown::Table(view) = &self.shown { Some(view) } else { None }
+    }
+
     /// What was drawn of it.
     #[cfg(feature = "diagnose")]
     pub fn seen(&self, cx: &App) -> Option<crate::Seen> {
@@ -216,6 +243,10 @@ impl PreviewPane {
             Shown::Nothing => None,
             Shown::Model(view) => Some(view.read(cx).surface().read(cx).seen.clone()),
             Shown::Picture(view) => Some(view.read(cx).surface().read(cx).seen.clone()),
+            Shown::Table(view) => {
+                let is_at_rest = view.read(cx).is_at_rest();
+                Some(crate::Seen { is_at_rest, ..Default::default() })
+            }
         }
     }
 
@@ -273,7 +304,7 @@ impl PreviewPane {
 
     /// Reads the file if it isn't the one that was read.
     fn look_at_file(&mut self, cx: &mut Context<Self>) {
-        if self.is_hidden {
+        if self.is_hidden || self.text.is_some() {
             return;
         }
         let is_first = !self.was_read;
@@ -285,6 +316,9 @@ impl PreviewPane {
             let stamp = cx.background_executor().spawn(async move { Stamp::of(&path) }).await;
             let _ = pane.update(cx, |pane, cx| {
                 pane.looking = None;
+                if pane.text.is_some() {
+                    return;
+                }
                 if stamp != pane.stamp || !pane.was_read {
                     (pane.stamp, pane.was_read) = (stamp, true);
                     pane.read(cx);
@@ -297,9 +331,15 @@ impl PreviewPane {
         let cancel = Cancel::new();
         let (answer, answered) = oneshot::channel();
         let (path, preview, readers) = (self.path.clone(), self.preview, self.readers.clone());
-        let own = cancel.clone();
-        let work = move || {
-            let _ = answer.send(read(&path, preview.kind, &readers, &own));
+        let (own, text) = (cancel.clone(), self.text.clone());
+        let work = move || match read(&path, preview.kind, text, &readers, &own) {
+            Ok((read, rest)) => {
+                let _ = answer.send(Ok(read));
+                if let Some(rest) = rest {
+                    rest.run();
+                }
+            }
+            Err(why) => drop(answer.send(Err(why))),
         };
         // A thread of its own: a large file takes a while, and what else the
         // app does in the background has only a few.
@@ -365,6 +405,13 @@ impl PreviewPane {
                 let view = cx.new(|cx| PictureView::new(name, picture, reader, look, focus, cx));
                 self.shown = Shown::Picture(view);
             }
+            (Answer::Table(opened), Shown::Table(view)) => {
+                view.update(cx, |view, cx| view.replace(opened, cx));
+            }
+            (Answer::Table(opened), _) => {
+                let view = cx.new(|cx| TableView::new(name, opened, look, focus, cx));
+                self.shown = Shown::Table(view);
+            }
         }
         if self.is_hidden {
             // It was being read as it was hidden.
@@ -413,17 +460,28 @@ impl PreviewPane {
     }
 }
 
-/// On a thread that may wait.
-fn read(path: &Path, kind: Kind, readers: &Readers, cancel: &Cancel) -> Result<Answer, String> {
+/// On a thread that may wait: what can be shown, and what there is to do then.
+fn read(
+    path: &Path,
+    kind: Kind,
+    text: Option<Rope>,
+    readers: &Readers,
+    cancel: &Cancel,
+) -> Result<(Answer, Option<Scan>), String> {
     match kind {
         Kind::Model(_) => {
             let model = readers.models.file(path, cancel).map_err(|error| error.sentence)?;
-            Ok(Answer::Model(Arc::new(on_threads(|| Scene::new(model)))))
+            Ok((Answer::Model(Arc::new(on_threads(|| Scene::new(model)))), None))
         }
         Kind::Picture(coding) => {
             let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
             let read = readers.pictures.file(path, &extension, coding, cancel)?;
-            Ok(Answer::Picture(read.into()))
+            Ok((Answer::Picture(read.into()), None))
+        }
+        Kind::Table(written) => {
+            let source = text.map_or_else(|| Source::File(path.to_owned()), Source::Text);
+            let (opened, rest) = Opened::of(source, written)?;
+            Ok((Answer::Table(opened), Some(rest)))
         }
     }
 }
@@ -442,6 +500,7 @@ impl Render for PreviewPane {
             Shown::Nothing => self.nothing(cx),
             Shown::Model(view) => view.clone().into_any_element(),
             Shown::Picture(view) => view.clone().into_any_element(),
+            Shown::Table(view) => view.clone().into_any_element(),
         };
         div()
             .id("preview")
@@ -455,7 +514,7 @@ impl Render for PreviewPane {
             .children(
                 self.stale.clone().map(|words| note(&look, "stale", words, true).border_b_1()),
             )
-            .when(self.is_unsaved, |pane| {
+            .when(self.is_unsaved && !self.preview.is_of_the_text(), |pane| {
                 pane.child(note(&look, "unsaved", unsaved, false).border_b_1())
             })
             .child(div().flex_1().min_h_0().child(shown))
