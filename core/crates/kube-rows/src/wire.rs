@@ -37,7 +37,8 @@ pub enum Step {
     /// Send it. `streams`: its answer goes on for minutes, and is handed on as
     /// it comes.
     Ask { request: Request, ask: Ask, streams: bool },
-    /// Nothing more is wanted of it: close its connection.
+    /// Nothing more is wanted of it: close its connection, if that isn't over
+    /// by itself by then.
     Close(Request),
 }
 

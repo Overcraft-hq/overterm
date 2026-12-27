@@ -12,7 +12,9 @@
 //!   minutes; the next begins where it got to. One that ends as soon as it
 //!   began, again and again, is waited for longer each time.
 //! - **A version too old** (410) is a list again, whether it is the answer or
-//!   comes in the middle of a watch. The rows stay until the list is there.
+//!   comes in the middle of a watch. The rows stay until the list is there. So
+//!   it is where a watch says other columns than the list did: the definition of
+//!   the kind was changed, and the rows that are there don't fit them.
 //! - **A server that is busy** (429, 5xx) is asked the same again after a wait,
 //!   and so is one there is no way to. The rows stay, and [`List::busy`] says
 //!   that they are not all current.
@@ -157,6 +159,8 @@ struct Asked {
     request: Request,
     /// When it is given up.
     until: Duration,
+    /// Its connection has nothing more to say.
+    is_over: bool,
     /// `None`: a page.
     watch: Option<Box<Watch>>,
 }
@@ -249,7 +253,7 @@ impl Follow {
         self.parts.iter().filter_map(due).min().filter(|_| waits)
     }
 
-    /// Whether some of it is read every half a minute, for it can't be watched.
+    /// Whether some of it is read every so often, and not watched.
     pub fn is_read_again(&self) -> bool {
         self.parts.iter().any(|part| part.is_read_again)
     }
@@ -323,7 +327,8 @@ impl Follow {
         let request = Request(self.last);
         let ends = self.chance.between(WATCHED.0, WATCHED.1);
         let part = &mut self.parts[at];
-        let version = self.list.version(at).filter(|_| part.lists == 0 && part.pages.is_none());
+        let is_watched = part.lists == 0 && part.pages.is_none();
+        let version = self.list.version(at).filter(|_| is_watched);
         let (ask, watched, is_filling) = if let Some(version) = version {
             (part.listing.watch(version, ends.as_secs() as u32), true, false)
         } else if part.streams && part.pages.is_none() {
@@ -345,7 +350,7 @@ impl Follow {
             Some(_) if is_filling => now.since + STREAM_SILENT,
             Some(watch) => watch.ends + OVERDUE,
         };
-        part.doing = Doing::Asked(Asked { request, until, watch });
+        part.doing = Doing::Asked(Asked { request, until, is_over: false, watch });
         Step::Ask { request, ask, streams: watched }
     }
 
@@ -406,11 +411,14 @@ impl Follow {
         match pages.take(body) {
             Ok(None) => {}
             Ok(Some(table)) => {
+                let before = self.list.columns().clone();
                 self.list.list(at, table, now.clock);
+                self.lay_out(at, &before, now);
                 self.news = News::Rows;
                 let part = &mut self.parts[at];
                 part.pages = None;
-                if self.list.version(at).is_none() || part.lists > 0 {
+                let is_watched = part.lists == 0;
+                if !is_watched || self.list.version(at).is_none() {
                     // No watch follows that would show how the server does.
                     (part.tries, part.lists) = (0, part.lists.saturating_sub(1));
                     self.again(at, now);
@@ -438,6 +446,15 @@ impl Follow {
         watch.spoke |= !bytes.is_empty();
         watch.told |= changes && !watch.is_filling;
         let was_filling = watch.is_filling;
+        if let Doing::Asked(asked) = &mut self.parts[at].doing {
+            asked.is_over = ends;
+        }
+        let before = self.list.columns().clone();
+        if !was_filling && is_other(&before, &columns) {
+            // The rows that are there have the old ones: all of them come anew.
+            self.close(at, now);
+            return self.list_again(at, now);
+        }
         if !events.is_empty() {
             let news = if changes || was_filling { News::Rows } else { News::Standing };
             self.news = self.news.max(news);
@@ -452,6 +469,7 @@ impl Follow {
                 *until = watch.ends + OVERDUE;
             }
         }
+        self.lay_out(at, &before, now);
         if let Err(status) = taken {
             let asked = self.close(at, now);
             return self.refused(at, asked, status, now);
@@ -533,17 +551,12 @@ impl Follow {
         if status.is_passing() {
             self.wait(at, status, now);
         } else if status.is_gone() && (is_watch || part.pages.is_some()) {
-            if is_watch {
-                self.list.forget(at);
-            } else if !part.pages.as_mut().is_some_and(|pages| pages.refused(&status)) {
+            if !is_watch && !part.pages.as_mut().is_some_and(|pages| pages.refused(&status)) {
                 part.pages = None;
                 return self.wait(at, status, now);
             }
-            // The first time it is only what was to be expected.
-            part.tries += 1;
-            if part.tries > 1 && !is_filling {
-                let wait = self.chance.wait(part.tries, LONGEST_WAIT, None);
-                part.doing = Doing::Due(now.since + wait);
+            if !is_filling {
+                self.list_again(at, now);
             }
         } else if is_watch && matches!(status.code, 403 | 405) {
             part.lists = LISTS_FOR_A_WATCH;
@@ -556,6 +569,36 @@ impl Follow {
             self.news = News::Rows;
         } else {
             self.stop(status, now);
+        }
+    }
+
+    /// The part's version is no good any more. The first time that is only what
+    /// was to be expected.
+    fn list_again(&mut self, at: usize, now: Now) {
+        self.list.forget(at);
+        let part = &mut self.parts[at];
+        part.tries += 1;
+        if part.tries > 1 {
+            let wait = self.chance.wait(part.tries, LONGEST_WAIT, None);
+            part.doing = Doing::Due(now.since + wait);
+        }
+    }
+
+    /// `at` came with its columns. If they are others than `before`, the kind is
+    /// another one, and the rows of the other parts are to come anew too.
+    fn lay_out(&mut self, at: usize, before: &Arc<Columns>, now: Now) {
+        if !is_other(before, self.list.columns()) {
+            return;
+        }
+        for other in (0..self.parts.len()).filter(|other| *other != at) {
+            if self.list.version(other).is_none() {
+                continue;
+            }
+            self.list.forget(other);
+            // One that waits still waits.
+            if self.close(other, now).is_some() {
+                self.list_again(other, now);
+            }
         }
     }
 
@@ -617,12 +660,19 @@ impl Follow {
         Some(asked)
     }
 
-    /// The same, and its connection is to be closed.
+    /// The same, and its connection is to be closed, if it is open yet.
     fn close(&mut self, at: usize, now: Now) -> Option<Asked> {
         let asked = self.over(at, now)?;
-        self.closing.push_back(asked.request);
+        if !asked.is_over {
+            self.closing.push_back(asked.request);
+        }
         Some(asked)
     }
+}
+
+/// Whether the rows that have the columns `ours` don't fit `theirs`.
+fn is_other(ours: &Arc<Columns>, theirs: &Arc<Columns>) -> bool {
+    !ours.is_empty() && !theirs.is_empty() && ours != theirs
 }
 
 impl Asked {

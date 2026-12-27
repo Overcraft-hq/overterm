@@ -27,6 +27,8 @@ pub struct Server {
     /// The namespaces that may not be listed; `None` is the whole cluster.
     pub refuses: Vec<Option<String>>,
     pub refuses_watches: bool,
+    /// Its kind has a column more. A watch keeps those it began with.
+    pub is_wide: bool,
 }
 
 type Place = (String, String);
@@ -66,6 +68,7 @@ pub struct Watch {
     /// Whether it said the columns.
     has_said: bool,
     first: First,
+    is_wide: bool,
     pub seconds: u64,
 }
 
@@ -77,6 +80,7 @@ impl Watch {
             version: usize::MAX,
             has_said: false,
             first: First::Never,
+            is_wide: false,
             seconds: 0,
         }
     }
@@ -211,6 +215,7 @@ impl Server {
             version,
             has_said: false,
             first,
+            is_wide: self.is_wide,
             seconds,
         })
     }
@@ -238,9 +243,9 @@ impl Server {
             .iter()
             .skip(from)
             .take(self.page)
-            .map(|((_, name), status)| json!([name, status]))
+            .map(|((_, name), status)| cells(self.is_wide, name, status))
             .collect();
-        let mut page = table(definitions(&["Name", "Status"]), &rows);
+        let mut page = table(columns(self.is_wide), &rows);
         for (at, ((namespace, _), _)) in here.iter().skip(from).take(self.page).enumerate() {
             page["rows"][at]["object"] = json!({"metadata": {"namespace": namespace}});
         }
@@ -295,7 +300,7 @@ impl Server {
     pub fn bookmark(&self, watch: &mut Watch, ends: bool) -> Vec<u8> {
         let annotations =
             if ends { json!({"k8s.io/initial-events-end": "true"}) } else { json!({}) };
-        let mut object = table(columns(watch), &[json!([""])]);
+        let mut object = table(first_columns(watch), &[json!([""])]);
         if self.hides_columns {
             object["columnDefinitions"] = Value::Null;
         }
@@ -305,17 +310,22 @@ impl Server {
     }
 }
 
+fn columns(is_wide: bool) -> Value {
+    definitions(if is_wide { &["Name", "Ready", "Status"] } else { &["Name", "Status"] })
+}
+
+fn cells(is_wide: bool, name: &str, status: &str) -> Value {
+    if is_wide { json!([name, "1/1", status]) } else { json!([name, status]) }
+}
+
 /// The columns come with the first event only.
-fn columns(watch: &mut Watch) -> Value {
-    if std::mem::replace(&mut watch.has_said, true) {
-        Value::Null
-    } else {
-        definitions(&["Name", "Status"])
-    }
+fn first_columns(watch: &mut Watch) -> Value {
+    let has_said = std::mem::replace(&mut watch.has_said, true);
+    if has_said { Value::Null } else { columns(watch.is_wide) }
 }
 
 fn event(watch: &mut Watch, what: &str, version: usize, place: &Place, status: &str) -> Vec<u8> {
-    let mut object = table(columns(watch), &[json!([place.1, status])]);
+    let mut object = table(first_columns(watch), &[cells(watch.is_wide, &place.1, status)]);
     object["metadata"]["resourceVersion"] = json!(version.to_string());
     object["rows"][0]["object"] = json!({"metadata": {"namespace": place.0}});
     line(&json!({"type": what, "object": object}))

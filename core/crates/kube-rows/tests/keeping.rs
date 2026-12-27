@@ -26,6 +26,8 @@ struct World {
     /// What was asked, and when.
     asked: Vec<(Duration, String)>,
     closed: usize,
+    /// Whether a connection may be over before it could be closed.
+    is_careless: bool,
     /// The rows and what was said of them, as they were drawn last.
     drawn: (Vec<String>, (String, String, bool)),
 }
@@ -70,6 +72,7 @@ impl World {
             open: BTreeMap::new(),
             asked: Vec::new(),
             closed: 0,
+            is_careless: false,
             drawn: Default::default(),
         };
         world.drive();
@@ -85,7 +88,8 @@ impl World {
         while let Some(step) = self.follow.next(self.now()) {
             match step {
                 Step::Close(request) => {
-                    assert!(self.open.remove(&request).is_some(), "it was open");
+                    let was_open = self.open.remove(&request).is_some();
+                    assert!(was_open || self.is_careless, "it was over");
                     self.closed += 1;
                 }
                 Step::Ask { request, ask, streams } => {
@@ -132,7 +136,8 @@ impl World {
 
     fn rows(&self) -> Vec<String> {
         let rows = self.follow.list().rows().into_iter().flat_map(|rows| rows.iter());
-        rows.map(|row| format!("{} {}", row.id(), row.row().cell(1).text)).collect()
+        let status = self.follow.list().columns().find("Status").unwrap_or(1);
+        rows.map(|row| format!("{} {}", row.id(), row.row().cell(status).text)).collect()
     }
 
     fn heard(&mut self, request: Request, heard: Heard) {
@@ -786,6 +791,63 @@ fn what_makes_no_sense_is_asked_again() {
     assert_eq!(world.rows(), world.server.truth(&["shop"]));
 }
 
+/// Someone changed the definition of the kind while its list is open.
+#[test]
+fn other_columns_bring_every_row_anew() {
+    let mut world = World::new(shop(), follow(&["shop", "payments"], &Known::default()));
+    world.settle();
+    world.pass(seconds(60));
+    world.asks();
+    world.server.is_wide = true;
+    world.watches().into_iter().for_each(|request| world.ends(request));
+    world.settle();
+    assert_eq!(world.follow.list().columns().len(), 2, "nobody said so yet");
+    world.server.put("shop", "web-3", "Pending");
+    world.settle();
+    assert_eq!(world.follow.list().columns().len(), 3);
+    assert_eq!(world.rows(), world.server.truth(&[]));
+    let lists = world.asks().into_iter().filter(|ask| ask.ends_with("list")).collect::<Vec<_>>();
+    assert_eq!(lists, ["shop: list", "payments: list"], "the other one's rows too, once each");
+    // A server that says it otherwise in a list than in a watch, always.
+    world.pass(seconds(60));
+    world.asks();
+    world.pass_refusing(seconds(600), |world, request| {
+        let Open::Waits(ask) = &world.open[&request] else { unreachable!() };
+        world.server.is_wide = !Asked::of(&ask.path).is_watch();
+        world.answer(request);
+        world.server.put("shop", "web-3", "Again");
+        world.watches().into_iter().for_each(|request| world.tell(request));
+    });
+    assert!(world.asks().len() < 1000, "it is not asked without a pause");
+}
+
+/// What a server says last may be whole without its newline, and an answer may
+/// come in one piece where a stream was asked for.
+#[test]
+fn a_connection_that_is_over_is_not_closed() {
+    for ends in [false, true] {
+        for said in
+            [failure(410, "Expired"), failure(500, "InternalError"), b"{\"type\":\n".to_vec()]
+        {
+            let mut world = World::new(shop(), follow(&["shop"], &Known::default()));
+            world.answer(world.waiting()[0]);
+            world.drive();
+            let request = world.waiting()[0];
+            world.open.remove(&request);
+            let said = said.trim_ascii_end();
+            if ends {
+                world.heard(request, Heard::Bytes(said));
+                world.heard(request, Heard::Ended);
+            } else {
+                world.heard(request, Heard::Answer { code: 200, retry_after: None, body: said });
+            }
+            world.pass(seconds(3));
+            assert_eq!((world.closed, world.open.len(), world.busy()), (0, 1, None));
+            assert_eq!(world.rows(), world.server.truth(&["shop"]));
+        }
+    }
+}
+
 #[test]
 fn what_comes_late_is_passed_over() {
     let mut world = World::new(shop(), follow(&["shop"], &Known::default()));
@@ -848,6 +910,7 @@ fn whatever_goes_wrong_the_rows_are_the_servers_in_the_end() {
         let list = List::new(Kind::pods(), Scope::of(spaces));
         let known = if chance.below(3) == 0 { Known::default() } else { streaming() };
         let mut world = World::new(server, Follow::new(list, seed).knowing(&known));
+        world.is_careless = true;
         let mut looked = true;
         // When each part may be asked again, after it failed.
         let mut waits = BTreeMap::<Option<String>, Duration>::new();
@@ -864,6 +927,7 @@ fn whatever_goes_wrong_the_rows_are_the_servers_in_the_end() {
                         world.server.put(space, &name, &format!("s{}", chance.below(99)));
                     }
                 }
+                6 if chance.below(3) == 0 => world.server.is_wide = !world.server.is_wide,
                 6 => world.server.forget(),
                 7..12 => {
                     let waiting = world.waiting();
