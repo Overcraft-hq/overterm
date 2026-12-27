@@ -1,0 +1,31 @@
+[package]
+name = "overterm-bridge"
+description = "The server agents reach the app's tools by, and the one place where a person is asked for a yes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+futures = { workspace = true, features = ["executor"] }
+# A key is the system's own random bytes, or there is none.
+getrandom = "0.4"
+http.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["http1", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+overterm-masking = { path = "../masking" }
+overterm-net = { path = "../net" }
+overterm-settings = { path = "../settings" }
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+overterm-cli = { path = "../cli" }
