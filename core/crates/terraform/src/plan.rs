@@ -87,8 +87,9 @@ pub enum Action {
     Update,
     DeleteThenCreate,
     CreateThenDelete,
-    /// Replaced, and the old one is kept where it is.
+    /// Replaced, and the old one is left where it is, out of the state.
     CreateThenForget,
+    ForgetThenCreate,
     Delete,
     /// Kept where it is, and out of the state.
     Forget,
@@ -107,6 +108,7 @@ impl Action {
             ["delete", "create"] => Self::DeleteThenCreate,
             ["create", "delete"] => Self::CreateThenDelete,
             ["create", "forget"] => Self::CreateThenForget,
+            ["forget", "create"] => Self::ForgetThenCreate,
             ["delete"] => Self::Delete,
             ["forget"] => Self::Forget,
             _ => Self::Unknown,
@@ -114,7 +116,12 @@ impl Action {
     }
 
     pub fn is_replace(self) -> bool {
-        matches!(self, Self::DeleteThenCreate | Self::CreateThenDelete | Self::CreateThenForget)
+        matches!(self, Self::DeleteThenCreate | Self::CreateThenDelete) || self.leaves_the_old_one()
+    }
+
+    /// Whether it is replaced and the old one is still there after it.
+    pub fn leaves_the_old_one(self) -> bool {
+        matches!(self, Self::CreateThenForget | Self::ForgetThenCreate)
     }
 
     /// Whether something is gone after it, or may be.
@@ -128,7 +135,10 @@ impl Action {
             Self::Create => "create",
             Self::Read => "read",
             Self::Update => "update",
-            Self::DeleteThenCreate | Self::CreateThenDelete | Self::CreateThenForget => "replace",
+            Self::DeleteThenCreate
+            | Self::CreateThenDelete
+            | Self::CreateThenForget
+            | Self::ForgetThenCreate => "replace",
             Self::Delete => "delete",
             Self::Forget => "forget",
             Self::Unknown => "unknown",
@@ -309,7 +319,7 @@ impl Plan {
                 Action::Read => counts.reads += 1,
                 Action::Update => counts.update += 1,
                 Action::DeleteThenCreate | Action::CreateThenDelete => counts.replace += 1,
-                Action::CreateThenForget => {
+                Action::CreateThenForget | Action::ForgetThenCreate => {
                     counts.replace += 1;
                     counts.replace_and_forget += 1;
                 }

@@ -203,9 +203,14 @@ fn an_action_nobody_knows_is_the_first_of_the_risky() {
     assert_eq!(of(json!([])).changes[0].action, Action::Unknown);
     assert_eq!(of(json!(["create", "delete"])).changes[0].action, Action::CreateThenDelete);
 
-    let kept = of(json!(["create", "forget"]));
-    let sentence = "Plan: 1 to add, 0 to change, 0 to destroy. 1 to forget.";
-    assert_eq!(kept.counts().sentence(), sentence, "its old one is destroyed by nobody");
+    for order in [json!(["create", "forget"]), json!(["forget", "create"])] {
+        let left = of(order);
+        assert!(left.changes[0].action.is_replace() && left.not_understood.is_empty());
+        let sentence = "Plan: 1 to add, 0 to change, 0 to destroy. 1 to forget.";
+        assert_eq!(left.counts().sentence(), sentence, "its old one is destroyed by nobody");
+        let line = "± terraform_data.acme  replaced, the old one left behind";
+        assert!(self::said(&left).contains(line));
+    }
 }
 
 #[test]

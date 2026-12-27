@@ -231,7 +231,9 @@ fn risk(change: &ResourceChange, plan: &Plan) -> String {
     let (sign, what) = match change.action {
         Action::DeleteThenCreate => ('±', "replace (delete, then create)"),
         Action::CreateThenDelete => ('±', "replace (create, then delete)"),
-        Action::CreateThenForget => ('±', "replace (create, and the old one is kept)"),
+        Action::CreateThenForget | Action::ForgetThenCreate => {
+            ('±', "replaced, the old one left behind: kept in the cloud, out of state")
+        }
         Action::Forget => ('⊘', "forget: kept in the cloud, out of state"),
         Action::Unknown => ('?', "an action Overterm doesn't know: it may destroy it"),
         _ => ('-', "delete"),
