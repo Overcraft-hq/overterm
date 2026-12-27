@@ -262,34 +262,6 @@ pub fn quoted(key: &str) -> String {
 
 // MARK: A console's text
 
-fn is_line_end(unit: u16) -> bool {
-    matches!(unit, 0x0A | 0x0D | 0x85 | 0x2028 | 0x2029)
-}
-
-/// Foundation's `lineRange(for:)` at `at`: the line's start, and its end past
-/// its line end (`\r\n` one).
-fn line_range(units: &[u16], at: usize) -> Range<usize> {
-    let mut start = at.min(units.len());
-    if start > 0 && start < units.len() && units[start] == 0x0A && units[start - 1] == 0x0D {
-        start -= 1;
-    }
-    while start > 0 && !is_line_end(units[start - 1]) {
-        start -= 1;
-    }
-    let mut end = at.min(units.len());
-    while end < units.len() && !is_line_end(units[end]) {
-        end += 1;
-    }
-    if end < units.len() {
-        end += if units[end] == 0x0D && end + 1 < units.len() && units[end + 1] == 0x0A {
-            2
-        } else {
-            1
-        };
-    }
-    start..end
-}
-
 /// Foundation's `whitespaces`: Unicode's spaces and the tab.
 fn trim_blanks(text: &str) -> &str {
     text.trim_matches(|c| {
@@ -309,7 +281,7 @@ pub fn statements(text: &str) -> Vec<Range<usize>> {
     let mut start = 0;
     while start < units.len() {
         let mut end = start;
-        while end < units.len() && !is_line_end(units[end]) {
+        while end < units.len() && !units::is_line_end(units[end]) {
             end += 1;
         }
         let line = units::text(&units, start, end);
@@ -336,9 +308,9 @@ pub fn statement_at(caret: usize, text: &str) -> Option<Range<usize>> {
     if caret > units.len() {
         return None;
     }
-    let line = line_range(&units, caret.min(units.len().saturating_sub(1)));
+    let line = units::line_range(&units, caret.min(units.len().saturating_sub(1)));
     let mut end = line.end;
-    while end > line.start && is_line_end(units[end - 1]) {
+    while end > line.start && units::is_line_end(units[end - 1]) {
         end -= 1;
     }
     let content = units::text(&units, line.start, end);
