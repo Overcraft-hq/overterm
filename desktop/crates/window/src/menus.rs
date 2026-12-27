@@ -3,10 +3,11 @@
 
 use ghostty_config::Action;
 use gpui::{App, Context, Pixels, Point, Window, point, px};
-use overterm_layout::{Mark, TabId, grace_words};
+use overterm_layout::{Mark, Tab, TabId, grace_words};
 
 use crate::keys::{self, NextAttention, ReopenTab, ToggleSidebar};
 use crate::menu::{Entry, MenuItem};
+use crate::pane::{Pane, REVEAL};
 use crate::theme::{color, status};
 use crate::title_bar;
 use crate::workspace::Workspace;
@@ -59,6 +60,7 @@ impl Workspace {
             entries.push(reset.into());
         }
         entries.push(Entry::Line);
+        entries.extend(self.place_entries(tab, cx));
         let pin = if pinned { "Unpin Tab" } else { "Pin Tab" };
         let pin = Self::line(pin, cx, move |it, window, cx| {
             it.tabs.set_pinned(id, !pinned);
@@ -104,6 +106,19 @@ impl Workspace {
             entries.push(line.enabled(any).into());
         }
         entries
+    }
+
+    /// Where a tab is: its folder, or the file it shows.
+    fn place_entries(&self, tab: &Tab, cx: &Context<Self>) -> Vec<Entry> {
+        let item = self.panes.get(&tab.focused).and_then(Pane::item);
+        let file = item.map(|it| it.file(cx));
+        let copies = if file.is_some() { "Copy Path" } else { "Copy Working Directory" };
+        let Some(place) = file.or_else(|| tab.directory.clone()) else { return Vec::new() };
+        let (path, shown) = (place.to_string_lossy().into_owned(), place.clone());
+        let copy = Self::line(copies, cx, move |it, _, cx| it.copy(path.clone(), cx));
+        let reveal =
+            Self::line(REVEAL, cx, move |it, _, cx| it.host.clone().reveal(shown.as_path(), cx));
+        vec![MenuItem::path(self.tilde(&place)).into(), copy.into(), reveal.into(), Entry::Line]
     }
 
     /// Something about one tab that has no rule of its own.

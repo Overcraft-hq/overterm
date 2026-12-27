@@ -3,7 +3,7 @@
 //! `OVERTERM_PICTURES=<folder>` keeps them for a person to look at.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -19,7 +19,7 @@ use overterm_terminal::TerminalSettings;
 use super::support::{Scripted, note, settings};
 use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
-use crate::{LINES, Recalled, TAB_LIST, Workspace};
+use crate::{Checkout, LINES, Recalled, TAB_LIST, Workspace};
 
 pub(crate) struct Shot {
     pub cx: HeadlessAppContext,
@@ -209,7 +209,10 @@ fn a_menu_over_the_window() {
     for dark in [true, false] {
         let Some(mut shot) = Shot::new((900.0, 560.0), dark) else { return };
         shot.tab(PROMPT);
-        let tab = shot.tab(PROMPT);
+        // Longer than a menu is wide.
+        let folder = "work/shop/services/payments/internal/providers/bank-transfers/reconciliation";
+        let root = if cfg!(windows) { "/C:/" } else { "/" };
+        let tab = shot.tab(&format!("\x1b]7;file://localhost{root}{folder}\x07{PROMPT}"));
         let place = shot.place(tab);
         shot.update(|it, window, cx| it.tab_menu(tab, place.center(), window, cx));
         shot.cx
@@ -223,6 +226,64 @@ fn a_menu_over_the_window() {
         let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(560.)));
         let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
         assert!(count(&picture, whole, 900.0, accent) > 1000, "nothing in the menu is chosen");
+    }
+}
+
+/// The branch beside a name that leaves it room, some of it, or none.
+#[test]
+fn the_selected_tabs_branch() {
+    let folder = if cfg!(windows) { "/C:/work/shop" } else { "/work/shop" };
+    let top = PathBuf::from(folder.trim_start_matches(if cfg!(windows) { "/" } else { "" }));
+    for dark in [true, false] {
+        for (what, title, branch) in [
+            ("short", "zsh", "main"),
+            ("long", "server", "feature/checkout-with-saved-cards"),
+            ("crowded", "a title as long as a tab is wide", "feature/cart"),
+        ] {
+            let Some(mut shot) = Shot::new((640.0, 160.0), dark) else { return };
+            let ids = [title, "other"].map(|title| {
+                let place = format!("\x1b]7;file://localhost{folder}\x07\x1b]2;{title}\x07");
+                shot.tab(&format!("{place}{PROMPT}"))
+            });
+            shot.update(|it, window, cx| {
+                for id in ids {
+                    let checkout = Checkout { top: top.clone(), branch: Some(branch.into()) };
+                    it.checkouts.insert(id, checkout);
+                }
+                it.go_to(ids[0], window, cx);
+            });
+            let look = if dark { "dark" } else { "light" };
+            let picture = shot.picture(&format!("branch-{what}-{look}"));
+            let theme = shot.update(|it, _, _| it.theme);
+            // Where a branch ends, before the ×: letters, or nothing.
+            let tab = shot.place(ids[0]);
+            let end = gpui::point(tab.right() - px(42.0), tab.top() + px(8.0));
+            let end = Bounds::new(end, size(px(20.0), px(20.0)));
+            let side = 20 * picture.width() as usize / 640;
+            let empty = count(&picture, end, 640.0, theme.tab) == side * side;
+            assert_eq!(empty, what == "crowded", "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_name_asked_under_a_pinned_tab() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((700.0, 400.0), dark) else { return };
+        let ids = ["shop", "site"].map(|it| {
+            let id = shot.tab(PROMPT);
+            shot.runs(id, if it == "shop" { "htop" } else { "vim" });
+            id
+        });
+        shot.update(|it, window, cx| {
+            it.tabs.set_pinned(ids[0], true);
+            it.begin_rename(ids[0], window, cx);
+        });
+        let picture = shot.picture(if dark { "pinned-name-dark" } else { "pinned-name-light" });
+        let theme = shot.update(|it, _, _| it.theme);
+        let tab = shot.place(ids[0]);
+        let under = Bounds::new(tab.bottom_left(), size(px(224.0), px(90.0)));
+        assert!(count(&picture, under, 700.0, theme.menu) > 4000, "nothing is asked under it");
     }
 }
 

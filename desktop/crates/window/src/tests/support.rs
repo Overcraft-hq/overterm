@@ -14,7 +14,8 @@ use overterm_layout::{PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList, Workspace,
+    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList,
+    TellCheckout, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -153,6 +154,9 @@ pub(crate) struct Scripted {
     /// What the panels were told, one after another.
     pub told: Rc<RefCell<Vec<String>>>,
     pub sidebar: RefCell<Sidebar>,
+    pub revealed: RefCell<Vec<PathBuf>>,
+    /// The folders whose checkouts were asked for, and who hears of them.
+    pub asked: RefCell<Vec<(PathBuf, TellCheckout)>>,
     /// How many tabs the windows had that went.
     pub gone: RefCell<Vec<usize>>,
 }
@@ -168,6 +172,8 @@ impl Scripted {
             boards: Cell::new(&[]),
             told: Rc::default(),
             sidebar: RefCell::default(),
+            revealed: RefCell::default(),
+            asked: RefCell::default(),
             gone: RefCell::default(),
         }
     }
@@ -204,6 +210,11 @@ impl Host for Scripted {
         })
     }
 
+    fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, _: &App) -> Task<()> {
+        self.asked.borrow_mut().push((directory, tell));
+        Task::ready(())
+    }
+
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let board = |about: &'static About, cx: &mut Context<Workspace>| {
             let focus = cx.focus_handle();
@@ -227,6 +238,10 @@ impl Host for Scripted {
 
     fn window_goes(&self, window: &Workspace, _: &mut Context<Workspace>) {
         self.gone.borrow_mut().push(window.tabs().iter().count());
+    }
+
+    fn reveal(&self, path: &Path, _: &mut App) {
+        self.revealed.borrow_mut().push(path.to_owned());
     }
 
     fn perform(&self, action: &Action, _: &Workspace, _: &mut App) {

@@ -1231,6 +1231,17 @@ the head of each crate's `lib.rs`.
 - **A panel off the screen reads nothing.** `set_shown` tells it, `look_at`
   what is in front. It asks the window for things with `window.defer`: what it
   asks may come back to it.
+- **The tab in front says its branch**, and no other does. The host tells it
+  (`Host::tell_checkout`; `checkouts` in `app`): the person's git is asked, on
+  other threads, when a tab comes to the front or goes to another folder, and
+  again when what is in the checkout's `HEAD` is other. On Windows that is
+  watched from the top of the repository, as a file is (The editor). At a
+  commit and in a rebase a checkout is on no branch, and a home folder kept in
+  git makes no checkout of what is in it. Until git has answered, a tab goes on
+  saying what it did, but not outside of that checkout.
+- **A file is shown where the system shows files** by GPUI (`Host::reveal`),
+  under each system's own words for it (`REVEAL`); `overterm-platform` has
+  nothing for that.
 - What the person did to the sidebar is in `window.json`, among the app's own
   files.
 
@@ -1311,8 +1322,7 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
   a password alone on a line looks like any word. A copy there is goes within a
   second. Known by the command the shell names, itself or as its title, so not
   in a shell that names none, nor when a script runs Terraform; the Swift app
-  sees that among the processes. What `kubectl get secret` prints is only
-  masked, there as here: `password: …` is, a value under another name isn't.
+  sees that among the processes.
 - **The shells start as they are looked at**, each at its pane's first drawing,
   so twenty tabs are one shell at first.
 - **One app has the file.** A second beside it opens a terminal and keeps
@@ -1324,8 +1334,14 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
   which are only in memory.
 
 Still to be built: the window's place and size, a file's caret, the agents'
-conversations taken up again, and the text of a pane in which a script ran
-Terraform left out.
+conversations taken up again, and of a pane's secrets:
+
+- Terraform run by a script, noticed among the processes.
+- The other commands whose answer is a secret, by the same rule as Terraform's
+  and in one list: `kubectl get secret -o yaml`, `vault kv get`, `op read`,
+  `sops -d`, `aws secretsmanager get-secret-value`. What they print is only
+  masked now, as in the Swift app: `password: …` is, a value under a name that
+  says nothing isn't, nor one alone on its line.
 
 Once the app reads its settings, these are the session's; until then it is as
 with their defaults, and nothing turns it off:
@@ -1348,6 +1364,25 @@ and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
 followed everywhere. Git's marks have their place in a row (`Entry`) and aren't
 there yet; nor are dragging, Duplicate, Quick Look and Open With.
+
+### What it costs
+
+On an M1 Max in release, by the `measure` tests of `window`, `app` and `files`
+(`cargo test --release -p overterm-window -- --ignored --nocapture measure`).
+What the graphics card does isn't in it.
+
+| | |
+|---|---|
+| 50 lines printed in the tab in front, read and drawn, one tab in the window | 4.0 ms, 4.3 ms at most in 99 of 100 |
+| The same with 19 tabs behind it | 4.0 ms, 4.4 ms |
+| 50 lines printed in a tab behind it | 0.02 ms, and no frame |
+| The whole window drawn anew with one tab, with 20 | 0.8 ms, 1.1 ms |
+| What a tab holds that printed 2,000 lines | 4.7 MB |
+| Quitting with 20 of them; reading their texts at the start | 200 ms; 9 ms |
+| A folder of 100,000 files: read, on another thread; then shown | 125 ms; 7 ms |
+| A file more in it; a step with the keys | 11 ms; 1.3 ms |
+
+A file more in such a folder takes longer than a frame has at 120 a second.
 
 ### Keys
 

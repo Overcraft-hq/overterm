@@ -4493,6 +4493,7 @@ dependencies = [
  "overterm-editor",
  "overterm-files",
  "overterm-fonts",
+ "overterm-git",
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
@@ -4926,6 +4927,7 @@ dependencies = [
 name = "overterm-window"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "ghostty-config",
  "ghostty-vt",
  "gpui",

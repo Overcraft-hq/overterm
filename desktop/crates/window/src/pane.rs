@@ -13,7 +13,7 @@ use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile}
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::{Panel, Workspace};
+use crate::{Panel, TellCheckout, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -38,6 +38,15 @@ pub trait Item: 'static {
 /// Asks whether something runs, off the interface's thread.
 pub type Runs = Box<dyn Fn() -> bool + Send>;
 
+/// What it is called to show a file where the system does.
+pub const REVEAL: &str = if cfg!(target_os = "macos") {
+    "Reveal in Finder"
+} else if cfg!(windows) {
+    "Show in Explorer"
+} else {
+    "Show in File Manager"
+};
+
 /// What a window can't do itself: the app's part.
 pub trait Host: 'static {
     /// A terminal that starts in a folder, or in the person's own.
@@ -61,6 +70,13 @@ pub trait Host: 'static {
         None
     }
 
+    /// Tells which checkout a folder is in and what it is on, at once and
+    /// whenever that is other, until what comes back is dropped. Done with it,
+    /// it tells no more, and may be asked again.
+    fn tell_checkout(&self, _: PathBuf, _: TellCheckout, _: &App) -> Task<()> {
+        Task::ready(())
+    }
+
     /// The panels of a new window, in the rail's order, and the pages.
     fn panels(&self, _: &mut Window, _: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         Vec::new()
@@ -75,6 +91,11 @@ pub trait Host: 'static {
 
     /// A window is about to go, with the tabs it still has.
     fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
+
+    /// Shows a file or a folder where the system shows files.
+    fn reveal(&self, path: &Path, cx: &mut App) {
+        cx.reveal_path(path);
+    }
 
     /// Of what a key asks, what is the whole app's: another window, quitting,
     /// reading the configuration again. `asked` is the window it was asked in,
