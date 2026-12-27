@@ -69,7 +69,6 @@ pub struct KeysChanged;
 /// Nothing is production but by this, so whoever lets an agent change something, or
 /// spares a person a question, has to know that it was read: a file that can't be
 /// read may hold such a mark.
-#[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Marks {
     /// The file couldn't be read as the app began, no earlier word of the
@@ -80,7 +79,6 @@ pub enum Marks {
 }
 
 /// Each as the crate that it is for takes it.
-#[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Marked {
     /// `kubernetes.contexts`: an entry for each.
@@ -92,7 +90,7 @@ pub struct Marked {
 }
 
 /// Their names.
-const MARKS: [&str; 4] = [
+pub const MARKS: [&str; 4] = [
     "kubernetes.contexts",
     "terraform.roots",
     "terraform.productionPattern",
@@ -270,7 +268,7 @@ impl Settings {
         self.now.values.get(key).cloned()
     }
 
-    fn is_on(&self, key: &str) -> bool {
+    pub fn is_on(&self, key: &str) -> bool {
         self.value(key).and_then(|it| it.as_bool()) == Some(true)
     }
 
@@ -283,7 +281,6 @@ impl Settings {
     }
 
     /// The four that say what is production.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
     pub fn marks(&self) -> Marks {
         if !self.now.is_known {
             return Marks::NotRead;

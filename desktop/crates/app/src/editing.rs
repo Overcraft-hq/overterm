@@ -9,6 +9,7 @@ use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemor
 use overterm_info::Logs;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
+use overterm_terraform_view::Terraform;
 
 use crate::agents::Agents;
 use crate::checkouts::Checkouts;
@@ -20,7 +21,7 @@ use crate::notices::Told;
 use crate::panes::Panes;
 use crate::session::Keeper;
 use crate::settings::Settings;
-use crate::terraform::Terraforms;
+use crate::terraform::{Terraforms, known};
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -41,7 +42,10 @@ fn named(file: OsString) -> Option<PathBuf> {
 pub struct Editing {
     pub launch: Launch,
     pub settings: Entity<Settings>,
+    /// For the editor.
     pub terraforms: Entity<Terraforms>,
+    /// What was planned and applied, in every window.
+    pub terraform: Entity<Terraform>,
     pub configuration: Entity<Configuration>,
     /// The servers, the checkouts' files and where the person was, all in it,
     /// are the same for all of them. What the person sets isn't in it.
@@ -73,6 +77,7 @@ impl Editing {
         let checkouts = Checkouts::new(&launch.platform, &launch.processes, environment.clone());
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
+        let terraform = known::terraform(&launch, &settings, cx);
         let terraforms = Terraforms::new(&launch, &settings, servers, cx);
         let kept = Kept::open(&launch.platform);
         let options = options(servers, &terraforms, &kept);
@@ -92,6 +97,7 @@ impl Editing {
             launch,
             settings,
             terraforms,
+            terraform,
             configuration,
             options,
             memory,
@@ -141,6 +147,7 @@ impl Editing {
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let servers = Arc::new(servers);
+        let terraform = known::terraform(&launch, &settings, cx);
         let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
         let (options, memory) = (options(&servers, &terraforms, &kept), VimMemory::default());
         let logs = logs(&launch.platform);
@@ -156,6 +163,7 @@ impl Editing {
             launch,
             settings,
             terraforms,
+            terraform,
             configuration,
             options,
             memory,

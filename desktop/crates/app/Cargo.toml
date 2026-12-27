@@ -50,6 +50,7 @@ overterm-preview = { path = "../preview" }
 overterm-runnables = { path = "../../../core/crates/runnables" }
 overterm-settings = { path = "../../../core/crates/settings" }
 overterm-terraform = { path = "../../../core/crates/terraform" }
+overterm-terraform-view = { path = "../terraform" }
 overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
 overterm-text = { path = "../../../core/crates/text" }
 overterm-terminal = { path = "../terminal" }

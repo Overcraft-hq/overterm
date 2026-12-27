@@ -15,6 +15,8 @@
 //!   say it, once for what is there. terraform-ls starts them too, as soon as a file is
 //!   open, and those of the whole checkout: it isn't started either until then.
 
+pub mod known;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;

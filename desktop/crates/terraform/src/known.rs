@@ -1,0 +1,285 @@
+//! What the app has one of: the plans and applies that were begun, what the person has
+//! marked, and the states that a mark has made production.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use gpui::{App, AppContext as _, Context, Entity, WeakEntity};
+use overterm_git::program::Git;
+use overterm_platform::process::{Cancel, Environment, Processes};
+use overterm_platform::{Folder, Folders, Platform};
+use overterm_terraform::backend::Identity;
+use overterm_terraform::carried::{self, Carried};
+use overterm_terraform::marked::{By, Marked, States};
+use overterm_terraform::version::Version;
+use overterm_terraform_run::environment;
+use overterm_terraform_run::session::Session;
+use overterm_terraform_run::{Asked, Finding, Runs, Terraform as Program};
+use serde::{Deserialize, Serialize};
+
+const STATES: &str = "terraform-states.json";
+
+/// What the app's settings say.
+#[derive(Clone, Debug, Default)]
+pub struct Known {
+    pub is_on: bool,
+    /// `None` until they are read, and while the person hasn't said yet whether they are
+    /// theirs.
+    pub marked: Option<Marked>,
+    /// The terraform that is set.
+    pub program: Option<PathBuf>,
+}
+
+pub struct Terraform {
+    pub(crate) shared: Shared,
+    pub(crate) is_on: bool,
+    /// Applies of an app that is gone are looked for as long as this is held.
+    finding: Option<Finding>,
+}
+
+/// What is used off the thread that draws. Clones are the same one.
+#[derive(Clone)]
+pub(crate) struct Shared {
+    pub runs: Runs,
+    pub session: Session,
+    git: Option<Git>,
+    pub home: PathBuf,
+    environment: Environment,
+    said: Arc<Mutex<Said>>,
+    states: Arc<Mutex<Option<States>>>,
+    /// Held while they are written: the last to get it writes the latest.
+    writing: Arc<Mutex<()>>,
+    folders: Folders,
+    versions: Arc<Mutex<HashMap<PathBuf, Version>>>,
+    /// The providers of a repository that the person has agreed to.
+    agreed: Arc<Mutex<HashSet<String>>>,
+}
+
+#[derive(Default)]
+struct Said {
+    marked: Option<Arc<Marked>>,
+    program: Option<PathBuf>,
+}
+
+/// A state and the mark that made it production, as they are written down.
+#[derive(Deserialize, Serialize)]
+struct Kept {
+    backend: String,
+    location: String,
+    by: Mark,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Mark {
+    Root(String),
+    Pattern(String),
+    Account(String),
+    Context(String),
+}
+
+fn lock<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
+    it.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Terraform {
+    pub fn new(
+        platform: &Platform,
+        processes: &Processes,
+        environment: &Environment,
+        known: Known,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let session = Session::default();
+        let shared = Shared {
+            runs: Runs::new(platform, processes, environment, &session),
+            session,
+            git: Git::new(processes, environment),
+            home: platform.folders().path(Folder::Home).to_owned(),
+            environment: environment.clone(),
+            said: Arc::default(),
+            states: Arc::default(),
+            writing: Arc::default(),
+            folders: platform.folders().clone(),
+            versions: Arc::default(),
+            agreed: Arc::default(),
+        };
+        shared.say(known.marked, known.program);
+        let runs = shared.runs.clone();
+        // Those of an app that was killed.
+        cx.background_executor().spawn(async move { drop(runs.clear_plans()) }).detach();
+        let (session, runs) = (shared.session.clone(), shared.runs.clone());
+        // Who shows them looks by itself.
+        let finds =
+            cx.background_executor().spawn(async move { session.find_applies(&runs, |_| {}) });
+        cx.new(|cx| {
+            cx.spawn(async move |this: WeakEntity<Self>, cx| {
+                let found = finds.await;
+                let _ = this.update(cx, |this: &mut Self, cx| {
+                    match found {
+                        Ok(finding) => this.finding = Some(finding),
+                        Err(error) => {
+                            eprintln!("overterm: no terraform apply is looked for: {error}")
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+            Self { shared, is_on: known.is_on, finding: None }
+        })
+    }
+
+    /// The settings are others.
+    pub fn set(&mut self, known: Known, cx: &mut Context<Self>) {
+        self.is_on = known.is_on;
+        self.shared.say(known.marked, known.program);
+        cx.notify();
+    }
+
+    /// What it goes by.
+    pub fn knows(&self) -> Known {
+        let said = lock(&self.shared.said);
+        let marked = said.marked.as_deref().cloned();
+        Known { is_on: self.is_on, marked, program: said.program.clone() }
+    }
+
+    /// Where the app's plans and applies are.
+    pub fn session(&self) -> &Session {
+        &self.shared.session
+    }
+
+    pub fn runs(&self) -> &Runs {
+        &self.shared.runs
+    }
+}
+
+impl Shared {
+    fn say(&self, marked: Option<Marked>, program: Option<PathBuf>) {
+        let mut said = lock(&self.said);
+        // Marks that were known once count until there are others.
+        said.marked = marked.map(Arc::new).or(said.marked.take());
+        said.program = program;
+    }
+
+    pub fn marked(&self) -> Option<Arc<Marked>> {
+        lock(&self.said).marked.clone()
+    }
+
+    pub fn variable(&self, name: &str) -> Option<String> {
+        let value = self.environment.get(name)?.to_string_lossy().into_owned();
+        (!value.is_empty()).then_some(value)
+    }
+
+    /// `None` without git, and where that has no answer.
+    pub fn git(&self, folder: &Path, asked: &[&str]) -> Option<String> {
+        let said = self.git.as_ref()?.run(folder, asked, &Cancel::new()).ok()?;
+        (!said.cut).then_some(said.text)
+    }
+
+    /// The providers that a plan of `folder` would start and the repository has brought,
+    /// where the person hasn't agreed to them.
+    pub fn carried(&self, folder: &Path) -> Option<Carried> {
+        let settings = environment::settings(&self.environment);
+        let git = |folder: &Path, asked: &[&str]| self.git(folder, asked);
+        let found = carried::carried(folder, false, settings.as_deref(), git);
+        found.filter(|it| !it.is_among(&lock(&self.agreed)))
+    }
+
+    pub fn agree(&self, carried: Carried) {
+        lock(&self.agreed).extend(carried.files);
+    }
+
+    pub async fn program(&self, folder: &Path, is_pinned: bool) -> Result<Program, String> {
+        let setting = lock(&self.said).program.clone();
+        let asked = Asked { setting: setting.as_deref(), is_pinned };
+        self.runs.find(folder, asked).await.map_err(|why| format!("Terraform can't be run: {why}."))
+    }
+
+    /// Asked once of each program that nothing chooses for: one that does may choose another
+    /// in every folder.
+    pub async fn version(&self, program: &Program, is_pinned: bool) -> Option<Version> {
+        let file = program.program().to_owned();
+        if let Some(known) = lock(&self.versions).get(&file).filter(|_| !is_pinned) {
+            return Some(known.clone());
+        }
+        let version = program.version().await.ok()?;
+        if !is_pinned {
+            lock(&self.versions).insert(file, version.clone());
+        }
+        Some(version)
+    }
+
+    // The states that are production.
+
+    /// Those that a mark which stands has made production. It reads the disk the first time.
+    pub fn states(&self, marked: &Marked) -> Vec<Identity> {
+        self.with_states(|states| states.under(marked))
+    }
+
+    /// `learn` adds to them, and what is new is written down.
+    pub fn learn(&self, learn: impl FnOnce(&mut States)) {
+        let is_new = self.with_states(|states| {
+            let before = states.clone();
+            learn(states);
+            *states != before
+        });
+        if is_new {
+            let _writing = lock(&self.writing);
+            let kept = self.with_states(|states| states.iter().map(Kept::of).collect::<Vec<_>>());
+            if let Err(error) = write(&self.folders, kept) {
+                eprintln!("overterm: {STATES} couldn't be written: {error}");
+            }
+        }
+    }
+
+    fn with_states<T>(&self, does: impl FnOnce(&mut States) -> T) -> T {
+        let mut states = lock(&self.states);
+        does(states.get_or_insert_with(|| read(&self.folders)))
+    }
+}
+
+impl Kept {
+    fn of((state, by): (&Identity, &By)) -> Self {
+        let by = match by.clone() {
+            By::Root(it) => Mark::Root(it),
+            By::Pattern(it) => Mark::Pattern(it),
+            By::Account(it) => Mark::Account(it),
+            By::Context(it) => Mark::Context(it),
+        };
+        Self { backend: state.backend.clone(), location: state.location.clone(), by }
+    }
+}
+
+/// A file that can't be read is as none: each root says it again as it is read.
+fn read(folders: &Folders) -> States {
+    let kept = std::fs::read(folders.path(Folder::Support).join(STATES)).ok();
+    let kept: Option<Vec<Kept>> = kept.and_then(|it| serde_json::from_slice(&it).ok());
+    let mut states = States::default();
+    for Kept { backend, location, by } in kept.unwrap_or_default() {
+        let by = match by {
+            Mark::Root(it) => By::Root(it),
+            Mark::Pattern(it) => By::Pattern(it),
+            Mark::Account(it) => By::Account(it),
+            Mark::Context(it) => By::Context(it),
+        };
+        states.keep(Identity { backend, location }, by);
+    }
+    states
+}
+
+/// The whole of it or nothing, whatever stops the app meanwhile. Nobody else can read it.
+fn write(folders: &Folders, mut kept: Vec<Kept>) -> std::io::Result<()> {
+    kept.sort_by(|one, other| {
+        (&one.backend, &one.location).cmp(&(&other.backend, &other.location))
+    });
+    let folder = folders.make(Folder::Support)?;
+    let mut new = tempfile::NamedTempFile::new_in(&folder)?;
+    serde_json::to_writer_pretty(new.as_file_mut(), &kept)?;
+    new.write_all(b"\n")?;
+    new.as_file().sync_data()?;
+    new.persist(folder.join(STATES))?;
+    Ok(())
+}
