@@ -7,6 +7,7 @@
 //!   what someone else wrote, and never drops an unsaved edit, without being
 //!   told to: [`Conflict`] is the question, [`Resolution`] the answer.
 //! - [`Finder`]: finding and replacing, on any thread, stopped when asked.
+//! - [`Fingerprint`]: which lines are other than they were.
 //! - [`commands`]: what the editor's keys do to a text and its selections.
 //! - [`position`]: bytes, characters, UTF-16 and lines, each from the other.
 //!
@@ -17,6 +18,7 @@
 //! its work on another thread.
 
 mod buffer;
+mod changed;
 pub mod commands;
 mod document;
 mod edit;
@@ -29,6 +31,7 @@ pub mod position;
 mod replace;
 
 pub use buffer::{Applied, Buffer, Kind, State};
+pub use changed::{ChangedLines, Fingerprint};
 pub use document::{Conflict, Document, Outcome, Resolution, Save, SaveError, Saved};
 pub use edit::{BadEdit, Change, Edit, Selection, Splice, compose, joined};
 pub use file::{Disk, Encoding, Loaded, MAX_BYTES, OpenError, TextFile};
