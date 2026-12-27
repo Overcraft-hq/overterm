@@ -10,6 +10,7 @@ fn main() {
         ["launch", folder] => return launch(folder.as_ref()),
         ["plan"] => return plan(),
         ["quit", folder] => return quit(folder.as_ref()),
+        ["starts", program, go] => return starts(program, go.as_ref()),
         ["read-later", path, go] => {
             while !std::path::Path::new(go).exists() {
                 std::thread::sleep(std::time::Duration::from_millis(5));
@@ -40,6 +41,22 @@ fn read(path: &str) {
     std::io::copy(&mut how.open(path).unwrap(), &mut std::io::stdout()).unwrap();
 }
 
+/// Has a program of its own, and leaves it when there is the file `go`. No interrupt ends
+/// it, and on Unix neither does one end the other.
+#[allow(clippy::zombie_processes, reason = "leaving it is the point")]
+fn starts(program: &str, go: &std::path::Path) {
+    #[cfg(unix)]
+    unix::ignore_interrupts();
+    #[cfg(windows)]
+    windows::count_interrupts();
+    let child =
+        std::process::Command::new(program).args(["read-later", "none", "never"]).spawn().unwrap();
+    std::fs::write("started", child.id().to_string()).unwrap();
+    while !go.exists() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 /// Has a file as the app has a plan, until it is killed.
 fn seal(path: &str) {
     let sealed = overterm_platform::sealed::Sealed::take(path.as_ref()).unwrap();
@@ -64,7 +81,7 @@ fn launch(folder: &std::path::Path) {
         .stderr(stream("err"))
         .reading(lent);
     let processes = Processes::new(Guard::ThisProgram).unwrap();
-    let held = processes.hold_launched(command, &folder.join("outcome")).unwrap();
+    let held = processes.hold_launched(command, &folder.join("outcome"), "").unwrap();
     let id = held.id();
     let _launched = held.release().unwrap();
     println!("{id}");
@@ -169,6 +186,13 @@ mod unix {
         let count: extern "C" fn(libc::c_int) = count;
         // SAFETY: the handler does nothing but count.
         unsafe { libc::signal(libc::SIGINT, count as libc::sighandler_t) };
+    }
+
+    /// And what this starts does too.
+    #[allow(unsafe_code, reason = "ignoring a signal")]
+    pub fn ignore_interrupts() {
+        // SAFETY: nothing of this program's is called by it.
+        unsafe { libc::signal(libc::SIGINT, libc::SIG_IGN) };
     }
 
     /// Every descriptor this program was started with.
@@ -396,6 +420,19 @@ mod windows {
                 std::thread::sleep(FOREVER);
             }
             // Leaves one running and ends.
+            // One of its own by the name of `program`, and another.
+            ["leave-two", program] => {
+                start_as(program, &["wait", "one", "1000"], 0);
+                start(&["wait", "two", "1000"], 0);
+                ["one", "two"].into_iter().for_each(wait_for);
+            }
+            // One before the program `real` that waits for it, and does nothing about an
+            // interrupt.
+            ["shim", real, helper, go] => {
+                let child = start_as(real, &["starts", helper, go], 0);
+                std::fs::write("ran", child.id().to_string()).unwrap();
+                std::thread::sleep(FOREVER);
+            }
             ["leave", file] => {
                 println!("out");
                 start(&["wait", file, "1000"], 0);
@@ -473,6 +510,7 @@ mod windows {
                 let program = std::env::current_exe().unwrap();
                 let command = Command::new(program, std::env::vars_os().collect());
                 let held = processes.hold_detached(command.args(["wait", file, "1000"])).unwrap();
+                assert_eq!(processes.can_outlive_the_app(), held.outlives_the_app());
                 println!("{}", held.outlives_the_app());
                 held.release().unwrap();
                 std::thread::sleep(FOREVER);

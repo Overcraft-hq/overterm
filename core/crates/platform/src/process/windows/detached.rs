@@ -45,13 +45,14 @@ impl Held {
         inner: &Arc<Inner>,
         command: Command,
         outcome: &Path,
+        helpers: &str,
     ) -> Result<Self, ProcessError> {
         let Some(launcher) = inner.program() else {
             return Err(ProcessError::Refused("there is no program of the app's to launch it"));
         };
         crate::process::outcome::check(&command, outcome)?;
         let folder = command.directory.clone();
-        let (plan, lent) = launcher::plan(launcher, command, outcome)?;
+        let (plan, lent) = launcher::plan(launcher, command, outcome, helpers)?;
         let mut held = Self::of(inner, plan, launcher, folder.as_deref())?;
         held.lent = lent;
         let bell = launcher::bell(&held.id());

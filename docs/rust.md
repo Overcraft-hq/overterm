@@ -191,18 +191,31 @@ a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
 
 - `Processes::hold_launched` starts it suspended behind a launcher, the app's own
   program with an argument of its own (`run_if_asked`). `Held::id` is written
-  down before `release`. The launcher hears an interrupt and goes on waiting,
-  ends what the program leaves, deletes its copy on Windows and writes how it
-  ended to a file (`Outcome`), whole or not at all.
+  down before `release`. The launcher writes down that it is about to start the
+  program and then which process it is (`Began`), hears an interrupt and goes on
+  waiting, ends the program's helpers, deletes its copy on Windows and writes how
+  it ended to a file (`Outcome`), whole or not at all. Helpers are known by how
+  their names begin, and one whose parent goes on is left to it; what else the program
+  leaves goes on, and is named there, but for the hosts that Windows starts for its
+  consoles. Where a script of the program's name has ended and the program goes on, that
+  is waited for.
 - **The app's next run** asks `ProcessId::is_running` first and reads the
-  `Outcome` after. Neither: the launcher was killed or the computer went down,
-  and how it ended nobody knows. The program may run on then: `ProcessId::session`
-  still names it on macOS and Linux, on Windows nothing does. As long as the
-  launcher is there, `Processes::signal_session` interrupts the program.
+  `Outcome` after. Neither: the launcher was killed, the computer went down or the
+  disk was full, and how it ended nobody knows. An app that is still there sees the
+  launcher's own code. The program may run on then, and `Began` names it on every
+  system. As long as the launcher is there, `Processes::signal_session` interrupts
+  the program; whoever sends one waits for `Began::As` first, or it may be lost.
 - **It may not outlive the app after all**: in a job that lets nobody out, as some
-  remote logins on Windows are, it ends with it. `Held::outlives_the_app` says so
-  before it runs, for the person to know. systemd does the same to what a service
-  starts, which nothing says.
+  remote logins on Windows are, it ends with it. `Processes::can_outlive_the_app`
+  says so before anything is started, for the person to know. systemd does the same to
+  what a service starts, which nothing says.
+- **After a restart of the computer** nothing of it runs. `this_boot` has
+  another name then, so what was kept with the older one was cut off. On Windows no
+  clock says it, for with its fast start the system goes on after a shutdown. There it
+  is the event that Windows writes each time a computer is turned on, but for one that
+  only comes out of hibernation. Where the log has none, it isn't known.
+- **On another computer** its number says nothing. `this_machine` names this one, by the
+  id that the system has for itself, for what is kept in a home that two may share.
 - On Windows the app has no console, nor has its launcher: an interrupt goes to it
   by an event with a name of this logon's own, and it presses Ctrl-Break for the
   program alone. From another logon (ssh, another desktop) it isn't heard.
@@ -3076,7 +3089,35 @@ A root is read without terraform:
 - **What `init` wrote down counts before the configuration**, which may have changed
   since: that record is what terraform goes by.
 - **Nothing is production by its name.** A folder or an account called `prod` says
-  nothing here; the person's mark does, and it is the app's.
+  nothing here; the person's mark does.
+
+**What the person marked** is held against a root in one place (`marked`), for the tools,
+the guard, an apply and the panel alike, and by Swift's answers
+(`Tests/Answers/terraform/production.jsonl`). They mark a root by its path, or many by a
+pattern, by AWS accounts or by the Kubernetes contexts that are production. So all that a
+root names counts: its workspace, both of its backends (what `init` wrote down, and what
+the files say by now), its providers, the var files, `AWS_PROFILE`. Its branch doesn't.
+
+- **There are three answers**: it is marked, and by what; it isn't; or it can't be told,
+  and then it counts as production for whoever acts for the person. That is so where a
+  file can't be read or is half typed, or no workspace can be told. A person is told which
+  file it is.
+- **A mark that nobody can read marks everything.** `prod(?!uct)` is a pattern in Swift
+  and none here, and an account with eleven digits is none (`Marked::misread`).
+- **A path marks a folder, not a text.** Whether `Envs/Prod` is `envs/prod` the disk says,
+  for one computer may have disks that tell them apart and others that don't. Where it
+  doesn't say, the root counts as production. A path that leads to no folder is said to the
+  person (`Marked::unmet`) and changes nothing: the setting is one for all their checkouts,
+  and another repository has other folders. *Because of that* an answer reads the disk and
+  isn't for where a window is drawn.
+- **What terraform works out isn't seen.** `profile = var.profile` names nothing here. A
+  root that isn't marked says so of such a one, so that the person can mark it by its path.
+- **A state stays production under another folder's name** or in another worktree, for as
+  long as the mark stands that made it so (`States`), and never by `AWS_PROFILE` alone.
+  Where the files name another backend than `init` wrote down, both states count.
+  *The app's:* to keep them from one run to the next.
+- **Workspaces are judged one by one.** Those of a backend elsewhere aren't known unless
+  one is selected.
 
 What a pane runs is read from its line, or from a process's arguments (`command`,
 over `overterm-command-line`): which command of Terraform's, in which folder and
@@ -3114,8 +3155,8 @@ read in 0.23 s on an M-series Mac.
 
 `core/crates/terraform-run` starts terraform, and nothing else in Overterm does: what
 only reads (`fmt` of a text, `fmt -check`, `validate`, `version`), the list of
-workspaces, what is in a state, an init, a plan, a folder's tests and a lock that was
-left behind. The apply is still to come.
+workspaces, what is in a state, an init, a plan, its apply, a folder's tests and a lock
+that was left behind.
 
 - **There is a function for each command line, and none that takes one** (`line`,
   `ask`). `-auto-approve`, `-lock=false` or a variable's value can't be said. What a
@@ -3276,9 +3317,8 @@ written a plan file all the same.
 
 *Built are* the plan's and the init's lines, their turns, their stream, their end and
 the plan's file, what is in a plan (`long`, `turns`, `heard`, `ending`, `plan_file`,
-`show`), and what is kept of all runs until the app ends (`session`): the last plans of a
-root, its last test, what a person has read of its state. *Still to come is* the apply,
-whose folder is none of the plans' and outlives the app with it.
+`show`), the apply (`apply`), and what is kept of all runs until the app ends
+(`session`): the last plans of a root, its last test, what a person has read of its state.
 
 **What it says is read as it comes.** The thread that reads terraform's stream makes
 messages of it; who shows them takes all there are and asks again when it has drawn
@@ -3299,7 +3339,9 @@ there and never opens it, for it may hold credentials.
 
 **Not run at all** is a root of HCP Terraform's, one whose backend changed since init,
 and one whose selected workspace isn't there any more: terraform would make it, and plan
-everything anew in it. The backend is asked for its workspaces, unless the one that is
+everything anew in it. Nor is a root of OpenTofu's (its version pinned, its registry in the
+lock file, a `.tofu` file) by a program of another name than `tofu`: terraform doesn't read
+`.tofu` files, and a plan of the rest destroys what stands only in them. The backend is asked for its workspaces, unless the one that is
 selected is `default` or a local folder.
 
 **The plan file** holds every secret in the clear. terraform writes it into a folder
@@ -3325,7 +3367,9 @@ terraform has to be told a name. The same three things hold there by other means
 **A stop is one interrupt**, after which terraform finishes what it is at, gives its lock
 back and takes away what a test made. It has all the time it takes: a cluster can need
 more than an hour, and cut off, it stays, costs money, and no state knows of it. A second
-interrupt would do just that, so a stop sends none, however often a person presses.
+interrupt would do just that, so a stop sends none, however often a person presses. The tests have
+a program in terraform's place that writes down who has interrupted it (`stops`): the app,
+once, whichever run it is, with a launcher and without one.
 `Stopper::ending` says since when it ends, which test files aren't done and what
 terraform has given up on, also after nobody waits for the run any more.
 `Ended::was_cut_off` says when it didn't end by itself.
@@ -3345,7 +3389,7 @@ What becomes of a run with the app:
 - *The app quits:* a plan, and a test with real things, get their interrupt and have what
   the quit has. Then they are let go, not killed (`Outcome::LetGo`): terraform still runs
   and may yet give its lock back. An init and a mocked test are ended, for nobody would
-  miss what they leave. *The app's:* to ask before it quits while a real test runs.
+  miss what they leave. A person is asked before that (*What closing asks*, below).
 - *Its plan* has no place to go to: the run's folder goes before the app does. Where it
   couldn't, or terraform was writing at that moment, the plan stays, every secret in the
   clear, until the app starts again (`Runs::clear_plans`) or makes its next plan. A
@@ -3353,31 +3397,189 @@ What becomes of a run with the app:
 - *The app crashes:* it is interrupted and two seconds later ended, on Windows at once.
   **The state may then stay locked in the person's own name.**
 
+**A plan is applied in two steps**, as a lock is taken away. `Session::ready` looks at
+everything and says what the person is asked; from there alone `Ready::apply` goes on, with
+what they answered, and looks at everything again. No agent has a tool for either.
+
+- *What refuses a plan* (`unfit`): the person has marked the root as one that is only
+  planned; the plan ended with an error, isn't applicable, wasn't understood whole, was
+  made with `dev_overrides`, or holds a part of the changes only and it is production. A
+  part is one by what was asked for too (`-target`): an older Terraform doesn't say so in
+  the plan.
+- *What has to be as it was* (`Moved`): the folder, the program by its size, time and
+  version, the workspace, the backend, the lock file by its bytes, and every variable, of
+  which only the names are said. The lock file, the program and the code are compared
+  before and after the plan too: what changed meanwhile, came or went leaves a plan that
+  can be read and not applied.
+  Swift looks into the plan's zip for it. That needs a reader of zips and says no more:
+  terraform itself refuses a lock file that isn't the plan's.
+- *What makes it old* (`Old`): half an hour (the setting is the caller's), other files, and
+  a state that was written since, by an apply of ours or a command in a terminal that
+  somebody has told of (`Session::state_was_written`). Terraform sees the last by itself,
+  and the others not. The files are the root's and its modules', code and values, told by
+  what is in them (`Contents`): one that is moved in keeps an old date, and one that is
+  written again as it was is the same. *Not noticed* is a file that the code reads itself,
+  by `file()` or as a template; of what lies outside the checkout, or is beyond 64 MB,
+  only the size and the date count.
+- *The plan's own bytes* are compared last, as they are handed to terraform. A plan is
+  applied once: whoever applies it takes it out of the session.
+- **A yes is to the words that were shown.** `Question` has all of them, and if the second
+  look would ask another one, it is asked again. The root's name is typed on production,
+  for a destroy, and where everything would be made though a state should be there. That
+  a newer Terraform takes the state along is a sentence of its own to agree to. A root that
+  was marked as production since the plan is planned again. The mark is asked for last,
+  and once more right before terraform is let go: what is looked at before that asks the
+  backend and starts a program, and a person can mark a root meanwhile.
+- **No two applies of Overterm's are at one state**, whichever of its apps has them: a
+  backend may have no lock. Within one the line belongs to the session, not to the
+  variables that a run has. Between two each sees what the other has written down: it is
+  looked at with everything else, and again after an apply has written itself down and
+  before it is let go, so of two that come at the same moment not both go on. For
+  somebody else's lock it waits ten seconds, and the question says so. *Not seen* is an
+  Overterm with folders of its own, as the one that is worked on has. A marker that can't
+  be read blocks, for nobody can say whose state it is about. A home may be shared by two
+  computers: the marker names its own, by the system's id, no other one takes it over, and
+  it blocks with that computer's name until its outcome is there. A computer may be gone,
+  or be another one by its id since a backup was restored. Then the person says so, asked
+  with its name and the time, never by age alone (`Session::its_computer_is_gone`), and
+  the apply is one whose end nobody knows.
+- **Where the settings don't say which state a root has** (`pg`, `consul`, `oss`), the same
+  folder has the same one, and the same root in another worktree probably has. The question
+  says so. It refuses only while an apply runs there.
+- **Nothing is applied while the last state couldn't be saved** (`Unsaved`). Terraform
+  leaves it in `errored.tfstate` in the root's folder then, and says itself that another
+  apply forks the state. Where it can't write that file, it prints the whole state, and
+  that is the only copy there is. So what was printed counts for more than the file, and
+  either is believed only when it is a whole state: a disk that is full leaves a piece. That
+  is said to be broken, and that nobody is to push it or to delete it yet.
+  What terraform has said may be cut short on such a disk too. Where it failed and gave no
+  reason, or a line is broken, the state *may* be unsaved, and it is said like that, never
+  passed over. So it is where nobody knows how terraform ended and its last words, which
+  come once the state is saved, are missing. All of this blocks the state itself, from
+  every folder and for every Overterm, until the person says that it is saved
+  (`ApplyRun::state_was_saved`), which isn't taken while an `errored.tfstate` still lies in
+  the folder. What was printed stays for a week after that, for they may be wrong. What has
+  become of a state is written beside the marker as the apply ends, and until it is, the
+  apply goes on for everybody else. The words are Terraform's own, by its source at 1.17.3,
+  and are told before anything in them is masked. *Not seen* is an `errored.tfstate` that a
+  terminal has left in another worktree.
+- **The way back was gone with the real one**, as a person is told it. The state of a `local`
+  backend is a file on the same full disk, and is cut as well: Terraform pushes nothing into
+  what it can't read, so that file is put aside first. `http` has no workspaces, and
+  `workspace select default` fails there.
+- **A file that no apply has claimed is given no command**, and no workspace is named for
+  it: an empty one takes any state that is pushed to it, and its next plan manages or
+  destroys what isn't its own. An apply claims it only where terraform said that this state
+  wasn't saved and no other apply was in the folder, for two workspaces write to the same
+  file. Of any other is said what it says itself: lineage, serial, how many resources.
+- **An apply never waits for its turn**: by then the plan would be old. What waits behind
+  one, a plan, has heard that the state was written before it starts
+  (`Progress::was_overtaken`).
+
 **The apply outlives the app**: one cut off in the middle leaves things that nobody has
 written down. In this order:
 
-1. A folder, and in it the files its two streams go to. A pipe would end it with the app.
-2. It is started held back (`Processes::hold_detached`): it has a number and hasn't begun.
-3. The marker is written: the number with its start, the root, the workspace, the state,
-   the time. No variable and no value. If that fails, nothing is let go.
-4. It is let go. An app that dies before this leaves nothing that runs.
+1. A folder of its own, this user's alone, and in it the files its two streams go to. A
+   pipe would end it with the app.
+2. It is started held back, with a launcher in front (`Processes::hold_launched`): it has
+   a number and hasn't begun.
+3. The marker is written: the launcher with its start, which run of the computer it is,
+   the root, the workspace, the state, the time. No variable and no value. If that fails,
+   nothing is let go.
+4. It is let go. An app that dies before this leaves nothing that runs. The launcher
+   writes down that it is about to start terraform before it does, so the next app knows
+   that nothing had begun.
 
-A launcher stands between the two and writes down terraform's exit code. It takes an
-interrupt with a handler and doesn't ignore it: an ignored signal is ignored by what it
-starts too, and terraform would never hear of a stop.
+The marker and the launcher's word on how it ended lie among what the app remembers, for
+the temporary folder may be empty after a restart. The streams are in the temporary one.
+**The marker's name has the app in it** (`<apply>@<app>.json`). To take an apply over from
+an app that is gone is to rename its marker, and of two that try one can. An Overterm that
+runs keeps its own; when it ends, whoever is there takes them over, and doesn't have to be
+started for it (`Session::find_applies`, for as long as the app keeps what that returns;
+to drop that waits for no one who is told).
+The folder of the markers is watched for that, and looked at every two seconds only while
+another app has some. All of it is deleted once the person has seen how it ended
+(`ApplyRun::seen`); until then every start tells them.
 
-The app that started it and the next one follow it alike, by reading the files as they
-grow. The next one finds the marker of an app that is gone; the program still runs, or
-has ended and is told of once. An apply is stopped with one interrupt, a second is asked
-for, and it is never killed.
+The app that started it and the next one follow it alike, by reading the file as it
+grows. **It went well where the exit code is 0 and terraform has said what it did**, which
+it does last, once the state is saved. 0 alone may be a script's that never waited for
+terraform, or a full disk has cut the words short: then how it ended is *not known*. So it
+is where there is no exit code, for the launcher or terraform was killed or the computer
+restarted, and after a crash, by any code but 0 and 1. That is never said as "failed" or as
+"went well". 1 is a failure that terraform has said, but for one: it lets go of the state's
+lock last, and where that is its only error, the plan was applied and the state is saved
+(`ApplyHow::StillLocked`). The person hears that the state may
+still be locked, and to plan again, for then terraform names the lock. On a full disk the
+launcher can't write the code down. An app that has started it sees the code that the launcher ends with itself; the
+next app doesn't know, and on Windows no app, where a killed launcher may end with any code.
+That it never began is said only where the launcher hadn't written down that it was about
+to start it, or where an interrupt ended it before it had said a word: terraform hears
+interrupts before it says anything.
+
+That the summary comes once the state is saved, and never where it isn't, is asked of the
+real one by `tests/runs/real.rs`: `OVERTERM_TF_TESTS=1 cargo test -p overterm-terraform-run
+--test runs real::`, with `OVERTERM_TF_TEST_TERRAFORM` or Homebrew's. It fetches no provider
+and reaches nothing but a server of its own, which is slow to save or refuses to. Held so by
+Terraform 1.17.3; *not tried* are OpenTofu, and a backend but `local` and `http`.
+
+**What was started may not be terraform**: a script of the same name that starts it and
+waits dies of the interrupt that terraform still tidies up after. The launcher finds the
+real one by its name and waits for it. How that ends nobody can know. *Not seen* is that
+script's terraform once the launcher was killed too.
+**A script that ends and leaves terraform at it** hasn't ended the apply. The launcher names
+who is left. As long as terraform hasn't said its last words, what it did or why it failed,
+and one of them has its name, it is followed on, its state stays held for every Overterm, and
+quitting asks. What the script ended with says nothing of it: its own summary does, or nobody
+knows. Once those words are there it is over, for a provisioner may leave a program of that
+name too. That one is named, and holds nothing.
+
+**What it leaves running goes on**, and is named at the end: a tunnel or a server that a
+provisioner has started on purpose. Only terraform's providers end with it, and of those
+not one whose parent goes on. Where the launcher was killed, whoever follows the apply ends
+the providers that it has seen while terraform ran, each by its number and its start.
+
+**An apply is never killed.** A stop is one interrupt. That it was sent is written down
+before it is, or the first press in the next app would be the second one. In an apply's
+first moments a stop waits until the launcher has written down which process terraform
+is: before that it would be lost. Where it can't be written down, as on a full disk,
+nothing is sent and the person is asked (`Stop::NotNoted`). A second is `ApplyRun::cut_off`, after its words, and is
+written down as well.
 
 **An apply found again** has lost the plan's marked values, so what may hold one is held
-back: a provisioner's output and an error's details. What happens to which address and
-an error's summary are shown, and that there is more is said. The rest has a call of its
-own, which masks what looks like a secret. It is for a person's press: no agent, no copy
-and no log may use it.
+back: a provisioner's output and an error's words, its summary too, for some providers
+put a whole statement of SQL there. What happens to which address is shown, that there is
+an error and where, those of terraform's own summaries that are the same each time, and
+how much was held back. The rest has a call of its own (`ApplyRun::all_it_said`), which
+masks what looks like a secret, after a warning (`IF_SHOWN`). It is for a person's press:
+no agent, no copy and no log may use it. *Digests of the values on the disk* would let the next app mask
+them, as Swift does, and are left out on purpose: a password of a few letters, or one from
+a list, is found from its digest in no time, whatever is mixed into it, for that would lie
+beside it. A plan's folder is gone with its app so that nothing of its secrets is left.
+
+*On Windows* four things are other:
+
+- The plan is a copy in the apply's folder while it runs, which a program of the same user
+  can read, and the question says so. The launcher deletes it. If that was killed, the
+  next start does, or whoever sees the end.
+- With the launcher gone, killed or with a script before terraform, nobody can interrupt
+  terraform any more. `ApplyNow::out_of_reach` says so and names its process, for a Stop that
+  is grey: one that can be pressed would look as if it had been sent. Whether it runs is
+  known by the process that the launcher has written down, and where it couldn't, by the
+  copy: terraform has it open, so as long as that can't be deleted the apply isn't over.
+- A stop is heard only in the logon that the apply was started in. From another one it
+  isn't, the person is told, and it counts as not pressed.
+- In a job that lets nobody out it ends with the app. The question says so, and the one
+  before quitting puts it first.
 
 *Not known:* what becomes of an apply when the person logs out.
+
+**What closing asks** (`overterm_terraform::closing`), as decisions alone. A terraform in a
+terminal dies with its pane at once, its lock stays: where it writes, the person is asked
+whether to interrupt it, to close anyway or not to, whatever they have set about closing.
+An apply of ours is asked about when the app quits, though it goes on: which root, since
+when, and that it is found again. So is a test that makes real things. All of it is one
+question.
 
 ### What an agent may ask (`overterm-terraform-agents`)
 
@@ -3416,6 +3618,28 @@ the terraform they have set.
 - **What it reads** is written from `agent::ForAgent` alone, and the bridge masks it once
   more. A run is told only to an agent of the same checkout, and a plan is compared only
   with those of the same repository's worktrees.
+
+**An agent is started without Terraform's writes where a root is production.** The rules
+are data in `core/crates/agents` (`guards::terraform`), beside those for a force-push and
+the like: apply, destroy, import, refresh, test, all of `state`, a workspace deleted, and
+the flags that ask nobody or move a state, for terraform, tofu and terragrunt, in a
+folder, after flags, after a variable or a program that runs them. A plan and all that
+only looks stay the agent's. Claude Code, opencode and Gemini CLI take such rules for one
+start; Codex and pi take none, and their pane says so. It holds an agent off and is no
+wall: a script or `make apply` gets past it. *Not seen in a running agent*: whether Claude
+Code's rules fit as its documentation says.
+
+Where it applies `Guards` says, in `terraform-agents`, and it fails closed: as soon as
+anything is marked, a checkout is guarded until all of it was read and nothing there is
+production, under the marks that hold now. Every checkout is guarded while the app hasn't
+read what is marked, or can't (`Marks::NotRead`), which isn't the same as nothing marked:
+then nothing is read and nothing is guarded, whatever a root is called. `Guards::look`
+reads a checkout and belongs before each start, on another thread, for another branch may
+have what this one hadn't; `Guards::applies` answers at once by what was read. A root
+counts in whichever workspace it is marked, for an agent may select another, and by its
+path and what its files name whatever it is taken for, for an agent can make a module of a
+root by calling it. *Not seen* is a workspace of a backend elsewhere that is marked and not
+selected, and what a `terragrunt.hcl` says.
 
 *Not as in Swift:* a question doesn't say whether the commits are the person's own;
 `tf_plan_resource` names what forces a replacement but doesn't follow it to the line of a

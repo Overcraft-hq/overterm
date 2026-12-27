@@ -31,13 +31,14 @@ impl Held {
         inner: &Arc<Inner>,
         command: Command,
         outcome: &Path,
+        helpers: &str,
     ) -> Result<Self, ProcessError> {
         let Some(launcher) = inner.program() else {
             return Err(ProcessError::Refused("there is no program of the app's to launch it"));
         };
         crate::process::outcome::check(&command, outcome)?;
         let folder = command.directory.clone();
-        let command = launcher::command(launcher, command, outcome);
+        let command = launcher::command(launcher, command, outcome, helpers);
         Self::of(inner, Plan::new(command)?.that_listens(), launcher.to_owned(), folder)
     }
 
@@ -173,6 +174,11 @@ impl ProcessId {
     /// is left.
     pub fn kill_session(&self) -> bool {
         self.signal_session(Signal::Kill).unwrap_or(false)
+    }
+
+    /// Kills this process alone. `false` when it has ended, or can't be.
+    pub fn kill(&self) -> bool {
+        self.signal(Signal::Kill).unwrap_or(false)
     }
 
     /// Each while it is still that process.

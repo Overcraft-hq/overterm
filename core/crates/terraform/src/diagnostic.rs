@@ -44,6 +44,70 @@ pub struct Diagnostic {
     pub code: Option<String>,
     /// The resource an apply's error is about.
     pub address: Option<String>,
+    pub own: Option<Own>,
+}
+
+/// A summary of terraform's own that is the same each time, by its source (1.17.3, and
+/// OpenTofu's 1.10.0). It is told before anything in it is masked: a secret may be a word of
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Own {
+    Locked,
+    /// It has let go of the lock last, and the state was saved before that.
+    NotReleased,
+    /// Right after an interrupt it tries to save the state, and once more at its end.
+    NotSavedAtOnce,
+    /// The state isn't where it belongs, and a second one says what became of it.
+    NotSaved,
+    /// It was written to `errored.tfstate` in the folder where terraform ran, or was
+    /// printed: this is said after either.
+    NotInTheBackend,
+    /// Not even that file could be written, so the state was printed.
+    NotInAFile,
+    /// Nor printed.
+    Lost,
+    Overrides,
+    OfAnotherState,
+    Stale,
+}
+
+impl Own {
+    const ALL: [Self; 10] = [
+        Self::Locked,
+        Self::NotReleased,
+        Self::NotSavedAtOnce,
+        Self::NotSaved,
+        Self::NotInTheBackend,
+        Self::NotInAFile,
+        Self::Lost,
+        Self::Overrides,
+        Self::OfAnotherState,
+        Self::Stale,
+    ];
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Locked => "Error acquiring the state lock",
+            Self::NotReleased => "Error releasing the state lock",
+            Self::NotSavedAtOnce => "Error saving current state",
+            Self::NotSaved => "Failed to save state",
+            Self::NotInTheBackend => "Failed to persist state to backend",
+            Self::NotInAFile => "Failed to create local state file",
+            Self::Lost => "Failed to serialize state",
+            Self::Overrides => "Provider development overrides are in effect",
+            Self::OfAnotherState => "Saved plan does not match the given state",
+            Self::Stale => "Saved plan is stale",
+        }
+    }
+
+    /// Whether the state isn't where it belongs once terraform has ended.
+    pub fn is_unsaved(self) -> bool {
+        matches!(self, Self::NotSaved | Self::NotInTheBackend | Self::NotInAFile | Self::Lost)
+    }
+
+    fn of(summary: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|own| own.text() == summary)
+    }
 }
 
 impl Diagnostic {
@@ -60,15 +124,20 @@ impl Diagnostic {
         let range = json.field("range");
         let part = |name| range.and_then(|range| range.field(name));
         let is_warning = json.field("severity").and_then(Json::text) == Some("warning");
+        let own = json.field("summary").and_then(Json::text).and_then(Own::of);
+        let summary = own.map(|own| own.text().to_owned());
         Self {
             severity: if is_warning { Severity::Warning } else { Severity::Error },
-            summary: text(json.field("summary"), LONGEST_NAME).unwrap_or_default(),
+            summary: summary
+                .or_else(|| text(json.field("summary"), LONGEST_NAME))
+                .unwrap_or_default(),
             detail: text(json.field("detail"), LONGEST).unwrap_or_default(),
             file: text(part("filename"), LONGEST_NAME),
             start: position(part("start")),
             end: position(part("end")),
             code: text(json.field("snippet").and_then(|it| it.field("code")), LONGEST),
             address: text(json.field("address"), LONGEST_NAME),
+            own,
         }
     }
 

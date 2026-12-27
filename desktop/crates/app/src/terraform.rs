@@ -31,6 +31,7 @@ use overterm_platform::process::{Environment, Processes};
 use overterm_terminal::Launch;
 use overterm_terraform::diagnostic::{Diagnostic, Severity, Validation};
 use overterm_terraform::disk::{Checkout, root_at};
+use overterm_terraform_run::session::Session;
 use overterm_terraform_run::{Asked, Files, NotFound, Runs, Terraform};
 use overterm_text::Rope;
 
@@ -193,7 +194,8 @@ impl Terraforms {
     ) -> Entity<Self> {
         let platform = &launch.platform;
         let (processes, environment) = (launch.processes.clone(), platform.environment());
-        let runs = Runs::new(platform, &processes, &environment);
+        // The editor's help neither plans nor applies: nothing else has to know of its runs.
+        let runs = Runs::new(platform, &processes, &environment, &Session::default());
         let home = platform.folders().path(Folder::Home).to_owned();
         // terraform-ls runs the one that is run here.
         servers.set_terraform(program(settings.read(cx)));

@@ -73,14 +73,14 @@ fn real_things_are_made_only_where_they_may_be() {
     let office = office("");
     office.production("envs/dev");
     has(&office.refuses("tf_test", dev()), &["envs/dev is production"]);
-    office.mark("envs/dev", Mark { is_production: false, is_writable: Some(false) });
+    office.mark("envs/dev", Mark { is_writable: Some(false), ..Mark::default() });
     has(&office.refuses("tf_test", dev()), &["writable"]);
     // Its state is elsewhere: only where the person has said so.
     office.mark("envs/dev", Mark::default());
     office.desk.has("envs/dev/backend.tf", crate::office::S3);
     has(&office.refuses("tf_test", dev()), &["on a remote root only where"]);
     assert!(office.asked().is_empty() && office.lines().is_empty());
-    office.mark("envs/dev", Mark { is_production: false, is_writable: Some(true) });
+    office.mark("envs/dev", Mark { is_writable: Some(true), ..Mark::default() });
     has(&office.says("tf_test", dev()), &["passed"]);
     assert_eq!(office.asked().len(), 1);
 }

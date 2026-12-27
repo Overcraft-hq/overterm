@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use futures::executor::block_on;
 use overterm_platform::Folder;
+use overterm_terraform::marked::Mark;
 use overterm_terraform::state::Listed;
 use overterm_terraform::stream::Status;
 use overterm_terraform_run::session::{Contents, How, Place, PlanNow, PlanRun, Session};
@@ -39,10 +40,11 @@ fn desk() -> Desk {
 }
 
 fn plan(desk: &Desk, session: &Session, folder: &str) -> PlanRun {
-    let runs = desk.runs(&["bin"]);
+    let runs = desk.runs_of(&["bin"], session);
     let terraform = desk.find(&runs, folder);
     let root = desk.read(folder);
-    block_on(session.plan(&terraform, &root, place(desk, folder), &Ask::default())).unwrap()
+    let (place, mark) = (place(desk, folder), Mark::default());
+    block_on(session.plan(&terraform, &root, place, mark, &Ask::default())).unwrap()
 }
 
 #[test]
@@ -216,7 +218,7 @@ fn what_a_person_has_read_of_a_state_is_kept_for_a_while() {
     assert!(session.state(&place, LONG).is_some());
     let live = Place { workspace: "live".to_owned(), ..place.clone() };
     assert!(session.state(&live, LONG).is_none());
-    session.forget_state(&place);
+    session.state_was_written(&place, None);
     assert!(session.state(&place, LONG).is_none());
     session.keep_state(place.clone(), Contents { listed: Listed::default(), state: None });
     std::thread::sleep(Duration::from_millis(5));

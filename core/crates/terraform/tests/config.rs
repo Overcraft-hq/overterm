@@ -536,6 +536,71 @@ fn a_state_is_the_same_wherever_it_is_read_from() {
     }
 }
 
+/// Every S3 that isn't Amazon's has a bucket of the same name.
+#[test]
+fn a_bucket_is_another_on_another_server() {
+    const BUCKET: &str = "bucket = \"b\"\n key = \"k\"\n";
+    let root = Path::new("/work/acme-infra");
+    let s3 = |more: &str| backend(&format!("backend \"s3\" {{\n{BUCKET}{more}\n}}"));
+    let at = |more: &str| s3(more).identity(DEFAULT, root).map(|one| one.location);
+    let one = |endpoint: &str| at(&format!("endpoint = \"{endpoint}\""));
+    let now = |endpoint: &str| at(&format!("endpoints = {{ s3 = \"{endpoint}\" }}"));
+
+    let minio = Some("minio.acme.test:9000/b/k");
+    for endpoint in [
+        "http://minio.acme.test:9000",
+        "http://MinIO.acme.test:9000/",
+        &format!("http://ci:{SECRET}@minio.acme.test:9000/?token={SECRET}"),
+    ] {
+        assert_eq!(one(endpoint).as_deref(), minio);
+        assert_eq!(now(endpoint).as_deref(), minio);
+    }
+    assert_ne!(one("http://minio.acme.test:9001").as_deref(), minio);
+    for endpoint in ["https://s3.acme.test", "https://s3.acme.test:443", "http://s3.acme.test:80"] {
+        assert_eq!(one(endpoint).as_deref(), Some("s3.acme.test/b/k"), "{endpoint}");
+    }
+    assert_eq!(one("https://acme.test:443/s3/").as_deref(), Some("acme.test/s3/b/k"));
+
+    // A bucket of Amazon's is the same one by each of its addresses.
+    for endpoint in [
+        "https://s3.eu-west-1.amazonaws.com",
+        "https://bucket.vpce-1.s3.eu-west-1.vpce.amazonaws.com:443/",
+        "https://s3.cn-north-1.amazonaws.com.cn",
+        "https://s3.dualstack.eu-west-1.api.aws",
+    ] {
+        assert_eq!(one(endpoint), at(""), "{endpoint}");
+    }
+    assert_ne!(one("https://s3.amazonaws.com.acme.test"), at(""), "that is somebody else's");
+    assert_eq!(at("endpoints = { sts = \"https://sts.acme.test\" }"), at(""));
+
+    // It has to be worked out, or is no address.
+    for unsaid in ["endpoint = var.s3", "endpoints = var.all", "endpoints = { s3 = var.s3 }"] {
+        assert_eq!(at(unsaid), None, "{unsaid}");
+    }
+    assert_eq!(one("minio.acme.test:9000"), None);
+
+    // As `init` writes it down.
+    let written = |more: &str| {
+        let config = format!(r#"{{"bucket":"b","key":"k","region":null,{more}}}"#);
+        let json = format!(r#"{{"backend":{{"type":"s3","config":{config}}}}}"#);
+        written_down(json.as_bytes()).unwrap().unwrap()
+    };
+    let by_service =
+        r#""endpoint":null,"endpoints":{"dynamodb":null,"s3":"http://minio.acme.test:9000"}"#;
+    for (more, location) in [
+        (by_service, minio),
+        (r#""endpoint":"http://minio.acme.test:9000","endpoints":null"#, minio),
+        (r#""endpoint":null,"endpoints":{"dynamodb":null,"s3":null}"#, Some("b/k")),
+        (r#""endpoint":null,"endpoints":null"#, Some("b/k")),
+    ] {
+        let found = written(more).identity(DEFAULT, root).map(|one| one.location);
+        assert_eq!(found.as_deref(), location, "{more}");
+    }
+    let moved = s3("endpoints = { s3 = \"http://minio.acme.test:9001\" }");
+    assert!(moved.has_changed_since(&written(by_service)));
+    assert_eq!(written(by_service).summary(DEFAULT), "s3 · minio.acme.test:9000/b/k");
+}
+
 #[test]
 fn a_backend_is_said_on_one_line() {
     let said = |text| backend(text).summary(DEFAULT);
@@ -608,4 +673,16 @@ proptest! {
         let all = format!("locals {{\n  a = \"{quoted}\"\n}}\nterraform {{\n  cloud {{}}\n}}\n");
         prop_assert!(config(&all).backend.is_some());
     }
+}
+
+/// Whoever asks whose credentials a provider has is told that there is an answer, and that it
+/// isn't here.
+#[test]
+fn a_provider_says_what_it_leaves_to_terraform() {
+    let text = "provider \"aws\" {\n  profile = var.profile\n  region = \"eu-1\"\n  \
+                max_retries = var.retries\n  assume_role {\n    role_arn = local.role\n  }\n}\n";
+    let config = Config::read([("main.tf", text.as_bytes())]);
+    let provider = &config.providers[0];
+    assert_eq!(provider.unsaid, ["profile", "role_arn"]);
+    assert_eq!(provider.settings.keys().collect::<Vec<_>>(), [&"region"]);
 }

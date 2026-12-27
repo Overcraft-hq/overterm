@@ -4,8 +4,10 @@
 //! `terraform output`, which prints what is sensitive, is never needed.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
-use serde::Deserialize;
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::address;
@@ -15,6 +17,74 @@ pub use crate::read::Error;
 use crate::read::{Gathered, Reader, is_known_format};
 use crate::said;
 use crate::value::Value;
+
+/// What a state says of itself, and nothing of what it holds. The same lineage has to stand
+/// where one is pushed: `terraform state push` asks for that, but an empty workspace takes
+/// any.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Head {
+    pub lineage: String,
+    pub serial: u64,
+    pub resources: usize,
+}
+
+impl Head {
+    /// `None` unless `json` is a whole state as terraform saves one: it has its lineage and
+    /// its serial, and an end.
+    pub fn read(json: impl std::io::Read) -> Option<Self> {
+        serde_json::from_reader::<_, Saved>(std::io::BufReader::new(json)).ok()?.head()
+    }
+}
+
+/// `lineage 0b1c…, serial 7, 12 resources`.
+impl fmt::Display for Head {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        let Self { lineage, serial, resources } = self;
+        let many = if *resources == 1 { "" } else { "s" };
+        let lineage = said::cut(lineage, 60);
+        write!(
+            out,
+            "lineage {}, serial {serial}, {resources} resource{many}",
+            said::escaped(&lineage)
+        )
+    }
+}
+
+#[derive(Deserialize)]
+struct Saved {
+    version: u64,
+    serial: u64,
+    lineage: String,
+    #[serde(default)]
+    resources: Vec<IgnoredAny>,
+}
+
+impl Saved {
+    fn head(self) -> Option<Head> {
+        let Self { version, serial, lineage, resources } = self;
+        let is_one = version > 0 && !lineage.is_empty();
+        is_one.then_some(Head { lineage, serial, resources: resources.len() })
+    }
+}
+
+/// Whether a line of `apply -json` is the state itself, all of it: terraform prints it where
+/// it can save it nowhere. `None` for any other line.
+pub fn is_printed(line: &[u8]) -> Option<bool> {
+    /// Of internal/command/views/json_view.go.
+    const DUMP: &str = "Emergency state dump";
+    #[derive(Deserialize)]
+    struct Line {
+        #[serde(rename = "@message")]
+        message: String,
+        state: Saved,
+    }
+    let is_one = line.windows(DUMP.len()).any(|part| part == DUMP.as_bytes());
+    let whole = || {
+        let line = serde_json::from_slice::<Line>(line.trim_ascii());
+        line.is_ok_and(|line| line.message == DUMP && line.state.head().is_some())
+    };
+    is_one.then(whole)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct State {

@@ -5,11 +5,11 @@ use std::fs;
 use std::path::PathBuf;
 
 use overterm_terraform::config::Config;
-use overterm_terraform::disk::{Checkout, NotOurs, Workspace, is_workspace, root_at};
+use overterm_terraform::disk::{Checkout, NotOurs, Workspace, contents_at, is_workspace, root_at};
 use overterm_terraform::risks::Risk;
 use overterm_terraform::roots::{
     self, Folder, Kind, LIST, Listing, callers, calls, guess, is_taken_by_itself, is_terraforms,
-    is_unit, local, nearest, touched,
+    is_terragrunts, is_unit, local, nearest, touched,
 };
 use overterm_terraform::version::{OpenTofu, Pin};
 use tempfile::TempDir;
@@ -129,6 +129,34 @@ fn a_unit_has_a_source_of_its_own() {
     assert!(!is_unit("include \"root\" {\n  path = find_in_parent_folders()\n}\n"));
     assert!(!is_unit("# terraform { source = \"x\" }\n"));
     assert!(!is_unit("terraform {\n  extra_arguments \"x\" {\n    source = \"y\"\n  }\n}\n"));
+}
+
+#[test]
+fn terragrunt_is_at_work_by_its_files() {
+    let is_its = |files: &[(&str, &str)]| {
+        let made = Made::new(files);
+        let paths = files.iter().map(|(path, _)| *path);
+        let listing = Listing::of(paths, false);
+        is_terragrunts(&guess(&listing, &made.open().read(&listing)))
+    };
+    assert!(is_its(&[("live/root.hcl", ""), ("a/main.tf", "")]));
+    assert!(is_its(&[("terragrunt.hcl", "")]));
+    assert!(!is_its(&[("live/net/terragrunt.hcl", ""), ("a/main.tf", "")]));
+    assert!(!is_its(&[("live/main.tf", "")]));
+}
+
+#[test]
+fn the_values_that_every_run_takes() {
+    let made = Made::new(&[
+        ("a/main.tf", ""),
+        ("a/terraform.tfvars", ""),
+        ("a/b.auto.tfvars", ""),
+        ("a/a.auto.tfvars.json", "{}"),
+        ("a/prod.tfvars", ""),
+        ("a/notes.txt", ""),
+    ]);
+    let root = made.open().root("a").unwrap();
+    assert_eq!(root.var_files, ["a.auto.tfvars.json", "b.auto.tfvars", "terraform.tfvars"]);
 }
 
 #[test]
@@ -429,30 +457,40 @@ fn a_path_that_somebody_names_leads_only_down() {
 }
 
 #[test]
-fn when_a_plans_files_were_last_written() {
+fn a_plans_files_are_told_by_what_is_in_them() {
     let modules = r#"{"Modules":[{"Key":"net","Source":"../net","Dir":"../net"}]}"#;
     let made = Made::new(&[
-        ("dev/main.tf", ""),
-        ("dev/dev.tfvars", ""),
+        ("dev/main.tf", "# one\n"),
+        ("dev/dev.tfvars", "a = 1\n"),
         ("dev/notes.md", ""),
         ("net/main.tf", ""),
         ("dev/.terraform/modules/modules.json", modules),
     ]);
-    let written = |path: &str, seconds: u64| {
-        let file = fs::File::options().write(true).open(made.path(&format!("repo/{path}")));
-        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
-        file.unwrap().set_modified(time).unwrap();
+    let home = made.path("home");
+    let now = || contents_at(&made.path("repo/dev"), &home).unwrap();
+    let before = now();
+    let is_other = |path: &str, text: &str| {
+        let path = made.path(&format!("repo/{path}"));
+        let there = fs::read(&path).ok();
+        // Moved in, with the date that it had somewhere else.
+        let date = fs::metadata(made.path("repo/dev/main.tf")).unwrap().modified().unwrap();
+        fs::write(&path, text).unwrap();
+        fs::File::options().write(true).open(&path).unwrap().set_modified(date).unwrap();
+        let is_other = now() != before;
+        match there {
+            Some(bytes) => fs::write(&path, bytes).unwrap(),
+            None => fs::remove_file(&path).unwrap(),
+        }
+        assert!(now() == before, "{path:?}: written again as it was, it is the same");
+        is_other
     };
-    let last = || {
-        let last = made.open().last_written(&made.path("repo/dev")).unwrap();
-        last.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
-    };
-    written("dev/main.tf", 100);
-    written("dev/dev.tfvars", 200);
-    written("net/main.tf", 300);
-    assert_eq!(last(), 300, "a module's counts");
-    written("dev/dev.tfvars", 400);
-    assert_eq!(last(), 400, "and what values it has");
+    assert!(is_other("dev/main.tf", "# two\n"));
+    assert!(is_other("dev/dev.tfvars", "a = 2\n"));
+    assert!(is_other("net/main.tf", "# a module's\n"));
+    assert!(is_other("dev/new.auto.tfvars", ""));
+    assert!(is_other("dev/.terraform.lock.hcl", ""));
+    assert!(!is_other("dev/notes.md", "more"));
+    assert!(contents_at(&home, &home).is_none(), "nobody's home is read");
 }
 
 #[test]

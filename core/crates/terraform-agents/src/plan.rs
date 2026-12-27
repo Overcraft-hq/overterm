@@ -13,7 +13,7 @@ use overterm_terraform::risks::Risk;
 use overterm_terraform::roots;
 use overterm_terraform::said::escaped;
 use overterm_terraform_run::session::{Failure, Place, PlanNow, PlanRun};
-use overterm_terraform_run::{Ask, Patience, Scope};
+use overterm_terraform_run::{Ask, Old, Patience, Scope};
 
 use crate::Agents;
 use crate::look::diagnosed;
@@ -89,11 +89,10 @@ impl Agents {
     /// Never where a person has marked it, and not where nobody can say which state it is.
     fn may_plan(&self, at: &At, is_drift: bool) -> Result<Backend, ToolError> {
         let root = at.name();
-        if at.mark.is_production {
+        if let Some(why) = at.production() {
             let what = if is_drift { "check its drift" } else { "plan it" };
             return Err(ToolError::refused(format!(
-                "{root} is production: an agent doesn't {what} — the person does, from Overterm's \
-                 Terraform panel."
+                "{why}: an agent doesn't {what} — the person does, from Overterm's Terraform panel."
             )));
         }
         at.is_terraforms()?;
@@ -189,7 +188,7 @@ impl Agents {
         let is_drift = scope == Scope::Drift;
         // Not a word of it is the agent's.
         let ask = Ask { scope, patience: Patience::None, ..Ask::default() };
-        let started = call.wait(self.session.plan(&terraform, &at.root, place, &ask))?;
+        let started = call.wait(self.session.plan(&terraform, &at.root, place, at.mark, &ask))?;
         let run = started.map_err(|why| ToolError::refused(format!("{}: {why}.", at.name())))?;
         let what = if is_drift { "Checking the drift of" } else { "Planning" };
         Ok(format!("{what} {} · workspace {}: {}", at.name(), at.workspace(), ask_for(&run)))
@@ -201,13 +200,13 @@ impl Agents {
         // Another checkout's is another agent's.
         let run = self.session.plan_called(id);
         match run.filter(|run| run.place().checkout == here.checkout.top()) {
-            Some(run) => Ok(self.told(&here, &run)),
+            Some(run) => Ok(self.told(&run)),
             None => Ok(format!("No run {} in this checkout.", escaped(id))),
         }
     }
 
     /// How a plan stands, and once it is made what is in it.
-    fn told(&self, here: &Here, run: &PlanRun) -> String {
+    fn told(&self, run: &PlanRun) -> String {
         let Place { root, workspace, .. } = run.place();
         let head = format!("Run {} ({})", run.id(), name(root));
         let shown = match run.now() {
@@ -244,7 +243,7 @@ impl Agents {
         } else {
             said.push_str(if shown.has_changes { ": planned." } else { ": no changes." });
         }
-        if let Some(stale) = self.stale(here, run) {
+        if let Some(stale) = self.stale(run) {
             said.push_str(&format!(" {stale}"));
         }
         let root = format!("{} · workspace {}", name(root), escaped(workspace));
@@ -252,11 +251,11 @@ impl Agents {
         format!("{said}\n\n{}", agent::plan(&plan, &of, MOST_LINES))
     }
 
-    fn stale(&self, here: &Here, run: &PlanRun) -> Option<&'static str> {
-        let folder = here.checkout.top().join(&run.place().root);
-        let written = here.checkout.last_written(&folder)?;
-        (written > run.began())
-            .then_some("Stale: its files have changed since it was begun. Plan again.")
+    fn stale(&self, run: &PlanRun) -> Option<&'static str> {
+        Some(match self.session.old(run)? {
+            Old::State => "Stale: its state was written since it was begun. Plan again.",
+            _ => "Stale: its files have changed since it was begun. Plan again.",
+        })
     }
 
     pub(crate) fn summary(&self, call: &Call) -> Result<String, ToolError> {
@@ -266,7 +265,7 @@ impl Agents {
         }
         let at = self.root(call, &here, "tf_plan_summary")?;
         match self.session.plans(&here.place(&at)).first() {
-            Some(run) => Ok(self.told(&here, run)),
+            Some(run) => Ok(self.told(run)),
             None => Ok(format!(
                 "Overterm hasn't planned {} this session. tf_plan starts one (non-production \
                  roots), or pass “path” for a plan you saved.",
@@ -343,7 +342,7 @@ impl Agents {
             };
             return Ok(format!("{} isn't in the plan of {}.{near}", escaped(address), at.name()));
         };
-        if let Some(stale) = self.stale(&here, &run) {
+        if let Some(stale) = self.stale(&run) {
             said.push_str(&format!("\n{stale}"));
         }
         let readers = readers(&here, &at);

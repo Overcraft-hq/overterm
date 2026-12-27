@@ -31,7 +31,9 @@
 //!
 //! What terraform says is read by `overterm-terraform`.
 
+mod apply;
 mod ask;
+mod basis;
 mod ending;
 pub mod environment;
 mod find;
@@ -49,7 +51,12 @@ mod test;
 mod turns;
 mod unlock;
 
+pub use apply::{
+    ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Elsewhere, Finding, Moved, NotApplied, Now, Old,
+    Progress, Ready, Row, State, Stop, Unsaid, Unsaved, Unseen, Yes,
+};
 pub use ask::{Ask, Patience, Scope};
+pub use basis::Part;
 pub use ending::{Ending, Holds, Stopper};
 pub use find::{Asked, NotFound};
 pub use heard::{Heard, Told};

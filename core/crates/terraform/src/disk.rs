@@ -12,12 +12,14 @@ use std::path::Component::Normal;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use sha2::{Digest as _, Sha256};
+
 use crate::backend::{self, Backend, DEFAULT, without_dots};
 use crate::config::{
     Config, Installed, Locked, installed, is_as_written, is_config, is_tofu, locked,
 };
 use crate::risks::{self, Risk};
-use crate::roots::{self, Listing, is_passed, is_terraforms};
+use crate::roots::{self, Listing, is_passed, is_taken_by_itself, is_terraforms};
 use crate::testing::{self, Code, Module, Reach, TestFile, Tests};
 use crate::version::{FILES, OpenTofu, Pin, Tool, Wanted, pinned};
 
@@ -32,6 +34,8 @@ const MOST_MODULES: usize = 400;
 /// How many of them a folder has, and what those of a checkout come to.
 const MOST_CONFIGS: usize = 120;
 const ALL_CONFIGS: u64 = 64 * KB * KB;
+/// What is summed of a plan's files, before only their dates count.
+const ALL_CONTENTS: u64 = 64 * KB * KB;
 /// The lock file, and what `init` wrote down.
 const RECORD: u64 = KB * KB;
 const MODULES: u64 = 4 * KB * KB;
@@ -116,6 +120,8 @@ pub struct Root {
     /// Whether a local backend's state is there. `None` for another backend's,
     /// and for a file outside the checkout, which isn't looked for.
     pub has_local_state: Option<bool>,
+    /// The files of values that every run takes without being told to, by name.
+    pub var_files: Vec<String>,
     pub wanted: Wanted,
     pub tofu: Option<OpenTofu>,
     /// Files of `init`'s that are there and weren't read.
@@ -179,6 +185,17 @@ impl Root {
         }
     }
 
+    /// Every backend that a run here may use: that one, and the one that the files name by
+    /// now, which the next `init` takes.
+    pub fn backends(&self) -> Vec<Backend> {
+        let is_whole = self.config.unread.is_empty();
+        let named = self.config.backend.clone();
+        let named = named.or_else(|| is_whole.then(|| Backend::new("local")));
+        let mut all: Vec<_> = self.written_down.iter().cloned().chain(named).collect();
+        all.dedup();
+        all
+    }
+
     /// Whether the configuration names another backend than `init` wrote down.
     pub fn has_changed_since_init(&self) -> bool {
         let both = self.config.backend.as_ref().zip(self.written_down.as_ref());
@@ -187,7 +204,7 @@ impl Root {
 }
 
 const ENVIRONMENT: &str = ".terraform/environment";
-const WRITTEN_DOWN: &str = ".terraform/terraform.tfstate";
+pub(crate) const WRITTEN_DOWN: &str = ".terraform/terraform.tfstate";
 const MANIFEST: &str = ".terraform/modules/modules.json";
 const LOCK: &str = ".terraform.lock.hcl";
 
@@ -201,16 +218,46 @@ fn names(folder: &Path) -> Option<Vec<OsString>> {
     entries.map(|entry| entry.ok().map(|entry| entry.file_name())).collect()
 }
 
-/// What the root in `folder` says, wherever that is: read as one of the checkout that the
-/// folder is in, or alone where it is in none.
-pub fn root_at(folder: &Path, home: &Path) -> Option<Root> {
+/// The checkout that `folder` is in, or the folder alone where it is in none; and where the
+/// folder really is.
+fn checkout_at(folder: &Path, home: &Path) -> Option<(Checkout, PathBuf)> {
     let folder = folder.canonicalize().ok()?;
     let top = folder.ancestors().find(|one| one.join(".git").exists());
     // A home may be a repository too, and none that is opened.
     let checkout = top.and_then(|top| Checkout::open(top, home));
     let checkout = checkout.or_else(|| Checkout::open(&folder, home))?;
+    Some((checkout, folder))
+}
+
+/// What the root in `folder` says, wherever that is.
+pub fn root_at(folder: &Path, home: &Path) -> Option<Root> {
+    let (checkout, folder) = checkout_at(folder, home)?;
     let path = folder.strip_prefix(checkout.top()).ok()?.to_str()?;
     checkout.root(path)
+}
+
+/// The files that a plan of a folder reads, by what is in them and not by when they were
+/// written: one that is moved in keeps its old date. It holds none of it, only sums.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Contents(BTreeMap<PathBuf, Held>);
+
+#[derive(Clone, PartialEq, Eq)]
+enum Held {
+    Sum([u8; 32]),
+    /// How large it is and when it was written, of what isn't opened.
+    Written(Option<(u64, SystemTime)>),
+}
+
+/// Those of the root in `folder`, wherever that is. `None` where it can't be looked at.
+pub fn contents_at(folder: &Path, home: &Path) -> Option<Contents> {
+    let (checkout, folder) = checkout_at(folder, home)?;
+    checkout.contents(&folder)
+}
+
+impl fmt::Debug for Contents {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        write!(out, "Contents({} files)", self.0.len())
+    }
 }
 
 impl Checkout {
@@ -400,18 +447,29 @@ impl Checkout {
         Ok(parts.collect::<Option<Vec<_>>>().ok_or(NotOurs::Missing)?.join("/"))
     }
 
-    /// When a file that a plan of `folder` reads was last written: code, values and the
-    /// lock file, those of its modules too.
-    pub fn last_written(&self, folder: &Path) -> Option<SystemTime> {
-        let folder = folder.canonicalize().ok().filter(|folder| folder.starts_with(&self.top))?;
+    /// What a plan of `folder` reads, as it is now: code, values and the lock file, those of
+    /// its modules too. *Not in it* is what the code itself reads by a path (`file()`, a
+    /// template).
+    fn contents(&self, folder: &Path) -> Option<Contents> {
         let modules = self.file(&folder.join(MANIFEST), MODULES).ok().flatten();
         let modules = modules.and_then(|json| installed(&json).ok()).unwrap_or_default();
         let folders = modules.into_iter().take(MOST_MODULES).map(|one| folder.join(one.folder));
-        let folders: BTreeSet<PathBuf> = folders.chain([folder.clone()]).collect();
+        let folders: BTreeSet<PathBuf> = folders.chain([folder.to_owned()]).collect();
         let files = folders.iter().filter_map(|folder| fs::read_dir(folder).ok()).flatten();
         let ours =
             files.flatten().filter(|file| is_terraforms(&file.file_name().to_string_lossy()));
-        ours.filter_map(|file| file.metadata().ok()?.modified().ok()).max()
+        let mut left = ALL_CONTENTS;
+        Some(Contents(ours.map(|file| (file.path(), self.held(&file.path(), &mut left))).collect()))
+    }
+
+    fn held(&self, path: &Path, left: &mut u64) -> Held {
+        if let Ok(Some(bytes)) = self.file(path, *left) {
+            *left -= bytes.len() as u64;
+            return Held::Sum(Sha256::digest(&bytes).into());
+        }
+        // Outside the checkout, where nothing is opened, or too large.
+        let about = path.metadata().ok();
+        Held::Written(about.and_then(|about| Some((about.len(), about.modified().ok()?))))
     }
 
     /// The code of every module that `init` put somewhere for `root`: terraform loads them
@@ -466,15 +524,17 @@ impl Checkout {
     /// All that is known of the root at `path`, from the top.
     pub fn root(&self, path: &str) -> Option<Root> {
         let folder = self.folder(path)?;
-        let mut names: Vec<String> = fs::read_dir(&folder)
+        let mut all: Vec<String> = fs::read_dir(&folder)
             .ok()?
             .flatten()
             .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter(|name| is_config(name))
             .collect();
-        names.sort();
-        let mut root =
-            Root { config: self.config(&folder, &names, &mut { ALL_CONFIGS }), ..Root::default() };
+        all.sort();
+        let var_files = all.iter().filter(|name| is_taken_by_itself(name)).cloned().collect();
+        all.retain(|name| is_config(name));
+        let names = all;
+        let config = self.config(&folder, &names, &mut { ALL_CONFIGS });
+        let mut root = Root { config, var_files, ..Root::default() };
         let mut unread = Vec::new();
         let mut file = |name: &'static str, most| {
             let read = self.file(&folder.join(name), most);

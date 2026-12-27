@@ -16,13 +16,14 @@ use overterm_terraform::diagnostic::Validation;
 use overterm_terraform::disk::{Checkout, Root, is_workspace};
 use overterm_terraform::said::escaped;
 use overterm_terraform::testing::Reach;
-use overterm_terraform::version::{self, Version};
+use overterm_terraform::version::{self, OpenTofu, Version};
 
 use crate::environment::{self, Purpose};
 use crate::find::{Asked, NotFound, Places};
 use crate::line::Line;
 use crate::plan_file::{self, PlanFile};
 use crate::scratch::Scratch;
+use crate::session::Session;
 use crate::turns::{Turns, Who};
 
 /// How long a terraform has that was asked to end: one that only reads holds nothing.
@@ -40,23 +41,33 @@ const LONG_AT_ONCE: usize = 8;
 /// files on the way. **Dropped before it is done, the run is ended.**
 #[derive(Clone, Debug)]
 pub struct Runs {
+    /// What starts the one that outlives the app.
+    pub(crate) processes: Processes,
     runner: Runner,
     pub(crate) long: Runner,
     pub(crate) turns: Turns,
     environment: Environment,
     pub(crate) places: Places,
     pub(crate) scratch: Scratch,
-    folders: Folders,
+    pub(crate) folders: Folders,
     time: Option<Duration>,
 }
 
 impl Runs {
-    /// `environment` is that of the person's login shell.
-    pub fn new(platform: &Platform, processes: &Processes, environment: &Environment) -> Self {
+    /// `environment` is that of the person's login shell. When that has changed there is
+    /// another of these, for the same `session`: who is at which state is the session's to
+    /// know.
+    pub fn new(
+        platform: &Platform,
+        processes: &Processes,
+        environment: &Environment,
+        session: &Session,
+    ) -> Self {
         Self {
+            processes: processes.clone(),
             runner: Runner::new(processes, AT_ONCE),
             long: Runner::new(processes, LONG_AT_ONCE),
-            turns: Turns::default(),
+            turns: session.turns().clone(),
             environment: environment.clone(),
             places: Places::of(platform, environment),
             scratch: Scratch::new(platform.folders().path(Folder::Cache).join("terraform")),
@@ -88,17 +99,19 @@ impl Runs {
 
     /// The terraform of `folder`, which it will run in. It may ask a version manager.
     pub async fn find(&self, folder: &Path, asked: Asked<'_>) -> Result<Terraform, NotFound> {
-        let program = self.places.find(&self.runner, plain(folder), asked).await?;
-        Ok(Terraform { runs: self.clone(), program, folder: plain(folder).to_owned() })
+        let program = self.places.find(&self.runner, &plain(folder), asked).await?;
+        Ok(Terraform { runs: self.clone(), program, folder: plain(folder) })
     }
 }
 
 /// The same folder as people write it. Windows gives a path without links as
-/// `\\?\C:\acme`, which not every program takes for the folder it is in.
-fn plain(folder: &Path) -> &Path {
+/// `\\?\C:\acme`, which not every program takes for the folder it is in, and a root's own path
+/// has the `/` of its repository: `C:\acme\envs/dev`.
+fn plain(folder: &Path) -> PathBuf {
     let rest = folder.to_str().and_then(|it| it.strip_prefix(r"\\?\"));
     let on_a_drive = rest.filter(|rest| cfg!(windows) && rest.as_bytes().get(1) == Some(&b':'));
-    on_a_drive.map_or(folder, Path::new)
+    let folder = on_a_drive.map_or(folder, Path::new);
+    if cfg!(windows) { folder.components().collect() } else { folder.to_owned() }
 }
 
 /// A folder's terraform: a root's, or a module's.
@@ -126,6 +139,19 @@ impl Terraform {
 
     pub(crate) fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// `terraform`, or `tofu`.
+    pub(crate) fn tool(&self) -> String {
+        self.program.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+    }
+
+    /// Whether this program reads `root` as whoever wrote it does.
+    pub(crate) fn reads(&self, root: &Root) -> Result<(), Refused> {
+        match &root.tofu {
+            Some(sign) if self.tool() != "tofu" => Err(Refused::IsTofus(sign.clone())),
+            _ => Ok(()),
+        }
     }
 
     pub(crate) fn runs(&self) -> &Runs {
@@ -163,10 +189,10 @@ impl Terraform {
     pub async fn unformatted(&self, files: Files<'_>) -> Result<Vec<String>, Error> {
         let (folder, below) = match files {
             Files::Below(checkout) => (plain(checkout.top()), true),
-            Files::OfTheFolder => (&*self.folder, false),
+            Files::OfTheFolder => (self.folder.clone(), false),
         };
         let line = Line::CheckFormat { below };
-        let ended = self.run_in(folder, line, None, None).await?;
+        let ended = self.run_in(&folder, line, None, None).await?;
         let listed = String::from_utf8_lossy(&ended.stdout);
         let listed: Vec<String> =
             listed.lines().filter(|name| !name.is_empty()).map(str::to_owned).collect();
@@ -328,6 +354,9 @@ pub enum Refused {
     TestsElsewhere,
     /// An agent asks for a state that is no file of its checkout.
     NotForAgents,
+    /// Terraform would read it as another configuration, and a plan of that destroys what
+    /// it doesn't see.
+    IsTofus(OpenTofu),
     BackendChanged,
     /// What is selected in the folder is no workspace's name.
     OddWorkspace,
@@ -358,6 +387,11 @@ impl fmt::Display for Refused {
             Self::NotForAgents => out.write_str(
                 "an agent reads only a state that is a file in its checkout: this one is the \
                  person's to open",
+            ),
+            Self::IsTofus(sign) => write!(
+                out,
+                "this is an OpenTofu root ({sign}), and terraform doesn't read it as tofu does: \
+                 run tofu in a terminal"
             ),
             Self::BackendChanged => out.write_str(
                 "the backend has changed since init: run it in a terminal, with -migrate-state or \
@@ -429,10 +463,14 @@ mod tests {
     #[test]
     fn a_folder_is_written_as_people_do() {
         let plainly = |path| plain(Path::new(path)).to_str().unwrap().to_owned();
-        assert_eq!(plainly(r"\\?\C:\acme"), r"C:\acme");
-        for same in [r"C:\acme", r"\\?\UNC\globex\acme", r"\\globex\acme"] {
+        for odd in [r"\\?\C:\acme\envs\dev", r"\\?\C:\acme\envs/dev", r"C:\acme\envs/dev"] {
+            assert_eq!(plainly(odd), r"C:\acme\envs\dev");
+        }
+        for same in [r"C:\acme", r"\\?\UNC\globex\acme", r"\\globex\acme\dev"] {
             assert_eq!(plainly(same), same);
         }
+        // A share's root is written as a drive's is.
+        assert_eq!(plainly(r"\\globex\acme"), r"\\globex\acme\");
     }
 
     #[test]

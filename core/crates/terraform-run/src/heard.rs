@@ -5,7 +5,7 @@ use std::future::poll_fn;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Poll, Waker};
 
-use overterm_terraform::diagnostic::{Diagnostic, Severity};
+use overterm_terraform::diagnostic::{Diagnostic, Own, Severity};
 use overterm_terraform::hidden::Hidden;
 use overterm_terraform::lock::Lock;
 use overterm_terraform::stream::{Counts, Lines, Message, Tally, TestMessage};
@@ -45,11 +45,36 @@ pub struct Told {
     pub left: Vec<String>,
     /// Test files that were begun and not ended. What they made may still be there.
     pub unfinished: Vec<String>,
+    /// It has warned that a provider is another than the lock file has
+    /// (`dev_overrides`).
+    pub has_overrides: bool,
+    /// What it has said of the state that it couldn't save: the state isn't where it
+    /// belongs, no file could be made for it, nor could it be printed.
+    pub(crate) is_unsaved: bool,
+    pub(crate) is_in_no_file: bool,
+    pub(crate) is_lost: bool,
+    /// Why it has failed. That it couldn't save the state right after an interrupt is no
+    /// reason: it tries again.
+    pub(crate) has_said_why: bool,
+    /// It has said anything at all.
+    pub(crate) has_begun: bool,
+    /// Something is missing from what it said: a line without its end or broken in the
+    /// middle, as on a full disk.
+    pub(crate) is_cut: bool,
+    /// So many lines were held back, whole or in part ([`Ears::holding_back`]).
+    pub held_back: usize,
 }
 
 impl Told {
     pub fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics.iter().filter(|it| it.severity == Severity::Error)
+    }
+
+    /// Whether nothing else went wrong but that the lock wasn't released: whatever fails
+    /// before that has an error of its own.
+    pub(crate) fn is_only_locked(&self) -> bool {
+        let is_all = !self.is_cut && self.more == 0;
+        is_all && self.errors().map(|it| it.own).eq([Some(Own::NotReleased)])
     }
 
     /// Whether the folder isn't set up.
@@ -76,6 +101,13 @@ impl Told {
                 if self.lock.is_none() {
                     self.lock = Lock::of(diagnostic);
                 }
+                let own = diagnostic.own;
+                self.has_overrides |= own == Some(Own::Overrides);
+                self.is_unsaved |= own.is_some_and(Own::is_unsaved);
+                self.is_in_no_file |= own == Some(Own::NotInAFile);
+                self.is_lost |= own == Some(Own::Lost);
+                self.has_said_why |=
+                    diagnostic.severity == Severity::Error && own != Some(Own::NotSavedAtOnce);
                 let of_its_kind =
                     self.diagnostics.iter().filter(|it| it.severity == diagnostic.severity);
                 match of_its_kind.count() < DIAGNOSTICS {
@@ -137,7 +169,16 @@ impl Board {
         (!notes.is_over).then(|| (unfinished.clone(), left.clone()))
     }
 
+    pub(crate) fn held_back(&self) -> usize {
+        self.notes().told.held_back
+    }
+
     /// After the end.
+    /// What it has told so far, which stays there.
+    pub(crate) fn so_far<T>(&self, look: impl FnOnce(&Told) -> T) -> T {
+        look(&self.notes().told)
+    }
+
     pub(crate) fn told(&self) -> Told {
         std::mem::take(&mut self.notes().told)
     }
@@ -153,15 +194,27 @@ pub(crate) struct Ears {
     dropped: usize,
     /// The state is free again when terraform is gone, and not before.
     place: Option<Place>,
+    /// Nobody knows any more which values are secret.
+    holds_back: bool,
 }
 
 impl Ears {
     pub(crate) fn new(board: &Board, hidden: &Hidden, place: Place) -> Self {
         let lines = Lines::new(hidden);
-        Self { board: board.clone(), lines, rest: Vec::new(), dropped: 0, place: Some(place) }
+        let (board, rest) = (board.clone(), Vec::new());
+        Self { board, lines, rest, dropped: 0, place: Some(place), holds_back: false }
+    }
+
+    /// The same for a run whose plan is gone, and with it what is marked as sensitive:
+    /// what may have a value in it isn't passed on ([`Message::held_back`]).
+    pub(crate) fn holding_back(board: &Board, place: Place) -> Self {
+        let mut ears = Self::new(board, &Hidden::default(), place);
+        ears.holds_back = true;
+        ears
     }
 
     pub(crate) fn hear(&mut self, bytes: &[u8]) {
+        self.board.notes().told.has_begun |= !bytes.is_empty();
         let mut said = Vec::new();
         let mut pieces = bytes.split(|byte| *byte == b'\n');
         let last = pieces.next_back().unwrap_or_default();
@@ -190,7 +243,14 @@ impl Ears {
             return Some((0, Message::Unread(dropped)));
         }
         let is_empty = line.trim_ascii().is_empty();
-        (!is_empty).then(|| (line.len(), self.lines.read(&line)))
+        (!is_empty).then(|| {
+            let message = self.lines.read(&line);
+            // No longer line than is read, and none of JSON's.
+            if matches!(message, Message::Unread(_)) {
+                self.board.notes().told.is_cut = true;
+            }
+            (line.len(), message)
+        })
     }
 
     fn post(&self, said: Vec<(usize, Message)>) {
@@ -199,6 +259,15 @@ impl Ears {
         }
         let mut notes = self.board.notes();
         for (bytes, message) in said {
+            let message = match self.holds_back {
+                true => {
+                    let (shown, is_whole) = message.held_back();
+                    notes.told.held_back += usize::from(!is_whole);
+                    shown
+                }
+                false => Some(message),
+            };
+            let Some(message) = message else { continue };
             notes.told.hear(&message);
             notes.bytes += bytes;
             notes.messages.push_back((bytes, message));
@@ -217,9 +286,21 @@ impl Ears {
     }
 }
 
+impl Ears {
+    /// The end, for who has something to do before the state is free: that is once what this
+    /// returns is dropped.
+    pub(crate) fn end(mut self) -> Option<Place> {
+        self.place.take()
+    }
+}
+
 impl Drop for Ears {
     fn drop(&mut self) {
-        // One without an end: terraform was killed in the middle of it.
+        // One without an end: terraform was killed in the middle of it, or the disk was
+        // full.
+        if !self.rest.is_empty() {
+            self.board.notes().told.is_cut = true;
+        }
         let last = self.line();
         self.post(last.into_iter().collect());
         // Whoever hears of the end finds the state free.
