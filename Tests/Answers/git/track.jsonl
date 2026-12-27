@@ -1,0 +1,6 @@
+{"answer":{"ahead":0,"behind":0,"gone":false},"input":{"text":""}}
+{"answer":{"ahead":2,"behind":1,"gone":false},"input":{"text":"[ahead 2, behind 1]"}}
+{"answer":{"ahead":12,"behind":0,"gone":false},"input":{"text":"[ahead 12]"}}
+{"answer":{"ahead":0,"behind":3,"gone":false},"input":{"text":"[behind 3]"}}
+{"answer":{"ahead":0,"behind":0,"gone":true},"input":{"text":"[gone]"}}
+{"answer":{"ahead":0,"behind":0,"gone":false},"input":{"text":"[ahead x]"}}

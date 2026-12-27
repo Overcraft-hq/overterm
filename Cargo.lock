@@ -4354,6 +4354,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-answers"
+version = "0.0.0"
+dependencies = [
+ "overterm-command-line",
+ "overterm-masking",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-app"
 version = "0.0.0"
 dependencies = [
