@@ -11,9 +11,12 @@ workspace = true
 
 [dependencies]
 icu_normalizer.workspace = true
+jiff.workspace = true
+overterm-platform = { path = "../platform" }
 regex.workspace = true
+serde_json.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
-serde_json.workspace = true
+tempfile.workspace = true
