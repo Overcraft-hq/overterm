@@ -104,11 +104,13 @@ impl Pty {
     /// about what was started beside the prompt in the same console
     /// (`start /b`, `Start-Process -NoNewWindow`, a job of Git's bash), which
     /// is said to be in front until it ends: a shell that marks its prompts
-    /// knows better. Of `wsl` only that is seen, not what runs in it. It asks
-    /// about every process, which takes milliseconds.
+    /// knows better. Of `wsl` only that is seen, not what runs in it, and of
+    /// Git's bash only Windows' programs: its own (`less`, `vim`) are started
+    /// through a process that has ended by then, and it says the shell. It
+    /// asks about every process, which takes milliseconds.
     pub fn foreground(&self) -> Option<u32> {
         let leader = &self.member.leader;
-        leader.exit().is_none().then(|| super::front::front(leader.id, &leader.job))
+        leader.exit().is_none().then(|| super::front::front(leader.id))
     }
 
     /// Always `false`: how a program reads from a console is known only to
@@ -150,7 +152,9 @@ impl Pty {
     /// [`shutdown`](super::Processes::shutdown): a program made for windows
     /// with all it started, since no console was ever its own, and one that
     /// asked to be apart when it started (`CREATE_BREAKAWAY_FROM_JOB`). When
-    /// the app is killed only the latter does.
+    /// the app is killed only the latter does. Git's bash asks that for every
+    /// program it starts: those end because their console closes, and a helper
+    /// that has none stays.
     pub fn hang_up(&self) {
         if self.console.hung_up.is_rung() {
             return;
@@ -246,8 +250,13 @@ impl fmt::Debug for PtyWriter {
 
 #[cfg(test)]
 mod tests {
+    use super::super::id::everyone;
+    use super::super::windowed::One;
     use super::*;
     use crate::process::{Environment, Processes, find_program, warden::Guard};
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+    use std::time::Instant;
 
     /// As before Windows 11 24H2, where nothing says that a console may end.
     #[test]
@@ -261,5 +270,156 @@ mod tests {
         pty.reader().read_to_end(&mut said).unwrap();
         assert!(String::from_utf8_lossy(&said).contains("last words"));
         assert_eq!(pty.wait(), Exit::Code(0));
+    }
+
+    /// The one that people start, in Git's usual places.
+    fn gits_bash() -> Option<PathBuf> {
+        let places = [
+            ("ProgramFiles", r"Git\bin\bash.exe"),
+            ("ProgramFiles(x86)", r"Git\bin\bash.exe"),
+            ("LocalAppData", r"Programs\Git\bin\bash.exe"),
+        ];
+        let found = places.into_iter().find_map(|(folder, rest)| {
+            let program = PathBuf::from(std::env::var_os(folder)?).join(rest);
+            program.is_file().then_some(program)
+        });
+        // GitHub's machines have it: there a test that did nothing would say
+        // that all is well.
+        let must = std::env::var_os("GITHUB_ACTIONS").is_some();
+        assert!(found.is_some() || !must, "Git isn't in its usual places");
+        found
+    }
+
+    /// Those that began after `first`, with what `foreground` goes by. Other
+    /// tests' are among them.
+    struct Since<'a>(&'a Member);
+
+    impl Since<'_> {
+        fn all(&self) -> Vec<(ProcessId, u32, bool, PathBuf)> {
+            let leader = &self.0.leader;
+            let all = everyone().into_iter().filter_map(|one| {
+                let id = ProcessId::of(one.pid).filter(|id| id.start >= leader.id.start)?;
+                Some((id, one.parent, One::of(one.pid)?.is_in(&leader.job), id.program()?))
+            });
+            all.collect()
+        }
+
+        /// The one of this name, and whether it is in the job.
+        fn named(&self, name: &str) -> Option<(ProcessId, bool)> {
+            let is_it = |program: &Path| program.file_name().is_some_and(|file| file == name);
+            let found = self.all().into_iter().find(|(.., program)| is_it(program));
+            found.map(|(id, _, is_in, _)| (id, is_in))
+        }
+
+        /// Waits for it.
+        fn begun(&self, name: &str) -> (ProcessId, bool) {
+            self.until(&format!("{name} runs"), || self.named(name).is_some());
+            self.named(name).unwrap()
+        }
+
+        fn until(&self, what: &str, is_so: impl Fn() -> bool) {
+            let begun = Instant::now();
+            while !is_so() {
+                assert!(begun.elapsed() < Duration::from_secs(30), "not so: {what}\n{self}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+
+    impl fmt::Display for Since<'_> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            let first = self.0.leader.id;
+            writeln!(
+                f,
+                "the terminal's is {}; pid, parent, start, in its job, program:",
+                first.pid
+            )?;
+            let mut all = self.all();
+            all.sort_by_key(|(id, ..)| id.start);
+            for (id, parent, is_in, program) in all {
+                let after = (id.start - first.start) / 10;
+                writeln!(f, "{} {parent} {after} µs {is_in} {}", id.pid, program.display())?;
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn gits_bash_is_in_front_at_its_prompt_and_a_program_while_it_runs() {
+        let Some(bash) = gits_bash() else {
+            eprintln!("skipped: Git for Windows isn't here");
+            return;
+        };
+        let home = tempfile::tempdir().unwrap();
+        let root = std::env::var_os("SystemRoot").unwrap();
+        let environment = Environment::empty()
+            .with("PATH", Path::new(&root).join("System32"))
+            .with("SystemRoot", root)
+            .with("HOME", home.path())
+            .with("PS1", "$ ");
+        let command = Command::new(bash, environment).args(["--noprofile", "--norc", "-i"]);
+        let processes = Processes::new(Guard::Nobody).unwrap();
+        let pty = processes.open_pty(command, PtySize::cells(24, 100)).unwrap();
+        let member = pty.member.clone();
+        let since = Since(&member);
+        let shell = pty.id().pid;
+        // On a thread, so that what never comes is said and not waited for.
+        let said = Arc::new(Mutex::new(String::new()));
+        let (hearing, mut reader) = (said.clone(), pty.reader());
+        let reads = std::thread::spawn(move || {
+            let mut buffer = [0; 1024];
+            while let Ok(count @ 1..) = reader.read(&mut buffer) {
+                hearing.lock().unwrap().push_str(&String::from_utf8_lossy(&buffer[..count]));
+            }
+        });
+        let shows = |word: &str| {
+            let what = || format!("{word:?} is in {:?}", said.lock().unwrap());
+            since.until(&what(), || said.lock().unwrap().contains(word));
+        };
+        let mut writer = pty.writer();
+        let mut say = |text: &str| writer.write_all(text.as_bytes()).unwrap();
+        // All of it is told at once: a run elsewhere takes its time.
+        let mut wrong = Vec::new();
+        let mut is = |what: &str, found: String, expected: String| {
+            if found != expected {
+                wrong.push(format!("{what}: {found} and not {expected}; {since}"));
+            }
+        };
+        let front = || pty.foreground().unwrap_or_default().to_string();
+
+        shows("$ ");
+        is("in front at the prompt", front(), shell.to_string());
+
+        // Git's bash has what it starts leave the job. If that is no longer
+        // so, the limit is gone that `hang_up` and docs/rust.md tell of.
+        let place = |is_in: bool| if is_in { "in the job" } else { "apart" }.to_owned();
+        say("findstr.exe one\r");
+        let (program, is_in) = since.begun("findstr.exe");
+        is("Windows' own", place(is_in), place(false));
+        is("in front, Windows' own", front(), program.pid.to_string());
+        say("\x03");
+        since.until("findstr ends", || !program.is_running());
+        since.until("the shell is in front again", || pty.foreground() == Some(shell));
+
+        // Git's own are started through one that has ended by then, so nothing
+        // says any more whose they are.
+        say("sed -u s/h/w/\r");
+        say("hello\r");
+        shows("wello");
+        let (program, is_in) = since.begun("sed.exe");
+        is("Git's own", place(is_in), place(false));
+        is("in front, Git's own", front(), shell.to_string());
+        say("\x04");
+        since.until("sed ends", || !program.is_running());
+
+        // They end with their console.
+        say("sed -u s/h/w/ | findstr.exe one\r");
+        let ends = ["sed.exe", "findstr.exe", "bash.exe"];
+        since.begun("sed.exe");
+        since.begun("findstr.exe");
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        drop(pty);
+        reads.join().unwrap();
+        since.until("all of them end", || ends.iter().all(|name| since.named(name).is_none()));
     }
 }

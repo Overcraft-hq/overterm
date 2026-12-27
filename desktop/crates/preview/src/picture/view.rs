@@ -99,7 +99,8 @@ impl PictureView {
         cx.notify();
     }
 
-    #[cfg(any(test, feature = "diagnose"))]
+    // Of the tests only the pictures of whole panes ask, which Windows has not.
+    #[cfg(any(all(test, unix), feature = "diagnose"))]
     pub fn surface(&self) -> &Entity<Surface<Drawer>> {
         &self.surface
     }

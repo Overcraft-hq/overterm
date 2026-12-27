@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gpui::{AppContext as _, TestAppContext};
+use gpui::TestAppContext;
 use image::{Rgba, RgbaImage};
 
 #[cfg(unix)]
@@ -143,6 +143,8 @@ fn a_picture_is_stopped_by_the_person_and_with_the_pane(cx: &mut TestAppContext)
 /// A reader that never answers is stopped, and so is one nobody waits for.
 #[cfg(unix)]
 fn is_stopped(name: &str, file: &[u8], cx: &mut TestAppContext) {
+    use gpui::AppContext as _;
+
     cx.executor().allow_parking();
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join(name);
