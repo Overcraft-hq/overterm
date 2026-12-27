@@ -231,7 +231,7 @@ mod tests {
             until("taken back", cx, waits);
             types("cat", cx);
             VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("enter");
-            until("it runs", cx, |cx| !waits(cx));
+            until("it runs", cx, |cx| !waits(cx) && text(cx).ends_with("cat"));
             let asks = text(cx);
             runs(cx);
             until("a third tab", cx, |cx| tabs(cx) == 3 && text(cx).ends_with("make all"));
