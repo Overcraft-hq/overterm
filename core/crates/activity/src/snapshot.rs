@@ -334,10 +334,26 @@ pub struct Snapshot {
     pub awake: Option<HashMap<u32, SleepHold>>,
     /// The names of the terminals that processes hang on.
     pub terminals: HashMap<u64, String>,
-    /// The names of the other users that have processes, where they are known.
+    /// The names of those who have processes, where they are known.
     pub users: HashMap<User, Arc<str>>,
     pub history: Arc<Ring>,
+    pub limits: SystemLimits,
     pub cost: Cost,
+}
+
+/// What the system is set to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SystemLimits {
+    /// Where the ports begin that are given to whoever asks for none.
+    pub first_ephemeral_port: u16,
+    /// How many processes this user may have, where that is a number.
+    pub processes: Option<u32>,
+}
+
+impl Default for SystemLimits {
+    fn default() -> Self {
+        Self { first_ephemeral_port: 49_152, processes: None }
+    }
 }
 
 impl Snapshot {

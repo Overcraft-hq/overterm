@@ -33,7 +33,12 @@ impl Masker for Bullets {
                 &mut is_secret,
                 matches!(word.as_str(), "--password" | "--token" | "--api-key"),
             );
-            if was_secret { BULLETS.to_owned() } else { word.clone() }
+            match word.split(' ').map(str::to_owned).collect::<Vec<_>>() {
+                _ if was_secret => BULLETS.to_owned(),
+                // A line in one word: a shell's `-c`, a title.
+                line if line.len() > 1 => self.words(&line).join(" "),
+                _ => word.clone(),
+            }
         };
         words.iter().map(mask).collect()
     }

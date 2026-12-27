@@ -76,6 +76,11 @@ fn known(list: &[(&str, &'static str)], name: &str) -> Option<&'static str> {
     list.iter().find(|(known, _)| *known == name).map(|(_, said)| *said)
 }
 
+/// Of the file that holds a container's port.
+pub(crate) fn engine_of(program: &str) -> Option<&'static str> {
+    known(&ENGINES, program)
+}
+
 pub(crate) fn engine_of_app(app: &str) -> Option<&'static str> {
     known(&ENGINE_APPS, app)
 }

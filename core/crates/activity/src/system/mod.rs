@@ -7,7 +7,7 @@ use crate::command::RawArguments;
 use crate::meters::{Counters, SleepHold};
 use crate::origin::Markers;
 use crate::process::{Id, Os, Process, Signing, User};
-use crate::snapshot::Now;
+use crate::snapshot::{Now, SystemLimits};
 use crate::sockets::SocketReader;
 use crate::usage::Usage;
 
@@ -62,6 +62,11 @@ pub trait System: Send + Sync {
     fn terminal_name(&self, terminal: u64) -> Option<String>;
 
     fn user_name(&self, user: User) -> Option<String>;
+
+    /// Asked once.
+    fn limits(&self) -> SystemLimits {
+        SystemLimits::default()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

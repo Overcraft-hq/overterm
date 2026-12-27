@@ -7,6 +7,7 @@ use std::fmt;
 use zeroize::Zeroizing;
 
 use crate::agent::Agent;
+use crate::ports::Forwards;
 use crate::text::file_name;
 
 /// What hides the secrets in other programs' text. Activity can't be made
@@ -14,7 +15,9 @@ use crate::text::file_name;
 pub trait Masker: Send + Sync {
     /// A command's words, with what is secret in them hidden: the value of
     /// `--password`, of `KEY=…`, of what a program takes in a place of its
-    /// own (`mysql -p…`). As many words as were given.
+    /// own (`mysql -p…`). A word may be a whole line, as after `sh -c` or in
+    /// a tab's title, and is gone through as one. As many words as were
+    /// given.
     fn words(&self, words: &[String]) -> Vec<String>;
 
     /// Any text, with the credentials in it hidden: a URL's password, a
@@ -96,6 +99,7 @@ pub struct Command {
     agent: Option<Agent>,
     resumes: Option<String>,
     write: Option<Write>,
+    forwards: Forwards,
 }
 
 /// What stands where a command line went on.
@@ -118,8 +122,16 @@ impl Command {
             }
             text.push_str(CUT);
         }
-        let label = label(&words, masker);
-        Self { text, label, is_cut: raw.cut, is_title: raw.title, agent, resumes, write }
+        Self {
+            text,
+            label: label(&words, masker),
+            is_cut: raw.cut,
+            is_title: raw.title,
+            agent,
+            resumes,
+            write,
+            forwards: Forwards::of(&words),
+        }
     }
 
     /// All of it, on as many lines as it has.
@@ -155,6 +167,16 @@ impl Command {
 
     pub fn write(&self) -> Option<&Write> {
         self.write.as_ref()
+    }
+
+    /// What a forward that it makes on `port` leads to.
+    pub fn reached(&self, port: u16) -> Option<&str> {
+        self.forwards.reached(port)
+    }
+
+    /// Where it makes `port` of this computer reachable.
+    pub fn published(&self, port: u16) -> Option<&str> {
+        self.forwards.published(port)
     }
 }
 

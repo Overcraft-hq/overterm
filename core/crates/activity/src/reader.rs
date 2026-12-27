@@ -22,7 +22,9 @@ use crate::meters::{Counters, Meters};
 use crate::origin::Markers;
 use crate::process::{Id, Os, Process, User};
 use crate::ring::Ring;
-use crate::snapshot::{Cost, Demand, Facts, Folder, PaneSlice, Program, Responsible, Snapshot};
+use crate::snapshot::{
+    Cost, Demand, Facts, Folder, PaneSlice, Program, Responsible, Snapshot, SystemLimits,
+};
 use crate::sockets::{SocketReader, Sockets};
 use crate::system::{Identity, Listed, System, Wants};
 use crate::table::Table;
@@ -108,6 +110,7 @@ pub(crate) struct Reader {
     users: HashMap<User, Option<Arc<str>>>,
     history: Arc<Ring>,
     pace: Pace,
+    system_limits: SystemLimits,
 }
 
 /// The new programs that a reading may take on.
@@ -122,6 +125,7 @@ impl Reader {
     pub fn new(system: Arc<dyn System>, masker: Arc<dyn Masker>, limits: Limits) -> Self {
         let sockets = system.sockets();
         let folders = Folders::new(system.clone());
+        let system_limits = system.limits();
         Self {
             system,
             masker,
@@ -137,6 +141,7 @@ impl Reader {
             users: HashMap::new(),
             history: Arc::default(),
             pace: Pace::default(),
+            system_limits,
         }
     }
 
@@ -356,7 +361,7 @@ impl Reader {
 
         let meters = if demand.reads_meters() { self.meters(now.uptime) } else { None };
         self.forget_oldest(&wanted);
-        let (terminals, users) = self.names(&table, user, demand.everything);
+        let (terminals, users) = self.names(&table, demand.everything);
         cost.time = begun.elapsed();
         if !is_lookup {
             self.pace.record(cost.time, demand.everything, cost.usages, now.uptime);
@@ -379,6 +384,7 @@ impl Reader {
             terminals,
             users,
             history: Arc::default(),
+            limits: self.system_limits,
             cost,
         };
         Arc::make_mut(&mut self.history).merge(&snapshot);
@@ -511,11 +517,10 @@ impl Reader {
         }
     }
 
-    /// The names of terminals and of other users: asked for once each.
+    /// The names of terminals and of users: asked for once each.
     fn names(
         &mut self,
         table: &Table,
-        user: User,
         everything: bool,
     ) -> (HashMap<u64, String>, HashMap<User, Arc<str>>) {
         let mut terminals = HashMap::new();
@@ -531,13 +536,13 @@ impl Reader {
                     .or_insert_with(|| self.system.terminal_name(terminal));
                 terminals.extend(name.clone().map(|name| (terminal, name)));
             }
-            let other = process.users.effective;
-            if other != user && !users.contains_key(&other) {
+            let user = process.users.effective;
+            if !users.contains_key(&user) {
                 let name = self
                     .users
-                    .entry(other)
-                    .or_insert_with(|| self.system.user_name(other).map(Arc::from));
-                users.extend(name.clone().map(|name| (other, name)));
+                    .entry(user)
+                    .or_insert_with(|| self.system.user_name(user).map(Arc::from));
+                users.extend(name.clone().map(|name| (user, name)));
             }
         }
         (terminals, users)

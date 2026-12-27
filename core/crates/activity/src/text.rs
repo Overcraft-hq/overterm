@@ -154,6 +154,34 @@ pub fn bytes(count: u64) -> String {
     }
 }
 
+/// The same with a digit after the point below 100, as a column of a list has
+/// it: `1.2 GB`, `64.0 MB`, `640 MB`.
+pub fn size(count: u64) -> String {
+    let (amount, unit) = in_units(count);
+    let digits = usize::from(unit > 0 && amount < 100.0);
+    format!("{amount:.digits$} {}", ["B", "KB", "MB", "GB", "TB"][unit])
+}
+
+/// Sorts as [`size`] reads: what reads alike is alike.
+pub fn size_order(count: u64) -> u64 {
+    let (amount, unit) = in_units(count);
+    let tenths = if unit > 0 && amount < 100.0 {
+        (amount * 10.0).round() as u64
+    } else {
+        amount.round() as u64 * 10
+    };
+    unit as u64 * 100_000 + tenths
+}
+
+fn in_units(count: u64) -> (f64, usize) {
+    let (mut amount, mut unit) = (count as f64, 0);
+    while amount >= 1024.0 && unit < 4 {
+        amount /= 1024.0;
+        unit += 1;
+    }
+    (amount, unit)
+}
+
 /// `1 child`, `3 children`.
 pub(crate) fn count(number: usize, one: &str, more: &str) -> String {
     format!("{number} {}", if number == 1 { one } else { more })
@@ -185,5 +213,10 @@ mod tests {
         assert_eq!(bytes(1_288_490_189), "1.2 GB");
         assert_eq!(bytes(671_088_640), "640 MB");
         assert_eq!(bytes(12_288), "12 KB");
+        let sizes = [512, 1_536, 67_108_864, 671_088_640, 1_288_490_189, 5 << 40];
+        let said = ["512 B", "1.5 KB", "64.0 MB", "640 MB", "1.2 GB", "5.0 TB"];
+        assert_eq!(sizes.map(size), said);
+        assert!(sizes.map(size_order).is_sorted());
+        assert_eq!(size_order(67_108_864), size_order(67_108_900));
     }
 }
