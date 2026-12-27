@@ -260,3 +260,93 @@ mod rabbit_answers {
         });
     }
 }
+
+mod influx_answers {
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::influx::{self, Version};
+    use serde_json::json;
+
+    #[test]
+    fn the_console() {
+        let answers = overterm_answers::load("database", "console-influx");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            json!({
+                "verb": influx::verb(statement),
+                "flux": influx::is_flux(statement),
+                "only-reads": influx::only_reads(statement),
+                "agent-reads": influx::agent_reads(statement),
+                "danger": influx::danger(statement),
+                "subject": influx::subject(statement),
+                "line-protocol": influx::line_protocol(statement),
+                "use": influx::use_database(statement).map(|(database, rest)| json!([database, rest])),
+            })
+        });
+        answers.survives("statement", 32, |it| {
+            (influx::agent_reads(it), influx::subject(it), influx::statements(it))
+        });
+        overterm_answers::load("database", "influx-statements").check(|input| {
+            json!(
+                influx::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        overterm_answers::load("database", "influx-browse").check(|input| {
+            let table = CatalogTable {
+                schema: text(input, "schema").into(),
+                name: text(input, "name").into(),
+                is_view: false,
+                detail: None,
+            };
+            json!({
+                "v1": influx::browse(&table, Some(Version::V1), 7),
+                "v2": influx::browse(&table, Some(Version::V2), 7),
+                "quote": influx::quote(text(input, "name")),
+            })
+        });
+        overterm_answers::load("database", "influx-version").check(|input| {
+            json!(Version::from_header(Some(text(input, "header"))).map(Version::raw))
+        });
+    }
+
+    #[test]
+    fn the_answers() {
+        let queries = overterm_answers::load("database", "influx-query");
+        queries.check(|input| {
+            let limit = input["limit"].as_u64().unwrap_or(0) as usize;
+            match influx::influxql(text(input, "data").as_bytes()) {
+                Ok(statements) => json!(
+                    statements
+                        .iter()
+                        .map(|series| {
+                            let result = influx::rows(series, limit);
+                            json!({"columns": result.columns, "rows": result.rows, "truncated": result.truncated})
+                        })
+                        .collect::<Vec<_>>()
+                ),
+                Err(error) => json!({"error": error.to_string()}),
+            }
+        });
+        queries.survives("data", 32, |it| influx::influxql(it.as_bytes()));
+        let csv = overterm_answers::load("database", "influx-csv");
+        csv.check(|input| {
+            let text = text(input, "csv");
+            let limit = input["limit"].as_u64().unwrap_or(0) as usize;
+            let flux = match influx::flux(text, limit) {
+                Ok(result) => json!({"columns": result.columns, "types": result.types, "rows": result.rows, "truncated": result.truncated}),
+                Err(error) => json!({"error": error.to_string()}),
+            };
+            let plain = influx::plain_csv(text, limit);
+            json!({
+                "flux": flux,
+                "csv": influx::csv(text),
+                "plain": {"columns": plain.columns, "rows": plain.rows, "truncated": plain.truncated},
+                "column": influx::column("_value", &plain),
+            })
+        });
+        csv.survives("csv", 32, |it| (influx::flux(it, 10), influx::plain_csv(it, 10)));
+    }
+}
