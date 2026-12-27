@@ -1,5 +1,7 @@
 //! What the disk holds, with no interface.
 
+pub mod classify;
+pub mod git;
 #[cfg(test)]
 mod made;
 pub mod report;

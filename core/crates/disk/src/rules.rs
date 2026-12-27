@@ -240,6 +240,9 @@ pub fn rule_for(facts: &Facts<'_>) -> Option<&'static Rule> {
     RULES.iter().find(|rule| rule.is_named(facts.name) && rule.is_met(facts))
 }
 
+/// Kept nowhere else, but for the two in it that a rule knows.
+pub const TERRAFORM_FOLDER: &str = ".terraform";
+
 /// Any rule has this name: worth a look around it.
 pub fn is_named(folder: &str) -> bool {
     RULES.iter().any(|rule| rule.is_named(folder))

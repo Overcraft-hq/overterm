@@ -1,0 +1,287 @@
+//! What Git says of a checkout's folders.
+//!
+//! A failure is no answer: a folder of which Git couldn't say whether it
+//! tracks something is never one that it tracks nothing in.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use overterm_platform::process::{
+    Cancel, Command, Environment, Finished, Keep, Processes, Run, find_program,
+};
+
+/// Folders are named from the checkout on, with `/`.
+pub trait Git: Send + Sync {
+    /// Those in which the last commit has something.
+    fn folders(&self, checkout: &Path) -> Option<HashSet<String>>;
+
+    /// Of `folders`, those in which it tracks something.
+    fn tracks_in(&self, checkout: &Path, folders: &[String]) -> Option<HashSet<String>>;
+
+    /// Of `folders`, those it ignores.
+    fn ignores(&self, checkout: &Path, folders: &[String]) -> Option<HashSet<String>>;
+}
+
+/// The person's `git`, run in the checkout. Each question takes the thread
+/// until it is answered.
+#[derive(Debug, Clone)]
+pub struct Program {
+    processes: Processes,
+    path: PathBuf,
+    environment: Environment,
+}
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+/// The folders of a repository of a million files are a few megabytes.
+const FOLDERS: usize = 16 << 20;
+const TRACKED: usize = 4 << 20;
+/// Windows takes 32,767 characters of a command line.
+const ARGUMENTS: usize = 24 << 10;
+
+/// What says which repository Git works in, rather than the folder it runs in.
+/// An app that was started from a hook has the hook's.
+const REPOSITORY: [&str; 16] = [
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_CONFIG",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_DIR",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_INTERNAL_SUPER_PREFIX",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_PREFIX",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_SHALLOW_FILE",
+    "GIT_WORK_TREE",
+];
+
+impl Program {
+    /// `None`: there is no `git` in the environment's `PATH`.
+    pub fn new(processes: &Processes, environment: &Environment) -> Option<Self> {
+        let path = find_program("git", environment)?;
+        let mut environment = environment.clone();
+        environment.retain(|name, _| !REPOSITORY.iter().any(|one| name.eq_ignore_ascii_case(one)));
+        // It asks nobody, and takes no lock that a commit waits for.
+        environment.set("GIT_TERMINAL_PROMPT", "0");
+        environment.set("GIT_OPTIONAL_LOCKS", "0");
+        Some(Self { processes: processes.clone(), path, environment })
+    }
+
+    fn command(&self, checkout: &Path, arguments: &[&str]) -> Command {
+        // No program of the repository's own is started to find what changed.
+        Command::new(&self.path, self.environment.clone())
+            .args(["-c", "core.fsmonitor=false"])
+            .args(arguments.iter().copied())
+            .directory(checkout)
+    }
+
+    fn run(&self, run: Run) -> Option<Finished> {
+        self.processes.run(run.timeout(Some(TIMEOUT)), &Cancel::new()).ok()
+    }
+}
+
+/// The names in what Git wrote with `-z`.
+fn names(written: &[u8]) -> impl Iterator<Item = String> + '_ {
+    let names = written.split(|byte| *byte == 0).filter(|name| !name.is_empty());
+    names.map(|name| String::from_utf8_lossy(name).into_owned())
+}
+
+/// As many at a time as a command line takes.
+fn batches(folders: &[String]) -> impl Iterator<Item = &[String]> {
+    let mut rest = folders;
+    std::iter::from_fn(move || {
+        let mut length = 0;
+        let fits = |folder: &&String| {
+            length += folder.len() + 3;
+            length <= ARGUMENTS
+        };
+        let count = rest.iter().take_while(fits).count().max(1).min(rest.len());
+        let (batch, after) = rest.split_at(count);
+        rest = after;
+        (!batch.is_empty()).then_some(batch)
+    })
+}
+
+impl Git for Program {
+    fn folders(&self, checkout: &Path) -> Option<HashSet<String>> {
+        let command = self.command(checkout, &["ls-tree", "-r", "-d", "-z", "--name-only", "HEAD"]);
+        let ended = self.run(Run::new(command).keep_stdout(Keep::First(FOLDERS)))?;
+        (ended.succeeded() && !ended.stdout_cut).then(|| names(&ended.stdout).collect())
+    }
+
+    fn tracks_in(&self, checkout: &Path, folders: &[String]) -> Option<HashSet<String>> {
+        let mut found = HashSet::new();
+        for batch in batches(folders) {
+            let ask = |folders: &[String], keep| {
+                // A path is a path, whatever is in it.
+                let command =
+                    self.command(checkout, &["--literal-pathspecs", "ls-files", "-z", "--"]);
+                self.run(Run::new(command.args(folders)).keep_stdout(keep))
+            };
+            let ended = ask(batch, Keep::FirstThenStop(TRACKED))?;
+            if ended.stdout_cut {
+                // Something of them is tracked, and much: one file each will do.
+                for folder in batch {
+                    let ended = ask(std::slice::from_ref(folder), Keep::FirstThenStop(1))?;
+                    if !ended.stdout.is_empty() {
+                        found.insert(folder.clone());
+                    } else if !ended.succeeded() {
+                        return None;
+                    }
+                }
+                continue;
+            }
+            if !ended.succeeded() {
+                return None;
+            }
+            for file in names(&ended.stdout) {
+                let is_in = |folder: &&String| {
+                    // A submodule is listed as the folder itself.
+                    file.strip_prefix(folder.as_str())
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+                };
+                found.extend(batch.iter().filter(is_in).cloned());
+            }
+        }
+        Some(found)
+    }
+
+    fn ignores(&self, checkout: &Path, folders: &[String]) -> Option<HashSet<String>> {
+        let command = self.command(checkout, &["check-ignore", "-z", "--stdin"]);
+        // It takes no `--literal-pathspecs`; with this before it a name that
+        // begins with a colon is a name.
+        const HERE: &str = "./";
+        let input: String = folders.iter().map(|folder| format!("{HERE}{folder}\0")).collect();
+        let ended = self.run(Run::new(command).input(input))?;
+        // 1: none of them.
+        let is_answer = ended.succeeded() || ended.exit.shell_code() == Some(1);
+        let plain = |name: String| name.strip_prefix(HERE).map(str::to_owned).unwrap_or(name);
+        (is_answer && ended.stopped.is_none() && !ended.stdout_cut)
+            .then(|| names(&ended.stdout).map(plain).collect())
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use overterm_platform::App;
+    use overterm_platform::Platform;
+    use overterm_platform::process::warden::Guard;
+
+    use super::*;
+
+    /// A repository of its own in a temporary folder.
+    pub struct Repository {
+        pub folder: tempfile::TempDir,
+        git: Program,
+        /// Its home is made for the test.
+        _platform: Platform,
+    }
+
+    impl Repository {
+        pub fn new(files: &[&str]) -> Self {
+            const APP: App = App { id: "overterm.test.disk", name: "Test", folder: "test-disk" };
+            let platform = Platform::isolated(APP).unwrap();
+            let processes = Processes::new(Guard::Nobody).unwrap();
+            let git = Program::new(&processes, &platform.environment()).expect("git is installed");
+            let one = Self { folder: tempfile::tempdir().unwrap(), git, _platform: platform };
+            one.git(&["init", "--quiet"]);
+            for file in files {
+                one.write(file);
+            }
+            one.commit();
+            one
+        }
+
+        pub fn git(&self, arguments: &[&str]) {
+            self.git_in(self.path(), arguments);
+        }
+
+        pub fn git_in(&self, folder: &Path, arguments: &[&str]) {
+            let run = Run::new(self.git.command(folder, arguments));
+            let ended = self.git.run(run).unwrap();
+            assert!(ended.succeeded(), "{}", String::from_utf8_lossy(&ended.stderr));
+        }
+
+        pub fn commit(&self) {
+            self.git(&["add", "--all"]);
+            let person = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+            let commit = ["commit", "--quiet", "--message", "one"];
+            self.git(&[&person[..], &commit[..]].concat());
+        }
+
+        pub fn path(&self) -> &Path {
+            self.folder.path()
+        }
+
+        pub fn asked(&self) -> &Program {
+            &self.git
+        }
+
+        /// `name: text`, or a name alone.
+        pub fn write(&self, file: &str) {
+            let (name, text) = file.split_once(": ").unwrap_or((file, "x"));
+            let path = self.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+    }
+
+    fn set(names: &[&str]) -> HashSet<String> {
+        names.iter().map(|&name| name.to_owned()).collect()
+    }
+
+    fn list(names: &[&str]) -> Vec<String> {
+        names.iter().map(|&name| name.to_owned()).collect()
+    }
+
+    #[test]
+    fn git_says_what_it_tracks_and_what_it_ignores() {
+        let one = Repository::new(&["src/a/b.rs", "dist/kept.js", ".gitignore: dist\n*.tmp\nçöp"]);
+        one.git(&["add", "--force", "dist/kept.js"]);
+        one.commit();
+        one.write("çöp/x");
+        one.write("new/x");
+        let git = one.asked();
+        assert_eq!(git.folders(one.path()), Some(set(&["src", "src/a", "dist"])));
+        let asked = list(&["src", "src/a", "dist", "çöp", "new", "s"]);
+        assert_eq!(git.tracks_in(one.path(), &asked), Some(set(&["src", "src/a", "dist"])));
+        assert_eq!(git.ignores(one.path(), &asked), Some(set(&["çöp"])));
+        // By its rules `dist` is ignored, but Git tracks something in it.
+        assert_eq!(git.ignores(one.path(), &list(&["src"])), Some(HashSet::new()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_name_is_never_a_pattern() {
+        let one = Repository::new(&["src/x", ".gitignore: a b\n"]);
+        let asked = list(&["s*", ":(glob)**", "a\"b", "a b"]);
+        assert_eq!(one.asked().tracks_in(one.path(), &asked), Some(HashSet::new()));
+        assert_eq!(one.asked().ignores(one.path(), &asked), Some(set(&["a b"])));
+    }
+
+    #[test]
+    fn where_there_is_no_repository_there_is_no_answer() {
+        let one = Repository::new(&["src/x"]);
+        let other = tempfile::tempdir().unwrap();
+        // Nor is there one above it: temporary folders are in none.
+        assert_eq!(one.asked().folders(other.path()), None);
+        assert_eq!(one.asked().tracks_in(other.path(), &list(&["src"])), None);
+        assert_eq!(one.asked().ignores(other.path(), &list(&["src"])), None);
+    }
+
+    #[test]
+    fn many_folders_are_asked_in_batches() {
+        let folders: Vec<String> = (0..1_000).map(|at| format!("{at:0100}")).collect();
+        let sizes: Vec<usize> = batches(&folders).map(<[String]>::len).collect();
+        assert_eq!(sizes.iter().sum::<usize>(), 1_000);
+        assert!(sizes.iter().all(|size| size * 103 <= ARGUMENTS), "{sizes:?}");
+        // One that is longer than all of it is asked alone.
+        assert_eq!(batches(&["x".repeat(ARGUMENTS), "y".to_owned()]).count(), 2);
+        assert_eq!(batches(&[]).count(), 0);
+    }
+}
