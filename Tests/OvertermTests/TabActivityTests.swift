@@ -204,6 +204,66 @@ final class TabActivityTests: XCTestCase {
         XCTAssertEqual(activity.mark, .none, "the next visit takes it")
     }
 
+    /// A question is more urgent than the failure before it, and says
+    /// nothing of it: once it is answered, the failure is still news.
+    func testAnAnsweredQuestionLeavesAFailureNobodyHasSeen() {
+        let ways: [(name: String, ask: (inout TabActivity) -> Void, answer: (inout TabActivity) -> Void)] = [
+            ("screen", { $0.agentAsked("Claude asks", visible: false) }, { $0.agentAnswered() }),
+            ("hooks", { $0.hookAsked("Claude asks", visible: false) }, { $0.hookAnswered() }),
+            ("tool", { $0.mcpAsked("scale api to 0", visible: false) }, { $0.mcpAnswered("scale api to 0") }),
+            ("terraform", { $0.terraformAsked("asks to apply", visible: false) }, { $0.terraformAnswered() }),
+            ("work", { $0.handle(.bell, visible: false) }, { $0.handle(.progress(active: true, failed: false), visible: false) }),
+        ]
+        for way in ways {
+            var activity = TabActivity()
+            activity.handle(.commandFinished(exitCode: 2, seconds: 60), visible: false)
+            way.ask(&activity)
+            XCTAssertEqual(activity.mark, .waiting, way.name)
+            way.answer(&activity)
+            XCTAssertEqual(activity.mark, .failed, way.name)
+            XCTAssertEqual(activity.note, "Command failed (exit 2)", way.name)
+            XCTAssertNil(activity.waitingSince, way.name)
+
+            // Looked at while it asked: both are seen.
+            way.ask(&activity)
+            activity.seen()
+            way.ask(&activity)
+            way.answer(&activity)
+            XCTAssertEqual(activity.mark, .none, way.name)
+
+            // Something finished is no failure: it goes with the question, as ever.
+            activity.handle(.commandFinished(exitCode: 0, seconds: 60), visible: false)
+            way.ask(&activity)
+            way.answer(&activity)
+            XCTAssertEqual(activity.mark, .none, way.name)
+        }
+    }
+
+    /// What says when it is over does so under a question too.
+    func testAFailureThatEndsWhileAQuestionWaitsIsOver() {
+        let ways: [(name: String, fail: (inout TabActivity) -> Void, recover: (inout TabActivity) -> Void)] = [
+            ("cluster", { $0.clusterFailed("api: CrashLoopBackOff", visible: false) }, { $0.clusterRecovered() }),
+            ("CI", { $0.ciFailed("#7 is red", visible: false) }, { $0.ciRecovered() }),
+            ("disk", { $0.diskFull("The disk is full", visible: false) }, { $0.diskRecovered() }),
+        ]
+        for way in ways {
+            for isOver in [true, false] {
+                var activity = TabActivity()
+                way.fail(&activity)
+                let before = activity.note
+                activity.terraformAsked("asks to apply", visible: false)
+                if isOver { way.recover(&activity) }
+                XCTAssertEqual(activity.mark, .waiting, way.name)
+                activity.terraformAnswered()
+                XCTAssertEqual(activity.mark, isOver ? .none : .failed, way.name)
+                XCTAssertEqual(activity.note, isOver ? nil : before, way.name)
+                // Its own still: it goes when it is over.
+                way.recover(&activity)
+                XCTAssertEqual(activity.mark, .none, way.name)
+            }
+        }
+    }
+
     func testMarkAsUnreadAfterTheTabMovedOnIsAPlainMark() {
         var activity = TabActivity()
         activity.markedUnread()
