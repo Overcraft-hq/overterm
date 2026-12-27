@@ -193,6 +193,10 @@ pub enum Told {
     FirstRead,
     /// When its row was first read here, or last changed.
     Row,
+    /// An app's: when Argo CD last changed one of its objects.
+    ArgoCd,
+    /// An app's: when its newest object was made.
+    Newest,
 }
 
 impl fmt::Display for Told {
@@ -202,6 +206,8 @@ impl fmt::Display for Told {
             Self::LastRun => "since its last scheduled run",
             Self::FirstRead => "since it was first read not ready here — it may be longer",
             Self::Row => "since its row was first read here or last changed",
+            Self::ArgoCd => "last change applied by Argo CD",
+            Self::Newest => "its newest object's age",
         })
     }
 }

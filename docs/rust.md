@@ -1220,10 +1220,22 @@ for nothing, runs nothing and is handed the time.
   every cell well. So a finding says whether it is from a row, and what no cell
   tells (an Argo Rollout, a CronJob) is said to be unread, never well. Since when
   is a time and what told it, never a word in a sentence that nobody writes again.
+- **Objects make an app by the mark that is their own** (`apps`, `app`): one name
+  under two Argo CDs is two apps, a copied mark makes an object nobody's, and one
+  that isn't readable is counted. The label charts have too makes apps only where
+  no mark of Argo CD's is, and then they are only probably its. Of a change only
+  the apps it touches are made again; the others are the same ones as before.
+- **An app is as its worst object, and unknown until one that runs its code was
+  read**: a Service is well whatever is behind it. One of which something is
+  unknown is listed by the worst that is known, never among those that are well.
+- **Missing is said only of what was looked for everywhere** (`beside`). An app
+  without an Application here may have one in a namespace that wasn't read, or be
+  another Argo CD's, and then that is said.
 
-Not here: who runs git, whose words are read in English (`LC_ALL=C`), and the
-page's own sentences. The objects in the tests are made up, and git runs there in
-a folder of its own with nobody's configuration.
+Not here: when an object is read by itself because its cells may hide something;
+who runs git, whose words are read in English (`LC_ALL=C`); and the page's own
+sentences. The objects in the tests are made up, and git runs there in a folder of
+its own with nobody's configuration.
 
 ## What runs on the computer
 

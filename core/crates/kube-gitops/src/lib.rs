@@ -28,6 +28,9 @@
 //! - [`health`], [`workload`]: how it is by Argo CD's rules, from its row's cells
 //!   and from itself.
 
+pub mod app;
+pub mod apps;
+pub mod beside;
 pub mod detail;
 pub mod git;
 pub mod health;

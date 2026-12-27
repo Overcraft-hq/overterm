@@ -15,6 +15,7 @@ use serde_json::value::RawValue;
 use crate::health::{Finding, Health, Kind, PODS_MAY_FAIL, Told, word};
 use crate::message;
 use crate::object::read;
+use crate::plain::plain;
 use crate::read::{Field, Message, Moment, There, entries, records};
 use crate::tracking::is_name;
 
@@ -168,6 +169,13 @@ impl Field for Images {
         })?;
         Ok(read.map(|()| Self(images)))
     }
+}
+
+/// The images in a list's cell, as many and as long as an object's are kept.
+pub(crate) fn images_in(cell: &str) -> Vec<String> {
+    let images = cell.split(',').take(IMAGES).map(plain);
+    let images = images.map(|image| image.trim().to_owned());
+    images.filter(|image| (1..=IMAGE).contains(&image.len()) && image != "<none>").collect()
 }
 
 #[derive(Debug)]
