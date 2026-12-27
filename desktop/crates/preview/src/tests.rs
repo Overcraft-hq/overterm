@@ -3,6 +3,7 @@
 mod documents;
 mod files;
 mod hands;
+mod office;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod tables;
@@ -50,18 +51,13 @@ fn readers() -> Readers {
     Readers::in_folder(&programs().unwrap_or_default(), &processes())
 }
 
-fn pane(path: &Path, window: &mut Window, cx: &mut Context<PreviewPane>) -> PreviewPane {
-    pane_with(readers(), path, window, cx)
-}
-
 fn pane_with(
     readers: Readers,
     path: &Path,
     window: &mut Window,
     cx: &mut Context<PreviewPane>,
 ) -> PreviewPane {
-    let head = std::fs::read(path).unwrap_or_default();
-    let preview = Preview::of(path, &head[..head.len().min(crate::HEAD)]).expect("a preview");
+    let preview = Preview::of_file(path).expect("a preview");
     let platform = Platform::isolated(APP).unwrap();
     PreviewPane::open(path.to_owned(), preview, &platform, readers, Look::default(), window, cx)
 }
@@ -80,13 +76,21 @@ fn open<'a>(
     path: &Path,
     cx: &'a mut TestAppContext,
 ) -> (Entity<PreviewPane>, &'a mut VisualTestContext) {
+    open_with(readers(), path, cx)
+}
+
+fn open_with<'a>(
+    readers: Readers,
+    path: &Path,
+    cx: &'a mut TestAppContext,
+) -> (Entity<PreviewPane>, &'a mut VisualTestContext) {
     // Reading a file is a thread's, which a test's clock doesn't know.
     cx.executor().allow_parking();
     cx.update(gpui_base::init);
     cx.update(crate::bind_keys);
     let cx = cx.add_empty_window();
     let pane = cx.update(|window, cx| {
-        let pane = cx.new(|cx| pane(path, window, cx));
+        let pane = cx.new(|cx| pane_with(readers, path, window, cx));
         let shown = pane.clone();
         window.replace_root(cx, |_, _| Shown(shown));
         window.focus(&pane.focus_handle(cx), cx);

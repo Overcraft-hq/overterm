@@ -11,10 +11,11 @@ use gpui::{
 };
 use image::RgbaImage;
 
-use super::{Shown, pane};
+use super::office::{LETTER, a_page, no_page};
+use super::{Shown, pane_with, readers};
 use crate::model::Scene;
 use crate::model::tests::{painted, tower};
-use crate::{Look, PreviewPane};
+use crate::{Look, PreviewPane, Readers};
 
 struct Stage {
     cx: HeadlessAppContext,
@@ -45,7 +46,11 @@ fn headless() -> Option<HeadlessAppContext> {
 }
 
 impl Stage {
-    fn new((width, height): (f32, f32), path: &Path) -> Option<Self> {
+    fn new(size: (f32, f32), path: &Path) -> Option<Self> {
+        Self::with(readers(), size, path)
+    }
+
+    fn with(readers: Readers, (width, height): (f32, f32), path: &Path) -> Option<Self> {
         let Some(mut cx) = headless() else {
             eprintln!("no pictures: nothing here can draw");
             return None;
@@ -60,7 +65,7 @@ impl Stage {
         let window = cx
             .open_window(size(px(width), px(height)), |window, cx| {
                 window.activate_window();
-                let pane = cx.new(|cx| pane(path, window, cx));
+                let pane = cx.new(|cx| pane_with(readers, path, window, cx));
                 made = Some(pane.clone());
                 cx.new(|_| Shown(pane))
             })
@@ -314,6 +319,31 @@ fn a_locked_document_has_a_field_for_its_password() {
     let picture = stage.picture("document-locked");
     let ground = Look::default().background;
     assert!(count(&picture, |point| !is_near(point, ground, 8)) > 2_000);
+}
+
+#[test]
+fn an_office_document_with_the_ways_out() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("letter.docx");
+    std::fs::write(&path, LETTER).unwrap();
+    // Not the system's page, which another version of it draws another way.
+    let shown = Readers { office: a_page, ..readers() };
+    let Some(mut stage) = Stage::with(shown, (720., 560.), &path) else { return };
+    let picture = stage.picture("office-dark");
+    let is_white = |point: &image::Rgba<u8>| point.0 == [255; 4];
+    let (paper, bar) = (count(&picture, is_white), picture.height() * 14 / 15);
+    assert!(paper > 100_000, "{paper}");
+    let look = Look::default();
+    let foot = picture.enumerate_pixels().filter(|(_, y, _)| *y > bar);
+    assert!(foot.filter(|(.., point)| is_near(point, look.dim, 40)).count() > 200);
+    stage.update(|pane, cx| pane.set_look(light(), cx));
+    stage.picture("office-light");
+    drop(stage);
+
+    let none = Readers { office: no_page, ..readers() };
+    let Some(mut stage) = Stage::with(none, (720., 300.), &path) else { return };
+    let picture = stage.picture("office-none");
+    assert!(count(&picture, |point| !is_near(point, look.background, 8)) > 1_500);
 }
 
 #[test]
