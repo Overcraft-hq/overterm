@@ -4988,6 +4988,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-onboarding"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-settings",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-pages"
 version = "0.0.0"
 dependencies = [
