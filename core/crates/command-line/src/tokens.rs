@@ -2,15 +2,20 @@
 //! both read through.
 
 /// `splitting`: operators and newlines end a segment; otherwise there is one
-/// segment and a newline is a space.
-pub(crate) fn tokens(line: &str, splitting: bool) -> Vec<Vec<String>> {
+/// segment and a newline is a space. `comments`: from a word's `#` on, the rest of
+/// its line is one.
+pub(crate) fn tokens(line: &str, splitting: bool, comments: bool) -> Vec<Vec<String>> {
     let mut read = Reader::default();
     let mut quote = None;
     let mut escaped = false;
-    for character in line.chars() {
+    let mut characters = line.chars().peekable();
+    while let Some(character) = characters.next() {
         if escaped {
-            read.push(character);
             escaped = false;
+            // The line goes on in the next: `terraform \` over `apply`.
+            if character != '\n' {
+                read.push(character);
+            }
             continue;
         }
         if let Some(open) = quote {
@@ -22,9 +27,9 @@ pub(crate) fn tokens(line: &str, splitting: bool) -> Vec<Vec<String>> {
             continue;
         }
         match character {
-            '\\' => {
-                escaped = true;
-                read.word.get_or_insert_default();
+            '\\' => escaped = true,
+            '#' if comments && read.word.is_none() => {
+                while characters.next_if(|&it| it != '\n').is_some() {}
             }
             '\'' | '"' => {
                 quote = Some(character);

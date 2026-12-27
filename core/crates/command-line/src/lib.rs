@@ -3,7 +3,9 @@
 //! reserved words (`if`, `then`, `{`, `!`…), assignments and wrappers
 //! (`sudo`, `env`, `time`, `watch`, `timeout`, `aws-vault exec`, `op run`,
 //! `mise exec`…) — and inside the strings a shell runs (`bash -c '…'`,
-//! `env -S '…'`): `aws-vault exec acme -- terraform apply` is an apply.
+//! `env -S '…'`, `eval '…'`) and what `find -exec` does: `aws-vault exec acme --
+//! terraform apply` is an apply. Not read: what stands in double quotes
+//! (`"$(terraform apply)"`).
 //!
 //! What a pane runs is only known by what its shell says of it. Whatever
 //! wants to know (a tab's icon now, Kubernetes and Terraform later) reads it
@@ -15,7 +17,7 @@ mod wrappers;
 #[cfg(test)]
 mod tests;
 
-use wrappers::{COMMANDLESS, LEADING, Positionals, SHELLS, wrapper};
+use wrappers::{COMMANDLESS, FIND_RUNS, LEADING, Positionals, SHELLS, wrapper};
 
 /// A `NAME=value` before the command (`env TF_WORKSPACE=prod terraform …`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,7 +32,8 @@ pub struct Command {
     /// The assignments before it, in order: before the wrappers and between
     /// them (`env -u FOO TF_WORKSPACE=prod terraform`).
     pub assignments: Vec<Assignment>,
-    /// The wrappers it runs behind, outermost first (`sudo`, `env`).
+    /// The wrappers it runs behind, outermost first, without their folders
+    /// (`sudo`, `env`).
     pub wrappers: Vec<String>,
     /// The command's word as written: `/usr/local/bin/terraform`.
     pub executable: String,
@@ -53,26 +56,35 @@ impl Command {
 /// taken off; `''` is an empty word. Unclosed, the rest is the word.
 /// Operators are words here too: for a line's commands, [`segments`].
 pub fn words(line: &str) -> Vec<String> {
-    tokens::tokens(line, false).into_iter().flatten().collect()
+    tokens::tokens(line, false, false).into_iter().flatten().collect()
 }
 
 /// The line's commands, each its words: split at `|`, `||`, `&&`, `;`, `&`,
 /// parentheses and newlines outside quotes.
 pub fn segments(line: &str) -> Vec<Vec<String>> {
-    tokens::tokens(line, true)
+    tokens::tokens(line, true, false)
 }
 
 /// Every command of the line that has one, in order: those of a `bash -c`
 /// string and an `env -S` one among them.
+///
+/// As a shell reads it at its prompt, where to zsh a `#` begins no comment:
+/// `terraform plan # ; terraform apply` applies.
 pub fn commands(line: &str) -> Vec<Command> {
-    in_line(line, 0)
+    in_line(line, 0, false)
+}
+
+/// The same of what a shell reads from a script or is given as its `-c`, as
+/// whatever an agent runs: there a `#` begins a comment.
+pub fn commands_in_script(text: &str) -> Vec<Command> {
+    in_line(text, 0, true)
 }
 
 /// The first command of one segment's words, past reserved words, the
 /// assignments, the wrappers and the wrappers' own options. None when there
 /// is none (only assignments, a wrapper with nothing after it).
 pub fn command(words: &[String]) -> Option<Command> {
-    of_segment(words.to_vec(), 0).into_iter().next()
+    of_segment(words.to_vec(), 0, false).into_iter().next()
 }
 
 /// `NAME=value`, a name being letters, digits and `_`.
@@ -85,11 +97,12 @@ pub fn assignment(word: &str) -> Option<Assignment> {
 /// How deep strings inside strings are read (`bash -c "env -S '…'"`).
 const DEEPEST: usize = 4;
 
-fn in_line(line: &str, depth: usize) -> Vec<Command> {
+fn in_line(line: &str, depth: usize, comments: bool) -> Vec<Command> {
     if depth > DEEPEST {
         return Vec::new();
     }
-    segments(line).into_iter().flat_map(|segment| of_segment(segment, depth)).collect()
+    let segments = tokens::tokens(line, true, comments);
+    segments.into_iter().flat_map(|segment| of_segment(segment, depth, comments)).collect()
 }
 
 /// What stands before a command, gathered as its segment is read.
@@ -100,9 +113,8 @@ struct Before {
 }
 
 impl Before {
-    /// The commands of a line run inside this one, behind what came before.
-    fn inner(&self, line: &str, depth: usize) -> Vec<Command> {
-        let mut inside = in_line(line, depth + 1);
+    /// `inside`, run behind what came before.
+    fn behind(&self, mut inside: Vec<Command>) -> Vec<Command> {
         for command in &mut inside {
             command.assignments.splice(0..0, self.assignments.iter().cloned());
             command.wrappers.splice(0..0, self.wrappers.iter().cloned());
@@ -112,7 +124,7 @@ impl Before {
 }
 
 /// The command of one segment, or the commands of the string it runs.
-fn of_segment(mut words: Vec<String>, depth: usize) -> Vec<Command> {
+fn of_segment(mut words: Vec<String>, depth: usize, comments: bool) -> Vec<Command> {
     let mut index = 0;
     let mut before = Before::default();
     while index < words.len() {
@@ -131,7 +143,8 @@ fn of_segment(mut words: Vec<String>, depth: usize) -> Vec<Command> {
             index += 1;
             continue;
         }
-        let Some(wrapper) = wrapper(word) else { break };
+        let name = tool(word);
+        let Some(wrapper) = wrapper(&name) else { break };
         let mut at = index + 1;
         if !wrapper.subcommands.is_empty() {
             // `op run`: its own options, then the subcommand; with any other
@@ -144,7 +157,9 @@ fn of_segment(mut words: Vec<String>, depth: usize) -> Vec<Command> {
             }
             at += 1;
         }
-        before.wrappers.push(words[index].clone());
+        // `eval`'s is a line of this shell's own, any other's another shell's.
+        let comments = comments || name != "eval";
+        before.wrappers.push(name);
         index = at;
         let mut positionals = wrapper.positionals;
         while index < words.len() {
@@ -162,7 +177,7 @@ fn of_segment(mut words: Vec<String>, depth: usize) -> Vec<Command> {
                         return Vec::new();
                     };
                     if is_line {
-                        return before.inner(&value, depth);
+                        return before.behind(in_line(&value, depth + 1, comments));
                     }
                     // `env -S`: its words take its place, read on as env's.
                     words.splice(index..=at, crate::words(&value));
@@ -179,10 +194,11 @@ fn of_segment(mut words: Vec<String>, depth: usize) -> Vec<Command> {
             index += 1;
         }
         if wrapper.via_shell && index < words.len() {
-            return before.inner(&words[index..].join(" "), depth);
+            return before.behind(in_line(&words[index..].join(" "), depth + 1, comments));
         }
     }
-    if index >= words.len() {
+    // A `$` alone is what stands before a `$(…)`, whose commands are segments.
+    if words.get(index).is_none_or(|word| word == "$") {
         return Vec::new();
     }
     let arguments = words.split_off(index + 1);
@@ -192,10 +208,30 @@ fn of_segment(mut words: Vec<String>, depth: usize) -> Vec<Command> {
         && let Some(line) = shell_string(&arguments)
     {
         before.wrappers.push(tool);
-        return before.inner(line, depth);
+        return before.behind(in_line(line, depth + 1, true));
+    }
+    let mut run = Vec::new();
+    if tool == "find" && depth < DEEPEST {
+        before.wrappers.push(tool.clone());
+        run = before.behind(found(&arguments, depth, comments));
+        before.wrappers.pop();
     }
     let Before { assignments, wrappers } = before;
-    vec![Command { assignments, wrappers, executable, tool, arguments }]
+    run.insert(0, Command { assignments, wrappers, executable, tool, arguments });
+    run
+}
+
+/// What `find` runs for each file: `-exec terraform fmt {} \;`.
+fn found(arguments: &[String], depth: usize, comments: bool) -> Vec<Command> {
+    let mut run = Vec::new();
+    let mut rest = arguments;
+    while let Some(at) = rest.iter().position(|word| FIND_RUNS.contains(&word.as_str())) {
+        rest = &rest[at + 1..];
+        let end = rest.iter().position(|word| word == ";" || word == "+").unwrap_or(rest.len());
+        run.extend(of_segment(rest[..end].to_vec(), depth + 1, comments));
+        rest = &rest[end..];
+    }
+    run
 }
 
 fn tool(executable: &str) -> String {

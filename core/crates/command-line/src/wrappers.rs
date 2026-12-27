@@ -42,6 +42,7 @@ pub(crate) fn wrapper(word: &str) -> Option<Wrapper> {
     let options = |valued| Wrapper { valued, ..PLAIN };
     Some(match word {
         "command" | "nohup" | "noglob" | "nocorrect" | "builtin" => PLAIN,
+        "eval" => Wrapper { via_shell: true, ..PLAIN },
         "sudo" => options(&[
             "-u",
             "-g",
@@ -149,11 +150,28 @@ pub(crate) fn wrapper(word: &str) -> Option<Wrapper> {
             lines: &["-c", "--command"],
             ..options(&["-j", "--jobs", "-C", "--cd", "-E", "--env"])
         },
+        "chamber" => Wrapper {
+            subcommands: &["exec"],
+            positionals: Positionals::UntilDashes,
+            ..options(&[
+                "-b",
+                "--backend",
+                "-r",
+                "--retries",
+                "--min-throttle-delay",
+                "--retry-mode",
+                "--backend-s3-bucket",
+                "--kms-key-alias",
+            ])
+        },
         "asdf" => Wrapper { subcommands: &["exec"], ..PLAIN },
         "direnv" => Wrapper { subcommands: &["exec"], positionals: Positionals::Count(1), ..PLAIN },
         _ => return None,
     })
 }
+
+/// What makes `find` run the words after it, up to a `;` or a `+`.
+pub(crate) const FIND_RUNS: &[&str] = &["-exec", "-execdir", "-ok", "-okdir"];
 
 /// The shells whose `-c` string is read as a line of its own.
 pub(crate) const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh", "fish"];
