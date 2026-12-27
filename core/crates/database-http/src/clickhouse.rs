@@ -11,12 +11,17 @@ use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::{Connection, SslMode};
 use overterm_database::dialect::{Dialect, Engine};
 use overterm_database::driver::{Answer, Driver, literal};
+use overterm_database::monitoring::{
+    self, MonitorGap, MonitorPart, Monitored, Monitoring, ServerOverview, Session, SessionStop,
+    Sizes, SlowQuery,
+};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_database::{error_place, sql};
 use overterm_net::{Method, Net, Request};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
+use crate::clickhouse_monitor as page;
 use crate::http::{Http, Place, form, uuid};
 
 pub struct ClickHouse {
@@ -93,6 +98,11 @@ impl ClickHouse {
     async fn rows(&self, statement: &str, limit: usize) -> Result<QueryResult, DatabaseError> {
         self.execute(statement, limit).await
     }
+
+    /// A read of the page's, marked so its own record of statements leaves it out.
+    async fn read(&self, statement: &str, limit: usize) -> Result<QueryResult, DatabaseError> {
+        self.execute(&format!("{}{statement}", page::MARKER), limit).await
+    }
 }
 
 /// JSONCompact: `{"meta": [{"name", "type"}], "data": [[…]], "rows": n}`; an
@@ -153,6 +163,10 @@ pub fn kill(id: &str) -> String {
 }
 
 impl Driver for ClickHouse {
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         Box::pin(async move { self.execute("SELECT 1", 1).await.map(|_| ()) })
     }
@@ -248,5 +262,124 @@ impl Driver for ClickHouse {
             };
             self.send(&kill(&id), 1, &[]).await.map(|_| ())
         }))
+    }
+}
+
+/// ClickHouse's Server page from its `system` tables (Swift's
+/// `ClickHouseDriver` monitoring), each read a request of its own: HTTP has
+/// no session to share. A query is killed; there is no session to end.
+impl Monitoring for ClickHouse {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![
+            MonitorPart::Overview,
+            MonitorPart::Activity,
+            MonitorPart::SlowQueries,
+            MonitorPart::Sizes,
+        ]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let result = self.read(page::OVERVIEW_SQL, 1).await?;
+            let max = self.read(page::MAX_CONNECTIONS_SQL, 1).await.ok();
+            let replicas = self.read(page::REPLICAS_SQL, 1).await.ok();
+            Ok(page::overview(&result, max.as_ref(), replicas.as_ref(), self.config.read_only))
+        })
+    }
+
+    fn activity(&self) -> Answer<'_, Monitored<Vec<Session>>> {
+        Box::pin(async move {
+            match self.read(page::ACTIVITY_SQL, 10_000).await {
+                Ok(result) => Ok(Monitored::Value(page::activity(&result))),
+                Err(error) if page::is_privilege(&error.to_string()) => {
+                    Ok(Monitored::Unavailable(MonitorGap {
+                        reason: format!("This user can't read system.processes: {error}"),
+                        fix: Some("GRANT SHOW PROCESSLIST ON *.* TO <this user>;".into()),
+                    }))
+                }
+                Err(error) => Err(error),
+            }
+        })
+    }
+
+    fn slow_queries(&self) -> Answer<'_, Monitored<Vec<SlowQuery>>> {
+        Box::pin(async move {
+            let read = async {
+                let by_total = self.read(&page::slow_sql(false), 100).await?;
+                let by_mean = self.read(&page::slow_sql(true), 100).await?;
+                Ok::<_, DatabaseError>([by_total, by_mean])
+            };
+            match read.await {
+                Ok(results) => Ok(Monitored::Value(page::slow_queries(&results))),
+                Err(error) if page::is_missing(&error.to_string()) => {
+                    Ok(Monitored::Unavailable(page::query_log_missing()))
+                }
+                Err(error) if page::is_privilege(&error.to_string()) => {
+                    Ok(Monitored::Unavailable(MonitorGap {
+                        reason: format!("This user can't read system.query_log: {error}"),
+                        fix: Some("GRANT SELECT ON system.query_log TO <this user>;".into()),
+                    }))
+                }
+                Err(error) => Err(error),
+            }
+        })
+    }
+
+    fn sizes(&self) -> Answer<'_, Monitored<Sizes>> {
+        Box::pin(async move {
+            let mut sizes = Sizes::default();
+            let parts = async {
+                let databases = self.read(page::DATABASE_SIZES_SQL, 200).await?;
+                let tables = self.read(page::TABLE_SIZES_SQL, 50).await?;
+                Ok::<_, DatabaseError>((databases, tables))
+            };
+            match parts.await {
+                Ok((databases, tables)) => {
+                    sizes.databases = monitoring::sizes_of(&databases);
+                    sizes.tables = monitoring::sizes_of(&tables);
+                }
+                Err(error) if page::is_privilege(&error.to_string()) => {
+                    return Ok(Monitored::gap(&format!(
+                        "This user can't read system.parts: {error}"
+                    )));
+                }
+                Err(error) => return Err(error),
+            }
+            match self.read(page::SKIP_INDEX_SIZES_SQL, 50).await {
+                Ok(indexes) => sizes.indexes = monitoring::sizes_of(&indexes),
+                Err(error) => sizes.notes.push(format!("Data-skipping indexes: {error}")),
+            }
+            sizes.notes.push(page::SIZES_NOTE.into());
+            Ok(Monitored::Value(sizes))
+        })
+    }
+
+    /// `KILL QUERY` — a query is cancelled; HTTP has no session to end.
+    fn stop_session<'a>(&'a self, session: &'a str, terminate: bool) -> Answer<'a, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("KILL QUERY".into()));
+            }
+            if terminate {
+                return Err(DatabaseError::failed(
+                    "ClickHouse ends no session: a query is cancelled (KILL QUERY).",
+                ));
+            }
+            if session.is_empty() {
+                return Err(DatabaseError::failed(format!("No query {session}.")));
+            }
+            // The page's own read is the one query it never cancels.
+            let killed = self.execute(&kill(session), 10).await?;
+            if killed.columns.is_empty() {
+                return Err(DatabaseError::failed(format!(
+                    "{session} has finished — nothing to cancel."
+                )));
+            }
+            Ok(())
+        })
+    }
+
+    fn session_stops(&self, session: &Session) -> Option<Vec<SessionStop>> {
+        Some(page::session_stops(session))
     }
 }

@@ -554,6 +554,25 @@ impl<'a> ResultRow<'a> {
     }
 }
 
+/// Size rows as the SQL engines' size queries give them — `name`, `schema`,
+/// `bytes`, `detail` (Swift's `PostgresOps.sizes`); a row without a name left
+/// out. ClickHouse's are `size`: there `bytes` is a column of `system.parts`
+/// that an alias would shadow.
+pub fn sizes_of(result: &crate::result::QueryResult) -> Vec<SizeEntry> {
+    ResultRow::rows(result)
+        .into_iter()
+        .filter_map(|row| {
+            Some(SizeEntry {
+                name: row.get("name")?.to_string(),
+                schema: row.get("schema").map(str::to_string),
+                bytes: row.int("bytes").or_else(|| row.int("size")).unwrap_or(0),
+                detail: row.get("detail").map(str::to_string),
+                unit: None,
+            })
+        })
+        .collect()
+}
+
 /// The page's shapes as JSON, as the shared answers record them
 /// (`Tests/Answers/database/monitoring-*`, Swift's `MonitoringJSON`): a
 /// double as text with six decimals, since JSON's numbers come back as
@@ -621,6 +640,29 @@ pub mod shape {
             waiting: text("waiting"),
             is_own: value.get("own").and_then(Value::as_bool).unwrap_or(false),
         }
+    }
+
+    /// A result from its shape: `{"columns": [...], "rows": [[text or null]]}`.
+    pub fn result_from(value: &Value) -> crate::result::QueryResult {
+        let columns: Vec<String> = value["columns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|it| it.as_str().map(str::to_string))
+            .collect();
+        let rows = value["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|row| {
+                row.as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|cell| cell.as_str().map(str::to_string))
+                    .collect()
+            })
+            .collect();
+        crate::result::QueryResult { columns, rows, ..Default::default() }
     }
 
     pub fn slow(query: &SlowQuery) -> Value {

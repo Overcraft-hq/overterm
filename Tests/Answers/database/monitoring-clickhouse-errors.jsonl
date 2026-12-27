@@ -1,0 +1,5 @@
+{"answer":{"missing":false,"privilege":true},"input":"Code: 497. DB::Exception: ot: Not enough privileges. (ACCESS_DENIED)"}
+{"answer":{"missing":true,"privilege":false},"input":"Code: 60. DB::Exception: Table system.query_log does not exist. (UNKNOWN_TABLE)"}
+{"answer":{"missing":true,"privilege":false},"input":"Database x doesn't exist"}
+{"answer":{"missing":false,"privilege":false},"input":"Syntax error"}
+{"answer":{"missing":false,"privilege":false},"input":""}
