@@ -1,6 +1,6 @@
 [package]
 name = "overterm-database-postgres"
-description = "PostgreSQL and Redshift as a database connection: their protocol over TCP, every value as the server writes it in text"
+description = "PostgreSQL and Redshift as a database connection: their protocol over TCP or TLS, every value as the server writes it in text"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,7 +16,10 @@ overterm-database = { path = "../database" }
 # The protocol's messages and its password exchanges (MD5, SCRAM-SHA-256),
 # without a client around them.
 postgres-protocol = "0.6"
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
+tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
 zeroize.workspace = true
 
 [dev-dependencies]

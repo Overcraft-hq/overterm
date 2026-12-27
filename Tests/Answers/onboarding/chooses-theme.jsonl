@@ -1,0 +1,8 @@
+{"answer":false,"input":{"available":false,"ghostty":false,"settings":false}}
+{"answer":true,"input":{"available":true,"ghostty":false,"settings":false}}
+{"answer":false,"input":{"available":false,"ghostty":false,"settings":true}}
+{"answer":false,"input":{"available":true,"ghostty":false,"settings":true}}
+{"answer":false,"input":{"available":false,"ghostty":true,"settings":false}}
+{"answer":false,"input":{"available":true,"ghostty":true,"settings":false}}
+{"answer":false,"input":{"available":false,"ghostty":true,"settings":true}}
+{"answer":false,"input":{"available":true,"ghostty":true,"settings":true}}

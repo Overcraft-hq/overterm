@@ -1,0 +1,37 @@
+{"answer":"no dollars","input":{"expandDollar":"no dollars"}}
+{"answer":"mcp.test/x","input":{"expandDollar":"$HOST/x"}}
+{"answer":"mcp.test","input":{"expandDollar":"${HOST}"}}
+{"answer":"fb","input":{"expandDollar":"${UNSET:-fb}"}}
+{"answer":"${UNSET}","input":{"expandDollar":"${UNSET}"}}
+{"answer":"$UNSET","input":{"expandDollar":"$UNSET"}}
+{"answer":"","input":{"expandDollar":"${MOD:-x}"}}
+{"answer":"$mcp.test","input":{"expandDollar":"$$HOST"}}
+{"answer":"${a:b}","input":{"expandDollar":"${a:b}"}}
+{"answer":"$ HOST","input":{"expandDollar":"$ HOST"}}
+{"answer":"mcp.test","input":{"expandDollar":"${HOST:-}"}}
+{"answer":"é$HOSTé","input":{"expandDollar":"é$HOSTé"}}
+{"answer":"plain","input":{"expand":"plain"}}
+{"answer":"mcp.test","input":{"expand":"${HOST}"}}
+{"answer":"a:-b","input":{"expand":"${UNSET:-a:-b}"}}
+{"answer":"","input":{"expand":"${UNSET}"}}
+{"answer":"x${HOST","input":{"expand":"x${HOST"}}
+{"answer":"$HOST","input":{"expand":"$HOST"}}
+{"answer":"t0kmcp.test","input":{"expand":"${TOKEN}${HOST}"}}
+{"answer":"","input":{"expand":"${}"}}
+{"answer":["mcp_servers","my server","env"],"input":{"keyPath":"mcp_servers.\"my server\".env"}}
+{"answer":["a","b.c","d"],"input":{"keyPath":"a.'b.c'.d"}}
+{"answer":["a","b"],"input":{"keyPath":" a . b "}}
+{"answer":[""],"input":{"keyPath":""}}
+{"answer":["unclosed.x"],"input":{"keyPath":"\"unclosed.x"}}
+{"answer":["a","b"],"input":{"pair":"a = \"b\""}}
+{"answer":["a","1"],"input":{"pair":"a=1"}}
+{"answer":["a",["1","x",["n"]]],"input":{"pair":"a = [1, \"x\", [\"n\"]]"}}
+{"answer":["a",{"b":"c","d":[]}],"input":{"pair":"a = { b = \"c\", d = [] }"}}
+{"answer":["a","unterminated"],"input":{"pair":"a = \"unterminated"}}
+{"answer":null,"input":{"pair":"a ="}}
+{"answer":null,"input":{"pair":"noequals"}}
+{"answer":["q.k","v"],"input":{"pair":"\"q.k\" = 'v'"}}
+{"answer":["a","true"],"input":{"pair":"a = true # note"}}
+{"answer":["a",["x"]],"input":{"pair":"a = [\"x\","}}
+{"answer":["a",{}],"input":{"pair":"a = { b = "}}
+{"answer":["a","tab\tq\\"],"input":{"pair":"a = \"tab\\tq\\\\\""}}

@@ -4556,8 +4556,12 @@ version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
  "overterm-answers",
+ "overterm-platform",
+ "overterm-settings",
  "regex",
+ "saphyr-parser",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 
@@ -4690,7 +4694,10 @@ dependencies = [
  "futures",
  "overterm-database",
  "postgres-protocol",
+ "rustls",
+ "rustls-platform-verifier",
  "tokio",
+ "tokio-rustls",
  "zeroize",
 ]
 
@@ -5023,6 +5030,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-onboarding"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-settings",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-pages"
 version = "0.0.0"
 dependencies = [
@@ -5122,6 +5138,17 @@ dependencies = [
  "overterm-platform",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-search"
+version = "0.0.0"
+dependencies = [
+ "icu_normalizer",
+ "overterm-answers",
+ "overterm-command-line",
+ "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]

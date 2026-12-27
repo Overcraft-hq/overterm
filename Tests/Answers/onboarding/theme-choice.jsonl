@@ -1,0 +1,3 @@
+{"answer":{"settings":[["appearance.theme","Catppuccin Mocha"],["appearance.themeLight","Catppuccin Latte"],["appearance.followSystemAppearance",true]],"themes":["Catppuccin Mocha","Catppuccin Latte"],"title":"Match macOS"},"input":"system"}
+{"answer":{"settings":[["appearance.theme","Catppuccin Mocha"],["appearance.followSystemAppearance",null]],"themes":["Catppuccin Mocha"],"title":"Dark"},"input":"dark"}
+{"answer":{"settings":[["appearance.theme","Catppuccin Latte"],["appearance.followSystemAppearance",null]],"themes":["Catppuccin Latte"],"title":"Light"},"input":"light"}
