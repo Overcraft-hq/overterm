@@ -12,6 +12,28 @@ use overterm_command_line as shell;
 /// The programs that are Terraform, or run it on what they are told to.
 pub const TOOLS: [&str; 3] = ["terraform", "tofu", "terragrunt"];
 
+/// The operations that change what is there or a state, or take a workspace away.
+/// `refresh` writes a state and asks nobody, `test` makes real things where its providers
+/// aren't mocked.
+pub const WRITES: [&str; 16] = [
+    "apply",
+    "backend bootstrap",
+    "backend delete",
+    "backend migrate",
+    "destroy",
+    "force-unlock",
+    "import",
+    "refresh",
+    "state mv",
+    "state push",
+    "state replace-provider",
+    "state rm",
+    "taint",
+    "test",
+    "untaint",
+    "workspace delete",
+];
+
 /// What runs it more often than not, where a checkout's roots are its business.
 const PROBABLE: [&str; 5] = ["atlantis", "just", "make", "task", "tf"];
 
@@ -446,26 +468,6 @@ impl Command {
     /// Whether it changes what is there or a state, or takes a workspace away; and
     /// where nobody can say what it does before the shell has.
     pub fn is_write(&self) -> bool {
-        /// `refresh` writes a state and asks nobody, `test` makes real things where
-        /// its providers aren't mocked.
-        const WRITES: [&str; 16] = [
-            "apply",
-            "backend bootstrap",
-            "backend delete",
-            "backend migrate",
-            "destroy",
-            "force-unlock",
-            "import",
-            "refresh",
-            "state mv",
-            "state push",
-            "state replace-provider",
-            "state rm",
-            "taint",
-            "test",
-            "untaint",
-            "workspace delete",
-        ];
         let is_one = match &self.operation {
             Some(operation) => WRITES.contains(&&**operation),
             None => self.is_unsettled && !self.is_probable,

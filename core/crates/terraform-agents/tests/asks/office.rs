@@ -2,12 +2,13 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use overterm_bridge::{Feature, Question, Reply, Trial};
 use overterm_git::program::Git;
 use overterm_platform::process::{Cancel, Environment};
-use overterm_terraform_agents::{About, Agents, Host, Mark};
+use overterm_terraform_agents::{About, Agents, Guards, Host, Mark};
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::{Place, Session};
 use serde_json::{Value, json};
@@ -24,6 +25,9 @@ pub const LOCK: &str =
 pub struct App {
     checkout: Mutex<Option<PathBuf>>,
     marks: Mutex<HashMap<String, Mark>>,
+    /// Which of those hold in one workspace alone.
+    workspaces: Mutex<HashMap<String, String>>,
+    changes: AtomicU64,
 }
 
 impl Host for App {
@@ -32,7 +36,15 @@ impl Host for App {
     }
 
     fn mark(&self, root: &About<'_>) -> Mark {
-        self.marks.lock().unwrap().get(root.root).copied().unwrap_or_default()
+        let mark = self.marks.lock().unwrap().get(root.root).copied().unwrap_or_default();
+        let only = self.workspaces.lock().unwrap().get(root.root).cloned();
+        let is_it = only.zip(root.workspace).is_none_or(|(only, workspace)| only == workspace);
+        if is_it { mark } else { Mark::default() }
+    }
+
+    fn marks(&self) -> u64 {
+        let is_any = self.marks.lock().unwrap().values().any(|mark| *mark != Mark::default());
+        if is_any { self.changes.load(Ordering::Relaxed) } else { 0 }
     }
 }
 
@@ -103,6 +115,17 @@ impl Office {
 
     pub fn mark(&self, root: &str, mark: Mark) {
         self.app.marks.lock().unwrap().insert(root.to_owned(), mark);
+        self.app.changes.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// What was said of it holds in `workspace` alone.
+    pub fn only_in(&self, root: &str, workspace: &str) {
+        self.app.workspaces.lock().unwrap().insert(root.to_owned(), workspace.to_owned());
+    }
+
+    pub fn guards(&self) -> Guards {
+        let environment = environment(&self.desk);
+        Guards::new(self.app.clone(), &self.desk.platform, &self.desk.processes, &environment)
     }
 
     pub fn production(&self, root: &str) {

@@ -14,10 +14,13 @@
 //! - **Providers are started for an agent without a credential**, and only those that a
 //!   lock file names which is the one that was committed. Where it isn't the base
 //!   branch's, a person is asked once for what stands in it.
+//! - **Where a root is production an agent is started without Terraform's writes**
+//!   ([`Guards`]), and where nobody has read yet whether one is.
 //! - **All text comes from what is masked for agents**
 //!   ([`ForAgent`](overterm_terraform::agent::ForAgent)), and the bridge masks it once more.
 
 mod base;
+mod guard;
 mod lines;
 mod look;
 mod places;
@@ -30,6 +33,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+pub use guard::{Found, Guards};
 use overterm_bridge::{Answer, Call, Feature, Tool, ToolError};
 use overterm_git::program::Git;
 use overterm_platform::process::{Environment, Processes};
@@ -48,6 +52,10 @@ pub trait Host: Send + Sync + 'static {
     /// What the person has said of a root.
     fn mark(&self, root: &About<'_>) -> Mark;
 
+    /// Which marks there are: another number each time that the person sets one or takes
+    /// one away, and 0 while they have marked nothing.
+    fn marks(&self) -> u64;
+
     /// The terraform that the person has set.
     fn program(&self) -> Option<PathBuf> {
         None
@@ -60,6 +68,8 @@ pub struct About<'a> {
     pub checkout: &'a Path,
     /// From the checkout's top.
     pub root: &'a str,
+    /// `None` where nobody can say which it is, or will be: then what they have said of any
+    /// of them counts.
     pub workspace: Option<&'a str>,
     pub backend: Option<&'a Backend>,
     /// Which state it is, where the settings say it.

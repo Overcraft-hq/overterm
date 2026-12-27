@@ -2274,6 +2274,26 @@ the terraform they have set.
   more. A run is told only to an agent of the same checkout, and a plan is compared only
   with those of the same repository's worktrees.
 
+**An agent is started without Terraform's writes where a root is production.** The rules
+are data in `core/crates/agents` (`guards::terraform`), beside those for a force-push and
+the like: apply, destroy, import, refresh, test, all of `state`, a workspace deleted, and
+the flags that ask nobody or move a state, for terraform, tofu and terragrunt, in a
+folder, after flags, after a variable or a program that runs them. A plan and all that
+only looks stay the agent's. Claude Code, opencode and Gemini CLI take such rules for one
+start; Codex and pi take none, and their pane says so. It holds an agent off and is no
+wall: a script or `make apply` gets past it. *Not seen in a running agent*: whether Claude
+Code's rules fit as its documentation says.
+
+Where it applies `Guards` says, in `terraform-agents`, and it fails closed: as soon as
+anything is marked, a checkout is guarded until all of it was read and nothing there is
+production, under the marks that hold now. While nothing is marked nothing is read and
+nothing is guarded, whatever a root is called. An agent that starts doesn't wait for a
+checkout to be read: it goes by what is known, and the reading is for the next one. A root
+counts in whichever workspace it is marked, for an agent may select another, and by its
+path whatever it is taken for, for an agent can make a module of a root by calling it.
+*Not seen* is a workspace of a backend elsewhere that is marked and not selected, unless
+the app says so of the root as a whole (`About::workspace` is `None` then).
+
 *Not as in Swift:* a question doesn't say whether the commits are the person's own;
 `tf_plan_resource` names what forces a replacement but doesn't follow it to the line of a
 variable's file; `tf_why` has no lines of a log and knows of no init, since the session

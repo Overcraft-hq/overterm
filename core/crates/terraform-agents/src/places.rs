@@ -1,7 +1,7 @@
 //! Where a call works: the checkout of its pane, the roots there, and the one that is meant.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use overterm_bridge::{Call, ToolError};
 use overterm_git::worktree;
@@ -75,10 +75,14 @@ pub(crate) fn name(path: &str) -> String {
 /// What git says, or that it says nothing.
 impl Agents {
     pub(crate) fn git(&self, call: &Call, checkout: &Checkout, asked: &[&str]) -> Option<String> {
+        self.git_in(call, checkout.top(), asked)
+    }
+
+    fn git_in(&self, call: &Call, folder: &Path, asked: &[&str]) -> Option<String> {
         let cancel = Cancel::new();
         let press = cancel.clone();
         let _given_up = call.on_cancel(move || press.cancel());
-        let said = self.git.as_ref()?.run(checkout.top(), asked, &cancel).ok()?;
+        let said = self.git.as_ref()?.run(folder, asked, &cancel).ok()?;
         (!said.cut).then_some(said.text)
     }
 
@@ -90,19 +94,7 @@ impl Agents {
             )
         })?;
         let unread = || ToolError::refused("Your checkout isn't one that Overterm can list.");
-        let checkout = Checkout::open(&top, &self.home).ok_or_else(unread)?;
-        let listing = match self.git(call, &checkout, &LIST) {
-            Some(listed) => Listing::read(listed.as_bytes()),
-            None => checkout.walk().ok_or_else(unread)?,
-        };
-        let read = checkout.read(&listing);
-        let folders = roots::guess(&listing, &read);
-        let roots = folders.iter().filter(|it| it.kind == Kind::Root).map(|it| &*it.path);
-        let callers = roots::callers(roots, &roots::calls(&read));
-        let callers = callers.into_iter().map(|(module, by)| {
-            (module, by.into_iter().map(str::to_owned).collect::<BTreeSet<_>>())
-        });
-        Ok(Here { checkout, callers: callers.collect(), is_cut: listing.is_cut, folders })
+        Here::read(&top, &self.home, |asked| self.git_in(call, &top, asked)).ok_or_else(unread)
     }
 
     /// What is said of the root at `path` now.
@@ -158,6 +150,28 @@ impl Agents {
 }
 
 impl Here {
+    /// The checkout at `top`, listed by `git` there or, where that can't, by its folders.
+    /// `None` where neither can.
+    pub(crate) fn read(
+        top: &Path,
+        home: &Path,
+        git: impl Fn(&[&str]) -> Option<String>,
+    ) -> Option<Self> {
+        let checkout = Checkout::open(top, home)?;
+        let listing = match git(&LIST) {
+            Some(listed) => Listing::read(listed.as_bytes()),
+            None => checkout.walk()?,
+        };
+        let read = checkout.read(&listing);
+        let folders = roots::guess(&listing, &read);
+        let roots = folders.iter().filter(|it| it.kind == Kind::Root).map(|it| &*it.path);
+        let callers = roots::callers(roots, &roots::calls(&read));
+        let callers = callers.into_iter().map(|(module, by)| {
+            (module, by.into_iter().map(str::to_owned).collect::<BTreeSet<_>>())
+        });
+        Some(Self { checkout, callers: callers.collect(), is_cut: listing.is_cut, folders })
+    }
+
     pub(crate) fn roots(&self) -> impl Iterator<Item = &Folder> {
         self.folders.iter().filter(|folder| folder.kind == Kind::Root)
     }

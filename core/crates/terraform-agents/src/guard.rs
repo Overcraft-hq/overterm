@@ -1,0 +1,129 @@
+//! Which checkouts an agent is started in with Terraform's writes refused
+//! (`overterm_agents::guards::terraform`): those with a root that the person has marked as
+//! production.
+//!
+//! **It fails closed.** As soon as anything is marked, a checkout is guarded until all of
+//! it was read and nothing there is production. What was found is good for as long as the
+//! marks are those that it was found under. Where nothing is marked nothing is guarded,
+//! whatever a root is called, and nothing is read.
+//!
+//! An agent that is started doesn't wait for a checkout to be read: [`Guards::applies`]
+//! answers at once by what is known, and [`Guards::look`], on another thread, is for the
+//! next start. Whoever can wait, a task that begins, looks first.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use overterm_git::program::Git;
+use overterm_platform::process::{Cancel, Environment, Processes};
+use overterm_platform::{Folder, Platform};
+use overterm_terraform::disk::Root;
+use overterm_terraform::roots::Kind;
+
+use crate::places::Here;
+use crate::{About, Host};
+
+/// One for the app.
+pub struct Guards {
+    host: Arc<dyn Host>,
+    git: Option<Git>,
+    home: PathBuf,
+    found: Mutex<HashMap<PathBuf, (u64, Found)>>,
+}
+
+/// What a checkout has, by all that could be read of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Found {
+    /// Its roots that are, by their paths from its top.
+    Production(Vec<String>),
+    None,
+    /// Not all of it could be read, so one may be.
+    NotKnown,
+}
+
+impl Guards {
+    pub fn new(
+        host: Arc<dyn Host>,
+        platform: &Platform,
+        processes: &Processes,
+        environment: &Environment,
+    ) -> Self {
+        let home = platform.folders().path(Folder::Home).to_owned();
+        Self { host, git: Git::new(processes, environment), home, found: Mutex::default() }
+    }
+
+    fn found(&self) -> MutexGuard<'_, HashMap<PathBuf, (u64, Found)>> {
+        self.found.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether an agent that is started now in the checkout at `top` is refused them.
+    /// Nothing is read.
+    pub fn applies(&self, top: &Path) -> bool {
+        match self.host.marks() {
+            0 => false,
+            marks => self.found().get(top) != Some(&(marks, Found::None)),
+        }
+    }
+
+    /// Reads the checkout at `top`, and keeps what it finds. Not on the interface's thread.
+    pub fn look(&self, top: &Path) -> Found {
+        // Those that it is read under: one that is set meanwhile isn't among them.
+        let marks = self.host.marks();
+        if marks == 0 {
+            return Found::None;
+        }
+        let found = self.read(top);
+        self.found().insert(top.to_owned(), (marks, found.clone()));
+        found
+    }
+
+    fn read(&self, top: &Path) -> Found {
+        let git = |asked: &[&str]| {
+            let said = self.git.as_ref()?.run(top, asked, &Cancel::new()).ok()?;
+            (!said.cut).then_some(said.text)
+        };
+        let Some(here) = Here::read(top, &self.home, git) else { return Found::NotKnown };
+        let mut is_whole = !here.is_cut;
+        let mut production = Vec::new();
+        for folder in &here.folders {
+            // What is taken for a module or a unit is asked about too, by its path: an agent
+            // can make a module of a root by calling it.
+            let is_root = folder.kind == Kind::Root;
+            let root = is_root.then(|| here.checkout.root(&folder.path)).flatten();
+            if is_root {
+                // Which state it has may be what is marked.
+                is_whole &= root.as_ref().is_some_and(|root| {
+                    root.backend().is_some() && root.config.half_read.is_empty()
+                });
+            }
+            if self.is_production(&here, &folder.path, root.as_ref()) {
+                production.push(folder.path.clone());
+            }
+        }
+        match (production.is_empty(), is_whole) {
+            (false, _) => Found::Production(production),
+            (true, true) => Found::None,
+            (true, false) => Found::NotKnown,
+        }
+    }
+
+    /// In any workspace: the agent may select another one.
+    fn is_production(&self, here: &Here, path: &str, root: Option<&Root>) -> bool {
+        let checkout = here.checkout.top();
+        let backend = root.and_then(|root| root.backend());
+        let selected = root.and_then(|root| root.workspace.name());
+        let others = root.into_iter().flat_map(|root| &root.local_workspaces).map(String::as_str);
+        let named: BTreeSet<&str> = others.chain(selected).collect();
+        let mut all = named.into_iter().map(Some).chain([None]);
+        all.any(|workspace| {
+            let identity = backend
+                .as_ref()
+                .zip(workspace)
+                .and_then(|(backend, name)| backend.identity(name, &checkout.join(path)));
+            let (backend, identity) = (backend.as_ref(), identity.as_ref());
+            let about = About { checkout, root: path, workspace, backend, identity };
+            self.host.mark(&about).is_production
+        })
+    }
+}
