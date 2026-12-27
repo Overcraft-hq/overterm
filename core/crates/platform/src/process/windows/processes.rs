@@ -19,7 +19,9 @@ use super::reader;
 use super::spawn::{How, Plan, start_error};
 use super::warden::{Guard, Presser};
 use super::windowed::{self, Left};
-use crate::process::{Cancel, Command, Finished, ProcessError, ProcessId, PtySize, Run, Signal};
+use crate::process::{
+    Cancel, Command, Environment, Finished, ProcessError, ProcessId, PtySize, Run, Signal,
+};
 use crate::win32::{raw, wait_for};
 
 /// How often a wait for several processes looks again.
@@ -112,6 +114,18 @@ impl Processes {
     /// it ends with that job: [`Held::outlives_the_app`].
     pub fn hold_detached(&self, command: Command) -> Result<Held, ProcessError> {
         Held::start(&self.0, command)
+    }
+
+    /// Whether what is started so goes on however the app goes, for whoever has to
+    /// say it before there is a [`Held`]. Where this app is in somebody's job, it is
+    /// tried with a start that is never let go.
+    pub fn can_outlive_the_app(&self) -> bool {
+        if !super::job::is_this_in_any() {
+            return true;
+        }
+        let Ok(program) = std::env::current_exe() else { return false };
+        let held = self.hold_detached(Command::new(program, Environment::inherited()));
+        held.is_ok_and(|held| held.outlives_the_app())
     }
 
     /// The same with a launcher in front, for a program whose end somebody has

@@ -411,7 +411,7 @@ fn a_held_one_runs_only_when_let_go_and_is_found_again_by_its_id() {
     assert!(!folder.path().join("ran").exists());
 
     let held = processes.hold_detached(command()).unwrap();
-    assert!(held.outlives_the_app());
+    assert!(held.outlives_the_app() && processes.can_outlive_the_app());
     let kept = held.id().to_string();
     let detached = held.release().unwrap();
     assert_eq!(written(&folder.path().join("ran")), detached.id());

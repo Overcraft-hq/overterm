@@ -473,6 +473,7 @@ mod windows {
                 let program = std::env::current_exe().unwrap();
                 let command = Command::new(program, std::env::vars_os().collect());
                 let held = processes.hold_detached(command.args(["wait", file, "1000"])).unwrap();
+                assert_eq!(processes.can_outlive_the_app(), held.outlives_the_app());
                 println!("{}", held.outlives_the_app());
                 held.release().unwrap();
                 std::thread::sleep(FOREVER);

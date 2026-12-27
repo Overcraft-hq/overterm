@@ -109,6 +109,12 @@ impl Processes {
         Held::start(&self.0, command)
     }
 
+    /// Whether what is started so goes on however the app goes, for whoever has to
+    /// say it before there is a [`Held`]. It does here ([`Held::outlives_the_app`]).
+    pub fn can_outlive_the_app(&self) -> bool {
+        true
+    }
+
     /// The same with a launcher in front, for a program whose end somebody has
     /// to know who wasn't there: the app's next run finds it in the file
     /// `outcome` ([`Outcome`]), which isn't there yet and whose folder is. The

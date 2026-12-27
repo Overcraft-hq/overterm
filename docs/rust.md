@@ -147,9 +147,12 @@ a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
   still names it on macOS and Linux, on Windows nothing does. As long as the
   launcher is there, `Processes::signal_session` interrupts the program.
 - **It may not outlive the app after all**: in a job that lets nobody out, as some
-  remote logins on Windows are, it ends with it. `Held::outlives_the_app` says so
-  before it runs, for the person to know. systemd does the same to what a service
-  starts, which nothing says.
+  remote logins on Windows are, it ends with it. `Processes::can_outlive_the_app`
+  says so before anything is started, for the person to know. systemd does the same to
+  what a service starts, which nothing says.
+- **After a restart of the computer** nothing of it runs. `this_boot` has
+  another name then, so what was kept with the older one was cut off. On Windows it
+  isn't told yet: with its fast start the system goes on after a shutdown.
 - On Windows the app has no console, nor has its launcher: an interrupt goes to it
   by an event with a name of this logon's own, and it presses Ctrl-Break for the
   program alone. From another logon (ssh, another desktop) it isn't heard.
