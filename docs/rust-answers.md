@@ -23,6 +23,7 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 | `http` | `HTTPResponse` | `overterm-net` | `header`, `error-message` |
 | `cli` | `OvertermCLI` (against a bridge of the test's own) | `overterm-cli` | `runs` |
 | `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `Settings`, `KeyCombo`, `KeyCommands`, `Keybindings` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo`, `store`, `visible-text`, `commands`, `key-sequence`, `keybindings` |
+| `database` | `SQLText` | `overterm-database` | `sql-text`, `statement-at`, `completion-context` |
 
 ## Adding an area
 
