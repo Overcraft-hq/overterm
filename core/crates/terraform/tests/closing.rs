@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use overterm_terraform::closing::{Button, Closing, InPane, Ours, has_ended, question};
+use overterm_terraform::closing::{Button, Closing, InPane, Ours, has_ended, plans_go, question};
 use overterm_terraform::command;
 
 fn pane(line: &str, place: &str) -> InPane {
@@ -99,4 +99,14 @@ fn what_was_interrupted_says_when_it_has_ended() {
     assert!(words.detail.ends_with("Quit now?"));
     assert_eq!(words.buttons, [Button::CloseNow, Button::Cancel]);
     assert_eq!(has_ended(Closing::App, &[]), None);
+}
+
+#[test]
+fn a_plan_on_its_way_is_said_to_go() {
+    let roots = |all: &[&str]| all.iter().map(|it| (*it).to_owned()).collect::<Vec<_>>();
+    assert_eq!(plans_go(&[]), None);
+    let one = plans_go(&roots(&["envs/dev"])).unwrap();
+    assert_eq!(one, "A plan of envs/dev is on its way, and is lost with Overterm.");
+    let two = plans_go(&roots(&["envs/dev", "net"])).unwrap();
+    assert!(two.starts_with("Plans are on their way, of envs/dev, and 1 more root,"), "{two}");
 }

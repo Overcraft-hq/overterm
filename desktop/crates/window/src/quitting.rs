@@ -13,7 +13,7 @@ use overterm_layout::TabId;
 
 use crate::attending::{Read, asks};
 use crate::closing::{ask, busy, ends, may_go, named, warning, windows};
-use crate::losses::{self, may_lose};
+use crate::losses::{self, Closes, may_lose};
 use crate::menu::Entry;
 use crate::pane::Pane;
 use crate::wanted::{go_to_tab, known};
@@ -68,7 +68,7 @@ pub fn quit_when_done(cx: &mut App) {
         if read_agents(cx).await.work.is_empty() {
             return asked(windows, front, cx).await;
         }
-        let mut open = lost(front, None, cx).await?;
+        let mut open = lost(front, None, None, cx).await?;
         files(windows, None, cx).await?;
         open.extend(unsaved(windows, cx));
         Some(Quits::WhenDone(Answered { open }))
@@ -145,6 +145,7 @@ async fn asked(
     let mut inside = front.update(cx, |_, window, cx| window.to_async(cx)).ok()?;
     let ends = ends(&mut ending, &inside).await;
     let mut waits = false;
+    let mut beside = cx.update(|cx| losses::beside(Closes::App, cx));
     if shells > 0 || ends.is_some() {
         let runs = busy(&mut all, &inside).await;
         let names = named(&all, &runs);
@@ -157,7 +158,8 @@ async fn asked(
             };
             let still = (shells > 0).then(|| warning(shells, &names, None, ""));
             waits = turns.is_some();
-            let detail = turns.into_iter().chain(still).chain(ends).collect::<Vec<_>>();
+            let detail = turns.into_iter().chain(still).chain(ends).chain(beside.take());
+            let detail = detail.collect::<Vec<_>>();
             // To wait is the first where there is something to wait for.
             let answers: &[&str] = match waits {
                 true => &["Quit When Agents Finish", "Quit Now", "Cancel"],
@@ -168,7 +170,7 @@ async fn asked(
             waits &= answer == 0;
         }
     }
-    let mut open = lost(front, None, cx).await?;
+    let mut open = lost(front, None, beside, cx).await?;
     files(windows, None, cx).await?;
     open.extend(unsaved(windows, cx));
     Some(if waits { Quits::WhenDone(Answered { open }) } else { Quits::Now })
@@ -184,9 +186,11 @@ async fn now(
     let said = agents.cut_off().unwrap_or_else(|| "No agent is working any more.".to_owned());
     let mut inside = front.update(cx, |_, window, cx| window.to_async(cx)).ok()?;
     let answers = ["Quit Now".into(), "Cancel".into()];
+    let said = [said].into_iter().chain(cx.update(|cx| losses::beside(Closes::App, cx)));
+    let said = said.collect::<Vec<_>>().join("\n\n");
     ask("Quit now?", &said, &answers, &mut inside).await?;
     let answered = cx.update(|cx| waiting(cx).map(|it| it.wait.answered.clone()));
-    lost(front, answered.as_ref(), cx).await?;
+    lost(front, answered.as_ref(), None, cx).await?;
     files(windows, answered.as_ref(), cx).await?;
     Some(Quits::Now)
 }
@@ -196,11 +200,12 @@ async fn now(
 async fn lost(
     front: WindowHandle<Workspace>,
     answered: Option<&Answered>,
+    beside: Option<String>,
     cx: &mut AsyncApp,
 ) -> Option<BTreeMap<String, u64>> {
     let inside = front.update(cx, |_, window, cx| window.to_async(cx));
     let going = cx.update(|cx| losses::all(cx));
-    may_lose(going, answered, quit, &mut inside.ok()?).await
+    may_lose(going, answered, beside, quit, &mut inside.ok()?).await
 }
 
 /// Each file with something unsaved asks for itself, but those that the person was asked
@@ -303,7 +308,8 @@ fn ends_now(cx: &mut App) {
         set_asking(&all, true, cx);
         let may = async {
             if let Some(front) = front {
-                lost(front, answered.as_ref(), cx).await?;
+                let beside = cx.update(|cx| losses::beside(Closes::App, cx));
+                lost(front, answered.as_ref(), beside, cx).await?;
             }
             files(&all, answered.as_ref(), cx).await
         };

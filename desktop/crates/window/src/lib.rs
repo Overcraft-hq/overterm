@@ -97,7 +97,7 @@ pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
 pub use keys::{ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
-pub use losses::{Asks, Closes, Ends, Going, Losing, Losses, Then, would_lose};
+pub use losses::{Asks, Closes, Ends, Going, Losing, Losses, Then, ends_with_the_app, would_lose};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
 pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};

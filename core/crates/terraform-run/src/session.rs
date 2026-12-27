@@ -307,6 +307,13 @@ impl Session {
         (applies.collect(), tests.collect())
     }
 
+    /// The roots of the plans that are on their way.
+    pub fn planning(&self) -> Vec<String> {
+        let all = self.all();
+        let going = all.plans.iter().filter(|run| !run.is_over());
+        going.map(|run| run.place().name().to_owned()).collect()
+    }
+
     /// The tests that make real things and run now.
     pub fn real_tests(&self) -> Vec<TestRun> {
         self.all().tests.iter().filter(|run| run.makes_something()).cloned().collect()

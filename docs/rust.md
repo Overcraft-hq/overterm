@@ -4151,6 +4151,8 @@ whatever the person has set about closing: of a pane, a tab, a window and the ap
 - A feature says once, by `would_lose`, how to find what it would lose, each thing by a
   name of its own; what is asked about them and what each button does is its own too. The
   window asks, and at the end of a wait only about what is new since.
+- What ends with the app and nobody has to be asked for (`ends_with_the_app`), a plan on its
+  way, is said in the question that is asked anyway. Where none is, the app just goes.
 - An answer may let something end first (`Then::Ends`). Nothing is closed meanwhile, the
   person goes on working, and is asked once more when it has ended.
 - **Terraform is in there** (`desktop/crates/app/src/terraform/losses.rs`; the words are
