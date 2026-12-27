@@ -157,12 +157,9 @@ package enum AgentHooks {
         return value.map { clipped($0, limit) }
     }
 
-    /// A command's or a message's secrets out: secret-looking flags and
-    /// assignments (`Secrets.maskArguments`), URLs' passwords.
-    package static func mask(_ text: String) -> String {
-        let words = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        return Secrets.maskURLs(in: Secrets.maskArguments(words).joined(separator: " "))
-    }
+    /// A command's or a message's secrets out, as a question's on the screen
+    /// are: by flag and assignment, in URLs, by their shape.
+    package static func mask(_ text: String) -> String { AgentPrompt.masked(text) }
 
     package static func clipped(_ text: String, _ count: Int) -> String {
         text.count > count ? String(text.prefix(count - 1)) + "…" : text

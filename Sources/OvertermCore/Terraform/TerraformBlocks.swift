@@ -270,7 +270,7 @@ package struct TerraformBlocks: Equatable, Sendable {
                 i += 1  // past the newline
                 let lineStart = i
                 skipLine()
-                let line = text.substring(with: NSRange(location: lineStart, length: i - lineStart)).trimmingCharacters(in: .whitespaces)
+                let line = text.substring(with: NSRange(location: lineStart, length: i - lineStart)).trimmingCharacters(in: .whitespacesAndNewlines)
                 if line == marker { return true }
             }
             return true
@@ -282,6 +282,8 @@ package struct TerraformBlocks: Equatable, Sendable {
                 tokens.append(.newline)
                 i += 1
             case 0x20, 0x09, 0x0D:
+                i += 1
+            case 0xFEFF where i == 0:  // a byte order mark
                 i += 1
             case 0x23:
                 skipLine()

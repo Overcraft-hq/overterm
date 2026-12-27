@@ -231,17 +231,17 @@ extension TerraformLockInfo {
     /// The lock a text diagnostic names (`state rm`'s, `force-unlock`'s:
     /// no `-json`), boxed (`│ Error: …`) or plain; nil when none.
     package static func parse(text: String) -> TerraformLockInfo? {
-        let lines = unboxed(text)
-        guard let start = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Error: " + summary) }) else { return nil }
-        let head = lines[start].trimmingCharacters(in: .whitespaces).dropFirst("Error: ".count)
-        let detail = lines[(start + 1)...].prefix { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("Error: ") }.joined(separator: "\n")
+        let unboxed = unboxed(text)
+        guard let start = unboxed.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Error: " + summary) }) else { return nil }
+        let head = unboxed[start].trimmingCharacters(in: .whitespaces).dropFirst("Error: ".count)
+        let detail = unboxed[(start + 1)...].prefix { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("Error: ") }.joined(separator: "\n")
         return parse(summary: String(head), detail: detail)
     }
 
     /// A text diagnostic's lines (the first 200), its box (`╷ │ ╵`) taken off.
     package static func unboxed(_ text: String) -> [String] {
-        text.split(separator: "\n", omittingEmptySubsequences: false).prefix(200).map { raw -> String in
-            var line = String(raw)
+        lines(text).prefix(200).map { raw -> String in
+            var line = raw
             for prefix in ["│ ", "│", "╷", "╵"] where line.hasPrefix(prefix) {
                 line.removeFirst(prefix.count)
                 break

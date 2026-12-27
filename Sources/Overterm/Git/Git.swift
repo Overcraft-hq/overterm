@@ -150,8 +150,10 @@ package enum Git {
         // both sides need (`ContainerWorktrees.options`).
         process.arguments = tool == executable ? ContainerWorktrees.shared.options(for: directory) + arguments : arguments
         process.currentDirectoryURL = directory
+        var inherited = environment(from: ProcessInfo.processInfo.environment)
+        if AppEnvironment.guardsGit { inherited.merge(["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"]) { _, ours in ours } }
         // `extra` last: a rebase's own sequence editor (GIT-G13) over anything inherited.
-        process.environment = environment(from: ProcessInfo.processInfo.environment).merging(extra) { _, new in new }
+        process.environment = inherited.merging(extra) { _, new in new }
         let out = Pipe()
         let err = Pipe()
         process.standardOutput = out

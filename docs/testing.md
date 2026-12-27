@@ -43,6 +43,13 @@ Tabs are real: the unit-test process never calls `ghostty_init`, so
 `GhosttyRuntime` has no app and every `TerminalView` is surfaceless — no
 pty, same object. Don't initialize the runtime in unit tests.
 
+No unit test opens what is the person's own. `AppEnvironment` gives the
+process folders of its own, `Git.run` a git with no global or system
+configuration and no `gh` but the one a test names
+(`GitHub.executableOverride`) — both `guardsGit` —, and what is made to look
+at this Mac's real files takes a variable (`OVERTERM_USAGE_TESTS`,
+`OVERTERM_NOTES_TESTS`). A test that needs a home passes one.
+
 Async models supersede older refreshes by design; wait for them to settle
 (`eventually { … }`) rather than asserting right after one call. A test
 that counts a fake server's requests counts only what it asked for, or
@@ -129,6 +136,21 @@ keep the host key out of your `~/.ssh/known_hosts`.
 The same script starts an S3 server (RustFS, :59000) for
 `StorageClientTests` (`OVERTERM_DB_TESTS=1`) and the `storage` scenario,
 which skips itself when nothing answers there.
+
+### The agents' own logs
+
+No test reads your `~/.claude` or `~/.codex`: the usage tests write logs of
+their own in the agents' shape. Three canaries do read yours, only when
+asked, to see that the format hasn't moved:
+
+```
+OVERTERM_USAGE_TESTS=1 swift test --filter 'UsageOnThisMacTests|testReadsARealTranscriptIfPresent'
+```
+
+They only read, and an agent that isn't on this Mac is skipped. Your
+Obsidian vault is as much your own: the four tests that read its notes, to
+see that a grown vault parses, indexes and lays out, take
+`OVERTERM_NOTES_TESTS=1` (`--filter 'VaultOnThisMac'`).
 
 ### Docker
 

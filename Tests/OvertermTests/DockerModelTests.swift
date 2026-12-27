@@ -89,6 +89,46 @@ final class DockerModelTests: XCTestCase {
         XCTAssertEqual(heard, ["die", "create"])
     }
 
+    /// A container made while the list is read for the one before it: the
+    /// answer on its way hasn't it, and no other event need ever come.
+    func testAContainerMadeWhileTheListIsReadIsSeen() async throws {
+        shop()
+        model.start()
+        try await eventually("listed") { model.containers.count == 3 }
+        try await eventually("listening") { fake.listening == 1 }
+        func lists() -> Int { fake.requests.filter { $0.contains("/containers/json") }.count }
+        let before = lists()
+        fake.listDelay = 400
+        fake.add(name: "first")
+        try await eventually("its list asked for") { lists() == before + 1 }
+        fake.add(name: "second")
+        try await eventually("the first") { model.container("first") != nil }
+        XCTAssertNil(model.container("second"), "the second was made before its list was asked for: nothing is tested")
+        try await eventually("the second") { model.container("second") != nil }
+        // One more list, not one after another.
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(lists(), before + 2)
+    }
+
+    /// Two reads on their way at once (an event's, the poll's): the one
+    /// asked for first and answered last takes nothing back.
+    func testAnOlderListAnsweredLastIsLeft() async throws {
+        shop()
+        model.start()
+        try await eventually("listed") { model.containers.count == 3 }
+        try await eventually("listening") { fake.listening == 1 }
+        func lists() -> Int { fake.requests.filter { $0.contains("/containers/json") }.count }
+        let before = lists()
+        fake.listDelay = 600
+        let slow = Task { await model.reload() }
+        try await eventually("the slow one asked for") { lists() == before + 1 }
+        fake.listDelay = 0
+        fake.add(name: "new-one")
+        try await eventually("the new container") { model.container("new-one") != nil }
+        await slow.value
+        XCTAssertNotNil(model.container("new-one"))
+    }
+
     /// Someone looks while the background watch waits on Docker Desktop's
     /// CLI: the reconnect's engine stays, whatever the old check answers.
     func testALookDuringTheQuietCheckKeepsTheEngine() async throws {

@@ -251,6 +251,11 @@ package enum AppEnvironment {
     /// its support folder a temporary one.
     package static var isUnitTest: Bool { isUnderTest }
 
+    /// Whether the person's own git configuration and `gh` login are out of
+    /// bounds: a unit test (`Git.run`, `GitHub.executable`). Not a
+    /// scenario's app, which may have XCTest's variables from its harness.
+    package static let guardsGit = isUnderTest && e2eScenario == nil
+
     /// Whether the user's own kubeconfig is out of bounds: an isolated run
     /// or a unit test. This Mac's current context is production.
     package static var guardsKubeconfig: Bool { isIsolated || isUnitTest }

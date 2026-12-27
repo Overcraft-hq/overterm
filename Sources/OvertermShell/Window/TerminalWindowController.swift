@@ -4641,10 +4641,11 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// A reply in words to an agent's question with no choices read
-    /// (AGT-N4): typed into the pane that asks, then Return — only while
-    /// its card still takes one, never at a Terraform ask (read again now),
-    /// and never once the screen shows choices (those are answered by
-    /// their own buttons). Returns whether it was typed.
+    /// (AGT-N4): typed into the pane that asks, then Return once the words
+    /// are on its screen — only while its card still takes one, never at a
+    /// Terraform ask (read again now), and never once the screen shows
+    /// choices (those are answered by their own buttons, or in the tab).
+    /// Returns whether it was typed.
     @discardableResult
     package func replyFromInbox(_ text: String, in id: Tab.ID) -> Bool {
         let owner = holder(of: id)
@@ -4655,12 +4656,35 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             return false
         }
         let pane = tab.askingTerminal
+        let before = pane.visibleText ?? ""
         owner.checkpointBeforePrompt(in: tab, pane: pane)
-        pane.insertText(line)
-        pane.pressReturn()
+        guard pane.insertText(line) else { return false }
+        owner.sendOnceArrived(line, before: before, in: tab, pane: pane)
         refreshInbox()
         if focusedColumn == .inbox, !inbox.othersWait(besides: id) { focusSelectedTerminal() }
         return true
+    }
+
+    /// Return for `line`, typed into `pane`, once it is on its screen: a
+    /// dialog drops the words, and Return would then take what it has
+    /// marked — a "no" in words would allow it. Not there in time, nothing
+    /// is pressed and its tab is shown.
+    private func sendOnceArrived(_ line: String, before: String, in tab: Tab, pane: TerminalView) {
+        Task { @MainActor [weak self, weak tab, weak pane] in
+            for _ in 0..<15 {
+                // The paste settles first: a Return in the same burst is part of it.
+                try? await Task.sleep(for: .milliseconds(300))
+                guard let self, let tab, let pane else { return }
+                let now = pane.visibleText ?? ""
+                guard InboxModel.arrived(line, before: before, now: now) else { continue }
+                guard !self.terraformAsking(tab), AgentScreenCheck.question(in: now) == nil else { break }
+                pane.pressReturn()
+                return
+            }
+            guard let self, let tab else { return }
+            NSSound.beep()
+            self.reveal(tabID: tab.id)
+        }
     }
 
     /// Clear Finished: every entry Dismiss could let go of, at once (AGT-U6).
@@ -4679,17 +4703,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         refreshInbox()
     }
 
-    /// Types a choice's number and Return into the tab's agent. Return is
-    /// its own keystroke — `insertText` is a bracketed paste, so a newline
-    /// inside it would arrive as a literal.
     /// The choices `tab`'s card offers now, as the Inbox reads them.
     package func askedChoices(_ tab: Tab) -> AgentPrompt? {
         InboxModel.choices(for: tab, asked: approval(of: tab) != nil, screen: { tab.askingTerminal.visibleText })
     }
 
+    /// Answers the tab's agent with a choice, one key pressed
+    /// (`AgentPrompt.press`): Return for the marked one, else its digit.
     /// `asked`: the question the card answered showed (Tab Peek's); the
     /// Inbox's card's by default.
-    /// Returns whether the choice was typed.
+    /// Returns whether it was pressed.
     @discardableResult
     package func answer(_ choice: AgentPrompt.Choice, in id: Tab.ID, asked: AgentPrompt? = nil) -> Bool {
         guard let tab = store.tabs.first(where: { $0.id == id }) else { return false }
@@ -4705,16 +4728,36 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // there, with this choice — else nothing is typed, and the card is
         // made again from what the screen asks now.
         let card = asked ?? inbox.entries.first { $0.id == id }?.prompt
-        guard Self.answerStands(choice, card: card, screen: pane.visibleText) else {
+        guard let card, Self.answerStands(choice, card: card, screen: pane.visibleText), let press = card.press(for: choice) else {
             NSSound.beep()
             refreshInbox()
             return false
         }
-        pane.insertText(choice.key)
-        // Gemini CLI takes the digit alone; a Return would reach its prompt.
-        if !choice.confirmsOnKey { pane.pressReturn() }
+        guard !pane.refusesInput(.typed) else { return false }
+        switch press {
+        case .confirm: pane.pressReturn()
+        case .digit(let digit):
+            pane.pressDigit(digit)
+            confirmIfOnlyMarked(choice, of: card, in: tab, pane: pane)
+        }
         refreshInbox()
         return true
+    }
+
+    /// Return after a choice's digit, for a list that only moved its mark
+    /// there: the same question read twice, that choice marked both times.
+    /// Codex's, Gemini CLI's and most lists take the digit itself, and then
+    /// the next question would be the one answered.
+    private func confirmIfOnlyMarked(_ choice: AgentPrompt.Choice, of card: AgentPrompt, in tab: Tab, pane: TerminalView) {
+        guard !choice.isDefault, !choice.confirmsOnKey else { return }
+        Task { @MainActor [weak self, weak tab, weak pane] in
+            for _ in 0..<2 {
+                try? await Task.sleep(for: .milliseconds(450))
+                guard let self, let tab, let pane, card.isMarked(choice, on: pane.visibleText), !self.terraformAsking(tab) else { return }
+            }
+            pane?.pressReturn()
+            self?.refreshInbox()
+        }
     }
 
     /// Whether `choice` still answers what `screen` asks: the question the

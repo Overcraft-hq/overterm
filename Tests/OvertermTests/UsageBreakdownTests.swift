@@ -116,9 +116,26 @@ final class UsageBreakdownTests: XCTestCase {
         XCTAssertEqual(due[0].title, "Claude: Session at 86%")
         XCTAssertTrue(due[0].body.contains("figures from 10 min ago"), due[0].body)
         XCTAssertTrue(due[0].body.hasPrefix("Resets in 2 h"), due[0].body)
-        XCTAssertTrue(UsageAlert.notices([snapshot(86, resets: 7200)], threshold: 80, sent: [due[0].key], now: now).isEmpty, "once a window")
+        XCTAssertTrue(UsageAlert.notices([snapshot(86, resets: 7200)], threshold: 80, sent: [due[0].window], now: now).isEmpty, "once a window")
         // The next window is another one.
-        XCTAssertEqual(UsageAlert.notices([snapshot(86, resets: 7200 + 5 * 3600)], threshold: 80, sent: [due[0].key], now: now).count, 1)
+        XCTAssertEqual(UsageAlert.notices([snapshot(86, resets: 7200 + 5 * 3600)], threshold: 80, sent: [due[0].window], now: now).count, 1)
+    }
+
+    /// An agent works out the reset anew each time that it writes it down:
+    /// the same window a few seconds off, on either side of a minute.
+    func testAWindowToldALittleDifferentlyIsTheSameOne() {
+        let due = UsageAlert.notices([snapshot(86, resets: 7200)], threshold: 80, sent: [], now: now)
+        for apart in [-600, -61, -1, 1, 59, 61, 600] as [TimeInterval] {
+            XCTAssertTrue(
+                UsageAlert.notices([snapshot(90, resets: 7200 + apart)], threshold: 80, sent: due.map(\.window), now: now).isEmpty, "\(apart) s")
+        }
+        XCTAssertEqual(UsageAlert.notices([snapshot(90, resets: 7200 + 601)], threshold: 80, sent: due.map(\.window), now: now).count, 1)
+        // Another agent's, and another meter's, that end at the same time.
+        var codex = UsageSnapshot(provider: .codex)
+        codex.meters = snapshot(90, resets: 7200).meters
+        var weekly = snapshot(90, resets: 7200)
+        weekly.meters = [UsageMeter(name: "Weekly", usedPercent: 90, resetsAt: now.addingTimeInterval(7200))]
+        XCTAssertEqual(UsageAlert.notices([codex, weekly], threshold: 80, sent: due.map(\.window), now: now).count, 2)
     }
 
     func testNeverOffNorBelowNorRolledOverNorUnknown() {

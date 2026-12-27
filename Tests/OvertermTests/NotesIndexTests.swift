@@ -113,9 +113,9 @@ final class NotesIndexTests: XCTestCase {
         XCTAssertTrue(NotesIndex.build(vault, previous: stale).backlinks(of: "Sub/Two.md").isEmpty)
     }
 
-    /// The vault on this Mac, if any: every link that resolves names a file of it.
+    /// The vault on this Mac, only when asked for: every link that resolves names a file of it.
     func testAVaultOnThisMacIndexes() throws {
-        guard let root = ObsidianVaults.known().first else { throw XCTSkip("No Obsidian vault on this Mac") }
+        let root = try NotesVaultTests.vaultOnThisMac()
         let index = NotesIndex.build(NotesVault(root: root))
         XCTAssertFalse(index.notes.isEmpty)
         let files = Set(index.resolver.files)

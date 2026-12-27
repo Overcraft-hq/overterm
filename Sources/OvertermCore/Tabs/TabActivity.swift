@@ -148,7 +148,9 @@ package struct TabActivity: Equatable {
             raised = .waiting
         case .notification(let title, let body):
             raised = .waiting
-            text = [title, body].filter { !$0.isEmpty }.joined(separator: " — ")
+            // Codex says the command it asks for: masked, wherever the note
+            // is shown (the card, the strip, macOS's notification).
+            text = [title, body].filter { !$0.isEmpty }.map(AgentPrompt.masked).joined(separator: " — ")
         case .progress(let active, let failed, let reported):
             if active { lastSeen = nil }
             let finished = isWorking && !active
@@ -174,8 +176,11 @@ package struct TabActivity: Equatable {
             // popovers. They go past here on their way to the window.
             return false
         }
-        // A new signal means the agent moved on: a question answered, work resumed.
-        if case .progress(true, _, _) = event, mark == .waiting { mark = .none }
+        // A new signal means the agent moved on: a question answered, work
+        // resumed. Not where Overterm or Terraform waits for the word: an
+        // agent that called a tool works until the tool has answered, and
+        // the write it asked for waits all the while.
+        if case .progress(true, _, _) = event, mark == .waiting, !fromMCP, !fromTerraform { mark = .none }
         guard raised != .none, !visible, raised > mark else { return false }
         mark = raised
         note = text

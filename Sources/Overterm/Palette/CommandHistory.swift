@@ -81,7 +81,8 @@ package final class CommandHistory: ObservableObject {
             if entries.count != saved.count { scheduleSave() }
         } else {
             if FileManager.default.fileExists(atPath: url.path) { UnreadableFile.setAside(url) }
-            entries = Self.fromShellHistory()
+            // Never an isolated run's: what the person ran is theirs.
+            entries = AppEnvironment.isIsolated ? [] : Self.fromShellHistory()
         }
     }
 

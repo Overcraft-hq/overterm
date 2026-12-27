@@ -109,6 +109,26 @@ final class KubeTableTests: XCTestCase {
         XCTAssertEqual(KubeTableReader.withoutCredentials([cell], columns: []).first?.text, #"{"url":"https://git.acme.example/x"}"#)
     }
 
+    /// A custom resource's column may be an object: a reference to another is
+    /// read as kubectl prints it, a manifest isn't, and a name stays whole.
+    func testACellsManifestIsCutAReferenceAndANameAreNot() {
+        let columns = [KubeColumn(name: "Target"), KubeColumn(name: "Name", format: "name"), KubeColumn(name: "Errors")]
+        func cells(_ target: Any, name: String = "web", errors: Any = "") -> [String]? {
+            KubeTableReader.row([KubeCell(json: target), .text(name), KubeCell(json: errors)], columns: columns, namespace: "shop")?.cells.map(\.text)
+        }
+        let reference = ["apiVersion": "apps/v1", "kind": "Deployment", "name": "web"]
+        XCTAssertEqual(cells(reference), [#"{"apiVersion":"apps/v1","kind":"Deployment","name":"web"}"#, "web", ""])
+        XCTAssertEqual(cells(["data": [["secretKey": "pin"]], "metadata": [String: Any]()])?[0], #"{"data":[{"secretKey":"pin"}],"metadata":{}}"#)
+        XCTAssertEqual(cells("data: 3 keys")?[0], "data: 3 keys")
+        XCTAssertEqual(cells(["apiVersion": "v1", "kind": "Secret", "data": ["pin": "hunter22"]])?[0], "… manifest omitted")
+        let failed = "it failed:\napiVersion: v1\nkind: Secret\nstringData:\n  pin: hunter22"
+        XCTAssertEqual(cells("", errors: [failed])?[2], #"["it failed: … manifest omitted"#)
+        // Cut, it would be another object's.
+        let name = "a\ndata:\n  b"
+        XCTAssertEqual(cells("", name: name)?[1], name)
+        XCTAssertEqual(KubeTableReader.row([.text(""), .text(name)], columns: columns, namespace: "shop")?.id.name, name)
+    }
+
     /// A Metadata row's embedded object is a `PartialObjectMetadata` of
     /// `meta.k8s.io`: a tracking id is checked against the kind the list
     /// asked for and the row's own name and namespace, never against what
