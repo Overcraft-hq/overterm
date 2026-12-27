@@ -846,6 +846,12 @@ the interface; it is one type, `EditorPane`.
   fills the window at once and the rest between keys and frames; the buffer has
   all of it, so what is typed, saved, found or undone meanwhile is the whole
   text's. So does what replaces more than 1 MB at once.
+- **Where it was to go is looked at after the frame** (`aiming.rs`). After a new
+  width the view wraps for 4 ms a frame and guesses the other lines' rows, and it
+  scrolls no further than the text went in its last frame. A place given in
+  pixels is then the wrong one, so the view is told again until a frame changes
+  nothing, or the person scrolls. Whoever scrolls the view goes through
+  `scroll_to` or `aim_at_caret`.
 - **The keys are one list** (`keys.rs`): each command's name, its keys on each
   system, and where it works. A shortcut system takes it from there.
 - **Colours are one table**, `Look`, made from the terminal's until the app has

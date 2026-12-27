@@ -1,12 +1,14 @@
 //! The editor: the view and all that is around it, put together.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, IntoElement, MouseButton, NavigationDirection, Pixels, Render, Role, SharedString,
-    Subscription, Task, Window, canvas, div, prelude::*, px, relative,
+    AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, Entity, EventEmitter,
+    FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent, NavigationDirection, Pixels,
+    Render, Role, ScrollEvent, SharedString, Subscription, Task, Window, canvas, div, prelude::*,
+    px, relative,
 };
 use gpui_base::input::{
     Editor, EditorState, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll, SelectToEnd,
@@ -18,6 +20,7 @@ use overterm_syntax::Language;
 use overterm_text::{Document, IndentStyle, OpenError, Rope, Selection, position};
 use overterm_vim::Memory;
 
+use crate::aiming::Aim;
 use crate::breadcrumb::Breadcrumb;
 use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
@@ -205,6 +208,8 @@ pub struct EditorPane {
     pub(crate) whole_word: bool,
     pub(crate) has_long_lines: bool,
     wraps: bool,
+    /// Where the view was last told to go, until a frame has shown it.
+    pub(crate) aim: Cell<Option<Aim>>,
     stage: Stage,
     _reading: Option<Task<()>>,
     /// While the view has only the beginning of the text.
@@ -312,11 +317,14 @@ impl EditorPane {
     ) -> Self {
         let colors = Colors::default();
         let is_line = options.shape == Shape::Line;
+        let wraps = options.wraps != Wraps::Never && !is_line;
         let pane = cx.weak_entity();
         let view = cx.new(|cx| {
             let mut view = EditorState::new(window, cx)
                 .line_number(options.line_numbers && !is_line)
-                .soft_wrap(false)
+                // Wrapped or not is known with the text. Turned on before the
+                // first frame, every line would be measured for no width.
+                .soft_wrap(wraps)
                 .searchable(false)
                 .auto_close(false)
                 .smart_indent(false)
@@ -375,7 +383,8 @@ impl EditorPane {
             seen: Vec::new(),
             whole_word: false,
             has_long_lines: false,
-            wraps: false,
+            wraps,
+            aim: Cell::default(),
             stage: Stage::Ready,
             _reading: None,
             filling: None,
@@ -628,6 +637,11 @@ impl EditorPane {
     fn see(pane: &Entity<Self>, window: &mut Window, cx: &mut App) {
         let this = pane.read(cx);
         this.vim_was_drawn();
+        if let Some(aim) = this.missed(cx) {
+            let pane = pane.clone();
+            window.defer(cx, move |_, cx| pane.update(cx, |pane, cx| pane.aim_again(aim, cx)));
+        }
+        let this = pane.read(cx);
         let Some(seen) = this.seen(cx) else { return };
         if this.lacks_colors(&seen) || this.lacks_marks(&seen) || this.lacks_highlight(&seen) {
             let pane = pane.clone();
@@ -657,6 +671,18 @@ impl EditorPane {
                     window.handle_input(&focus, input, cx);
                 }
                 Self::see(&pane, window, cx);
+                // Whoever scrolls wants to be there, not where it was going.
+                let (by_wheel, by_bar) = (pane.clone(), pane.clone());
+                window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && bounds.contains(&event.position) {
+                        by_wheel.read(cx).aim_ends();
+                    }
+                });
+                window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && bounds.contains(&event.position) {
+                        by_bar.read(cx).aim_ends();
+                    }
+                });
                 Self::paint_problems(&pane, window, cx);
                 Self::paint_link(&pane, window, cx);
                 Self::paint_cursors(&pane, window, cx);

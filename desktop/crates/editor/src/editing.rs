@@ -57,6 +57,7 @@ impl EditorPane {
         let (places, is_cut) = self
             .view
             .update(cx, |view, cx| bridge::follow(view, text, &applied, whole, most, window, cx));
+        self.aim_at_caret(cx);
         self.fill(Going { places, scrolled: is_cut.then_some(scrolled) }, window, cx);
         self.followed(&applied.splices, window, cx);
     }
@@ -213,6 +214,7 @@ impl EditorPane {
         }
         if places != self.seen {
             self.stay();
+            self.aim_looks(cx);
             self.seen = places;
             self.whole_word = false;
             self.document.buffer_mut().end_step();

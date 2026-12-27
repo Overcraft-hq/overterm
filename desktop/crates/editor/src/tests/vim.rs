@@ -614,6 +614,16 @@ fn seen(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> std::ops::Rang
     })
 }
 
+/// For a failure to say more than the line it saw.
+fn measures(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
+    pane.read_with(cx, |pane, cx| {
+        let view = pane.view.read(cx);
+        let (line, seen) = (view.line_height(), view.input_bounds().size.height);
+        let rows = view.display_map().display_row_count();
+        format!("at {}, a line {line:?}, {seen} seen of {rows} rows", view.scroll_y_f64())
+    })
+}
+
 #[gpui::test]
 fn it_scrolls(cx: &mut TestAppContext) {
     let text: String = (0..400).map(|line| format!("line {line:04}\n")).collect();
@@ -627,9 +637,9 @@ fn it_scrolls(cx: &mut TestAppContext) {
     press("200gg", cx);
     assert_eq!(line(cx), 199);
     press("zt", cx);
-    assert_eq!(seen(&pane, cx).start, 199);
+    assert_eq!(seen(&pane, cx).start, 199, "{}", measures(&pane, cx));
     press("zb", cx);
-    assert_eq!(seen(&pane, cx).end, 200);
+    assert_eq!(seen(&pane, cx).end, 200, "{}", measures(&pane, cx));
     press("zz", cx);
     let around = seen(&pane, cx);
     assert!((around.start + around.end).abs_diff(399) <= 2, "{around:?}");
