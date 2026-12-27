@@ -5,6 +5,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
     AnyWindowHandle, AppContext as _, Entity, Focusable as _, HeadlessAppContext, Hsla, Rgba, px,
@@ -12,6 +13,7 @@ use gpui::{
 };
 use image::RgbaImage;
 use overterm_lsp::{Completion, Diagnostic, Severity, Status};
+use overterm_platform::Platform;
 use overterm_syntax::Language;
 use overterm_text::{Rope, position};
 use serde_json::json;
@@ -189,6 +191,44 @@ fn a_text_in_its_colours() {
         assert!(count(&picture, color(name)) > 20, "{name} is nowhere");
     }
     assert!(count(&picture, look.background) > 100_000);
+}
+
+/// The line over the text, whole and in a window with no room for it.
+#[test]
+fn where_the_caret_is() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join("overterm").join("desktop").join("src");
+    std::fs::create_dir_all(folder.path().join("overterm").join(".git")).unwrap();
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("greeting.rs"), SAMPLE).unwrap();
+    let platform = Platform::isolated(super::APP).unwrap();
+    let look = Look::default();
+    for (width, name) in [(700., "breadcrumb"), (200., "breadcrumb-narrow")] {
+        let (path, options) = (source.join("greeting.rs"), Options { breadcrumb: true, ..rust() });
+        let Some(mut stage) = Stage::new((width, 300.), |window, cx| {
+            EditorPane::open(path, &platform, options, Look::default(), window, cx)
+        }) else {
+            return;
+        };
+        let begun = std::time::Instant::now();
+        while stage.update(|pane, _, _| pane.is_reading()) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it is not read");
+            stage.settle();
+        }
+        let words = SAMPLE.find("words").unwrap();
+        stage.update(|pane, _, cx| pane.select(&[words..words], cx));
+        let is_known = |pane: &EditorPane| pane.breadcrumb_words().0.ends_with("say");
+        while !stage.update(|pane, _, _| is_known(pane)) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it is not known");
+            stage.cx.background_executor().advance_clock(Duration::from_millis(100));
+            stage.settle();
+        }
+        let picture = stage.picture(name);
+        let scale = picture.width() as f32 / width;
+        let line = image::imageops::crop_imm(&picture, 0, 0, picture.width(), (26. * scale) as u32);
+        let line = line.to_image();
+        assert!(count(&line, look.text) > 20 && count(&line, look.dim) > 20);
+    }
 }
 
 #[test]

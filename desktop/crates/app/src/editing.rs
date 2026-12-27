@@ -76,6 +76,7 @@ fn options(asked: &str, servers: &Arc<Servers>) -> Options {
     };
     Options {
         vim: is_on("vimMode", false).then(VimMemory::default),
+        breadcrumb: true,
         relative_line_numbers: is_on("relativeLineNumbers", false),
         servers: is_on("languageServers", true).then(|| Serving::new(servers.clone())),
         completions: is_on("completions", true),

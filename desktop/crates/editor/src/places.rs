@@ -403,7 +403,7 @@ impl EditorPane {
 
     /// What the file defines, as its language server says, or where none does as
     /// its grammar does. None: there is neither.
-    fn symbols(&self, cx: &Context<Self>) -> Option<Task<Result<Vec<Symbol>, Fault>>> {
+    pub(crate) fn symbols(&self, cx: &Context<Self>) -> Option<Task<Result<Vec<Symbol>, Fault>>> {
         let answer = self.service.server.as_ref().map(|server| server.symbols());
         let by_grammar = self.colors.definitions(self.text());
         if answer.is_none() && by_grammar.is_none() {

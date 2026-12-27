@@ -19,6 +19,7 @@
 //! });
 //! ```
 
+mod breadcrumb;
 mod bridge;
 mod colors;
 mod completion;

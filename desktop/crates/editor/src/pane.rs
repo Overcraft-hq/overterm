@@ -17,6 +17,7 @@ use overterm_syntax::Language;
 use overterm_text::{Document, IndentStyle, OpenError, Rope, Selection, position};
 use overterm_vim::Memory;
 
+use crate::breadcrumb::Breadcrumb;
 use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
 use crate::completion::Completing;
@@ -69,6 +70,8 @@ pub struct Options {
     pub language: Option<&'static Language>,
     pub shape: Shape,
     pub read_only: bool,
+    /// Over the text: where the file is, and what the caret is in.
+    pub breadcrumb: bool,
     pub line_numbers: bool,
     /// Counted from the caret's line, which keeps its own number.
     pub relative_line_numbers: bool,
@@ -99,6 +102,7 @@ impl Default for Options {
             language: None,
             shape: Shape::Fills,
             read_only: false,
+            breadcrumb: false,
             line_numbers: true,
             relative_line_numbers: false,
             wraps: Wraps::Prose,
@@ -208,6 +212,7 @@ pub struct EditorPane {
     opening: Option<PathBuf>,
     /// The top of the checkout it is in.
     pub(crate) top: Option<PathBuf>,
+    pub(crate) breadcrumb: Breadcrumb,
     /// What is to be selected when it is read.
     asked_for: Option<AskedFor>,
     was_unsaved: bool,
@@ -370,6 +375,7 @@ impl EditorPane {
             piece: PIECE,
             opening: None,
             top: None,
+            breadcrumb: Breadcrumb::default(),
             asked_for: None,
             was_unsaved: false,
             _subscriptions: subscriptions,
@@ -420,6 +426,8 @@ impl EditorPane {
         self.vim_looks(cx);
         self.dress(cx);
         self.parse(cx);
+        self.breadcrumb = Breadcrumb::default();
+        self.breadcrumb_asks(cx);
     }
 
     fn wants_wrap(&self, language: Option<&'static Language>) -> bool {
@@ -515,6 +523,7 @@ impl EditorPane {
         self.options.language = language;
         self.colors.reset(language, self.document.buffer().text());
         self.parse(cx);
+        self.breadcrumb_asks(cx);
         cx.notify();
     }
 
@@ -786,6 +795,7 @@ impl Render for EditorPane {
         pane.size_full()
             // Without a text its keys, to go to another file say, are heard here.
             .when(failed.is_some(), |pane| pane.track_focus(&self.view.focus_handle(cx)))
+            .children(self.breadcrumb_line(cx))
             .children(self.notice(cx))
             .child(div().relative().flex_1().min_h_0().map(|area| {
                 match failed {

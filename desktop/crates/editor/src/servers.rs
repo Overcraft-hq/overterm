@@ -148,7 +148,11 @@ impl EditorPane {
     fn hear(&mut self, cx: &mut Context<Self>) {
         let Some(server) = &self.service.server else { return };
         self.service.problems = server.diagnostics();
+        let is_new = !matches!(self.service.standing, Standing::Is(Status::Running));
         self.service.standing = Standing::Is(server.status());
+        if is_new && matches!(self.service.standing, Standing::Is(Status::Running)) {
+            self.breadcrumb_asks(cx);
+        }
         Self::tell_lists(cx);
         cx.notify();
     }

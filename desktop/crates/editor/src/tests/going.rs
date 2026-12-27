@@ -376,3 +376,69 @@ fn defined_here(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes("enter");
     assert_eq!(shown(pane, cx), DEFINED.replace("type Two", "type «Two»"));
 }
+
+/// Where the file is, and what the caret is in.
+fn breadcrumb(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
+    cx.run_until_parked();
+    pane.read_with(cx, |pane, _| pane.breadcrumb_words().0.replace("  ›  ", "/"))
+}
+
+#[gpui::test]
+fn what_the_caret_is_in(cx: &mut TestAppContext) {
+    let bench = Bench::new(&[]);
+    let text = "import a\n\ntype T int\n\nfunc One() {\n\tif a {\n\t}\n}\n";
+    let options = Options { breadcrumb: true, servers: None, ..Options::default() };
+    let (pane, cx) = bench.open_only("src/a.go", text, options, cx);
+    until("it is read", cx, |cx| !pane.read_with(cx, |pane, _| pane.is_reading()));
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go");
+    let within = text.find("if a").unwrap();
+    select(&pane, &[within..within], cx);
+    wait(500, cx);
+    until("it is known", cx, |cx| breadcrumb(&pane, cx) == "repo/src/a.go/One");
+    // Not before the caret rests.
+    let of_type = text.find("T int").unwrap();
+    select(&pane, &[of_type..of_type], cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go/One");
+    wait(60, cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go/T");
+    select(&pane, &[0..0], cx);
+    wait(60, cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go");
+    // What was typed since moves them; and a new name is known when it rests.
+    cx.simulate_input("// More.\n");
+    let within = pane.read_with(cx, |pane, _| pane.text().to_string().find("T int").unwrap());
+    select(&pane, &[within..within], cx);
+    wait(60, cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go/T");
+    cx.simulate_input("New");
+    wait(60, cx);
+    assert_eq!(breadcrumb(&pane, cx), "repo/src/a.go/T");
+    wait(500, cx);
+    until("the new name", cx, |cx| breadcrumb(&pane, cx) == "repo/src/a.go/NewT");
+    // It leads to all there is, and the text has the keyboard afterwards.
+    let name = pane.read_with(cx, |pane, cx| pane.view.read(cx).input_bounds().origin);
+    cx.simulate_click(name + point(px(30.), px(-10.)), Modifiers::none());
+    until("the symbols", cx, |cx| rows(&pane, cx).is_some_and(|rows| rows.len() == 2));
+    cx.simulate_keystrokes("escape");
+    cx.simulate_input("x");
+    assert!(shown(&pane, cx).contains("Newx|T"), "{}", shown(&pane, cx));
+}
+
+/// The server knows better than the grammar, once it runs.
+#[gpui::test]
+fn what_the_caret_is_in_by_a_server(cx: &mut TestAppContext) {
+    let whole = place("", 0, 0, 9)["range"].clone();
+    let one = json!({"name": "One\n of it", "kind": 12, "range": whole, "selectionRange": whole});
+    let bench = Bench::answering(|_| json!({"textDocument/documentSymbol": [one]}));
+    let options = Options { breadcrumb: true, ..bench.options() };
+    let deep = "a/b/c/d/e/f/g.go";
+    let (pane, cx) = bench.open(deep, "func Two() {}\n", options, cx);
+    cx.run_until_parked();
+    wait(500, cx);
+    until("it is known", cx, |cx| breadcrumb(&pane, cx) == "repo/…/d/e/f/g.go/One of it");
+    // One without a file, and one that doesn't want it, have none.
+    for options in [Options::default(), Options { breadcrumb: true, ..Options::default() }] {
+        let (pane, cx) = of_text("one\n", options, cx);
+        assert!(!pane.read_with(cx, |pane, _| pane.has_breadcrumb()));
+    }
+}

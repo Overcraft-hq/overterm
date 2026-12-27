@@ -955,6 +955,13 @@ the interface; it is one type, `EditorPane`.
   panes share one `Options::history`, so the way leads through its windows; a
   place goes with the edits of its file. Whoever takes the person elsewhere
   calls `leave_place` first.
+- **The line over the text** (`breadcrumb.rs`, `Options::breadcrumb`, on in the
+  app) says where the file is from its checkout's top, the middle of a long path
+  left out, and which function or type the caret is in; a click lists the
+  symbols. They are asked for when nothing was typed for half a second and go
+  along with the edits until then, and the caret's is looked up when it has
+  rested for 60 ms: a key costs the same with it, in 7.9 MB with 12,900 symbols
+  too.
 - **Go to File** (`files.rs`: ⌘P, or Ctrl-P) finds a file of the checkout by
   some letters of its name or its path, `name:12:4` at a line of it. `git
   ls-files` says which there are, each time, without those that are ignored and
@@ -1050,6 +1057,7 @@ Wayland.
 | There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The window one came from is in front with the caret where it was, and the other one again |
 | ⇧⌘M (Ctrl-Shift-M) with two files open in two windows, one with a mistake; Return on it | Both files' problems are there, the errors first; the other window comes to the front, at the place |
+| The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |

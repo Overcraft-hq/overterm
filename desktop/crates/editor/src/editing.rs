@@ -95,6 +95,7 @@ impl EditorPane {
             self.renaming_follows(splices);
             self.completion_follows(splices);
             self.signature_follows(splices);
+            self.breadcrumb_follows(splices, cx);
             self.go_on();
             self.hover_goes();
             self.search_followed(splices, cx);
@@ -219,6 +220,7 @@ impl EditorPane {
             self.completion_looks(cx);
             self.signature_looks(cx);
             self.leave_hover(cx);
+            self.breadcrumb_looks(cx);
             cx.emit(EditorEvent::Selected);
             // The foot says what is wrong where the caret is.
             let said = self.said.is_some();
