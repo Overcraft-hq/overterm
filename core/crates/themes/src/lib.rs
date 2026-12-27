@@ -1,7 +1,7 @@
 //! Settings ▸ Themes without a window, as the Swift app has it: a Ghostty
 //! theme file read for drawing it ([`theme`], [`color`]), every theme there is
 //! to show ([`catalog`]: Ghostty's own, from `ghostty-config`'s table, and the
-//! person's folder), a theme edited in place ([`file`]), a VS Code theme
+//! person's folder), a theme edited in place ([`file`]), an iTerm2 or VS Code theme
 //! imported ([`import`]), and the gallery's grid, words and Back
 //! ([`gallery`]). `Tests/Answers/themes` holds both apps to the same answers.
 //!

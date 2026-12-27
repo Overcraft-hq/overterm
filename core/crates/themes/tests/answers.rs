@@ -188,3 +188,65 @@ fn back_goes_to_the_theme_before() {
         json!({"key": slot.key(), "title": slot.title()})
     });
 }
+
+#[test]
+fn an_iterm_theme_is_imported() {
+    let answers = overterm_answers::load("themes", "iterm");
+    answers.check(|input| match import::iterm(input.as_str().expect("text").as_bytes()) {
+        Ok(colours) => json!({
+            "file": colours
+                .file("theme.itermcolors")
+                .map_or_else(|it| json!({"error": it.swift()}), |it| json!(it)),
+        }),
+        Err(failure) => json!({"error": failure.swift()}),
+    });
+}
+
+#[test]
+fn a_cut_property_list_is_no_theme_and_no_panic() {
+    let full = std::fs::read_to_string(overterm_answers::folder().join("themes/iterm.jsonl"))
+        .expect("the answers");
+    let first: Value = serde_json::from_str(full.lines().next().expect("a line")).expect("json");
+    let text = first["input"].as_str().expect("text").as_bytes();
+    for end in 0..text.len() {
+        let _ = import::iterm(&text[..end]);
+    }
+}
+
+#[test]
+fn an_iterm_colour_is_converted_from_its_space() {
+    overterm_answers::load("themes", "iterm-colour").check(|input| {
+        let number = |field: &str| input[field].as_f64().expect("a number");
+        let entry = |key: &str, space: &str, [red, green, blue]: [f64; 3]| {
+            format!(
+                "<key>{key}</key><dict><key>Color Space</key><string>{space}</string>\
+                 <key>Red Component</key><real>{red}</real><key>Green Component</key><real>{green}</real>\
+                 <key>Blue Component</key><real>{blue}</real></dict>"
+            )
+        };
+        let space = text(input, "space");
+        let file = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>{}{}</dict></plist>",
+            entry("Background Color", space, [number("red"), number("green"), number("blue")]),
+            entry("Foreground Color", space, [0.0, 0.0, 0.0]),
+        );
+        hex(import::iterm(file.as_bytes()).expect("a theme").background)
+    });
+}
+
+#[test]
+fn a_binary_property_list_reads_as_its_xml_does() {
+    let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>\
+        <key>Background Color</key><dict><key>Color Space</key><string>P3</string>\
+        <key>Red Component</key><real>0.2</real><key>Green Component</key><real>0.4</real>\
+        <key>Blue Component</key><real>0.6</real></dict>\
+        <key>Foreground Color</key><dict><key>Red Component</key><integer>1</integer>\
+        <key>Green Component</key><real>0.5</real><key>Blue Component</key><true/></dict>\
+        </dict></plist>";
+    let value = plist::Value::from_reader_xml(xml.as_bytes()).expect("xml");
+    let mut binary = Vec::new();
+    value.to_writer_binary(&mut binary).expect("binary");
+    assert!(binary.starts_with(b"bplist00"));
+    assert_eq!(import::iterm(&binary), import::iterm(xml.as_bytes()));
+    assert!(import::iterm(xml.as_bytes()).is_ok());
+}
