@@ -9,11 +9,11 @@ use std::time::Duration;
 use ghostty_config::Action;
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable as _, SharedString};
 use gpui::{Subscription, Task, Window};
-use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Tile};
+use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile};
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::Workspace;
+use crate::{Panel, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -60,6 +60,18 @@ pub trait Host: 'static {
     fn home(&self) -> Option<PathBuf> {
         None
     }
+
+    /// The panels of a new window, in the rail's order, and the pages.
+    fn panels(&self, _: &mut Window, _: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+        Vec::new()
+    }
+
+    /// The sidebar as it was left, in whichever window that was last.
+    fn sidebar(&self, _: &App) -> Sidebar {
+        Sidebar::default()
+    }
+
+    fn keep_sidebar(&self, _: &Sidebar, _: &mut App) {}
 
     /// Of what a key asks, what is the whole app's: another window, quitting,
     /// reading the configuration again. `asked` is the window it was asked in,

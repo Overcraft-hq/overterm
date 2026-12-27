@@ -10,6 +10,7 @@
 //! | `workspace` | the window's tabs and panes, what their programs say, what a key asks |
 //! | `closing` | the questions at closing, the half minute after it, a tab opened again |
 //! | `pane` | what a pane shows, and what the app provides |
+//! | `panel`, `sidebar` | what a panel or a page says of itself; the rail and the column |
 //! | `strip`, `tile` | the strip drawn, pressed and dragged; a tab's icon and its marks |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
 //! | `menu`, `menus` | a menu, and those of the strip |
@@ -24,6 +25,8 @@ mod keys;
 mod menu;
 mod menus;
 mod pane;
+mod panel;
+mod sidebar;
 mod strip;
 mod theme;
 mod tile;
@@ -33,9 +36,17 @@ mod workspace;
 #[cfg(test)]
 mod tests;
 
+pub use card::{button, tip};
 pub use closing::{quit, windows};
-pub use keys::{GoBack, GoForward, NextAttention, ReopenTab, bind_keys};
+pub use icons::{Icon, icon};
+pub use keys::{
+    FocusFront, FocusSidebar, GoBack, GoForward, NextAttention, NextColumn, PreviousColumn,
+    ReopenTab, ShowPanel, ToggleSidebar, bind_keys,
+};
+pub use menu::{Entry, MenuItem};
 pub use pane::{Host, Item, Runs};
+pub use panel::{About, Front, Panel, Stands};
+pub use sidebar::panel_header;
 pub use theme::{ChromeTheme, Tone};
 pub use title_bar::options;
 pub use workspace::{Workspace, performs};

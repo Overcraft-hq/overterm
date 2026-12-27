@@ -9,22 +9,26 @@ use std::rc::Rc;
 use ghostty_config::{Action, CloseTab};
 use ghostty_vt::{CommandMark, CommandStep, Event as Said, Progress, StatusState};
 use gpui::{
-    App, ClipboardItem, Context, DismissEvent, Entity, FocusHandle, Focusable, IntoElement,
-    KeyDownEvent, Pixels, Point, Render, Subscription, Task, Window, div, prelude::*,
+    AnyElement, App, ClipboardItem, Context, DismissEvent, Entity, FocusHandle, Focusable,
+    IntoElement, KeyDownEvent, Pixels, Point, Render, Subscription, Task, Window, div, prelude::*,
 };
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::{
-    Event, History, Listening, Opening, PaneId, PaneTitle, Place, Placement, Recent, Tab, TabId,
-    Tabs, Tile,
+    Event, History, Listening, Opening, PaneId, PaneTitle, Place, Placement, Recent, Sidebar, Tab,
+    TabId, Tabs, Tile,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
 use crate::card::{GAP, card};
 use crate::closing::Closed;
-use crate::keys::{CONTEXT, GoBack, GoForward, NextAttention, ReopenTab};
+use crate::keys::{
+    CONTEXT, FocusFront, FocusSidebar, GoBack, GoForward, NextAttention, NextColumn,
+    PreviousColumn, ReopenTab, ShowPanel, ToggleSidebar,
+};
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
+use crate::panel::{Front, Panel};
 use crate::strip::{Places, Strip};
 use crate::theme::ChromeTheme;
 use crate::title_bar;
@@ -38,6 +42,7 @@ pub(crate) struct Renaming {
 
 pub struct Workspace {
     pub(crate) host: Rc<dyn Host>,
+    home: Option<PathBuf>,
     pub(crate) settings: TerminalSettings,
     pub(crate) theme: ChromeTheme,
     pub(crate) tabs: Tabs,
@@ -47,7 +52,14 @@ pub struct Workspace {
     history: History,
     /// The selected tab as the window last showed it.
     front: Option<TabId>,
-    home: Option<PathBuf>,
+    pub(crate) panels: Vec<Rc<dyn Panel>>,
+    pub(crate) sidebar: Sidebar,
+    /// The page over what the tabs show.
+    pub(crate) page: Option<&'static str>,
+    /// What each panel on screen was last told is in front.
+    pub(crate) told: HashMap<&'static str, Front>,
+    /// While the sidebar's edge is held: the pointer's place, less the width.
+    pub(crate) resizing: Option<f32>,
     strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
@@ -124,8 +136,14 @@ impl Workspace {
             // What had the keyboard is gone from the window.
             cx.on_focus_lost(window, |this, window, cx| this.focus_front(window, cx)),
         ];
-        Self {
+        let panels = host.panels(window, cx);
+        let mut this = Self {
             home: host.home(),
+            sidebar: host.sidebar(cx),
+            page: None,
+            told: HashMap::new(),
+            resizing: None,
+            panels,
             host,
             theme: ChromeTheme::of_terminal(&settings),
             settings,
@@ -143,7 +161,12 @@ impl Workspace {
             clipboard: isolated.then_some(None),
             focus,
             _subscriptions: subscriptions,
+        };
+        for panel in &this.panels {
+            panel.apply(&this.theme, cx);
         }
+        this.tell_panels(window, cx);
+        this
     }
 
     /// The person's configuration is another.
@@ -164,6 +187,9 @@ impl Workspace {
         }
         self.settings = settings.clone();
         self.theme = ChromeTheme::of_terminal(settings);
+        for panel in &self.panels {
+            panel.apply(&self.theme, cx);
+        }
         cx.notify();
     }
 
@@ -319,6 +345,8 @@ impl Workspace {
 
     pub fn select(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         self.tabs.select(id);
+        // Also when it was the selected one, behind a page.
+        self.set_page(None, window, cx);
         self.settle(window, cx);
     }
 
@@ -327,8 +355,13 @@ impl Workspace {
     /// keyboard. Not one that was there: that ended a rename as it began.
     pub(crate) fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let front = self.tabs.selected();
+        if front.is_some_and(|it| self.front != Some(it.id)) {
+            self.page = None;
+        }
         let is_shown = |pane: PaneId| {
-            front.is_some_and(|it| it.zoomed.map_or(it.panes.contains(pane), |it| it == pane))
+            self.page.is_none()
+                && front
+                    .is_some_and(|it| it.zoomed.map_or(it.panes.contains(pane), |it| it == pane))
         };
         for (id, pane) in &self.panes {
             if let Some(terminal) = pane.terminal() {
@@ -345,10 +378,16 @@ impl Workspace {
                 self.focus_front(window, cx);
             }
         }
+        self.tell_panels(window, cx);
         cx.notify();
     }
 
-    fn focus_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The keyboard to what the window shows: the tab in front, or the page
+    /// over it.
+    pub fn focus_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(page) = self.shown_page() {
+            return window.focus(&page.focus_handle(cx), cx);
+        }
         let pane = self.front().and_then(|it| self.panes.get(&it));
         let focus = pane.and_then(|it| it.focus_handle(cx));
         window.focus(&focus.unwrap_or_else(|| self.focus.clone()), cx);
@@ -356,7 +395,8 @@ impl Workspace {
 
     /// You look at the tab in front: it has nothing to tell you any more.
     fn see(&mut self, cx: &mut Context<Self>) {
-        if let Some(tab) = self.tabs.selected_id().and_then(|it| self.tabs.get_mut(it))
+        if self.page.is_none()
+            && let Some(tab) = self.tabs.selected_id().and_then(|it| self.tabs.get_mut(it))
             && tab.activity.needs_attention()
         {
             tab.activity.seen();
@@ -511,7 +551,8 @@ impl Workspace {
     /// Something that may put a mark on the pane's tab.
     fn tell(&mut self, pane: PaneId, event: Event, window: &Window, cx: &mut Context<Self>) {
         let Some(id) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
-        let visible = window.is_window_active() && self.tabs.selected_id() == Some(id);
+        let is_front = self.page.is_none() && self.tabs.selected_id() == Some(id);
+        let visible = is_front && window.is_window_active();
         let now = cx.background_executor().now();
         if let Some(tab) = self.tabs.live_mut(id) {
             let before = tab.activity.clone();
@@ -566,10 +607,12 @@ impl Workspace {
     /// `performable` is the program's when there isn't.
     pub fn can(&self, action: &Action) -> bool {
         match action {
-            Action::PreviousTab | Action::NextTab | Action::LastTab => self.tabs.can_step(),
+            Action::PreviousTab | Action::NextTab | Action::LastTab => {
+                self.page.is_some() || self.tabs.can_step()
+            }
             Action::GotoTab(number) => {
                 let index = usize::try_from(*number).unwrap_or(usize::MAX).saturating_sub(1);
-                index < self.tabs.drawn().len() && self.tabs.can_step()
+                index < self.tabs.drawn().len() && (self.page.is_some() || self.tabs.can_step())
             }
             Action::MoveTab(_) => self.tabs.len() > 1,
             Action::CloseTab(CloseTab::This) | Action::CloseSurface => !self.tabs.is_empty(),
@@ -584,6 +627,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        use Action::{GotoTab, LastTab, NextTab, PreviousTab};
+        // To a tab, even to the one behind the page.
+        if matches!(action, GotoTab(_) | LastTab | NextTab | PreviousTab) {
+            self.set_page(None, window, cx);
+        }
         match action {
             Action::NewTab => {
                 self.new_tab(window, cx);
@@ -682,7 +730,7 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn color_field(&self, field: &Entity<Field>, cx: &mut Context<Self>) {
+    pub fn color_field(&self, field: &Entity<Field>, cx: &mut Context<Self>) {
         let theme = self.theme;
         field.update(cx, |field, _| {
             let selection = theme.accent.opacity(0.4);
@@ -690,18 +738,22 @@ impl Workspace {
         });
     }
 
+    pub fn copy(&mut self, text: String, cx: &mut Context<Self>) {
+        match &mut self.clipboard {
+            Some(own) => *own = Some(text),
+            None => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+        }
+    }
+
     /// A field's clipboard, which it leaves to whoever has it.
-    pub(crate) fn field_said(
+    pub fn field_said(
         &mut self,
         field: &Entity<Field>,
         event: &FieldEvent,
         cx: &mut Context<Self>,
     ) {
         match event {
-            FieldEvent::Copied(text) => match &mut self.clipboard {
-                Some(own) => *own = Some(text.clone()),
-                None => cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
-            },
+            FieldEvent::Copied(text) => self.copy(text.clone(), cx),
             FieldEvent::Pasted => {
                 let text = match &self.clipboard {
                     Some(own) => own.clone(),
@@ -729,7 +781,7 @@ impl Workspace {
 
     // Menus.
 
-    pub(crate) fn open_menu(
+    pub fn open_menu(
         &mut self,
         entries: Vec<Entry>,
         at: Point<Pixels>,
@@ -787,7 +839,12 @@ impl Workspace {
             .children(folder.map(|it| div().flex_none().text_color(theme.text3).child(it)))
     }
 
-    fn body(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    fn body(&self, cx: &App) -> Option<AnyElement> {
+        let place = |card: gpui::Div| card.flex_1().min_w_0().h_full().into_any_element();
+        if let Some(page) = self.shown_page() {
+            let whole = gpui::StyleRefinement::default().size_full();
+            return Some(place(card(&self.theme, self.theme.card, page.view().cached(whole))));
+        }
         let tab = self.tabs.selected()?;
         let pane = self.panes.get(&tab.focused)?;
         let content = match &pane.content {
@@ -808,7 +865,7 @@ impl Workspace {
             .flex_col()
             .child(self.bar(tab, pane, cx))
             .child(div().flex_1().min_h_0().child(content));
-        Some(card(&self.theme, self.theme.term, column).flex_1().min_w_0().h_full())
+        Some(place(card(&self.theme, self.theme.term, column)))
     }
 }
 
@@ -818,7 +875,9 @@ const BAR: Pixels = gpui::px(38.0);
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
-        let body = div().flex().flex_1().min_h_0().p(GAP).gap(GAP).children(self.body(cx));
+        let column = self.column(window, cx);
+        let body = div().flex().flex_1().min_h_0().p(GAP).gap(GAP);
+        let body = body.children(column).children(self.body(cx));
         let strip = self
             .strip
             .clone()
@@ -833,6 +892,22 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &NextAttention, window, cx| {
                 this.next_attention(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                this.toggle_sidebar(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusSidebar, window, cx| {
+                this.focus_sidebar(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusFront, window, cx| {
+                this.focus_front(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NextColumn, window, cx| this.step_column(window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousColumn, window, cx| {
+                this.step_column(window, cx);
+            }))
+            .on_action(cx.listener(|this, show: &ShowPanel, window, cx| {
+                this.show_panel(show.0, window, cx);
+            }))
             .size_full()
             .flex()
             .flex_col()
@@ -841,6 +916,7 @@ impl Render for Workspace {
             .text_color(theme.text)
             .child(strip)
             .child(body)
+            .children(self.edge_held(cx))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
         title_bar::framed(content, &theme, window)
     }

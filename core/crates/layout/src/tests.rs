@@ -6,6 +6,7 @@ mod closing;
 mod groups;
 mod names;
 mod random;
+mod sidebar;
 mod splits;
 mod tabs;
 mod tiles;

@@ -41,6 +41,26 @@ macro_rules! solid {
 pub struct Icon(&'static str);
 
 impl Icon {
+    // The sidebar, and what its panels have in common.
+    pub const FILES: Self = Self(line!(
+        "<path d='M8 7V4.5A1.5 1.5 0 0 1 9.5 3H15l4.5 4.5v8A1.5 1.5 0 0 1 18 17h-2'/><path d='M15 3v4.5h4.5'/><path d='M4.5 8.5A1.5 1.5 0 0 1 6 7h5.5l4.5 4.5v8a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5z'/>"
+    ));
+    pub const SIDEBAR: Self = Self(line!(
+        "<rect x='3' y='5' width='18' height='14' rx='2.5'/><path d='M9 5v14M5.5 8.5h1M5.5 11.5h1'/>"
+    ));
+    pub const FOLDER: Self = Self(line!(
+        "<path d='M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v7.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z'/>"
+    ));
+    pub const FILE: Self = Self(line!(
+        "<path d='M6 4.5A1.5 1.5 0 0 1 7.5 3H14l4.5 4.5v12A1.5 1.5 0 0 1 17 21H7.5A1.5 1.5 0 0 1 6 19.5z'/><path d='M14 3v4.5h4.5'/>"
+    ));
+    pub const REFRESH: Self =
+        Self(line!("<path d='M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15'/>"));
+    /// Every folder closed.
+    pub const COLLAPSE: Self = Self(line!(
+        "<path d='M4 12h16M12 3v5.5M9.5 6.2L12 8.7l2.5-2.5M12 21v-5.5M9.5 17.8L12 15.3l2.5 2.5'/>"
+    ));
+
     pub const PLUS: Self = Self(line!("<path d='M12 4.5v15M4.5 12h15'/>"));
     pub const CLOSE: Self = Self(line!(bold "<path d='M6 6l12 12M18 6L6 18'/>"));
     pub const CHECK: Self = Self(line!(bold "<path d='M5 12.5l4.5 4.5L19 7.5'/>"));
