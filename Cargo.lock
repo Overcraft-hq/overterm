@@ -4267,6 +4267,7 @@ dependencies = [
  "objc2-image-io",
  "overterm-platform",
  "overterm-reader",
+ "overterm-typefaces",
  "resvg",
  "simplecss",
  "svgtypes",
@@ -4378,6 +4379,15 @@ dependencies = [
  "tempfile",
  "unicode-segmentation",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-typefaces"
+version = "0.0.0"
+dependencies = [
+ "fontdb 0.24.0",
+ "overterm-reader",
+ "ttf-parser",
 ]
 
 [[package]]

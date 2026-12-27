@@ -8,13 +8,13 @@ use std::time::Duration;
 use overterm_platform::process::Processes;
 use overterm_reader::wire::{self, In, send_bytes, sound};
 use overterm_reader::{Bounds, Cancel, Child, Ended, Lost, Program, Room, Started, plain, size};
+use overterm_typefaces::Installed;
 
 use super::answer::Request;
 use super::{said, task};
 use crate::bitmap::Bitmap;
 use crate::coding::Coding;
 use crate::decode::{DAMAGED, FILE, MOVING, SIDE};
-use crate::fonts::installed::Installed;
 use crate::{moving, svg};
 
 /// What the program may use for one picture. The largest that is read takes
