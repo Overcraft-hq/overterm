@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::serving::{Bench, until};
 use super::{Shown, select, shown};
-use crate::{EditorPane, Look, Options};
+use crate::{EditorPane, Look, Options, keys};
 
 fn said(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
     cx.run_until_parked();
@@ -230,9 +230,9 @@ fn the_text_is_formatted(cx: &mut TestAppContext) {
     let text = |cx: &mut VisualTestContext| shown(&pane, cx).replace(['|', '«', '»'], "");
     assert_eq!(text(cx), " one\ntwo\n");
     // What is typed before the answer is there is worth more.
-    cx.simulate_keystrokes(key);
-    cx.update(|window, cx| {
-        pane.update(cx, |pane, cx| pane.type_text(None, "x", window, cx));
+    pane.update_in(cx, |pane, window, cx| {
+        pane.format_document(&keys::FormatDocument, window, cx);
+        pane.type_text(None, "x", window, cx);
     });
     until("asked again", cx, |_| bench.told("textDocument/formatting") == 2);
     let is_done = |cx: &mut VisualTestContext| {

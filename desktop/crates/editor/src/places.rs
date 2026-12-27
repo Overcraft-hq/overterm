@@ -1,5 +1,5 @@
 //! Going places: to a definition, to one of the references, to a symbol of the
-//! file. Its language server knows them. What is in another file is for the
+//! file. Its language server knows them; the symbols its grammar too. What is in another file is for the
 //! owner to open ([`EditorEvent::GoTo`]).
 
 use std::collections::HashMap;
@@ -34,6 +34,85 @@ struct Found {
     text: String,
 }
 
+/// A place in a file that may not be open: what is given to the pane that has
+/// it, or will.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// As a language server names it.
+    Location(Location),
+    /// In bytes of the text.
+    Place { file: PathBuf, place: Selection },
+    /// As a person says it, both from 1: a character of a line, or all of it.
+    Line { file: PathBuf, line: usize, column: Option<usize> },
+    /// Nowhere in it: it is shown as it would be, or as it is.
+    File(PathBuf),
+}
+
+impl Target {
+    pub fn file(&self) -> &Path {
+        match self {
+            Self::Location(location) => &location.path,
+            Self::Place { file, .. } | Self::Line { file, .. } | Self::File(file) => file,
+        }
+    }
+
+    /// In its text, which may be another than it was.
+    fn place(&self, text: &Rope) -> Selection {
+        match self {
+            Self::Location(location) => location.bytes(text),
+            Self::Place { place, .. } => place.clone(),
+            Self::Line { line, column, .. } => of_line(text, *line, *column),
+            Self::File(_) => 0..0,
+        }
+    }
+}
+
+/// Both from 1, and the last there is where there are fewer.
+fn of_line(text: &Rope, line: usize, column: Option<usize>) -> Selection {
+    let line = Line::numbered(text, line.clamp(1, position::lines(text)) - 1);
+    let Some(column) = column else { return line.start..line.text_end };
+    let before = position::chars(text, line.start);
+    let place = position::from_chars(text, before.saturating_add(column.max(1) - 1));
+    let place = place.min(line.text_end);
+    place..place
+}
+
+/// The line a person typed, and the column if they did: `12`, `12:4`.
+pub(crate) fn typed_line(typed: &str) -> Option<(usize, Option<usize>)> {
+    let mut numbers = typed.split(':').filter_map(|number| number.trim().parse().ok());
+    Some((numbers.next()?, numbers.next()))
+}
+
+/// The row for the line that is typed, if one is.
+pub(crate) fn line_row(typed: &str, text: &Rope) -> Option<Row> {
+    let (line, column) = typed_line(typed)?;
+    let place = of_line(text, line, column);
+    let line = position::line(text, place.start);
+    let words = match column {
+        Some(_) => {
+            let start = position::line_start(text, line);
+            let column = position::chars(text, place.start) - position::chars(text, start);
+            format!("Line {}, column {}", line + 1, column + 1)
+        }
+        None => format!("Line {}", line + 1),
+    };
+    Some(Row {
+        badge: SharedString::default(),
+        color: |look| look.dim,
+        text: words.into(),
+        detail: line_words(text, place.start).into(),
+        goes: Goes::Here(place),
+    })
+}
+
+/// The line a place is on, as a list shows it.
+fn line_words(text: &Rope, place: usize) -> String {
+    let line = Line::at(text, place);
+    let end = position::clamp(text, line.text_end.min(line.start + 4 * LINE_AT_MOST));
+    let words = text.slice(line.start..end).to_string();
+    words.trim().chars().take(LINE_AT_MOST).collect()
+}
+
 /// The nearest folder above with a `.git`.
 pub(crate) fn top(path: &Path) -> Option<&Path> {
     path.ancestors().skip(1).take(64).find(|above| above.join(".git").symlink_metadata().is_ok())
@@ -66,12 +145,8 @@ fn found(locations: Vec<Location>, own: Option<PathBuf>, text: &Rope) -> Vec<Fou
         // real path is not a person's.
         let shown = top.and_then(|top| path.strip_prefix(top).ok()).unwrap_or(&location.path);
         let place = theirs.as_ref().map(|text| location.bytes(text));
-        let words = place.as_ref().zip(theirs.as_ref()).map(|(place, text)| {
-            let line = Line::at(text, place.start);
-            let end = position::clamp(text, line.text_end.min(line.start + 4 * LINE_AT_MOST));
-            let words = text.slice(line.start..end).to_string();
-            words.trim().chars().take(LINE_AT_MOST).collect()
-        });
+        let words = place.as_ref().zip(theirs.as_ref());
+        let words = words.map(|(place, text)| line_words(text, place.start));
         let shown = shown.display().to_string();
         Found {
             path: shown,
@@ -79,7 +154,7 @@ fn found(locations: Vec<Location>, own: Option<PathBuf>, text: &Rope) -> Vec<Fou
             text: words.unwrap_or_default(),
             goes: match place.filter(|_| is_own) {
                 Some(place) => Goes::Here(place),
-                None => Goes::There(location),
+                None => Goes::There(Target::Location(location)),
             },
         }
     };
@@ -118,12 +193,21 @@ fn kind(kind: u8) -> (&'static str, &'static str, fn(&Look) -> gpui::Hsla) {
     }
 }
 
+fn as_a_servers(symbol: overterm_syntax::Symbol) -> Symbol {
+    let overterm_syntax::Symbol { name, kind: word, range, name_range, depth } = symbol;
+    // What has no kind of its own there is a macro.
+    let kind = (1..=26).find(|&number| kind(number).1 == word).unwrap_or(12);
+    Symbol { name, kind, detail: None, range, name_range, depth }
+}
+
 impl EditorPane {
-    /// Selects a place a server spoke of, in this file; if it isn't read yet,
-    /// once it is. For [`EditorEvent::GoTo`], when the file is open.
-    pub fn go_to(&mut self, location: &Location, cx: &mut Context<Self>) {
-        let location = location.clone();
-        self.go_when_read(move |text| vec![location.bytes(text)], cx);
+    /// Goes to a place in this file; if it isn't read yet, once it is. For
+    /// [`EditorEvent::GoTo`], when the file is open.
+    pub fn go_to(&mut self, target: &Target, cx: &mut Context<Self>) {
+        if !matches!(target, Target::File(_)) {
+            let target = target.clone();
+            self.go_when_read(move |text| vec![target.place(text)], cx);
+        }
     }
 
     /// Something for the foot, until the person goes on.
@@ -261,6 +345,7 @@ impl EditorPane {
     }
 
     pub(crate) fn go_as(&mut self, goes: Goes, cx: &mut Context<Self>) {
+        self.leave_place(cx);
         match goes {
             Goes::Here(place) => {
                 // To Vim what is selected is its visual mode.
@@ -268,8 +353,21 @@ impl EditorPane {
                 let place = if is_vim { place.start..place.start } else { place };
                 self.go(vec![(place, false)], cx);
             }
-            Goes::There(location) => cx.emit(EditorEvent::GoTo(location)),
+            Goes::There(target) if self.file() == Some(target.file()) => self.go_to(&target, cx),
+            Goes::There(target) => cx.emit(EditorEvent::GoTo(target)),
         }
+    }
+
+    pub(crate) fn go_to_line(
+        &mut self,
+        _: &keys::GoToLine,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = self.text();
+        let line = position::line(text, self.standing(cx)[0].0.start) + 1;
+        let now = format!("Line {line} of {}", position::lines(text));
+        self.choose_from("Line, or line:column", now, Order::Line, Vec::new(), window, cx);
     }
 
     pub(crate) fn list_symbols(
@@ -278,10 +376,9 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(server) = &self.service.server else {
+        let Some(answer) = self.symbols(cx) else {
             return self.say_fault(&Fault::NoServer, cx);
         };
-        let answer = server.symbols();
         self.go_on();
         // There at once: what is typed next is looked for, and in no text.
         let title = format!("Symbols in {}", self.name());
@@ -289,7 +386,10 @@ impl EditorPane {
         let asking: Task<()> = cx.spawn_in(window, async move |pane, cx| {
             let answer = answer.await;
             let _ = pane.update_in(cx, |pane, window, cx| match answer {
-                Ok(symbols) => pane.symbols_came(&symbols, cx),
+                Ok(symbols) => {
+                    pane.symbols_came(&symbols, cx);
+                    pane.pick_if_told(window, cx);
+                }
                 Err(fault) => {
                     pane.close_picker(window, cx);
                     pane.say_fault(&fault, cx);
@@ -299,6 +399,28 @@ impl EditorPane {
         if let Some(picker) = &mut self.picker {
             picker.wait(asking);
         }
+    }
+
+    /// What the file defines, as its language server says, or where none does as
+    /// its grammar does. None: there is neither.
+    pub(crate) fn symbols(&self, cx: &Context<Self>) -> Option<Task<Result<Vec<Symbol>, Fault>>> {
+        let answer = self.service.server.as_ref().map(|server| server.symbols());
+        let by_grammar = self.colors.definitions(self.text());
+        if answer.is_none() && by_grammar.is_none() {
+            return None;
+        }
+        Some(cx.background_executor().spawn(async move {
+            let said = match answer {
+                Some(answer) => answer.await,
+                None => Err(Fault::NoServer),
+            };
+            match by_grammar {
+                Some(by_grammar) if said.as_ref().map_or(true, Vec::is_empty) => {
+                    Ok(by_grammar().into_iter().map(as_a_servers).collect())
+                }
+                _ => said,
+            }
+        }))
     }
 
     fn symbols_came(&mut self, symbols: &[Symbol], cx: &mut Context<Self>) {
@@ -318,7 +440,7 @@ impl EditorPane {
         let rows = |since: &crate::bridge::Since| {
             symbols.iter().map(|one| row(one, since.carry(&one.name_range))).collect()
         };
-        picker.fill(rows, "No symbol was found", cx);
+        picker.fill(rows, "No symbol was found", text, cx);
         cx.notify();
     }
 

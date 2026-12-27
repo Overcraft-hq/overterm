@@ -89,8 +89,8 @@ fn back_and_forward_over_the_tabs(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 3);
     let ids = stage.ids();
     stage.update(|it, window, cx| it.select(ids[0], window, cx));
-    let back = if cfg!(target_os = "macos") { "ctrl-cmd-[" } else { "ctrl-shift-[" };
-    let forward = if cfg!(target_os = "macos") { "ctrl-cmd-]" } else { "ctrl-shift-]" };
+    let back = if cfg!(target_os = "macos") { "ctrl-cmd-[" } else { "ctrl-{" };
+    let forward = if cfg!(target_os = "macos") { "ctrl-cmd-]" } else { "ctrl-}" };
     stage.cx.simulate_keystrokes(back);
     assert_eq!(stage.selected(), "tab 3");
     stage.cx.simulate_keystrokes(back);
@@ -138,7 +138,7 @@ fn a_tab_that_works_behind_another_marks_itself(cx: &mut TestAppContext) {
     stage.feed(ids[0], "\x1b]9;Ready for you\x07");
     assert!(activity(&mut stage).needs_attention());
     // To it by the key, and it has said what it had to say.
-    let next = if cfg!(target_os = "macos") { "alt-cmd-down" } else { "ctrl-shift-m" };
+    let next = if cfg!(target_os = "macos") { "alt-cmd-down" } else { "ctrl-shift-y" };
     stage.cx.simulate_keystrokes(next);
     assert_eq!(stage.selected(), "tab 1");
     assert!(!activity(&mut stage).needs_attention());

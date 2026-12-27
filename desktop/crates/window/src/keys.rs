@@ -3,7 +3,7 @@
 //! that nothing of theirs is on.
 
 use ghostty_config::{Action, BoundKey, Keybinds, Modifiers, Trigger};
-use gpui::{App, KeyBinding, actions};
+use gpui::{App, KeyBinding, KeyBindingContextPredicate, actions};
 
 actions!(
     window,
@@ -21,23 +21,35 @@ actions!(
 /// The name the window has for the keyboard.
 pub(crate) const CONTEXT: &str = "OvertermWindow";
 
-type Bind = fn(&'static str) -> KeyBinding;
+type Does = fn() -> Box<dyn gpui::Action>;
 
-fn bound<A: gpui::Action + Default>(key: &'static str) -> KeyBinding {
-    KeyBinding::new(key, A::default(), Some(CONTEXT))
+fn does<A: gpui::Action + Default>() -> Box<dyn gpui::Action> {
+    Box::new(A::default())
 }
 
 /// On a Mac, and elsewhere. There every one is with Ctrl and Shift, which a
-/// program in a terminal is never sent.
-const OWN: [(&str, &str, Bind); 4] = [
-    ("cmd-shift-t", "ctrl-shift-r", bound::<ReopenTab>),
-    ("ctrl-cmd-[", "ctrl-shift-[", bound::<GoBack>),
-    ("ctrl-cmd-]", "ctrl-shift-]", bound::<GoForward>),
-    ("alt-cmd-down", "ctrl-shift-m", bound::<NextAttention>),
+/// program in a terminal is never sent; none is one that the editor has.
+const OWN: [(&str, &str, Does); 4] = [
+    ("cmd-shift-t", "ctrl-shift-r", does::<ReopenTab>),
+    ("ctrl-cmd-[", "ctrl-shift-[", does::<GoBack>),
+    ("ctrl-cmd-]", "ctrl-shift-]", does::<GoForward>),
+    ("alt-cmd-down", "ctrl-shift-y", does::<NextAttention>),
 ];
 
 fn key(mac: &'static str, other: &'static str) -> &'static str {
     if cfg!(target_os = "macos") { mac } else { other }
+}
+
+/// The key as GPUI hears of it: with Shift, a sign's key is the other sign on
+/// it. Where that sign isn't on this keyboard, it is the key that is there.
+fn binding(key: &str, action: Box<dyn gpui::Action>, cx: &App) -> KeyBinding {
+    let heard = match key.strip_suffix(['[', ']']).and_then(|it| it.strip_suffix("shift-")) {
+        Some(held) if key.ends_with('[') => format!("{held}{{"),
+        Some(held) => format!("{held}}}"),
+        None => key.to_owned(),
+    };
+    let place = KeyBindingContextPredicate::parse(CONTEXT).expect("a name").into();
+    KeyBinding::load(&heard, action, Some(place), true, None, cx).expect("a key of ours")
 }
 
 /// The same key as Ghostty writes it.
@@ -50,8 +62,10 @@ fn trigger(key: &str) -> Trigger {
 /// The window's own keys, but those the person has something else on.
 pub fn bind_keys(theirs: &Keybinds, cx: &mut App) {
     let free = |key: &str| theirs.iter().all(|it| it.trigger != trigger(key));
-    let own = OWN.iter().map(|(mac, other, bind)| (key(mac, other), bind));
-    cx.bind_keys(own.filter(|(key, _)| free(key)).map(|(key, bind)| bind(key)));
+    let own = OWN.iter().map(|(mac, other, does)| (key(mac, other), does));
+    let own = own.filter(|(key, _)| free(key)).map(|(key, does)| binding(key, does(), cx));
+    let own: Vec<_> = own.collect();
+    cx.bind_keys(own);
 }
 
 /// The key an action of Ghostty's is on, as a person reads it: the one bound
@@ -66,8 +80,8 @@ pub(crate) fn words_of(action: &Action, keys: &Keybinds) -> Option<String> {
 pub(crate) fn words_of_own<A: gpui::Action + Default>(cx: &App) -> Option<String> {
     let action = A::default();
     cx.key_bindings().borrow().bindings_for_action(&action).next()?;
-    let own = OWN.iter().map(|(mac, other, bind)| (key(mac, other), bind));
-    let mut own = own.filter(|(key, bind)| bind(key).action().partial_eq(&action));
+    let own = OWN.iter().map(|(mac, other, does)| (key(mac, other), does));
+    let mut own = own.filter(|(_, does)| does().partial_eq(&action));
     own.next().map(|(key, _)| words(&trigger(key)))
 }
 
@@ -157,6 +171,14 @@ mod tests {
             bind_keys(&ghostty, cx);
             assert!(words_of_own::<ReopenTab>(cx).is_some());
             assert!(words_of_own::<NextAttention>(cx).is_some());
+            // No system tells of Shift and a sign: it tells of the other sign.
+            for bound in cx.key_bindings().borrow().bindings() {
+                for key in bound.keystrokes() {
+                    let (key, held) = (&key.inner().key, key.inner().modifiers);
+                    let is_sign = key.chars().count() == 1 && !key.contains(char::is_alphabetic);
+                    assert!(!is_sign || !held.shift, "{key}");
+                }
+            }
             cx.clear_key_bindings();
             let line = format!("{}=ignore", reopen.replace('-', "+"));
             bind_keys(&Keybinds::of(&[&line]), cx);

@@ -8,6 +8,7 @@ use overterm_text::commands::CommentStyle;
 use tree_sitter::{Query, QueryError};
 
 use crate::grammar::Grammar;
+use crate::symbols::only_definitions;
 
 /// A language the editor colours.
 pub struct Language {
@@ -34,6 +35,8 @@ pub(crate) struct Compiled {
     pub grammar: tree_sitter::Language,
     pub highlights: Option<Query>,
     pub injections: Option<Query>,
+    /// What is defined in a text, and by which name.
+    pub tags: Option<Query>,
 }
 
 impl fmt::Debug for Language {
@@ -102,11 +105,18 @@ impl Language {
         by_alias.or_else(|| LANGUAGES.iter().find(|one| one.extensions.contains(&&*name)))
     }
 
+    /// Whether it is known what defines a name in it ([`Tree::symbols`]).
+    ///
+    /// [`Tree::symbols`]: crate::Tree::symbols
+    pub fn has_symbols(&self) -> bool {
+        self.compiled.tags.is_some()
+    }
+
     /// Its queries, compiled: what a test asks of every language. In the app
     /// one that doesn't compile leaves its language plain.
     pub fn check_queries(&self) -> Result<(), QueryError> {
         let grammar = Grammar::named(self.id);
-        for query in [grammar.highlights, grammar.injections] {
+        for query in [grammar.highlights, grammar.injections, grammar.tags] {
             Query::new(&grammar.language(), query)?;
         }
         Ok(())
@@ -119,7 +129,8 @@ fn compile(id: &str) -> Compiled {
     let query =
         |text: &str| (!text.is_empty()).then(|| Query::new(&grammar, text)).and_then(Result::ok);
     let (highlights, injections) = (query(source.highlights), query(source.injections));
-    Compiled { grammar, highlights, injections }
+    let tags = query(source.tags).map(only_definitions);
+    Compiled { grammar, highlights, injections, tags }
 }
 
 const SLASHES: Option<CommentStyle> = Some(CommentStyle::Line("//"));

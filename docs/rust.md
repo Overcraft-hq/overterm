@@ -27,6 +27,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
+| `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -746,6 +747,10 @@ Cores without an interface, and what people see over them.
   8 MB, or ten seconds, a text stays plain.
 - **`Tree::highlights`** says what is in some lines, the languages inside them
   too, and `paint` makes one style a place of it.
+- **`Tree::symbols`** says what is defined in the text, for where no language
+  server does: by Helix's queries, and for the languages those know nothing of
+  by the grammars' own. That is Go, TypeScript, JavaScript, Python, Ruby, PHP,
+  Rust, Swift, Java, C++ and Lua.
 
 On an M1 Max, in release:
 
@@ -755,6 +760,7 @@ On an M1 Max, in release:
 | A key in it, and all its matches of a word | 1 µs, 15 ms |
 | 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
 | 80 lines' highlights | 0.6 ms |
+| All 114,000 functions of 4 MB of Rust found | 370 ms, on another thread |
 
 ### The language servers (`overterm-lsp`)
 
@@ -848,6 +854,12 @@ the interface; it is one type, `EditorPane`.
   fills the window at once and the rest between keys and frames; the buffer has
   all of it, so what is typed, saved, found or undone meanwhile is the whole
   text's. So does what replaces more than 1 MB at once.
+- **Where it was to go is looked at after the frame** (`aiming.rs`). After a new
+  width the view wraps for 4 ms a frame and guesses the other lines' rows, and it
+  scrolls no further than the text went in its last frame. A place given in
+  pixels is then the wrong one, so the view is told again until a frame changes
+  nothing, or the person scrolls. Whoever scrolls the view goes through
+  `scroll_to` or `aim_at_caret`.
 - **The keys are one list** (`keys.rs`): each command's name, its keys on each
   system, and where it works. A shortcut system takes it from there.
 - **Colours are one table**, `Look`, made from the terminal's until the app has
@@ -904,6 +916,11 @@ the interface; it is one type, `EditorPane`.
   - What is wrong is underlined, has a dot beside its line, and is said at the
     foot when the caret is on it (`problems.rs`). F8 and Shift-F8 go from one
     to the next, and the count at the foot opens them as a list (`picker.rs`).
+    ⇧⌘M, or Ctrl-Shift-M, lists those of every open file, in all the app's
+    windows: the files with the worst first, 2,000 at most and the rest counted.
+    Every word typed has to be somewhere in a row (`warning main.rs unused`),
+    Tab turns between the two lists, and what a server finds meanwhile comes
+    into them.
   - Completion (`completion.rs`) comes with the second letter of a word, with
     the letters the server names, or with Ctrl-Space; `Options::completions`
     off leaves only the last two. The words of the text are in it too, and
@@ -920,9 +937,11 @@ the interface; it is one type, `EditorPane`.
     says when the call is over.
   - F12, or a click with ⌘ (Ctrl elsewhere) held, goes to a definition, and
     Shift-F12 lists the references (`places.rs`). A place in another file is an
-    event for the app, `EditorEvent::GoTo`: the window that has the file, or a
-    new one, gives the place to its pane's `go_to`, and shows the text also
-    where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols.
+    event for the app, `EditorEvent::GoTo`: the tab that has the file, in
+    whichever window, or a new one gives the place to its pane's `go_to`, and
+    shows the text also where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols:
+    the server's, or what the grammar knows (`Tree::symbols`) where there is no
+    server or it has none to say.
     What was asked is let go when the caret or the text moves on, and what
     found nothing, or takes long, is said at the foot.
   - F2 gives what the caret is on another name (`renaming.rs`), which the Swift
@@ -939,28 +958,61 @@ the interface; it is one type, `EditorPane`.
     and never has the keyboard, but for the field a new name is typed in: a
     list's keys are taken before the text's while it is there.
   - The foot also says how it stands with the server: starting, running, which
-    program was looked for and isn't here, or why it stopped (`foot.rs`).
+    program was looked for and isn't here, or why it stopped (`foot.rs`). A
+    click there says why the last one ended and what it wrote last, and offers
+    Restart, a command too: another starts for all its files, also where two
+    had died and none was started any more.
   - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
     it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
     test -p overterm-editor real` does all of it with clangd, where that is
     installed.
+- **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
+  Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
+  a definition, a reference, a symbol, a problem or another file. The app's
+  panes share one `Options::history`, so the way leads through its tabs; a
+  place goes with the edits of its file. Whoever takes the person elsewhere
+  calls `leave_place` first.
+- **The line over the text** (`breadcrumb.rs`, `Options::breadcrumb`, on in the
+  app) says where the file is from its checkout's top, the middle of a long path
+  left out, and which function or type the caret is in; a click lists the
+  symbols. They are asked for when nothing was typed for half a second and go
+  along with the edits until then, and the caret's is looked up when it has
+  rested for 60 ms: a key costs the same with it, in 7.9 MB with 12,900 symbols
+  too.
+- **A right click**, Shift-F10 or the Menu key opens a menu (`menu.rs`) with what
+  can be done at the caret, which goes there first unless what is selected was
+  clicked. Its commands are those of `keys.rs`, by their names, with the keys
+  they have; what can't be done, for want of a language server say, is grey.
+  GPUI has no system menus, so it is drawn, and does what one does: arrows,
+  Return, a command's first letter, Esc. A line has only Cut, Copy, Paste and
+  Select All, and the fields over the text have none.
+- **Go to File** (`files.rs`: ⌘P, or Ctrl-P) finds a file of the checkout by
+  some letters of its name or its path, `name:12:4` at a line of it. `git
+  ls-files` says which there are, each time, without those that are ignored and
+  without a program the repository names (`core.fsmonitor`). The names are
+  looked through on another thread (200,000 in 70 ms), so a key waits for none
+  of them, and Return waits for what was typed before it. Those shown last come
+  first, so that ⌘P and Return go back to the one before; `Options::files` keeps
+  them for all the app's panes, in `recent-files.json`, as the Swift app does.
+  With Vim's keys on Ctrl-P is Vim's in normal mode.
+- **Go to Line** (Ctrl-G) takes `12` or `12:4`, a character of the line, and
+  shows the line before one goes there; past the end it is the last one.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
 
-Until there are tabs, `overterm-app <file>` opens a file in a window of its own,
-in the editor or in a preview (below); until there are settings,
-`OVERTERM_EDITOR="vimMode completions=false"` has them, by their names in the
-Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
+`overterm-app <file>` opens a file in a tab, in the editor or in a preview
+(below). Until there are settings, `OVERTERM_EDITOR="vimMode completions=false"`
+has them, by their names in the Swift app's `settings.json`: `languageServers`
+and `formatOnSave` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
-Vim's keys, go back to where one was, list a file's symbols without a language
-server, a context menu, a middle click's paste on Linux, a file that isn't there
-yet, or letting assistive programs change the text (they read it, and type as a
-keyboard does). A line over 10,000 bytes has no colours, and a text with one is
-never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
-work as the view has them (Option- or Alt-click, one above or below, the next
-occurrence).
+Vim's keys, list the blocks of a Terraform file, a middle click's paste on
+Linux, a file that isn't there yet, or letting assistive programs change the
+text (they read it, and type as a keyboard does). A line over 10,000 bytes has
+no colours, and a text with one is never wrapped: at 5 MB in one line a key took
+160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
+one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:
@@ -1025,8 +1077,13 @@ Wayland.
 | The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
 | The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
-| In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
-| There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
+| In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another tab if need be; the box stays while the pointer is in it |
+| There, F2 on a name that other files have too, one of them open in another tab with something unsaved | What will change is listed before anything does; that tab's text changes with one undo, the rest are written |
+| After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
+| ⇧⌘M (Ctrl-Shift-M) with two files open in two tabs, one with a mistake; Return on it | Both files' problems are there, the errors first; the other tab comes to the front, at the place |
+| The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
+| A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
+| ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
@@ -1156,6 +1213,10 @@ The Swift app decides what a list shows, `kubectl` how it says it.
 - **What is left out**: `last-applied-configuration` and all other annotations
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
+- **Another crate may keep more of a row** (`Listing::keeping`): it is given each
+  object's metadata and says which texts to keep. This crate doesn't know what
+  they mean, only that a row in which one changed is another row. A Secret's
+  metadata is given to nobody.
 
 Not here: the connection, which has to bound an answer it takes whole and to ask
 `problem` about one that isn't the server's; and opening and closing the ways to
@@ -1207,9 +1268,36 @@ for nothing, runs nothing and is handed the time.
   path is followed part by part and refused where it leaves the checkout, by `..`
   or by a link.
 
-Not here: who runs git, whose words are read in English (`LC_ALL=C`), and the
-page's own sentences. The objects in the tests are made up, and git runs there in
-a folder of its own with nobody's configuration.
+- **What is seen is what there is.** A mark that turns the direction of writing
+  shows a name's end as its beginning, and one of no width makes two names look
+  the same, so neither is kept of any text (`plain`), and a message loses them
+  before anything is looked for in it. Only a mark that has to be Argo CD's own
+  is read as it is written: with such a character in it, it is none.
+- **Where no Application can be read, the objects say it** (`marked`): a cluster
+  that is deployed to from another has none. A row keeps Argo CD's marks, what it
+  was told of the object, and when `argocd-controller` last changed it; a text
+  that isn't what it should be is not kept, only that it was there.
+- **How such an object is, is Argo CD's rule** (`health`, `workload`). Cells say
+  most of it and may hide the rest: a Deployment whose new pod never starts has
+  every cell well. So a finding says whether it is from a row, and what no cell
+  tells (an Argo Rollout, a CronJob) is said to be unread, never well. Since when
+  is a time and what told it, never a word in a sentence that nobody writes again.
+- **Objects make an app by the mark that is their own** (`apps`, `app`): one name
+  under two Argo CDs is two apps, a copied mark makes an object nobody's, and one
+  that isn't readable is counted. The label charts have too makes apps only where
+  no mark of Argo CD's is, and then they are only probably its. Of a change only
+  the apps it touches are made again; the others are the same ones as before.
+- **An app is as its worst object, and unknown until one that runs its code was
+  read**: a Service is well whatever is behind it. One of which something is
+  unknown is listed by the worst that is known, never among those that are well.
+- **Missing is said only of what was looked for everywhere** (`beside`). An app
+  without an Application here may have one in a namespace that wasn't read, or be
+  another Argo CD's, and then that is said.
+
+Not here: when an object is read by itself because its cells may hide something;
+who runs git, whose words are read in English (`LC_ALL=C`); and the page's own
+sentences. The objects in the tests are made up, and git runs there in a folder of
+its own with nobody's configuration.
 
 ## Terraform
 
@@ -1381,6 +1469,14 @@ again; `… cpu` takes four minutes.
 Later: systemd's user services on Linux, as launchd's jobs are on a Mac; which
 processes make one app, on Linux and Windows.
 
+Later too, on Windows alone, for Git's own programs. Which console a process has
+(`NtQueryInformationProcess`, class 49, undocumented) would put `vim` and `ssh`
+under their pane while its tab is open, for one more call a process and none of
+its memory. One reading as a tab closes, with the number and start of all it saw
+there in a small file, would find what outlives the tab. The first has to be
+tried on a real Windows machine before anything is built on it. `ssh-agent`,
+which leaves its console, stays among those that don't say.
+
 ### To compare by hand on Windows
 
 Its half compiles and is tested on GitHub's Windows machine alone. A person
@@ -1397,6 +1493,103 @@ should see that
 - a suspended app of the Store's is said to be stopped;
 - the computer's memory, page file and network are Task Manager's;
 - security software says nothing.
+
+## What the disk holds
+
+`core/crates/disk` (`overterm-disk`) is Disk with no interface: what a folder is
+and whose, what removing it frees, what may go, what is asked first, and how
+much room there is. `cargo doc -p overterm-disk --open` has all of it; its front
+page says which module does what. The Swift app decides what is shown, asked and
+cleaned.
+
+- **Nobody looks, nothing is read.** One `Census` walks folders for the app, one
+  folder at a time; one `Meter` measures the tools' caches; one `Guard` asks for
+  the room on the disks, once a minute. Each has a handle (`Want`, `Look`) that
+  whoever looks holds; with the last of them the walk ends, and its thread. The
+  threads give way to what the person does.
+- **One walk is under every figure** (`walk::scan`). It follows no link, looks
+  into no other disk and fetches nothing from the cloud. A file with several
+  names counts once and is freed with its last name; clones count in full and
+  what they share is freed with the last of them. Where a system doesn't tell
+  all of it, less is promised, never more.
+- **What can't be read is said so**, and a size is then "at least" (`≥`). A walk
+  that came to its bound is compared with none and kept for none.
+- **A name says little.** A folder is Build output or Dependencies when a rule
+  finds its marker beside it, Git ignores it and tracks nothing in it. Without
+  Git's answer no folder has a class, and nothing of a checkout goes.
+- **Only `Cleaner` moves or deletes**, and only for an `Agreed`, which there is
+  only for a question that was put (`Asked`). Each thing is looked at again just
+  before: still the same file number, no link on the way, its class, what runs in
+  it, a repository inside. Its folder is held open while it goes, and what
+  arrived in the trash is compared with what was meant; if it is something else
+  it is put back and the rest stays. Nothing falls back to deleting.
+- **A path says where to look, not what is there.** The home folder, a checkout,
+  one that is marked as production and the system's own folders are known by what
+  a path leads to: through a link, in other capitals, by a short name of Windows
+  they are the same. Git is asked in any capitals where the disk takes `Dist` for
+  `dist`, for it goes on tracking the first when the folder is the second. It
+  folds no letter outside ASCII: there it names what may be meant, and the disk
+  says whether it is.
+- **Everything is tested over a made-up disk**, the rules of all three systems on
+  each of them; what the systems really say, and all that is moved or deleted,
+  in folders the tests make. An isolated run moves nothing outside its own.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| a folder's files | `getattrlistbulk`, hundreds a call | `getdents64`, a `statx` each | one listing with sizes and file numbers |
+| a file's names | in the listing | in the listing | the opened file: asked where package managers link, and of one met twice |
+| clones | APFS says which files are, and what each has of its own | Btrfs, XFS, bcachefs say which blocks are shared, not with how many: "at least" | ReFS: not known |
+| in the cloud | not opened, counted apart | nothing says so | not opened, counted apart |
+| room | with what macOS would clear, said "available" | what this user may have | the same |
+| told when a disk gets full | yes | no | no |
+| cleaning | the Swift app's list | off | off |
+
+**Cleaning is switched off on Linux and Windows** (`cleaner::is_approved`): their
+lists of tools' folders (`caches/tools.rs`) are a proposal. Folders are read and
+measured there, and each says why nothing of it goes.
+
+**Where it says more than Swift, or less.** Cargo and uv tag their own `target`
+and `.venv` as caches; a folder's own rule goes first here, so that they are Build
+output and Dependencies and can go. A walk that is too deep in one place goes
+on in the others. Git is asked for many folders at once, by names that it can't
+take for patterns and in any capitals. Production is only what the person marked.
+
+In release, on an M1 Max with APFS and on a Core i7-6700 of 2015 with ext4;
+empty files, fifty in a folder:
+
+| | M1 Max | Linux |
+|---|---|---|
+| 100,000 files | 0.15 s | 0.26 s |
+| 1,000,000 files | 2.3 s | 2.5 s |
+| A `target` of 2.7 GB in 24,700 files, of 1.8 GB in 5,700; read for the first time | 0.11 s; 0.37 s | 0.03 s; 0.22 s |
+| A checkout with it, and Git and the rules after the walk | 0.15 s, 0.06 s | |
+| Held of that, and at most on the way | 1.5 MB, 2.2 MB | 0.3 MB, 0.3 MB |
+| Its size by class; a folder's rows; the same as tiles | 0.24 ms; under 0.01 ms | |
+| Processor use: the guard while a window shows; nobody | 0.09 % of a core; 0 | 0.001 %; 0 |
+
+Sizes are `du`'s to the kilobyte on both. `cargo run --release -p overterm-disk
+--example measure_disk` says them again; `… checkout <folder>` and `… idle` the
+others.
+
+### To compare by hand on Windows
+
+Its half compiles and is tested on GitHub's Windows machine alone: also that a
+folder which is held can't be renamed, nor one above it; that files only for
+reading go, and one in use stops it; that of a junction only the junction goes. A
+person
+should see that
+
+- a folder's size is Explorer's "size on disk", with compressed files, with
+  thousands of small ones, and on ReFS;
+- a pnpm project's `node_modules` frees less than its size, by what the store
+  holds;
+- a OneDrive folder is listed without anything being downloaded, and says how
+  much of it is only in the cloud;
+- a junction and a disk mounted in a folder are rows, and not looked into;
+- the disks are named as in Explorer, with the same room;
+- once cleaning is switched on: a folder that was moved is in the Recycle Bin and
+  comes back from there to where it was; one with an open file in it stays, and
+  says why.
 
 ## 3D files (`overterm-model3d`)
 

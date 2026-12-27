@@ -1,0 +1,29 @@
+# Whether a filter keeps the checkout "Feature-x app" at
+# /w/app/.worktrees/feature-x: idle, merged, holding build output and what
+# isn't recognised, 3 GB.
+yes |
+yes | feature
+yes | FEATURE worktrees
+no  | feature nothing
+yes | nothing|feature
+no  | -feature
+yes | -nothing
+yes | is:idle is:merged
+no  | is:running
+yes | -is:running
+no  | is:nonsense
+yes | is:running|merged
+yes | class:build
+yes | class:other
+no  | class:deps
+no  | class:nonsense
+yes | >1gb
+no  | >3gb
+no  | <1gb
+yes | <3.5g
+yes | name:feature
+no  | name:worktrees
+yes | worktrees
+yes | is:
+yes | name:
+yes | >1gb -main is:idle

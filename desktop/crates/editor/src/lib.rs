@@ -19,20 +19,25 @@
 //! });
 //! ```
 
+mod aiming;
+mod breadcrumb;
 mod bridge;
 mod colors;
 mod completion;
 mod disk;
 mod editing;
+mod files;
 mod filling;
 mod folding;
 mod foot;
 mod formatting;
+mod history;
 mod hover;
 mod input;
 mod keys;
 mod look;
 mod matching;
+mod menu;
 mod pane;
 mod picker;
 mod places;
@@ -47,17 +52,21 @@ mod signature;
 mod tests;
 mod vim;
 
+pub use files::Files;
+pub use history::History;
 pub use keys::{
     Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
-    FindReferences, FormatDocument, GoToDefinition, GoToSymbol, InsertLineAbove, InsertLineBelow,
-    JoinLines, ListProblems, MoveLinesDown, MoveLinesUp, NextProblem, Place, PreviousProblem,
-    RenameSymbol, Save, SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment,
-    ToggleWrap, bind_keys,
+    FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToFile, GoToLine,
+    GoToSymbol, InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown,
+    MoveLinesUp, NextProblem, Place, PreviousProblem, RenameSymbol, RestartServer, Save,
+    SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment, ToggleWrap,
+    bind_keys,
 };
 pub use look::{Look, SyntaxColors};
 pub use overterm_lsp::{Location, Servers};
 pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};
 pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
+pub use places::Target;
 pub use servers::{Permission, Serving};
 
 /// Once, before the first editor: what the view keeps for all of them, and
