@@ -394,6 +394,11 @@ final class KubeHealthTests: XCTestCase {
         XCTAssertEqual(KubeHealth.object(kept[0]).first?.sentence, "Failed: ComparisonError: rpc error: fetching https://git.acme.example/acme/shop.git failed")
     }
 
+    private static let printedByGo = [
+        ("it failed: Object: map[apiVersion:v1 data:map[pin:hunter22] kind:Secret]", "it failed: Object: map[apiVersion:v1 … manifest omitted"),
+        (#"it failed: &{map["apiVersion":"v1" "data":map["pin":"hunter22"] "kind":"Secret"]}"#, "it failed: &{map[ … manifest omitted"),
+    ]
+
     func testAMessageIsCutAtItsFirstManifestLineAndAURLLosesItsUserinfo() {
         XCTAssertEqual(KubeHealth.cutAtManifest("sync failed"), "sync failed")
         XCTAssertEqual(KubeHealth.cutAtManifest("error:\n- apiVersion: v1\n  kind: Secret"), "error: … manifest omitted", "a list's item")
@@ -409,6 +414,14 @@ final class KubeHealthTests: XCTestCase {
             XCTAssertFalse(cut.contains("zq9v7"), cut)
         }
         for said in [#"no matches for kind "Shop" in version "acme.example/v1""#, "bad metadata: x", "the data: none", "a -- b", "", "güncellendi: 3 👍🏽"] {
+            XCTAssertEqual(KubeHealth.cutAtManifest(said), said)
+        }
+        // As Go prints an object: on one line, and no quote need be in it.
+        for (quoted, left) in Self.printedByGo {
+            XCTAssertEqual(KubeHealth.cutAtManifest(quoted), left)
+            XCTAssertEqual(KubeTableReader.row([.text("web"), .text(quoted)], columns: [KubeColumn(name: "Name"), KubeColumn(name: "Status")], namespace: nil)?.cells[1], .text(left))
+        }
+        for said in ["Secret.data of type map[string][]uint8", "map[data:map[] kind:Shop]", "of mydata:map[a:b]"] {
             XCTAssertEqual(KubeHealth.cutAtManifest(said), said)
         }
         XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "https://bot:tok@git.acme.example/x"), "https://git.acme.example/x")

@@ -549,16 +549,18 @@ package enum KubeHealth {
     /// one of its fields (a list's item too: `- apiVersion: v1`) or is a
     /// `---` marker — a line's end written out (`\n`) counts, for YAML
     /// inside a string —, one of the fields as JSON, its quotes escaped or
-    /// not (kubectl's `error when applying patch:` and the patch), or the
+    /// not (kubectl's `error when applying patch:` and the patch), one with
+    /// something in it as Go prints an object (`data:map[pin:…]`), or the
     /// piece of JSON an older decoder quotes around what it couldn't read.
     private static let manifestStart: NSRegularExpression = {
         let field = "(?:apiVersion|kind|data|stringData|binaryData|metadata)"
         let line = #"(?:^|\\r|\\n)[ \t]*"#
         let yaml = "\(line)(?:-[ \\t]+)?\(field):|\(line)---"
         let json = #"(?:\{\s{0,64})?\\{0,7}""# + field + #"\\{0,7}"\s{0,64}:"#
+        let go = "(?<![A-Za-z0-9_])" + field + #":map\[[^\]]"#
         let decoder = "error found in #[0-9]+ byte of"
         // A pattern of ours, compiled by the tests.
-        return try! NSRegularExpression(pattern: "\(yaml)|\(json)|\(decoder)", options: .anchorsMatchLines)
+        return try! NSRegularExpression(pattern: "\(yaml)|\(json)|\(go)|\(decoder)", options: .anchorsMatchLines)
     }()
 
     /// A message up to where it begins to quote a manifest, then "…
@@ -571,13 +573,13 @@ package enum KubeHealth {
     }
 
     /// Whether a list's cell may quote a manifest at all — a line's end, a
-    /// quote or a backslash in it —: ten thousand rows have few that do,
-    /// and `kind: web` in a column stays.
+    /// quote, a backslash or a `[` in it —: ten thousand rows have few that
+    /// do, and `kind: web` in a column stays.
     package static func mayQuoteManifest(_ cell: String) -> Bool {
         cell.utf8.contains { byte in
             switch byte {
             // U+0085 and U+2028 end a line too: C2 85, E2 80 A8.
-            case 0x0A, 0x0D, UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "#"), 0xC2, 0xE2: true
+            case 0x0A, 0x0D, UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "#"), UInt8(ascii: "["), 0xC2, 0xE2: true
             default: false
             }
         }
