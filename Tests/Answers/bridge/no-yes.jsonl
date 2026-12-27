@@ -1,0 +1,3 @@
+{"answer":"Nobody answered in Overterm within 10 minutes: nothing was done. Ask again if it is still needed.","input":{"ended":"unanswered"}}
+{"answer":"Its tab was closed in Overterm: nothing was done, and nothing it asks is shown any more.","input":{"ended":"closed"}}
+{"answer":"The person declined browser_click in Overterm: nothing was done. Don't call it again for this unless the person asks you to — say what you wanted to do instead.","input":{"ended":"denied","tool":"browser_click"}}

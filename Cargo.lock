@@ -4524,6 +4524,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-bridge"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "futures",
+ "getrandom 0.4.4",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "overterm-answers",
+ "overterm-cli",
+ "overterm-masking",
+ "overterm-net",
+ "overterm-settings",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-cli"
 version = "0.0.0"
 dependencies = [
