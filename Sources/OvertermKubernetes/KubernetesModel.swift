@@ -75,6 +75,9 @@ package final class KubernetesModel: ObservableObject {
         package var proxies = KubeProxies.Configuration()
         /// The contexts where agents get write tools, while they are writable for agents (`KubeAgentWrites`).
         package var agentWrites: [String] = []
+        /// Why `kubernetes.contexts` couldn't be understood (`Settings.marksNotRead`):
+        /// no agent writes meanwhile, what is production not being known.
+        package var contextsNotRead: String?
         /// What `E` runs, unless the context names its own.
         package var debugImage = KubeCommands.defaultDebugImage
 
@@ -892,6 +895,7 @@ package final class KubernetesModel: ObservableObject {
     /// there (`kubernetes.agentWrites`), as the settings say now; empty,
     /// the write tools aren't listed.
     package var agentWrites: [String] { readConfiguration().agentWrites }
+    package var contextsNotRead: String? { readConfiguration().contextsNotRead }
 
     /// How the context's proxy stands, asked of the proxies (nothing started).
     package func agentProxyStatus(of name: String) async -> KubeProxies.Status {
@@ -1319,5 +1323,6 @@ extension KubernetesModel.Configuration {
             enabled: settings.kubernetesEnabled, extraKubeconfigs: settings.kubernetesKubeconfigs, contexts: settings.kubernetesContexts,
             pinned: settings.kubernetesPinnedContexts, proxies: settings.kubernetesProxyConfiguration, agentWrites: settings.kubernetesAgentWrites,
             debugImage: settings.kubernetesDebugImage, favoriteKinds: settings.kubernetesFavoriteKinds)
+        contextsNotRead = settings.marksNotRead[SettingsMarks.contexts]
     }
 }

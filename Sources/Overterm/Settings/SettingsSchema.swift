@@ -264,9 +264,9 @@ package struct SettingSpec: Identifiable, Sendable {
             return nil
         case .dynamicChoice, .text, .file:
             guard let string = value.string else { return "must be a string" }
-            // One that doesn't compile would silently mark nothing.
+            // One that doesn't compile isn't "nothing marked" (`SettingsMarks`).
             if key == "terraform.productionPattern", !string.isEmpty, (try? NSRegularExpression(pattern: string)) == nil {
-                return "isn't a regular expression, so it marks nothing production"
+                return "isn't a regular expression"
             }
             return nil
         case .color:

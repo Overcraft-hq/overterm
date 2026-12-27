@@ -57,7 +57,9 @@ extension TerraformPanelModel {
             // Not written: the form stays open with the draft, and says so —
             // nothing was applied either (`Settings.set`).
             guard settings.set(key, roots, by: .terraformRoots) else {
-                rootSettingsDraft?.problem = settings.fileValue(key) == nil ? Self.rootSettingsUnparsed : Self.rootSettingsUnwritten
+                rootSettingsDraft?.problem =
+                    settings.marksNotRead[key].map { "\($0). Nothing was written: mend it in Settings ▸ Terraform, in settings.json, first." }
+                    ?? (settings.fileValue(key) == nil ? Self.rootSettingsUnparsed : Self.rootSettingsUnwritten)
                 return
             }
             closeRootSettings()

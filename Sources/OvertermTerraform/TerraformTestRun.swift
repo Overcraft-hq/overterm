@@ -209,13 +209,18 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
     /// on production, asked everywhere else — naming the files, what is
     /// real, that quitting cuts its cleanup off — with the root's name
     /// typed on production.
-    package static func gate(_ prepared: Prepared, card: TerraformRootCard, file: String?, agent: String?, writable: Bool) -> Gate {
+    package static func gate(
+        _ prepared: Prepared, card: TerraformRootCard, file: String?, agent: String?, writable: Bool, settings: TerraformClassSettings = TerraformClassSettings()
+    ) -> Gate {
         // An agent's, on a root not writable for agents (`writable(rootClass:setting:agent:)`): said as agents' rule.
         let agentPlanOnly = agent != nil && !writable && card.rootClass != .local
         if let why = refusal(prepared, file: file, rootClass: card.rootClass, writable: writable || agentPlanOnly) { return .refused(why) }
         guard case .real(let why) = prepared.read.mocking else { return .run }
         if agent != nil, card.isProduction {
             return .refused("\(card.name) is production: an agent's test with real providers isn't run there (\(why)).")
+        }
+        if agent != nil, let notRead = settings.notReadRefusal {
+            return .refused("\(notRead): its test with real providers isn't run (\(why)).")
         }
         if agentPlanOnly {
             return .refused(
@@ -265,7 +270,7 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
         }
         defer { results.starting.remove(key) }
         let prepared = await prepare(card: card, checkout: checkout, file: file, settingPath: settingPath, binary: binary)
-        let gate = gate(prepared, card: card, file: file, agent: agent, writable: writable)
+        let gate = gate(prepared, card: card, file: file, agent: agent, writable: writable, settings: .current)
         if case .refused(let why) = gate { return .failure(TerraformReadFailure(message: why)) }
         if agent != nil, !prepared.read.complete || !prepared.read.providerNames.subtracting(TerraformTestFiles.builtin).isEmpty,
             let why = await TerraformMCP.providersRefusal(root: card.folder, checkout: checkout)

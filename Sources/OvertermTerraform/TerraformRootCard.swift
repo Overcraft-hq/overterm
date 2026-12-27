@@ -10,19 +10,30 @@ package struct TerraformClassSettings: Equatable, Sendable {
     /// provider's literal `config_context` marked production makes its root so.
     package var kubeContexts: [String: KubeContextClass] = [:]
 
+    /// The marks nobody could understand, in words (`Settings.marksNotRead`):
+    /// while there is one, nothing says of a root that it isn't production.
+    package var notRead: [String] = []
+
+    /// Why an agent is held back as on production, or nil.
+    package var notReadRefusal: String? {
+        notRead.first.map { "Overterm can't tell what is production: \($0). Until the person mends that in Settings, an agent is held back as on production" }
+    }
+
     package var regex: NSRegularExpression? { TerraformClassifier.pattern(pattern) }
 
     /// Whether the person marked anything production that a root could be:
-    /// without one no root is, read or not.
+    /// without one no root is, read or not. One that couldn't be
+    /// understood is no "nothing".
     package var marksProduction: Bool {
-        roots.values.contains { $0.rootClass == .production } || regex != nil || !accounts.isEmpty || kubeContexts.values.contains(.production)
+        !notRead.isEmpty || roots.values.contains { $0.rootClass == .production } || regex != nil || !accounts.isEmpty || kubeContexts.values.contains(.production)
     }
 
     @MainActor package static var current: TerraformClassSettings {
         let settings = Settings.shared
         return TerraformClassSettings(
             pattern: settings.terraformProductionPattern, accounts: Set(settings.terraformProductionAccounts.map(TerraformClassifier.account)), roots: settings.terraformRoots,
-            kubeContexts: settings.kubernetesContexts.compactMapValues(\.contextClass))
+            kubeContexts: settings.kubernetesContexts.compactMapValues(\.contextClass),
+            notRead: SettingsMarks.keys.compactMap { settings.marksNotRead[$0] })
     }
 }
 

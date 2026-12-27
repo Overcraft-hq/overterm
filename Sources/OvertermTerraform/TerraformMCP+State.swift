@@ -40,6 +40,7 @@ extension TerraformMCP {
             if card.isProduction {
                 return "\(card.name) is production: tf_state_show is off there. tf_state_list and tf_outputs read it; its objects are the person's to look at, in Overterm's Terraform panel (State)."
             }
+            if let notRead = TerraformClassSettings.current.notReadRefusal { return "\(card.name): \(notRead), where tf_state_show is off." }
         }
         let root = "\(card.name) · workspace \(card.workspace) · \(card.backendSummary) · \(card.rootClass.title.uppercased())"
         let read: AgentState

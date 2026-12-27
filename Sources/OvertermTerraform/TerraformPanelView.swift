@@ -107,6 +107,12 @@ package struct TerraformPanelView: View {
             PanelHeader(title: "Terraform", group: group, theme: theme, help: panel.checkout?.path) {
                 PanelHeaderButton(symbol: "arrow.clockwise", help: "Read the roots again", action: { panel.refresh() }, theme: theme)
             }
+            ForEach(SettingsMarks.keys.compactMap { settings.marksNotRead[$0] }, id: \.self) { line in
+                Text(verbatim: "\(line). \(SettingsMarks.consequence)").font(ChromeText.supporting.font()).foregroundStyle(theme.orangeText)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.vertical, 4)
+                    .accessibilityIdentifier("terraform.panel.marksNotRead")
+            }
             if !settings.bool("terraform.enabled") {
                 note("Terraform is off in Settings.")
             } else if panel.checkout == nil {

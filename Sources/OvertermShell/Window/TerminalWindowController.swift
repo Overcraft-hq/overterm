@@ -1863,6 +1863,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let settings = Settings.shared
         // A pin says where it goes on its own; the files are read only with Kubernetes on.
         guard settings.kubernetesEnabled || pin != nil || lost else { return false }
+        // A context's class nobody could understand: it may be this one's.
+        if !lost, settings.marksNotRead[SettingsMarks.contexts] != nil { return true }
         let ambient = KubeAmbientContexts.shared
         if let known = KubePaneWarning.reachesProduction(pin: pin, lost: lost, ambient: ambient.list, settings: settings.kubernetesContexts) {
             return known

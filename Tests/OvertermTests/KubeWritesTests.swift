@@ -161,6 +161,7 @@ final class KubeWritesTests: XCTestCase {
             "writable by default for a person, not for agents: named alone isn't enough")
         let opted = Self.context("fake-prod", settings: KubeContextSettings(writable: true))
         XCTAssertNil(KubeAgentWrites.refused(opted, agentWrites: ["fake-prod"]), "named and set writable: true")
+        XCTAssertNotNil(KubeAgentWrites.refused(opted, agentWrites: ["fake-prod"], notRead: "a mark"), "never while a mark isn't understood")
         XCTAssertNotNil(KubeAgentWrites.refused(opted, agentWrites: []), "set writable, not named")
         let readOnly = Self.context("fake-prod", readOnly: true)
         XCTAssertEqual(

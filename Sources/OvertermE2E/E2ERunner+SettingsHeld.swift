@@ -93,6 +93,18 @@ extension E2ERunner {
             "and gone from the file, the rest kept",
             await eventually(2) { banner.isHidden } && settings.agentKillGuard && !fileText().contains("killGuard") && fileText().contains("0.6"), fileText())
 
+        // A mark nobody understands, taken out by somebody else: asked about.
+        settings.save(text: "{ \"terraform.productionPattern\": \"(prod\" }\n")
+        check(
+            "the page says which mark isn't understood",
+            settings.held.isEmpty && settings.problems.contains { $0.contains("terraform.productionPattern") && $0.contains(SettingsMarks.consequence) },
+            "\(settings.problems)")
+        try? "{\n}\n".write(to: settings.url, atomically: true, encoding: .utf8)
+        check("its going is asked about", await eventually(4) { settings.held["terraform.productionPattern"] != nil && !banner.isHidden })
+        check("and it counts as not read meanwhile", !settings.marksNotRead.isEmpty)
+        check("its Keep pressed", await eventually(2) { Self.accessibilityPress("settings.held.keep", in: banner) })
+        check("kept, nothing is marked", await eventually(2) { banner.isHidden } && settings.marksNotRead.isEmpty && settings.problems.isEmpty)
+
         try? "{\n  // mine\n  \"appearance.unfocusedPaneDim\": 0.6\n}\n".write(to: settings.url, atomically: true, encoding: .utf8)
         check("back as it was", await eventually(4) { settings.unfocusedPaneDim == 0.6 } && settings.held.isEmpty)
     }

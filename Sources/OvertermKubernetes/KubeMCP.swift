@@ -360,7 +360,7 @@ package enum KubeMCP {
                 KubeMCPText.ContextRow(
                     name: context.name, displayName: context.settings.displayName, contextClass: context.contextClass, writable: context.isWritable,
                     namespace: namespace, isDefault: context.name == chosen, isCurrent: context.name == list.current, problem: status.reason,
-                    agentsWrite: KubeAgentWrites.refused(context, agentWrites: kubernetes.agentWrites) == nil))
+                    agentsWrite: KubeAgentWrites.refused(context, agentWrites: kubernetes.agentWrites, notRead: kubernetes.contextsNotRead) == nil))
         }
         return KubeMCPText.contexts(rows)
     }
@@ -730,7 +730,7 @@ package enum KubeMCP {
     /// checks again against the context as it is now — then one request.
     /// Refused or declined, nothing is sent.
     package static func write(_ call: Call, _ target: Target, kubernetes: KubernetesModel, pane: String? = nil) async throws -> String {
-        if let refused = KubeAgentWrites.refused(target.context, agentWrites: kubernetes.agentWrites) {
+        if let refused = KubeAgentWrites.refused(target.context, agentWrites: kubernetes.agentWrites, notRead: kubernetes.contextsNotRead) {
             throw BrowserMCP.ToolError.result(message: "\(call.name) isn't offered on \(target.context.name): \(refused) Tell the user what to change instead.")
         }
         let namespace = try target.oneNamespace(call.name)
@@ -792,7 +792,7 @@ package enum KubeMCP {
         // As the context is now: writes turned off, agentWrites changed, or
         // the kubeconfig pointing it elsewhere while it asked stop it here.
         guard let list = await kubernetes.contextsForAgents(), let now = list.context(named: target.context.name),
-            KubernetesModel.sameAccess(target.context, now), KubeAgentWrites.refused(now, agentWrites: kubernetes.agentWrites) == nil,
+            KubernetesModel.sameAccess(target.context, now), KubeAgentWrites.refused(now, agentWrites: kubernetes.agentWrites, notRead: kubernetes.contextsNotRead) == nil,
             KubeWriteCheck.rule(verb, for: now, kind: kind, replicas: replicas).refused == nil
         else {
             throw BrowserMCP.ToolError.result(message: "\(target.context.name) changed while it was asked (its writes, or agents' access): nothing was changed.")
@@ -1358,7 +1358,8 @@ package enum KubeAgentWrites {
     package static let tools = ["k8s_restart", "k8s_scale", "k8s_delete_pod", "k8s_apply"]
 
     /// Why agents may not write on `context`; nil when they may.
-    package static func refused(_ context: KubeContext, agentWrites: [String]) -> String? {
+    package static func refused(_ context: KubeContext, agentWrites: [String], notRead: String? = nil) -> String? {
+        if let notRead { return "Overterm can't tell what is production: \(notRead). Agents only read until the person mends that in Settings." }
         guard context.isWritable else {
             return "\(context.name) is read-only for Overterm (its writable setting), so for agents too."
         }

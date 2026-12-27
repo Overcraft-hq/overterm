@@ -196,8 +196,10 @@ package enum TerraformMCP {
 
     package static func roots(in checkout: URL) async -> String {
         guard let read = await read(checkout) else { return "\(checkout.lastPathComponent) isn't a git checkout Overterm can list." }
+        let notRead = TerraformClassSettings.current.notReadRefusal
         guard !read.roots.isEmpty else { return "No Terraform roots in \(checkout.lastPathComponent)." }
         var lines = ["Terraform roots of \(checkout.lastPathComponent) (\(read.roots.count)):"]
+        if let notRead { lines.append(notRead + ", whatever class a root has below.") }
         for card in read.roots {
             var line = "\(card.path.isEmpty ? "." : card.path) — \(card.rootClass.title.uppercased()) (\(card.verdict.reason)) · workspace \(card.workspace) · \(card.backendSummary)"
             if card.facts.needsInit { line += " · needs init (\(card.facts.unlocked.joined(separator: ", ")) not locked)" }
@@ -350,6 +352,7 @@ package enum TerraformMCP {
                 ? "\(card.name) is production: an agent doesn't check its drift — the person does, from Overterm's Terraform panel."
                 : "\(card.name) is production: an agent doesn't plan it — the person does, from Overterm's Terraform panel."
         }
+        if let notRead = TerraformClassSettings.current.notReadRefusal { return "\(card.name): \(notRead) — the person plans it, from Overterm's Terraform panel." }
         guard let startPlan else { return "Overterm can't plan from here: no window has your pane." }
         switch await startPlan(card, checkout, pane, mode) {
         case .failure(let failure): return "\(card.name): \(failure.message)"

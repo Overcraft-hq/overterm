@@ -62,7 +62,9 @@ extension KubernetesPageModel {
             if agentWrites != names { settingsStore.set(agentWritesKey, .list(agentWrites), by: .kubernetesContexts) }
             // A file that doesn't parse is the user's to fix: Settings writes nothing then.
             guard settingsStore.fileValue(contextsKey) == contexts, settingsStore.fileValue(agentWritesKey)?.list ?? [] == agentWrites else {
-                contextSettingsDraft?.problem = "settings.json doesn't parse, so nothing was written: fix it in Settings ▸ Kubernetes first."
+                contextSettingsDraft?.problem =
+                    settingsStore.marksNotRead[contextsKey].map { "\($0). Nothing was written: mend it in Settings ▸ Kubernetes, in settings.json, first." }
+                    ?? "settings.json doesn't parse, so nothing was written: fix it in Settings ▸ Kubernetes first."
                 return
             }
             closeContextSettings()

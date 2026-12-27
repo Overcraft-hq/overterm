@@ -105,7 +105,8 @@ package final class TerraformRootStore {
         var known = Set(kept)
         let added = identities.filter { known.insert($0).inserted }
         guard !added.isEmpty else { return }
-        current.markedIdentities = (kept + added).filter { $0.mark.stands(in: settings) }
+        // One not understood just now is no mark taken off.
+        current.markedIdentities = (kept + added).filter { !settings.notRead.isEmpty || $0.mark.stands(in: settings) }
         save(current)
     }
 

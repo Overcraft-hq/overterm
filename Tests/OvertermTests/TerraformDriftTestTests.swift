@@ -298,6 +298,27 @@ final class TerraformTestFilesTests: XCTestCase {
         XCTAssertEqual(read.providerNames, ["terraform", "aws", "google"])
     }
 
+    /// A mark nobody understands: an agent's test with real providers is
+    /// refused on any root; the person's is asked as ever.
+    @MainActor func testAnAgentsRealTestWaitsForAMarkNotUnderstood() throws {
+        let checkout = sandbox()
+        let root = checkout.appendingPathComponent("envs/dev")
+        try write(
+            ["envs/dev/main.tf": "resource \"aws_s3_bucket\" \"acme\" {}\n", "envs/dev/tests/x.tftest.hcl": "run \"acme\" {}\n"], in: checkout)
+        let prepared = TerraformTestRun.Prepared(read: TerraformTestFiles.read(root: root, checkout: checkout, files: nil))
+        let card = TerraformRootCard(
+            path: "envs/dev", name: "envs/dev", folder: root, kind: .root, facts: TerraformRootFacts(), backendSummary: "local",
+            verdict: .init(rootClass: .remote, reason: "a test's"))
+        let odd = TerraformClassSettings(notRead: ["a mark"])
+        func gate(_ agent: String?, _ settings: TerraformClassSettings) -> TerraformTestRun.Gate {
+            TerraformTestRun.gate(prepared, card: card, file: nil, agent: agent, writable: true, settings: settings)
+        }
+        guard case .refused(let why) = gate("claude", odd) else { return XCTFail("refused") }
+        XCTAssertTrue(why.contains("can't tell what is production"), why)
+        guard case .ask = gate("claude", TerraformClassSettings()) else { return XCTFail("asked") }
+        guard case .ask = gate(nil, odd) else { return XCTFail("the person's is asked") }
+    }
+
     /// A test file that is a link out of the checkout: refused, never read.
     @MainActor func testALinkOutOfTheCheckoutIsRefused() throws {
         let checkout = sandbox()

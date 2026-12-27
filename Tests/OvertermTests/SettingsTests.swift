@@ -206,7 +206,7 @@ final class SettingsTests: XCTestCase {
         let broken = "{\n  \"appearance.fontSize\": 14,\n  oops\n"
         try write(broken)
         let settings = Settings(url: url, watch: false)
-        XCTAssertEqual(settings.problems.count, 1)
+        XCTAssertEqual(settings.problems.count, 2, "and that it may hold a mark of production")
         XCTAssertTrue(settings.problems[0].contains("doesn't parse"), settings.problems[0])
         XCTAssertNil(settings.number("appearance.fontSize"))
         settings.set("general.confirmClose", .string("whenRunning"))
@@ -337,7 +337,8 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(contexts["acme-dev"]?.contextClass, .production)
         XCTAssertNil(contexts["acme-dev"]?.writable)
         XCTAssertEqual(contexts["kind-x"], KubeContextSettings(writable: false, favouriteNamespaces: ["a", "b"]))
-        XCTAssertEqual(settings.problems.count, 3, settings.problems.joined(separator: "\n"))
+        XCTAssertEqual(settings.problems.count, 4, settings.problems.joined(separator: "\n"))
+        XCTAssertTrue(settings.problems.last?.contains(SettingsMarks.consequence) == true)
         XCTAssertTrue(settings.problems.contains { $0.contains("\"acme-dev\": \"colur\" isn't a field") })
         XCTAssertTrue(settings.problems.contains { $0.contains("\"kind-x\": \"class\" must be one of") })
         XCTAssertFalse(settings.restoreTabs)

@@ -906,6 +906,20 @@ again since is shown again first); Revert writes the values before back in
 place, comments kept, and reads the file as anyone's: what still isn't as
 before stays held.
 
+**Marks not understood** (`SettingsMarks`, `Settings.marksNotRead`). A mark
+of production nobody can understand — a pattern that is none, an account
+that isn't twelve digits, a misspelt class or field, a value of the wrong
+type, in `terraform.productionPattern`, `productionAccounts`, `roots` or
+`kubernetes.contexts` — counts for nothing in `values`, so it is "not read",
+never "nothing marked": the agents' Terraform and policy guards stay on,
+`tf_plan`, `tf_drift`, `tf_state_show`, a `tf_test` with real providers and
+the `k8s_` writes refuse, and the page and the Terraform panel say which
+mark and why. No root or context is called production by it. It is kept as
+the file had it (`marks.notUnderstood` in settings-confirmed.json), so one
+taken out or changed outside is held as well, though its fitted value is
+the same; only the person settles it, in the app or by Keep. A file that
+can't be read at a first launch counts the same.
+
 **Security settings history** (SET-N3). Every change to a held key is kept
 in `settings-history.jsonl` beside settings.json (`Settings.history`, a
 `SettingsHistory`; the support folder is `AppEnvironment`'s, so an isolated
@@ -15175,8 +15189,7 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     person's own words (the owner's decision, 2.0.2) — a root's class in
     `terraform.roots` (Root Settings… on its card), a pattern of theirs in
     `terraform.productionPattern` (empty by default, and empty matches
-    nothing; one that doesn't compile matches nothing and is a settings
-    problem), an account in `terraform.productionAccounts`, or a Kubernetes
+    nothing; one that doesn't compile is a mark not understood, below), an account in `terraform.productionAccounts`, or a Kubernetes
     backend's or provider's literal `config_context` that is marked
     production in `kubernetes.contexts`. The pattern is matched against the
     workspace, the root's path (a Terragrunt tree's top folder is
@@ -15205,7 +15218,9 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     `productionPattern`, `productionAccounts`, `terraform.path` and
     `terraform.enabled` (off, the pane header goes) are held when edited
     outside the page (`heldWhenEditedOutside`).
-    `TerraformClassSettings.current` is the snapshot the readers get.
+    `TerraformClassSettings.current` is the snapshot the readers get; its
+    `notRead` holds agents back while a mark isn't understood (Settings,
+    Marks not understood).
   - **The binary and the pill** (4.2): `TerraformCLI.binary(forRoot:)` —
     guarded, `OVERTERM_TERRAFORM`'s; else `terraform.path`, else `mise which
     terraform` in the root where a version file asks, else the search —
