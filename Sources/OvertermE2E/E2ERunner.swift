@@ -2725,6 +2725,9 @@ package final class E2ERunner {
         // Written to a file and `cat`ed rather than typed: ten lines of
         // synthetic typing garble under load, and what is being tested is
         // the reading, not the typing.
+        // Each of these files ends its last line: zsh marks one that doesn't
+        // with a `%`, a moment later, and the choice on the screen is then
+        // no longer the one the card was made from.
         let question = """
             Edit file  apps/api/src/webhooks/bank.ts
              41 -   const event = JSON.parse(body)
@@ -2735,7 +2738,7 @@ package final class E2ERunner {
               2. Yes, and don't ask again this session
               3. No, and tell Claude what to do differently
             """
-        try? question.write(to: out("prompt.txt"), atomically: true, encoding: .utf8)
+        try? (question + "\n").write(to: out("prompt.txt"), atomically: true, encoding: .utf8)
         type("cat \(out("prompt.txt").path)")
         pressReturn()
         let asked = await eventually(10) { (agent.terminal.visibleText ?? "").contains("3. No, and tell") }
@@ -2842,7 +2845,7 @@ package final class E2ERunner {
             ❯ 1. Yes
               2. No, and tell Claude what to do differently
             """
-        try? question.write(to: out("pane-prompt.txt"), atomically: true, encoding: .utf8)
+        try? (question + "\n").write(to: out("pane-prompt.txt"), atomically: true, encoding: .utf8)
         // The question, then the agent's notification (OSC 777), from the second pane.
         second.insertText("clear; cat \(out("pane-prompt.txt").path); printf '\\033]777;notify;Claude;needs your permission\\a'")
         second.pressReturn()
@@ -5760,7 +5763,7 @@ package final class E2ERunner {
             ❯ 1. Yes
               2. No, and tell Claude what to do differently
             """
-        try? question.write(to: out("overview-prompt.txt"), atomically: true, encoding: .utf8)
+        try? (question + "\n").write(to: out("overview-prompt.txt"), atomically: true, encoding: .utf8)
         agentTab.terminal.insertText("clear; cat \(out("overview-prompt.txt").path)")
         agentTab.terminal.pressReturn()
         check("the agent asks", await eventually(10) { (agentTab.terminal.visibleText ?? "").contains("2. No, and tell") })

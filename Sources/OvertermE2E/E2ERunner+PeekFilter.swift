@@ -73,7 +73,7 @@ extension E2ERunner {
             ❯ 1. Yes
               2. No, and tell Claude what to do differently
             """
-        try? question.write(to: out("peek-prompt.txt"), atomically: true, encoding: .utf8)
+        try? (question + "\n").write(to: out("peek-prompt.txt"), atomically: true, encoding: .utf8)
         billing.terminal.insertText("clear; cat \(out("peek-prompt.txt").path)")
         billing.terminal.pressReturn()
         check("the agent asks", await eventually(10) { (billing.terminal.visibleText ?? "").contains("2. No, and tell") })
