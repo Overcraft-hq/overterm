@@ -3268,7 +3268,7 @@ reads a clipboard image on ⌃V (`ImagePaste`; not opencode, unestablished),
 and its launch's handoffs (`AgentLaunch`). The menus (File, the arrow by +,
 Overgit's worktree menu), ⌘K, New Task's picker and Settings list
 `Agent.allCases`. An agent starts by typing its command into a fresh login
-shell (`initial_input`), so quitting it leaves a shell. Restore types
+shell (Panes' first lines, below), so quitting it leaves a shell. Restore types
 what `AgentRestore.beginnings` (pure) finds for each pane, counted over
 every window's panes before any starts (`SessionState.agentBeginnings`): no
 two go on with one conversation. Its own by its id where that is known
@@ -3281,6 +3281,22 @@ agent's own list, for the person to pick (`chooseCommand`: `claude
 they start, so the first goes on and the others begin anew. A pane that
 asks, or whose agent wasn't started, comes back with its scheduled prompts
 paused.
+
+**Panes' first lines** (`FirstLine`, pure; `TerminalView.typeOnceReady`):
+whatever a pane is opened to run — `initialInput`: an agent, a task's setup,
+a container's shell — is typed once its shell waits for a line, never as it
+starts. A terminal nobody reads keys from yet is in line mode, where macOS
+holds 1,024 bytes and drops the rest with the Return, so a longer line never
+ran; Claude Code's with Terraform's writes denied is over 4,000. Every 50 ms
+the pane is looked at: the shell has reported its folder (Ghostty's
+integration, so its startup files are done), the cursor is at its prompt,
+and the pty has left line mode (`tcgetattr`). A shell that says nothing of
+itself (macOS's bash) is typed to once it has read keys for a second; one
+that never leaves line mode gets a line it can hold; nothing is typed where
+a password is asked. What the person typed meanwhile is cleared with ⌃C
+first, and keys pressed in that moment go in after the line. After a minute
+without a prompt nothing is typed: the pane's header says so, with Try
+Again. The line is never cut, and never typed without its denials.
 
 **Recognised** (`Agent.of(processName:)`, `Agent.of(arguments:)`, pure) by
 process name — `claude`, `codex` (its npm wrapper execs the native binary),

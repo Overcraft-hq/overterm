@@ -269,6 +269,14 @@ package final class GhosttyRuntime {
         return Double(value)
     }
 
+    /// A choice the config holds, by its name ("shell-integration": "detect").
+    package func configWord(_ key: String) -> String? {
+        guard let config else { return nil }
+        var value: UnsafePointer<CChar>?
+        guard ghostty_config_get(config, &value, key, UInt(key.utf8.count)), let value else { return nil }
+        return String(cString: value)
+    }
+
     /// `shell-integration-features` as the user's Ghostty config has them,
     /// without Settings' overrides (`base`), or as the terminals run them.
     package func shellIntegrationFeatures(base: Bool) -> ShellIntegrationFeatures? {

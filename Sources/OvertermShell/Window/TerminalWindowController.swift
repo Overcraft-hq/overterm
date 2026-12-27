@@ -300,6 +300,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// isolated run — recorded there, never typed: a session file of a
     /// scenario must not start the real `claude` or `codex` on this Mac.
     package var restoredAgentCommands: [ObjectIdentifier: String] = [:]
+    /// The scenario whose shells know a stand-in agent alone: it types them.
+    package var startsRestoredAgents = false
     /// An isolated run's record of what each pane a layout opened types first (TERM-N2).
     package var layoutStartInputs: [ObjectIdentifier: String] = [:]
     /// A scenario's record of each follow's end and the tab it marked (K8S-N1).
@@ -1436,6 +1438,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             guard let tab, tab.terminal === pane else { return }
             tab.shellTitle = title
         }
+        let noteFirstLine = { [weak self, weak pane] in
+            guard let self, let pane else { return }
+            let line = pane.untyped.flatMap { $0.gaveUp ? $0.line : nil }
+            if self.blocks(of: pane).untypedLine != line { self.blocks(of: pane).untypedLine = line }
+        }
+        pane.onFirstLine = noteFirstLine
+        noteFirstLine()
         pane.onWorkingDirectoryChange = { [weak tab, weak pane] directory in
             guard let tab, tab.terminal === pane else { return }
             tab.workingDirectory = directory
@@ -1682,6 +1691,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             stopMirror: { [weak self] in self?.stopKeyMirror() },
             copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
             startAgentAgain: { [weak self] pane in self?.startAgentAgain(in: pane) },
+            typeFirstLineAgain: { [weak self] pane in
+                pane.typeFirstLineAgain()
+                self?.window?.makeFirstResponder(pane)
+            },
             showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
             newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } },
             askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) },
@@ -2587,7 +2600,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             if AppEnvironment.isIsolated, let line = made.start?.line { restoredAgentCommands[ObjectIdentifier(pane)] = line + "\n" }
         }
         func input(_ made: (start: AgentStart?, contained: AgentSandbox.Launch?)) -> String? {
-            AppEnvironment.isIsolated ? nil : made.start?.line.map { $0 + "\n" }
+            AppEnvironment.isIsolated && !startsRestoredAgents ? nil : made.start?.line.map { $0 + "\n" }
         }
         // A pinned pane comes back pinned, looked up again with a new file —
         // else marked lost with a KUBECONFIG that reaches nothing, never a

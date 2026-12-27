@@ -150,6 +150,12 @@ package final class TerminalView: NSView {
         shellReported = true
     }
 
+    /// The line the pane was opened with, until it is typed (`FirstLine`).
+    package internal(set) var untyped: Untyped?
+    var promptWatch: Task<Void, Never>?
+    /// `untyped` was typed, given up or taken up again (the window's: the pane's header).
+    package var onFirstLine: (() -> Void)?
+
     package var onTitleChange: ((String) -> Void)?
     /// What the shell last set as the title (OSC 0/2).
     package var title: String?
@@ -203,9 +209,11 @@ package final class TerminalView: NSView {
 
     /// - Parameters:
     ///   - workingDirectory: where the shell starts; home when nil.
-    ///   - initialInput: typed into the shell once it starts (e.g.
-    ///     `claude\n`). The shell stays when that program exits, unlike
-    ///     running it as the surface's command.
+    ///   - initialInput: typed once the shell waits for a line (e.g.
+    ///     `claude\n`; `FirstLine`) — never libghostty's own
+    ///     `initial_input`, which is written as the shell starts. The shell
+    ///     stays when that program exits, unlike running it as the
+    ///     surface's command.
     ///   - fontSize: carry a tab's zoom level over to its sibling; config
     ///     default when nil.
     ///   - restoring: a pane's saved text (Scrollback) to print before the
@@ -246,13 +254,8 @@ package final class TerminalView: NSView {
         // The C strings only need to outlive ghostty_surface_new, which
         // copies them.
         let cwdC = strdup(cwd)
-        let inputC = initialInput.map { strdup($0) }
-        defer {
-            free(cwdC)
-            inputC.map { free($0) }
-        }
+        defer { free(cwdC) }
         config.working_directory = UnsafePointer(cwdC)
-        config.initial_input = inputC.flatMap { UnsafePointer($0) }
         // The pane's tag, and beside it the run that made the pane
         // (`OVERTERM_RUN`, D-15): what outlives the pane says whose it was.
         let markers = Self.paneMarkers(tag: processTag).map { (strdup($0.key), strdup($0.value)) }
@@ -317,6 +320,7 @@ package final class TerminalView: NSView {
                 self, selector: #selector(applyColorScheme), name: GhosttyRuntime.colorSchemeChanged, object: nil)
             NotificationCenter.default.addObserver(
                 self, selector: #selector(applyConfig), name: GhosttyRuntime.configReloaded, object: nil)
+            if let initialInput { typeOnceReady(initialInput) }
         }
         updateTrackingAreas()
     }
@@ -359,6 +363,7 @@ package final class TerminalView: NSView {
     /// Frees the surface, which also ends its pty. Call before dropping the
     /// view; libghostty holds a raw pointer to it until then.
     package func close() {
+        promptWatch?.cancel()
         // A stopped process would sit on the hangup until continued.
         resume()
         copyMode?.removeFromSuperview()
@@ -385,6 +390,7 @@ package final class TerminalView: NSView {
     @discardableResult
     package func insertText(_ text: String) -> Bool {
         guard !refusesInput(.typed), let surface else { return false }
+        untyped?.typed = true
         text.withCString { ptr in
             ghostty_surface_text(surface, ptr, UInt(text.utf8.count))
         }
@@ -395,11 +401,16 @@ package final class TerminalView: NSView {
     /// bracketed paste on, a newline inside the pasted text is literal.
     package func pressReturn() {
         guard !refusesInput(.typed), let surface else { return }
+        Self.press(surface, keycode: 0x24, mods: GHOSTTY_MODS_NONE, codepoint: 0x0D)  // kVK_Return
+    }
+
+    /// A key without a text of its own, pressed and let go.
+    static func press(_ surface: ghostty_surface_t, keycode: UInt32, mods: ghostty_input_mods_e, codepoint: UInt32) {
         var ev = ghostty_input_key_s()
-        ev.keycode = 0x24  // kVK_Return
-        ev.mods = GHOSTTY_MODS_NONE
+        ev.keycode = keycode
+        ev.mods = mods
         ev.consumed_mods = GHOSTTY_MODS_NONE
-        ev.unshifted_codepoint = 0x0D
+        ev.unshifted_codepoint = codepoint
         ev.action = GHOSTTY_ACTION_PRESS
         _ = ghostty_surface_key(surface, ev)
         ev.action = GHOSTTY_ACTION_RELEASE
@@ -437,15 +448,7 @@ package final class TerminalView: NSView {
     /// the group from here.
     package func pressControlC() {
         guard !refusesInput(.typed), let surface else { return }
-        var ev = ghostty_input_key_s()
-        ev.keycode = 0x08  // kVK_ANSI_C
-        ev.mods = GHOSTTY_MODS_CTRL
-        ev.consumed_mods = GHOSTTY_MODS_NONE
-        ev.unshifted_codepoint = 0x63
-        ev.action = GHOSTTY_ACTION_PRESS
-        _ = ghostty_surface_key(surface, ev)
-        ev.action = GHOSTTY_ACTION_RELEASE
-        _ = ghostty_surface_key(surface, ev)
+        Self.press(surface, keycode: 0x08, mods: GHOSTTY_MODS_CTRL, codepoint: 0x63)  // kVK_ANSI_C
     }
 
     /// The pane's foreground process group (`tcgetpgrp` of its pty, through
@@ -902,8 +905,13 @@ package final class TerminalView: NSView {
 
     /// `ev` to this pane's surface, with `text` — and to Mirror Keys' other
     /// panes (`onKeySent`), but a key with ⌘: that is a binding or a menu's.
-    private func deliver(_ ev: ghostty_input_key_s, text: String?) {
+    func deliver(_ ev: ghostty_input_key_s, text: String?) {
         guard let surface else { return }
+        if untyped?.state.holdsKeys == true, untyped?.gaveUp == false {
+            untyped?.held.append((ev, text))
+            return
+        }
+        noteTyped(ev)
         var ev = ev
         let mirrors = onKeySent != nil && ev.mods.rawValue & GHOSTTY_MODS_SUPER.rawValue == 0
         // Control characters are encoded by libghostty, never sent as text —
@@ -920,6 +928,12 @@ package final class TerminalView: NSView {
         }
     }
 
+    /// A key went in before the pane's first line did, a modifier's own aside.
+    private func noteTyped(_ ev: ghostty_input_key_s) {
+        guard untyped != nil, ev.action != GHOSTTY_ACTION_RELEASE, !(0x36...0x3F).contains(ev.keycode) else { return }
+        untyped?.typed = true
+    }
+
     /// A key another pane was given, under Mirror Keys: refused while
     /// suspended or locked, and when it is a binding here — a mirrored key
     /// is only ever typing. True when it went in.
@@ -928,6 +942,7 @@ package final class TerminalView: NSView {
         guard !isSuspended, copyMode == nil, !inputLocked, let surface else { return false }
         var flags = ghostty_binding_flags_e(0)
         if ghostty_surface_key_is_binding(surface, ev, &flags) { return false }
+        noteTyped(ev)
         _ = ghostty_surface_key(surface, ev)
         return true
     }
@@ -936,6 +951,7 @@ package final class TerminalView: NSView {
     @discardableResult
     package func receiveMirroredText(_ text: String) -> Bool {
         guard !isSuspended, copyMode == nil, !inputLocked, let surface else { return false }
+        untyped?.typed = true
         text.withCString { ptr in ghostty_surface_text(surface, ptr, UInt(text.utf8.count)) }
         return true
     }
@@ -989,6 +1005,7 @@ package final class TerminalView: NSView {
     @objc package func paste(_ sender: Any?) {
         if let copyMode { return copyMode.refuse("Nothing pasted: the pane is in copy mode") }
         if refusesInput(.paste) { return }
+        untyped?.typed = true
         performBinding("paste_from_clipboard")
     }
 
@@ -1303,6 +1320,7 @@ extension TerminalView: @preconcurrency NSTextInputClient {
             keyTextAccumulator?.append(chars)
             return
         }
+        untyped?.typed = true
         chars.withCString { ptr in
             ghostty_surface_text(surface, ptr, UInt(chars.utf8.count))
         }
@@ -1479,12 +1497,18 @@ extension TerminalView {
     package func readTerminalDeviceOncePaired() {
         guard terminalDevice == nil, terminalDeviceAsks < Self.terminalDeviceAttempts, let surface else { return }
         terminalDeviceAsks += 1
+        terminalDevice = Self.name(ofTerminalOf: surface).flatMap(Self.device)
+    }
+
+    /// Its pty's path; nil until its IO thread has opened it.
+    var terminalName: String? { surface.flatMap(Self.name) }
+
+    private static func name(ofTerminalOf surface: ghostty_surface_t) -> String? {
         let name = ghostty_surface_tty_name(surface)
         // Allocated by libghostty, freed by it; an empty one holds nothing.
         defer { ghostty_string_free(name) }
-        guard let pointer = name.ptr, name.len > 0 else { return }
-        let path = String(decoding: UnsafeRawBufferPointer(start: pointer, count: Int(name.len)), as: UTF8.self)
-        terminalDevice = Self.device(ofTerminal: path)
+        guard let pointer = name.ptr, name.len > 0 else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: pointer, count: Int(name.len)), as: UTF8.self)
     }
 
     /// A terminal's device from its path: `st_rdev` of a character device

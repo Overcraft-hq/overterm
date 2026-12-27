@@ -31,6 +31,8 @@ package struct PaneHeaderActions {
     package var copyBridgeLine: (AgentBridgeHint, TerminalView) -> Void = { _, _ in }
     /// Try Again on an agent that wasn't started (`AgentRefusal`).
     package var startAgentAgain: (TerminalView) -> Void = { _ in }
+    /// Try Again on a first line that wasn't typed (`FirstLine`).
+    package var typeFirstLineAgain: (TerminalView) -> Void = { _ in }
     /// The pane's prompt queue (ERA-N4).
     package var showPromptQueue: (TerminalView) -> Void = { _ in }
     /// New API Request to :N (API-N4): a draft in the API client, its
@@ -258,6 +260,34 @@ package struct PaneHeaderView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(refusal.text)
                 .accessibilityIdentifier("pane.agentRefusal")
+                .needsHeader()
+            }
+            if let line = blocks.untypedLine {
+                // Opened to run something, and its shell never showed a prompt.
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                        .accessibilityHidden(true)
+                    Text(FirstLine.notTyped).font(.system(size: ChromeMetrics.text(11), weight: .medium)).lineLimit(1)
+                    Button("Try Again") { actions.typeFirstLineAgain(pane) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: ChromeMetrics.text(11), weight: .semibold))
+                        .foregroundStyle(theme.accentText)
+                        .help("Type it once there is a prompt")
+                        .accessibilityIdentifier("pane.untyped.retry")
+                    Button {
+                        pane.forgetFirstLine()
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Don't type it")
+                    .accessibilityLabel("Dismiss")
+                }
+                .foregroundStyle(theme.orangeText)
+                .help(FirstLine.help(line))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(FirstLine.notTyped)
+                .accessibilityIdentifier("pane.untyped")
                 .needsHeader()
             }
             if let hint = blocks.shownBridgeHint {
