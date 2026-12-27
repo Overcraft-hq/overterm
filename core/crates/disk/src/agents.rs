@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::caches::{Cache, Clean, entries};
 use crate::checkout::{Checkout, made_by};
-use crate::system::{Files, Kind};
+use crate::system::{Files, Kind, Os};
 use crate::text;
 
 pub const NONE: &str = "No agent’s transcripts or worktrees here.";
@@ -49,6 +49,12 @@ pub fn catalog(files: &dyn Files, kept: &Kept, known: &[Checkout]) -> Vec<Cache>
         let all = all.filter(|entry| entry.look.kind == Kind::Folder);
         all.filter_map(|entry| entry.name.into_string().ok()).collect::<Vec<_>>()
     };
+    // Where the disk takes capitals for the same, the agent's folder has those
+    // that its own working folder was written with: `c--` as well as `C--`.
+    let key = |folder: &str| match Os::HERE {
+        Os::Linux => folder.to_owned(),
+        Os::Mac | Os::Windows => folder.to_ascii_lowercase(),
+    };
     let mut rows = Vec::new();
     if let Some(projects) = &kept.claude {
         let mut by_folder = HashMap::new();
@@ -57,13 +63,13 @@ pub fn catalog(files: &dyn Files, kept: &Kept, known: &[Checkout]) -> Vec<Cache>
             // that has two.
             let real = files.real(&checkout.path).ok();
             for path in real.iter().chain([&checkout.path]) {
-                by_folder.insert(project_folder(path), checkout);
+                by_folder.insert(key(&project_folder(path)), checkout);
             }
         }
         for folder in folders(projects).into_iter().filter(|name| !name.starts_with('.')) {
             let path = projects.join(&folder);
             let id = format!("agent:claude:{folder}");
-            let (name, note) = match by_folder.get(&folder) {
+            let (name, note) = match by_folder.get(&key(&folder)) {
                 Some(checkout) => (
                     format!("{} · {}", checkout.repository_name(), checkout.name()),
                     "transcripts; its memory is kept apart, never offered",

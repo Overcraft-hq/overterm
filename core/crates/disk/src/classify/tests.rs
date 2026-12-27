@@ -1,6 +1,6 @@
 use super::*;
 use crate::git::tests::Repository;
-use crate::made::{Disk, MB};
+use crate::made::{Disk, MB, at};
 use crate::system::{Computer, Os};
 use crate::walk::{self, Limits};
 
@@ -104,7 +104,7 @@ fn the_folders_of_a_checkout_by_their_rules_and_git() {
 #[test]
 fn without_gits_answer_nothing_goes_by_a_rule() {
     let disk = shop();
-    let top = Path::new("/w/shop");
+    let top = &*at("/w/shop");
     let scan = scanned(&disk, top);
     let nothing = classify(&disk, &Told::default(), &scan, top);
     assert_eq!(nothing, Classes::default());
@@ -123,7 +123,7 @@ fn without_gits_answer_nothing_goes_by_a_rule() {
 #[test]
 fn a_folder_is_classed_again_as_it_is_now() {
     let disk = shop();
-    let top = Path::new("/w/shop");
+    let top = &*at("/w/shop");
     let now = |path: &str| class_now(&disk, &GIT, &top.join(path), top).map(|now| now.class);
     assert_eq!(now("node_modules"), Ok(Class::Dependencies));
     assert_eq!(now("dist"), Ok(Class::Build));
@@ -146,16 +146,32 @@ fn a_folder_is_classed_again_as_it_is_now() {
     assert_eq!(now("dist"), Ok(Class::NotRecognised));
 }
 
+/// The checkout is known by a tab's folder, and the scan went another way.
+#[test]
+fn a_folder_is_in_its_checkout_however_the_two_are_written() {
+    let disk = shop();
+    disk.way("/SHORT~1/shop", "/w/shop").way("/w/link", "/w/shop/src");
+    let now = |path: &str, checkout: &str| {
+        class_now(&disk, &GIT, &at(path), &at(checkout)).map(|now| now.class)
+    };
+    for path in ["/w/shop/dist", "/SHORT~1/shop/dist"] {
+        for checkout in ["/w/shop", "/SHORT~1/shop"] {
+            assert_eq!(now(path, checkout), Ok(Class::Build), "{path} in {checkout}");
+        }
+    }
+    assert!(now("/SHORT~1/shop", "/w/shop").is_err(), "it is the checkout");
+    assert!(now("/w/shop/dist", "/w/gone").is_err() && now("/w/gone/dist", "/w/shop").is_err());
+    // Its own path would be `src/node_modules` to Git, and that is what counts.
+    assert_eq!(now("/w/link/node_modules", "/w/shop"), Ok(Class::NotRecognised));
+}
+
 #[test]
 fn a_marker_above_counts_up_to_the_checkouts_top_only() {
     let disk = Disk::default();
     disk.file("/w/pyproject.toml", 1).file("/w/app/a/b/__pycache__/x", 1);
     let git = Told { ignores: Some(&["a/b/__pycache__"]), ..GIT };
-    let class = || {
-        class_now(&disk, &git, Path::new("/w/app/a/b/__pycache__"), Path::new("/w/app"))
-            .unwrap()
-            .class
-    };
+    let class =
+        || class_now(&disk, &git, &at("/w/app/a/b/__pycache__"), &at("/w/app")).unwrap().class;
     assert_eq!(class(), Class::NotRecognised);
     disk.file("/w/app/setup.py", 1);
     assert_eq!(class(), Class::Build);
@@ -166,9 +182,8 @@ fn a_repository_inside_a_folder_is_found_and_named() {
     let disk = Disk::default();
     disk.file("/m/a/x", 1).folder("/m/b/dep/.git").file("/m/b/dep/.git/.git", 1);
     let find = |bounds| repositories_inside(&disk, Path::new("/m"), bounds);
-    let dep = Path::new("b").join("dep").to_string_lossy().into_owned();
     let all = find(Bounds::default());
-    assert_eq!(all, Inside { found: vec![dep], is_complete: true });
+    assert_eq!(all, Inside { found: vec!["b/dep".to_owned()], is_complete: true });
     assert!(!find(Bounds { entries: 1, ..Bounds::default() }).is_complete);
     assert!(!find(Bounds { time: Duration::ZERO, ..Bounds::default() }).is_complete);
     disk.file("/m/.GIT", 1);
@@ -195,7 +210,7 @@ fn a_repository_as_it_is_on_the_disk() {
     for file in ["dist/x", "node_modules/dep/x"] {
         one.write(file);
     }
-    let top = one.path().canonicalize().unwrap();
+    let top = Computer.real(one.path()).unwrap();
     let now = |path: &str| class_now(&Computer, one.asked(), &top.join(path), &top).unwrap().class;
     assert_eq!(now("node_modules"), Class::Dependencies);
     assert_eq!(now("dist"), Class::Build);

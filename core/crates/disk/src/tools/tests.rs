@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use jiff::{SignedDuration, Timestamp};
 use overterm_platform::Folder;
@@ -271,7 +271,11 @@ struct Made {
     checkouts: Vec<Checkout>,
     has_a_tab: Arc<AtomicBool>,
     is_busy: Arc<AtomicBool>,
+    marked: Marked,
 }
+
+/// Those that the person marked as production.
+type Marked = Arc<Mutex<HashSet<PathBuf>>>;
 
 impl Scene for Made {
     fn checkouts(&self) -> Vec<Checkout> {
@@ -283,7 +287,7 @@ impl Scene for Made {
     }
 
     fn production(&self) -> HashSet<PathBuf> {
-        Default::default()
+        self.marked.lock().unwrap().clone()
     }
 
     fn live(&self, _: &Path) -> Option<Live> {
@@ -300,6 +304,7 @@ struct Desk {
     agents: Agents,
     has_a_tab: Arc<AtomicBool>,
     is_busy: Arc<AtomicBool>,
+    marked: Marked,
 }
 
 impl Desk {
@@ -335,10 +340,12 @@ impl Desk {
         let other =
             Checkout { path: top.join("trees/fix"), repository: top, ..Checkout::default() };
         let (has_a_tab, is_busy): (Arc<AtomicBool>, Arc<AtomicBool>) = Default::default();
+        let marked = Marked::default();
         let scene = Made {
             checkouts: vec![main, other],
             has_a_tab: has_a_tab.clone(),
             is_busy: is_busy.clone(),
+            marked: marked.clone(),
         };
         let git: Arc<dyn Git> = Arc::new(shop.asked().clone());
         let census = Census::new(&home, Some(git.clone()), || {});
@@ -346,7 +353,7 @@ impl Desk {
         let cleaner = Cleaner::switched_on(&shop.platform);
         let hide = |text: &str| text.to_owned();
         let agents = Agents::new((census, guard), Some(git), cleaner, scene, &home, hide);
-        Self { shop, agents, has_a_tab, is_busy }
+        Self { shop, agents, has_a_tab, is_busy, marked }
     }
 
     fn caller(&self) -> Caller<'_> {
@@ -416,6 +423,14 @@ fn what_may_not_go_is_never_asked_about() {
     let busy = desk.refusal(&["dist"]);
     assert!(busy.contains("cargo (pid 4)"), "{busy}");
     assert!(desk.agents.state().asked.is_empty(), "the person was asked nothing");
+}
+
+#[test]
+fn what_is_marked_as_production_is_so_by_every_path() {
+    let desk = Desk::new();
+    desk.marked.lock().unwrap().insert(desk.shop.other_path());
+    let typed = desk.refusal(&["dist"]);
+    assert!(typed.contains("asks the person to type a name before “dist” goes"), "{typed}");
 }
 
 #[test]

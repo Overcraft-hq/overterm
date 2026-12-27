@@ -2,8 +2,9 @@
 //! go anywhere.
 //!
 //! A checkout is known by what its folder is, not by how its path is written:
-//! through a link, or in other capitals on a disk that takes them for the same,
-//! it is still that checkout.
+//! through a link, in other capitals on a disk that takes them for the same, or
+//! by the short name that Windows gives a long one, it is still that checkout.
+//! So is the home folder.
 
 use std::path::{Path, PathBuf};
 
@@ -37,6 +38,8 @@ pub struct Facts {
     /// The folder that it is in, every link on the way resolved. `None`: it
     /// couldn't be, so that where this is isn't known.
     pub folder: Option<PathBuf>,
+    /// What that folder is.
+    pub folder_identity: Option<Identity>,
     /// The folders above it, the nearest first, up to the home folder and never
     /// that one.
     pub above: Vec<Above>,
@@ -49,20 +52,29 @@ impl Facts {
         let is_folder = look.kind == Kind::Folder;
         let folder = path.parent().filter(|_| is_plain(path));
         let folder = folder.and_then(|folder| files.real(folder).ok());
-        let volume = |folder: &PathBuf| Some(files.look(folder).ok()?.identity.volume);
-        let is_other =
-            folder.as_ref().and_then(volume).is_some_and(|it| it != look.identity.volume);
+        let identity = |path: &Path| files.look(path).ok().map(|look| look.identity);
+        let folder_identity = folder.as_deref().and_then(identity);
+        let is_other = folder_identity.is_some_and(|it| it.volume != look.identity.volume);
         let real_home = files.real(home).unwrap_or_else(|_| home.to_owned());
-        let is_home = |folder: &Path| folder == home || folder == real_home;
+        let home_identity = identity(&real_home);
+        let is_home = |one: &Above| {
+            one.path == home || one.path == real_home || is_one(one.identity, home_identity)
+        };
         let above = folder.iter().flat_map(|folder| above(files, folder));
         Self {
             look: Some(look),
             is_mount: is_other || files.is_mount(path),
             has_git: is_folder && has_git(files, path),
             is_package: is_folder && files.is_package(path),
-            above: above.take_while(|folder| !is_home(&folder.path)).collect(),
+            above: above.take_while(|folder| !is_home(folder)).collect(),
             folder,
+            folder_identity,
         }
+    }
+
+    /// Where `path`, which these are of, really is.
+    pub fn real(&self, path: &Path) -> Option<PathBuf> {
+        Some(self.folder.as_ref()?.join(path.file_name()?))
     }
 
     pub fn identity(&self) -> Option<Identity> {
@@ -72,6 +84,11 @@ impl Facts {
     pub fn is_folder(&self) -> bool {
         self.look.is_some_and(|look| look.kind == Kind::Folder)
     }
+}
+
+/// The same thing, as far as both are known.
+fn is_one(one: Option<Identity>, other: Option<Identity>) -> bool {
+    one.is_some() && one == other
 }
 
 fn has_git(files: &dyn Files, folder: &Path) -> bool {
@@ -88,21 +105,36 @@ fn above(files: &dyn Files, folder: &Path) -> impl Iterator<Item = Above> {
     })
 }
 
-/// What a path leads to, then the folders above that; `None` where one of them
-/// can't be told.
-fn chain(files: &dyn Files, path: &Path) -> Option<Vec<Identity>> {
-    let real = files.real(path).ok()?;
-    let folders = real.ancestors().take(MOST_ABOVE).filter(|folder| folder.parent().is_some());
-    folders.map(|folder| files.look(folder).ok().map(|look| look.identity)).collect()
+/// What a path leads to.
+#[derive(Debug, Clone, Default)]
+struct End {
+    real: PathBuf,
+    /// What is there, then the folders above it.
+    chain: Vec<Identity>,
+}
+
+impl End {
+    /// `None` where it, or a folder above it, can't be told.
+    fn of(files: &dyn Files, path: &Path) -> Option<Self> {
+        let real = files.real(path).ok()?;
+        let folders = real.ancestors().take(MOST_ABOVE).filter(|folder| folder.parent().is_some());
+        let look = |folder| files.look(folder).ok().map(|look| look.identity);
+        let chain = folders.map(look).collect::<Option<_>>()?;
+        Some(Self { real, chain })
+    }
+
+    fn itself(&self) -> Option<Identity> {
+        self.chain.first().copied()
+    }
 }
 
 /// The checkouts that the app knows: its tabs' and their repositories'.
 #[derive(Debug, Clone, Default)]
 pub struct Known {
     pub home: PathBuf,
-    /// Each with what it is and what the folders above it are; nothing where
-    /// that couldn't be read.
-    checkouts: Vec<(PathBuf, Vec<Identity>)>,
+    /// `None`, here and of a checkout: it couldn't be read.
+    home_end: Option<End>,
+    checkouts: Vec<(PathBuf, Option<End>)>,
 }
 
 /// Where something is.
@@ -131,24 +163,57 @@ impl Known {
         checkouts: impl IntoIterator<Item = PathBuf>,
     ) -> Self {
         let checkouts = checkouts.into_iter().map(|path| {
-            let chain = chain(files, &path).unwrap_or_default();
-            (path, chain)
+            let end = End::of(files, &path);
+            (path, end)
         });
-        Self { home: home.to_owned(), checkouts: checkouts.collect() }
+        Self {
+            home: home.to_owned(),
+            home_end: End::of(files, home),
+            checkouts: checkouts.collect(),
+        }
+    }
+
+    /// The home folder where it really is, as far as that is known.
+    pub(crate) fn real_home(&self) -> &Path {
+        self.home_end.as_ref().map_or(&self.home, |end| &end.real)
+    }
+
+    /// The home folder is this, or lies somewhere in it.
+    pub(crate) fn holds_home(&self, path: &Path, facts: &Facts) -> bool {
+        let is_above = |end: &End| facts.identity().is_some_and(|it| end.chain.contains(&it));
+        self.home.starts_with(path)
+            || facts.real(path).is_some_and(|real| self.real_home().starts_with(real))
+            || self.home_end.as_ref().is_some_and(is_above)
+    }
+
+    /// It lies directly in the home folder.
+    pub(crate) fn is_the_homes(&self, path: &Path, facts: &Facts) -> bool {
+        path.parent() == Some(&self.home)
+            || facts.folder.as_deref() == Some(self.real_home())
+            || is_one(facts.folder_identity, self.home_end.as_ref().and_then(End::itself))
     }
 
     /// The checkout that this is, by its path or by what it is.
     pub(crate) fn itself(&self, path: &Path, identity: Option<Identity>) -> Option<&Path> {
-        let is_it = |(checkout, chain): &&(PathBuf, Vec<Identity>)| {
-            checkout == path || identity.is_some() && chain.first().copied() == identity
+        let by_path = self.checkouts.iter().find(|(checkout, _)| checkout == path);
+        let is_it = |(_, end): &&(PathBuf, Option<End>)| {
+            is_one(end.as_ref().and_then(End::itself), identity)
         };
-        self.checkouts.iter().find(is_it).map(|(path, _)| path.as_path())
+        by_path.or_else(|| self.checkouts.iter().find(is_it)).map(|(path, _)| path.as_path())
+    }
+
+    /// Whether `checkout`, one of these, is among `others` too, by whichever
+    /// path.
+    pub(crate) fn is_among(&self, checkout: &Path, others: &Self) -> bool {
+        let own = self.checkouts.iter().find(|(path, _)| path == checkout);
+        let identity = own.and_then(|(_, end)| end.as_ref()?.itself());
+        others.itself(checkout, identity).is_some()
     }
 
     /// A checkout that lies somewhere in it.
     pub(crate) fn inside(&self, path: &Path, identity: Option<Identity>) -> Option<&Path> {
-        let holds = |(checkout, chain): &&(PathBuf, Vec<Identity>)| {
-            let above = chain.get(1..).unwrap_or_default();
+        let holds = |(checkout, end): &&(PathBuf, Option<End>)| {
+            let above = end.as_ref().and_then(|end| end.chain.get(1..)).unwrap_or_default();
             checkout.starts_with(path) || identity.is_some_and(|it| above.contains(&it))
         };
         self.checkouts.iter().find(holds).map(|(path, _)| path.as_path())
@@ -165,7 +230,12 @@ impl Known {
             }
         }
         // The home folder itself may be one, or what is above it.
-        let holds = |(checkout, _): &&(PathBuf, _)| path != checkout && path.starts_with(checkout);
+        let real = facts.real(path);
+        let is_in = |path: &Path, checkout: &Path| path != checkout && path.starts_with(checkout);
+        let holds = |(checkout, end): &&(PathBuf, Option<End>)| {
+            let ends = real.as_ref().zip(end.as_ref());
+            is_in(path, checkout) || ends.is_some_and(|(real, end)| is_in(real, &end.real))
+        };
         let nearest = self.checkouts.iter().filter(holds);
         nearest
             .max_by_key(|(checkout, _)| checkout.components().count())
@@ -181,11 +251,11 @@ pub fn reaches(files: &dyn Files, source: &Path, folder: &Path) -> bool {
         Ok(rest) => Path::new("/").join(rest),
         Err(_) => source.to_owned(),
     };
-    let (Some(source), Some(folder)) = (chain(files, &source), chain(files, folder)) else {
+    let (Some(source), Some(folder)) = (End::of(files, &source), End::of(files, folder)) else {
         return true;
     };
-    match (source.first(), folder.first()) {
-        (Some(own), Some(theirs)) => folder.contains(own) || source.contains(theirs),
+    match (source.itself(), folder.itself()) {
+        (Some(own), Some(theirs)) => folder.chain.contains(&own) || source.chain.contains(&theirs),
         _ => true,
     }
 }
@@ -193,7 +263,7 @@ pub fn reaches(files: &dyn Files, source: &Path, folder: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::made::Disk;
+    use crate::made::{Disk, at};
 
     fn disk() -> Disk {
         let disk = Disk::default();
@@ -203,34 +273,90 @@ mod tests {
         disk
     }
 
+    fn known(disk: &Disk, checkouts: &[&str]) -> Known {
+        Known::new(disk, &at("/h"), checkouts.iter().map(|path| at(path)))
+    }
+
+    fn facts(disk: &Disk, path: &str) -> Facts {
+        Facts::read(disk, &at(path), &at("/h"))
+    }
+
     fn place(disk: &Disk, checkouts: &[&str], path: &str) -> Place {
-        let home = Path::new("/h");
-        let known = Known::new(disk, home, checkouts.iter().map(PathBuf::from));
-        known.place(Path::new(path), &Facts::read(disk, Path::new(path), home))
+        known(disk, checkouts).place(&at(path), &facts(disk, path))
     }
 
     #[test]
     fn the_nearest_checkout_or_repository_is_where_it_is() {
         let disk = disk();
-        let shop = || Place::Checkout("/h/code/shop".into());
+        let shop = || Place::Checkout(at("/h/code/shop"));
         assert_eq!(place(&disk, &["/h/code/shop"], "/h/code/shop/web/dist"), shop());
-        let other = Place::Repository("/h/code/other".into());
+        let other = Place::Repository(at("/h/code/other"));
         assert_eq!(place(&disk, &["/h/code/shop"], "/h/code/other/build"), other);
         assert_eq!(place(&disk, &["/h/code/shop"], "/h/work/big"), Place::Outside);
         assert_eq!(place(&disk, &["/h/code/shop"], "/h/code/shop"), Place::Outside);
-        assert_eq!(place(&disk, &["/h"], "/h/work/big"), Place::Checkout("/h".into()));
+        assert_eq!(place(&disk, &["/h"], "/h/work/big"), Place::Checkout(at("/h")));
+    }
+
+    #[test]
+    fn it_is_there_by_every_name() {
+        let disk = disk();
+        disk.way("/SHORT~1", "/h").way("/link", "/h/code/shop");
+        for path in ["/h/code/shop/web/dist", "/SHORT~1/code/shop/web/dist", "/link/web/dist"] {
+            for checkout in ["/h/code/shop", "/SHORT~1/code/shop", "/link"] {
+                let its = Place::Checkout(at(checkout));
+                assert_eq!(place(&disk, &[checkout], path), its, "{path} in {checkout}");
+            }
+            // The home folder is a checkout, and what is in it is in that one.
+            disk.remove(&at("/h/code/shop/.git"));
+            for home in ["/h", "/SHORT~1"] {
+                let its = Place::Checkout(at(home));
+                assert_eq!(place(&disk, &[home], path), its, "{path} in {home}");
+            }
+        }
+        // The folders above it end at the home folder, whatever it is called.
+        disk.file("/h/.git", 1);
+        assert_eq!(place(&disk, &[], "/SHORT~1/work/big"), Place::Outside);
+    }
+
+    #[test]
+    fn the_home_folder_is_known_by_what_it_is() {
+        let disk = disk();
+        // As macOS has a second name for what lies on the disk of its data.
+        disk.file("/data/users/h/x", 1).way("/SHORT~1", "/h");
+        let home = disk.look(&at("/h")).unwrap();
+        disk.with("/data/users/h", |node| node.look = home);
+        let known = known(&disk, &[]);
+        for (path, is_held, is_the_homes) in [
+            ("/h", true, false),
+            ("/SHORT~1", true, false),
+            ("/data/users/h", true, false),
+            ("/h/work", false, true),
+            ("/SHORT~1/work", false, true),
+            ("/data/users/h/x", false, true),
+            ("/h/work/big", false, false),
+        ] {
+            let facts = facts(&disk, path);
+            assert_eq!(known.holds_home(&at(path), &facts), is_held, "{path}");
+            assert_eq!(known.is_the_homes(&at(path), &facts), is_the_homes, "{path}");
+        }
     }
 
     #[test]
     fn a_checkout_is_known_by_what_it_is() {
         let disk = disk();
-        let known = Known::new(&disk, Path::new("/h"), ["/h/code/shop".into()]);
-        let what = |path: &str| Some(disk.look(Path::new(path)).unwrap().identity);
-        let shop = Some(Path::new("/h/code/shop"));
-        assert_eq!(known.itself(Path::new("/link"), what("/h/code/shop")), shop);
-        assert_eq!(known.inside(Path::new("/link"), what("/h/code")), shop);
-        assert_eq!(known.inside(Path::new("/link"), what("/h/work")), None);
-        assert_eq!(known.itself(Path::new("/link"), None), None);
+        disk.way("/link", "/h/code/shop");
+        let shop = known(&disk, &["/h/code/shop"]);
+        let what = |path: &str| Some(disk.look(&at(path)).unwrap().identity);
+        let its = at("/h/code/shop");
+        assert_eq!(shop.itself(&at("/link"), what("/h/code/shop")), Some(&*its));
+        assert_eq!(shop.inside(&at("/link"), what("/h/code")), Some(&*its));
+        assert_eq!(shop.inside(&at("/link"), what("/h/work")), None);
+        assert_eq!(shop.itself(&at("/link"), None), None);
+        // Of two names for one the path's own is the first.
+        let two = known(&disk, &["/h/code/shop", "/link", "/h/code/other"]);
+        assert_eq!(two.itself(&at("/link"), what("/h/code/shop")), Some(&*at("/link")));
+        assert!(two.is_among(&at("/link"), &shop) && !two.is_among(&at("/h/code/other"), &shop));
+        assert!(!two.is_among(&at("/h/code/shop"), &known(&disk, &["/h/code/gone"])));
     }
 
     #[test]

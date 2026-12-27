@@ -1,11 +1,7 @@
 use super::*;
+use crate::made::at;
 use crate::place::Above;
 use crate::system::Look;
-
-/// A path of this computer's kind.
-fn at(path: &str) -> PathBuf {
-    if cfg!(windows) { format!("C:{path}").into() } else { path.into() }
-}
 
 fn now() -> Timestamp {
     "2026-12-01T12:00:00Z".parse().unwrap()
@@ -38,6 +34,7 @@ fn facts(path: &str, what: &str) -> Facts {
         has_git: what == "git",
         is_package: what == "package",
         folder: path.parent().filter(|_| what != "lost").map(Path::to_owned),
+        folder_identity: None,
         above: above.collect(),
     }
 }
@@ -90,6 +87,32 @@ fn what_may_go_and_what_may_not() {
         }
     }
     assert!(count > 90, "{count}");
+}
+
+/// The scan is of a folder that leads to another place, or has a short name.
+#[test]
+fn a_folder_of_the_systems_or_the_homes_is_one_by_every_name() {
+    let known = known(&[]);
+    let source = scan_of("/way");
+    for (os, really_in, name, expected) in [
+        (Os::Windows, "/Windows", "Temp", "Windows’s own"),
+        (Os::Windows, "/Program Files", "App", "Windows’s own"),
+        (Os::Windows, "/h/AppData/Local", "App", "apps keep their state there"),
+        (Os::Linux, "/usr", "share", "Linux’s own"),
+        (Os::Linux, "/h/.config", "app", "apps keep their state there"),
+        (Os::Mac, "/Volumes", "Backup", "is a volume"),
+        (Os::Mac, "/h/Library", "Mail", "apps keep their state there"),
+        (Os::HERE, "/h", "Music", "home folder’s own"),
+        (Os::HERE, "/", "h", "Your home folder"),
+        (Os::HERE, "/h/work", "big", "offered"),
+    ] {
+        let path = format!("/way/{name}");
+        let facts = Facts { folder: Some(at(really_in)), ..facts(&path, "folder") };
+        let policy = Policy { os, known: &known, source: &source };
+        let said = policy.refusal(&item(&path), &facts);
+        let said = said.as_deref().unwrap_or("offered");
+        assert!(said.contains(expected), "{really_in}/{name} on {os:?}: {said}");
+    }
 }
 
 #[test]
@@ -171,6 +194,8 @@ fn a_repository_inside_keeps_it_there_and_so_does_one_that_may_be() {
 
 #[test]
 fn a_name_or_a_number_is_typed_where_it_matters() {
+    let (none, shop) = (&known(&[]), &known(&["/h/code/shop"]));
+    let api = &known(&["/h/code/api"]);
     let known = known(&["/h/code/shop", "/h/code/api"]);
     let source = scan_of("/h");
     let of = |path: &str, class, size| {
@@ -178,9 +203,6 @@ fn a_name_or_a_number_is_typed_where_it_matters() {
         let place = known.place(&item.path, &facts(path, "folder"));
         (item, place)
     };
-    let none = HashSet::new();
-    let shop: HashSet<PathBuf> = [at("/h/code/shop")].into();
-    let api: HashSet<PathBuf> = [at("/h/code/api")].into();
     let typed = |items: &[(Item, Place)], tabs, production| {
         Policy { os: Os::Mac, known: &known, source: &source }.typed(items, tabs, production)
     };
@@ -188,20 +210,20 @@ fn a_name_or_a_number_is_typed_where_it_matters() {
     let build = of("/h/code/shop/dist", Class::Build, 10);
     let other = of("/h/code/api/target", Class::Build, 10);
     let says = |text: &str| Some(text.to_owned());
-    assert_eq!(typed(std::slice::from_ref(&build), &shop, &none), None);
-    assert_eq!(typed(std::slice::from_ref(&deps), &shop, &none), says("shop"));
-    assert_eq!(typed(std::slice::from_ref(&deps), &none, &none), None);
-    assert_eq!(typed(std::slice::from_ref(&other), &none, &api), says("api"));
-    assert_eq!(typed(&[build, other], &none, &api), says("2 folders"));
+    assert_eq!(typed(std::slice::from_ref(&build), shop, none), None);
+    assert_eq!(typed(std::slice::from_ref(&deps), shop, none), says("shop"));
+    assert_eq!(typed(std::slice::from_ref(&deps), none, none), None);
+    assert_eq!(typed(std::slice::from_ref(&other), none, api), says("api"));
+    assert_eq!(typed(&[build, other], none, api), says("2 folders"));
     let many = vec![deps; 11];
-    assert_eq!(typed(&many, &none, &none), says("11 folders"));
-    assert_eq!(typed(&many[1..], &none, &none), None);
+    assert_eq!(typed(&many, none, none), says("11 folders"));
+    assert_eq!(typed(&many[1..], none, none), None);
     let mut big = of("/h/work/big", Class::NotRecognised, NAME_TYPED_FROM);
-    assert_eq!(typed(std::slice::from_ref(&big), &none, &none), says("big"));
+    assert_eq!(typed(std::slice::from_ref(&big), none, none), says("big"));
     big.0.size = Some(NAME_TYPED_FROM - 1);
-    assert_eq!(typed(std::slice::from_ref(&big), &none, &none), None);
+    assert_eq!(typed(std::slice::from_ref(&big), none, none), None);
     big.0.size = None;
-    assert_eq!(typed(&[big], &none, &none), says("big"), "not known: it may be large");
+    assert_eq!(typed(&[big], none, none), says("big"), "not known: it may be large");
 }
 
 #[test]

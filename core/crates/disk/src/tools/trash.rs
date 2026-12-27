@@ -42,17 +42,18 @@ impl Asked {
 /// What is known around a folder now.
 struct Now {
     known: Known,
-    with_a_tab: HashSet<PathBuf>,
-    production: HashSet<PathBuf>,
+    with_a_tab: Known,
+    production: Known,
 }
 
 impl Now {
     fn read(scene: &dyn Scene, home: &Path) -> Self {
         let checkouts = scene.checkouts();
         let with_a_tab = checkouts.iter().filter(|one| !one.tabs.is_empty());
+        let with_a_tab = with_a_tab.map(|one| one.path.clone());
         Self {
-            with_a_tab: with_a_tab.map(|one| one.path.clone()).collect(),
-            production: scene.production(),
+            with_a_tab: Known::new(&Computer, home, with_a_tab),
+            production: Known::new(&Computer, home, scene.production()),
             known: Known::new(&Computer, home, checkouts.into_iter().map(|one| one.path)),
         }
     }
@@ -110,6 +111,7 @@ impl Agents {
         let reading = latest.reading;
         let source = reading.source();
         let now = Now::read(&*self.scene, &self.out.home);
+        let own = Known::new(&Computer, &self.out.home, [checkout.to_owned()]);
         let mut left = Vec::new();
         let mut rows = Vec::new();
         for folder in folders {
@@ -126,7 +128,7 @@ impl Agents {
             let facts = Facts::read(&Computer, &path, &self.out.home);
             let place = now.known.place(&path, &facts);
             let is_own = match &place {
-                Place::Checkout(its) => its == checkout,
+                Place::Checkout(its) => its == checkout || now.known.is_among(its, &own),
                 // The rules say what is wrong with that.
                 Place::Repository(_) => true,
                 Place::Outside => false,

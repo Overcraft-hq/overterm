@@ -23,7 +23,24 @@ pub struct Node {
     pub is_mount: bool,
 }
 
-/// What lies where. Folders on the way to something are made with it.
+/// A path of this computer's kind for one that is written as `/w/shop`: on
+/// Windows only one with a drive is whole.
+pub fn at(path: &str) -> PathBuf {
+    if cfg!(windows) { format!("C:{path}").into() } else { path.into() }
+}
+
+/// The drive, on Windows, and the rest.
+fn apart(path: &Path) -> (&str, &Path) {
+    let rest = path.to_str().filter(|_| cfg!(windows)).and_then(|path| path.strip_prefix("C:"));
+    rest.map_or(("", path), |rest| ("C:", Path::new(rest)))
+}
+
+fn at_drive(drive: &str, path: &Path) -> PathBuf {
+    if drive.is_empty() { path.to_owned() } else { format!("{drive}{}", path.display()).into() }
+}
+
+/// What lies where. Folders on the way to something are made with it. It has one
+/// drive, and takes a path without it for the same.
 #[derive(Debug, Default)]
 pub struct Disk {
     nodes: Mutex<BTreeMap<PathBuf, Node>>,
@@ -32,6 +49,8 @@ pub struct Disk {
     shares_silently: bool,
     /// The room on each disk.
     space: Mutex<BTreeMap<u64, Space>>,
+    /// Other names of folders, each with where it leads.
+    ways: Mutex<Vec<(PathBuf, PathBuf)>>,
     /// Every folder that was listed, in order.
     pub listed: Mutex<Vec<PathBuf>>,
 }
@@ -65,7 +84,25 @@ impl Disk {
         Node { look, sharing: None, trouble: None, is_mount: false }
     }
 
+    /// Another name for the folder at `to`, as a link is or a short name.
+    pub fn way(&self, from: &str, to: &str) -> &Self {
+        lock(&self.ways).push((from.into(), to.into()));
+        self
+    }
+
+    /// Where a path leads, without the drive.
+    fn led(&self, path: &Path) -> PathBuf {
+        let path = apart(path).1;
+        let ways = lock(&self.ways);
+        let led = |(from, to): &(PathBuf, PathBuf)| {
+            let rest = path.strip_prefix(from).ok()?;
+            Some(to.join(rest).components().collect())
+        };
+        ways.iter().find_map(led).unwrap_or_else(|| path.to_owned())
+    }
+
     fn put(&self, path: &Path, node: Node) {
+        let path = &*self.led(path);
         let volume = node.look.identity.volume;
         lock(&self.nodes).insert(path.to_owned(), node);
         for parent in path.ancestors().skip(1) {
@@ -93,7 +130,7 @@ impl Disk {
 
     /// Changes what is there.
     pub fn with(&self, path: &str, change: impl FnOnce(&mut Node)) -> &Self {
-        change(lock(&self.nodes).get_mut(Path::new(path)).unwrap());
+        change(lock(&self.nodes).get_mut(&self.led(Path::new(path))).unwrap());
         self
     }
 
@@ -120,7 +157,8 @@ impl Disk {
     }
 
     pub fn remove(&self, path: &Path) {
-        lock(&self.nodes).retain(|one, _| !one.starts_with(path));
+        let path = self.led(path);
+        lock(&self.nodes).retain(|one, _| !one.starts_with(&path));
     }
 
     pub fn set_space(&self, volume: u64, available: u64) {
@@ -129,7 +167,10 @@ impl Disk {
     }
 
     fn find(&self, path: &Path) -> io::Result<Node> {
-        lock(&self.nodes).get(path).cloned().ok_or_else(|| io::ErrorKind::NotFound.into())
+        lock(&self.nodes)
+            .get(&self.led(path))
+            .cloned()
+            .ok_or_else(|| io::ErrorKind::NotFound.into())
     }
 }
 
@@ -143,7 +184,9 @@ impl Files for Disk {
     }
 
     fn real(&self, path: &Path) -> io::Result<PathBuf> {
-        self.find(path).map(|_| path.to_owned())
+        let led = self.led(path);
+        let real = at_drive(apart(path).0, &led);
+        self.find(path).map(|_| real)
     }
 
     fn is_mount(&self, path: &Path) -> bool {
@@ -186,7 +229,8 @@ impl Reader for &Disk {
             let name: OsString = path.file_name().unwrap().to_owned();
             Entry { name, look, may_share: node.sharing.is_some(), is_mount: node.is_mount }
         };
-        let is_in = |(path, _): &(&PathBuf, &Node)| path.parent() == Some(folder);
+        let folder = self.led(folder);
+        let is_in = |(path, _): &(&PathBuf, &Node)| path.parent() == Some(&folder);
         let entries: Vec<Entry> = lock(&self.nodes).iter().filter(is_in).map(entry).collect();
         for some in entries.chunks(3) {
             if each(some).is_break() {

@@ -348,7 +348,7 @@ impl Cleaner {
     /// A test or a scenario moves and deletes nothing of the person's.
     fn of_another_run(&self, path: &Path, facts: &Facts) -> Option<String> {
         let own = self.own.as_ref()?;
-        let real = facts.folder.as_ref()?.join(path.file_name()?);
+        let real = facts.real(path)?;
         let is_own = own.iter().any(|own| real != *own && real.starts_with(own));
         (!is_own).then(|| "A test run reaches only what is in its own folders.".to_owned())
     }

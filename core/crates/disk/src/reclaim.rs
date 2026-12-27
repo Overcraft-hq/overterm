@@ -12,7 +12,6 @@
 //! Then what goes on in it now. What couldn't be read counts as a reason.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use jiff::{SignedDuration, Timestamp};
@@ -262,17 +261,22 @@ impl Policy<'_> {
         if !is_plain(path) {
             return Some(format!("“{name}” isn’t given by a plain path: never moved."));
         }
-        if path == home || home.starts_with(path) {
+        if self.known.holds_home(path, facts) {
             return Some(format!("Your home folder is never moved to the {trash}."));
         }
-        let names = names(path);
-        if os == Os::Mac && names.len() == 2 && names[0] == "Volumes" {
+        // As it is written, and where that leads: through a link, or by a short
+        // name, one of these looks like any other.
+        let real = facts.real(path);
+        let real = real.as_deref().unwrap_or(path);
+        let (given, real_names) = (names(path), names(real));
+        let is_volume = |names: &[Cow<'_, str>]| names.len() == 2 && names[0] == "Volumes";
+        if os == Os::Mac && (is_volume(&given) || is_volume(&real_names)) {
             return Some(format!("“{name}” is a volume: eject it in Finder, never the Trash."));
         }
-        if is_the_systems(os, &names) {
+        if is_the_systems(os, &given) || is_the_systems(os, &real_names) {
             return Some(format!("“{name}” is {}’s own: never moved to the {trash}.", os.name()));
         }
-        if path.parent() == Some(home) {
+        if self.known.is_the_homes(path, facts) {
             return Some(format!(
                 "“{name}” is one of your home folder’s own: a scan can open it, not take it whole."
             ));
@@ -303,7 +307,8 @@ impl Policy<'_> {
             ));
         }
         // The list of caches names some of these folders itself.
-        if (os == Os::Mac || *self.source != Source::Caches) && is_an_apps(os, path, home) {
+        let is_an_apps = is_an_apps(os, path, home) || is_an_apps(os, real, self.known.real_home());
+        if (os == Os::Mac || *self.source != Source::Caches) && is_an_apps {
             let folder = path.parent().map(text::name).unwrap_or_default();
             return Some(format!(
                 "“{name}” is one of the folders in “{folder}”: apps keep their state there."
@@ -438,12 +443,14 @@ impl Policy<'_> {
     /// What has to be typed before these go together: a large one's name that
     /// no rule knows; the checkout's, for dependencies where a tab is open and
     /// for anything in one that the person marked as production; their number,
-    /// when they are many or several and one of them asks.
+    /// when they are many or several and one of them asks. The checkouts with a
+    /// tab and those marked are [`Known`] too, so that one is found by whichever
+    /// path it is given.
     pub fn typed(
         &self,
         items: &[(Item, Place)],
-        with_a_tab: &HashSet<PathBuf>,
-        production: &HashSet<PathBuf>,
+        with_a_tab: &Known,
+        production: &Known,
     ) -> Option<String> {
         let count = || format!("{} folders", items.len());
         if items.len() > COUNT_TYPED_ABOVE {
@@ -455,8 +462,9 @@ impl Policy<'_> {
                 let is_scanned = matches!(self.source, Source::Folders { .. });
                 return (is_scanned && is_large).then(|| item.name());
             };
-            let is_open = item.class == Some(Class::Dependencies) && with_a_tab.contains(checkout);
-            (is_open || production.contains(checkout)).then(|| text::name(checkout))
+            let is_among = |others| self.known.is_among(checkout, others);
+            let is_open = item.class == Some(Class::Dependencies) && is_among(with_a_tab);
+            (is_open || is_among(production)).then(|| text::name(checkout))
         };
         let first = items.iter().find_map(asks)?;
         Some(if items.len() == 1 { first } else { count() })

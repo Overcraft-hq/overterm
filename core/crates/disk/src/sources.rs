@@ -138,11 +138,12 @@ pub fn source_of<'a>(sources: &'a [Box<dyn Source>], row: &str) -> Option<&'a dy
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::made::at;
 
     struct Own(Vec<SourceRow>);
 
     fn root() -> PathBuf {
-        PathBuf::from(if cfg!(windows) { "C:/h/own" } else { "/h/own" })
+        at("/h/own")
     }
 
     impl Source for Own {

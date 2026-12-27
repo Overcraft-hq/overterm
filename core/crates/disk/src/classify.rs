@@ -16,6 +16,8 @@ use crate::tree::{Folder, Scan};
 const MOST: usize = 400;
 /// So many folders above one are looked at for its marker.
 const ABOVE: usize = 32;
+/// So many above one for the checkout that it is in.
+const MOST_ABOVE: usize = 64;
 
 /// What the folders of a scan are.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -196,6 +198,16 @@ pub(crate) fn is_plain(path: &Path) -> bool {
         && !path.components().any(|part| matches!(part, Component::ParentDir | Component::CurDir))
 }
 
+/// Where `path` really is, and `checkout`, one of the folders above it. Known by
+/// what it is: the two may be written differently. `None`: it isn't in it.
+fn found_in(files: &dyn Files, path: &Path, checkout: &Path) -> Option<(PathBuf, PathBuf)> {
+    let itself = files.look_through(checkout).ok()?.identity;
+    let real = files.real(path.parent()?).ok()?.join(path.file_name()?);
+    let is_it = |folder: &&Path| files.look(folder).is_ok_and(|look| look.identity == itself);
+    let top = real.ancestors().skip(1).take(MOST_ABOVE).find(is_it)?.to_owned();
+    Some((real, top))
+}
+
 /// A folder classed again at the press, all of it read from the disk now.
 ///
 /// # Errors
@@ -207,9 +219,12 @@ pub fn class_now(
     path: &Path,
     checkout: &Path,
 ) -> Result<Now, String> {
-    let is_in = is_plain(path) && path != checkout;
-    let Some(from_top) = from_top(path, checkout).filter(|_| is_in) else {
+    let found = is_plain(path).then(|| found_in(files, path, checkout)).flatten();
+    let Some((path, checkout)) = &found else {
         return Err("It is not inside the checkout it was listed in.".to_owned());
+    };
+    let Some(from_top) = from_top(path, checkout) else {
+        return Err(format!("The path of “{}” isn’t text: git can’t be asked.", text::name(path)));
     };
     const STATE: Now = Now { class: Class::State, comes_back: None };
     let parts: Vec<&str> = from_top.split('/').collect();
@@ -253,7 +268,10 @@ pub fn nested_repository(files: &dyn Files, path: &Path, checkout: &Path) -> Opt
         .ancestors()
         .skip(1)
         .take_while(|folder| *folder != checkout && folder.starts_with(checkout));
-    between.take(64).find(|folder| files.look(&folder.join(".git")).is_ok()).map(Path::to_owned)
+    between
+        .take(MOST_ABOVE)
+        .find(|folder| files.look(&folder.join(".git")).is_ok())
+        .map(Path::to_owned)
 }
 
 /// The repositories inside a folder.

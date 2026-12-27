@@ -1280,6 +1280,11 @@ cleaned.
   it, a repository inside. Its folder is held open while it goes, and what
   arrived in the trash is compared with what was meant; if it is something else
   it is put back and the rest stays. Nothing falls back to deleting.
+- **A path says where to look, not what is there.** The home folder, a checkout,
+  one that is marked as production and the system's own folders are known by what
+  a path leads to: through a link, in other capitals, by a short name of Windows
+  they are the same. Git is asked in any capitals where the disk takes `Dist` for
+  `dist`, for it goes on tracking the first when the folder is the second.
 - **Everything is tested over a made-up disk**, the rules of all three systems on
   each of them; what the systems really say, and all that is moved or deleted,
   in folders the tests make. An isolated run moves nothing outside its own.
@@ -1302,7 +1307,7 @@ measured there, and each says why nothing of it goes.
 and `.venv` as caches; a folder's own rule goes first here, so that they are Build
 output and Dependencies and can go. A walk that is too deep in one place goes
 on in the others. Git is asked for many folders at once, by names that it can't
-take for patterns. Production is only what the person marked.
+take for patterns and in any capitals. Production is only what the person marked.
 
 In release, on an M1 Max with APFS and on a Core i7-6700 of 2015 with ext4;
 empty files, fifty in a folder:
@@ -1323,7 +1328,10 @@ others.
 
 ### To compare by hand on Windows
 
-Its half compiles and is tested on GitHub's Windows machine alone. A person
+Its half compiles and is tested on GitHub's Windows machine alone: also that a
+folder which is held can't be renamed, nor one above it; that files only for
+reading go, and one in use stops it; that of a junction only the junction goes. A
+person
 should see that
 
 - a folder's size is Explorer's "size on disk", with compressed files, with

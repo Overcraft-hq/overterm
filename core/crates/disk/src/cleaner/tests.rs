@@ -109,6 +109,27 @@ fn what_was_agreed_to_goes_to_the_trash_and_nothing_else() {
     assert!(outcome.said(&desk.known.home).is_empty());
 }
 
+/// A tab has the checkout by another path than the scan.
+#[test]
+fn a_checkout_is_the_same_one_by_another_path() {
+    let desk = Desk::new(shop());
+    let other = desk.shop.other_path();
+    let known = Known::new(&Computer, &desk.known.home, [other.clone()]);
+    let desk = Desk { known, ..desk };
+    let why = desk.why(desk.listed("src", Class::Build), &quiet);
+    assert!(why.contains("Read again now: No rule recognises “src”"), "{why}");
+    let itself = desk.why(desk.item(desk.shop.path(), None), &quiet);
+    assert!(itself.contains("is a checkout Overterm knows"), "{itself}");
+    let dist = desk.listed("dist", Class::Build);
+    let node_modules = desk.item(&other.join("node_modules"), Some(Class::Dependencies));
+    let outcome = desk.go(vec![dist], &quiet);
+    assert_eq!(outcome.gone, [desk.shop.path().join("dist")], "{outcome:?}");
+    // The scan's path is the other one.
+    let source = Source::Folders { root: other.clone(), volume: None, is_partial: false };
+    let outcome = Desk { source, ..desk }.go(vec![node_modules], &quiet);
+    assert_eq!(outcome.gone, [other.join("node_modules")], "{outcome:?}");
+}
+
 #[test]
 fn a_row_says_at_once_why_it_isnt_offered() {
     let desk = Desk::new(shop());
