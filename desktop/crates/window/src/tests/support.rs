@@ -5,14 +5,17 @@ use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, App, AppContext as _, Bounds, Context, Entity, EntityId, FocusHandle, Modifiers,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, SharedString,
-    Task, TestAppContext, VisualTestContext, Window, div, point, prelude::*, px, size,
+    AnyView, App, AppContext as _, Bounds, Context, Entity, EntityId, FocusHandle, KeyUpEvent,
+    Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    Render, SharedString, Task, TestAppContext, VisualTestContext, Window, div, point, prelude::*,
+    px, size,
 };
 use overterm_layout::{PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::{About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, Workspace};
+use crate::{
+    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList, Workspace,
+};
 
 /// Where a file would be: it takes the keyboard, and that is all.
 pub(crate) struct Page(FocusHandle);
@@ -199,12 +202,16 @@ impl Host for Scripted {
     }
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
-        let board = |about: &'static About| {
+        let board = |about: &'static About, cx: &mut Context<Workspace>| {
             let focus = cx.focus_handle();
             let view = cx.new(|_| Page(focus.clone()));
             Rc::new(Board { about, view, focus, told: self.told.clone() }) as Rc<dyn Panel>
         };
-        self.boards.get().iter().map(board).collect()
+        let panel = |about: &'static About| match about.id == TAB_LIST.id {
+            true => Rc::new(TabList::new(cx)) as Rc<dyn Panel>,
+            false => board(about, cx),
+        };
+        self.boards.get().iter().map(panel).collect()
     }
 
     fn sidebar(&self, _: &App) -> Sidebar {
@@ -359,6 +366,15 @@ impl Stage {
     /// The question that stands: what it asks, and what it says below.
     pub fn question(&mut self) -> Option<(String, String)> {
         self.cx.pending_prompt()
+    }
+
+    /// Keys let go of too: a button is pushed by that.
+    pub fn push(&mut self, keys: &'static str) {
+        for key in keys.split(' ') {
+            self.cx.simulate_keystrokes(key);
+            let keystroke = Keystroke::parse(key).unwrap();
+            self.cx.simulate_event(KeyUpEvent { keystroke });
+        }
     }
 
     pub fn answer(&mut self, answer: &str) {

@@ -61,6 +61,19 @@ impl Icon {
         "<path d='M4 12h16M12 3v5.5M9.5 6.2L12 8.7l2.5-2.5M12 21v-5.5M9.5 17.8L12 15.3l2.5 2.5'/>"
     ));
 
+    // The islands, and the list of what is in them.
+    pub const LIST: Self =
+        Self(line!("<path d='M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1'/>"));
+    pub const FOCUS: Self = Self(line!(
+        "<circle cx='12' cy='12' r='6.5'/><path d='M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5'/>"
+    ));
+    /// One that is heard by all.
+    pub const BROADCAST: Self = Self(line!(
+        "<circle cx='12' cy='12' r='1.6'/><path d='M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13'/>"
+    ));
+    pub const SEARCH: Self =
+        Self(line!("<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5l5 5'/>"));
+
     pub const PLUS: Self = Self(line!("<path d='M12 4.5v15M4.5 12h15'/>"));
     pub const CLOSE: Self = Self(line!(bold "<path d='M6 6l12 12M18 6L6 18'/>"));
     pub const CHECK: Self = Self(line!(bold "<path d='M5 12.5l4.5 4.5L19 7.5'/>"));
@@ -207,6 +220,10 @@ mod tests {
         ];
         let renderer = gpui::SvgRenderer::new(std::sync::Arc::new(()));
         for icon in symbols.map(Icon::from).into_iter().chain([
+            Icon::LIST,
+            Icon::FOCUS,
+            Icon::BROADCAST,
+            Icon::SEARCH,
             Icon::PLUS,
             Icon::CLOSE,
             Icon::CHECK,

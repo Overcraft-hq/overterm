@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gpui::{AnyWindowHandle, App, AsyncWindowContext, Context, PromptLevel, Window, WindowHandle};
 use overterm_layout::{
-    GRACE, GroupId, Opening, PaneId, Tab, TabColor, TabId, close_words, ending_words,
+    GRACE, GroupId, PaneId, Placement, Tab, TabColor, TabId, close_words, ending_words,
 };
 
 use crate::keys::{self, ReopenTab};
@@ -143,7 +143,7 @@ impl Workspace {
         };
         let why = MenuItem::new("Pinned: unpin to close", |_, _| {}).enabled(false);
         let entries = vec![why.into(), Entry::Line, MenuItem::new("Unpin Tab", unpin).into()];
-        let at = self.under(id);
+        let at = self.below(id);
         self.open_menu(entries, at, window, cx);
     }
 
@@ -344,8 +344,10 @@ impl Workspace {
                 self.tabs.selected_id()
             }
             None => {
-                let opening = Opening::Here;
-                Some(self.open_terminal(closed.directory, opening, after, window, cx))
+                // Where it was, not where a new one would be.
+                let focused = self.tabs.focused_group().map(|it| it.id);
+                let placement = focused.map_or(Placement::Loose, Placement::Join);
+                Some(self.place_terminal(closed.directory, placement, after, window, cx))
             }
         };
         let Some(id) = id else { return };

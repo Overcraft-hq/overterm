@@ -3,7 +3,7 @@
 //! that nothing of theirs is on.
 
 use ghostty_config::{Action, BoundKey, Keybinds, Modifiers, Trigger};
-use gpui::{App, KeyBinding, KeyBindingContextPredicate, actions};
+use gpui::{App, KeyBinding, KeyBindingContextPredicate, Keystroke, actions};
 
 use crate::panel::About;
 
@@ -23,8 +23,23 @@ actions!(
         FocusFront,
         NextColumn,
         PreviousColumn,
+        /// The tabs that are marked, or the one in front, as an island.
+        GroupTabs,
+        SwitchGroup,
+        /// Only the island you are in, or all of them again.
+        FocusGroup,
+        StashGroup,
+        /// One line for every tab of the island you are in.
+        Broadcast,
+        /// After the first of two keys, that it was not meant.
+        Nevermind,
     ]
 );
+
+/// To the island at this place in the strip, from 1.
+#[derive(Clone, PartialEq, gpui::Action)]
+#[action(namespace = window, no_json)]
+pub struct GoToGroup(pub usize);
 
 /// A panel or a page, by its id: shown, or put away when it has the keyboard.
 #[derive(Clone, PartialEq, gpui::Action)]
@@ -40,19 +55,38 @@ fn does<A: gpui::Action + Default>() -> Box<dyn gpui::Action> {
     Box::new(A::default())
 }
 
+fn to_group<const N: usize>() -> Box<dyn gpui::Action> {
+    Box::new(GoToGroup(N))
+}
+
 /// On a Mac, and elsewhere. There every one is with Ctrl and Shift, which a
-/// program in a terminal is never sent; what would need another has none. And
-/// none is one that the editor has.
-const OWN: [(&str, Option<&str>, Does); 9] = [
-    ("cmd-shift-t", Some("ctrl-shift-r"), does::<ReopenTab>),
-    ("ctrl-cmd-[", Some("ctrl-shift-["), does::<GoBack>),
-    ("ctrl-cmd-]", Some("ctrl-shift-]"), does::<GoForward>),
-    ("alt-cmd-down", Some("ctrl-shift-y"), does::<NextAttention>),
-    ("cmd-b", Some("ctrl-shift-b"), does::<ToggleSidebar>),
-    ("ctrl-alt-cmd-1", Some("ctrl-shift-s"), does::<FocusSidebar>),
-    ("ctrl-alt-cmd-2", None, does::<FocusFront>),
-    ("f6", None, does::<NextColumn>),
-    ("shift-f6", None, does::<PreviousColumn>),
+/// program in a terminal is never sent; what would need another has none. The
+/// islands' are two, one after the other: the letters are used up. None is one
+/// that the editor has.
+const OWN: [(&str, Option<&str>, Does, &str); 23] = [
+    ("cmd-shift-t", Some("ctrl-shift-r"), does::<ReopenTab>, "Reopen Closed Tab"),
+    ("ctrl-cmd-[", Some("ctrl-shift-["), does::<GoBack>, "Go Back"),
+    ("ctrl-cmd-]", Some("ctrl-shift-]"), does::<GoForward>, "Go Forward"),
+    ("alt-cmd-down", Some("ctrl-shift-y"), does::<NextAttention>, "Next Tab That Wants You"),
+    ("cmd-b", Some("ctrl-shift-b"), does::<ToggleSidebar>, "Toggle Sidebar"),
+    ("ctrl-alt-cmd-1", Some("ctrl-shift-s"), does::<FocusSidebar>, "Go to Sidebar"),
+    ("ctrl-alt-cmd-2", None, does::<FocusFront>, "Go to Tab"),
+    ("f6", None, does::<NextColumn>, "Next Column"),
+    ("shift-f6", None, does::<PreviousColumn>, "Previous Column"),
+    ("ctrl-cmd-n", Some("ctrl-shift-g n"), does::<GroupTabs>, "Group Selected Tabs"),
+    ("ctrl-cmd-g", Some("ctrl-shift-g g"), does::<SwitchGroup>, "Group Switcher"),
+    ("ctrl-cmd-f", Some("ctrl-shift-g f"), does::<FocusGroup>, "Focus on This Group"),
+    ("ctrl-cmd-s", Some("ctrl-shift-g s"), does::<StashGroup>, "Stash Group"),
+    ("ctrl-cmd-b", Some("ctrl-shift-g b"), does::<Broadcast>, "Broadcast Input to Group"),
+    ("ctrl-cmd-1", Some("ctrl-shift-g 1"), to_group::<1>, "Go to Group 1"),
+    ("ctrl-cmd-2", Some("ctrl-shift-g 2"), to_group::<2>, "Go to Group 2"),
+    ("ctrl-cmd-3", Some("ctrl-shift-g 3"), to_group::<3>, "Go to Group 3"),
+    ("ctrl-cmd-4", Some("ctrl-shift-g 4"), to_group::<4>, "Go to Group 4"),
+    ("ctrl-cmd-5", Some("ctrl-shift-g 5"), to_group::<5>, "Go to Group 5"),
+    ("ctrl-cmd-6", Some("ctrl-shift-g 6"), to_group::<6>, "Go to Group 6"),
+    ("ctrl-cmd-7", Some("ctrl-shift-g 7"), to_group::<7>, "Go to Group 7"),
+    ("ctrl-cmd-8", Some("ctrl-shift-g 8"), to_group::<8>, "Go to Group 8"),
+    ("ctrl-cmd-9", Some("ctrl-shift-g 9"), to_group::<9>, "Go to Group 9"),
 ];
 
 fn key(mac: &'static str, other: Option<&'static str>) -> Option<&'static str> {
@@ -61,7 +95,21 @@ fn key(mac: &'static str, other: Option<&'static str>) -> Option<&'static str> {
 
 /// Those that this system has.
 fn own() -> impl Iterator<Item = (&'static str, Does)> {
-    OWN.into_iter().filter_map(|(mac, other, does)| Some((key(mac, other)?, does)))
+    OWN.into_iter().filter_map(|(mac, other, does, _)| Some((key(mac, other)?, does)))
+}
+
+/// What may follow a key that is the first of two: the second, and what it
+/// does then.
+pub(crate) fn after(first: &Keystroke) -> Vec<(String, &'static str)> {
+    let is_it = |key: &'static str| {
+        let key = Keystroke::parse(key).expect("a key of ours");
+        key.key == first.key && key.modifiers == first.modifiers
+    };
+    let two = OWN.into_iter().filter_map(|(mac, other, _, name)| {
+        let (one, second) = key(mac, other)?.split_once(' ')?;
+        is_it(one).then(|| (words(&trigger(second)), name))
+    });
+    two.collect()
 }
 
 fn panel_key(about: &About) -> Option<&'static str> {
@@ -80,9 +128,10 @@ fn binding(key: &str, action: Box<dyn gpui::Action>, cx: &App) -> KeyBinding {
     KeyBinding::load(&heard, action, Some(place), true, None, cx).expect("a key of ours")
 }
 
-/// The same key as Ghostty writes it.
+/// The same key as Ghostty writes it; of two, the first.
 fn trigger(key: &str) -> Trigger {
-    let line = format!("{}=ignore", key.replace('-', "+"));
+    let first = key.split(' ').next().unwrap_or(key);
+    let line = format!("{}=ignore", first.replace('-', "+"));
     let keys = Keybinds::of(&[&line]);
     keys.iter().next().expect("a key").trigger
 }
@@ -93,9 +142,12 @@ pub fn bind_keys(theirs: &Keybinds, panels: &[&'static About], cx: &mut App) {
     let free = |key: &str| theirs.iter().all(|it| it.trigger != trigger(key));
     let panels = panels.iter().filter_map(|it| Some((panel_key(it)?, it.id)));
     let panels = panels.map(|(key, id)| (key, Box::new(ShowPanel(id)) as Box<dyn gpui::Action>));
-    let all = own().map(|(key, does)| (key, does())).chain(panels);
-    let all = all.filter(|(key, _)| free(key)).map(|(key, action)| binding(key, action, cx));
-    let all: Vec<_> = all.collect();
+    let mut all: Vec<_> = own().map(|(key, does)| (key, does())).chain(panels).collect();
+    if !cfg!(target_os = "macos") {
+        all.push(("ctrl-shift-g escape", Box::new(Nevermind)));
+    }
+    let all = all.into_iter().filter(|(key, _)| free(key));
+    let all: Vec<_> = all.map(|(key, action)| binding(key, action, cx)).collect();
     cx.bind_keys(all);
 }
 
@@ -112,7 +164,12 @@ pub(crate) fn words_of_own<A: gpui::Action + Default>(cx: &App) -> Option<String
     let action = A::default();
     is_bound(&action, cx)?;
     let mut own = own().filter(|(_, does)| does().partial_eq(&action));
-    own.next().map(|(key, _)| words(&trigger(key)))
+    own.next().map(|(key, _)| words_of_both(key))
+}
+
+/// One key, or two one after the other.
+fn words_of_both(key: &str) -> String {
+    key.split(' ').map(|it| words(&trigger(it))).collect::<Vec<_>>().join(" ")
 }
 
 pub(crate) fn words_of_panel(about: &'static About, cx: &App) -> Option<String> {
@@ -222,6 +279,25 @@ mod tests {
             bind_keys(&Keybinds::of(&[&line]), &[], cx);
             assert_eq!(words_of_own::<ReopenTab>(cx), None);
             assert!(words_of_own::<GoBack>(cx).is_some());
+            cx.clear_key_bindings();
+            bind_keys(&Keybinds::of(&["ctrl+super+f=new_window"]), &[], cx);
+            assert_eq!(words_of_own::<FocusGroup>(cx).is_none(), cfg!(target_os = "macos"));
         });
+    }
+
+    #[gpui::test]
+    fn two_keys_one_after_the_other(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| bind_keys(&Keybinds::new(), &[], cx));
+        let new = cx.update(|cx| words_of_own::<GroupTabs>(cx));
+        let leads = after(&Keystroke::parse("ctrl-shift-g").unwrap());
+        if cfg!(target_os = "macos") {
+            assert_eq!(new, Some("⌃⌘N".into()));
+            assert!(leads.is_empty());
+        } else {
+            assert_eq!(new, Some("Ctrl+Shift+G N".into()));
+            assert_eq!(leads[0], ("N".into(), "Group Selected Tabs"));
+            assert_eq!(leads.len(), 14);
+        }
+        assert!(after(&Keystroke::parse("ctrl-shift-r").unwrap()).is_empty());
     }
 }
