@@ -167,7 +167,7 @@ impl Agents {
             shown: HashMap::new(),
             closed: Vec::new(),
             is_due: false,
-            _setting: cx.subscribe(settings, |this, settings, _: &Changed, cx| {
+            _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
                 this.takes(Set::of(settings.read(cx)));
             }),
             _hearing: cx.spawn(async move |this, cx| {

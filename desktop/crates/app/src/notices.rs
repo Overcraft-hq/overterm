@@ -88,7 +88,7 @@ impl Told {
             is_due: false,
             unable: None,
             corner: None,
-            _setting: cx.subscribe(settings, |this, settings, _: &Changed, cx| {
+            _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
                 this.settings = Settings::read(|key| settings.read(cx).value(key));
                 this.changed(cx);
             }),
