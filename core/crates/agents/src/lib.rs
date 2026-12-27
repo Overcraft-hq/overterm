@@ -9,6 +9,8 @@
 //!   is, and when it is over.
 //! - [`card::Card`]: a tab as the list of all agents shows it, and which comes
 //!   first. [`logs`]: whose log is whose.
+//! - [`start::Start`]: how an agent is started, and which conversation it goes on
+//!   with; [`denials`], the commands that it is refused.
 //!
 //! What an agent shows somebody else may have written: a page that it read, a
 //! file's name, a command with a password in it. What leaves this crate to be
@@ -19,7 +21,9 @@
 pub mod answer;
 pub mod attention;
 pub mod card;
+pub mod denials;
 pub mod logs;
 pub mod question;
 pub mod screen;
 pub mod shown;
+pub mod start;

@@ -19,6 +19,9 @@ overterm-layout = { path = "../layout" }
 overterm-masking = { path = "../masking" }
 # What a command would have Terraform do: nobody allows that from afar.
 overterm-terraform = { path = "../terraform" }
+serde.workspace = true
+# What an agent takes as its settings for one start.
+serde_json = { workspace = true, features = ["raw_value"] }
 # What a session says of itself in its log.
 overterm-usage = { path = "../usage" }
 # Where a line had to end is counted in the terminal's columns.
@@ -27,4 +30,4 @@ unicode-width = "0.2"
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
 proptest.workspace = true
-serde_json.workspace = true
+toml.workspace = true
