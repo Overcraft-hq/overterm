@@ -4686,6 +4686,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-chart"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "overterm-checkpoints"
 version = "0.0.0"
 dependencies = [
@@ -5031,6 +5038,17 @@ name = "overterm-kube-metrics"
 version = "0.0.0"
 dependencies = [
  "overterm-kube-rows",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kube-prometheus"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-rows",
+ "overterm-masking",
  "proptest",
  "serde",
  "serde_json",

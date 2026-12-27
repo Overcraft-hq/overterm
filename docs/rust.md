@@ -30,6 +30,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
+| `core/crates/kube-prometheus` | a cluster's Prometheus: found, asked what it holds, and asked no more than it can bear |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
@@ -73,6 +74,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
 | `core/crates/pages` | a PDF's pages as pixels and their words, by a process of its own, `overterm-page` |
 | `core/crates/typefaces` | the computer's fonts, looked up for a process that can open none |
+| `core/crates/chart` | a chart over time up to where it is drawn: its lines as points at a size, ticks, what is under the pointer, its values as CSV |
 | `core/crates/table` | the rows of a CSV, TSV or JSON Lines file of any size, read where they are looked at |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
@@ -2638,6 +2640,33 @@ Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how an
 of it is drawn. The objects in the tests are made up, and git runs there in a folder
 of its own with nobody's configuration.
 
+## Charts over time (`overterm-chart`)
+
+`core/crates/chart` is what every chart of a page is made of: a cluster's, what runs on the
+computer, a query's result. A `Chart` is what is shown (series over a window of time, in one
+unit, what they are held against, the moments that are marked); a `Plot` is where all of it
+is at a size, in points on the screen. It knows of no page and draws nothing.
+
+**Who may draw with it**: any page, through one drawing that they share, so that a chart
+looks and answers the same everywhere. That drawing belongs with the window's shared parts
+and not to a page; it needs no number but those of the `Plot`. The colours are its own: a
+series has a place in the legend, which stays its own whatever is hidden, a level has dashes
+as well, for a colour alone tells nothing to some, and a marker has a tone.
+
+- **A gap is never nought.** Where nothing was measured there is no line, the pointer finds
+  nothing there, and the cell of the CSV is empty. A value that isn't a number is a gap too.
+- **A peak is seen.** Where there are more points than pixels each column keeps its lowest
+  and its highest.
+- **A sum is said only of what is one thing.** Lines that each have a limit of their own
+  aren't added up, and no part of a limit is said of them.
+- **What ended isn't said as now.** The sentence for who can't see a chart gives the last
+  value its time where the window goes on after it.
+- **At most fifty moments are marked**, the newest, and how many there were before them is
+  known (`earlier`).
+- **A name is somebody else's text.** In the CSV one that begins like a formula is made text,
+  as in the other lists that can be copied.
+- The caller says what a clock on the wall shows (`Zone`); the CSV's times are UTC.
+
 ## What a cluster uses
 
 `core/crates/kube-metrics` (`overterm-kube-metrics`) asks metrics-server while somebody
@@ -2665,6 +2694,36 @@ looks and keeps what it said. Like the crates beside it it has no connection and
 - **What an object says of itself is kept as it changes** (`history`): replicas, an
   autoscaler's numbers, a node's requests, a namespace's pods by phase. Of the objects only
   these are read (`objects`), and never a container's environment.
+
+`core/crates/kube-prometheus` (`overterm-kube-prometheus`) asks a cluster's Prometheus,
+through the API server and only where a person turned it on. `reads` is all of it together:
+what is shown goes in, and what was read comes out.
+
+- **It is asked first what it holds** (`profile`, once an hour): which metrics, scraped how
+  often and by whom, how far back. No two are set up alike, so each query is made for the
+  one it goes to, and a chart that can't be is said to be missing and why.
+- **What is there twice counts once.** Two Prometheuses in a pair, or a kubelet scraped by
+  two jobs, say every number twice; a sum over them would be double.
+- **Nothing is asked that nobody looks at**, and what two windows show is asked for once.
+- **What would cost too much isn't sent** (`cost`). A week over all namespaces of a large
+  cluster can take the server down for everybody: it is refused here, with what to pick
+  instead. All containers are read over six hours at most, a namespace's up to 2,000 series,
+  a query inside a query over 50 pods, and 50 namespaces are asked for by name.
+- **A name is only ever that name**, however it is spelled: nothing in it can end the string
+  it is in, or match another.
+- **A person's own queries read one workload** (`saved`): each selector has to name what is
+  shown, and nested or long ones are refused. An agent can't add one.
+- **Four at a time** (`turns`), two of them for agents, and what somebody looks at first. One
+  that was given up isn't sent any more.
+- **Only the newest points are asked for again** (`kept`): answers stay for five minutes, 12
+  MB together, by the stretch they are of.
+- **The largest are found first**, once for a stretch, and only those are drawn: a hundred
+  lines are no chart.
+- **No answer is believed to be short**: 8 MB, 2,000 series and 2,000 points of each are
+  read, and what is left out is said.
+- **It needs a proxy of its own**, which `overterm-kube` doesn't have yet: the one for a
+  cluster's objects refuses every path through a Service. A second one may let through the
+  two that `service` makes, and those alone.
 
 ## Terraform
 
