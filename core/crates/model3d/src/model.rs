@@ -1,6 +1,8 @@
 //! A 3D file as a preview draws it, whatever it was written as.
 
-use crate::error::{SENTENCE, plain};
+use overterm_reader::plain;
+
+use crate::error::SENTENCE;
 use crate::format::Format;
 
 /// The model: triangles, where they stand, what they are called and their

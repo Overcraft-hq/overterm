@@ -1,5 +1,8 @@
 use std::fmt;
 
+use overterm_reader::plain;
+use overterm_reader::wire::Damaged;
+
 /// Why there is no model, sorted by what a person can do about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -42,25 +45,6 @@ pub(crate) const SENTENCE: usize = 400;
 /// The longest a part's name is.
 pub(crate) const NAME: usize = 200;
 
-/// `text`, some of it out of a file, as it is safe to show: of one line, at
-/// most `most` characters, and with nothing in it that turns the text around
-/// it the other way.
-pub(crate) fn plain(text: &str, most: usize) -> String {
-    let shown =
-        |letter: &char| !matches!(letter, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
-    let mut letters = text.chars().filter(shown);
-    let mut plain: String = letters
-        .by_ref()
-        .take(most)
-        .map(|letter| if letter.is_control() { ' ' } else { letter })
-        .collect();
-    if letters.next().is_some() {
-        plain.pop();
-        plain.push('…');
-    }
-    plain
-}
-
 /// What stops a file being read, as the sentence the preview shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
@@ -98,6 +82,13 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// By the process that reads, if by anybody.
+impl From<Damaged> for Error {
+    fn from(_: Damaged) -> Self {
+        Self::new(Kind::Reader, "The 3D reader's answer couldn't be read.")
+    }
+}
+
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[cfg(test)]
@@ -105,10 +96,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_files_own_words_are_made_plain() {
-        assert_eq!(plain("a\nb\u{202E}c", 10), "a bc");
-        assert_eq!(plain("abcd", 4), "abcd");
-        assert_eq!(plain("abcde", 4), "abc…");
+    fn a_sentence_has_an_end() {
         assert_eq!(Error::damaged("é".repeat(5000)).sentence.chars().count(), SENTENCE);
     }
 }

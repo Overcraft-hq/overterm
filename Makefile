@@ -130,8 +130,8 @@ hooks:
 # pinned Rust from rust-toolchain.toml by itself.
 WITH_TOOLS := $(if $(shell command -v mise 2>/dev/null),mise exec --,)
 
-# The app, and the program it reads 3D files with, which lies beside it.
-RUST_PROGRAMS := --package overterm-app --package overterm-model3d --bins
+# The app, and the programs it reads files with, which lie beside it.
+RUST_PROGRAMS := --package overterm-app --package overterm-model3d --package overterm-pictures --bins
 
 ## rust: build the Rust app; CONFIG=debug (as for make app) the debug one
 rust:

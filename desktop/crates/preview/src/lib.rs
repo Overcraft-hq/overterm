@@ -20,6 +20,6 @@ pub use bitmap::Bitmap;
 pub use keys::{Command, bind_keys};
 pub use kind::{HEAD, Kind, Preview};
 pub use look::{Look, switch};
-pub use pane::PreviewPane;
+pub use pane::{PreviewPane, Readers};
 #[cfg(feature = "diagnose")]
 pub use surface::Seen;

@@ -1,0 +1,23 @@
+[package]
+name = "overterm-reader"
+description = "A file from anywhere, read by a program that can do nothing else: both halves of that"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# What the tests of such a program share.
+test-support = []
+
+[dependencies]
+overterm-platform = { path = "../platform" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Security",
+    "Win32_System_Threading",
+] }

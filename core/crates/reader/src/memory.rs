@@ -9,9 +9,6 @@ use std::io::Write;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::error::{Error, Kind};
-use crate::limits::size;
-
 static HELD: AtomicUsize = AtomicUsize::new(0);
 static MOST: AtomicUsize = AtomicUsize::new(usize::MAX);
 /// What is said past the limit, made while there is memory to make it, and
@@ -25,7 +22,7 @@ static LAST_WORDS: OnceLock<(File, Vec<u8>)> = OnceLock::new();
 ///
 /// ```no_run
 /// #[global_allocator]
-/// static MEMORY: overterm_model3d::process::Counted = overterm_model3d::process::Counted;
+/// static MEMORY: overterm_reader::Counted = overterm_reader::Counted;
 /// ```
 #[derive(Debug)]
 pub struct Counted;
@@ -75,22 +72,17 @@ unsafe impl GlobalAlloc for Counted {
     }
 }
 
-/// From here on `most` bytes, or `said` goes to `out` and the program ends.
+/// From here on `most` bytes, or `words` go to `out` and the program ends.
 /// Nothing but where [`Counted`] is the allocator.
-pub(super) fn limit(most: u64, out: File, said: impl FnOnce(&Error) -> Vec<u8>) {
-    let error = Error::new(
-        Kind::TooLarge,
-        format!("This file needs more than {} of memory to show, so it wasn't read.", size(most)),
-    );
-    let said = said(&error);
-    if LAST_WORDS.set((out, said)).is_ok() {
+pub(crate) fn limit(most: u64, out: File, words: Vec<u8>) {
+    if LAST_WORDS.set((out, words)).is_ok() {
         MOST.store(usize::try_from(most).unwrap_or(usize::MAX), Ordering::Relaxed);
     }
 }
 
 /// Called by an allocation: makes none.
 #[cold]
-fn over() -> ! {
+pub(crate) fn over() -> ! {
     // Another thread that comes here too says nothing.
     MOST.store(usize::MAX, Ordering::Relaxed);
     if let Some((out, said)) = LAST_WORDS.get() {

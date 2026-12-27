@@ -5,7 +5,9 @@ use std::path::Path;
 use gpui::TestAppContext;
 use image::{Rgba, RgbaImage};
 
-use super::{open, program, until};
+#[cfg(unix)]
+use super::{Readers, processes};
+use super::{can_read, open, until};
 
 fn write(path: &Path, size: (u32, u32), color: [u8; 4]) {
     // At once, as an editor of pictures would.
@@ -18,6 +20,7 @@ fn write(path: &Path, size: (u32, u32), color: [u8; 4]) {
 
 #[gpui::test]
 fn a_picture_that_is_written_again_is_shown_again(cx: &mut TestAppContext) {
+    let Some(_closing) = can_read() else { return };
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.png");
     write(&path, (40, 30), [255, 0, 0, 255]);
@@ -56,6 +59,7 @@ fn a_picture_that_is_written_again_is_shown_again(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn hidden_it_reads_nothing(cx: &mut TestAppContext) {
+    let Some(_closing) = can_read() else { return };
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.png");
     write(&path, (40, 30), [255, 0, 0, 255]);
@@ -79,6 +83,7 @@ fn hidden_it_reads_nothing(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn what_cannot_be_read_is_a_sentence(cx: &mut TestAppContext) {
+    let Some(_closing) = can_read() else { return };
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.png");
     std::fs::write(&path, b"\x89PNG\r\n\x1a\n\0\0").unwrap();
@@ -93,11 +98,7 @@ fn what_cannot_be_read_is_a_sentence(cx: &mut TestAppContext) {
 /// Through the program that reads 3D files, as the app does it.
 #[gpui::test]
 fn a_model_is_read_by_the_program_beside_the_app(cx: &mut TestAppContext) {
-    if !program().is_file() {
-        // `cargo test --workspace` builds it; this crate alone doesn't.
-        eprintln!("not run: overterm-model isn't built");
-        return;
-    }
+    let Some(_closing) = can_read() else { return };
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("sheet.stl");
     let stl = |corners: &str| {
@@ -127,23 +128,37 @@ fn a_model_is_read_by_the_program_beside_the_app(cx: &mut TestAppContext) {
     assert!(line(cx).unwrap().starts_with("30 × 10 × 0 mm"));
 }
 
-/// A reader that never answers is stopped, and so is one nobody waits for.
 #[cfg(unix)]
 #[gpui::test]
-fn reading_is_stopped_by_the_person_and_with_the_pane(cx: &mut TestAppContext) {
+fn a_model_is_stopped_by_the_person_and_with_the_pane(cx: &mut TestAppContext) {
+    is_stopped("a.stl", b"solid a\n", cx);
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_picture_is_stopped_by_the_person_and_with_the_pane(cx: &mut TestAppContext) {
+    is_stopped("a.png", b"\x89PNG\r\n\x1a\n\0\0", cx);
+}
+
+/// A reader that never answers is stopped, and so is one nobody waits for.
+#[cfg(unix)]
+fn is_stopped(name: &str, file: &[u8], cx: &mut TestAppContext) {
     use gpui::AppContext as _;
 
     cx.executor().allow_parking();
     let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("a.stl");
-    std::fs::write(&path, "solid a\n").unwrap();
-    let (slow, pids) = (folder.path().join("slow"), folder.path().join("pids"));
+    let path = folder.path().join(name);
+    std::fs::write(&path, file).unwrap();
+    let pids = folder.path().join("pids");
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/slow.sh");
-    std::os::unix::fs::symlink(script, &slow).unwrap();
+    for program in ["overterm-model", "overterm-picture"] {
+        std::os::unix::fs::symlink(script, folder.path().join(program)).unwrap();
+    }
+    let readers = Readers::in_folder(folder.path(), &processes());
 
     let cx = cx.add_empty_window();
     let pane = cx.update(|window, cx| {
-        let pane = cx.new(|cx| super::pane_with(slow, &path, window, cx));
+        let pane = cx.new(|cx| super::pane_with(readers, &path, window, cx));
         let shown = pane.clone();
         window.replace_root(cx, |_, _| super::Shown(shown));
         pane

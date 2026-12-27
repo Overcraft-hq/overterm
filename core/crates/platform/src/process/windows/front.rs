@@ -17,7 +17,7 @@ const CONSOLE: &str = "conhost.exe";
 /// The newest program that `first`, the terminal's, waits for if it is a
 /// shell, and so on through shells in shells; else `first` itself.
 ///
-/// Not only what is in the terminal's job: what Git's bash starts isn't.
+/// Not only what is in the terminal's job, which what Git's bash starts isn't.
 pub(super) fn front(first: ProcessId) -> u32 {
     let everyone = everyone();
     let mut front = (first.pid, first.start);

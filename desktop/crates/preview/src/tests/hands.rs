@@ -5,7 +5,7 @@ use gpui::{
     Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
 };
 
-use super::{open, until, with_model};
+use super::{can_read, open, until, with_model};
 use crate::PreviewPane;
 use crate::model::tests::tower;
 use crate::model::{Camera, View, Viewing};
@@ -146,11 +146,26 @@ fn the_mouse_and_the_trackpad_on_a_model(cx: &mut TestAppContext) {
     assert_eq!(fitted, again);
 }
 
+/// Red and green in turn, without an end.
+fn blinking() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut encoder = image::codecs::gif::GifEncoder::new(&mut bytes);
+    encoder.set_repeat(image::codecs::gif::Repeat::Infinite).unwrap();
+    for color in [[255, 0, 0, 255], [0, 255, 0, 255]] {
+        let image = image::RgbaImage::from_pixel(16, 16, image::Rgba(color));
+        let delay = image::Delay::from_numer_denom_ms(40, 1);
+        encoder.encode_frame(image::Frame::from_parts(image, 0, 0, delay)).unwrap();
+    }
+    drop(encoder);
+    bytes
+}
+
 #[gpui::test]
 fn a_moving_picture_plays_and_is_held(cx: &mut TestAppContext) {
+    let Some(_closing) = can_read() else { return };
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.gif");
-    std::fs::write(&path, crate::picture::blinking(4, 40)).unwrap();
+    std::fs::write(&path, blinking()).unwrap();
     let (pane, cx) = open(&path, cx);
     let color = |cx: &mut VisualTestContext| {
         pane.read_with(cx, |pane, cx| {
@@ -174,6 +189,7 @@ fn a_moving_picture_plays_and_is_held(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_keys_of_a_picture(cx: &mut TestAppContext) {
+    let Some(_closing) = can_read() else { return };
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.png");
     image::RgbaImage::new(3000, 2000).save(&path).unwrap();
