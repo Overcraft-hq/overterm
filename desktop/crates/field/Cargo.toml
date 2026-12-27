@@ -10,6 +10,10 @@ publish.workspace = true
 gpui.workspace = true
 unicode-segmentation.workspace = true
 
+# GPUI's own, for the keys of the keyboard in use.
+[target.'cfg(target_os = "linux")'.dependencies]
+xkbcommon = { version = "0.8", default-features = false }
+
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 

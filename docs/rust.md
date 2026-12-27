@@ -2097,6 +2097,14 @@ from a shell, from Emacs or from Vim. Not used, and why:
 - Ctrl+Shift+U (a character by its number, IBus) and Ctrl+Shift with a digit
   (another keyboard layout, on Windows).
 
+**A key with a sign on it is on the keyboard in use** (`overterm_field::keyboard`): Ctrl,
+Shift and `[` is the key that has `[`, or the one in its place. A Mac and Windows tell GPUI
+which one that is. On Linux GPUI only hears the sign that came, `'` for a Turkish Shift+2,
+so there the keyboard's table is read, by the name that the system has for it, from the
+files the system has it from (libxkbcommon). It is read again when the person turns to
+another keyboard. One that isn't in the system's list is taken for American. On a French
+one a digit's key gives the digit only with Shift: Ctrl+Shift+2 is that key there.
+
 There are more panels and group commands on a Mac than letters are left. They
 have **two leading keys**, and after them the letter that the Mac has with ⌥⌘
 and ⌃⌘: Ctrl+Shift+X for a panel or a page, Ctrl+Shift+G for the groups. After

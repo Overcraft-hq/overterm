@@ -94,7 +94,7 @@ pub fn own(
     let keys = keys.filter(|key| is_chosen || is_free(key, theirs));
     let bound = keys.filter_map(|key| {
         let action = Box::new(action.clone());
-        KeyBinding::load(&chosen::heard(&key), action, None, true, None, cx).ok()
+        KeyBinding::load(&chosen::heard(&key, cx), action, None, true, None, cx).ok()
     });
     bound.collect()
 }

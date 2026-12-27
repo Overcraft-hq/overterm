@@ -4867,6 +4867,7 @@ version = "0.0.0"
 dependencies = [
  "gpui",
  "unicode-segmentation",
+ "xkbcommon",
 ]
 
 [[package]]

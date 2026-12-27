@@ -140,7 +140,7 @@ impl Command {
     /// The one of its keys to show: the first we give it if that is among
     /// them, else the one that counts most. The view brings keys of its own.
     pub(crate) fn main_of<'a>(&self, bound: &'a [KeyBinding], cx: &App) -> Option<&'a KeyBinding> {
-        let first = self.keys(cx).first().map(|it| chosen::heard(it));
+        let first = self.keys(cx).first().map(|it| chosen::heard(it, cx));
         let first = first.and_then(|it| Keystroke::parse_with_os(&it, cx.platform_info().os).ok());
         let is_first = |one: &&KeyBinding| match (one.keystrokes(), &first) {
             ([only], Some(first)) => only.inner() == first,
@@ -210,7 +210,7 @@ pub fn bind_keys(cx: &mut App) {
         for keys in command.keys(cx) {
             // A key named by its sign (`cmd-/`) is where the system has it on
             // the keyboard in use.
-            let keys = chosen::heard(&keys);
+            let keys = chosen::heard(&keys, cx);
             match KeyBinding::load(&keys, command.action(), Some(place.clone()), true, None, cx) {
                 Ok(binding) => bindings.push(binding),
                 Err(error) => debug_assert!(false, "{keys}: {error}"),
