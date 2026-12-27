@@ -1,0 +1,8 @@
+{"answer":{"ago":"6 m ago","duration":"0.2 s","failed":false,"outcome":"exit 0 · 0.2 s"},"input":0}
+{"answer":{"ago":"2 h ago","duration":"48 s","failed":true,"outcome":"exit 1 · 48 s"},"input":1}
+{"answer":{"ago":"yesterday","duration":"1 min","failed":false,"outcome":"exit 0 · 61 s"},"input":2}
+{"answer":{"ago":"8 days ago","duration":"1 h","failed":true,"outcome":"exit 2 · 3700 s"},"input":3}
+{"answer":{"ago":"just now","duration":null,"failed":false,"outcome":""},"input":4}
+{"answer":{"ago":"just now","duration":null,"failed":false,"outcome":""},"input":5}
+{"answer":{"ago":"just now","duration":"10.0 s","failed":false,"outcome":"exit 0 · 10.0 s"},"input":6}
+{"answer":{"ago":"just now","duration":"0.0 s","failed":false,"outcome":"exit 0 · 0.0 s"},"input":7}
