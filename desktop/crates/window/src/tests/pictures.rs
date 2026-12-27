@@ -16,7 +16,7 @@ use image::RgbaImage;
 use overterm_layout::{PaneId, TabColor, TabId, trimmed};
 use overterm_terminal::TerminalSettings;
 
-use super::support::{Scripted, note, settings};
+use super::support::{RIGHT, Scripted, note, settings};
 use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
 use crate::{Checkout, Corner, LINES, Recalled, TAB_LIST, Workspace};
@@ -525,6 +525,34 @@ fn a_name_asked_under_a_pinned_tab() {
         let tab = shot.place(ids[0]);
         let under = Bounds::new(tab.bottom_left(), size(px(224.0), px(90.0)));
         assert!(count(&picture, under, 700.0, theme.menu) > 4000, "nothing is asked under it");
+    }
+}
+
+/// The place at the right, beside a terminal and over one.
+#[test]
+fn a_view_at_the_right() {
+    for dark in [true, false] {
+        for (width, how) in [(1_280.0, "beside"), (760.0, "over")] {
+            let host = Scripted::colored(dark);
+            host.boards.set(&RIGHT);
+            host.sidebar.borrow_mut().is_open = false;
+            let Some(mut shot) = Shot::with(host, (width, 560.0), dark) else { return };
+            let lines =
+                |it: u32| format!("line {it} {}\r\n", "of some words that go on ".repeat(4));
+            shot.tab(&((0..24).map(lines).collect::<String>() + PROMPT));
+            shot.draw();
+            shot.update(|it, window, cx| it.show_aside("inbox", window, cx));
+            shot.draw();
+            let suffix = if dark { "dark" } else { "light" };
+            let picture = shot.picture(&format!("aside-{how}-{suffix}"));
+            let theme = ChromeTheme::of_terminal(&settings(dark));
+            // Its card, from the strip down to the gap.
+            let place =
+                Bounds::new(gpui::point(px(width - 390.0), px(80.0)), size(px(360.0), px(440.0)));
+            let all = (picture.width() as f32 / width).powi(2) * 360.0 * 440.0;
+            let ground = count(&picture, place, width, theme.card) as f32;
+            assert!(ground > all * 0.98, "{how}: {ground} of {all}");
+        }
     }
 }
 

@@ -6,12 +6,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Context, CursorStyle, IntoElement, MouseButton, MouseDownEvent, StyleRefinement, Window,
-    div, prelude::*, px,
+    App, BoxShadow, Context, CursorStyle, Div, IntoElement, MouseButton, MouseDownEvent, Stateful,
+    StyleRefinement, Window, black, div, prelude::*, px,
 };
 use overterm_layout::{Aside, Lies};
 
-use crate::card::{GAP, card};
+use crate::card::{GAP, RADIUS, card};
 use crate::panel::{About, Panel, Stands};
 use crate::sidebar::Edge;
 use crate::workspace::Workspace;
@@ -109,8 +109,12 @@ impl Workspace {
             .cursor(CursorStyle::ResizeLeftRight)
             .on_mouse_down(MouseButton::Left, cx.listener(Self::take_aside));
         let aside = div().id("the right place").w(px(width)).child(card).child(handle);
+        let shadow = BoxShadow::new(px(0.), px(4.), black().opacity(0.3)).blur_radius(px(16.));
+        let lies_over = |it: Stateful<Div>| {
+            it.absolute().top(GAP).bottom(GAP).right(GAP).rounded(RADIUS).shadow(vec![shadow])
+        };
         Some(match is_over {
-            true => aside.absolute().top(GAP).bottom(GAP).right(GAP).occlude(),
+            true => lies_over(aside).occlude(),
             false => aside.relative().flex_none().h_full(),
         })
     }

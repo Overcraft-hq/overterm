@@ -505,7 +505,7 @@ impl Strip {
     }
 
     /// What can stand at the right of the window, a button each.
-    fn asides(&self, it: &Workspace, cx: &Context<Self>) -> Vec<impl IntoElement + use<>> {
+    fn asides(&self, it: &Workspace, cx: &Context<Self>) -> Option<Div> {
         let shown = it.shown_aside().map(|it| it.about().id);
         let one = |about: &'static About| {
             let says = with_key(about.name, keys::words_of_panel(about, cx));
@@ -518,7 +518,8 @@ impl Strip {
                     this.tell(cx, |it, cx| it.press_icon(about.id, window, cx));
                 }))
         };
-        it.abouts(Stands::Right).map(one).collect()
+        let all: Vec<_> = it.abouts(Stands::Right).map(one).collect();
+        (!all.is_empty()).then(|| div().flex().flex_none().gap(px(2.0)).mr(px(6.0)).children(all))
     }
 
     /// Tabs that want you, counted: those scrolled out of the strip say

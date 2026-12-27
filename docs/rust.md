@@ -1554,10 +1554,10 @@ with it, `island` how it looks.
 - The list of tabs is a panel (`TAB_LIST`), after Files. It reads the window
   only while it is on screen. It has every tab, those of a folded group too.
 
-Still to be built at the strip's end: the Swift app's six buttons (the pull
-request, a branch's note, the browser, the simulator, the changes, the usage),
-each with what it opens, and hiding one by a right click. A new one goes before
-the ≡, in `Strip::render`.
+Still to come at the strip's end: the Swift app's six buttons (the pull request,
+a branch's note, the browser, the simulator, the changes, the usage). Each comes
+with its view, which stands at the right (below); hiding one by a right click
+does not yet.
 
 Still to be built of the groups: a terminal theme of its own, the keyboard
 mirrored to all its tabs, and what the list of tabs says in the Swift app of a
@@ -1778,6 +1778,31 @@ with their defaults, and nothing turns it off:
 `general.newTabDirectory`, `general.confirmClose` and `general.closeGrace` are
 the tabs'.
 
+### The place at the right
+
+**The right of the window is one place, for one view at a time**: what waits for
+the person, the changes, a page. Two there would leave each too narrow, and the
+terminal too. Opening one takes the place, and what stood there is there again
+when it goes. The rules are `Aside` in `overterm-layout`.
+
+A new view is a `Panel` whose `About` says `Stands::Right`, added to what the
+app's `Host::panels` makes. With that it has its button at the strip's end, its
+key, its width and its place, and it is told as the sidebar's panels are when it
+is on screen and what is in front; one that isn't on screen reads nothing.
+Nothing in `overterm-window` changes for it. Besides that there are:
+
+- `Workspace::show_aside`: a feature brings its view, and the keyboard stays
+  where it is. The view's key brings the keyboard too, and closes the view when
+  it has that already.
+- `Workspace::close_aside`: for the view's own ×.
+
+**A terminal beside it has 80 columns at least**, in its own letters. In a
+narrower window the view gets narrower first, down to 340 points; where that
+isn't enough it lies over the terminal, which keeps its size. Each view is as
+wide as the person dragged it, a double click on its edge undoes that, and both
+the widths and what stood there are kept (`kept` in `app`). The notice in the
+corner lies beside it.
+
 ### The files beside it (`overterm-files`)
 
 The tree is of the checkout that the tab in front is in; outside of one, of the
@@ -1949,7 +1974,7 @@ it.
 | | Swap with Next Pane; Rotate Split; Move Pane to New Tab | | the tab is split | the pane's menu |
 | | Rename Pane… | | a pane is in front | the pane's menu |
 | Columns | Focus the Sidebar; Focus the Tab | ⌃⌥⌘1; ⌃⌥⌘2 | always; a tab is there | Ctrl+Shift+S, and again |
-| | Next Column; Previous Column | F6; ⇧F6 | the sidebar is open | the same Ctrl+Shift+S: there are two |
+| | Next Column; Previous Column | F6; ⇧F6 | the sidebar is open, or a view at the right | the same Ctrl+Shift+S: there are two |
 | Folding | Fold; Unfold | ⌥⌘[; ⌥⌘] | a file; a fold begins with the caret's line | Ctrl+K and Ctrl+[, Ctrl+] |
 | | Fold All; Unfold All; Fold Level 1 … 3 | | a file; something is folded; a file | Ctrl+K and Ctrl+0, Ctrl+J, Ctrl+1 … 3 |
 | Window | Minimize; Zoom | ⌘M; | not in full screen; always | the window's buttons |
