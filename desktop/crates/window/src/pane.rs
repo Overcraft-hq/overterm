@@ -198,6 +198,18 @@ pub trait Host: 'static {
     /// `takes` is put into it as it opens.
     fn open_with(&self, takes: Takes, beside: &Workspace, cx: &mut App);
 
+    /// The program that a file was opened with last, by its name.
+    fn opener(&self, _: &App) -> Option<SharedString> {
+        None
+    }
+
+    /// Opens a file in that one, or in another that the person chooses: with `asks`, or
+    /// where there was none.
+    fn open_elsewhere(&self, _: &Path, _asks: bool, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    /// Offers what a file's checkout has to run, to type it into a terminal.
+    fn offer_runnables(&self, _: &Path, _: &mut Window, _: &mut Context<Workspace>) {}
+
     /// Shows a file or a folder where the system shows files.
     fn reveal(&self, path: &Path, cx: &mut App) {
         cx.reveal_path(path);
@@ -240,6 +252,8 @@ pub(crate) struct Pane {
     /// As its program last set it.
     pub title: String,
     pub directory: Option<PathBuf>,
+    /// Its shell has said that folder, the last it named: else it is where it began.
+    pub says_where: bool,
     pub running: Option<Running>,
     /// What runs in it has told of its work or asked for the person: it will
     /// again, and its screen needn't be read for that.
@@ -267,6 +281,7 @@ impl Pane {
             name: None,
             title: String::new(),
             directory,
+            says_where: false,
             running: None,
             gives_signs: false,
             looked: None,

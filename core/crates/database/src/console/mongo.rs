@@ -1087,10 +1087,8 @@ pub fn statement_at(caret: usize, text: &str) -> Option<Range<usize>> {
     statements(text).into_iter().find(|it| it.start <= caret && caret <= it.end)
 }
 
-static BARE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\A[A-Za-z_$][A-Za-z0-9_$]*\z")
-        .expect("a pattern")
-});
+static BARE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\A[A-Za-z_$][A-Za-z0-9_$]*\z").expect("a pattern"));
 
 /// A collection's first documents, as the console writes it.
 pub fn find(collection: &str, database: &str, limit: i64) -> String {

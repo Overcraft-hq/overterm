@@ -293,6 +293,36 @@ fn a_menu_by_the_keyboard(cx: &mut TestAppContext) {
     assert!(stage.read(|it, _| it.menu().is_none()));
 }
 
+/// By the first letter of a line, and around.
+#[gpui::test]
+fn a_menus_line_by_its_letter(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let done = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut presses = |keys: &str| {
+        let line = |name: &'static str| {
+            let done = done.clone();
+            crate::MenuItem::new(name, move |_, _| done.borrow_mut().push(name))
+        };
+        let entries = vec![
+            line("build").enabled(false).into(),
+            line("Build all").into(),
+            crate::Entry::Line,
+            line("test").into(),
+            line("bench").into(),
+        ];
+        let at = gpui::point(gpui::px(50.), gpui::px(50.));
+        stage.update(|it, window, cx| it.open_menu(entries, at, window, cx));
+        stage.cx.simulate_keystrokes(keys);
+        assert!(stage.read(|it, _| it.menu().is_none()));
+        done.take()
+    };
+    assert_eq!(presses("b enter"), ["Build all"], "not one that can't be done");
+    assert_eq!(presses("b b enter"), ["bench"]);
+    assert_eq!(presses("b b b enter"), ["Build all"]);
+    assert_eq!(presses("t x enter"), ["test"]);
+    assert_eq!(presses("x enter escape"), [""; 0]);
+}
+
 #[gpui::test]
 fn a_name_is_typed_in_its_place(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 2);

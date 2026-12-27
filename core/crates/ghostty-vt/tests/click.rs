@@ -107,3 +107,35 @@ fn a_shell_that_takes_clicks_is_told_of_them() {
     let row = terminal.cursor().row;
     assert_eq!(terminal.click_prompt(at(0, row)).unwrap(), b"\x1b[<0;1;2M");
 }
+
+#[test]
+fn a_prompt_is_empty_until_something_is_typed_at_it() {
+    let empty = |text: &str| fed(20, 6, text).is_at_empty_prompt();
+    assert!(empty(PROMPT));
+    assert!(empty(&format!("out\r\n{PROMPT}\x1b[K\x1b[J")), "the shell cleared what follows");
+    let two = "\x1b]133;A\x07folder\r\n$ \x1b]133;B\x07";
+    assert!(empty(two));
+    // Something at the right, which has marks of its own, and the cursor back.
+    let right = "\x1b[12C\x1b]133;P;k=r\x07right\x1b]133;B\x07\x1b[3G";
+    assert!(empty(&format!("{PROMPT}{right}")));
+    assert!(!empty(&format!("{PROMPT}{right}l")));
+
+    assert!(!empty(&format!("{PROMPT}l")));
+    assert!(!empty(&format!("{PROMPT} ")), "a blank is typed too");
+    assert!(!empty(&format!("{PROMPT}ls\x1b[3G")), "before it");
+    let more = "\x1b]133;P;k=s\x07> \x1b]133;B\x07";
+    assert!(!empty(&format!("{PROMPT}'a\r\n{more}")), "a second line of it, still empty");
+    assert!(!empty(&format!("{PROMPT}{}\x1b[1;3H", "x".repeat(30))), "over the row's end");
+
+    // Taken back, and an old one that is still seen.
+    assert!(empty(&format!("{PROMPT}ls\x08\x08\x1b[K")));
+    assert!(empty(&format!("{PROMPT}ls\x08\x08  \x08\x08")), "by blanks, as zsh does it");
+    assert!(empty(&format!("{PROMPT}ls\r\n\x1b]133;C\x07out\r\n\x1b]133;D;0\x07{PROMPT}")));
+
+    assert!(!empty(""));
+    assert!(!empty("$ "), "a shell without marks");
+    assert!(!empty("\x1b]133;A\x07$ "), "the prompt isn't whole");
+    assert!(!empty(&format!("{PROMPT}ls\r\n\x1b]133;C\x07")), "it runs");
+    assert!(!empty(&format!("{PROMPT}ls\r\n\x1b]133;C\x07Go on? ")), "and asks");
+    assert!(!empty(&format!("{PROMPT}\x1b[?1049h")), "a program has the screen");
+}

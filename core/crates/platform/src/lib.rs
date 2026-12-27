@@ -32,6 +32,7 @@ mod environment;
 mod folders;
 pub mod kept;
 mod machine;
+pub mod openers;
 mod platform;
 mod private;
 pub mod process;

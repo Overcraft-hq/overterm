@@ -35,6 +35,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/terraform-agents` | what an agent may ask of Terraform, as the bridge's tools |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
+| `core/crates/runnables` | what a checkout has to run, by its Makefile, `package.json` and justfile: read, never run |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files, a tag's news from its registry, Apple's `container`, an agent's brief's parts; what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
@@ -1673,6 +1674,47 @@ button for each answer and an × to put it aside, and stands until one is
 pressed: no time takes it away, and a notice lies beside it. Like a notice it
 never has the keyboard.
 
+### A file in another program
+
+"Open With…" on a file, in the files' panel and in the editor's menu, lists the
+programs that open it: editors of code first, then the system's choice, then the
+others by name, and on a Mac "Other…". The one that is chosen is the one from then on
+(`window.json`), and both menus have "Open in Zed" for it. Which there are is
+`overterm-platform`'s (`openers`):
+
+- **macOS**: Launch Services, by its own functions and not AppKit's, which every
+  program that reads a file would load with this crate; `open` starts it.
+- **Linux**: the desktop entries, `mimeapps.list` and the shared MIME database, read
+  here, so that every desktop is the same. A name that nobody knows (`Makefile`) is a
+  text. One that runs in a terminal isn't offered. No shell reads the line that starts
+  it, and it isn't ended with the app.
+- **Windows** asks itself, with its own "Open with", and remembers itself.
+
+An isolated run knows only what a test installs, and starts nothing.
+
+### What a checkout has to run
+
+"Run…" on a file, in the same two menus, lists what its checkout has to run: a
+Makefile's targets, the scripts of `package.json`, a justfile's recipes. They are those
+of the file's own folder and of each one above it, the nearest first, as far as the
+checkout goes; Swift reads its top alone. `core/crates/runnables` reads them from the text:
+nothing is run to list them, for a `make -p` runs what is in `$(shell …)`, and neither
+an include nor a link is followed.
+
+The one that is chosen is typed at a prompt in its folder, and not run: Return is the
+person's. That is the prompt in front where all of this is certain (`free_terminals`),
+the terminal with the keyboard first, then one seen beside it: its shell says that it
+waits, and in that folder; nothing is typed there; no question lies over the pane and it
+isn't stopped; and the system says that the shell itself has the terminal, and that it
+is still a shell. Anything else would be given the line, an agent or a program that
+waits for a "yes", so what isn't known counts as a no and a new terminal is opened. A
+shell that makes no marks (`sh`) always has a new one.
+
+The repository chose the names. One with a character in it that a terminal acts on isn't
+offered, nor one that begins with `-`, and the others are quoted.
+
+Snippets about a file, which Swift lists with them, come with the snippets.
+
 ### A question over a pane
 
 `Workspace::show_over` lays a view over a pane, for whoever asks the person
@@ -2227,6 +2269,9 @@ Mac by hand.
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
 | `sleep 5; printf '\a'` in two tabs of two windows, then another app in front; the tray in the menu bar; its menu, left open for ten seconds; a line of it; the app's picture in the Dock, held; a line there | The tray with a 2, light on a dark bar and dark on a light one; CPU, memory and the disk within a second, changing while it is open; each line goes to its tab, also in the other window and with the app hidden; the tray is gone with the last of them |
 | `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
+| Open With… on a `.rs` and on a picture, in the files' panel and in the editor; Other… on a Mac; then "Open in" that one; the program removed, and once more; on GNOME, KDE and Windows | The editors first and the system's own marked; the file opens there and Overterm stays; removed, it asks again; quitting Overterm leaves the program |
+| Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a prompt in that folder and runs with the second Return |
+| Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 

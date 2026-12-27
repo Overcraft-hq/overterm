@@ -4214,6 +4214,7 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "583300ad934cba24ff5292aee751ecc070f7ca6b39a574cc21b7b5e588e06a0b"
 dependencies = [
+ "bitflags 2.13.2",
  "dispatch2",
  "objc2-core-foundation",
 ]
@@ -4614,6 +4615,7 @@ dependencies = [
  "overterm-notify",
  "overterm-platform",
  "overterm-preview",
+ "overterm-runnables",
  "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
@@ -5280,6 +5282,16 @@ version = "0.0.0"
 dependencies = [
  "overterm-platform",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-runnables"
+version = "0.0.0"
+dependencies = [
+ "overterm-command-line",
+ "rustix",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

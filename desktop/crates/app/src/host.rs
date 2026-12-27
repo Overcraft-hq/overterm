@@ -83,6 +83,24 @@ impl Host for Editing {
         Some(self.launch.platform.folders().path(Folder::Home).to_owned())
     }
 
+    fn opener(&self, _: &App) -> Option<SharedString> {
+        self.kept.opener().map(|it| it.1.into())
+    }
+
+    fn open_elsewhere(
+        &self,
+        file: &Path,
+        asks: bool,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        crate::openers::open(self, file, asks, window, cx);
+    }
+
+    fn offer_runnables(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) {
+        crate::runnables::offer(self, file, window, cx);
+    }
+
     fn wishes(&self, cx: &App) -> Wishes {
         self.settings.read(cx).wishes()
     }
@@ -223,6 +241,14 @@ fn listen(
             let (target, here) = (target.clone(), window.window_handle().downcast());
             cx.defer(move |cx| go_to(&target, here, cx));
         }
+        EditorEvent::OpenElsewhere { asks } => {
+            let file = document.read(cx).file().to_owned();
+            workspace.open_elsewhere(&file, *asks, window, cx);
+        }
+        EditorEvent::OfferRunnables => {
+            let file = document.read(cx).file().to_owned();
+            workspace.offer_runnables(&file, window, cx);
+        }
         EditorEvent::Link(address) => cx.open_url(address),
         EditorEvent::HelperPressed => match document.read(cx).press(cx) {
             Some(Pressed::Goes(target)) => {
@@ -253,10 +279,10 @@ fn listen(
 }
 
 /// A line in a new terminal, for the person to run.
-fn type_in(
+pub fn type_in(
     workspace: &mut Workspace,
     folder: PathBuf,
-    line: &'static str,
+    line: impl AsRef<str> + 'static,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -272,7 +298,7 @@ fn type_in(
             }
             cx.background_executor().timer(MOMENT).await;
         }
-        let _ = terminal.update(cx, |it, cx| it.type_text(line, cx));
+        let _ = terminal.update(cx, |it, cx| it.type_text(line.as_ref(), cx));
     })
     .detach();
 }
