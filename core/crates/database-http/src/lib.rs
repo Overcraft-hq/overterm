@@ -11,6 +11,7 @@ pub mod clickhouse;
 pub mod clickhouse_monitor;
 pub mod connect;
 pub mod dynamo;
+pub mod dynamo_monitor;
 pub mod http;
 pub mod influx;
 pub mod ksql;

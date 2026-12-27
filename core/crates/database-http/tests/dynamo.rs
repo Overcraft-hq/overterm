@@ -154,3 +154,56 @@ fn keys_are_needed_for_aws_and_a_read_only_connection_only_selects() {
     assert!(fake.last().header("Authorization").unwrap().contains("Credential=AKID/"));
     assert_eq!(keyed.region(), "us-east-1");
 }
+
+/// The Server page: the tables counted, the account's limits when
+/// DescribeLimits answers; Sizes from DescribeTable, its TTL and backups —
+/// a table it may not describe left out, a missing TTL or backup left unsaid.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::{MonitorPart, Monitored};
+    let fake = Fake::start(|asked| {
+        let body: Value = serde_json::from_str(&asked.body).unwrap_or_default();
+        match asked.header("X-Amz-Target").unwrap_or_default() {
+            "DynamoDB_20120810.ListTables" => {
+                Reply::json(200, r#"{"TableNames":["orders","secret"]}"#)
+            }
+            "DynamoDB_20120810.DescribeLimits" => Reply::json(
+                200,
+                r#"{"AccountMaxReadCapacityUnits":80000,"AccountMaxWriteCapacityUnits":80000}"#,
+            ),
+            "DynamoDB_20120810.DescribeTable" if body["TableName"] == "orders" => Reply::json(
+                200,
+                r#"{"Table":{"TableName":"orders","ItemCount":3,"TableSizeBytes":4096,"BillingModeSummary":{"BillingMode":"PAY_PER_REQUEST"}}}"#,
+            ),
+            "DynamoDB_20120810.DescribeTimeToLive" => Reply::json(
+                200,
+                r#"{"TimeToLiveDescription":{"TimeToLiveStatus":"ENABLED","AttributeName":"expires"}}"#,
+            ),
+            "DynamoDB_20120810.DescribeTable" => Reply::json(
+                400,
+                r#"{"__type":"com.amazonaws.dynamodb.v20120810#AccessDeniedException","message":"not allowed"}"#,
+            ),
+            _ => Reply::json(400, r#"{"__type":"UnknownOperationException"}"#),
+        }
+    });
+    let net = Net::new().unwrap();
+    let mut connection = fake.connection(Kind::Dynamodb);
+    connection.location = "eu-west-1".into();
+    let driver = DynamoDb::new(&net, connection, None, None, None).unwrap();
+    let page = driver.monitoring().expect("DynamoDB has a page");
+    assert_eq!(page.parts(), [MonitorPart::Overview, MonitorPart::Sizes]);
+    let overview = block_on(page.overview()).unwrap();
+    let facts: Vec<_> =
+        overview.facts.iter().map(|it| (it.title.as_str(), it.value.as_str())).collect();
+    assert_eq!(
+        facts,
+        [("Region", "eu-west-1"), ("Tables", "2"), ("Account capacity", "80000 / 80000")]
+    );
+    assert_eq!(overview.facts[0].detail.as_deref(), Some("DynamoDB Local or another endpoint"));
+
+    let Monitored::Value(sizes) = block_on(page.sizes()).unwrap() else { panic!() };
+    assert_eq!(sizes.tables.len(), 1, "the table it may not describe is left out");
+    assert_eq!(sizes.tables[0].detail.as_deref(), Some("3 items · on-demand · TTL on expires"));
+    assert_eq!(sizes.notes.len(), 1);
+    assert_eq!(page.session_stops(&Default::default()), Some(Vec::new()));
+}
