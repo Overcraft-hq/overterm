@@ -45,6 +45,27 @@ _overterm_url() {
   _overterm_reply=${_overterm_reply//[[:cntrl:]]/}
 }
 
+# The folder as a part of a URL, in _overterm_reply.
+_overterm_here() { _overterm_url "$PWD"; }
+
+# Git's bash, MSYS2's and Cygwin's have names of their own for Windows' folders,
+# which only they know: they are asked for the usual one, once a folder, as that
+# starts a process.
+_overterm_at=
+_overterm_there=
+case $OSTYPE in
+  msys | cygwin)
+    _overterm_here() {
+      if [ "$PWD" != "$_overterm_at" ]; then
+        _overterm_at=$PWD
+        _overterm_url "$(builtin pwd -W 2>/dev/null || command cygpath -m "$PWD" 2>/dev/null)"
+        case $_overterm_reply in '' | /*) ;; *) _overterm_reply=/$_overterm_reply ;; esac
+        _overterm_there=$_overterm_reply
+      fi
+      _overterm_reply=$_overterm_there
+    } ;;
+esac
+
 # The last line of the history in _overterm_reply, its number in
 # _overterm_number.
 _overterm_last() {
@@ -87,8 +108,9 @@ _overterm_mark() {
 _overterm_prompt() {
   local code=$? _overterm_reply _overterm_number folder=$PWD
   _overterm_mark
-  _overterm_url "$PWD"
-  builtin printf '\e]7;file://%s%s\a' "$HOSTNAME" "$_overterm_reply"
+  _overterm_here
+  [ -z "$_overterm_reply" ] ||
+    builtin printf '\e]7;file://%s%s\a' "$HOSTNAME" "$_overterm_reply"
   case ,$_overterm_features, in
     *,cursor:blink,*) builtin printf '\e[5 q' ;;
     *,cursor,*) builtin printf '\e[6 q' ;;

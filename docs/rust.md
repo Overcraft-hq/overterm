@@ -288,19 +288,34 @@ crate; its `lib.rs` says which module does what. What holds it together:
     a name alone is looked for in every module there is, and with hundreds the
     first prompt took more than 20 s. Without PSReadLine prompts are told
     and commands aren't. Only signed scripts allowed by an administrator, or
-    PowerShell's constrained language: none of it. `cmd` has no script.
+    PowerShell's constrained language: none of it.
+  - **`cmd`** reads no file and runs nothing at its prompt, but the prompt is
+    text with words of its own, from `PROMPT`: the marks, the folder (OSC 9;9)
+    and the title go around the person's. That a command starts, its line and
+    how it ended can't be told, nor is there a bar for the cursor. Ours marks
+    what is typed as ending with its line (`133;I`), since nobody says that it
+    has. Two things follow: after a resize that wraps the line, a click doesn't
+    move the cursor until the next prompt; and who types `prompt` has theirs
+    alone from then on.
+  - **Git's bash, MSYS2's and Cygwin's** on Windows get `overterm.bash` too.
+    They are known by their library (`msys-2.0.dll`, `cygwin1.dll`); the `bash`
+    in Windows' own folder is WSL's and starts plain. Their folders have names
+    nobody else knows (`/c/Users`), so the script asks them for the usual one,
+    once a folder. Their prompt has a title of its own, which stays.
   - A shell starts plain when `shell-integration` is `none`, when it is none of
-    these, when the scripts can't be written, when `/etc/zshenv` minds
-    `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`. One started inside the
-    first (`exec zsh`, ssh, sudo) is plain too.
+    these (on Windows zsh and fish too), when the scripts can't be written,
+    when `/etc/zshenv` minds `ZDOTDIR`, and for bash with `POSIXLY_CORRECT`.
+    One started inside the first (`exec zsh`, ssh, sudo) is plain too.
   - Bash 3.2 has no `PS0`: commands are told by a `DEBUG` trap, only if the
     person has none, and a line that is one `( … )` isn't told.
   - After each command the shell takes the keyboard back from a program that
     asked for Kitty's keys and died.
   - `shell/` is tried with real shells in empty homes (`pane::tests::shells`,
-    `powershell`), those the machine has. PowerShell finds a profile by the
-    registry, whatever home it is given: an isolated run's starts without the
-    person's and reads `profile.ps1` in its own home.
+    `powershell`, `cmd`), those the machine has. Git's bash is looked for
+    in its usual places (`git_bash`), and elsewhere has a stand-in for its
+    answers; MSYS2's and Cygwin's have only that. PowerShell finds a profile by
+    the registry, whatever home it is given: an isolated run's starts without
+    the person's and reads `profile.ps1` in its own home.
 
 ### On Windows
 
@@ -644,6 +659,7 @@ prompt unless it says otherwise.
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 | Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
+| Windows with Git, `command = "C:\Program Files\Git\bin\bash.exe" -l`: `cd` to a folder with a space, then a new tab; a click in what is typed; `less` of a long file; `ping 127.0.0.1`, then close the tab | The prompt is as in Git Bash and `~/.bash_profile` was read. The new tab is in the same folder, the click moves the cursor, `less` fills the window and leaves it as it was, and nothing is left running |
 
 ## The editor
 
