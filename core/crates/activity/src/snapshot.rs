@@ -284,6 +284,13 @@ impl PaneSlice {
         self.tree.iter().chain(&self.tagged).copied()
     }
 
+    /// All that runs in it, with its shell: `placed` leaves out what was
+    /// started in it. A `login` above the shell is the system's.
+    pub fn everything(&self, snapshot: &Snapshot) -> impl Iterator<Item = Id> {
+        let root = self.root.filter(|root| snapshot.name(*root) != "login");
+        root.into_iter().chain(self.placed())
+    }
+
     /// The pane itself: its shell, or the `login` that the shell runs under.
     pub fn is_session(&self, id: Id, snapshot: &Snapshot) -> bool {
         let Some(root) = self.root else { return false };

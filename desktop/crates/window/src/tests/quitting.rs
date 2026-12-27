@@ -185,7 +185,12 @@ fn loses(what: &std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>, stage: &mut 
                 cx.spawn(async move |_| {
                     timer.await;
                     let answers = vec![("Now".into(), Then::Goes), ("Cancel".into(), Then::Stays)];
-                    Some(Losing { title: "It has ended".into(), detail: String::new(), answers })
+                    Some(Losing {
+                        title: "It has ended".into(),
+                        detail: String::new(),
+                        answers,
+                        is_destructive: false,
+                    })
                 })
             });
             let answers = vec![
@@ -193,7 +198,7 @@ fn loses(what: &std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>, stage: &mut 
                 ("Anyway".into(), Then::Goes),
                 ("Cancel".into(), Then::Stays),
             ];
-            Some(Losing { title, detail: String::new(), answers })
+            Some(Losing { title, detail: String::new(), answers, is_destructive: false })
         };
         gpui::Task::ready(Some(crate::Losses { there, asks: Box::new(asks) }))
     };
@@ -242,6 +247,42 @@ fn what_would_be_lost_is_asked_about_once(cx: &mut TestAppContext) {
     assert_eq!(title(&mut stage).as_deref(), Some("Quit Overterm and close 2 tabs?"));
     stage.answer("Quit");
     assert_eq!((title(&mut stage), ended.get()), (None, 1));
+}
+
+/// What can't be undone is never Return's, nor Escape's: only a press ends the app.
+#[gpui::test]
+fn return_and_escape_stay_where_nothing_is_undone(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let ended = listens(&mut stage);
+    let looks = |_: &crate::Going, _: &mut gpui::App| {
+        let answers = vec![("Go".into(), Then::Goes), ("Don’t Go".into(), Then::Stays)];
+        let (title, detail) = ("For good".into(), "One\nTwo".into());
+        let losing = Losing { title, detail, answers, is_destructive: true };
+        let there = std::iter::once(("a".to_owned(), 0)).collect();
+        gpui::Task::ready(Some(crate::Losses { there, asks: Box::new(|_| Some(losing)) }))
+    };
+    stage.cx.update(|_, cx| crate::would_lose(looks, cx));
+    for (key, ends) in [(Some("enter"), 0), (Some("escape"), 0), (None, 1)] {
+        quits(&mut stage);
+        stage.answer("Quit");
+        stage.cx.run_until_parked();
+        let asked = stage.read(|it, cx| it.confirmation(cx).cloned()).unwrap();
+        assert_eq!((&*asked.title, asked.lines.len(), stage.question()), ("For good", 2, None));
+        match key {
+            Some(key) => stage.cx.simulate_keystrokes(key),
+            None => {
+                stage.cx.update(|window, _| window.refresh());
+                stage.cx.run_until_parked();
+                let yes = stage.cx.debug_bounds("say yes").unwrap().center();
+                stage.cx.simulate_click(yes, gpui::Modifiers::none());
+            }
+        }
+        stage.cx.run_until_parked();
+        assert_eq!(
+            (stage.read(|it, cx| it.confirmation(cx).is_some()), ended.get()),
+            (false, ends)
+        );
+    }
 }
 
 #[gpui::test]

@@ -487,6 +487,33 @@ fn a_notice_in_the_corner() {
     }
 }
 
+/// Over the window, with a name to type.
+#[test]
+fn a_question_over_the_window() {
+    for (suffix, dark, typed) in [("dark", true, ""), ("light", false, "57")] {
+        let Some(mut shot) = Shot::new((900.0, 480.0), dark) else { return };
+        shot.tab(PROMPT);
+        shot.update(|it, window, cx| {
+            let lines = "acme-server (pid 4242)\nworker (pid 4243)\n…and 55 more\n\n\
+                         Left alone:\n  terraform (pid 4300): a terraform write";
+            let asks = crate::Confirmation {
+                title: "Stop 57 processes?".into(),
+                scope: Some("Tab “web” · shop".into()),
+                is_grave: true,
+                lines: lines.lines().map(|it| it.to_owned().into()).collect(),
+                typed: Some("57".into()),
+                button: "Stop 57 Processes".into(),
+                is_destructive: true,
+                ..Default::default()
+            };
+            it.confirm(asks, |_, _, _| (), window, cx);
+            let view = it.confirming.as_ref().unwrap().view.clone();
+            view.update(cx, |it, cx| it.write(typed, cx));
+        });
+        shot.picture(&format!("confirmation-{suffix}"));
+    }
+}
+
 /// With every line of it, and room for its answers.
 #[test]
 fn a_question_in_the_corner() {

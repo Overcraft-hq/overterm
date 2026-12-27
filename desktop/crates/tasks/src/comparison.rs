@@ -34,6 +34,7 @@ pub static COMPARISON: About = About {
     icon: Icon::SPLIT_RIGHT,
     key: None,
     stands: Stands::Right,
+    commands: &[],
 };
 
 pub struct Comparison(pub(crate) Entity<Siblings>);

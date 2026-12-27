@@ -3,13 +3,16 @@
 //! an app, a terraform write — is left out with why, to be done alone.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::context::Context;
 use crate::left_behind::{is_bulk_eligible, is_kept};
+use crate::list::LeftIn;
 use crate::owner::Owners;
 use crate::policy::{Action, Class, Policy, Route, Rule, Verb};
 use crate::process::{Id, Os};
 use crate::question::{CRITICAL_ABOVE, Question, TYPED_ABOVE, name_of};
+use crate::row::Row;
 use crate::signal::{Aim, Signal};
 use crate::snapshot::Snapshot;
 use crate::subject::{Known, Reader, Subject};
@@ -53,6 +56,38 @@ impl Refused {
 pub struct Checked {
     pub send: Vec<Aim>,
     pub refused: Vec<Refused>,
+}
+
+/// What a question says of those it is about, beyond who they are.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Told {
+    pub names: HashMap<Id, String>,
+    /// Beside a name: the ports, and why it is thought to be left behind.
+    pub notes: HashMap<Id, String>,
+    /// Where they were left, when that is what they are asked about for:
+    /// `shop`.
+    pub place: Option<String>,
+}
+
+impl Told {
+    /// What was left behind in `place`, each with its ports and why:
+    /// `acme-server (pid 4242) :8080 — left by a test run`.
+    pub fn left_in(place: &LeftIn, rows: &[Arc<Row>]) -> Self {
+        let mut told = Self { place: Some(displayed(place.title())), ..Self::default() };
+        for row in rows {
+            let ports = row.ports.iter().map(|port| format!(" :{port}"));
+            let reason = row.owner.as_ref().and_then(|owner| owner.reason.clone());
+            let reason = reason.map(|reason| format!(" — {reason}"));
+            told.notes.insert(row.id(), ports.chain(reason).collect::<String>());
+            told.names.insert(row.id(), row.name().to_owned());
+        }
+        told
+    }
+
+    fn line(&self, id: Id) -> String {
+        let note = self.notes.get(&id).map_or("", String::as_str);
+        format!("{} (pid {}){}", name_of(&self.names, id), id.pid, displayed(note))
+    }
 }
 
 /// How many are named in a question.
@@ -128,12 +163,7 @@ impl Checked {
     }
 
     /// `None` when it reaches nobody.
-    pub fn question(
-        &self,
-        errand: Errand,
-        os: Os,
-        names: &HashMap<Id, String>,
-    ) -> Option<Question> {
+    pub fn question(&self, errand: Errand, os: Os, told: &Told) -> Option<Question> {
         let count = self.send.len();
         if count == 0 {
             return None;
@@ -144,8 +174,7 @@ impl Checked {
             }
         };
         let named = self.send.iter().take(NAMED);
-        let mut lines: Vec<String> =
-            named.map(|aim| format!("{} (pid {})", name_of(names, aim.id), aim.id.pid)).collect();
+        let mut lines: Vec<String> = named.map(|aim| told.line(aim.id)).collect();
         more(&mut lines, count);
         if !self.refused.is_empty() {
             lines.extend([String::new(), "Left alone:".to_owned()]);
@@ -193,7 +222,10 @@ impl Checked {
         lines.push(format!("The command it equals: {command}"));
         let processes = crate::text::count(count, "process", "processes");
         Some(Question {
-            title: format!("{} {processes}?", errand.word()),
+            title: match &told.place {
+                Some(place) => format!("{} {processes} left behind in {place}?", errand.word()),
+                None => format!("{} {processes}?", errand.word()),
+            },
             scope: None,
             detail: lines.join("\n"),
             button: errand.title(count),

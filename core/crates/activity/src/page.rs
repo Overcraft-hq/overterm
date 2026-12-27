@@ -2,6 +2,7 @@
 //! lists, made again whenever the person sorts, folds or filters.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use crate::context::Context;
 use crate::ended::{Ended, Finished, Remembered};
 use crate::filter::Filter;
 use crate::left_behind::Sign;
-use crate::list::{Builder, Fold, Folds, Grouping, Item, LeftIn, Listed, Scope, is_in_tree};
+use crate::list::{Builder, Fold, Folds, Grouping, Item, LeftIn, Listed, Name, Scope, is_in_tree};
 use crate::owner::Owners;
 use crate::ports::{Container, Inputs, Launchd, Others, PortFold, PortRow, ports};
 use crate::process::Id;
@@ -114,13 +115,19 @@ impl Census {
     }
 
     pub fn row(&self, id: Id) -> Option<&Arc<Row>> {
-        let at = self.rows.binary_search_by_key(&id.pid, |row| row.id().pid).ok()?;
-        self.rows.get(at).filter(|row| row.id() == id)
+        // Oldest first, as the table has them: a number may have come round again.
+        let at = self.rows.binary_search_by_key(&id, |row| row.id()).ok()?;
+        self.rows.get(at)
     }
 
     /// A process as a verb sees it.
     pub fn subject(&self, id: Id) -> Option<Subject> {
         Subject::read(id, &self.snapshot, &self.owners, &self.context, &self.known)
+    }
+
+    /// Where a row that was left behind is listed.
+    pub fn left_in(&self, row: &Row) -> LeftIn {
+        LeftIn::of(row, &self.context)
     }
 
     /// The rows that Stop All Certain takes where `row` is listed.
@@ -313,7 +320,7 @@ impl Summary {
 }
 
 /// `10,666`.
-pub(crate) fn thousands(number: usize) -> String {
+pub fn thousands(number: usize) -> String {
     let digits = number.to_string();
     let mut words = String::new();
     for (at, digit) in digits.chars().enumerate() {
@@ -403,6 +410,36 @@ impl Page {
             dropped: made.dropped,
             summary,
         }
+    }
+}
+
+/// Each of `shown` as `next` has it, in its place still. One that is gone says
+/// what it said last, one that came isn't there yet.
+fn held<T: Clone, K: Eq + Hash>(shown: &[T], next: &[T], name: impl Fn(&T) -> K) -> Vec<T> {
+    let next: HashMap<K, &T> = next.iter().map(|it| (name(it), it)).collect();
+    shown.iter().map(|it| (*next.get(&name(it)).unwrap_or(&it)).clone()).collect()
+}
+
+impl Page {
+    /// What `next` says in the order of this one, for as long as the
+    /// person works the list. What is counted is `next`'s.
+    #[must_use]
+    pub fn held(&self, next: &Self) -> Self {
+        Self {
+            rows: held(&self.rows, &next.rows, |row| row.id()),
+            items: held(&self.items, &next.items, Item::name),
+            left_behind: held(&self.left_behind, &next.left_behind, Item::name),
+            ports: held(&self.ports, &next.ports, |row| row.id.clone()),
+            port_folds: next.port_folds.clone(),
+            listeners: next.listeners.clone(),
+            dropped: next.dropped,
+            summary: next.summary.clone(),
+        }
+    }
+
+    /// Where each item of a list is.
+    pub fn places(items: &[Item]) -> HashMap<Name, usize> {
+        items.iter().enumerate().map(|(at, item)| (item.name(), at)).collect()
     }
 }
 

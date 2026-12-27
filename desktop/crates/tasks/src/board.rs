@@ -28,6 +28,7 @@ pub static BOARD: About = About {
     icon: Icon::BRANCH,
     key: Some(("shift-cmd-a", "ctrl-shift-x shift-a")),
     stands: Stands::Over,
+    commands: &[],
 };
 
 pub struct Board(pub(crate) Entity<List>);

@@ -256,7 +256,7 @@ impl<'a> Maker<'a> {
     ) -> Self {
         let mut placed = HashMap::new();
         for pane in &snapshot.panes {
-            for id in pane.placed() {
+            for id in pane.everything(snapshot) {
                 placed.entry(id).or_insert(pane.tab);
             }
         }

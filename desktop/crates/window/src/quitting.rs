@@ -78,6 +78,7 @@ pub fn quit_when_done(cx: &mut App) {
 /// Nobody waits any more, and the app stays.
 pub fn stay(cx: &mut App) {
     cx.default_global::<Waits>().0 = None;
+    losses::stayed(cx);
     redraw(cx);
 }
 
@@ -107,7 +108,7 @@ fn asks_first(
                 let agents = read_agents(cx).await;
                 cx.update(|cx| begin(answered, agents, cx));
             }
-            None => {}
+            None => cx.update(losses::stayed),
         }
     });
     asked.detach();

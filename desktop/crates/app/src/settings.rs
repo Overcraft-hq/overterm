@@ -329,6 +329,23 @@ impl Settings {
         }
     }
 
+    pub fn activity(&self) -> overterm_activity_page::Wishes {
+        let every = self.word("activity.interval").parse().unwrap_or(2);
+        overterm_activity_page::Wishes {
+            is_on: self.is_on("activity.enabled"),
+            everyone: self.is_on("activity.everyone"),
+            others: self.is_on("activity.otherListeners"),
+            every: Duration::from_secs(every),
+        }
+    }
+
+    /// What is minded of the agents that end.
+    pub fn minds(&self) -> overterm_activity_page::Minds {
+        let looks = self.is_on("activity.enabled");
+        let tells = looks && self.is_on("activity.leftBehindNotice");
+        overterm_activity_page::Minds { looks, tells }
+    }
+
     /// What goes over the person's Ghostty configuration: what they set here of
     /// what it has too.
     pub fn over_ghostty(&self) -> Vec<(String, String)> {

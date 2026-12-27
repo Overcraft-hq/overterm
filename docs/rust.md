@@ -55,6 +55,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
+| `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -1489,6 +1490,8 @@ the head of each crate's `lib.rs`.
 - **A panel says itself what it is** (`About`: its name, icon, key, whether it
   stands beside the tabs or over them), and the host lists them (`PANELS`).
   The rail, the keys and the menu come of that. A new one adds itself there.
+  What it does besides, shown or not, is in `About::commands`: each has a name in
+  the person's keys and a line under the panel's own, and comes to `Panel::run`.
 - **A panel off the screen reads nothing.** `set_shown` tells it, `look_at`
   what is in front. It asks the window for things with `window.defer`: what it
   asks may come back to it.
@@ -1557,9 +1560,11 @@ The window only has the place for it (`Host::tab_info`).
   a process has; where it doesn't, and another one runs anywhere, nothing is
   shown. Two Codex in one folder can't be told apart: both show the one that was
   written to last.
+- **It leads to Activity** (`TabInfo::showing`): the tab, a process, a port. It
+  knows nothing of that page; the app says where to go.
 - It lacks what the Swift app has besides: what the checkout takes on the disk
   (`overterm-disk`); containers, Terraform, an agent's calls; the last 15 minutes
-  as a strip, and the way to Activity.
+  as a strip.
 
 ### A tab that is suspended
 
@@ -1704,6 +1709,16 @@ and `hide_corner` takes that: what somebody else has said since stays.
 button for each answer and an × to put it aside, and stands until one is
 pressed: no time takes it away, and a notice lies beside it. Like a notice it
 never has the keyboard.
+
+### A question over the window
+
+`Workspace::confirm` asks before something that can't be undone or that reaches
+what others use, and whoever asks hears yes or no once. It lies over all of the
+window and isn't in the window's own part of the tree: no key and no press gets
+to what is behind it, and the keyboard is there again afterwards. Esc is no.
+Return is no where something is destroyed (`is_destructive`), else yes. With a
+name to type the yes is grey until the name is there to the letter, and Return
+is a yes from then on. One that is asked in its place answers the first with no.
 
 ### A file in another program
 
@@ -2180,6 +2195,8 @@ takes it back; any other key goes to the program, the first one before it.
 | Files: another name | F2 | F2 | ours |
 | Files: to the trash | ⌘⌫ | Delete | ours |
 | Files: the row's menu | M | M | ours |
+| Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
+| Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+G, then A | ours |
 
 What is still to be built, and where it will be:
 
@@ -2189,7 +2206,7 @@ What is still to be built, and where it will be:
 | Settings | ⌘, | Ctrl+, | Ghostty's |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
 | Docker, Kubernetes, Terraform | ⌥⌘P, J, E | Ctrl+Shift+X, then P, J, E | ours |
-| Activity, disk, usage, changes | ⌥⌘A, V, U, D | Ctrl+Shift+X, then A, V, U, D | ours |
+| Disk, usage, changes | ⌥⌘V, U, D | Ctrl+Shift+X, then V, U, D | ours |
 | Inbox | ⌘I | Ctrl+Shift+X, then I | ours |
 | Tasks, the agents’ board | ⇧⌘A | Ctrl+Shift+X, then Shift+A | ours |
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
@@ -2263,6 +2280,7 @@ it.
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
 | | Tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
+| | Activity; Activity Switcher; Activity: Listening; Free a Port… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
@@ -3407,6 +3425,35 @@ selected, and what a `terragrunt.hcl` says.
 variable's file; `tf_why` has no lines of a log and knows of no init, since the session
 keeps neither.
 
+## A list of resources (`overterm-resource-list`)
+
+`desktop/crates/resource-list` is the list of a page that shows many of one
+kind: processes, pods, containers. It knows none of them. The page keeps a
+`Listing` (the columns, the sort, what is chosen, the scrolling) and says by
+the trait `Lists` how many rows there are, what each is called and what a cell
+shows; `list` draws it inside the page's own view, and `key` takes the keys
+that the page has no use for itself.
+
+- **Rows are told by name, never by place.** What is chosen stays chosen while
+  the rows are sorted again; once the row is gone, the arrows go on from where
+  it was. A row without a name is a heading: no key stops at it.
+- **Nothing is copied into the list.** It asks for the rows in sight, and of
+  those for the columns in sight.
+- **The first column is the name.** It stays while the others go sideways and
+  takes the room that they leave, until the person gives it a width. A title
+  sorts, its side drags the column wider, two presses there put it back, and a
+  right click offers the columns. `Columns::kept` and `restore` are for a page
+  that remembers them.
+- **The order is held while the list is worked** (`Hold`): sorted by what each
+  uses, the rows move with every reading, and a press would hit the one that
+  came under the pointer. The page asks `holds` before it shows another order,
+  shows the new readings in the old one (`held`), and lets go at `ends`.
+- **No letter is the list's but `m`,** the row's menu (⇧F10 too). A page that
+  has another use for it takes it before it calls `key`.
+- **The detail beside the list** is `with_detail`'s: the list keeps 320 points,
+  the pane has 320 to 640, its edge is dragged, and two presses on it put the
+  width back. `Detail::wanted` is for a page that remembers it.
+
 ## What runs on the computer
 
 `core/crates/activity` (`overterm-activity`) is Activity with no interface: what
@@ -3514,6 +3561,96 @@ its memory. One reading as a tab closes, with the number and start of all it saw
 there in a small file, would find what outlives the tab. The first has to be
 tried on a real Windows machine before anything is built on it. `ssh-agent`,
 which leaves its console, stays among those that don't say.
+
+### The page (`overterm-activity-page`)
+
+`desktop/crates/activity` draws it over the core's `Census` and `Page`, in the
+list that others use too (`overterm-resource-list`). What is counted, how rows
+are grouped, filtered and worded is the core's; the page keeps how the person
+has it.
+
+- **It reads while it shows.** Its `Want` lives from `set_shown(true)` to
+  `set_shown(false)`; paused (`Z`) or turned off in the settings there is none.
+  Off screen it holds no reading either, only the columns, scopes, filters and
+  folds.
+- **Rows are made off the window's thread** (`making::Job`), one job at a time:
+  what comes meanwhile is made after it, once. A reading that didn't change and
+  a list that did use the last `Census` again.
+- **Held, a reading still counts.** While the person works the list, the next
+  page goes into the order that is shown (`Page::held`); the one it should have
+  is kept and taken when the hold ends. What the person asks for, a sort or a
+  filter, is never held back.
+- **Each section has its own** filter, scope, columns and choice.
+- **Led to a process** (`reveal`), nothing hides it: the filter goes, the scope
+  widens where it must, what is above it unfolds.
+- **Other views lead here with a `Link`** (`links::show`): a tab, a process, a
+  port. The page is opened if it isn't there. What was seen elsewhere a moment
+  ago may be in no whole reading yet, so only a reading newer than the link says
+  that it is gone; a key, a choice or another filter ends the waiting.
+- **The switcher lies over any tab** (`switcher.rs`; `Workspace::lay_over`, for
+  others too). It is read until its rates are there and then no more, so that a
+  list one chooses from doesn't move. What it frees or stops is asked about over
+  that tab; and what isn't done, or runs on after all, is said in a box, for the
+  page isn't there to say it on.
+- **What a system can't tell is a dash** or a sentence, never a zero.
+- **One row is looked at closely** (`Closer`): of a process its command, where
+  it belongs and why, its tree, ports, files and the last quarter of an hour;
+  of a port who has it, or a sentence that says how far that is known. It is
+  made with the rows; only that process is read at `Level::Focus`, and only
+  while the detail shows. Its open files are read when asked for, once.
+- **What others listen on is asked while Listening shows** (`Reads::sources`,
+  one for the app): on a Mac a program of the system's, every ten seconds, and
+  never with `activity.otherListeners` off.
+- **A verb is one list** (`verbs::offers`): the menu, the buttons beside a
+  process and the keys have it in common, and what can't be done says why. What
+  may be done at all is the core's `Policy`.
+- **A verb reads three times** (`doing`): the list showed the process, it is
+  read again when it is asked about and once more after the yes. It is sent to by
+  the number and the start that were asked about; one that ended, or that falls
+  under another rule by then, gets nothing, and that is said. The core's
+  `Signals` is the only way to a signal.
+- **What belongs to a pane is done by the pane**: a foreground job hears Ctrl-C
+  from its own terminal as long as it has the keyboard there, a pane's shell goes
+  with its pane, and what Suspend Tab stops is stopped and resumed by the tab.
+- **What the page needs of the app is `Hands`**: the signals, the name that a
+  terminal's programs carry, a line in a new tab. What Suspend Tab stopped is in
+  the reading's `Context`.
+- **What was suspended here is known once for the app** (`Holding`), and goes on
+  before the app ends. Quitting and closing the last window ask about it
+  (`quitting.rs`, over the window's `would_lose`). What the person leaves stopped
+  is so for that quit alone: where the app stays after all, that word is
+  forgotten.
+- **`:` is `Bar` of `overterm-resource-list`**, for every page with several
+  sections: the page gives it their names and hears a section and a filter.
+- **What a closed tab left is known by what the tab was** (`Panes` in `app`): each
+  pane is remembered as it was told of last, and retired into `Holding`'s
+  `Ledger` when it is gone. From there every reading's `Context` has it, whether
+  a page shows or not.
+- **Keep sends nothing.** What the person keeps isn't left behind for as long as
+  it runs. That, and what is stopped from here, is in `activity-identities.json`
+  in the app's own folder: only pids and starts, no names. The next start takes
+  over what is still so; after a crash Resume All knows what was stopped.
+- **Stop All Certain** takes those of one checkout that are certain, never one
+  that was kept, chose to outlive its terminal or is only probably left. The
+  question names each with its ports and why it is there.
+- **What an earlier run left is asked about once** (`earlier.rs`), in the window's
+  corner, ten seconds after the start and never of a run apart: first what
+  Activity stopped and nobody let go on, then what the run before left. What was
+  answered is written down beside what is kept; one that was set aside ("Later")
+  is asked about at the next start. "Stop N…" only leads to the question that
+  names them, which reads them again before and after the yes. A question of
+  somebody else's in the corner is waited for, not pushed out.
+- **What an agent leaves running is said on its tab** (`left.rs`), and in the
+  Inbox, which leads to Left Behind. A pane is read when a command begins and when
+  one ends where an agent ran; two seconds later what stayed is left behind. It is
+  said, with `activity.leftBehindNotice`, and nothing is done to it.
+- **Rows are in the order of their start**, as the table is: one is found by its
+  `Id` (`Census::row`), never by its number alone.
+- **A tab whose checkout nobody can tell** is in a group that says so, not among
+  those that are in none.
+- **It is as it was left** (`remembering.rs`): section, grouping, tree, each
+  list's columns and sort, the detail's width. Of the scopes only "All tabs" is
+  kept; a tab and a checkout are this start's.
 
 ### To compare by hand on Windows
 
@@ -4164,7 +4301,13 @@ whatever the person has set about closing: of a pane, a tab, a window and the ap
   name of its own; what is asked about them and what each button does is its own too. The
   window asks, and at the end of a wait only about what is new since.
 - An answer may let something end first (`Then::Ends`). Nothing is closed meanwhile, the
-  person goes on working, and is asked once more when it has ended.
+  person goes on working, and is asked once more when it has ended. Or it goes once
+  something is done (`Then::GoesAfter`).
+- **An answer is for that close alone.** Who keeps one hears by `on_stay` that the app
+  stays after all, at whichever question that was said.
+- **A yes that can't be undone is pressed, not given by Return** (`Losing::is_destructive`):
+  Return and Escape both stay, and the button is the colour of one that destroys. The
+  system's own box gives its first button Return, so such a question is the window's own.
 - **Terraform is in there** (`desktop/crates/app/src/terraform/losses.rs`; the words are
   `overterm_terraform::closing`'s): a write that somebody typed in a pane, read among the
   processes at that moment, and with the app its own applies, which go on without it, and

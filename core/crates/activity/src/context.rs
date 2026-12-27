@@ -109,6 +109,8 @@ pub struct Retired {
     pub title: Title,
     pub checkout: Option<String>,
     pub agent: Option<Agent>,
+    /// What wasn't known of its tab then.
+    pub unknown: Unknown,
     pub closed: Timestamp,
 }
 

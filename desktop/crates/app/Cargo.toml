@@ -30,6 +30,7 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders",
 image = { workspace = true, features = ["png"], optional = true }
 jiff.workspace = true
 overterm-activity = { path = "../../../core/crates/activity" }
+overterm-activity-page = { path = "../activity" }
 overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-ask = { path = "../ask" }

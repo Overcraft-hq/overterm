@@ -34,7 +34,8 @@ use crate::dropping::Dropping;
 use crate::files::{Unsaved, note_unsaved};
 use crate::groups::Under;
 use crate::info::Info;
-use crate::keys::{self, CONTEXT, ShowPanel};
+use crate::keys::{self, AskPanel, CONTEXT, ShowPanel};
+use crate::laid::Over;
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
@@ -127,6 +128,7 @@ pub struct Workspace {
     /// One line for every tab of an island, while it is typed.
     pub(crate) broadcast: Option<Broadcast>,
     pub(crate) switcher: Option<(Entity<Switcher>, Subscription)>,
+    pub(crate) over: Option<Over>,
     /// The first of two keys was pressed, and the second is being thought of.
     leading: Option<Task<()>>,
     pub(crate) is_leading: bool,
@@ -144,6 +146,8 @@ pub struct Workspace {
     pub(crate) corner: Option<Shown>,
     /// What is asked there, until somebody answers.
     pub(crate) asked: Option<Asked>,
+    /// What is asked over all of it.
+    pub(crate) confirming: Option<crate::confirming::Stands>,
     /// What is filled in over all of it.
     pub(crate) sheet: Option<Sheet>,
     /// Where all below the strip was drawn.
@@ -268,6 +272,8 @@ impl Workspace {
             under: None,
             broadcast: None,
             switcher: None,
+            over: None,
+            confirming: None,
             leading: None,
             is_leading: false,
             asking: false,
@@ -312,6 +318,9 @@ impl Workspace {
         self.theme = ChromeTheme::of_terminal(settings);
         for panel in &self.panels {
             panel.apply(&self.theme, cx);
+        }
+        if let Some(it) = &self.confirming {
+            it.view.update(cx, |it, cx| it.apply(&self.theme, cx));
         }
         cx.notify();
     }
@@ -569,7 +578,7 @@ impl Workspace {
 
     /// To a tab wherever it is: its island opened, or back from the shelf.
     pub fn go_to(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        self.switcher = None;
+        (self.switcher, self.over) = (None, None);
         self.tabs.reveal(id);
         // Also when it was the selected one, behind a page.
         self.set_page(None, window, cx);
@@ -1283,6 +1292,13 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, show: &ShowPanel, window, cx| {
                 this.show_panel(show.0, window, cx);
             }))
+            .on_action(cx.listener(|this, asked: &AskPanel, window, cx| {
+                let does =
+                    |it: &&Rc<dyn Panel>| it.about().commands.iter().any(|it| it.id == asked.0);
+                if let Some(panel) = this.panels.iter().find(does).cloned() {
+                    panel.run(asked.0, window, cx);
+                }
+            }))
             .map(|it| self.answers(it, window, cx))
             .size_full()
             .flex()
@@ -1299,12 +1315,15 @@ impl Render for Workspace {
             .children(self.line_held(cx))
             .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
+            .children(self.over.as_ref().map(|it| it.view.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
         let window_is = title_bar::framed(content, &theme, window);
-        // Beside it, not in it: what is pressed in a sheet goes nowhere else.
-        match self.sheet_shown(window, cx) {
-            Some(sheet) => div().size_full().child(window_is).child(sheet).into_any_element(),
-            None => window_is,
+        // Beside it, not in it: what is pressed in a sheet or a question goes nowhere else.
+        let sheet = self.sheet_shown(window, cx).map(IntoElement::into_any_element);
+        let question = self.confirming.as_ref().map(|it| it.view.clone().into_any_element());
+        if sheet.is_none() && question.is_none() {
+            return window_is;
         }
+        div().size_full().child(window_is).children(sheet).children(question).into_any_element()
     }
 }

@@ -178,7 +178,7 @@ impl Workspace {
         // What was being typed about them stays with them.
         self.end_rename(true, window, cx);
         self.close_menu(cx);
-        self.switcher = None;
+        (self.switcher, self.over) = (None, None);
         let moving = self.tabs.leave_with(goes);
         let (mut panes, mut checkouts) = (Vec::new(), HashMap::new());
         let mut attention = HashMap::new();

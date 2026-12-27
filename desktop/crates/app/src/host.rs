@@ -16,19 +16,20 @@ use gpui::{
     WindowHandle, WindowOptions,
 };
 use overterm_activity::agent::Agent;
+use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
-use overterm_info::{Seen, TabInfo};
+use overterm_info::{Seen, Shown, TabInfo};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Corner, Host, Item, Left, Panel, Recalled, Says, TAB_LIST, TabList, Takes, TellCheckout,
-    Where, Wishes, Word, Workspace,
+    About, Corner, Host, Item, Left, MenuItem, Panel, Recalled, Says, TAB_LIST, TabList, Takes,
+    TellCheckout, Where, Wishes, Word, Workspace,
 };
 
 use crate::NAME;
@@ -46,7 +47,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 5] = [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON];
+pub static PANELS: [&About; 6] =
+    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY];
 
 impl Host for Editing {
     fn terminal(
@@ -74,7 +76,9 @@ impl Host for Editing {
         };
         if let Some(tag) = tag {
             self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
-            self.panes.update(cx, |it, cx| it.enter(&pane, tag, cx));
+            self.panes.update(cx, |it, cx| it.enter(&pane, tag.clone(), cx));
+            let settings = self.settings.clone();
+            self.reads.follows(&pane, tag, move |cx| settings.read(cx).minds(), cx);
         }
         Ok(pane)
     }
@@ -138,16 +142,25 @@ impl Host for Editing {
         }
     }
 
-    fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+    fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
+        let reads = self.reads.clone();
+        let settings = self.settings.clone();
+        let wishes = move |cx: &App| settings.read(cx).activity();
+        let activity = Activity::new(reads, wishes, window, cx);
+        let left_behind = |tab: overterm_layout::TabId, window: &mut Window, cx: &mut App| {
+            let tab = overterm_activity::context::TabId(tab.number());
+            overterm_activity_page::show(Link::LeftBehind(tab), window, cx);
+        };
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
-            Rc::new(Inbox::new(cx)),
+            Rc::new(Inbox::showing(left_behind, cx)),
             Rc::new(board),
             Rc::new(comparison),
+            Rc::new(activity),
         ]
     }
 
@@ -201,7 +214,23 @@ impl Host for Editing {
         let id = overterm_activity::context::TabId(tab.number());
         let readings = self.panes.read(cx).readings().clone();
         let logs = self.logs.clone();
-        Some(cx.new(|cx| TabInfo::new(id, &readings, logs, seen, cx)).into())
+        let shows = move |shown: Shown, window: &mut Window, cx: &mut App| {
+            let link = match shown {
+                Shown::Tab => Link::Tab(id),
+                Shown::Process(process) => Link::Process(process, Some(id)),
+                Shown::Port(port, protocol) => Link::Port { port, protocol, tab: Some(id) },
+            };
+            overterm_activity_page::show(link, window, cx);
+        };
+        let info = cx.new(|cx| TabInfo::new(id, &readings, logs, seen, cx).showing(shows));
+        Some(info.into())
+    }
+
+    fn tab_lines(&self, tab: TabId, _: &App) -> Vec<MenuItem> {
+        let link = Link::Tab(overterm_activity::context::TabId(tab.number()));
+        vec![MenuItem::new("Show in Activity", move |window, cx| {
+            overterm_activity_page::show(link, window, cx);
+        })]
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {
@@ -259,7 +288,8 @@ fn listen(
     window: &Window,
     cx: &mut Context<Workspace>,
 ) -> Subscription {
-    here::subscribe(document, window, cx, |workspace, document, event, window, cx| match event {
+    here::subscribe(document, window, cx, move |workspace, document, event, window, cx| match event
+    {
         EditorEvent::Unsaved(_) => workspace.item_changed(window, cx),
         EditorEvent::SavedAs(file) => {
             document.update(cx, |document, cx| document.is_elsewhere(file, window, cx));
@@ -293,7 +323,9 @@ fn listen(
                 let here = window.window_handle().downcast();
                 cx.defer(move |cx| go_to(&target, here, cx));
             }
-            Some(Pressed::Type(folder, line)) => type_in(workspace, folder, line, window, cx),
+            Some(Pressed::Type(folder, line)) => {
+                type_in(workspace, folder, line, false, window, cx)
+            }
             Some(Pressed::Validates) => {
                 if let Some(editor) = document.read(cx).editor().cloned() {
                     editor.update(cx, |editor, cx| editor.validate(window, cx));
@@ -316,13 +348,15 @@ fn listen(
     })
 }
 
-/// A line in a new terminal, for the person to run. Only its shell gets it, once that waits
+/// A line in a new terminal, for the person to run; or run there at once, where they said
+/// yes to it already. Only its shell gets it, once that waits
 /// for one: a file that the shell reads first may ask something, and would take the line for
 /// the answer. Where it isn't typed, a corner says so.
 pub fn type_in(
     workspace: &mut Workspace,
     folder: PathBuf,
     line: impl AsRef<str> + 'static,
+    is_run: bool,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -330,7 +364,7 @@ pub fn type_in(
     workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
     let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
     cx.spawn_in(window, async move |this, cx| {
-        let Some(Err(why)) = types(&terminal, line.as_ref(), false, cx).await else { return };
+        let Some(Err(why)) = types(&terminal, line.as_ref(), is_run, cx).await else { return };
         here::update(&this, cx, |workspace, window, cx| {
             let words = format!("“{}” wasn’t typed: {why}", line.as_ref());
             let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };

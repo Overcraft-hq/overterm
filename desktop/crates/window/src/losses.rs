@@ -6,12 +6,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use gpui::{AnyWindowHandle, App, AsyncApp, AsyncWindowContext, Entity, Global, Task};
+use futures::channel::oneshot;
+use gpui::{AnyWindowHandle, App, AsyncApp, AsyncWindowContext, Entity, Global, Task, Window};
 use overterm_agents::quit::Answered;
 use overterm_layout::TabId;
 use overterm_terminal::TerminalPane;
 
 use crate::closing::{ask, windows};
+use crate::confirming::Confirmation;
+use crate::quitting::quits_when_done;
 use crate::workspace::Workspace;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,13 +48,19 @@ pub type Asks = Box<dyn FnOnce(&BTreeSet<String>) -> Option<Losing>>;
 pub struct Losing {
     pub title: String,
     pub detail: String,
-    /// What each button is called. The last one is what Escape does.
+    /// What each button is called. The last one is what Escape does, and the first one what
+    /// Return does.
     pub answers: Vec<(String, Then)>,
+    /// Of a yes and a no: Return says no too, as over anything that can't be undone, and only
+    /// a press says yes.
+    pub is_destructive: bool,
 }
 
 pub enum Then {
     Goes,
     Stays,
+    /// It goes once this is done. What there is to ask by then is asked first.
+    GoesAfter(Ends),
     /// It stays, and something is done so that it can go: once that is over the person is
     /// asked this. None where there is nothing to ask any more.
     Ends(Ends),
@@ -65,6 +74,14 @@ type Looks = Rc<dyn Fn(&Going, &mut App) -> Task<Option<Losses>>>;
 #[derive(Default)]
 struct Known(Vec<Looks>);
 
+type Forgets = Rc<dyn Fn(&mut App)>;
+
+/// Who is told that the app stays after all.
+#[derive(Default)]
+struct Told(Vec<Forgets>);
+
+impl Global for Told {}
+
 impl Global for Known {}
 
 /// Has `looks` say from now on what of its feature a close would take.
@@ -73,6 +90,21 @@ pub fn would_lose(
     cx: &mut App,
 ) {
     cx.default_global::<Known>().0.push(Rc::new(looks));
+}
+
+/// Has `forgets` called when the app was to end and doesn't: the person was asked something
+/// after an answer, and took it back. What he answered holds no longer.
+pub fn on_stay(forgets: impl Fn(&mut App) + 'static, cx: &mut App) {
+    cx.default_global::<Told>().0.push(Rc::new(forgets));
+}
+
+/// Something stays that was to go. While the app waits to quit his answers hold.
+pub(crate) fn stayed(cx: &mut App) {
+    if quits_when_done(cx) {
+        return;
+    }
+    let told = cx.try_global::<Told>().map(|it| it.0.clone()).unwrap_or_default();
+    told.iter().for_each(|forgets| forgets(cx));
 }
 
 impl Workspace {
@@ -132,6 +164,14 @@ pub(crate) async fn may_lose(
         let Some(losing) = (losses.asks)(&new) else { continue };
         match put(losing, cx).await {
             Some(Then::Goes) => {}
+            Some(Then::GoesAfter(does)) => {
+                let done = cx.update(|_, cx| does(cx)).ok()?;
+                if let Some(losing) = done.await
+                    && !matches!(put(losing, cx).await, Some(Then::Goes))
+                {
+                    return None;
+                }
+            }
             Some(Then::Ends(ends)) => {
                 let front = cx.window_handle();
                 if let Some(again) = again.take() {
@@ -146,9 +186,33 @@ pub(crate) async fn may_lose(
 }
 
 async fn put(losing: Losing, cx: &mut AsyncWindowContext) -> Option<Then> {
+    if losing.is_destructive && losing.answers.len() == 2 {
+        return put_over(losing, cx).await;
+    }
     let (words, mut then): (Vec<_>, Vec<_>) = losing.answers.into_iter().unzip();
     let answer = ask(&losing.title, &losing.detail, &words, cx).await?;
     (answer < then.len()).then(|| then.swap_remove(answer))
+}
+
+/// Over the window. The system's own box always gives its first button to Return.
+async fn put_over(losing: Losing, cx: &mut AsyncWindowContext) -> Option<Then> {
+    let mut answers = losing.answers.into_iter();
+    let ((yes, goes), (no, stays)) = (answers.next()?, answers.next()?);
+    let asks = Confirmation {
+        title: losing.title.into(),
+        lines: losing.detail.lines().map(|it| it.to_owned().into()).collect(),
+        button: yes.into(),
+        refusal: Some(no.into()),
+        is_destructive: true,
+        ..Confirmation::default()
+    };
+    let (says, answer) = oneshot::channel();
+    let answered = move |yes, _: &mut Window, _: &mut App| {
+        let _ = says.send(yes);
+    };
+    let front = cx.window_handle().downcast::<Workspace>()?;
+    front.update(cx, |it, window, cx| it.confirm(asks, answered, window, cx)).ok()?;
+    Some(if answer.await.ok()? { goes } else { stays })
 }
 
 /// In the window that was asked, or in another where that is gone.

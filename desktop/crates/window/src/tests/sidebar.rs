@@ -108,6 +108,30 @@ fn a_page_over_the_tabs(cx: &mut TestAppContext) {
     assert_eq!((page(&mut stage), stage.keyboard()), (None, "tab"));
 }
 
+/// A page's own command is heard whether it shows or not; and who leads somebody to
+/// it finds it there, however often.
+#[gpui::test]
+fn a_page_is_asked_and_led_to(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, 1);
+    let page = |stage: &mut Stage| stage.read(|it, _| it.page);
+    stage.cx.simulate_keystrokes(keys("alt-cmd-4", "ctrl-$"));
+    let told = stage.host.told.borrow().clone();
+    assert!(told.contains(&"page does page.look".to_owned()), "{told:?}");
+    assert_eq!(page(&mut stage), None);
+    for _ in 0..2 {
+        let view = stage.update(|it, window, cx| it.show_page("page", window, cx));
+        assert!(view.is_some());
+        assert_eq!((page(&mut stage), stage.keyboard()), (Some("page"), "page"));
+    }
+    // One beside the tabs is no page.
+    assert!(stage.update(|it, window, cx| it.show_page("one", window, cx)).is_none());
+    let panels: Vec<_> = BOARDS.iter().collect();
+    for id in ["page.look", "page.page", "one.show"] {
+        assert!(crate::has(id, &panels), "{id}");
+    }
+    assert!(!crate::has("page.show", &panels));
+}
+
 /// The gap between the sidebar and what is beside it is what widens it, and
 /// the width is kept.
 #[gpui::test]
