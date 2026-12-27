@@ -218,6 +218,11 @@ final class CheckpointsTests: XCTestCase {
         }
         let kept = await checkpoints.list(at: repo)
         XCTAssertEqual(kept.map(\.turn), [4, 3])
+        // Nothing holds on to those let go: git may take their files back.
+        let store = checkpoints.base.appendingPathComponent(try FileManager.default.contentsOfDirectory(atPath: checkpoints.base.path)[0])
+        let reached = try await Git.run(
+            ["rev-list", "--all"], in: store, environment: ["GIT_DIR": store.path, "GIT_CONFIG_GLOBAL": "/dev/null"])
+        XCTAssertEqual(Set(reached.split(separator: "\n").map(String.init)), Set(kept.map(\.id)))
     }
 
     // MARK: Pure

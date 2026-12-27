@@ -320,12 +320,13 @@ package struct CheckpointPlace: Sendable {
         let sequence = (existing.first?.sequence ?? 0) + 1
         do {
             let message = Checkpoint.message(reason: reason, turn: turn, agent: agent)
-            let parent = existing.first.map { ["-p", $0.id] } ?? []
             let identity = [
                 "GIT_AUTHOR_NAME": "Overterm", "GIT_AUTHOR_EMAIL": "checkpoints@overterm.invalid", "GIT_COMMITTER_NAME": "Overterm",
                 "GIT_COMMITTER_EMAIL": "checkpoints@overterm.invalid",
             ]
-            let commit = try await git(["commit-tree", tree] + parent + ["-m", message], environment: identity)
+            // Without a parent: one that names the checkpoint before it keeps that
+            // one, and all before it, when their refs go — nothing was ever pruned.
+            let commit = try await git(["commit-tree", tree, "-m", message], environment: identity)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             _ = try await git(["update-ref", Checkpoint.ref(sequence), commit])
             let expired = Checkpoint.expired(await list(), keep: keep, maxAge: maxAge)
