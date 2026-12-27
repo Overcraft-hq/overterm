@@ -56,6 +56,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
+| `desktop/crates/disk` | the Disk page: what each checkout and each tool's cache takes, read only while it shows |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -3758,6 +3759,28 @@ empty files, fifty in a folder:
 Sizes are `du`'s to the kilobyte on both. `cargo run --release -p overterm-disk
 --example measure_disk` says them again; `… checkout <folder>` and `… idle` the
 others.
+
+### The page (`overterm-disk-page`)
+
+`desktop/crates/disk` draws it over the core's `Census`, `Meter` and `Guard`, in
+the list that others use too (`overterm-resource-list`). What a figure means, how
+rows are grouped, filtered and worded is the core's.
+
+- **It reads while it shows.** Its handles live from `set_shown(true)` to
+  `set_shown(false)`; turned off in the settings there are none. Only what the
+  scope lets in sight is walked, so that one checkout looked at alone costs one.
+- **Which checkouts there are** is what the tabs of all windows say, and Git of
+  each of their repositories (`known`): a worktree without a tab is there too.
+  What isn't known, whether a branch is merged or which agent made it, is left
+  out and not guessed.
+- **A figure has its age.** The line below says when the oldest one in sight was
+  read. What was read is kept in the app's own folder, sizes and times only
+  (`disk.keptReadings`), and is there the next time with that age; it is read
+  again where it is old.
+- **Rows are made off the window's thread** (`making::Job`), one job at a time.
+  What a checkout frees where others lie inside it is counted once for each
+  reading.
+- **What a system can't tell is a dash**, a sentence or `≥`, never a zero.
 
 ### To compare by hand on Windows
 

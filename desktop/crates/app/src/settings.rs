@@ -339,6 +339,14 @@ impl Settings {
         }
     }
 
+    pub fn disk(&self) -> overterm_disk_page::Wishes {
+        overterm_disk_page::Wishes {
+            is_on: self.is_on("disk.enabled"),
+            low: self.number("disk.lowSpaceGB"),
+            keeps: self.is_on("disk.keptReadings"),
+        }
+    }
+
     /// What is minded of the agents that end.
     pub fn minds(&self) -> overterm_activity_page::Minds {
         let looks = self.is_on("activity.enabled");

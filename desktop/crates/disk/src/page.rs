@@ -1,0 +1,708 @@
+//! What the page shows, what the person made of it, and when it reads.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{
+    App, Context, Entity, FocusHandle, Render, Subscription, Task, WeakEntity, Window, div,
+    prelude::*, px,
+};
+use jiff::Timestamp;
+use overterm_disk::census::{How, Want};
+use overterm_disk::checkout::Checkout;
+use overterm_disk::checkouts::{Group, Grouping, Id};
+use overterm_disk::space::Line;
+use overterm_disk::system::Os;
+use overterm_disk::{guard, kept, meter};
+use overterm_field::{Field, FieldColors, FieldEvent, here};
+use overterm_layout::TabId;
+use overterm_resource_list::{self as resource_list, Bar, Listing};
+use overterm_window::{ChromeTheme, Workspace};
+
+use crate::known::{self, Listed, Tabs};
+use crate::making::{At, Counts, Job, Made, Row};
+use crate::reads::Reads;
+use crate::remembering::Looks;
+use crate::rows::{Col, Section, columns};
+
+/// What the person set for the page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wishes {
+    /// Off: the page reads nothing.
+    pub is_on: bool,
+    /// So many gigabytes free are little.
+    pub low: f64,
+    /// What an earlier run read is shown until it is read again.
+    pub keeps: bool,
+}
+
+impl Default for Wishes {
+    fn default() -> Self {
+        Self { is_on: true, low: 10.0, keeps: true }
+    }
+}
+
+/// How much of the computer Checkouts is about.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Scope {
+    #[default]
+    Computer,
+    /// One checkout, whichever tab is in front.
+    Checkout(PathBuf),
+    /// That of the tab in front.
+    Tab,
+}
+
+pub(crate) struct Part {
+    pub listing: Listing<At, Col>,
+    pub filter: String,
+}
+
+pub(crate) struct DiskPage {
+    pub reads: Reads,
+    pub window: WeakEntity<Workspace>,
+    wishes: Rc<dyn Fn(&App) -> Wishes>,
+    pub wished: Wishes,
+    pub theme: ChromeTheme,
+    pub focus: FocusHandle,
+    pub filter: Entity<Field>,
+
+    pub is_shown: bool,
+    pub section: Section,
+    pub parts: [Part; Section::ALL.len()],
+    pub grouping: Grouping,
+    pub scope: Scope,
+    pub folded: HashSet<Group>,
+    /// What a key couldn't do, until the next key or the next choice.
+    pub said: Option<String>,
+    pub shows_keys: bool,
+    /// `:`, while it is asked for.
+    pub bar: Option<(Entity<Bar<Section>>, Subscription)>,
+
+    // What is known of the tabs.
+    pub tabs: Tabs,
+    /// The checkout of the tab in front, as the window calls it.
+    front: Option<PathBuf>,
+    listed: Option<Listed>,
+    pub known: Arc<[Checkout]>,
+    is_gathering: bool,
+    listing: Option<Task<()>>,
+    /// Tabs came or went while the checkouts were listed.
+    is_listed_anew: bool,
+
+    // What is read while the page is there.
+    wants: HashMap<PathBuf, Want>,
+    looks_at_tools: Option<meter::Look>,
+    looks_at_volumes: Option<guard::Look>,
+    kept: Arc<Vec<kept::Reading>>,
+    reading_kept: Option<Task<()>>,
+
+    pub shown: Option<Made>,
+    making: Option<Task<()>>,
+    /// Something changed while the rows were made.
+    is_due: bool,
+    /// How it is remembered now.
+    pub looks: Looks,
+    _hearing: Vec<Subscription>,
+    /// In place of the windows' tabs, and the checkout in front.
+    #[cfg(test)]
+    pub made_up: Option<(Tabs, Option<PathBuf>)>,
+}
+
+impl DiskPage {
+    pub fn new(
+        reads: Reads,
+        workspace: WeakEntity<Workspace>,
+        wishes: Rc<dyn Fn(&App) -> Wishes>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let filter = cx.new(|cx| Field::new("Filter  /", cx));
+        let mut hearing = vec![
+            cx.observe(&reads.news, |this, _, cx| this.heard(cx)),
+            here::subscribe(&filter, window, cx, Self::filter_said),
+            cx.observe_self(Self::remember),
+        ];
+        // A tab is in another checkout, has another title, runs something.
+        if let Some(it) = workspace.upgrade() {
+            hearing.push(cx.observe(&it, |this, _, cx| this.gather(cx)));
+        }
+        let part = |section| Part { listing: columns(section), filter: String::new() };
+        let mut page = Self {
+            reads,
+            window: workspace,
+            wishes,
+            wished: Wishes::default(),
+            theme: ChromeTheme::default(),
+            focus: cx.focus_handle(),
+            filter,
+            is_shown: false,
+            section: Section::Checkouts,
+            parts: Section::ALL.map(part),
+            grouping: Grouping::Repository,
+            scope: Scope::Computer,
+            folded: HashSet::new(),
+            said: None,
+            shows_keys: false,
+            bar: None,
+            tabs: Tabs::default(),
+            front: None,
+            listed: None,
+            known: Arc::default(),
+            is_gathering: false,
+            listing: None,
+            is_listed_anew: false,
+            wants: HashMap::new(),
+            looks_at_tools: None,
+            looks_at_volumes: None,
+            kept: Arc::default(),
+            reading_kept: None,
+            shown: None,
+            making: None,
+            is_due: false,
+            looks: Looks::default(),
+            _hearing: hearing,
+            #[cfg(test)]
+            made_up: None,
+        };
+        page.recall(cx);
+        page
+    }
+
+    pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {
+        self.theme = *theme;
+        let selection = theme.accent.opacity(0.4);
+        let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
+        self.filter.update(cx, |field, _| field.colors = colors);
+        if let Some((bar, _)) = &self.bar {
+            bar.update(cx, |it, cx| it.apply(theme, cx));
+        }
+        cx.notify();
+    }
+
+    // Reading.
+
+    /// Off screen nothing is read, and nothing of what was is kept here: only
+    /// how the person has the lists.
+    pub fn set_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
+        if self.is_shown == is_shown {
+            return;
+        }
+        self.is_shown = is_shown;
+        if is_shown {
+            self.wished = (self.wishes)(cx);
+            self.read_kept(cx);
+            self.gather(cx);
+        } else {
+            self.keep(cx);
+            (self.said, self.shows_keys, self.bar) = (None, false, None);
+            (self.is_due, self.is_listed_anew) = (false, false);
+            (self.making, self.listing, self.listed) = (None, None, None);
+            self.kept = Arc::default();
+            let shown = self.shown.take();
+            cx.background_executor().spawn(async move { drop(shown) }).detach();
+        }
+        self.look(cx);
+        cx.notify();
+    }
+
+    fn is_reading(&self) -> bool {
+        self.is_shown && self.wished.is_on
+    }
+
+    /// Wants readings of what is in sight, and of nothing else.
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let is_reading = self.is_reading();
+        if !is_reading {
+            self.looks_at_volumes = None;
+        } else if self.looks_at_volumes.is_none() {
+            let line = Line { gigabytes: self.wished.low };
+            let checkouts = self.known.iter().map(|it| it.path.clone()).collect();
+            self.reads.guard.set(Some(line), checkouts);
+            self.looks_at_volumes = Some(self.reads.guard.look());
+        }
+        let looks_at_tools = is_reading && self.section == Section::Tools && self.listed.is_some();
+        if !looks_at_tools {
+            self.looks_at_tools = None;
+        } else if self.looks_at_tools.is_none() {
+            self.looks_at_tools = Some(self.reads.meter.look());
+        }
+        let wanted: HashSet<PathBuf> = if is_reading && self.section == Section::Checkouts {
+            self.in_scope().into_iter().map(|it| it.path).collect()
+        } else {
+            HashSet::new()
+        };
+        self.wants.retain(|path, _| wanted.contains(path));
+        for path in wanted {
+            let census = &self.reads.census;
+            self.wants
+                .entry(path)
+                .or_insert_with_key(|path| census.want(path, How::checkout(path.clone())));
+        }
+        self.make(cx);
+    }
+
+    /// Something was read.
+    fn heard(&mut self, cx: &mut Context<Self>) {
+        if self.is_reading() {
+            self.make(cx);
+            cx.notify();
+        }
+    }
+
+    /// Asks the windows for their tabs, once they are done with what they are at.
+    pub fn gather(&mut self, cx: &mut Context<Self>) {
+        if !self.is_reading() || self.is_gathering {
+            return;
+        }
+        self.is_gathering = true;
+        let page = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            let tabs = known::tabs(cx);
+            let _ = page.update(cx, |this, cx| {
+                this.is_gathering = false;
+                if this.is_shown {
+                    let front = this.window.read_with(cx, |it, _| {
+                        it.tabs().selected().and_then(|tab| Some(it.checkout(tab)?.top.clone()))
+                    });
+                    #[cfg(test)]
+                    if let Some((tabs, front)) = this.made_up.clone() {
+                        return this.gathered(tabs, front, cx);
+                    }
+                    this.gathered(tabs, front.ok().flatten(), cx);
+                }
+            });
+        });
+    }
+
+    fn gathered(&mut self, tabs: Tabs, front: Option<PathBuf>, cx: &mut Context<Self>) {
+        let has_moved = self.front != front;
+        self.front = front;
+        if self.listed.is_some() && self.tabs == tabs {
+            if has_moved && self.scope == Scope::Tab {
+                self.look(cx);
+                cx.notify();
+            }
+            return;
+        }
+        let tops =
+            |it: &Tabs| -> HashSet<PathBuf> { it.all.iter().map(|tab| tab.top.clone()).collect() };
+        let is_same = self.listed.is_some() && tops(&self.tabs) == tops(&tabs);
+        self.tabs = tabs;
+        if is_same {
+            self.combine(cx);
+        } else {
+            self.list(cx);
+        }
+    }
+
+    /// Which worktrees there are, asked of git away from the interface.
+    pub fn list(&mut self, cx: &mut Context<Self>) {
+        if self.listing.is_some() {
+            self.is_listed_anew = true;
+            return;
+        }
+        let tops: HashSet<PathBuf> = self.tabs.all.iter().map(|it| it.top.clone()).collect();
+        let mut tops: Vec<PathBuf> = tops.into_iter().collect();
+        tops.sort();
+        let git = self.reads.git.clone();
+        let listed =
+            cx.background_executor().spawn(async move { known::listed(&tops, git.as_ref()) });
+        self.listing = Some(cx.spawn(async move |this, cx| {
+            let listed = listed.await;
+            let _ = this.update(cx, |this, cx| {
+                this.listing = None;
+                this.listed = Some(listed);
+                this.combine(cx);
+                if std::mem::take(&mut this.is_listed_anew) {
+                    this.list(cx);
+                }
+            });
+        }));
+    }
+
+    fn combine(&mut self, cx: &mut Context<Self>) {
+        let Some(listed) = &self.listed else { return };
+        let known = listed.checkouts(&self.tabs.all);
+        if self.known != known {
+            self.known = known;
+            let checkouts: Vec<PathBuf> = self.known.iter().map(|it| it.path.clone()).collect();
+            let line = Line { gigabytes: self.wished.low };
+            self.reads.guard.set(Some(line), checkouts);
+            // Docker has no page of its own yet that could clean what is its.
+            let checkouts = self.known.to_vec();
+            self.reads.meter.set_about(meter::About { checkouts, docker: false, downloads: None });
+        }
+        self.look(cx);
+        cx.notify();
+    }
+
+    fn read_kept(&mut self, cx: &mut Context<Self>) {
+        let (folder, keeps) = (self.reads.kept.clone(), self.wished.keeps);
+        let read = cx.background_executor().spawn(async move {
+            if keeps {
+                return kept::load(&folder, Timestamp::now());
+            }
+            // The person wants none: neither shown nor there.
+            let _ = kept::forget(&folder);
+            Vec::new()
+        });
+        self.reading_kept = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.kept = Arc::new(read);
+                this.make(cx);
+            });
+        }));
+    }
+
+    /// What this run read, for the next one.
+    fn keep(&self, cx: &mut Context<Self>) {
+        let Some(made) = self.shown.as_ref().filter(|_| self.wished.keeps && self.wished.is_on)
+        else {
+            return;
+        };
+        let of = |(path, it): (&PathBuf, &crate::making::Counted)| {
+            kept::Reading::of(path, &it.figures, it.at())
+        };
+        let newer: Vec<kept::Reading> = made.counts.iter().filter_map(of).collect();
+        if newer.is_empty() {
+            return;
+        }
+        let folder = self.reads.kept.clone();
+        let write = async move { drop(kept::keep(&folder, newer, Timestamp::now())) };
+        cx.background_executor().spawn(write).detach();
+    }
+
+    /// Makes the rows, one time after the other.
+    pub fn make(&mut self, cx: &mut Context<Self>) {
+        // Without the tabs' checkouts nothing true can be said of either list.
+        if !self.is_reading() || self.listed.is_none() {
+            return;
+        }
+        if self.making.is_some() {
+            self.is_due = true;
+            return;
+        }
+        let part = self.part();
+        let job = Job {
+            section: self.section,
+            census: self.reads.census.clone(),
+            known: self.known.clone(),
+            shown: self.in_scope(),
+            wanted: self.wants.keys().cloned().collect(),
+            counts: self.counts(),
+            kept: self.kept.clone(),
+            grouping: self.grouping_shown(),
+            folded: self.folded.clone(),
+            filter: part.filter.clone(),
+            sort: part.listing.sort.as_ref().map(|it| (it.column, it.is_descending)),
+            tools: self.reads.meter.list(),
+            now: Timestamp::now(),
+        };
+        let made = cx.background_executor().spawn(async move { job.make() });
+        self.making = Some(cx.spawn(async move |this, cx| {
+            let made = made.await;
+            let _ = this.update(cx, |this, cx| {
+                this.making = None;
+                this.land(made);
+                if std::mem::take(&mut this.is_due) {
+                    this.make(cx);
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn land(&mut self, made: Made) {
+        // The person went to another section meanwhile: its rows come next.
+        if made.section == self.section {
+            let places = &made.places;
+            if self.part_mut().listing.chosen.keep(|it| places.contains_key(it)) {
+                self.said = None;
+            }
+        }
+        self.shown = Some(made);
+    }
+
+    // What is shown.
+
+    pub fn counts(&self) -> Arc<Counts> {
+        self.shown.as_ref().map(|it| it.counts.clone()).unwrap_or_default()
+    }
+
+    pub fn part(&self) -> &Part {
+        &self.parts[self.section as usize]
+    }
+
+    pub fn part_mut(&mut self) -> &mut Part {
+        &mut self.parts[self.section as usize]
+    }
+
+    /// The rows in sight. Those of another section are none of them, for the
+    /// moment until its own are made.
+    pub fn made(&self) -> Option<&Made> {
+        self.shown.as_ref().filter(|it| it.section == self.section)
+    }
+
+    #[cfg(test)]
+    pub fn wanted(&self) -> HashSet<PathBuf> {
+        self.wants.keys().cloned().collect()
+    }
+
+    /// The tools, the volumes.
+    #[cfg(test)]
+    pub fn looks_at(&self) -> (bool, bool) {
+        (self.looks_at_tools.is_some(), self.looks_at_volumes.is_some())
+    }
+
+    pub fn row(&self, at: usize) -> Option<&Row> {
+        self.made()?.rows.get(at)
+    }
+
+    pub fn chosen_rows(&self) -> Vec<&Row> {
+        let place = |it| Some(*self.made()?.places.get(it)?);
+        let names = resource_list::chosen_names(self);
+        names.iter().filter_map(|it| self.row(place(it)?)).collect()
+    }
+
+    /// The checkout of the one chosen row.
+    pub fn chosen_checkout(&self) -> Option<&Checkout> {
+        let At::Checkout(Id::Checkout { path, .. }) = self.part().listing.chosen.single()? else {
+            return None;
+        };
+        self.known.iter().find(|it| it.path == *path)
+    }
+
+    pub fn tab_in(&self, checkout: &Checkout) -> Option<TabId> {
+        let listed = self.listed.as_ref()?;
+        let is_in = |top: &PathBuf| listed.path_of(top) == Some(&checkout.path);
+        // The one in front, where it is that.
+        self.tabs.all.iter().find(|it| is_in(&it.top)).map(|it| it.id)
+    }
+
+    /// The checkout of the tab in front, by the name the list has it under.
+    pub fn front(&self) -> Option<&PathBuf> {
+        self.listed.as_ref()?.path_of(self.front.as_ref()?)
+    }
+
+    pub fn scoped(&self) -> Option<&PathBuf> {
+        match &self.scope {
+            Scope::Computer => None,
+            Scope::Checkout(path) => Some(path),
+            Scope::Tab => self.front(),
+        }
+    }
+
+    fn in_scope(&self) -> Vec<Checkout> {
+        match self.scope {
+            Scope::Computer => self.known.to_vec(),
+            _ => {
+                let scoped = self.scoped();
+                self.known.iter().filter(|it| Some(&it.path) == scoped).cloned().collect()
+            }
+        }
+    }
+
+    /// One checkout alone needs no heading over it.
+    pub fn grouping_shown(&self) -> Grouping {
+        if self.scope == Scope::Computer { self.grouping } else { Grouping::Flat }
+    }
+
+    // What the person makes of it.
+
+    pub fn go(&mut self, section: Section, cx: &mut Context<Self>) {
+        if self.section != section {
+            self.section = section;
+            self.said = None;
+            let filter = self.part().filter.clone();
+            self.filter.update(cx, |field, cx| field.set_text(&filter, cx));
+            self.look(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn set_filter(&mut self, filter: &str, cx: &mut Context<Self>) {
+        if self.part().filter != filter {
+            filter.clone_into(&mut self.part_mut().filter);
+            self.make(cx);
+        }
+        if self.filter.read(cx).text() != filter {
+            self.filter.update(cx, |field, cx| field.set_text(filter, cx));
+        }
+        cx.notify();
+    }
+
+    fn filter_said(
+        &mut self,
+        field: &Entity<Field>,
+        event: &FieldEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            FieldEvent::Changed => {
+                let text = field.read(cx).text().to_owned();
+                self.set_filter(&text, cx);
+            }
+            FieldEvent::Entered(_) => window.focus(&self.focus, cx),
+            FieldEvent::Escaped => {
+                self.set_filter("", cx);
+                window.focus(&self.focus, cx);
+            }
+            FieldEvent::Copied(_) | FieldEvent::Pasted => {
+                let _ = self.window.update(cx, |it, cx| it.field_said(field, event, cx));
+            }
+        }
+    }
+
+    pub fn set_grouping(&mut self, grouping: Grouping, cx: &mut Context<Self>) {
+        self.grouping = grouping;
+        self.make(cx);
+        cx.notify();
+    }
+
+    pub fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        if self.scope != scope {
+            self.scope = scope;
+            self.look(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn step_scope(&mut self, is_wider: bool, cx: &mut Context<Self>) {
+        let whole = whole_computer();
+        let front = self.front().cloned();
+        let no_checkout = format!("This tab isn’t in a checkout: the scope stays {whole}");
+        let next = match (&self.scope, is_wider) {
+            (Scope::Computer, true) => return self.refuse(format!("Already {whole}"), cx),
+            (Scope::Tab, false) => {
+                return self.refuse(format!("Already at the tab: ] goes back to {whole}"), cx);
+            }
+            (Scope::Checkout(_), true) => Scope::Computer,
+            (Scope::Checkout(_), false) => Scope::Tab,
+            (Scope::Tab, true) => front.map_or(Scope::Computer, Scope::Checkout),
+            (Scope::Computer, false) => match front {
+                Some(front) => Scope::Checkout(front),
+                None => return self.refuse(no_checkout, cx),
+            },
+        };
+        self.set_scope(next, cx);
+    }
+
+    pub fn fold(&mut self, group: Group, is_folded: bool, cx: &mut Context<Self>) {
+        if is_folded {
+            self.folded.insert(group);
+        } else {
+            self.folded.remove(&group);
+        }
+        self.make(cx);
+        cx.notify();
+    }
+
+    /// The chosen row is read again, or all of Tools where none is chosen.
+    pub fn measure_again(&mut self, cx: &mut Context<Self>) {
+        let names = resource_list::chosen_names(self);
+        if names.is_empty() {
+            if self.section == Section::Tools {
+                self.reads.meter.again();
+                return cx.notify();
+            }
+            return self.refuse(crate::keys::NOTHING_CHOSEN, cx);
+        }
+        let reading = self
+            .chosen_rows()
+            .iter()
+            .any(|it| matches!(it, Row::Checkout(row) if row.checkout.is_some() && row.is_reading));
+        if reading {
+            return self.refuse("Still reading", cx);
+        }
+        for name in names {
+            match name {
+                At::Checkout(Id::Checkout { path, .. }) => {
+                    if let Some(want) = self.wants.get(&path) {
+                        want.again();
+                    }
+                }
+                At::Checkout(Id::Group(_)) => {
+                    return self
+                        .refuse("Not for this row: a group’s checkouts are read one by one", cx);
+                }
+                At::Tool(id) => self.reads.meter.again_one(&id),
+            }
+        }
+        // What a person asks for anew may have come or gone as well.
+        if self.section == Section::Checkouts {
+            self.list(cx);
+        }
+        self.make(cx);
+    }
+
+    pub fn refuse(&mut self, why: impl Into<String>, cx: &mut Context<Self>) {
+        self.said = Some(why.into());
+        cx.notify();
+    }
+
+    /// With the window, once the page is done with what it is at.
+    pub fn with_window(
+        &self,
+        window: &mut Window,
+        cx: &mut App,
+        does: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+    ) {
+        let workspace = self.window.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| does(it, window, cx));
+        });
+    }
+}
+
+/// The widest scope, as a sentence has it.
+pub(crate) fn whole_computer() -> &'static str {
+    match Os::HERE {
+        Os::Mac => "the whole Mac",
+        _ => "the whole computer",
+    }
+}
+
+impl Render for DiskPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let line = || div().flex_none().bg(theme.border);
+        let empty = self.empty();
+        let list = resource_list::list(self, "disk", Some(empty), window, cx);
+        let (banner, status) = (self.banner(cx), self.status());
+        let body = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(self.head(cx))
+            .child(line().h(px(1.0)).w_full())
+            .children(banner)
+            .child(div().flex_1().min_h_0().child(list))
+            .children(status.map(|it| {
+                div().flex_none().w_full().border_t_1().border_color(theme.border).child(it)
+            }));
+        div()
+            .id("disk page")
+            .track_focus(&self.focus)
+            .key_context("Disk")
+            .on_key_down(cx.listener(Self::key))
+            .on_action(cx.listener(Self::copy))
+            .relative()
+            .size_full()
+            .flex()
+            .bg(theme.term)
+            .text_color(theme.text)
+            .text_size(px(12.0))
+            .child(self.side(cx))
+            .child(line().w(px(1.0)).h_full())
+            .child(body)
+            .children(self.shows_keys.then(|| self.sheet(cx)))
+            .children(self.bar.as_ref().map(|(bar, _)| bar.clone()))
+    }
+}

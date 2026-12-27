@@ -9,6 +9,7 @@ use super::*;
 mod activity;
 mod answers;
 mod closing;
+mod disk;
 #[cfg(unix)]
 mod info;
 pub(crate) mod moving;

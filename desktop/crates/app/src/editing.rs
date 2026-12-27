@@ -60,6 +60,7 @@ pub struct Editing {
     pub panes: Entity<Panes>,
     /// For every window's page of what runs.
     pub reads: overterm_activity_page::Reads,
+    pub disk: overterm_disk_page::Reads,
     pub told: Entity<Told>,
     pub agents: Entity<Agents>,
     /// Of the agents, for whoever tells what they used.
@@ -116,6 +117,7 @@ impl Editing {
         let holding = panes.read(cx).holding().clone();
         let reads =
             overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
+        let disk = overterm_disk_page::Reads::new(platform, processes, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();
@@ -137,6 +139,7 @@ impl Editing {
             session,
             panes,
             reads,
+            disk,
             told,
             agents,
             logs,
@@ -188,6 +191,7 @@ impl Editing {
         let holding = panes.read(cx).holding().clone();
         let reads =
             overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
+        let disk = overterm_disk_page::Reads::new(platform, processes, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();
@@ -209,6 +213,7 @@ impl Editing {
             session,
             panes,
             reads,
+            disk,
             told,
             agents,
             logs,

@@ -18,6 +18,7 @@ use gpui::{
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
+use overterm_disk_page::{DISK, Disk};
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
@@ -46,7 +47,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 4] = [&FILES, &TAB_LIST, &INBOX, &ACTIVITY];
+pub static PANELS: [&About; 5] = [&FILES, &TAB_LIST, &INBOX, &ACTIVITY, &DISK];
 
 impl Host for Editing {
     fn terminal(
@@ -147,7 +148,11 @@ impl Host for Editing {
             overterm_activity_page::show(Link::LeftBehind(tab), window, cx);
         };
         let inbox = Inbox::showing(left_behind, cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(inbox), Rc::new(activity)]
+        let settings = self.settings.clone();
+        let wishes = move |cx: &App| settings.read(cx).disk();
+        let disk = Disk::new(self.disk.clone(), wishes, window, cx);
+        let tabs = TabList::new(cx);
+        vec![Rc::new(files), Rc::new(tabs), Rc::new(inbox), Rc::new(activity), Rc::new(disk)]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
