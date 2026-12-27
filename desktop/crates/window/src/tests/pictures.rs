@@ -226,6 +226,27 @@ fn a_menu_over_the_window() {
     }
 }
 
+#[test]
+fn a_name_asked_under_a_pinned_tab() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((700.0, 400.0), dark) else { return };
+        let ids = ["shop", "site"].map(|it| {
+            let id = shot.tab(PROMPT);
+            shot.runs(id, if it == "shop" { "htop" } else { "vim" });
+            id
+        });
+        shot.update(|it, window, cx| {
+            it.tabs.set_pinned(ids[0], true);
+            it.begin_rename(ids[0], window, cx);
+        });
+        let picture = shot.picture(if dark { "pinned-name-dark" } else { "pinned-name-light" });
+        let theme = shot.update(|it, _, _| it.theme);
+        let tab = shot.place(ids[0]);
+        let under = Bounds::new(tab.bottom_left(), size(px(224.0), px(90.0)));
+        assert!(count(&picture, under, 700.0, theme.menu) > 4000, "nothing is asked under it");
+    }
+}
+
 /// Islands of tabs, what stands under one, and the list of them all beside.
 fn islands(dark: bool) {
     let host = Scripted::colored(dark);

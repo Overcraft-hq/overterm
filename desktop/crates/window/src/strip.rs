@@ -325,8 +325,10 @@ impl Strip {
         let renaming = it.name_of(id);
         let card = Card::of(tab, it, cx);
         let theme = card.theme;
+        // A pinned one is an icon: its name is asked under it.
+        let (inside, under) = if card.pinned { (None, renaming) } else { (renaming, None) };
         let element = card
-            .draw(renaming.map(|it| it.clone().into_any_element()))
+            .draw(inside.map(|it| it.clone().into_any_element()))
             .child(self.places.note(id.into()))
             // Its place stays empty while its likeness follows the pointer.
             .when(dragged, |it| it.opacity(0.0))
@@ -356,6 +358,7 @@ impl Strip {
                 .relative()
                 .px(px(2.0))
                 .child(element.children(close))
+                .children(under.map(|it| self.naming(it, &theme, cx)))
                 .into_any_element(),
         )
     }

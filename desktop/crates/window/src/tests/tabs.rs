@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use ghostty_config::{Action, CloseTab};
-use gpui::{Focusable as _, TestAppContext};
+use gpui::{Focusable as _, TestAppContext, point, px};
 use overterm_layout::TabColor;
 
 use super::support::Stage;
@@ -260,6 +260,46 @@ fn a_name_is_typed_in_its_place(cx: &mut TestAppContext) {
     let other = stage.name_of(ids[1]);
     stage.click(other);
     assert_eq!(stage.titles()[0], "kept");
+    assert_eq!(stage.selected(), "tab 2");
+}
+
+#[gpui::test]
+fn a_pinned_tabs_name_is_asked_under_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    stage.update(|it, window, cx| {
+        it.tabs.set_pinned(ids[0], true);
+        it.settle(window, cx);
+    });
+    let at = stage.place(ids[0]).center();
+    let rename = |stage: &mut Stage| {
+        stage.press(at, 2);
+        stage.release(at, 2);
+    };
+    let is_asked = |stage: &mut Stage| stage.read(|it, _| it.name_of(ids[0]).is_some());
+    rename(&mut stage);
+    stage.cx.simulate_input("server");
+    stage.cx.simulate_keystrokes("enter");
+    assert_eq!((stage.titles()[0].as_str(), is_asked(&mut stage)), ("server", false));
+    // The terminal has the keyboard again.
+    let pane = stage.pane(ids[0]);
+    assert!(stage.cx.update(|window, cx| pane.focus_handle(cx).is_focused(window)));
+    rename(&mut stage);
+    stage.cx.simulate_input("nothing");
+    stage.cx.simulate_keystrokes("escape");
+    assert_eq!((stage.titles()[0].as_str(), is_asked(&mut stage)), ("server", false));
+    rename(&mut stage);
+    stage.cx.simulate_keystrokes("backspace enter");
+    assert_eq!(stage.titles()[0], "tab 1");
+    // A press on it is no press beside it.
+    rename(&mut stage);
+    stage.cx.simulate_input("kept");
+    let foot = stage.place(ids[0]).bottom();
+    stage.click(point(at.x + px(60.0), foot + px(20.0)));
+    assert!(is_asked(&mut stage));
+    let other = stage.name_of(ids[1]);
+    stage.click(other);
+    assert_eq!((stage.titles()[0].as_str(), is_asked(&mut stage)), ("kept", false));
     assert_eq!(stage.selected(), "tab 2");
 }
 
