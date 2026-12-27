@@ -53,15 +53,9 @@ package enum ShellWord {
             case "'": out += "\\'"
             default:
                 if isControl(scalar) {
-                    let value = scalar.value
-                    // `\\x85` would be a byte of its own, no character in UTF-8.
-                    if value < 0x80 {
-                        out += "\\x" + hex(value, 2)
-                    } else if value < 0x10000 {
-                        out += "\\u" + hex(value, 4)
-                    } else {
-                        out += "\\U" + hex(value, 8)
-                    }
+                    // Its bytes: macOS's bash knows no `\\u`, and zsh makes
+                    // nothing of one where the locale isn't UTF-8.
+                    for byte in UTF8.encode(scalar) ?? .init() { out += "\\x" + hex(UInt32(byte), 2) }
                 } else {
                     out.unicodeScalars.append(scalar)
                 }
