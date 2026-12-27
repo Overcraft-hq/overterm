@@ -1,0 +1,13 @@
+{"answer":[{"at":0,"data":"hello\nworld","eventID":"1","id":0,"name":"greeting"},{"at":0,"data":"second","eventID":"1","id":1,"name":null}],"input":{"stream":"event: greeting\ndata: hello\ndata: world\nid: 1\n\ndata: second\n\n"}}
+{"answer":[{"at":0,"data":"no space\n two spaces","eventID":null,"id":0,"name":null}],"input":{"stream":"data:no space\r\ndata:  two spaces\r\n\r\n"}}
+{"answer":[],"input":{"stream":": comment\n\nevent: empty\n\n"}}
+{"answer":[{"at":0,"data":"last without a blank line","eventID":null,"id":0,"name":null}],"input":{"stream":"data: last without a blank line"}}
+{"answer":[{"at":0,"data":"","eventID":"","id":0,"name":null}],"input":{"stream":"data\nid\nevent\n\n"}}
+{"answer":[{"at":0,"data":"x","eventID":null,"id":0,"name":null},{"at":0,"data":"y\nz","eventID":null,"id":1,"name":null}],"input":{"stream":"event:\ndata: x\n\ndata: y\rdata: z\r\r"}}
+{"answer":[{"at":0,"data":"ok","eventID":null,"id":0,"name":null}],"input":{"stream":"retry: 1000\nfoo: bar\ndata: ok\n\n"}}
+{"answer":[],"input":{"stream":""}}
+{"answer":[{"at":0,"data":"a","eventID":null,"id":0,"name":null},{"at":0,"data":"b","eventID":null,"id":1,"name":null}],"input":{"stream":"data: a\n\n\n\ndata: b\n\n"}}
+{"answer":true,"input":{"isEventStream":"text/event-stream"}}
+{"answer":true,"input":{"isEventStream":"Text/Event-Stream; charset=utf-8"}}
+{"answer":false,"input":{"isEventStream":"application/json"}}
+{"answer":false,"input":{"isEventStream":""}}
