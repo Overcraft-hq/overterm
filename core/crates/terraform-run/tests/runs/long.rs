@@ -9,7 +9,7 @@ use futures::executor::block_on;
 use overterm_platform::process::Pressed;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::disk::Root;
-use overterm_terraform_run::session::Session;
+use overterm_terraform_run::session::{How, Place, Session};
 use overterm_terraform_run::{
     Ask, Asked, Does, Error, Going, Out, Outcome, Plan, Planned, Refused, Runs, Terraform, Waiting,
     Who,
@@ -131,7 +131,7 @@ fn a_plan_has_the_persons_variables_its_line_and_its_workspace() {
 fn an_init_says_how_far_it_is_and_fails_with_its_first_error() {
     let desk = Desk::new();
     let root = desk.root("envs/dev", S3);
-    let init = || block_on(block_on(desk.terraform().init(&root)).unwrap());
+    let init = || block_on(block_on(desk.terraform().init(&root, &[])).unwrap());
     desk.says(
         "init.stdout",
         "{\"@message\":\"Initializing the backend...\",\"type\":\"init_output\"}\n",
@@ -163,6 +163,43 @@ fn an_init_says_how_far_it_is_and_fails_with_its_first_error() {
     let old = block_on(init().ended()).unwrap();
     assert!(matches!(&old.outcome, Outcome::Failed(why)
         if why == "flag provided but not defined: -json"));
+}
+
+/// By the session, for whoever looks later.
+#[test]
+fn an_init_is_kept_with_what_it_said() {
+    let desk = Desk::new();
+    let root = desk.root("envs/dev", S3);
+    let session = Session::default();
+    let terraform = desk.find(&desk.runs_of(&["bin"], &session), "envs/dev");
+    let place = || Place {
+        checkout: desk.checkout(),
+        root: "envs/dev".to_owned(),
+        workspace: "default".to_owned(),
+    };
+    let files = ["dev.s3.tfbackend".to_owned()];
+    let init = || block_on(session.init(&terraform, &root, place(), &files));
+    desk.says(
+        "init.stdout",
+        format!("{{\"@message\":\"Installing acme/acme\\u202e token={SECRET}{SECRET}\",\"type\":\"log\"}}\n"),
+    );
+    desk.says("init.then", "");
+    let first = init().unwrap();
+    desk.waits("init");
+    let second = init().unwrap();
+    assert!(second.now().behind.is_some() && second.stopper().is_none(), "one at a time");
+    desk.says("init.go", "");
+    let now = first.wait(Duration::from_secs(30));
+    assert_eq!(now.end.unwrap().how, How::Passed);
+    let said = format!("{:?}", now.log);
+    assert!(said.contains("Installing acme/acme\\\\u{202E}") && !said.contains(SECRET), "{said}");
+    assert_eq!(desk.calls()[0].all("argument").last(), Some(&"-backend-config=dev.s3.tfbackend"));
+    assert_eq!(second.wait(Duration::from_secs(30)).end.unwrap().how, How::Passed);
+    assert!(session.last_init(&place()).unwrap().is_over());
+
+    let odd = block_on(session.init(&terraform, &root, place(), &["key=a.hcl".to_owned()]));
+    assert!(matches!(odd, Err(Refused::File(_))));
+    assert_eq!(desk.calls().len(), 2);
 }
 
 #[test]
@@ -220,8 +257,8 @@ fn inits_with_one_cache_go_one_after_the_other() {
     let environment = desk.environment(&["bin"]).with("TF_PLUGIN_CACHE_DIR", "../../providers");
     let runs = Runs::new(&desk.platform, &desk.processes, &environment, &Session::default());
     let [net, dns] = roots.each_ref().map(|(folder, _)| desk.find(&runs, folder));
-    let first = block_on(net.init(&roots[0].1)).unwrap();
-    let mut second = block_on(dns.init(&roots[1].1)).unwrap();
+    let first = block_on(net.init(&roots[0].1, &[])).unwrap();
+    let mut second = block_on(dns.init(&roots[1].1, &[])).unwrap();
     let plan = line_up(&desk, &net, &roots[0].1).unwrap();
     assert!(is_ready(&mut second).is_none());
     let who = Who { does: Does::Init, folder: desk.checkout().join("envs/dev") };
@@ -235,8 +272,11 @@ fn inits_with_one_cache_go_one_after_the_other() {
 
     let without = desk.runs(&["bin"]);
     let [net, dns] = roots.each_ref().map(|(folder, _)| desk.find(&without, folder));
-    let first = block_on(net.init(&roots[0].1)).unwrap();
-    assert!(is_ready(&mut block_on(dns.init(&roots[1].1)).unwrap()).is_some(), "none is shared");
+    let first = block_on(net.init(&roots[0].1, &[])).unwrap();
+    assert!(
+        is_ready(&mut block_on(dns.init(&roots[1].1, &[])).unwrap()).is_some(),
+        "none is shared"
+    );
     drop(first);
 }
 
@@ -372,7 +412,7 @@ fn an_init_ends_with_the_app() {
     desk.does("init", "trap '' INT; echo ready; wait_for go");
     let root = desk.root("envs/dev", S3);
     let terraform = desk.terraform();
-    let going = block_on(async { terraform.init(&root).await.unwrap().await });
+    let going = block_on(async { terraform.init(&root, &[]).await.unwrap().await });
     block_on(going.next()).unwrap();
     let running = process(&desk, 0);
     desk.processes.shutdown(Duration::from_millis(100));
@@ -433,7 +473,7 @@ fn a_root_of_tofus_is_planned_by_tofu_alone() {
     let root = desk.read("envs/dev");
     let terraform = desk.terraform();
     let planned = line_up(&desk, &terraform, &root).unwrap_err();
-    let fetched = block_on(terraform.init(&root)).unwrap_err();
+    let fetched = block_on(terraform.init(&root, &[])).unwrap_err();
     for refused in [planned, fetched] {
         assert!(matches!(refused, Refused::IsTofus(_)), "{refused:?}");
         let said = refused.to_string();

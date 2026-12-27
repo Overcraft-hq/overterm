@@ -20,6 +20,7 @@ use crate::cause::Sources;
 use crate::config::{
     Config, Installed, Locked, installed, is_as_written, is_config, is_tofu, locked,
 };
+use crate::fetch::{Fetches, is_path};
 use crate::risks::{self, Risk};
 use crate::roots::{self, Listing, is_passed, is_taken_by_itself, is_terraforms};
 use crate::testing::{self, Code, Module, Reach, TestFile, Tests};
@@ -366,6 +367,32 @@ impl Checkout {
     /// each with what it reaches. `None` where that isn't a folder of the checkout.
     pub fn tests(&self, folder: &Path, only: Option<&str>) -> Option<Tests> {
         let folder = folder.canonicalize().ok().filter(|folder| folder.starts_with(&self.top))?;
+        let paths = match self.test_paths(&folder) {
+            Ok(paths) => paths,
+            Err(path) => {
+                let reaches = [Reach::Unread(path.clone())].into();
+                return Some(Tests { files: vec![TestFile { path, reaches }] });
+            }
+        };
+
+        let mut left = ALL_CONFIGS;
+        let mut root = self.code(&folder, "", &mut left);
+        let modules = self.modules(&folder, &mut left).unwrap_or_else(|Unread| {
+            root.unread.push(MANIFEST.to_owned());
+            Vec::new()
+        });
+        let is_asked = |path: &&String| only.is_none_or(|only| only == **path);
+        let file = |(at, path): (usize, &String)| {
+            let text = self.test_text(&folder, at, path);
+            let reaches = testing::reaches(path, text.as_deref(), &paths, &root, &modules);
+            TestFile { path: path.clone(), reaches }
+        };
+        Some(Tests { files: paths.iter().filter(is_asked).enumerate().map(file).collect() })
+    }
+
+    /// Those of `folder`, by their paths from there. An error is the path of the folder that
+    /// can't be listed.
+    fn test_paths(&self, folder: &Path) -> Result<Vec<String>, String> {
         let mut paths = Vec::new();
         for (inside, before) in [("", ""), ("tests", "tests/")] {
             let place = folder.join(inside);
@@ -374,9 +401,7 @@ impl Checkout {
             }
             let there = place.canonicalize().ok().filter(|place| place.starts_with(&self.top));
             let Some(names) = there.and_then(|place| names(&place)) else {
-                let path = if inside.is_empty() { "." } else { inside }.to_owned();
-                let reaches = [Reach::Unread(path.clone())].into();
-                return Some(Tests { files: vec![TestFile { path, reaches }] });
+                return Err(if inside.is_empty() { "." } else { inside }.to_owned());
             };
             for name in names {
                 let name = name.to_string_lossy();
@@ -387,22 +412,79 @@ impl Checkout {
             }
         }
         paths.sort();
+        Ok(paths)
+    }
+
+    /// Of the test at `at` in their list. Of two fields with one name JSON's readers take the
+    /// last, and terraform both.
+    fn test_text(&self, folder: &Path, at: usize, path: &str) -> Option<String> {
+        let is_read = at < MOST_TESTS && path.ends_with(".hcl");
+        let bytes = is_read.then(|| self.file(&folder.join(path), TEST).ok().flatten());
+        bytes.flatten().and_then(|bytes| String::from_utf8(bytes).ok())
+    }
+
+    /// What an init of `folder` gets from elsewhere, for its code and that of every module
+    /// it calls in this checkout, and for its tests. `None` where it isn't a folder of the
+    /// checkout.
+    pub fn fetches(&self, folder: &Path) -> Option<Fetches> {
+        let folder = folder.canonicalize().ok().filter(|folder| folder.starts_with(&self.top))?;
+        let mut fetches = Fetches::default();
+        let lock = self.file(&folder.join(LOCK), RECORD).unwrap_or_else(|Unread| {
+            fetches.unread.insert(LOCK.to_owned());
+            None
+        });
+        fetches.has_lock = lock.is_some();
+        let locked = locked(&String::from_utf8_lossy(&lock.unwrap_or_default()));
+
+        let mut called = Vec::new();
+        match self.test_paths(&folder) {
+            Err(path) => _ = fetches.unread.insert(path),
+            Ok(paths) => {
+                for (at, path) in paths.iter().enumerate() {
+                    let text = self.test_text(&folder, at, path);
+                    let modules = text.as_deref().and_then(testing::modules);
+                    match modules {
+                        Some(modules) => called.extend(modules),
+                        None => _ = fetches.unread.insert(path.clone()),
+                    }
+                }
+            }
+        }
+        called.iter().for_each(|module| fetches.add_module(module));
 
         let mut left = ALL_CONFIGS;
-        let mut root = self.code(&folder, "", &mut left);
-        let modules = self.modules(&folder, &mut left).unwrap_or_else(|Unread| {
-            root.unread.push(MANIFEST.to_owned());
-            Vec::new()
-        });
-        let is_asked = |path: &&String| only.is_none_or(|only| only == **path);
-        let file = |(at, path): (usize, &String)| {
-            let is_read = at < MOST_TESTS && path.ends_with(".hcl");
-            let bytes = is_read.then(|| self.file(&folder.join(path), TEST).ok().flatten());
-            let text = bytes.flatten().and_then(|bytes| String::from_utf8(bytes).ok());
-            let reaches = testing::reaches(path, text.as_deref(), &paths, &root, &modules);
-            TestFile { path: path.clone(), reaches }
-        };
-        Some(Tests { files: paths.iter().filter(is_asked).enumerate().map(file).collect() })
+        let mut seen = BTreeSet::new();
+        // Each with what its files are said with.
+        let mut next = vec![(folder.clone(), String::new())];
+        while let Some((place, before)) = next.pop() {
+            if !seen.insert(place.clone()) {
+                continue;
+            }
+            if seen.len() > MOST_MODULES {
+                fetches.unread.insert(before);
+                break;
+            }
+            let code = self.code(&place, &before, &mut left);
+            fetches.add(&code, &locked);
+            let mut calls: Vec<_> =
+                code.files.iter().flat_map(|file| &file.modules).cloned().collect();
+            if place == folder {
+                calls.append(&mut called);
+            }
+            for module in calls.iter().filter(|module| is_path(&module.source)) {
+                let there = place.join(&module.source).canonicalize().ok();
+                let there = there.filter(|it| it.starts_with(&self.top) && it.is_dir());
+                let Some(there) = there else {
+                    fetches.unread.insert(format!("{before}{}", module.source));
+                    continue;
+                };
+                let path = there.strip_prefix(&self.top).unwrap_or(&there);
+                let parts = path.components().map(|it| it.as_os_str().to_string_lossy());
+                let path = parts.collect::<Vec<_>>().join("/");
+                next.push((there, format!("{path}/")));
+            }
+        }
+        Some(fetches)
     }
 
     /// What a plan of the code in `folder` runs or reaches, that of every module that

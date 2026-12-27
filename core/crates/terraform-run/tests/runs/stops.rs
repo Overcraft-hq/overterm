@@ -43,7 +43,7 @@ fn an_init_hears_one() {
     let root = desk.root("envs/dev", S3);
     desk.hears("init");
     let terraform = desk.terraform();
-    let going = block_on(async { terraform.init(&root).await.unwrap().await });
+    let going = block_on(async { terraform.init(&root, &[]).await.unwrap().await });
     stopped_once(&desk, going);
 }
 

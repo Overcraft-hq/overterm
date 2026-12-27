@@ -33,6 +33,7 @@ pub mod diagnostic;
 pub mod difference;
 pub mod disk;
 pub mod drift;
+pub mod fetch;
 mod hcl;
 pub mod hidden;
 mod json;

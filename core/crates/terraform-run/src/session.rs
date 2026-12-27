@@ -15,10 +15,12 @@ use overterm_platform::process::Environment;
 use overterm_terraform::backend::{Backend, Identity};
 use overterm_terraform::carried::Agreed;
 use overterm_terraform::closing::Ours;
+use overterm_terraform::diagnostic::Diagnostic;
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::hidden::Hidden;
 use overterm_terraform::marked::Mark;
 use overterm_terraform::plan::Plan;
+use overterm_terraform::said::{SHORT, cut, escaped};
 use overterm_terraform::state::{Listed, State};
 use overterm_terraform::stream::Message;
 use overterm_terraform::testing::Reach;
@@ -29,10 +31,10 @@ use crate::basis::{Basis, Ground};
 use crate::ending::{Holds, Stopper};
 use crate::environment::Purpose;
 use crate::heard::Told;
-use crate::long::{Going, Outcome, Waiting};
+use crate::long::{Ended, Going, Init, Outcome, Waiting};
 use crate::plan_file::{PlanFile, SealedPlan};
 use crate::report::Report;
-use crate::run::{Refused, Terraform};
+use crate::run::{Error, Refused, Terraform};
 use crate::test::Test;
 use crate::turns::{Shared, Turns, Who};
 
@@ -77,6 +79,7 @@ pub(crate) struct All {
     pub(crate) on_found: Option<OnFound>,
     plans: VecDeque<PlanRun>,
     /// The last of each root.
+    inits: Vec<InitRun>,
     tests: Vec<TestRun>,
     states: Vec<(Place, Instant, Arc<Contents>)>,
 }
@@ -200,6 +203,41 @@ impl Session {
         self.all().plans.iter().find(|run| run.id() == id).cloned()
     }
 
+    /// Runs an init of `root` as [`Terraform::init`] does, and keeps how it ended until the
+    /// next one of the same root. It answers as soon as that is on its way or in line.
+    pub async fn init(
+        &self,
+        terraform: &Terraform,
+        root: &Root,
+        place: Place,
+        settings: &[String],
+    ) -> Result<InitRun, Refused> {
+        let waiting = terraform.init(root, settings).await?;
+        let run = InitRun(Arc::new(InitInner {
+            place,
+            began: SystemTime::now(),
+            stopper: OnceLock::new(),
+            now: Watched::new(InitNow { behind: waiting.behind(), ..InitNow::default() }),
+        }));
+        {
+            let mut all = self.all();
+            all.inits.retain(|one| !one.place().is_the_root_of(run.place()));
+            all.inits.push(run.clone());
+        }
+        let own = run.clone();
+        let thread = thread::Builder::new().name("terraform init".to_owned());
+        if let Err(error) = thread.spawn(move || block_on(own.follow(waiting))) {
+            let how = How::Failed(format!("no thread for it: {error}"));
+            run.0.now.change(|now| now.end = Some(RunEnd { how, left_behind: None }));
+        }
+        Ok(run)
+    }
+
+    /// The last init of the root at `place`.
+    pub fn last_init(&self, place: &Place) -> Option<InitRun> {
+        self.all().inits.iter().find(|run| run.place().is_the_root_of(place)).cloned()
+    }
+
     /// Runs the tests of `root` as [`Terraform::test`] does, and keeps how they ended until
     /// the next ones of the same root.
     pub async fn test(
@@ -229,7 +267,7 @@ impl Session {
         let thread = thread::Builder::new().name("terraform test".to_owned());
         if let Err(error) = thread.spawn(move || block_on(own.follow(going))) {
             let how = How::Failed(format!("no thread for it: {error}"));
-            run.0.now.change(|now| now.end = Some(TestEnd { how, left_behind: None }));
+            run.0.now.change(|now| now.end = Some(RunEnd { how, left_behind: None }));
         }
         Ok(run)
     }
@@ -335,6 +373,11 @@ impl Place {
             "" => self.checkout.file_name().and_then(|name| name.to_str()).unwrap_or("?"),
             root => root,
         }
+    }
+
+    /// In whichever workspace.
+    fn is_the_root_of(&self, other: &Self) -> bool {
+        self.checkout == other.checkout && self.root == other.root
     }
 }
 
@@ -574,6 +617,94 @@ impl PlanNow {
     }
 }
 
+/// An init that was started, and how it went.
+#[derive(Clone)]
+pub struct InitRun(Arc<InitInner>);
+
+struct InitInner {
+    place: Place,
+    began: SystemTime,
+    stopper: OnceLock<Stopper>,
+    now: Watched<InitNow>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct InitNow {
+    /// For another of Overterm's own runs, while it waits.
+    pub behind: Option<Who>,
+    pub is_running: bool,
+    /// The last lines that it said.
+    pub log: VecDeque<String>,
+    pub diagnostics: Vec<Diagnostic>,
+    /// `None` until it is over.
+    pub end: Option<RunEnd>,
+}
+
+impl InitRun {
+    pub fn place(&self) -> &Place {
+        &self.0.place
+    }
+
+    pub fn began(&self) -> SystemTime {
+        self.0.began
+    }
+
+    pub fn now(&self) -> InitNow {
+        self.0.now.lock().clone()
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.0.now.lock().end.is_some()
+    }
+
+    /// How it ended, or how far it is after `most`.
+    pub fn wait(&self, most: Duration) -> InitNow {
+        self.0.now.wait(most, |now| now.end.is_some())
+    }
+
+    /// `None` while it waits for its turn.
+    pub fn stopper(&self) -> Option<&Stopper> {
+        self.0.stopper.get()
+    }
+
+    async fn follow(&self, waiting: Waiting<Init>) {
+        waiting.turn().await;
+        let going = waiting.await;
+        let _ = self.0.stopper.set(going.stopper());
+        self.0.now.change(|now| (now.behind, now.is_running) = (None, true));
+        while let Some(heard) = going.next().await {
+            self.0.now.change(|now| heard.messages.into_iter().for_each(|it| now.hear(it)));
+        }
+        let end = RunEnd::of(going.ended().await);
+        self.0.now.change(|now| now.end = Some(end));
+    }
+}
+
+impl InitNow {
+    fn hear(&mut self, message: Message) {
+        /// So many lines are kept, and so many of what was wrong.
+        const LINES: usize = 200;
+        const DIAGNOSTICS: usize = 50;
+        match message {
+            Message::Diagnostic(diagnostic) => {
+                if self.diagnostics.len() < DIAGNOSTICS {
+                    self.diagnostics.push(diagnostic);
+                }
+            }
+            Message::Version { .. } => {}
+            other => {
+                let said = other.said();
+                for line in said.lines().map(str::trim_end).filter(|line| !line.is_empty()) {
+                    if self.log.len() == LINES {
+                        self.log.pop_front();
+                    }
+                    self.log.push_back(escaped(&cut(line, SHORT)).into_owned());
+                }
+            }
+        }
+    }
+}
+
 /// The tests of a root that were started, and how they went.
 #[derive(Clone)]
 pub struct TestRun(Arc<TestInner>);
@@ -590,17 +721,19 @@ struct TestInner {
 pub struct TestNow {
     pub report: Report,
     /// `None` while they run.
-    pub end: Option<TestEnd>,
+    pub end: Option<RunEnd>,
 }
 
+/// Of an init, and of tests.
 #[derive(Clone, Debug)]
-pub struct TestEnd {
+pub struct RunEnd {
     pub how: How,
     pub left_behind: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum How {
+    /// All of it went well.
     Passed,
     /// With the first of what was wrong.
     Failed(String),
@@ -659,27 +792,34 @@ impl TestRun {
     }
 
     fn is_of(&self, place: &Place) -> bool {
-        self.0.place.checkout == place.checkout && self.0.place.root == place.root
+        self.0.place.is_the_root_of(place)
     }
 
     async fn follow(&self, going: Going<Test>) {
         while let Some(heard) = going.next().await {
             self.0.now.change(|now| heard.messages.iter().for_each(|it| now.report.hear(it)));
         }
-        let end = match going.ended().await {
-            Err(error) => TestEnd { how: How::Failed(error.to_string()), left_behind: None },
-            Ok(ended) => {
-                let how = match ended.outcome {
-                    Outcome::Done(()) => How::Passed,
-                    Outcome::Lost(error) => How::Failed(error.to_string()),
-                    Outcome::Failed(why) => How::Failed(why),
-                    Outcome::Stopped => How::Stopped,
-                    Outcome::LetGo => How::LetGo,
-                };
-                TestEnd { how, left_behind: ended.left_behind }
-            }
-        };
+        let end = RunEnd::of(going.ended().await);
         self.0.now.change(|now| now.end = Some(end));
+    }
+}
+
+impl RunEnd {
+    fn of(ended: Result<Ended<()>, Error>) -> Self {
+        let ended = match ended {
+            Err(error) => {
+                return Self { how: How::Failed(error.to_string()), left_behind: None };
+            }
+            Ok(ended) => ended,
+        };
+        let how = match ended.outcome {
+            Outcome::Done(()) => How::Passed,
+            Outcome::Lost(error) => How::Failed(error.to_string()),
+            Outcome::Failed(why) => How::Failed(why),
+            Outcome::Stopped => How::Stopped,
+            Outcome::LetGo => How::LetGo,
+        };
+        Self { how, left_behind: ended.left_behind }
     }
 }
 
@@ -707,6 +847,12 @@ impl fmt::Debug for Shown {
 impl fmt::Debug for PlanRun {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         write!(out, "PlanRun({} of {:?})", self.id(), self.place().root)
+    }
+}
+
+impl fmt::Debug for InitRun {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        write!(out, "InitRun({:?})", self.place().root)
     }
 }
 

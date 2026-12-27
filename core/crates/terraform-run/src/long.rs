@@ -14,7 +14,7 @@ use overterm_terraform::backend::Backend;
 use overterm_terraform::disk::Root;
 use overterm_terraform::hidden::Hidden;
 
-use crate::ask::{Ask, INIT};
+use crate::ask::{self, Ask};
 use crate::basis::{Basis, Ground};
 use crate::ending::{Early, Ending, Holds, Stopper, left_behind};
 use crate::environment::Purpose;
@@ -112,9 +112,9 @@ impl<O: Out + Unpin> Work for Plan<O> {
 
 impl Terraform {
     /// Downloads what `root` needs, by its lock file, which is left as it is. `root` is
-    /// what this folder says now.
-    pub async fn init(&self, root: &Root) -> Result<Waiting<Init>, Refused> {
-        self.line_up(root, Init(()), INIT.map(Into::into).into()).await
+    /// what this folder says now. `settings` are files with its backend's, from the folder.
+    pub async fn init(&self, root: &Root, settings: &[String]) -> Result<Waiting<Init>, Refused> {
+        self.line_up(root, Init(()), ask::init(settings)?).await
     }
 
     /// Plans `root`, which is what this folder says now, into `out`.
@@ -179,6 +179,19 @@ impl Terraform {
 /// Whether the root is HCP Terraform's, or a Terraform Enterprise's.
 pub(crate) fn is_hcp(backend: &Backend) -> bool {
     matches!(&*backend.kind, "cloud" | "remote")
+}
+
+/// Why no init of `root` is even asked about: it would be refused after the yes.
+pub fn no_init(root: &Root) -> Option<Refused> {
+    if root.backend().as_ref().is_some_and(is_hcp) {
+        return Some(Refused::RunsElsewhere);
+    }
+    root.has_changed_since_init().then_some(Refused::BackendChanged)
+}
+
+/// The same of its tests.
+pub fn no_test(root: &Root) -> Option<Refused> {
+    root.backend().as_ref().is_some_and(is_hcp).then_some(Refused::TestsElsewhere)
 }
 
 /// Without links, where it is there.
