@@ -4933,6 +4933,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-layout",
  "overterm-platform",
+ "overterm-quick-look",
  "overterm-terminal",
  "overterm-window",
  "proptest",
@@ -5409,6 +5410,17 @@ dependencies = [
  "rayon",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-quick-look"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
 ]
 
 [[package]]

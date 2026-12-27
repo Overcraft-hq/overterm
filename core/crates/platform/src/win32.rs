@@ -21,6 +21,7 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{GetTokenInformation, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser};
+use windows::Win32::Storage::FileSystem::{MOVE_FILE_FLAGS, MoveFileExW};
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Threading::{
     CreateEventW, EVENT_MODIFY_STATE, GetCurrentProcess, INFINITE, OpenEventW, OpenProcessToken,
@@ -276,6 +277,22 @@ pub(crate) unsafe fn sid_text(sid: PSID) -> io::Result<String> {
         LocalFree(Some(HLOCAL(text.0.cast())));
         Ok(copy)
     }
+}
+
+/// Another name for `from`, on the same disk and only where there is nothing.
+/// `std`'s takes the place of what it finds.
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    // As the system writes them, which knows no longest path then; and a link
+    // is itself.
+    let real = |path: &Path| match (path.parent(), path.file_name()) {
+        (Some(folder), Some(name)) => {
+            Ok(HSTRING::from(folder.canonicalize()?.join(name).as_path()))
+        }
+        _ => Err(io::Error::from(io::ErrorKind::InvalidInput)),
+    };
+    let (from, to) = (real(from)?, real(to)?);
+    // SAFETY: two texts with their ends.
+    unsafe { MoveFileExW(&from, &to, MOVE_FILE_FLAGS(0)) }.map_err(error)
 }
 
 /// `path` as programs write it. [`Path::canonicalize`] answers `\\?\C:\x` and
