@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use ghostty_config::{Action, GotoSplit, Keybinds, NewSplit};
 use gpui::{App, Context, Div, SharedString, Window, actions, prelude::*};
 
+use overterm_agents::card::Agent;
 use overterm_field::{chosen, edit};
 
 use crate::card::with_key;
@@ -20,6 +21,11 @@ actions!(
     [
         NewWindow,
         NewTab,
+        NewClaudeTab,
+        NewCodexTab,
+        NewOpencodeTab,
+        NewPiTab,
+        NewGeminiTab,
         PinTab,
         MuteTab,
         MarkUnread,
@@ -229,6 +235,20 @@ macro_rules! to_group {
     };
 }
 
+/// A tab with this agent in it.
+macro_rules! new_agent {
+    ($action:ident, $agent:ident, $id:literal, $title:literal) => {
+        own::<$action>(
+            $id,
+            $title,
+            |_, _, _| true,
+            |it, window, cx| {
+                it.new_agent_tab(Agent::$agent, window, cx);
+            },
+        )
+    };
+}
+
 fn is_split(it: &Workspace, _: &Window, _: &App) -> bool {
     it.can(&Action::EqualizeSplits)
 }
@@ -249,6 +269,14 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
     vec![
         ghostty::<NewWindow>("window.new", "New Window", Action::NewWindow),
         ghostty::<NewTab>("tabs.new", "New Tab", Action::NewTab),
+        new_agent!(NewClaudeTab, Claude, "tabs.newClaude", "New Claude Tab")
+            .on("alt-cmd-c", Some("ctrl-shift-x c")),
+        new_agent!(NewCodexTab, Codex, "tabs.newCodex", "New Codex Tab")
+            .on("alt-cmd-x", Some("ctrl-shift-x x")),
+        new_agent!(NewOpencodeTab, Opencode, "tabs.newOpencode", "New opencode Tab")
+            .on("alt-cmd-o", None),
+        new_agent!(NewPiTab, Pi, "tabs.newPi", "New pi Tab"),
+        new_agent!(NewGeminiTab, Gemini, "tabs.newGemini", "New Gemini Tab"),
         own::<PinTab>("tabs.pin", "Pin / Unpin Tab", is_there, |it, window, cx| {
             if let Some((id, pinned)) = it.tabs.selected().map(|it| (it.id, it.is_pinned())) {
                 it.set_pinned(id, !pinned, window, cx);

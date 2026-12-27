@@ -10,12 +10,13 @@ use gpui::{
     Render, SharedString, Task, TestAppContext, VisualTestContext, WeakEntity, Window, div, point,
     prelude::*, px, size,
 };
+use overterm_agents::card::Agent;
 use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
     About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Says, Stands, TAB_LIST, TabList,
-    Takes, TellCheckout, Wishes, Workspace,
+    Takes, TellCheckout, Wishes, Word, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -171,6 +172,10 @@ pub(crate) struct Scripted {
     pub busy: RefCell<Vec<EntityId>>,
     /// The folders terminals were asked for in.
     pub opened: RefCell<Vec<Option<PathBuf>>>,
+    /// The agents that were asked for, and where.
+    pub agents: RefCell<Vec<(Agent, Option<PathBuf>)>>,
+    /// The words in panes' bars that were pressed.
+    pub pressed: RefCell<Vec<(EntityId, Word)>>,
     pub fails: Cell<bool>,
     pub boards: Cell<&'static [About]>,
     /// What the panels were told, one after another.
@@ -203,6 +208,8 @@ impl Scripted {
             performed: RefCell::default(),
             busy: RefCell::default(),
             opened: RefCell::default(),
+            agents: RefCell::default(),
+            pressed: RefCell::default(),
             fails: Cell::new(false),
             boards: Cell::new(&[]),
             told: Rc::default(),
@@ -234,6 +241,17 @@ impl Host for Scripted {
             return Err("There is no shell.".into());
         }
         TerminalPane::scripted(self.settings.clone(), window, cx).map_err(|it| it.to_string())
+    }
+
+    fn new_agent(
+        &self,
+        agent: Agent,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        self.agents.borrow_mut().push((agent, directory.clone()));
+        self.terminal(directory, window, cx)
     }
 
     fn runs(&self, terminal: &Entity<TerminalPane>, _: &App) -> Runs {
@@ -279,6 +297,10 @@ impl Host for Scripted {
 
     fn says_of(&self, _: &Entity<TerminalPane>, _: &App) -> Says {
         self.says.borrow().clone()
+    }
+
+    fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, _: &mut App) {
+        self.pressed.borrow_mut().push((terminal.entity_id(), word.clone()));
     }
 
     fn can_suspend(&self) -> bool {

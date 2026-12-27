@@ -17,6 +17,7 @@ use overterm_layout::{
 };
 
 use overterm_field::edit::words;
+use overterm_terminal::TerminalPane;
 
 use crate::card::{self, tip};
 use crate::commands::{
@@ -26,7 +27,7 @@ use crate::commands::{
 use crate::icons::Icon;
 use crate::keys;
 use crate::menu::Entry;
-use crate::pane::{Content, Pane};
+use crate::pane::{Content, Pane, Word, WordIs};
 use crate::theme::{color, status};
 use crate::workspace::Workspace;
 
@@ -506,18 +507,7 @@ impl Workspace {
             cx.stop_propagation();
             this.pane_menu(id, event.position, window, cx);
         });
-        let said = pane.terminal().and_then(|it| self.host.says_of(it, cx).bar);
-        let said = said.map(|(word, says)| {
-            div()
-                .id("what the app says of it")
-                .debug_selector(|| "said in the bar".into())
-                .flex_shrink(1.0)
-                .min_w_0()
-                .truncate()
-                .text_color(theme.text3)
-                .child(word)
-                .tooltip(tip(says, theme))
-        });
+        let said = pane.terminal().map(|it| self.said_in_bar(it, cx));
         div()
             .id(("bar", id.number()))
             .debug_selector(move || format!("bar {}", id.number()))
@@ -540,13 +530,49 @@ impl Workspace {
             .children(folder.map(beside))
             .children(island.map(beside))
             .child(div().flex_1())
-            .children(said)
+            .children(said.into_iter().flatten())
             .children(self.stands(tab, id))
             .child(self.bar_buttons(tab, id, cx).map(|it| match has_keyboard {
                 true => it,
                 // Clear and not left out: nothing moves as they come.
                 false => it.opacity(0.0).group_hover(group, |it| it.opacity(1.0)),
             }))
+    }
+
+    /// The app's words of a terminal.
+    fn said_in_bar(&self, terminal: &Entity<TerminalPane>, cx: &Context<Self>) -> Vec<AnyElement> {
+        let theme = self.theme;
+        let one = |(at, word): (usize, Word)| {
+            let words = div()
+                .id(("what the app says of it", at))
+                .debug_selector(|| "said in the bar".into())
+                .flex_shrink(1.0)
+                .min_w_0()
+                .truncate()
+                .child(word.word.clone())
+                .tooltip(tip(word.says.clone(), &theme));
+            if word.is == WordIs::Quiet {
+                return words.text_color(theme.text3).into_any_element();
+            }
+            let terminal = terminal.clone();
+            words
+                .role(Role::Button)
+                .aria_label(format!("{}. {}", word.word, word.says))
+                .px(px(6.0))
+                .rounded(px(4.0))
+                .text_color(theme.legible(status::FAILED))
+                .hover(move |style| style.bg(theme.row_hovered))
+                // Not the bar's: a press on it leaves the keyboard where it is.
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let (host, terminal, word) =
+                        (this.host.clone(), terminal.clone(), word.clone());
+                    // It may look at this window, which is at work now.
+                    cx.defer(move |cx| host.word_pressed(&terminal, &word, cx));
+                }))
+                .into_any_element()
+        };
+        self.host.says_of(terminal, cx).bar.into_iter().enumerate().map(one).collect()
     }
 
     /// What its tab's mark is about, on the pane it is of.

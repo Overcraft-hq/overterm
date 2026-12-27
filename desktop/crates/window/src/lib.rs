@@ -92,7 +92,7 @@ pub use icons::{Icon, icon};
 pub use keys::{ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
-pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes};
+pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};
 pub use panel::{About, Front, Panel, Stands};
 pub use place::{Where, options};
 pub use popover::push;

@@ -8,7 +8,7 @@ use overterm_layout::{Direction, Event, Listening, TabId};
 
 use super::support::Stage;
 use crate::hover::HoverCard;
-use crate::{Checkout, Says};
+use crate::{Checkout, Says, Word, WordIs};
 
 fn waits(stage: &mut Stage, milliseconds: u64) {
     stage.cx.executor().advance_clock(Duration::from_millis(milliseconds));
@@ -180,7 +180,11 @@ fn what_the_app_says_of_a_pane(cx: &mut TestAppContext) {
     let bar = |stage: &mut Stage| stage.cx.debug_bounds("said in the bar").is_some();
     assert!(!bar(&mut stage));
     stage.host.says.replace(Says {
-        bar: Some(("no tools".into(), "It started without the bridge".into())),
+        bar: vec![Word {
+            word: "no tools".into(),
+            says: "It started without the bridge".into(),
+            is: WordIs::Quiet,
+        }],
         card: Some("Claude says: fixing\nthe login test".into()),
     });
     stage.update(|_, _, cx| cx.notify());
@@ -192,4 +196,28 @@ fn what_the_app_says_of_a_pane(cx: &mut TestAppContext) {
     assert_eq!(stage.read(|it, _| it.pane_of(&terminal)), Some(pane));
     stage.update(|it, window, cx| it.pane_ended(pane, window, cx));
     assert_eq!(stage.read(|it, _| it.pane_of(&terminal)), None);
+}
+
+/// What the app can do something about is a button in the bar, and the keyboard stays
+/// where it is.
+#[gpui::test]
+fn a_word_in_a_bar_is_pressed(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let tab = stage.ids()[0];
+    let says = |is| Word { word: "Claude Code wasn’t started".into(), says: "Why.".into(), is };
+    let presses = |stage: &mut Stage, is| {
+        stage.host.says.replace(Says { bar: vec![says(is)], card: None });
+        stage.update(|_, _, cx| cx.notify());
+        stage.cx.run_until_parked();
+        let at = stage.cx.debug_bounds("said in the bar").unwrap().center();
+        stage.click(at);
+        stage.host.pressed.take()
+    };
+    let terminal = stage.pane(tab).entity_id();
+    assert_eq!(presses(&mut stage, WordIs::Quiet), []);
+    let pressed = presses(&mut stage, WordIs::Pressed);
+    assert_eq!(pressed, [(terminal, says(WordIs::Pressed))]);
+    stage.cx.simulate_input("a");
+    let pane = stage.pane(tab);
+    assert_eq!(stage.cx.update(|_, cx| pane.read(cx).written()), b"a");
 }
