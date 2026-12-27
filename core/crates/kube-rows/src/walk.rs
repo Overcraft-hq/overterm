@@ -162,7 +162,7 @@ impl Walk {
             }
             Heard::Broke(why) => self.failed(at, Status::unanswered(why), now),
             Heard::Ended => self.failed(at, Status::unanswered("The answer never came."), now),
-            Heard::Stopped(why) => self.over(Err(Status::unanswered(why))),
+            Heard::Stopped(why) | Heard::TooLong(why) => self.over(Err(Status::unanswered(why))),
             Heard::Began | Heard::Bytes(_) => {}
         }
     }

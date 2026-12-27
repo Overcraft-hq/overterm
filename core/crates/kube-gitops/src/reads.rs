@@ -382,6 +382,7 @@ impl Reads {
         minute.answered(place, now.since);
         match heard {
             Heard::Stopped(_) => self.is_stopped = true,
+            Heard::TooLong(_) => self.denied(&key),
             Heard::Answer { code: 200..300, body, .. } => {
                 self.failures = 0;
                 let whole = Some(body).filter(|body| body.len() <= LONGEST);

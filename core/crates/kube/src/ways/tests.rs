@@ -299,6 +299,14 @@ fn the_servers_own_refusals_are_answers() {
 }
 
 #[test]
+fn an_answer_that_is_too_long_is_told_as_such() {
+    let long = Unanswered::TooLong { most: 64 << 20 };
+    let words = long.said("acme");
+    assert_eq!(words, "The answer is longer than 64 MB, so it isn't read.");
+    assert!(matches!(long.heard(&words), Heard::TooLong(said) if said == words));
+}
+
+#[test]
 fn a_program_that_fails_to_sign_in_isnt_run_again() {
     let world = World::new();
     let said =
