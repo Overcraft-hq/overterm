@@ -278,7 +278,7 @@ impl EditorPane {
         })
     }
 
-    fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.menu.take() else { return };
         // Unless it went elsewhere already.
         if menu.focus.is_focused(window) {

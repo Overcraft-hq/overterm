@@ -331,51 +331,8 @@ impl EditorPane {
         let colors = Colors::default();
         let is_line = options.shape == Shape::Line;
         let wraps = options.wraps != Wraps::Never && !is_line;
-        let pane = cx.weak_entity();
-        let view = cx.new(|cx| {
-            let mut view = EditorState::new(window, cx)
-                .line_number(options.line_numbers && !is_line)
-                // Wrapped or not is known with the text. Turned on before the
-                // first frame, every line would be measured for no width.
-                .soft_wrap(wraps)
-                .searchable(false)
-                .auto_close(false)
-                .smart_indent(false)
-                .folding(!is_line)
-                // From the text outward.
-                .gutter_order([
-                    GutterColumn::Decorations,
-                    GutterColumn::FoldIcons,
-                    GutterColumn::LineNumbers,
-                    GutterColumn::Icons,
-                ])
-                .indent_guides(!is_line)
-                .tab_size(TabSize { tab_size: options.tab_width, hard_tabs: false })
-                .scroll_beyond_last_line(is_line.then_some(0))
-                .placeholder(options.placeholder.clone());
-            view.set_highlighter_factory(colors.reader(), cx);
-            // For good: what is typed goes to the buffer, and comes from there.
-            view.set_readonly(true, cx);
-            view.on_context_menu(Rc::new(move |_, _, at, window, cx| {
-                let _ = pane.update(cx, |pane, cx| pane.open_menu(at, window, cx));
-            }));
-            view
-        });
-        let focus = view.focus_handle(cx);
-        let subscriptions = vec![
-            cx.observe(&view, |pane, _, cx| pane.looked_at(cx)),
-            cx.on_focus(&focus, window, |pane, _, cx| pane.is_used(cx)),
-            cx.on_blur(&focus, window, |pane, _, cx| {
-                pane.dismiss_completion(cx);
-                pane.dismiss_signature(cx);
-                pane.leave_hover(cx);
-            }),
-            cx.observe_window_activation(window, |pane, window, cx| {
-                if window.is_window_active() {
-                    pane.look_at_file(window, cx);
-                }
-            }),
-        ];
+        let view = Self::view_of(&options, wraps, &colors, window, cx);
+        let subscriptions = Self::ties(&view, window, cx);
         let mut pane = Self {
             view,
             document,
@@ -424,6 +381,76 @@ impl EditorPane {
         pane.dress(cx);
         pane.set_vim(pane.options.vim.clone(), window, cx);
         pane
+    }
+
+    /// The text as one window draws it.
+    fn view_of(
+        options: &Options,
+        wraps: bool,
+        colors: &Colors,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<EditorState> {
+        let pane = cx.weak_entity();
+        let is_line = options.shape == Shape::Line;
+        cx.new(|cx| {
+            let mut view = EditorState::new(window, cx)
+                .line_number(options.line_numbers && !is_line)
+                // Wrapped or not is known with the text. Turned on before the
+                // first frame, every line would be measured for no width.
+                .soft_wrap(wraps)
+                .searchable(false)
+                .auto_close(false)
+                .smart_indent(false)
+                .folding(!is_line)
+                // From the text outward.
+                .gutter_order([
+                    GutterColumn::Decorations,
+                    GutterColumn::FoldIcons,
+                    GutterColumn::LineNumbers,
+                    GutterColumn::Icons,
+                ])
+                .indent_guides(!is_line)
+                .tab_size(TabSize { tab_size: options.tab_width, hard_tabs: false })
+                .scroll_beyond_last_line(is_line.then_some(0))
+                .placeholder(options.placeholder.clone());
+            view.set_highlighter_factory(colors.reader(), cx);
+            // For good: what is typed goes to the buffer, and comes from there.
+            view.set_readonly(true, cx);
+            view.on_context_menu(Rc::new(move |_, _, at, window, cx| {
+                let _ = pane.update(cx, |pane, cx| pane.open_menu(at, window, cx));
+            }));
+            view
+        })
+    }
+
+    /// What it hears of its view, and of the window that is in.
+    fn ties(
+        view: &Entity<EditorState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Subscription> {
+        let focus = view.focus_handle(cx);
+        vec![
+            cx.observe(view, |pane, _, cx| pane.looked_at(cx)),
+            cx.on_focus(&focus, window, |pane, _, cx| pane.is_used(cx)),
+            cx.on_blur(&focus, window, |pane, _, cx| {
+                pane.dismiss_completion(cx);
+                pane.dismiss_signature(cx);
+                pane.leave_hover(cx);
+            }),
+            cx.observe_window_activation(window, |pane, window, cx| {
+                if window.is_window_active() {
+                    pane.look_at_file(window, cx);
+                }
+            }),
+        ]
+    }
+
+    /// Another view, in another window. It has no text yet.
+    pub(crate) fn see_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.view = Self::view_of(&self.options, self.wraps, &self.colors, window, cx);
+        self._subscriptions = Self::ties(&self.view, window, cx);
     }
 
     fn opened(
@@ -687,6 +714,7 @@ impl EditorPane {
             || this.lacks_strip(&seen)
             || this.lacks_arrows(&seen)
             || this.lacks_highlight(&seen)
+            || this.lacks_folds()
         {
             let pane = pane.clone();
             window.defer(cx, move |_, cx| {
@@ -696,6 +724,7 @@ impl EditorPane {
                     pane.draw_strip(&seen, cx);
                     pane.draw_arrows(&seen, cx);
                     pane.mark_highlight(&seen, cx);
+                    pane.tell_folds(cx);
                 });
             });
         }

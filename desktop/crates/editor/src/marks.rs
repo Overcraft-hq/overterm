@@ -170,6 +170,16 @@ impl EditorPane {
         cx.notify();
     }
 
+    /// Another view: they are drawn in that.
+    pub(crate) fn marks_enter(&mut self, cx: &mut Context<Self>) {
+        if self.marks.strip.is_some() {
+            let strip = self
+                .view
+                .update(cx, |view, cx| view.create_gutter_decorations_collection(vec![], cx));
+            (self.marks.strip, self.marks.drawn) = (Some(strip), None);
+        }
+    }
+
     /// What git has may be another by now.
     pub(crate) fn asks_for_marks(&mut self, cx: &mut Context<Self>) {
         if self.marks.strip.is_some() {

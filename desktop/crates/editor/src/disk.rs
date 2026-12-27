@@ -110,6 +110,17 @@ fn hears(name: PathBuf, told: mpsc::UnboundedSender<bool>) -> impl Fn(&[Change])
     }
 }
 
+impl Disk {
+    pub fn is_saving(&self) -> bool {
+        self.is_saving || self.wants_save
+    }
+
+    /// Nobody follows the file any more, until somebody does again.
+    pub fn stop(&mut self) {
+        (self.busy, self.watching, self.polling) = (None, None, None);
+    }
+}
+
 impl EditorPane {
     /// Follows the file from now on.
     pub(crate) fn follow_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {

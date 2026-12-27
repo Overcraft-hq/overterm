@@ -291,41 +291,64 @@ impl EditorPane {
         }
         self.end_composing(window, cx);
         self.highlight(None, cx);
-        self.vim = memory.map(|memory| {
-            let (pane, focus) = (cx.weak_entity(), self.view.focus_handle(cx));
-            // Before the keys' bindings and before the text.
-            let keys = cx.intercept_keystrokes(move |event, window, cx| {
-                // In the middle of a shortcut of several keys it is that one's.
-                if !focus.is_focused(window) || window.has_pending_keystrokes() {
-                    return;
-                }
-                let taken = pane.update(cx, |pane, cx| pane.pressed(event, window, cx));
-                if matches!(taken, Ok(true)) {
-                    cx.stop_propagation();
-                }
-            });
-            Modal {
-                engine: Vim::new(memory),
-                beside: None,
-                composing: None,
-                said: None,
-                highlight: None,
-                scrolled: Cell::default(),
-                is_doing: false,
-                after_dead: false,
-                hides_caret: true,
-                far: FAR,
-                _keys: keys,
-            }
+        let keys = self.vim_keys(cx);
+        self.vim = memory.map(|memory| Modal {
+            engine: Vim::new(memory),
+            beside: None,
+            composing: None,
+            said: None,
+            highlight: None,
+            scrolled: Cell::default(),
+            is_doing: false,
+            after_dead: false,
+            hides_caret: true,
+            far: FAR,
+            _keys: keys,
         });
+        self.vim_sees(window, cx);
+        self.dress(cx);
+        self.vim_looks(cx);
+        cx.notify();
+    }
+
+    /// Before the keys' bindings and before the text.
+    fn vim_keys(&self, cx: &mut Context<Self>) -> Subscription {
+        let (pane, focus) = (cx.weak_entity(), self.view.focus_handle(cx));
+        cx.intercept_keystrokes(move |event, window, cx| {
+            // In the middle of a shortcut of several keys it is that one's.
+            if !focus.is_focused(window) || window.has_pending_keystrokes() {
+                return;
+            }
+            let taken = pane.update(cx, |pane, cx| pane.pressed(event, window, cx));
+            if matches!(taken, Ok(true)) {
+                cx.stop_propagation();
+            }
+        })
+    }
+
+    fn vim_sees(&self, window: &mut Window, cx: &mut Context<Self>) {
         let is_on = self.vim.is_some();
         self.view.update(cx, |view, cx| {
             // `H` is the first line of the screen, and `zt` puts one there.
             view.set_cursor_surrounding_lines(is_on.then_some(0), window, cx);
         });
-        self.dress(cx);
+    }
+
+    /// Another view: the keys are pressed in that, and what `/` found is
+    /// marked there.
+    pub(crate) fn vim_enters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = self.vim_keys(cx);
+        let Some(vim) = &mut self.vim else { return };
+        vim._keys = keys;
+        vim.scrolled.set(None);
+        if let Some(highlight) = &mut vim.highlight {
+            let marks = self
+                .view
+                .update(cx, |view, cx| view.create_range_decorations_collection(vec![], cx));
+            (highlight.marks, highlight.marked) = (marks, None);
+        }
+        self.vim_sees(window, cx);
         self.vim_looks(cx);
-        cx.notify();
     }
 
     /// Numbers the lines from the caret's, which keeps its own.

@@ -33,6 +33,9 @@ pub(crate) struct Folds {
     is_beside: bool,
     /// The lines there are arrows for, and in which version of the text.
     arrows: Option<(u64, Range<usize>)>,
+    /// The view is another one, which forgets with its first frame what it was
+    /// told before.
+    is_untold: bool,
 }
 
 /// Whether `line` is one of those `fold` hides: its first stays, and the one
@@ -310,6 +313,25 @@ impl EditorPane {
     /// Another text: nothing in it is folded.
     pub(crate) fn forget_folds(&mut self) {
         self.folds = Folds { is_beside: self.folds.is_beside, ..Folds::default() };
+    }
+
+    /// Another view: it knows of none.
+    pub(crate) fn folds_enter(&mut self, cx: &mut Context<Self>) {
+        (self.folds.arrows, self.folds.is_beside) = (None, false);
+        self.folds.is_untold = !self.folds.is_empty();
+        if self.folds.is_untold {
+            self.show_folds(cx);
+        }
+    }
+
+    pub(crate) fn lacks_folds(&self) -> bool {
+        self.folds.is_untold
+    }
+
+    pub(crate) fn tell_folds(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.folds.is_untold) {
+            self.show_folds(cx);
+        }
     }
 
     fn show_folds(&mut self, cx: &mut Context<Self>) {
