@@ -231,6 +231,15 @@ let package = Package(
             // and the nightly's app was never made.
             linkerSettings: [.unsafeFlags(["-Xlinker", "-headerpad_max_install_names"])]
         ),
+        // The Swift scenarios' fake servers on their own (Docker's engine, a
+        // Kubernetes API server), for the Rust app's tests until each area has
+        // fakes of its own (issue-tracker#188). Never in the bundle.
+        .executableTarget(
+            name: "OvertermFakes",
+            dependencies: ["OvertermDocker", "OvertermKubernetes"],
+            path: "Sources/OvertermFakes",
+            swiftSettings: e2eSettings
+        ),
         // The 3D preview's reader (Contents/Helpers/overterm-model): one file
         // read in a sandboxed process of its own, OpenCASCADE's WebAssembly
         // (JavaScriptCore) and USD (ModelIO) in it too.
