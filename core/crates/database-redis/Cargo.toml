@@ -1,6 +1,6 @@
 [package]
 name = "overterm-database-redis"
-description = "Redis as a database connection: RESP over TCP, a console's commands, a key's value whatever its type, the databases and their keys"
+description = "Redis as a database connection: RESP over TCP or TLS, a console's commands, a key's value whatever its type, the databases and their keys"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 overterm-database = { path = "../database" }
+overterm-database-tls = { path = "../database-tls" }
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
 zeroize.workspace = true
 

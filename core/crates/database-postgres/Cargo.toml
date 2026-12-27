@@ -13,13 +13,11 @@ workspace = true
 bytes.workspace = true
 fallible-iterator = "0.2"
 overterm-database = { path = "../database" }
+overterm-database-tls = { path = "../database-tls" }
 # The protocol's messages and its password exchanges (MD5, SCRAM-SHA-256),
 # without a client around them.
 postgres-protocol = "0.6"
-rustls = { workspace = true, features = ["ring", "std", "tls12"] }
-rustls-platform-verifier.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
-tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
 zeroize.workspace = true
 
 [dev-dependencies]

@@ -12,10 +12,8 @@ use postgres_protocol::authentication::md5_hash;
 use postgres_protocol::authentication::sasl::{ChannelBinding, SCRAM_SHA_256, ScramSha256};
 use postgres_protocol::message::backend::Message;
 use postgres_protocol::message::frontend;
-use rustls::pki_types::ServerName;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio_rustls::TlsConnector;
 
 use crate::{PostgresConfig, tls};
 
@@ -112,11 +110,7 @@ impl Connection {
             ));
         }
         let name = config.server_name.clone().unwrap_or_else(|| config.host.trim().to_string());
-        let name = ServerName::try_from(name).map_err(|error| Failure::Io(format!("{error}")))?;
-        let secured = TlsConnector::from(tls)
-            .connect(name, tcp)
-            .await
-            .map_err(|error| Failure::Io(format!("TLS failed: {error}")))?;
+        let secured = overterm_database_tls::connect(tcp, tls, &name).await.map_err(Failure::Io)?;
         Ok(Box::new(secured))
     }
 
