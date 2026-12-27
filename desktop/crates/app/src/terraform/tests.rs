@@ -408,7 +408,9 @@ fn the_server_waits_for_the_same_yes(cx: &mut TestAppContext) {
         .update(|window, cx| window.dispatch_action(validate.action(), cx));
     until("asked", cx, |cx| cx.has_pending_prompt());
     let detail = cx.pending_prompt().unwrap().1;
-    assert!(detail.contains("in shop/live/.terraform, shop/other/.terraform"), "{detail}");
+    let [live, other] =
+        ["live", "other"].map(|it| ["shop", it, ".terraform"].join(std::path::MAIN_SEPARATOR_STR));
+    assert!(detail.contains(&format!("in {live}, {other}, and 2 files")), "{detail}");
     cx.simulate_prompt_answer("Start");
     until("both", cx, |cx| desk.says_now(cx) == Says::Valid && !waits(&net, cx));
 }
