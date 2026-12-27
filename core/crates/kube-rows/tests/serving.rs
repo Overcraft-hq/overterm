@@ -18,7 +18,7 @@ use overterm_kube_rows::discovery::{Discovery, Stands, Verb, Version};
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::status::Status;
 use overterm_kube_rows::walk::{Read, Walk};
-use overterm_kube_rows::wire::{Heard, Now, Request, Step};
+use overterm_kube_rows::wire::{Heard, Now, Occasion, Request, Step};
 use serde_json::{Value, json};
 use server::{Answer, Server, Watch, ms, refusal};
 
@@ -757,7 +757,7 @@ fn where_definitions_may_not_be_read_all_is_read_again() {
         assert!(world.cluster.problem().is_none() && !world.cluster.is_stopped());
         world.definitions.refuses_watches = false;
         world.definitions.refuses.clear();
-        world.cluster.retry(at(world.since));
+        world.cluster.retry(Occasion::Press, at(world.since));
         world.pass(seconds(10));
         world.readings();
         world.pass(seconds(3600));
@@ -899,7 +899,7 @@ fn a_reading_that_fails_is_said_and_tried_again() {
     world.look(true);
     world.pass(seconds(3600));
     assert_eq!(world.asked.len(), 1);
-    world.cluster.retry(at(world.since));
+    world.cluster.retry(Occasion::Press, at(world.since));
     world.settle();
     assert!(world.cluster.discovery().is_some() && !world.cluster.is_stopped());
     // It is said while the definitions are watched: that ends too.
@@ -912,7 +912,7 @@ fn a_reading_that_fails_is_said_and_tried_again() {
     world.heard(request, Heard::Answer { code: 401, retry_after: None, body: b"" });
     world.drive();
     assert!(world.open.is_empty() && world.cluster.is_stopped(), "at once");
-    world.cluster.retry(at(world.since));
+    world.cluster.retry(Occasion::Press, at(world.since));
     world.settle();
     assert_eq!((world.open.len(), world.cluster.is_stopped()), (1, false));
     // One that may not be asked at all is asked seldom.
@@ -938,9 +938,97 @@ fn a_reading_that_fails_is_said_and_tried_again() {
     assert_eq!((world.asked.len(), world.open.len()), (0, 0));
     assert_eq!(world.cluster.problem().map(ToString::to_string), Some("Sign in first.".into()));
     assert!(world.cluster.discovery().is_some());
-    world.cluster.retry(at(world.since));
+    world.cluster.retry(Occasion::Press, at(world.since));
     world.pass(seconds(10));
     assert_eq!((world.cluster.problem(), world.open.len()), (None, 1));
+}
+
+#[test]
+fn a_window_or_a_network_brings_back_only_what_was_cut_off() {
+    for occasion in [Occasion::Front, Occasion::Network] {
+        // Of everything that is asked `heard` is heard, for so many seconds more.
+        let hear = |world: &mut World, heard: Heard, more: u64| {
+            let until = world.since + seconds(more);
+            while world.since < until {
+                world.drive();
+                while let Some(request) = world.waiting().first() {
+                    world.open.remove(request);
+                    world.heard(*request, heard);
+                    world.drive();
+                }
+                let Some(next) = world.cluster.wakes() else { break };
+                world.since = next;
+            }
+        };
+        let hears = |heard: Heard| {
+            let mut world = World::new(acme());
+            hear(&mut world, heard, 400);
+            // Between two readings.
+            world.since -= seconds(1).min(world.since);
+            world.asked.clear();
+            world
+        };
+        let cut_off = Heard::Broke("connection refused");
+        let mut world = hears(cut_off);
+        world.drive();
+        assert_eq!(world.asked.len(), 0, "it waits");
+        // A tunnel takes a moment, so the next wait is a short one again.
+        let since = world.since;
+        world.cluster.retry(occasion, at(since));
+        hear(&mut world, cut_off, 1);
+        assert!(world.since <= since + seconds(8), "{:?}", world.since - since);
+        world.since -= seconds(1);
+        world.asked.clear();
+        world.cluster.retry(occasion, at(world.since));
+        world.drive();
+        assert_eq!(world.asked.len(), 1, "at once");
+        // Once more while it is read, which is no reason to read it twice.
+        world.cluster.retry(occasion, at(world.since));
+        world.settle();
+        assert_eq!(world.readings().len(), 1);
+        assert!(world.cluster.discovery().is_some() && world.cluster.problem().is_none());
+        // Nothing is wrong, and nothing is read for a look at the window.
+        world.asked.clear();
+        world.cluster.retry(occasion, at(world.since));
+        world.settle();
+        assert_eq!(world.asked.len(), 0);
+
+        for heard in [
+            Heard::Stopped("Sign in first."),
+            Heard::Answer { code: 401, retry_after: None, body: b"" },
+            Heard::Answer { code: 503, retry_after: None, body: b"" },
+            Heard::Answer { code: 403, retry_after: None, body: b"" },
+        ] {
+            let mut world = hears(heard);
+            let wakes = world.cluster.wakes();
+            world.cluster.retry(occasion, at(world.since));
+            world.drive();
+            assert_eq!((world.asked.len(), world.cluster.wakes()), (0, wakes), "{heard:?}");
+            assert!(world.cluster.problem().is_some());
+            world.cluster.retry(Occasion::Press, at(world.since));
+            world.settle();
+            assert!(world.cluster.discovery().is_some() && world.cluster.problem().is_none());
+        }
+
+        // The watch of the definitions alone was cut off.
+        let mut world = World::new(acme());
+        world.pass(seconds(60));
+        for _ in 0..12 {
+            let open = *world.open.keys().next().expect("a watch, or one that is asked for");
+            world.open.remove(&open);
+            world.heard(open, Heard::Broke("connection reset"));
+            world.since = world.cluster.wakes().expect("it waits");
+            world.drive();
+        }
+        let open = *world.open.keys().next().expect("one that is asked for");
+        world.open.remove(&open);
+        world.heard(open, Heard::Broke("connection reset"));
+        world.drive();
+        assert_eq!(world.open.len(), 0);
+        world.cluster.retry(occasion, at(world.since));
+        world.drive();
+        assert_eq!(world.open.len(), 1, "at once");
+    }
 }
 
 /// The kind of a list that got a 404.
@@ -1009,6 +1097,10 @@ fn whatever_goes_wrong_what_is_served_is_known_in_the_end() {
                 13 => {
                     looked = !looked;
                     world.cluster.look(looked, at(world.since));
+                }
+                14 => {
+                    let occasion = [Occasion::Press, Occasion::Front, Occasion::Network];
+                    world.cluster.retry(*chance.one(&occasion), at(world.since));
                 }
                 _ => {
                     let to =
