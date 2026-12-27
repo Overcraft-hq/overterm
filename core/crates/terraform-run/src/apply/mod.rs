@@ -127,7 +127,8 @@ pub struct Elsewhere {
     pub is_ours: bool,
     /// The computer that it is on, where that is another one.
     pub machine: Option<String>,
-    /// Or only probably at the same state: its settings don't say where that is.
+    /// Or nobody can say whether it is at the same state: the settings of one of the two
+    /// don't, and the roots have the same name.
     pub is_sure: bool,
     /// It has ended, on another computer, and its state isn't saved: what to do about that.
     pub unsaved: Option<String>,
@@ -270,7 +271,10 @@ fn is_free(
         if is_sure {
             return Err(NotApplied::Unsaved(format!("{way} It was applied in {place}.")));
         }
-        unsure.push(format!("In {place} a state isn't saved, and it may be this one."));
+        unsure.push(format!(
+            "In {place}, a root of the same name, a state isn't saved. The settings don't say \
+             whether it is this one."
+        ));
     }
     // Whichever workspace's: this one may fail too, and terraform would write over it.
     if let Some(lying) = Lying::in_folder(terraform.folder()) {
@@ -638,10 +642,18 @@ impl fmt::Display for Elsewhere {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         let Self { place, is_ours, machine, is_sure, written_down, .. } = self;
         let who = if *is_ours { "Overterm" } else { "another Overterm" };
-        let state = if *is_sure { "this state" } else { "what is probably this state" };
         match &self.unsaved {
             Some(way) => write!(out, "{way} It was applied in {}", escaped(place))?,
-            None => write!(out, "{who} is applying at {state}, in {}", escaped(place))?,
+            None if *is_sure => {
+                write!(out, "{who} is applying at this state, in {}", escaped(place))?;
+            }
+            // Another worktree's, or a root of another project with the same name.
+            None => write!(
+                out,
+                "the settings don't say whether it is at this state: {who} is applying a root \
+                 of the same name, in {}",
+                escaped(place)
+            )?,
         }
         match machine {
             Some(machine) => write!(

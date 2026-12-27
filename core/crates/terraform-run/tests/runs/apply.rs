@@ -843,7 +843,9 @@ fn a_state_that_the_settings_dont_tell_is_probably_the_twins() {
     let refused = block_on(office.session.ready(&terraform, &plan, &now)).unwrap_err();
     let NotApplied::Elsewhere(elsewhere) = &refused else { panic!("{refused:?}") };
     assert!(elsewhere.is_ours && !elsewhere.is_sure);
-    assert!(refused.to_string().contains("probably this state, in envs/dev of acme:"), "{refused}");
+    let refused = refused.to_string();
+    assert!(refused.contains("don't say whether it is at this state"), "{refused}");
+    assert!(refused.contains("of the same name, in envs/dev of acme: wait"), "{refused}");
     office.go();
     how(&run);
     let ready = block_on(office.session.ready(&terraform, &plan, &now)).unwrap();
