@@ -18,17 +18,17 @@ use proptest::prelude::*;
 use super::*;
 
 /// 2027-01-15T08:00:00Z.
-const END: i64 = 1_800_000_000;
-const HOUR: Span = Span { start: END - 3_600, end: END, step: 30 };
+pub(crate) const END: i64 = 1_800_000_000;
+pub(crate) const HOUR: Span = Span { start: END - 3_600, end: END, step: 30 };
 
 /// A line of an answer: its labels, and its values up to the end, 30 seconds apart.
-fn line(labels: &[(&str, &str)], values: &[f64]) -> Series {
+pub(crate) fn line(labels: &[(&str, &str)], values: &[f64]) -> Series {
     let labels = labels.iter().map(|(name, value)| ((*name).into(), (*value).into())).collect();
     let at = |place: usize| (END - 30 * (values.len() - 1 - place) as i64) * 1_000;
     Series { labels, points: values.iter().enumerate().map(|(i, value)| (at(i), *value)).collect() }
 }
 
-fn reading(answers: &[(&'static str, Vec<Series>)]) -> Reading {
+pub(crate) fn reading(answers: &[(&'static str, Vec<Series>)]) -> Reading {
     let mut reading = Reading { span: Some(HOUR), ..Reading::default() };
     for (id, series) in answers {
         reading.answers.insert((*id).into(), Arc::new(series.clone()));
@@ -39,15 +39,15 @@ fn reading(answers: &[(&'static str, Vec<Series>)]) -> Reading {
     reading
 }
 
-fn texts(panel: &Panel) -> Vec<(&str, bool)> {
+pub(crate) fn texts(panel: &Panel) -> Vec<(&str, bool)> {
     panel.chips.iter().map(|chip| (&*chip.text, chip.is_alert)).collect()
 }
 
-fn ids(panel: &Panel) -> Vec<&str> {
+pub(crate) fn ids(panel: &Panel) -> Vec<&str> {
     panel.chart.series.iter().map(|series| &*series.id).collect()
 }
 
-fn now() -> Now {
+pub(crate) fn now() -> Now {
     Now { since: Duration::from_secs(10_000), clock: END * 1_000 }
 }
 

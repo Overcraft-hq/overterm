@@ -2763,6 +2763,20 @@ nothing and draws nothing.
   memory of the most there was. No CPU limit is suggested. It can be copied as a manifest, in
   which a name from Prometheus can't be anything but a name.
 
+An object's own page (`page`) is a pod's, a workload's, an autoscaler's, a node's or a
+namespace's:
+
+- **It is made once, of whatever is there** (`Numbers`). With both, what the last quarter of
+  an hour used is from the samples, and what only Prometheus has stands beside it: held back
+  CPU, network, restarts, GPUs.
+- **What costs a lot is a group of its own** (`page::later`): a node's largest pods, its disks,
+  a person's saved queries. It is read only while it is on screen, and is known to be there
+  before it is read, for one that went away once it was would come back when it isn't seen,
+  and be read again.
+- **A sum is said only of what is a sum.** A pod of which one container has no limit has
+  none, and of shares and durations the smaller lines are counted, not added up.
+- **A GPU that somebody holds and nobody uses is said**, for it is paid for.
+
 These numbers are held to Swift's by shared answers. How a tick or a tip is said is not yet.
 
 ## Terraform

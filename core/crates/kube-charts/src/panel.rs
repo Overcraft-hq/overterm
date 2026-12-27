@@ -37,6 +37,16 @@ pub enum From {
     Prometheus(Option<Source>),
     /// The kubelet's word on a volume, through Prometheus.
     Kubelet,
+    /// metrics-server by the minute: of CPU the mean, of memory the highest.
+    Minutes,
+    /// What an object says of itself, read while somebody looked.
+    Status,
+    /// What objects say of themselves, from kube-state-metrics through Prometheus.
+    States,
+    /// DCGM's exporter, through Prometheus.
+    Gpus,
+    /// What a person asked Prometheus themselves.
+    Saved,
 }
 
 impl fmt::Display for From {
@@ -52,6 +62,11 @@ impl fmt::Display for From {
             Self::Prometheus(Some(Source::NodeExporter)) => "Prometheus, node-exporter",
             Self::Prometheus(Some(Source::Containers)) => "Prometheus, cAdvisor",
             Self::Kubelet => "Prometheus, the kubelet's volume stats",
+            Self::Minutes => "metrics-server, by the minute (CPU the mean, memory the highest)",
+            Self::Status => "the cluster's objects, read while shown",
+            Self::States => "Prometheus, kube-state-metrics",
+            Self::Gpus => "Prometheus, DCGM exporter",
+            Self::Saved => "Prometheus, a saved query",
         })
     }
 }

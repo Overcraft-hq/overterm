@@ -7,6 +7,7 @@
 //! [`Chart`](overterm_chart::Chart), its newest value, and in a word or two what that means.
 //!
 //! - [`overview`] is the cluster as a whole, [`strip`] a node's row of cells in it.
+//! - [`page`] is one object's: a pod's, a workload's, an autoscaler's, a node's, a namespace's.
 //! - [`volume`] is what is in a volume, and when it is full.
 //! - [`sizing`] is what containers should ask for.
 //!
@@ -18,12 +19,15 @@
 //!
 //! Nothing here asks for anything, and nothing draws.
 
+mod numbers;
 pub mod overview;
+pub mod page;
 mod panel;
 pub mod sizing;
 pub mod strip;
 pub mod volume;
 
+pub use numbers::{Back, Numbers, Samples};
 pub use panel::{Chip, From, Panel};
 
 #[cfg(test)]

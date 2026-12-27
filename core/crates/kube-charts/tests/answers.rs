@@ -1,16 +1,19 @@
 //! The same numbers as Swift's (docs/rust-answers.md, `kubernetes`): what a container should
 //! ask for, when a volume is full, how hot a node was.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use overterm_answers::{load, text};
 use overterm_chart::Point;
+use overterm_kube_charts::page;
 use overterm_kube_charts::sizing::{self, Order, Suggestion};
 use overterm_kube_charts::strip::Strip;
 use overterm_kube_charts::volume;
 use overterm_kube_metrics::objects::{Container, Share};
 use overterm_kube_metrics::quantity;
 use overterm_kube_prometheus::answer::Series;
+use overterm_kube_prometheus::query::Resource;
 use overterm_kube_prometheus::reads::Reading;
 use overterm_kube_prometheus::sizing::{Figures, cpu_request, memory_request, rows};
 use overterm_kube_prometheus::span::Span;
@@ -142,5 +145,25 @@ fn a_row_of_cells_is_the_same() {
             json!({ "cells": cells.collect::<Vec<_>>(), "end": (strip.end - NOW) / 1_000 })
         };
         json!(strip.map(said))
+    });
+}
+
+#[test]
+fn what_is_used_is_the_same_part_of_what_is_asked_for() {
+    load("kubernetes", "usage-shares").check(|input| {
+        let of = |resource| {
+            let [used, asks, may] = ["used", "request", "limit"].map(|name| input[name].as_f64());
+            let chips = page::shares(resource, used, asks, may);
+            json!(chips.iter().map(|chip| json!([chip.text, chip.is_alert])).collect::<Vec<_>>())
+        };
+        json!({ "cpu": of(Resource::Cpu), "memory": of(Resource::Memory) })
+    });
+}
+
+#[test]
+fn lines_are_told_apart_by_the_same_labels() {
+    load("kubernetes", "series-names").check(|input| {
+        let lines: Vec<BTreeMap<String, String>> = serde_json::from_value(input.clone()).unwrap();
+        json!(page::names(&lines.iter().collect::<Vec<_>>()))
     });
 }
