@@ -31,6 +31,7 @@ use crate::json::{self, Number, or_default};
 use crate::lines::{self, Sizes};
 use crate::moment::{self, moment};
 use crate::place;
+use crate::plain::plain;
 use crate::quota::{Meter, Quota, Taken};
 use crate::scan::{
     By, Format, Heads, Kind, Known, Listed, Reader, Reply, Said, Spent, Stamp, Work, id,
@@ -418,7 +419,8 @@ struct Heard {
 
 impl Heard {
     fn quota(self) -> Quota {
-        let name = (self.id != OWN).then_some(self.name.unwrap_or(self.id));
+        let name = (self.id != OWN).then(|| self.name.unwrap_or(self.id));
+        let name = name.map(|name| plain(&name).into_owned());
         Quota { name, plan: self.plan, taken: self.taken, meters: self.meters }
     }
 }
@@ -493,7 +495,7 @@ fn limits(line: &[u8], written: Option<Timestamp>, now: Timestamp) -> Option<Hea
         })
         .collect();
     windows.sort_by_key(|(minutes, _)| *minutes);
-    let text = |name: &str| limits[name].as_str().map(str::to_owned);
+    let text = |name: &str| limits[name].as_str().filter(|it| !it.is_empty()).map(str::to_owned);
     let heard = Heard {
         id: text("limit_id").unwrap_or_else(|| OWN.to_owned()),
         name: text("limit_name"),
@@ -859,6 +861,14 @@ mod tests {
         // Whichever was said last.
         home.write("a", &limited(20, own));
         is_both();
+
+        // One without a name is everybody's, and a name hides nothing.
+        let home = Home::new();
+        let nameless = json!({"limit_id": "", "limit_name": "", "primary": window(10.0, 300)});
+        let other = json!({"limit_id": "spa\u{202e}rk", "primary": window(80.0, 300)});
+        home.write("a", &(limited(0, nameless) + &limited(10, other)));
+        let names: Vec<_> = quotas(&home).into_iter().map(|quota| quota.name).collect();
+        assert_eq!(names, [None, Some("spark".to_owned())]);
     }
 
     #[test]
