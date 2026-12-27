@@ -647,6 +647,36 @@ final class TerraformApplyRunTests: XCTestCase {
         XCTAssertTrue(result?.outcome.hasPrefix("1 failed") == true, result?.outcome ?? "")
     }
 
+    /// Exit 0 without the summary (a log cut short): nothing failed that
+    /// anybody knows of, and it isn't said to be complete either.
+    @MainActor func testAnApplyWithoutItsSummaryIsNotSaidToHaveFailed() {
+        func ended(_ status: Int32, _ lines: [String]) -> String {
+            let marker = TerraformApplyMarker(
+                pid: 0, started: 0, executable: TerraformApplyLaunch.shell, checkout: "/acme", root: "envs/dev", name: "envs/dev", workspace: "default",
+                rootClass: "local", identity: nil, at: TerraformApplyMarker.now)
+            let apply = TerraformApplyRun(
+                marker: marker, folder: URL(fileURLWithPath: "/nonexistent"), plan: nil, identity: nil, key: "acme", reattached: false, child: nil)
+            apply.absorb(lines.map { TerraformUIMessage.decode($0) })
+            apply.ended(status: status, stderr: "")
+            switch apply.phase {
+            case .applied(let said), .failed(let said), .stopped(let said): return said
+            default: return ""
+            }
+        }
+        let one = [
+            #"{"type":"apply_start","hook":{"resource":{"addr":"terraform_data.a"},"action":"create"}}"#,
+            #"{"type":"apply_complete","hook":{"resource":{"addr":"terraform_data.a"},"action":"create","elapsed_seconds":1}}"#,
+        ]
+        let summary = #"{"type":"change_summary","changes":{"add":1,"change":0,"remove":0,"operation":"apply"}}"#
+        let error = #"{"type":"diagnostic","diagnostic":{"severity":"error","summary":"quota exceeded","detail":""}}"#
+        XCTAssertEqual(ended(0, one + [summary]), "Apply complete — 1 added, 0 changed, 0 destroyed.")
+        XCTAssertEqual(
+            ended(0, one),
+            "Not known how the apply ended: it exited with 0, but its log has no summary. 1 applied by what the log has. Plan again to see the state.")
+        XCTAssertEqual(ended(1, one), "The apply failed (exit 1) — 1 applied.")
+        XCTAssertEqual(ended(0, one + [error]), "The apply failed (exit 0) — 1 applied: quota exceeded", "an error it named is one")
+    }
+
     /// An apply that couldn't save its state never says "state saved" —
     /// after a Stop neither —, and what it printed is kept where it is the
     /// only copy there is.

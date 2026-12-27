@@ -644,6 +644,11 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
             phase = .failed(unsaved.sentence(applied: done, tool: marker.tool ?? "terraform", workspace: marker.workspace))
         } else if interrupts > 0 {
             phase = .stopped("Stopped: state saved, \(done) applied; running resources may be left tainted.")
+        } else if status == 0, failed == 0, !diagnostics.contains(where: { $0.severity == .error }) {
+            // A log cut short by a full disk, or a script around terraform:
+            // no failure is known of, nor that all of it was applied.
+            phase = .failed(
+                "Not known how the apply ended: it exited with 0, but its log has no summary. \(done) applied by what the log has. Plan again to see the state.")
         } else if let status {
             let first = diagnostics.first { $0.severity == .error }?.summary
             phase = .failed(
