@@ -135,7 +135,9 @@ impl Agents {
             })
         };
         let tests = agents.clone();
+        let host = agents.host.clone();
         Feature::new("Terraform", on, OFF)
+            .guarded_by("terraform.roots", move || host.marks() != Marks::NotRead)
             .instructions(INSTRUCTIONS)
             .tool(reads("tf_roots", ROOTS, with(&[], &[]), Agents::roots))
             .tool(reads("tf_fmt_check", FORMAT, with(&[ROOT_LIKE], &[]), Agents::format))

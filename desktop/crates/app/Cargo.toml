@@ -10,7 +10,6 @@ publish.workspace = true
 # The app's checks of itself (docs/rust.md, Looking at the pane): it fills its
 # own window, writes its picture and measures itself. Never in what ships.
 diagnose = [
-    "dep:ghostty-vt",
     "dep:image",
     "dep:windows",
     "gpui/profiler",
@@ -23,7 +22,7 @@ diagnose = [
 [dependencies]
 futures.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
-ghostty-vt = { path = "../../../core/crates/ghostty-vt", optional = true }
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
 # runtime_shaders: macOS compiles the shaders as the app starts, so a build
 # needs no Metal toolchain (a download of its own since Xcode 26).
@@ -31,16 +30,28 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders",
 image = { workspace = true, features = ["png"], optional = true }
 jiff.workspace = true
 overterm-activity = { path = "../../../core/crates/activity" }
+overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-ask = { path = "../ask" }
+overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
 overterm-fonts = { path = "../fonts" }
 overterm-git = { path = "../../../core/crates/git" }
+overterm-import = { path = "../import" }
+overterm-inbox = { path = "../inbox" }
 overterm-info = { path = "../info" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-masking = { path = "../../../core/crates/masking" }
+overterm-notify = { path = "../notify" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
+overterm-runnables = { path = "../../../core/crates/runnables" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-terraform = { path = "../../../core/crates/terraform" }
+overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
+overterm-text = { path = "../../../core/crates/text" }
 overterm-terminal = { path = "../terminal" }
 overterm-window = { path = "../window" }
 serde = { workspace = true, features = ["derive"] }
@@ -48,13 +59,16 @@ serde_json.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# The item in the menu bar, what it says of the computer, and when it is there.
+overterm-disk = { path = "../../../core/crates/disk" }
+overterm-menu-bar = { path = "../menu-bar" }
 # What a window's colours mean, and how thick letters are: GPUI has no say.
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSApplication", "NSButton", "NSControl", "NSResponder", "NSView", "NSWindow", "objc2-quartz-core"] }
 objc2-core-graphics = { workspace = true, features = ["CGColorSpace"] }
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"] }
-raw-window-handle = "0.6"
+raw-window-handle.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # What the app uses of the machine, for `diagnose`.
@@ -62,9 +76,10 @@ windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_S
 
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
-ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui = { workspace = true, features = ["test-support"] }
+overterm-bundle = { path = "../../packaging/macos" }
 overterm-lsp = { path = "../../../core/crates/lsp" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
 
 [lints]
 workspace = true

@@ -13,7 +13,7 @@ use super::disk::{Files, asks, look};
 use super::marks::{BEFORE, NAME, UNDO, committed, idle, marks};
 use super::serving::{Bench, until};
 use super::{of_file, of_text, select, shown};
-use crate::{EditorEvent, EditorPane, Options, Others};
+use crate::{EditorEvent, EditorPane, Opener, Options, Others};
 
 /// Begins it, and picks `path` in the dialog.
 fn goes_to(path: &Path, cx: &mut VisualTestContext) {
@@ -291,4 +291,48 @@ fn the_marks_are_of_the_new_file(cx: &mut TestAppContext) {
     goes_to(&checkout.file("src/new.rs"), cx);
     idle(&pane, cx);
     assert_eq!(marks(&pane, cx), "");
+}
+
+/// The menu names the program that files were opened in last, once there is one. What
+/// opens it is the owner's.
+#[gpui::test]
+fn in_another_program(cx: &mut TestAppContext) {
+    let files = Files::new();
+    let path = files.write("a.txt", "one");
+    let last = Rc::new(RefCell::new(None));
+    let opener = Opener::new({
+        let last = last.clone();
+        move |_| last.borrow().map(Into::into)
+    });
+    let (pane, cx) = of_file(&path, &files.platform, cx);
+    pane.update(cx, |pane, _| pane.options.opener = opener);
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    cx.update(|_, cx| {
+        let asked = asked.clone();
+        let hear = move |_: Entity<EditorPane>, event: &EditorEvent, _: &mut gpui::App| {
+            if let EditorEvent::OpenElsewhere { asks } = event {
+                asked.borrow_mut().push(*asks);
+            }
+        };
+        cx.subscribe(&pane, hear).detach();
+    });
+    let lines = |cx: &mut VisualTestContext| {
+        dispatch("editor.showMenu", cx);
+        let rows = pane.read_with(cx, |pane, _| pane.menu_rows()).unwrap();
+        let rows = rows.into_iter().filter(|it| it.starts_with("Open "));
+        rows.collect::<Vec<_>>()
+    };
+    assert_eq!(lines(cx), ["Open With…|"]);
+    cx.simulate_keystrokes("escape");
+    *last.borrow_mut() = Some("Zed");
+    assert_eq!(lines(cx), ["Open in Zed|", "Open With…|"]);
+    // To the first that begins so, and to the next.
+    cx.simulate_keystrokes("o enter");
+    assert_eq!(asked.take(), [false]);
+    lines(cx);
+    cx.simulate_keystrokes("o o enter");
+    assert_eq!(asked.take(), [true]);
+    // By its key, also where there was none: the owner asks then.
+    dispatch("editor.openElsewhere", cx);
+    assert_eq!(asked.take(), [false]);
 }

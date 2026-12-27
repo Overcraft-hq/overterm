@@ -3,7 +3,7 @@
 # adding one changes no file here but Cargo.lock.
 [workspace]
 resolver = "3"
-members = ["core/crates/*", "desktop/crates/*"]
+members = ["core/crates/*", "desktop/crates/*", "desktop/packaging/macos"]
 
 [workspace.package]
 version = "0.0.0"
@@ -50,6 +50,7 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
 proptest = "1"
+raw-window-handle = "0.6"
 regex = "1"
 rustix = "1"
 # TLS over a socket of a crate's own (HTTP, the database drivers): ring, no
@@ -58,6 +59,8 @@ rustix = "1"
 rustls = { version = "0.23", default-features = false }
 rustls-platform-verifier = "0.6"
 same-file = "1"
+# YAML as events, so that nothing of a file is kept but what is asked for: no tree of it
+# is made. Pure Rust with no unsafe code, and it bounds how deep a file may nest.
 saphyr-parser = "0.5"
 serde = "1"
 serde_json = "1"

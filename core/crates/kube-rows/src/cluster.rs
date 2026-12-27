@@ -257,7 +257,7 @@ impl Cluster {
         match (whose, &mut self.walk, &mut self.definitions) {
             (Whose::Walk, Some(walk), _) => {
                 walk.heard(its, heard, now);
-                self.is_stopped |= matches!(heard, Heard::Stopped(_));
+                self.is_stopped |= matches!(heard, Heard::Stopped(_) | Heard::TooLong(_));
                 self.settle(now);
             }
             (Whose::Definitions, _, Definitions::Followed { follow, .. }) => {

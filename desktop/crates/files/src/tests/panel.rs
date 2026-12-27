@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -85,6 +85,16 @@ impl Item for Note {
 pub struct Scripted {
     pub platform: Platform,
     pub settings: TerminalSettings,
+    /// The program that files were opened with last, and which were asked to be.
+    pub opener: Cell<Option<&'static str>>,
+    pub elsewhere: RefCell<Vec<(PathBuf, bool)>>,
+}
+
+impl Scripted {
+    pub fn new(platform: Platform, settings: TerminalSettings) -> Self {
+        let (opener, elsewhere) = Default::default();
+        Self { platform, settings, opener, elsewhere }
+    }
 }
 
 impl Host for Scripted {
@@ -113,6 +123,14 @@ impl Host for Scripted {
         vec![Rc::new(Files::new(self.platform.clone(), cx))]
     }
 
+    fn opener(&self, _: &App) -> Option<SharedString> {
+        self.opener.get().map(Into::into)
+    }
+
+    fn open_elsewhere(&self, file: &Path, asks: bool, _: &mut Window, _: &mut Context<Workspace>) {
+        self.elsewhere.borrow_mut().push((file.to_owned(), asks));
+    }
+
     fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
 }
 
@@ -121,6 +139,7 @@ struct Stage {
     cx: VisualTestContext,
     window: Entity<Workspace>,
     files: Entity<FilesPanel>,
+    host: Rc<Scripted>,
     folder: tempfile::TempDir,
 }
 
@@ -134,17 +153,17 @@ fn stage(cx: &mut TestAppContext, names: &[&str]) -> Stage {
     }
     let platform = Platform::isolated(APP).unwrap();
     let mut files = None;
+    let settings = TerminalSettings::default();
+    let host = Rc::new(Scripted::new(platform, settings.clone()));
     let window = cx.open_window(size(px(900.), px(500.)), |window, cx| {
-        let settings = TerminalSettings::default();
-        let host = Rc::new(Scripted { platform, settings: settings.clone() });
-        let workspace = Workspace::new(host, settings, true, window, cx);
+        let workspace = Workspace::new(host.clone(), settings, true, window, cx);
         let panel = workspace.shown_panel().unwrap().view().downcast::<FilesPanel>();
         files = panel.ok();
         workspace
     });
     let root = window.root(cx).unwrap();
     let cx = VisualTestContext::from_window(*window, cx);
-    let mut stage = Stage { cx, window: root, files: files.unwrap(), folder };
+    let mut stage = Stage { cx, window: root, files: files.unwrap(), host, folder };
     stage.cx.update(|window, _| window.activate_window());
     let top = stage.folder.path().to_owned();
     stage.window(|it, window, cx| {
@@ -304,7 +323,10 @@ fn what_doesnt_show_costs_nothing(cx: &mut TestAppContext) {
         fs::write(top.join(format!("target/{number}")), "").unwrap();
     }
     fs::write(top.join("one"), "something in it").unwrap();
-    assert_eq!(settle(&mut stage), (reads, draws));
+    // A busy system may say only that something below has changed. Then what
+    // shows is read again, once or twice, and not for each of the files.
+    let (again, drawn) = settle(&mut stage);
+    assert!(again <= reads + 4 && drawn == draws, "{again} after {reads}, {drawn} after {draws}");
     put(&top, "three");
     fs::remove_file(top.join("three")).unwrap();
     assert_eq!(settle(&mut stage).1, draws);
@@ -431,4 +453,38 @@ fn the_trash_is_asked_about(cx: &mut TestAppContext) {
     stage.cx.simulate_keystrokes(key);
     stage.cx.simulate_prompt_answer(answer);
     stage.until("a terminal in its place", |it| it.tabs().len() == 1 && it.tabs() != ["readme"]);
+}
+
+/// In the program that files were opened with last, and in one to choose; a folder in
+/// neither.
+#[gpui::test]
+fn a_file_opens_elsewhere(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &["a.txt", "folder/"]);
+    stage.until_rows(&["folder", "a.txt"]);
+    let menu = |stage: &mut Stage, row: usize| {
+        stage.files(|it, window, cx| {
+            let row = it.tree.rows()[row].clone();
+            it.open_menu(Some(&row), gpui::point(px(20.), px(20.)), window, cx);
+        });
+        stage.window(|it, _, cx| it.menu_labels(cx)).unwrap()
+    };
+    let elsewhere = |labels: &[String]| {
+        let all = labels.iter().filter(|it| it.starts_with("Open "));
+        all.cloned().collect::<Vec<_>>()
+    };
+    let of_a_folder = menu(&mut stage, 0);
+    assert_eq!(elsewhere(&of_a_folder), [""; 0]);
+    assert!(!of_a_folder.contains(&"Run…".into()));
+    assert_eq!(elsewhere(&menu(&mut stage, 1)), ["Open With…"]);
+    stage.host.opener.set(Some("Zed"));
+    let labels = menu(&mut stage, 1);
+    assert_eq!(elsewhere(&labels), ["Open in Zed", "Open With…"]);
+    assert!(labels.contains(&"Run…".into()));
+    let file = stage.folder.path().join("a.txt");
+    for (label, asks) in [("Open in Zed", false), ("Open With…", true)] {
+        let lines = menu(&mut stage, 1).into_iter().filter(|it| it != "-");
+        let at = lines.take_while(|it| it != label).count();
+        stage.cx.simulate_keystrokes(&format!("{}enter", "down ".repeat(at + 1)));
+        assert_eq!(stage.host.elsewhere.take(), [(file.clone(), asks)], "{label}");
+    }
 }

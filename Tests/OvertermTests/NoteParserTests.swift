@@ -109,9 +109,9 @@ final class NoteParserTests: XCTestCase {
         XCTAssertEqual(doc.headings.map(\.text), ["Heading"])
     }
 
-    /// Every note of the vault on this Mac, if there is one: read, nothing written.
+    /// Every note of the vault on this Mac, only when asked for: read, nothing written.
     func testEveryNoteOfAVaultOnThisMacParses() throws {
-        guard let root = ObsidianVaults.known().first else { throw XCTSkip("No Obsidian vault on this Mac") }
+        let root = try NotesVaultTests.vaultOnThisMac()
         let notes = NoteFiles.tree(of: NotesVault(root: root)).allNotes.filter { !$0.isEvicted }
         for note in notes {
             guard let text = try? String(contentsOf: note.url, encoding: .utf8) else { continue }

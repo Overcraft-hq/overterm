@@ -349,7 +349,7 @@ impl Opened {
             // No stream was asked for: its end says that it failed.
             Heard::Began | Heard::Bytes(_) => return None,
             Heard::Ended => State::Not(Why::Said("no answer".into())),
-            Heard::Broke(why) => State::Not(Why::said(why)),
+            Heard::Broke(why) | Heard::TooLong(why) => State::Not(Why::said(why)),
             // Each request would run their program again.
             Heard::Stopped(why) => {
                 self.parts[at].state = State::Waiting;

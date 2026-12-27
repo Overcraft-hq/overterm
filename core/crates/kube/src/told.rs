@@ -59,7 +59,35 @@ pub(crate) fn environment(base: Environment, context: &Context) -> Option<Enviro
     Some(base.with("KUBECONFIG", files).with("KUBERC", "off").with("KUBECTL_KUBERC", "false"))
 }
 
+/// Whether a proxy has `printed` by now why it answered a request with `body`: it says
+/// there what failed, and what the program that signs in said of it stands before that.
+pub(crate) fn has_said(printed: &str, body: &[u8]) -> bool {
+    let body = String::from_utf8_lossy(body);
+    let line = body.trim().lines().next().unwrap_or_default();
+    // What stands before may be written in another way there: an address in quotes.
+    printed.contains(line.rsplit('"').next().unwrap_or_default().trim())
+}
+
 /// Whether this line of a proxy's output says that it can be asked.
 pub(crate) fn is_ready(line: &str) -> bool {
     line.starts_with("Starting to serve on ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_proxy_prints_what_it_answers() {
+        let body = b"Get \"https://shop:6443/version\": getting credentials: exec: executable aws \
+                     failed with exit code 255\n";
+        let line = "E1227 12:00:00.000001 1 proxy_server.go:147] Error while proxying request: ";
+        let said = String::from_utf8_lossy(body);
+        assert!(has_said(&format!("the token has expired\n{line}{said}"), body));
+        let escaped = said.trim().replace('"', "\\\"");
+        assert!(has_said(&format!("{line}err=\"{escaped}\"\n"), body));
+        for printed in ["", "the token has expired\n", line, "exec: executable aws failed"] {
+            assert!(!has_said(printed, body), "{printed}");
+        }
+    }
 }

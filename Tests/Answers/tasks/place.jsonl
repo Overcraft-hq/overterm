@@ -1,0 +1,5 @@
+{"answer":"/r/shop-a","input":{"before":"/r/shop-a","taken":[]}}
+{"answer":"/r/shop-a-2","input":{"before":"/r/shop-a","taken":["/r/shop-a"]}}
+{"answer":"/r/shop-a-3","input":{"before":"/r/shop-a","taken":["/r/shop-a","/r/shop-a-2"]}}
+{"answer":"/r/shop-a-2","input":{"before":"/r/shop-a","taken":["/r/shop-a","/r/shop-a-3"]}}
+{"answer":"/r/shop-a","input":{"before":"/r/shop-a","taken":["/r/shop-a-2"]}}

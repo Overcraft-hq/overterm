@@ -1,6 +1,6 @@
 //! The text as its language's formatter has it: asked for, or with each save
-//! (`Options::format_on_save`). The language server does it. A text that was
-//! edited meanwhile is left as it is.
+//! (`Options::format_on_save`). The language server does it, or the program beside it
+//! that the file has (`helping`). A text that was edited meanwhile is left as it is.
 
 use std::time::Duration;
 
@@ -10,11 +10,15 @@ use overterm_lsp::{Answer, Fault};
 use overterm_text::{Change, Edit, IndentStyle, Kind, position};
 
 use crate::bridge::sorted;
+use crate::helping::Wants;
 use crate::keys;
 use crate::pane::EditorPane;
+use crate::problems::on_a_line;
 
 /// A save waits no longer than this to be formatted.
 const PATIENCE: Duration = Duration::from_secs(3);
+
+const NOTHING: &str = "There is nothing to format";
 
 impl EditorPane {
     /// What the text's formatter makes of it.
@@ -33,14 +37,25 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let version = self.document.buffer().version();
+        if let Some(formatted) = self.helped_format(Wants::Person, cx) {
+            self.formatting = Some(cx.spawn_in(window, async move |pane, cx| {
+                let formatted = formatted.await;
+                let _ = Self::in_window(&pane, cx, |pane, window, cx| match formatted {
+                    Ok(changes) if changes.is_empty() => pane.say(NOTHING, cx),
+                    Ok(changes) => pane.format(version, changes, window, cx),
+                    Err(why) => pane.say(format!("Not formatted: {}", on_a_line(&why)), cx),
+                });
+            }));
+            return;
+        }
         let Some(answer) = self.formatted() else {
             return self.say_fault(&Fault::NoServer, cx);
         };
-        let version = self.document.buffer().version();
         self.formatting = Some(cx.spawn_in(window, async move |pane, cx| {
             let answer = answer.await;
             let _ = Self::in_window(&pane, cx, |pane, window, cx| match answer {
-                Ok(changes) if changes.is_empty() => pane.say("There is nothing to format", cx),
+                Ok(changes) if changes.is_empty() => pane.say(NOTHING, cx),
                 Ok(changes) => pane.format(version, changes, window, cx),
                 Err(fault) => pane.say_fault(&fault, cx),
             });
@@ -57,10 +72,27 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Task<()>> {
+        let version = self.document.buffer().version();
+        if let Some(formatted) = self.helped_format(Wants::Save, cx) {
+            return Some(cx.spawn_in(window, async move |pane, cx| {
+                let late = cx.background_executor().timer(PATIENCE);
+                let formatted = match select(formatted, late).await {
+                    Either::Left((formatted, _)) => formatted,
+                    Either::Right(_) => Err("it took too long".into()),
+                };
+                let _ = Self::in_window(&pane, cx, |pane, window, cx| match formatted {
+                    Ok(changes) => pane.format(version, changes, window, cx),
+                    Err(why) => {
+                        let why = on_a_line(&why);
+                        pane.say(format!("Saved as it is, not formatted: {why}"), cx);
+                    }
+                });
+            }));
+        }
         if !self.options.format_on_save {
             return None;
         }
-        let (answer, version) = (self.formatted()?, self.document.buffer().version());
+        let answer = self.formatted()?;
         Some(cx.spawn_in(window, async move |pane, cx| {
             let late = cx.background_executor().timer(PATIENCE);
             let answer = match select(answer, late).await {

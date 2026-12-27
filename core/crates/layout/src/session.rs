@@ -58,6 +58,8 @@ pub struct SavedTab {
     pub is_muted: Option<bool>,
     /// The name of the file its text is in.
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<FilePlace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scrollback: Option<String>,
     /// How it is split. None for one pane, which the tab itself describes.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,6 +76,17 @@ pub struct SavedTab {
     pub group: Option<usize>,
 }
 
+/// Where a person was in a file. Lines, and characters of a line, both from 1: the
+/// text may be another when it is opened again.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct FilePlace {
+    /// The end of the selection that stays, and the caret.
+    pub from: [usize; 2],
+    pub to: [usize; 2],
+    /// The first line on the screen.
+    pub top: usize,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SavedPanes {
@@ -83,6 +96,8 @@ pub enum SavedPanes {
         directory: Option<PathBuf>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file: Option<PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<FilePlace>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scrollback: Option<String>,
     },
@@ -141,6 +156,8 @@ impl From<Moment> for SystemTime {
 pub struct SavedPane {
     pub directory: Option<PathBuf>,
     pub file: Option<PathBuf>,
+    /// Where one was in the file.
+    pub place: Option<FilePlace>,
     pub scrollback: Option<String>,
     pub name: Option<String>,
 }
@@ -154,8 +171,9 @@ impl SavedPanes {
     fn of(tree: &SplitTree<PaneId>, pane: &impl Fn(PaneId) -> SavedPane) -> Self {
         match tree {
             SplitTree::Leaf(id) => {
-                let SavedPane { directory, file, scrollback, .. } = pane(*id);
-                Self::Pane { directory: sayable(directory), file: sayable(file), scrollback }
+                let SavedPane { directory, file, place, scrollback, .. } = pane(*id);
+                let (directory, file) = (sayable(directory), sayable(file));
+                Self::Pane { directory, file, place, scrollback }
             }
             SplitTree::Split { axis, ratio, first, second } => Self::Split {
                 axis: match axis {
@@ -172,10 +190,10 @@ impl SavedPanes {
     /// The panes as they are read, each to `made`.
     fn open(&self, made: &mut impl FnMut(SavedPane) -> PaneId) -> SplitTree<PaneId> {
         match self {
-            Self::Pane { directory, file, scrollback } => {
+            Self::Pane { directory, file, place, scrollback } => {
                 let (directory, file) = (directory.clone(), file.clone());
-                let scrollback = scrollback.clone();
-                SplitTree::Leaf(made(SavedPane { directory, file, scrollback, name: None }))
+                let (place, scrollback) = (*place, scrollback.clone());
+                SplitTree::Leaf(made(SavedPane { directory, file, place, scrollback, name: None }))
             }
             Self::Split { axis, ratio, first, second } => {
                 let axis = if axis == "vertical" { Axis::Vertical } else { Axis::Horizontal };
@@ -207,6 +225,7 @@ impl SavedTab {
         Self {
             working_directory: sayable(tab.directory.clone()),
             file: sayable(only.file),
+            place: only.place,
             custom_title: tab.custom_title.clone(),
             color: tab.color.map(|it| it.name().to_lowercase()),
             is_pinned: tab.is_pinned(),
@@ -230,6 +249,7 @@ impl SavedTab {
             None => SplitTree::Leaf(made(SavedPane {
                 directory: self.working_directory.clone(),
                 file: self.file.clone(),
+                place: self.place,
                 scrollback: self.scrollback.clone(),
                 name: None,
             })),

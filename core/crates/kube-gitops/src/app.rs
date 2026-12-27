@@ -10,6 +10,7 @@ use overterm_kube_rows::table::Columns;
 
 use crate::health::{Finding, Health, Kind, Since, Told};
 use crate::ladder::State;
+use crate::manifests::Named;
 use crate::marked::{Marked, Tracking};
 use crate::owner::Mark;
 use crate::tracking::{Identity, Instance, is_name};
@@ -71,6 +72,12 @@ impl MemberKey {
         }
     }
 
+    /// As a manifest names it.
+    pub(crate) fn named(&self) -> Named {
+        let (group, kind) = (self.kind.group().into(), self.kind.name().into());
+        Named { group, kind, namespace: self.namespace.clone(), name: self.name.clone() }
+    }
+
     /// Where it is asked for, of a server that has its kind so. A name that is
     /// none, `..` say, is asked for of nobody.
     pub(crate) fn path(&self, list: &Listed) -> Option<String> {
@@ -99,6 +106,11 @@ pub struct Member {
 }
 
 impl Member {
+    /// Whether it carries an id of its own, and not only a label.
+    pub(crate) fn is_tracked(&self) -> bool {
+        matches!(self.marks.tracking, Tracking::Own(_))
+    }
+
     /// As its row says it. `None` for a row of a list that kept no marks.
     pub fn of_row(kind: &Kind, row: &Row, columns: &Columns) -> Option<Self> {
         let marks = Marked::of_row(row, kind)?;
@@ -176,7 +188,7 @@ impl App {
 
     /// Those that only a label puts here.
     pub fn by_label(&self) -> usize {
-        self.members.iter().filter(|member| !is_tracked(member)).count()
+        self.members.iter().filter(|member| !member.is_tracked()).count()
     }
 
     /// Its objects' images, each once, as they are found.
@@ -219,7 +231,7 @@ impl App {
             list.sort_by(|a, b| a.key.cmp(&b.key));
         }
         let own = || self.members.iter().chain(&self.hooks);
-        self.mark = if own().any(is_tracked) {
+        self.mark = if own().any(Member::is_tracked) {
             Mark::TrackingId
         } else if own().any(|member| member.marks.argo_instance.is_some()) {
             Mark::ArgoInstance
@@ -235,10 +247,6 @@ impl App {
         self.destination = destination;
         self.health = AppHealth::of(&self.members, self.hooks.len());
     }
-}
-
-fn is_tracked(member: &Member) -> bool {
-    matches!(member.marks.tracking, Tracking::Own(_))
 }
 
 /// How an app is; unless something of it was read, nobody knows.

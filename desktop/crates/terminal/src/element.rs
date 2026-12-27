@@ -292,26 +292,22 @@ impl Painter<'_> {
         let drawing = self.drawing;
         let metrics = &drawing.metrics;
         self.pictures(Layer::BelowBackgrounds, window);
-        for (y, ink, _) in &drawing.rows {
-            for (cols, color) in &ink.backgrounds {
-                window.paint_quad(fill(self.cells(cols, *y), *color));
+        // Outside a layer GPUI looks for what lies under every single thing, to
+        // put it over that: with a screenful of letters, most of a frame's time.
+        // In one, lines and shapes lie under letters, which is all that matters.
+        window.paint_layer(|window| {
+            for (y, ink, _) in &drawing.rows {
+                for (cols, color) in &ink.backgrounds {
+                    window.paint_quad(fill(self.cells(cols, *y), *color));
+                }
             }
-        }
+        });
         self.pictures(Layer::BelowText, window);
-        for (y, ink, _) in &drawing.rows {
-            for (cols, line, color) in &ink.lines {
-                self.line(cols, *line, *color, *y, window);
+        window.paint_layer(|window| {
+            for (y, ink, _) in &drawing.rows {
+                self.ink(*y, ink, window, cx);
             }
-            for (shape, color) in &ink.shapes {
-                self.shape(shape, *y, *color, window);
-            }
-            for glyph in &ink.glyphs {
-                self.glyph(glyph, 0.0, *y, glyph.color, window);
-            }
-            for (col, icon, color) in &ink.icons {
-                self.icon(*col, icon, *y, *color, window, cx);
-            }
-        }
+        });
         for mark in &drawing.marks {
             let y = mark.row as f32 * metrics.height + drawing.shift;
             let (behind, text) = mark.colors;
@@ -326,6 +322,21 @@ impl Painter<'_> {
         }
         self.cursor(window, cx);
         self.pictures(Layer::AboveText, window);
+    }
+
+    fn ink(&self, y: f32, ink: &RowInk, window: &mut Window, cx: &App) {
+        for (cols, line, color) in &ink.lines {
+            self.line(cols, *line, *color, y, window);
+        }
+        for (shape, color) in &ink.shapes {
+            self.shape(shape, y, *color, window);
+        }
+        for glyph in &ink.glyphs {
+            self.glyph(glyph, 0.0, y, glyph.color, window);
+        }
+        for (col, icon, color) in &ink.icons {
+            self.icon(*col, icon, y, *color, window, cx);
+        }
     }
 
     /// What is selected drawn over again, in a colour of its own.

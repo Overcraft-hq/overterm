@@ -1,0 +1,13 @@
+[package]
+name = "overterm-chart"
+description = "Charts over time: their lines, scales and words, without drawing them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

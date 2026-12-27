@@ -1,0 +1,11 @@
+{"answer":[100,109],"input":{"busy":[],"size":10,"taken":[]}}
+{"answer":[110,119],"input":{"busy":[],"size":10,"taken":[[100,109]]}}
+{"answer":[121,130],"input":{"busy":[],"size":10,"taken":[[115,120],[100,109]]}}
+{"answer":[110,114],"input":{"busy":[],"size":5,"taken":[[115,120],[100,109]]}}
+{"answer":[104,113],"input":{"busy":[103,117],"size":10,"taken":[]}}
+{"answer":[130,139],"input":{"busy":[109,119,129],"size":10,"taken":[]}}
+{"answer":null,"input":{"busy":[],"size":30,"taken":[[110,111]]}}
+{"answer":[100,139],"input":{"busy":[],"size":40,"taken":[]}}
+{"answer":null,"input":{"busy":[],"size":41,"taken":[]}}
+{"answer":null,"input":{"busy":[],"size":10,"taken":[[100,131]]}}
+{"answer":[111,120],"input":{"busy":[110],"size":10,"taken":[[90,105]]}}

@@ -73,6 +73,12 @@ const SHELLS: &[&str] = &[
     "xonsh", "zsh",
 ];
 
+/// By its name, and Windows' own too.
+pub(crate) fn is_a_shell(program: &Path) -> bool {
+    let name = program.file_stem().and_then(OsStr::to_str).unwrap_or_default();
+    SHELLS.iter().chain(&["cmd", "powershell"]).any(|it| name.eq_ignore_ascii_case(it))
+}
+
 /// What is started, and with which arguments.
 pub(crate) struct Shell {
     pub program: PathBuf,

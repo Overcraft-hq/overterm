@@ -18,9 +18,12 @@ overterm-kube-rows = { path = "../kube-rows" }
 overterm-masking = { path = "../masking" }
 # Where in a message a manifest begins.
 regex.workspace = true
+saphyr-parser.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 
 [dev-dependencies]
+overterm-answers = { path = "../answers" }
+overterm-kube-fake = { path = "../kube-fake" }
 proptest.workspace = true
 tempfile.workspace = true

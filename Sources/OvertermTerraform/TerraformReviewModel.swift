@@ -149,7 +149,7 @@ package final class TerraformReviewModel: ObservableObject {
             let url = module.path.isEmpty ? checkout : checkout.appendingPathComponent(module.path, isDirectory: true)
             var isFolder: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue else { continue }
-            configs[module.path] = TerraformConfigFacts.read(TerraformRootFacts.configTexts(in: url))
+            configs[module.path] = TerraformConfigFacts.read(TerraformRootFacts.configFiles(in: url))
         }
         for root in touched {
             let calls = called.filter { $0.callers.contains(root) }

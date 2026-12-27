@@ -1,0 +1,14 @@
+{"answer":null,"input":{"path":".env"}}
+{"answer":null,"input":{"path":"a/b"}}
+{"answer":"it isn't a path inside the repository","input":{"path":"../x"}}
+{"answer":"it isn't a path inside the repository","input":{"path":"/etc/hosts"}}
+{"answer":"it isn't a path inside the repository","input":{"path":"~/.ssh/config"}}
+{"answer":"it isn't a path inside the repository","input":{"path":"~x"}}
+{"answer":"it isn't a path inside the repository","input":{"path":"a/../../x"}}
+{"answer":"it isn't a path inside the repository","input":{"path":""}}
+{"answer":"it isn't a path inside the repository","input":{"path":"."}}
+{"answer":"it isn't a path inside the repository","input":{"path":"a/./b"}}
+{"answer":"git's own folder isn't copied","input":{"path":".git"}}
+{"answer":"git's own folder isn't copied","input":{"path":".git/config"}}
+{"answer":null,"input":{"path":".github/x"}}
+{"answer":null,"input":{"path":"a/.git"}}

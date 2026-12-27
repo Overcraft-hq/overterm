@@ -68,7 +68,7 @@ impl Target {
 }
 
 /// Both from 1, and the last there is where there are fewer.
-fn of_line(text: &Rope, line: usize, column: Option<usize>) -> Selection {
+pub(crate) fn of_line(text: &Rope, line: usize, column: Option<usize>) -> Selection {
     let line = Line::numbered(text, line.clamp(1, position::lines(text)) - 1);
     let Some(column) = column else { return line.start..line.text_end };
     let before = position::chars(text, line.start);

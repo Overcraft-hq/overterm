@@ -2,7 +2,6 @@
 //! Windows' own always, PowerShell 7 where somebody installed it. The profile
 //! is the isolated home's, never the person's.
 
-use super::protocols::steps;
 use super::told::*;
 use super::*;
 use ghostty_config::{ShellFeatures, ShellIntegration};
@@ -46,8 +45,8 @@ fn shows(pane: &Pane, text: &str, cx: &mut VisualTestContext) {
 fn powershell_marks_its_prompts_and_commands(cx: &mut TestAppContext) {
     for shell in shells() {
         let (pane, cx) = open_with(&shell, PROMPT, TerminalSettings::default(), cx);
-        let (all, _watching) = steps(&pane, cx);
-        // What was told of the first prompt may have come before that.
+        let all = pane.steps();
+        // The word that it is at its first prompt may be on its way still.
         all.lock().unwrap().push(CommandStep::Input);
         let one = told(&pane, "Start-Sleep -Milliseconds 50; cmd /c exit 7", &all, cx);
         let command = Some("Start-Sleep -Milliseconds 50; cmd /c exit 7".to_owned());
@@ -142,7 +141,7 @@ fn what_the_persons_profile_does_works_as_before(cx: &mut TestAppContext) {
                    }\n";
     for shell in shells() {
         let (pane, cx) = open_with(&shell, profile, TerminalSettings::default(), cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         all.lock().unwrap().push(CommandStep::Input);
         told(&pane, "'first'", &all, cx);
         told(&pane, "cmd /c exit 5", &all, cx);
@@ -223,7 +222,7 @@ fn powershell_can_be_left_alone(cx: &mut TestAppContext) {
                 ..TerminalSettings::default()
             };
             let (pane, cx) = open_with(&shell, PROMPT, settings, cx);
-            let (all, _watching) = steps(&pane, cx);
+            let all = pane.steps();
             run(&pane, "'do' + 'ne'", cx);
             until(&pane, cx, |pane| pane.text().contains("\ndone") && prompts(pane, 2));
             assert_eq!(!all.lock().unwrap().is_empty(), marks);

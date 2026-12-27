@@ -22,7 +22,7 @@ fn e() {
 
 /// The first of a command's keys as this system says them.
 fn key(id: &str) -> &'static str {
-    let keys = Command::named(id).unwrap().keys();
+    let keys = Command::named(id).unwrap().ours();
     // The one with the sign it gives, on Linux.
     let is_said = |key: &&&str| !cfg!(target_os = "linux") || !key.contains("shift-");
     keys.iter().find(is_said).unwrap()

@@ -26,6 +26,7 @@ mod breadcrumb;
 mod bridge;
 mod change;
 mod colors;
+mod commit_card;
 mod completion;
 mod disk;
 mod editing;
@@ -36,6 +37,7 @@ mod folding;
 mod folds;
 mod foot;
 mod formatting;
+mod helping;
 mod history;
 mod hover;
 mod input;
@@ -51,11 +53,13 @@ mod pane;
 mod picker;
 mod places;
 mod popup;
+mod preferring;
 mod primary;
 mod problems;
 mod prose;
 mod renaming;
 mod replacing;
+mod returning;
 mod room;
 mod search;
 mod servers;
@@ -65,8 +69,9 @@ mod signs;
 mod tests;
 mod vim;
 
-pub use elsewhere::Others;
+pub use elsewhere::{Opener, Others};
 pub use files::Files;
+pub use helping::{Found, Helper, Helps, Stands, Wants};
 pub use history::History;
 pub use keys::{
     Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
@@ -81,6 +86,7 @@ pub use overterm_lsp::{Location, Servers};
 pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};
 pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
 pub use places::Target;
+pub use returning::Whereabouts;
 pub use servers::{Permission, Serving};
 
 /// Once, before the first editor: what the view keeps for all of them, and

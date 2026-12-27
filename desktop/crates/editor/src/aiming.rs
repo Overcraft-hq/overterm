@@ -21,6 +21,8 @@ pub(crate) struct Aim {
     rows: usize,
     /// It was told again when it knew all: it can go no further.
     is_last: bool,
+    /// Where the caret was then.
+    head: usize,
 }
 
 impl EditorPane {
@@ -40,7 +42,7 @@ impl EditorPane {
 
     fn sets_aim(&self, at: usize, past: Option<f64>, cx: &App) {
         let rows = self.view.read(cx).display_map().display_row_count();
-        self.aim.set(Some(Aim { at, past, rows, is_last: false }));
+        self.aim.set(Some(Aim { at, past, rows, is_last: false, head: self.head(cx) }));
     }
 
     /// The view was just told to show its caret.
@@ -66,7 +68,7 @@ impl EditorPane {
             let map = view.display_map();
             let at = map.display_row_column_to_offset((above / height) as usize, 0);
             let past = above - self.height_above(at, cx)?.0;
-            Some(Aim { at, past: Some(past), rows: 0, is_last: false })
+            Some(Aim { at, past: Some(past), rows: 0, is_last: false, head: self.head(cx) })
         })
     }
 
@@ -74,7 +76,28 @@ impl EditorPane {
     /// over it is.
     pub(crate) fn aim_beside(&self, at: usize, cx: &App) -> Option<Aim> {
         let past = -self.view.read(cx).scroll_y_f64() - self.height_above(at, cx)?.0;
-        Some(Aim { at, past: Some(past), rows: 0, is_last: false })
+        Some(Aim { at, past: Some(past), rows: 0, is_last: false, head: self.head(cx) })
+    }
+
+    /// Has the row of `at` be the first on the screen, once it is known where that
+    /// is.
+    pub(crate) fn aim_at_top(&self, at: usize, cx: &App) {
+        self.sets_aim(at, Some(0.), cx);
+    }
+
+    /// Where the first row on the screen begins, or the one that is to be it. None
+    /// before anything was drawn.
+    pub(crate) fn first_on_screen(&self, cx: &App) -> Option<usize> {
+        let aim = self.aim.get().filter(|it| it.past.is_some());
+        let Some((_, height)) = self.height_above(0, cx) else { return aim.map(|it| it.at) };
+        let view = self.view.read(cx);
+        let above = match aim {
+            Some(aim) => self.height_above(aim.at, cx)?.0 + aim.past.unwrap_or_default(),
+            None => -view.scroll_y_f64(),
+        };
+        // A row of which more than half is gone isn't it.
+        let row = (above / height).round().max(0.) as usize;
+        Some(view.display_map().display_row_column_to_offset(row, 0))
     }
 
     /// Tells the view once more, now that it knows more.
@@ -112,7 +135,7 @@ impl EditorPane {
         };
         if is_there {
             if let Some((at, past)) = self.under_bar(cx).filter(|_| aim.past.is_none()) {
-                return Some(Aim { at, past: Some(past), rows, is_last: false });
+                return Some(Aim { at, past: Some(past), rows, is_last: false, head: aim.head });
             }
             // A line on the screen may still take more rows.
             self.aim.set(if is_settled { self.holds(cx) } else { Some(aim) });
@@ -136,7 +159,7 @@ impl EditorPane {
 
     /// The caret may be somewhere else: then the person moved it.
     pub(crate) fn aim_looks(&self, cx: &App) {
-        if self.aim.get().is_some_and(|aim| aim.at != self.head(cx)) {
+        if self.aim.get().is_some_and(|aim| aim.head != self.head(cx)) {
             self.aim_ends();
         }
     }

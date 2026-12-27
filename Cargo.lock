@@ -4214,6 +4214,7 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "583300ad934cba24ff5292aee751ecc070f7ca6b39a574cc21b7b5e588e06a0b"
 dependencies = [
+ "bitflags 2.13.2",
  "dispatch2",
  "objc2-core-foundation",
 ]
@@ -4521,9 +4522,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-agent-tools"
+version = "0.0.0"
+dependencies = [
+ "overterm-agents",
+ "overterm-answers",
+ "overterm-bridge",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-agents"
 version = "0.0.0"
 dependencies = [
+ "icu_normalizer",
  "jiff 1.1.1",
  "overterm-activity",
  "overterm-answers",
@@ -4583,24 +4595,53 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "overterm-activity",
+ "overterm-agent-tools",
+ "overterm-agents",
+ "overterm-ask",
+ "overterm-bridge",
+ "overterm-bundle",
+ "overterm-disk",
  "overterm-editor",
  "overterm-field",
  "overterm-files",
  "overterm-fonts",
  "overterm-git",
+ "overterm-import",
+ "overterm-inbox",
  "overterm-info",
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
+ "overterm-menu-bar",
+ "overterm-notify",
  "overterm-platform",
  "overterm-preview",
+ "overterm-runnables",
+ "overterm-settings",
  "overterm-terminal",
+ "overterm-terraform",
+ "overterm-terraform-run",
+ "overterm-text",
  "overterm-window",
  "raw-window-handle",
  "serde",
  "serde_json",
  "tempfile",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-ask"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-bridge",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-window",
 ]
 
 [[package]]
@@ -4634,6 +4675,35 @@ dependencies = [
  "tempfile",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-bundle"
+version = "0.0.0"
+dependencies = [
+ "image",
+ "overterm-platform",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-chart"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "overterm-checkpoints"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-answers",
+ "overterm-git",
+ "overterm-platform",
+ "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -4870,6 +4940,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-import"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-foundation",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-saved-layouts",
+ "overterm-settings",
+ "overterm-snippets",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-inbox"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-agents",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-layout",
+ "overterm-terminal",
+ "overterm-window",
+]
+
+[[package]]
 name = "overterm-info"
 version = "0.0.0"
 dependencies = [
@@ -4880,9 +4984,13 @@ dependencies = [
  "image",
  "jiff 1.1.1",
  "overterm-activity",
+ "overterm-agents",
  "overterm-fonts",
  "overterm-masking",
+ "overterm-usage",
  "overterm-window",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -4914,20 +5022,46 @@ dependencies = [
 name = "overterm-kube-gitops"
 version = "0.0.0"
 dependencies = [
+ "overterm-answers",
  "overterm-command-line",
+ "overterm-kube-fake",
  "overterm-kube-rows",
  "overterm-masking",
  "proptest",
  "regex",
+ "saphyr-parser",
  "serde",
  "serde_json",
  "tempfile",
 ]
 
 [[package]]
+name = "overterm-kube-metrics"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-rows",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kube-prometheus"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-kube-rows",
+ "overterm-masking",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-kube-rows"
 version = "0.0.0"
 dependencies = [
+ "overterm-answers",
  "overterm-command-line",
  "overterm-kube-fake",
  "overterm-masking",
@@ -4989,6 +5123,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-menu-bar"
+version = "0.0.0"
+dependencies = [
+ "block2 0.6.2",
+ "futures",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "overterm-layout",
+]
+
+[[package]]
 name = "overterm-model3d"
 version = "0.0.0"
 dependencies = [
@@ -5038,6 +5184,26 @@ dependencies = [
  "sha2",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-notify"
+version = "0.0.0"
+dependencies = [
+ "block2 0.6.2",
+ "futures",
+ "gpui",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-user-notifications",
+ "overterm-agents",
+ "overterm-layout",
+ "overterm-settings",
+ "raw-window-handle",
+ "tempfile",
+ "windows 0.62.2",
+ "zbus 6.9.0",
 ]
 
 [[package]]
@@ -5140,6 +5306,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-runnables"
+version = "0.0.0"
+dependencies = [
+ "overterm-command-line",
+ "rustix",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-saved-layouts"
 version = "0.0.0"
 dependencies = [
@@ -5203,6 +5379,19 @@ dependencies = [
  "overterm-text",
  "proptest",
  "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-tasks"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-answers",
+ "overterm-layout",
+ "overterm-platform",
  "serde_json",
  "tempfile",
 ]
@@ -5304,8 +5493,11 @@ dependencies = [
 name = "overterm-usage"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "jiff 1.1.1",
  "memchr",
+ "overterm-database",
+ "overterm-database-sqlite",
  "overterm-masking",
  "proptest",
  "regex",
@@ -5336,9 +5528,11 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "overterm-agents",
  "overterm-field",
  "overterm-fonts",
  "overterm-layout",
+ "overterm-masking",
  "overterm-platform",
  "overterm-settings",
  "overterm-terminal",

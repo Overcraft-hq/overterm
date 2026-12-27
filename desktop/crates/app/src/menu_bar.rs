@@ -6,12 +6,13 @@
 
 use ghostty_config::{Action, CopyFormat, Keybinds};
 use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
+use overterm_field::chosen;
 use overterm_field::edit::{self, words};
 use overterm_window::commands::{self, *};
 use overterm_window::{ShowPanel, is_free, only_shown, written};
 
 use crate::host::PANELS;
-use crate::{NAME, Quit};
+use crate::{NAME, Quit, taking};
 
 actions!(overterm, [About, Hide, HideOthers, Website]);
 
@@ -21,6 +22,11 @@ const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
 /// Of the app people have now: this one has no number of its own yet.
 const VERSION: &str = include_str!("../../../../VERSION");
 const COMMIT: &str = env!("OVERTERM_COMMIT");
+
+/// All of it, in a line.
+pub fn version() -> String {
+    format!("{} {} ({COMMIT})", crate::APP.name, VERSION.trim())
+}
 
 /// The app's own, wherever the keyboard is, and with every window minimized.
 pub fn answer(isolated: bool, cx: &mut App) {
@@ -51,7 +57,7 @@ fn edits(theirs: &Keybinds, cx: &App) -> Vec<KeyBinding> {
     ];
     let editor = |id| {
         let command = overterm_editor::Command::named(id);
-        command.and_then(|it| it.keys().first()).map(|it| (*it).to_owned())
+        command.and_then(|it| it.keys(cx).into_iter().next())
     };
     let shown = shown.into_iter().filter_map(|(action, id, ghostty)| {
         let terminal = ghostty.filter(|_| MAC).and_then(|it| written(&it, theirs));
@@ -69,13 +75,28 @@ pub fn bind_keys(theirs: &Keybinds, cx: &mut App) {
     }
     let quit = written(&Action::Quit, theirs).map(|key| only_shown(&key, Box::new(Quit), cx));
     all.extend(quit);
-    if is_free("cmd-h", theirs) {
-        all.push(KeyBinding::new("cmd-h", Hide, None));
-    }
-    if is_free("alt-cmd-h", theirs) {
-        all.push(KeyBinding::new("alt-cmd-h", HideOthers, None));
-    }
+    all.extend(own("app.hide", "cmd-h", Hide, theirs, cx));
+    all.extend(own("app.hideOthers", "alt-cmd-h", HideOthers, theirs, cx));
     cx.bind_keys(all);
+}
+
+/// The app's own, wherever the keyboard is: on the key the person chose, or on
+/// ours where they have nothing on it.
+pub fn own(
+    id: &str,
+    ours: &str,
+    action: impl gpui::Action + Clone,
+    theirs: &Keybinds,
+    cx: &App,
+) -> Vec<KeyBinding> {
+    let is_chosen = chosen::is_chosen(id, cx);
+    let keys = chosen::keys(id, &[ours], cx).into_iter();
+    let keys = keys.filter(|key| is_chosen || is_free(key, theirs));
+    let bound = keys.filter_map(|key| {
+        let action = Box::new(action.clone());
+        KeyBinding::load(&chosen::heard(&key), action, None, true, None, cx).ok()
+    });
+    bound.collect()
 }
 
 /// One of the window's.
@@ -106,6 +127,7 @@ pub fn menus() -> Vec<Menu> {
         or(),
     ];
     let app = [MenuItem::action(format!("About {NAME}"), About), or()].into_iter();
+    let app = app.chain([MenuItem::action(taking::NAME, taking::FromOverterm), or()]);
     let app = app.chain(hides.into_iter().filter(|_| MAC));
     let app = app.chain([MenuItem::action(format!("Quit {NAME}"), Quit)]);
     let app = Menu::new(NAME).items(app);

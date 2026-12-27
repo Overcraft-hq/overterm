@@ -58,7 +58,8 @@ impl EditorPane {
             .view
             .update(cx, |view, cx| bridge::follow(view, text, &applied, whole, most, window, cx));
         self.aim_at_caret(cx);
-        self.fill(Going { places, scrolled: is_cut.then_some(scrolled) }, window, cx);
+        let scrolled = is_cut.then_some(scrolled);
+        self.fill(Going { scrolled, ..Going::to(places) }, window, cx);
         self.followed(&applied.splices, window, cx);
     }
 

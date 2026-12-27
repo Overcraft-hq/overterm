@@ -1,0 +1,36 @@
+{"answer":{"accepts":"^/api/v1/namespaces/monitoring/services/prometheus:9090/proxy/api/v1/(query|query_range)$","paths":["/api/v1/namespaces/monitoring/services/prometheus:9090/proxy/api/v1/query","/api/v1/namespaces/monitoring/services/prometheus:9090/proxy/api/v1/query_range"],"service":"monitoring/prometheus:9090"},"input":"monitoring/prometheus:9090"}
+{"answer":{"accepts":"^/api/v1/namespaces/monitoring/services/prometheus:80/proxy/api/v1/(query|query_range)$","paths":["/api/v1/namespaces/monitoring/services/prometheus:80/proxy/api/v1/query","/api/v1/namespaces/monitoring/services/prometheus:80/proxy/api/v1/query_range"],"service":"monitoring/prometheus:80"},"input":"monitoring/prometheus"}
+{"answer":{"accepts":"^/api/v1/namespaces/monitoring/services/prometheus:web/proxy/api/v1/(query|query_range)$","paths":["/api/v1/namespaces/monitoring/services/prometheus:web/proxy/api/v1/query","/api/v1/namespaces/monitoring/services/prometheus:web/proxy/api/v1/query_range"],"service":"monitoring/prometheus:web"},"input":" monitoring/prometheus:web "}
+{"answer":{"accepts":"^/api/v1/namespaces/a/services/b:65535/proxy/api/v1/(query|query_range)$","paths":["/api/v1/namespaces/a/services/b:65535/proxy/api/v1/query","/api/v1/namespaces/a/services/b:65535/proxy/api/v1/query_range"],"service":"a/b:65535"},"input":"a/b:65535"}
+{"answer":null,"input":"a/b:65536"}
+{"answer":null,"input":"a/b:0"}
+{"answer":{"accepts":"^/api/v1/namespaces/a/services/b:0080/proxy/api/v1/(query|query_range)$","paths":["/api/v1/namespaces/a/services/b:0080/proxy/api/v1/query","/api/v1/namespaces/a/services/b:0080/proxy/api/v1/query_range"],"service":"a/b:0080"},"input":"a/b:0080"}
+{"answer":null,"input":"a/b:-1"}
+{"answer":null,"input":"a/b:80-81"}
+{"answer":{"accepts":"^/api/v1/namespaces/a/services/b:8a/proxy/api/v1/(query|query_range)$","paths":["/api/v1/namespaces/a/services/b:8a/proxy/api/v1/query","/api/v1/namespaces/a/services/b:8a/proxy/api/v1/query_range"],"service":"a/b:8a"},"input":"a/b:8a"}
+{"answer":null,"input":"a/b:"}
+{"answer":null,"input":"a/b:web-of-more-than-15"}
+{"answer":null,"input":"a/b:Web"}
+{"answer":{"accepts":"^/api/v1/namespaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/services/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:80/proxy/api/v1/(query|query_range)$","paths":["/api/v1/namespaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/services/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:80/proxy/api/v1/query","/api/v1/namespaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/services/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:80/proxy/api/v1/query_range"],"service":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:80"},"input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:80"}
+{"answer":null,"input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/b:80"}
+{"answer":null,"input":"a/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:80"}
+{"answer":null,"input":""}
+{"answer":null,"input":"a"}
+{"answer":null,"input":"/"}
+{"answer":null,"input":"a/"}
+{"answer":null,"input":"/b"}
+{"answer":null,"input":"a/b/c"}
+{"answer":null,"input":"a/b:80:81"}
+{"answer":null,"input":"a.b/c:80"}
+{"answer":null,"input":"a/b.c:80"}
+{"answer":null,"input":"A/b:80"}
+{"answer":null,"input":"-a/b:80"}
+{"answer":null,"input":"a/b-:80"}
+{"answer":null,"input":"a/b%2F..:80"}
+{"answer":null,"input":"../b:80"}
+{"answer":null,"input":"a/https:prometheus:80"}
+{"answer":null,"input":"a/b :80"}
+{"answer":null,"input":"a/b?x:80"}
+{"answer":null,"input":"a/b|c:80"}
+{"answer":null,"input":"a/b:80|81"}
+{"answer":null,"input":"a/é:80"}

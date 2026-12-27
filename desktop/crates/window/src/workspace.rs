@@ -14,14 +14,16 @@ use gpui::{
     IntoElement, KeyDownEvent, Pixels, Point, Render, Subscription, Task, Window, WindowId, div,
     prelude::*,
 };
+use overterm_agents::attention::Attention;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::{
-    Event, GroupId, History, Listening, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab,
-    TabId, Tabs, Tile, WindowPlace,
+    Aside, Event, GroupId, History, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab, TabId,
+    Tabs, Tile, WindowPlace,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
+use crate::asking::Asked;
 use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
 use crate::checkout::{Checkout, Followed};
@@ -36,6 +38,7 @@ use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
 use crate::peek::Peeking;
 use crate::session::Closed;
+use crate::sidebar::Edge;
 use crate::splits::{Area, Held};
 use crate::strip::{Places, Strip};
 use crate::switcher::Switcher;
@@ -94,10 +97,16 @@ pub struct Workspace {
     pub(crate) sidebar: Sidebar,
     /// The page over what the tabs show.
     pub(crate) page: Option<&'static str>,
+    /// What each tab has to tell the person, by all who say something of it.
+    pub(crate) attention: HashMap<TabId, Attention>,
+    /// While agents that give no sign are looked at.
+    pub(crate) watching: Option<Task<()>>,
     /// What each panel on screen was last told is in front.
     pub(crate) told: HashMap<&'static str, Front>,
-    /// While the sidebar's edge is held: the pointer's place, less the width.
-    pub(crate) resizing: Option<f32>,
+    /// What stands at the right.
+    pub(crate) aside: Aside,
+    /// While the sidebar's edge is held, or that of what is at the right.
+    pub(crate) resizing: Option<Edge>,
     /// Where the panes of the tab in front are drawn.
     pub(crate) area: Area,
     /// The line between two of them that is held.
@@ -130,6 +139,8 @@ pub struct Workspace {
     pub(crate) info: Option<Info>,
     /// What is said in the corner.
     pub(crate) corner: Option<Shown>,
+    /// What is asked there, until somebody answers.
+    pub(crate) asked: Option<Asked>,
     /// Where all below the strip was drawn.
     pub(crate) body: Area,
     /// Where the system last had the window.
@@ -224,7 +235,10 @@ impl Workspace {
             home: host.home(),
             sidebar: host.sidebar(cx),
             page: None,
+            attention: HashMap::new(),
+            watching: None,
             told: HashMap::new(),
+            aside: host.aside(cx),
             resizing: None,
             area: Area::default(),
             held: None,
@@ -254,6 +268,7 @@ impl Workspace {
             peek: None,
             info: None,
             corner: None,
+            asked: None,
             body: Area::default(),
             place: None,
             clipboard: isolated.then_some(None),
@@ -346,7 +361,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> TabId {
-        let directory = after.and_then(|it| self.tabs.get(it)?.directory.clone());
+        let after_it = after.filter(|_| !self.host.wishes(cx).opens_at_home);
+        let directory = after_it.and_then(|it| self.tabs.get(it)?.directory.clone());
         self.open_terminal(directory, Opening::Here, after, window, cx)
     }
 
@@ -574,17 +590,6 @@ impl Workspace {
         self.settle(window, cx);
     }
 
-    /// You look at the tab in front: it has nothing to tell you any more.
-    fn see(&mut self, cx: &mut Context<Self>) {
-        if self.page.is_none()
-            && let Some(tab) = self.tabs.selected_id().and_then(|it| self.tabs.get_mut(it))
-            && tab.activity.needs_attention()
-        {
-            tab.activity.seen();
-            cx.notify();
-        }
-    }
-
     pub(crate) fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         let tabs = &self.tabs;
         let Some(place) = self.history.step(by, |it| still_there(tabs, it)) else { return };
@@ -643,7 +648,7 @@ impl Workspace {
                 }
                 self.retitle(id, window, cx);
             }
-            PaneEvent::Bell => self.tell(id, Event::Bell, window, cx),
+            PaneEvent::Bell => self.hears(id, Event::Bell, window, cx),
             PaneEvent::Closed => self.pane_ended(id, window, cx),
             PaneEvent::Menu(at) => self.pane_menu(id, *at, window, cx),
             PaneEvent::Asked(action) => {
@@ -666,10 +671,10 @@ impl Workspace {
                 // Over ssh it is a folder of another machine's; from WSL, of
                 // another system.
                 let host = directory.host.as_deref().unwrap_or_default();
-                if directory.path.is_absolute()
-                    && is_this_machine(host)
-                    && let Some(pane) = self.panes.get_mut(&id)
-                {
+                let is_ours = directory.path.is_absolute() && is_this_machine(host);
+                let Some(pane) = self.panes.get_mut(&id) else { return };
+                pane.says_where = is_ours;
+                if is_ours {
                     // Shells on Windows tell it with either separator. Explorer
                     // knows only one, and so does much a path is pasted into.
                     pane.directory = Some(directory.path.components().collect());
@@ -711,7 +716,7 @@ impl Workspace {
             }
             _ => return,
         };
-        self.tell(id, event, window, cx);
+        self.hears(id, event, window, cx);
     }
 
     fn command_stepped(
@@ -725,17 +730,19 @@ impl Workspace {
         match step {
             CommandStep::Output { command: Some(line) } => {
                 let since = cx.background_executor().now();
-                let settling = cx.spawn(async move |this, cx| {
+                let settling = cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(SETTLED).await;
-                    let _ = this.update(cx, |this, cx| {
+                    here::update(&this, cx, |this, window, cx| {
                         let running = this.panes.get_mut(&id).and_then(|it| it.running.as_mut());
                         if let Some(running) = running {
                             running.settled = true;
+                            this.watch(window, cx);
                             cx.notify();
                         }
                     });
                 });
                 pane.running = Some(Running::new(line.clone(), since, settling));
+                pane.gives_signs = false;
                 if pane.begins(line) {
                     cx.notify();
                 }
@@ -745,28 +752,13 @@ impl Workspace {
                     cx.notify();
                 }
                 let (exit_code, ran) = (*exit_code, ran.unwrap_or_default());
-                self.tell(id, Event::CommandEnded { exit_code, ran }, window, cx);
+                self.hears(id, Event::CommandEnded { exit_code, ran }, window, cx);
+                self.forget_looked(id, window, cx);
                 if let Some(tab) = self.tabs.of_pane(id).map(|it| it.id) {
                     self.may_have_made_a_checkout(tab, cx);
                 }
             }
             _ => {}
-        }
-    }
-
-    /// Something that may put a mark on the pane's tab.
-    fn tell(&mut self, pane: PaneId, event: Event, window: &Window, cx: &mut Context<Self>) {
-        let Some(id) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
-        let is_front = self.page.is_none() && self.tabs.selected_id() == Some(id);
-        let visible = is_front && window.is_window_active();
-        let now = cx.background_executor().now();
-        if let Some(tab) = self.tabs.live_mut(id) {
-            let before = tab.activity.clone();
-            tab.activity.handle(event, Listening::new(visible), now);
-            if tab.activity != before {
-                tab.said_by = Some(pane);
-                cx.notify();
-            }
         }
     }
 
@@ -1079,6 +1071,32 @@ impl Workspace {
 
     // Menus.
 
+    /// What the menu that is open says, line by line.
+    pub fn menu_labels(&self, cx: &App) -> Option<Vec<String>> {
+        Some(self.menu.as_ref()?.0.read(cx).labels())
+    }
+
+    /// The program that a file was opened with last.
+    pub fn opener(&self, cx: &App) -> Option<gpui::SharedString> {
+        self.host.opener(cx)
+    }
+
+    /// Opens a file in that program, or asks in which.
+    pub fn open_elsewhere(
+        &mut self,
+        file: &Path,
+        asks: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.host.clone().open_elsewhere(file, asks, window, cx);
+    }
+
+    /// Offers what a file's checkout has to run: a Makefile's targets and the like.
+    pub fn offer_runnables(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.host.clone().offer_runnables(file, window, cx);
+    }
+
     pub fn open_menu(
         &mut self,
         entries: Vec<Entry>,
@@ -1119,10 +1137,10 @@ impl Workspace {
     // Drawing.
 
     /// What may follow the key that was pressed.
-    fn leads(&self, window: &Window) -> Option<impl IntoElement + use<>> {
+    fn leads(&self, window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
         let first = window.pending_input().filter(|_| self.is_leading)?.keystrokes().first()?;
         let theme = &self.theme;
-        let mut lines = keys::after(first);
+        let mut lines = keys::after(first, cx);
         // Nine that say one thing.
         let is_number = |line: &(String, &str)| line.0.parse::<usize>().is_ok();
         if lines.iter().any(is_number) {
@@ -1149,8 +1167,9 @@ impl Workspace {
     fn body(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let place = |card: gpui::Div| card.flex_1().min_w_0().h_full().into_any_element();
         if let Some(peek) = &self.peek {
-            let whole = gpui::StyleRefinement::default().size_full();
-            let view = peek.view.clone().cached(whole);
+            // Not kept as the others are: when a view that is kept is drawn anew,
+            // GPUI draws all in it anew, and its cards' pictures are kept one by one.
+            let view = div().size_full().child(peek.view.clone());
             return Some(place(card(&self.theme, self.theme.win, view)));
         }
         if let Some(page) = self.shown_page() {
@@ -1177,7 +1196,8 @@ impl Render for Workspace {
         let whole = gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, (), _, _| ());
         let body = keeps_keyboard(div()).relative().flex().flex_1().min_h_0().p(GAP).gap(GAP);
         let body = body.child(whole.absolute().inset(GAP));
-        let body = body.children(column).children(self.body(cx));
+        let aside = self.aside_shown(window, cx);
+        let body = body.children(column).children(self.body(cx)).children(aside);
         let strip = self
             .strip
             .clone()
@@ -1199,11 +1219,12 @@ impl Render for Workspace {
             .text_color(theme.text)
             .child(strip)
             .child(body)
-            .children(self.corner_shown(cx))
+            .children(self.asked_shown(window, cx))
+            .children(self.corner_shown(window, cx))
             .children(self.dropping_shown(cx))
             .children(self.edge_held(cx))
             .children(self.line_held(cx))
-            .children(self.leads(window))
+            .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
         title_bar::framed(content, &theme, window)

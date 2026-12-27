@@ -140,7 +140,13 @@ pub fn changed(base: &Commit, paths: &[Inside]) -> Option<Vec<String>> {
     under(git(["diff", "--name-only", "-z", NO_MORE, &range, "--"]), paths)
 }
 
-/// The names [`changed`] asked for.
+/// Asks git for the files it has that may be manifests; [`files`] reads what comes
+/// back. The patterns are ours, so they are read as such.
+pub fn manifests() -> Vec<String> {
+    ["ls-files", "-z", "--", "*.yaml", "*.yml"].map(Into::into).into()
+}
+
+/// The names [`changed`] or [`manifests`] asked for.
 pub fn files(output: &str) -> impl Iterator<Item = &str> {
     output.split('\0').filter(|name| !name.is_empty())
 }

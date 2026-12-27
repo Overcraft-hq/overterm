@@ -269,7 +269,8 @@ package enum SettingsJSON {
         var opener: Character?
         var depth = 0
         var inString = false
-        var capturing: String.Index?
+        // Where a member's name started: its line, and its place in that line.
+        var capturing: (line: Int, index: String.Index)?
         var expecting = true
         var lastContentLine = -1
         var block: (text: String, line: Int)?
@@ -324,7 +325,10 @@ package enum SettingsJSON {
                         lastContentLine = lineIndex
                         if let from = capturing {
                             capturing = nil
-                            let raw = "\"" + line[from..<i] + "\""
+                            // A name over two lines is none: the caller writes the value on one.
+                            // Sliced with the other line's index, it trapped.
+                            guard from.line == lineIndex else { return nil }
+                            let raw = "\"" + line[from.index..<i] + "\""
                             guard let name = try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: .fragmentsAllowed) as? String else {
                                 return nil
                             }
@@ -345,7 +349,7 @@ package enum SettingsJSON {
                 } else if char == "\"" {
                     inString = true
                     if depth == 0, expecting {
-                        capturing = next
+                        capturing = (lineIndex, next)
                         if memberIndent == nil, line[..<i].allSatisfy({ $0 == " " || $0 == "\t" }) { memberIndent = String(line[..<i]) }
                     }
                 } else if char == "{" || char == "[" {

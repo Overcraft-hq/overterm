@@ -406,6 +406,30 @@ package final class TerminalView: NSView {
         _ = ghostty_surface_key(surface, ev)
     }
 
+    /// A digit's key, as a person presses it — what answers an agent's
+    /// numbered question (`AgentPrompt.press`). Not `insertText`: that is a
+    /// paste, which a list of choices drops. False when nothing was pressed.
+    @discardableResult
+    package func pressDigit(_ digit: Int) -> Bool {
+        // kVK_ANSI_0 … kVK_ANSI_9
+        let keys: [UInt32] = [0x1D, 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19]
+        guard keys.indices.contains(digit), !refusesInput(.typed), let surface else { return false }
+        var ev = ghostty_input_key_s()
+        ev.keycode = keys[digit]
+        ev.mods = GHOSTTY_MODS_NONE
+        ev.consumed_mods = GHOSTTY_MODS_NONE
+        ev.unshifted_codepoint = 0x30 + UInt32(digit)
+        ev.action = GHOSTTY_ACTION_PRESS
+        String(digit).withCString { text in
+            ev.text = text
+            _ = ghostty_surface_key(surface, ev)
+        }
+        ev.text = nil
+        ev.action = GHOSTTY_ACTION_RELEASE
+        _ = ghostty_surface_key(surface, ev)
+        return true
+    }
+
     /// ⌃C as a key event to the surface, as a person presses it — what an
     /// Interrupt sends (docs/design/activity/analysis.md, 6.10): the
     /// terminal makes it SIGINT for the foreground job, and a full-screen

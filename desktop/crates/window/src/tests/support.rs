@@ -10,12 +10,12 @@ use gpui::{
     Render, SharedString, Task, TestAppContext, VisualTestContext, WeakEntity, Window, div, point,
     prelude::*, px, size,
 };
-use overterm_layout::{PaneId, Sidebar, TabId};
+use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList, Takes,
-    TellCheckout, Workspace,
+    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Says, Stands, TAB_LIST, TabList,
+    Takes, TellCheckout, Wishes, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -143,6 +143,13 @@ pub(crate) const BOARDS: [About; 3] = [
     about("page", "Page", Some(("alt-cmd-3", "ctrl-shift-3")), Stands::Over),
 ];
 
+/// With two views for the place at the right.
+pub(crate) const RIGHT: [About; 3] = [
+    about("one", "One", None, Stands::Beside),
+    about("inbox", "Inbox", Some(("alt-cmd-2", "ctrl-shift-2")), Stands::Right),
+    about("changes", "Changes", Some(("alt-cmd-3", "ctrl-shift-3")), Stands::Right),
+];
+
 /// The colours the pictures are taken in.
 pub(crate) fn settings(dark: bool) -> TerminalSettings {
     let rgb = |r, g, b| ghostty_vt::Rgb { r, g, b };
@@ -169,6 +176,7 @@ pub(crate) struct Scripted {
     /// What the panels were told, one after another.
     pub told: Rc<RefCell<Vec<String>>>,
     pub sidebar: RefCell<Sidebar>,
+    pub aside: RefCell<Aside>,
     pub revealed: RefCell<Vec<PathBuf>>,
     /// The folders whose checkouts were asked for, and who hears of them.
     pub asked: RefCell<Vec<(PathBuf, TellCheckout)>>,
@@ -176,6 +184,8 @@ pub(crate) struct Scripted {
     pub gone: RefCell<Vec<usize>>,
     /// What the app has where the system has no bar for it.
     pub menus: Cell<fn() -> Vec<gpui::Menu>>,
+    /// What is said of every terminal.
+    pub says: RefCell<Says>,
     /// What was asked to be stopped and to go on, and why it wasn't stopped.
     pub suspended: RefCell<Vec<(bool, usize)>>,
     pub stays_up: RefCell<Option<String>>,
@@ -183,6 +193,7 @@ pub(crate) struct Scripted {
     pub info: RefCell<Option<WeakEntity<Page>>>,
     /// What wants a window of its own.
     pub takes: RefCell<Vec<Takes>>,
+    pub wishes: Cell<Wishes>,
 }
 
 impl Scripted {
@@ -196,14 +207,17 @@ impl Scripted {
             boards: Cell::new(&[]),
             told: Rc::default(),
             sidebar: RefCell::default(),
+            aside: RefCell::default(),
             revealed: RefCell::default(),
             asked: RefCell::default(),
             gone: RefCell::default(),
             menus: Cell::new(Vec::new),
+            says: RefCell::default(),
             suspended: RefCell::default(),
             stays_up: RefCell::default(),
             info: RefCell::default(),
             takes: RefCell::default(),
+            wishes: Cell::default(),
         }
     }
 }
@@ -241,6 +255,10 @@ impl Host for Scripted {
         })
     }
 
+    fn wishes(&self, _: &App) -> Wishes {
+        self.wishes.get()
+    }
+
     fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, _: &App) -> Task<()> {
         self.asked.borrow_mut().push((directory, tell));
         Task::ready(())
@@ -257,6 +275,10 @@ impl Host for Scripted {
             false => board(about, cx),
         };
         self.boards.get().iter().map(panel).collect()
+    }
+
+    fn says_of(&self, _: &Entity<TerminalPane>, _: &App) -> Says {
+        self.says.borrow().clone()
     }
 
     fn can_suspend(&self) -> bool {
@@ -285,6 +307,14 @@ impl Host for Scripted {
 
     fn sidebar(&self, _: &App) -> Sidebar {
         self.sidebar.borrow().clone()
+    }
+
+    fn aside(&self, _: &App) -> Aside {
+        self.aside.borrow().clone()
+    }
+
+    fn keep_aside(&self, aside: &Aside, _: &mut App) {
+        self.aside.replace(aside.clone());
     }
 
     fn keep_sidebar(&self, sidebar: &Sidebar, _: &mut App) {

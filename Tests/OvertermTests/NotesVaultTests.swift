@@ -119,9 +119,16 @@ final class NotesVaultTests: XCTestCase {
         XCTAssertEqual(NotesVault.root(fromSetting: "  ").path, NotesVault.defaultRoot.path)
     }
 
-    /// The vault of whoever runs this, if it has one: read, nothing written.
-    func testAnObsidianVaultOnThisMacIsListed() throws {
+    /// The vault of whoever runs this, whose notes they are: opened only
+    /// with OVERTERM_NOTES_TESTS=1, and only read.
+    static func vaultOnThisMac() throws -> URL {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OVERTERM_NOTES_TESTS"] == "1", "OVERTERM_NOTES_TESTS=1 reads your own Obsidian vault")
         guard let vault = ObsidianVaults.known().first else { throw XCTSkip("No Obsidian vault on this Mac") }
+        return vault
+    }
+
+    func testAnObsidianVaultOnThisMacIsListed() throws {
+        let vault = try Self.vaultOnThisMac()
         let tree = NoteFiles.tree(of: NotesVault(root: vault))
         XCTAssertFalse(tree.allNotes.isEmpty, "\(vault.path)")
         XCTAssertFalse(tree.allFiles.contains { $0.url.path.contains("/.obsidian/") })

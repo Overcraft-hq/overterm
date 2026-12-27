@@ -1,0 +1,1 @@
+{"input":{"cells":["shop","0/1","Odd\nword",0],"columns":["Name","Ready","Status","Restarts"],"group":"","kind":"Pod"},"rust":{"detail":null,"from-row":true,"health":"Unknown","scaled-to-zero":false,"since":null,"since-what":null,"unread":false,"why":"Odd word"},"why":"Two words stay two: a line's end is a space."}

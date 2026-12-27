@@ -414,7 +414,7 @@ package final class TerraformPanelModel: ObservableObject {
         for (folder, files) in listing.folders {
             let url = folder.isEmpty ? checkout : checkout.appendingPathComponent(folder, isDirectory: true)
             if files.contains(where: TerraformRootGuess.isConfigFile) {
-                facts[folder] = TerraformConfigFacts.read(TerraformRootFacts.configTexts(in: url, names: files))
+                facts[folder] = TerraformConfigFacts.read(TerraformRootFacts.configFiles(in: url, names: files))
                 if let data = TerraformRootFacts.smallFile(url.appendingPathComponent(".terraform/modules/modules.json"), limit: 4 << 20) {
                     modulesJSON[folder] = TerraformModulesManifest.directories(from: data)
                 }

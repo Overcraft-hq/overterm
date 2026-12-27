@@ -12,6 +12,7 @@ use super::{Diagnosis, Result, pause};
 use crate::config::Configuration;
 use crate::editing::Editing;
 use crate::host::{First, window_options, workspace};
+use crate::settings::Settings;
 
 /// As a shell of the person's says it, for the tabs to have something in them.
 const SAID: [&[u8]; 4] = [
@@ -32,9 +33,10 @@ impl Diagnosis {
         let options = Self::options(size, WindowKind::Normal, cx);
         let (launch, servers) = (self.launch.clone(), self.servers.clone());
         let opened = cx.update(|cx| {
-            let configuration = Configuration::open(&launch.platform, cx);
-            crate::bind_keys(&configuration, cx);
-            let editing = Editing::new(launch, configuration, &servers, cx);
+            let settings = Settings::open(&launch.platform, cx);
+            let configuration = Configuration::open(&launch.platform, &settings, cx);
+            crate::bind_keys(&settings, &configuration, cx);
+            let editing = Editing::new(launch, settings, configuration, &servers, cx);
             let own = window_options(&Default::default(), cx);
             let options = WindowOptions {
                 titlebar: own.titlebar,

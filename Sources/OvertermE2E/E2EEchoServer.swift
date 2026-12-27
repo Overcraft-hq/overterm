@@ -239,7 +239,8 @@ package final class E2EEchoServer: @unchecked Sendable {
                 ]
             ]
         ]
-        return String(decoding: (try? JSONSerialization.data(withJSONObject: schema)) ?? Data(), as: UTF8.self)
+        // Sorted: Tests/Answers records this text, and it must be the same in every run.
+        return String(decoding: (try? JSONSerialization.data(withJSONObject: schema, options: .sortedKeys)) ?? Data(), as: UTF8.self)
     }()
 
     package static let openAPI = """

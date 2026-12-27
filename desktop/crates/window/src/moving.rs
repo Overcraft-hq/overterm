@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gpui::{App, Context, SharedString, Window, WindowHandle};
+use overterm_agents::attention::Attention;
 use overterm_layout::{Goes, Moving, PaneId, Recent, Tab, TabId};
 
 use crate::checkout::Checkout;
@@ -29,6 +30,7 @@ struct Carried {
     moving: Moving,
     panes: Vec<(PaneId, Pane)>,
     checkouts: HashMap<TabId, Checkout>,
+    attention: HashMap<TabId, Attention>,
     /// Of a window that goes with its last tab: what was closed in it can still
     /// be opened again.
     recent: Recent<Closed>,
@@ -179,8 +181,10 @@ impl Workspace {
         self.switcher = None;
         let moving = self.tabs.leave_with(goes);
         let (mut panes, mut checkouts) = (Vec::new(), HashMap::new());
+        let mut attention = HashMap::new();
         for tab in moving.tabs() {
             checkouts.extend(self.checkouts.remove(&tab.id).map(|it| (tab.id, it)));
+            attention.extend(self.attention.remove(&tab.id).map(|it| (tab.id, it)));
             for id in tab.panes.leaves() {
                 if let Some(mut pane) = self.panes.remove(&id) {
                     pane.leave_window(window, cx);
@@ -194,18 +198,24 @@ impl Workspace {
         };
         self.tell_unsaved(window, cx);
         self.settle_or_close(window, cx);
-        Some(Carried { moving, panes, checkouts, recent })
+        Some(Carried { moving, panes, checkouts, attention, recent })
     }
 
     /// Puts it into the strip, in front and with the keyboard.
     fn adopt(&mut self, carried: Carried, window: &mut Window, cx: &mut Context<Self>) {
-        let Carried { moving, panes, checkouts, recent } = carried;
+        let Carried { moving, panes, checkouts, attention, recent } = carried;
         for (id, mut pane) in panes {
             pane.enter_window(window, cx);
+            // Who would have said so is in the other window.
+            if let Some(running) = &mut pane.running {
+                running.settled = true;
+            }
             pane._listening = self.listen(id, &pane, window, cx);
             self.panes.insert(id, pane);
         }
         self.checkouts.extend(checkouts);
+        self.attention.extend(attention);
+        self.watch(window, cx);
         let over = self.tabs.arrive(moving);
         for tab in over {
             self.ended(tab, None, cx);

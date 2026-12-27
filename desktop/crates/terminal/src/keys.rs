@@ -206,7 +206,7 @@ const FUNCTION: [Key; 25] = [
 ];
 
 /// The key that prints `char` on an American keyboard.
-fn printed(char: char) -> Key {
+pub(crate) fn printed(char: char) -> Key {
     const LETTERS: [Key; 26] = [
         Key::A,
         Key::B,

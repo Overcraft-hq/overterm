@@ -108,6 +108,13 @@ package final class DockerModel: ObservableObject {
     /// A remote engine's ssh being closed (`closeForward`).
     private var closing: Task<Void, Never>?
     private var reloading: Task<Void, Never>?
+    /// An event came while the list was read for the ones before it: the
+    /// answer on its way may not have what it says, so it is read once more.
+    private var changedMeanwhile = false
+    /// Reads of the list so far, and the last one whose answer was taken:
+    /// one asked for earlier and answered later says what was.
+    private var listsAsked = 0
+    private var listTaken = 0
     private var polling: Task<Void, Never>?
     /// The engine whose first list was looked through for helpers a run
     /// before this left (`DockerHelpers.sweep`).
@@ -201,6 +208,7 @@ package final class DockerModel: ObservableObject {
         watching = nil
         reloading?.cancel()
         reloading = nil
+        changedMeanwhile = false
         engine = nil
         closeForward()
         connection = .off
@@ -382,7 +390,10 @@ package final class DockerModel: ObservableObject {
     /// The containers again, now.
     package func reload() async {
         guard let engine else { return }
-        guard let list = try? await engine.containers(all: true), self.engine === engine else { return }
+        listsAsked += 1
+        let asked = listsAsked
+        guard let list = try? await engine.containers(all: true), self.engine === engine, asked > listTaken else { return }
+        listTaken = asked
         // What a run before this left, once an engine connects.
         if sweptHelpers !== engine {
             sweptHelpers = engine
@@ -402,13 +413,21 @@ package final class DockerModel: ObservableObject {
     }
 
     /// Events come in bursts (`compose up` makes, starts and checks a dozen
-    /// containers): one list for a burst, read soon after it starts.
+    /// containers): one list for a burst, read soon after it starts — and
+    /// once more when another came while it was read.
     private func scheduleReload() {
-        guard reloading == nil else { return }
+        guard reloading == nil else {
+            changedMeanwhile = true
+            return
+        }
         reloading = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
-            await self?.reload()
+            repeat {
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+                self?.changedMeanwhile = false
+                await self?.reload()
+                guard !Task.isCancelled else { return }
+            } while self?.changedMeanwhile == true
             self?.reloading = nil
         }
     }

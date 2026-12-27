@@ -6,9 +6,9 @@ use gpui::{Pixels, Point, TestAppContext, point, px};
 use overterm_layout::Rect;
 
 use super::support::Stage;
-use crate::Corner;
+use crate::{Corner, CornerId};
 
-fn say(stage: &mut Stage, words: &str, opens: Option<&'static str>) {
+fn say(stage: &mut Stage, words: &str, opens: Option<&'static str>) -> CornerId {
     let words = words.to_owned();
     stage.update(|it, window, cx| {
         let corner = Corner {
@@ -23,8 +23,8 @@ fn say(stage: &mut Stage, words: &str, opens: Option<&'static str>) {
             },
             window,
             cx,
-        );
-    });
+        )
+    })
 }
 
 fn place(stage: &mut Stage) -> Option<Rect> {
@@ -69,8 +69,12 @@ fn it_is_there_for_a_moment_and_the_newest_alone(cx: &mut TestAppContext) {
     pass(2, &mut stage);
     assert_eq!(place(&mut stage), None);
     // Or as somebody says.
-    say(&mut stage, "four", None);
-    stage.update(|it, window, cx| it.hide_corner(window, cx));
+    let four = say(&mut stage, "four", None);
+    let five = say(&mut stage, "five", None);
+    // Another says something by now: that stays.
+    stage.update(|it, window, cx| it.hide_corner(four, window, cx));
+    assert_eq!(stage.read(|it, _| it.corner_words()), Some("five".into()));
+    stage.update(|it, window, cx| it.hide_corner(five, window, cx));
     assert_eq!(place(&mut stage), None);
 }
 
@@ -115,10 +119,10 @@ fn it_lies_over_nothing_that_is_typed_into(cx: &mut TestAppContext) {
         (typed.len(), place.y)
     };
     // The prompt is in the first row.
-    say(&mut stage, "words", None);
+    let first = say(&mut stage, "words", None);
     let (count, below) = clear(&mut stage);
     assert_eq!(count, 1);
-    stage.update(|it, window, cx| it.hide_corner(window, cx));
+    stage.update(|it, window, cx| it.hide_corner(first, window, cx));
     stage.feed(id, &"line\r\n".repeat(30));
     say(&mut stage, "words", None);
     let (_, top) = clear(&mut stage);

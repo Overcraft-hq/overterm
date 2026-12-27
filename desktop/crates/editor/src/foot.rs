@@ -1,19 +1,22 @@
 //! The line at the pane's foot: Vim's last one, what came of a question, the
 //! problem the caret is on or else who last changed its line, how many problems
-//! there are, and how it stands with the language server. A pane with neither
-//! Vim's keys nor a server for its file, nor a commit that has it, has none until
-//! there is something to say.
+//! there are, and how it stands with the language server and the program beside it.
+//! A pane with neither Vim's keys nor a server or such a program for its file, nor a
+//! commit that has it, has none until there is something to say.
 
 use gpui::{AnyElement, Context, Role, SharedString, div, prelude::*, px};
 
-use crate::pane::EditorPane;
+use crate::helping::Stands;
+use crate::pane::{EditorEvent, EditorPane};
 use crate::problems::{self, ProblemsOf};
 
 impl EditorPane {
     pub(crate) fn foot(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (look, vim, server) = (&self.look, self.last_line(), self.server_words());
         let said = self.said.as_ref();
-        if vim.is_none() && server.is_none() && said.is_none() && !self.tells_who() {
+        let helper = self.helping.stands.clone();
+        let is_silent = vim.is_none() && server.is_none() && said.is_none();
+        if is_silent && helper.is_none() && !self.tells_who() {
             return None;
         }
         // What Vim says, or is typed to it, has the place to itself.
@@ -87,6 +90,15 @@ impl EditorPane {
                 .truncate()
                 .on_click(cx.listener(|pane, _, window, cx| pane.ask_about_server(window, cx)))
         });
+        let helper = helper.map(|Stands { short, whole }| {
+            self.button("helper", short, "How It Stands with the Program")
+                .aria_label(whole)
+                .debug_selector(|| "helper".into())
+                .flex_shrink_1()
+                .min_w_0()
+                .truncate()
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(EditorEvent::HelperPressed)))
+        });
         Some(
             div()
                 .flex()
@@ -108,6 +120,7 @@ impl EditorPane {
                     div().flex_none().whitespace_nowrap().text_color(look.dim).child(keys)
                 }))
                 .children(count)
+                .children(helper)
                 .children(server)
                 .into_any_element(),
         )

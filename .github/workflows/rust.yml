@@ -24,7 +24,8 @@ on:
       - ".github/workflows/rust.yml"
   pull_request:
     branches: [rust]
-    types: [opened, synchronize, reopened, ready_for_review]
+    # `closed`: only `mac-line`, below.
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     paths: *paths
   workflow_dispatch:
 
@@ -32,7 +33,7 @@ on:
 # of whatever still waits: with a run for each commit, ones that nobody needed
 # any more kept the few macOS machines from the pull requests and from main.
 concurrency:
-  group: rust-${{ github.ref }}
+  group: rust-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'closed' && '-closed' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege: it only reads the repository.
@@ -43,9 +44,22 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # A pull request that was merged or closed still had its macOS job in the line,
+  # for hours, before those that somebody waits for: this takes its place there
+  # and ends. Its Linux and Windows jobs go on, since they say what it brought.
+  mac-line:
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: rust-macOS-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - run: echo "Its macOS job isn't needed any more."
+
   # What needs next to no compiling, answered in a minute or two.
   rules:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: github.event.action != 'closed' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -69,8 +83,30 @@ jobs:
       - name: Every shipped crate has its licence text (make rust-licenses)
         run: cargo run --quiet --locked --package overterm-licenses -- --check
 
+  # Each push to `rust` that moved Cargo.lock left caches of 1.5 GB a system. They
+  # filled the repository's 10 GB, and GitHub dropped main's: its next run built
+  # Ghostty anew, and failed where a host it fetches from didn't answer. Of each
+  # system the newest one stays; pull requests read no other. Also after a red
+  # run: it saved its caches all the same.
+  caches:
+    if: always() && github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write  # to delete them
+    steps:
+      - name: Only the newest cache of each system stays
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/rust&key=v0-rust-&sort=created_at&direction=desc&per_page=100" \
+            --jq '.actions_caches[] | [.id, .key] | @tsv' |
+            awk -F'\t' '{ kind = $2; gsub(/^v0-rust-[0-9a-f]+-|(-[0-9a-f]+)+$/, "", kind); if (seen[kind]++) print $1 }' |
+            while read -r id; do gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"; done
+
   test:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: github.event.action != 'closed' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     strategy:
       # One system's failure doesn't hide another's.
       fail-fast: false
@@ -86,6 +122,9 @@ jobs:
             runner: windows-latest
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.runner }}
+    concurrency:
+      group: rust-${{ matrix.system }}-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     # A cold build of GPUI's 600 crates and of Ghostty's terminal core.
     timeout-minutes: 60
     defaults:
