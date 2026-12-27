@@ -4575,6 +4575,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-blocks"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-bridge"
 version = "0.0.0"
 dependencies = [
