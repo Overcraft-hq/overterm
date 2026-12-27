@@ -2346,7 +2346,7 @@ A popover per tab, live while open (`TabInfoModel`, `Sources/Overterm/Info/`):
 | Location | tab cwd → checkout, branch, worktree-of, changed files (git) |
 | Running | The census's light slice for its tab (`ActivityMonitor`, docs/design/activity/analysis.md 6.12), every second while it is open — no scan of its own: each pane's tree under its `login` (paired to its surface by `SurfaceProcesses`, since libghostty doesn't expose the pid), and what carries the pane's `OVERTERM_TAB_ID` outside it. A split tab is a group a pane, labelled by what the pane runs (`CommandLedger.running`), else its title, masked; the shell its group's dimmed root; what left its terminal (nohup, disown) under its pane, marked ↗. CPU% since the census's last sample ("—" for a first one), a pane's baselines kept while its processes live, so a split tab reads every pane's; Memory the footprint, Activity Monitor's, real memory (RSS) in the tooltip. A row's tooltip: the command masked as it was read, its folder, its start. |
 | Listening | The census's socket walk of the tab's processes (`ListeningPorts.of(_:in:)`), no lsof — a process's sockets on one port one entry, with their families, scope and the holder's start; then its checkout's containers' and its forwards' ports, a forward's scope from the address kubectl listens on; the address said beside a port bound to one address that isn't loopback, and beside a forward that isn't this Mac's alone (`TabInfoView.address(of:)`: one to the whole network never looks like a loopback one); Open → where it listens (`ListeningPort.url`, Live ports and links); each row says "tcp · v4 + v6 · This Mac" (`TabInfoView.portWords`), its ⋯ Copy URL and Show in Activity. The header's gauge and a process's menu show it in Activity too (`showInActivity`); Tab Info itself signals nothing |
-| Agent session | The tab's agent (ACT-G4, `TabInfoModel.agentSession`): the first agent process in its panes, else the tab's own. Claude Code: `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id | Codex: its rollout (`TabInfoModel.codexRollout` — its id when the pane's resume knows it, else the newest of the last week whose `session_meta` names the folder), read backwards to the last `token_count` carrying `total_token_usage`, the session's running total (`CodexSessionUsage`, the cached parts taken out of the input); the money at list prices, labelled an estimate, no request taken for a long one — a total can't tell; its quota window with the line's age, "rolled over" past its reset. opencode, pi and Gemini CLI: a sentence saying their usage isn't read |
+| Agent session | The tab's agent (ACT-G4, `TabInfoModel.agentSession`): the first agent process in its panes, else the tab's own. Claude Code: `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id | Codex: its rollout (`TabInfoModel.codexRollout` — its id when the pane's resume knows it, else the newest of the last week whose `session_meta` names the folder), read backwards to the last `token_count` carrying `total_token_usage`, the session's running total (`CodexSessionUsage`, the cached parts taken out of the input, a fork's parent's total taken off); the money at list prices, labelled an estimate, no request taken for a long one — a total can't tell; its quota window with the line's age, "rolled over" past its reset. opencode, pi and Gemini CLI: a sentence saying their usage isn't read |
 | Disk | The checkout from the disk census (`DiskCensus`, below): one walk the app shares with the Disk page, kept a minute, stopped when the popover closes and nobody else wants it. By class — Build output, Dependencies, Cache, Source and git, Other (`DiskClassReport`) — with "frees about" where Frees differs from Size by more than 5%; "By Folder" for the root's largest entries; Claude's transcripts of the checkout and the worktrees New Task made from it, sized, never opened (`DiskAgentLines`); the volume's line, the guard's figure; Show in Disk opens the Disk page's Folders at the checkout from the same reading. Read only |
 
 macOS hides the environment of Apple-signed binaries (zsh, sleep, git) from
@@ -3837,14 +3837,20 @@ to. It is safe because the lines that carry usage are written in order;
 other lines are not, by up to five hours, so only those may stop the walk.
 A scan is kept against the file's size and modification date.
 
-Three ways to count the same tokens twice, all of them avoided and all of
-them tested: Claude repeats a reply once per content block (deduped by
-`message.id`), a Task agent's tokens are in `…/<session>/subagents/*.jsonl`
-and nowhere else (walked as well), and Codex's `total_token_usage` is a
-running total for the session with `cached_input_tokens` and
-`cache_write_input_tokens` *inside* `input_tokens` (so the per-turn
+The ways to count the same tokens twice, all of them avoided and all of
+them tested. Claude repeats a reply once per content block (deduped by
+`message.id`); a Task agent's tokens are in `…/<session>/subagents/*.jsonl`
+and nowhere else (walked as well). Codex's `total_token_usage` is a running
+total for the session with `cached_input_tokens` and
+`cache_write_input_tokens` *inside* `input_tokens`, so the per-turn
 `last_token_usage` is what counts, both parts taken out and charged at their
-own rates).
+own rates. Codex writes a session's last count again when its limits change,
+on another day too: the running total beside it is its id, and it counts
+when it was written first. And a forked session (`forked_from_id` in its
+first line) begins with its parent's lines, dated to the fork: what is
+dated within five seconds of it is the parent's, and Tab
+Info takes the parent's total off the session's. The Rust crate
+(`core/crates/usage`) gives the same answers for the same files.
 
 `UsageModel` reads in two tiers: the meters whenever the app is in front
 (for the strip's gauge), the walk over the logs only while the pane shows.

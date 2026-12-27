@@ -26,6 +26,13 @@ package struct UsageTokens: Equatable, Sendable {
             input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead,
             cacheWrite5m: a.cacheWrite5m + b.cacheWrite5m, cacheWrite1h: a.cacheWrite1h + b.cacheWrite1h)
     }
+
+    /// What a running total grew by since `b`; never less than nothing.
+    package static func - (a: UsageTokens, b: UsageTokens) -> UsageTokens {
+        UsageTokens(
+            input: max(0, a.input - b.input), output: max(0, a.output - b.output), cacheRead: max(0, a.cacheRead - b.cacheRead),
+            cacheWrite5m: max(0, a.cacheWrite5m - b.cacheWrite5m), cacheWrite1h: max(0, a.cacheWrite1h - b.cacheWrite1h))
+    }
 }
 
 /// One of a provider's quota windows: how much of it is gone, and when it

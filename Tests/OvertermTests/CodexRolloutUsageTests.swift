@@ -6,11 +6,13 @@ import XCTest
 @testable import OvertermUsage
 
 /// Codex's rollouts, read as whole files in a scratch sessions folder,
-/// never ~/.codex: what is in two of a line's numbers counts once.
+/// never ~/.codex: what is said twice counts once, and a fork isn't charged
+/// with what its parent used.
 /// `core/crates/usage` says the same of these files.
 final class CodexRolloutUsageTests: XCTestCase {
     private var root: URL!
     private let first = "0199a1b2-0000-7000-8000-00000000000a"
+    private let second = "0199a1b2-0000-7000-8000-00000000000b"
     private let morning = "2026-10-15T00:00:00Z"
 
     override func setUpWithError() throws {
@@ -24,8 +26,9 @@ final class CodexRolloutUsageTests: XCTestCase {
 
     // MARK: The lines, as Codex writes them
 
-    private func meta(_ at: String, id: String) -> String {
-        #"{"timestamp":"\#(at)","type":"session_meta","payload":{"id":"\#(id)","cwd":"/src/app"}}"#
+    private func meta(_ at: String, id: String, forkedFrom parent: String? = nil) -> String {
+        let fork = parent.map { #","forked_from_id":"\#($0)""# } ?? ""
+        return #"{"timestamp":"\#(at)","type":"session_meta","payload":{"id":"\#(id)","cwd":"/src/app"\#(fork)}}"#
     }
 
     private func context(_ at: String, model: String = "gpt-5.5") -> String {
@@ -39,8 +42,12 @@ final class CodexRolloutUsageTests: XCTestCase {
         #"{"input_tokens":\#(count.0),"cached_input_tokens":\#(count.1),"cache_write_input_tokens":\#(count.2),"output_tokens":\#(count.3),"reasoning_output_tokens":0,"total_tokens":\#(count.0 + count.3)}"#
     }
 
-    private func count(_ at: String, total: Count, last: Count) -> String {
-        #"{"timestamp":"\#(at)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":\#(usage(total)),"last_token_usage":\#(usage(last))},"rate_limits":null}}"#
+    private func count(_ at: String, total: Count, last: Count, limits: String = "null") -> String {
+        #"{"timestamp":"\#(at)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":\#(usage(total)),"last_token_usage":\#(usage(last))},"rate_limits":\#(limits)}}"#
+    }
+
+    private func limits(_ percent: Int, id: String = "codex", name: String = "null") -> String {
+        #"{"limit_id":"\#(id)","limit_name":\#(name),"primary":{"used_percent":\#(percent),"window_minutes":300,"resets_at":1792065600},"secondary":null,"plan_type":"plus"}"#
     }
 
     @discardableResult
@@ -51,8 +58,93 @@ final class CodexRolloutUsageTests: XCTestCase {
         return file
     }
 
-    private func spend() throws -> UsageSpend {
-        CodexUsageSource.breakdown(since: try XCTUnwrap(UsageBytes.instant(morning)), scanner: UsageTailScanner(), in: root).spend
+    private func breakdown(since: String? = nil, scanner: UsageTailScanner = UsageTailScanner()) throws -> UsageBreakdown {
+        CodexUsageSource.breakdown(since: try XCTUnwrap(UsageBytes.instant(since ?? morning)), scanner: scanner, in: root)
+    }
+
+    private func spend(since: String? = nil, scanner: UsageTailScanner = UsageTailScanner()) throws -> UsageSpend {
+        try breakdown(since: since, scanner: scanner).spend
+    }
+
+    // MARK: What is said again
+
+    private func saidAgain(at: String) -> [String] {
+        [
+            meta("2026-10-15T09:00:00.000Z", id: first), context("2026-10-15T09:00:00.000Z"),
+            count("2026-10-15T09:00:05.000Z", total: (1000, 0, 0, 100), last: (1000, 0, 0, 100), limits: limits(10)),
+            count(at, total: (1000, 0, 0, 100), last: (1000, 0, 0, 100), limits: limits(11)),
+        ]
+    }
+
+    func testACountSaidAgainWithNewLimitsCountsOnce() throws {
+        try rollout(first, saidAgain(at: "2026-10-15T09:00:06.000Z"))
+        let spend = try spend()
+        XCTAssertEqual(spend.tokens, UsageTokens(input: 1000, output: 100))
+        XCTAssertEqual(spend.dollars ?? 0, 0.008, accuracy: 1e-9)
+    }
+
+    /// Two turns that took the same are two: the running total tells.
+    func testTwoTurnsAlikeAreTwo() throws {
+        try rollout(
+            first,
+            [
+                meta("2026-10-15T09:00:00.000Z", id: first), context("2026-10-15T09:00:00.000Z"),
+                count("2026-10-15T09:00:05.000Z", total: (1000, 0, 0, 100), last: (1000, 0, 0, 100)),
+                count("2026-10-15T09:00:15.000Z", total: (2000, 0, 0, 200), last: (1000, 0, 0, 100)),
+            ])
+        XCTAssertEqual(try spend().tokens, UsageTokens(input: 2000, output: 200))
+    }
+
+    /// Opened again the next day it says its last count again: that was
+    /// used the day before, also when the file was read in between.
+    func testACountSaidAgainTheNextDayIsTheDayBefores() throws {
+        let scanner = UsageTailScanner()
+        let nextDay = "2026-10-16T00:00:00Z"
+        let lines = saidAgain(at: "2026-10-16T08:00:00.000Z")
+        try rollout(first, written: "2026-10-16T08:00:00Z", lines)
+        XCTAssertEqual(try spend(since: nextDay).tokens.total, 0)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let days = try breakdown().byDay(
+            from: try XCTUnwrap(UsageBytes.instant(morning)), to: try XCTUnwrap(UsageBytes.instant("2026-10-16T12:00:00Z")), calendar: utc)
+        XCTAssertEqual(days.map(\.spend.tokens.total), [1100, 0], "and once in the two days")
+
+        try rollout(first, written: "2026-10-16T07:00:00Z", Array(lines.dropLast()))
+        XCTAssertEqual(try spend(since: nextDay, scanner: scanner).tokens.total, 0)
+        try rollout(first, written: "2026-10-16T08:00:00Z", lines)
+        XCTAssertEqual(try spend(since: nextDay, scanner: scanner).tokens.total, 0, "only what it grew by is read now")
+    }
+
+    // MARK: Forks
+
+    /// Its parent used the 3,300 a week before; Codex dates what it copies
+    /// to the fork.
+    private var forked: [String] {
+        [
+            meta("2026-10-15T10:00:00.000Z", id: second, forkedFrom: first), meta("2026-10-15T10:00:00.000Z", id: first),
+            context("2026-10-15T10:00:00.000Z"),
+            count("2026-10-15T10:00:00.000Z", total: (1000, 0, 0, 100), last: (1000, 0, 0, 100), limits: limits(90)),
+            count("2026-10-15T10:00:00.000Z", total: (3000, 0, 0, 300), last: (2000, 0, 0, 200), limits: limits(90)),
+        ]
+    }
+
+    func testAForkIsNotChargedWithWhatItsParentUsed() throws {
+        let answer = count("2026-10-15T10:01:00.000Z", total: (3050, 0, 0, 305), last: (50, 0, 0, 5), limits: limits(12))
+        let file = try rollout(second, forked + [answer])
+        XCTAssertEqual(try spend().tokens, UsageTokens(input: 50, output: 5))
+        XCTAssertEqual(CodexSessionUsage.read(file)?.tokens, UsageTokens(input: 50, output: 5), "Tab Info says the same")
+    }
+
+    /// Forked and nothing asked yet: nothing used.
+    func testAForkThatAskedNothingUsedNothing() throws {
+        let file = try rollout(second, forked)
+        XCTAssertEqual(try spend().tokens.total, 0)
+        XCTAssertNil(CodexSessionUsage.read(file))
+        // The limits changed, and the parent's last count is said again.
+        let again = count("2026-10-15T10:00:30.000Z", total: (3000, 0, 0, 300), last: (2000, 0, 0, 200), limits: limits(13))
+        try rollout(second, forked + [again])
+        XCTAssertEqual(try spend().tokens.total, 0)
+        XCTAssertEqual(CodexSessionUsage.read(file)?.tokens, UsageTokens())
     }
 
     // MARK: The cache

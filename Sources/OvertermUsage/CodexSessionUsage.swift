@@ -6,7 +6,8 @@ import Foundation
 /// total, so the last one is the whole session — one line, walked back to
 /// (`CodexUsageSource.lastLine`). Its `rate_limits` are the quota as Codex
 /// last heard it, kept with the line's time: they go stale, and a window
-/// whose reset has passed says nothing (`UsageMeter.isSpent`).
+/// whose reset has passed says nothing (`UsageMeter.isSpent`). A forked
+/// session's total goes on from its parent's, which is taken off.
 package struct CodexSessionUsage: Equatable, Sendable {
     /// The rollout's session id (`UsageLogHeads.codexSession`).
     package var session: String
@@ -30,28 +31,47 @@ package struct CodexSessionUsage: Equatable, Sendable {
     package var dollars: Double? { model.flatMap { ModelPricing.cost(tokens, model: $0) } }
 
     private static let totalKey = UsageBytes.key(#""total_token_usage":{"#)
+    private static let countKey = UsageBytes.key(#""token_count""#)
     private static let timestampKey = UsageBytes.key(#""timestamp":""#)
 
+    /// A rollout's last `token_count` with totals, no later than `until`.
+    private static func lastTotals(in file: URL, until: Date? = nil) -> Data? {
+        CodexUsageSource.lastLine(in: file) { line in
+            guard UsageBytes.has(totalKey, in: line), UsageBytes.has(countKey, in: line) else { return false }
+            guard let until else { return true }
+            return UsageBytes.timestamp(timestampKey, in: line).map { $0 <= until } ?? false
+        }
+    }
+
     /// A rollout's session, read: the last `token_count` with totals, the
-    /// model and start from its head. Nil when it has none yet. Blocking:
-    /// off the main thread.
+    /// model and start from its head. Nil when it has none of its own yet.
+    /// Blocking: off the main thread.
     package static func read(_ file: URL) -> CodexSessionUsage? {
-        guard
-            let line = CodexUsageSource.lastLine(
-                in: file, where: { UsageBytes.has(totalKey, in: $0) && UsageBytes.has(UsageBytes.key(#""token_count""#), in: $0) })
-        else { return nil }
+        guard let line = lastTotals(in: file) else { return nil }
         return line.withUnsafeBytes { raw -> CodexSessionUsage? in
             guard let totals = CodexUsageSource.totals(in: raw) else { return nil }
-            var usage = CodexSessionUsage(session: UsageLogHeads.codexSession(of: file))
-            usage.tokens = totals.tokens
-            usage.reasoning = totals.reasoning
-            usage.lastActivity = UsageBytes.timestamp(timestampKey, in: raw)
-            usage.meters = CodexUsageSource.limits(in: raw)?.meters ?? []
             let head = Heads.shared.head(of: file)
+            var usage = CodexSessionUsage(session: UsageLogHeads.codexSession(of: file))
+            usage.lastActivity = UsageBytes.timestamp(timestampKey, in: raw)
+            if let copied = head.copiedUntil, let last = usage.lastActivity, last <= copied { return nil }
+            usage.tokens = totals.tokens - head.parent
+            usage.reasoning = max(0, totals.reasoning - head.parentReasoning)
+            usage.meters = CodexUsageSource.limits(in: raw)?.meters ?? []
             usage.model = head.model
             usage.started = head.started
             return usage
         }
+    }
+
+    /// What is known of a rollout from its beginning.
+    private struct Head {
+        var model: String?
+        var started: Date?
+        /// A fork's: until when its lines are its parent's, and what the
+        /// running total was by then.
+        var copiedUntil: Date?
+        var parent = UsageTokens()
+        var parentReasoning = 0
     }
 
     /// A rollout's head never changes once written: its model and first
@@ -59,24 +79,30 @@ package struct CodexSessionUsage: Equatable, Sendable {
     private final class Heads: @unchecked Sendable {
         static let shared = Heads()
         private let lock = NSLock()
-        private var known = RecentlyUsed<URL, (model: String?, started: Date?)>(capacity: 64)
+        private var known = RecentlyUsed<URL, Head>(capacity: 64)
 
-        func head(of file: URL) -> (model: String?, started: Date?) {
+        func head(of file: URL) -> Head {
             if let found = lock.withLock({ known[file] }) { return found }
-            let model = CodexUsageSource.model(of: file)
-            var started: Date?
+            let start = CodexUsageSource.head(of: file)
+            var head = Head(model: start.model, copiedUntil: start.copiedUntil)
+            if let copied = start.copiedUntil, let line = CodexSessionUsage.lastTotals(in: file, until: copied),
+                let parent = line.withUnsafeBytes({ CodexUsageSource.totals(in: $0) })
+            {
+                (head.parent, head.parentReasoning) = (parent.tokens, parent.reasoning)
+            }
             if let handle = try? FileHandle(forReadingFrom: file) {
                 let first = autoreleasepool { handle.readData(ofLength: 64 << 10) }
                 try? handle.close()
-                started = first.withUnsafeBytes { raw in
+                head.started = first.withUnsafeBytes { raw in
                     UsageBytes.find(timestampKey, in: raw).flatMap { _ in
                         UsageBytes.string(after: timestampKey, in: raw).flatMap(UsageBytes.instant)
                     }
                 }
             }
-            // Only an answer is kept: a head still being written may name more.
-            if model != nil { lock.withLock { known[file] = (model, started) } }
-            return (model, started)
+            // Only an answer is kept: a head still being written may name
+            // more, and a fork may still be copying.
+            if head.model != nil, (head.copiedUntil ?? .distantPast) < Date() { lock.withLock { known[file] = head } }
+            return head
         }
     }
 }

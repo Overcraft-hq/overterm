@@ -8,12 +8,15 @@ import Foundation
 /// percentages and reset times straight from the service, no API call of
 /// ours. The newest rollout holds the newest limits.
 ///
-/// Two traps in those numbers, both of which make a careless reader wrong
+/// Four traps in those numbers, each of which makes a careless reader wrong
 /// by a factor: `total_token_usage` is cumulative for the whole session
 /// (one rollout here reaches 73 M over four days), so spend comes from
-/// `last_token_usage` per turn; and `cached_input_tokens` and
+/// `last_token_usage` per turn; `cached_input_tokens` and
 /// `cache_write_input_tokens` are *part of* `input_tokens` (input + output
-/// == total), where Claude counts them separately.
+/// == total), where Claude counts them separately; the same count is
+/// written again whenever the limits change, and only the running total
+/// beside it tells it from another turn's; and a forked session begins with
+/// all its parent's lines, dated to the moment of the fork.
 package enum CodexUsageSource {
     package static func isPresent(in directory: URL = AppEnvironment.codexSessionsDirectory) -> Bool {
         FileManager.default.fileExists(atPath: directory.path)
@@ -47,6 +50,7 @@ package enum CodexUsageSource {
     private static let usedPercentKey = UsageBytes.key(#""used_percent":"#)
     private static let resetsKey = UsageBytes.key(#""resets_at":"#)
     private static let planKey = UsageBytes.key(#""plan_type":""#)
+    private static let forkedKey = UsageBytes.key(#""forked_from_id":""#)
     private static let lastUsageKey = UsageBytes.key(#""last_token_usage":{"#)
     private static let totalUsageKey = UsageBytes.key(#""total_token_usage":{"#)
     private static let inputKey = UsageBytes.key(#""input_tokens":"#)
@@ -54,6 +58,7 @@ package enum CodexUsageSource {
     private static let cacheWriteKey = UsageBytes.key(#""cache_write_input_tokens":"#)
     private static let outputKey = UsageBytes.key(#""output_tokens":"#)
     private static let reasoningKey = UsageBytes.key(#""reasoning_output_tokens":"#)
+    private static let totalKey = UsageBytes.key(#""total_tokens":"#)
     private static let timestampKey = UsageBytes.key(#""timestamp":""#)
     private static let modelKey = UsageBytes.key(#""model":""#)
 
@@ -177,25 +182,47 @@ package enum CodexUsageSource {
         object(totalUsageKey, in: line).map { (tokens(of: $0), UsageBytes.int(after: reasoningKey, in: $0)) }
     }
 
-    /// A turn's own tokens.
-    package static func line(_ line: UnsafeRawBufferPointer, model: String?) -> UsageLine? {
+    /// A turn's own tokens. The running total is its id: another turn always
+    /// raises it. What a fork copied (`Head.copiedUntil`) is as old as can
+    /// be, so a walk back ends there: before it there is nothing of its own.
+    package static func line(_ line: UnsafeRawBufferPointer, model: String?, copiedUntil: Date? = nil) -> UsageLine? {
         guard UsageBytes.has(tokenCountKey, in: line), let at = UsageBytes.timestamp(timestampKey, in: line),
             let usage = object(lastUsageKey, in: line)
         else { return nil }
         let tokens = tokens(of: usage)
         guard tokens.total > 0 else { return nil }
-        return UsageLine(at: at, model: model, id: nil, tokens: tokens)
+        let id = object(totalUsageKey, in: line).map { total in
+            [inputKey, cachedKey, cacheWriteKey, outputKey, reasoningKey, totalKey]
+                .map { String(UsageBytes.int(after: $0, in: total)) }.joined(separator: " ")
+        }
+        let isCopied = copiedUntil.map { at <= $0 } ?? false
+        return UsageLine(at: isCopied ? .distantPast : at, model: model, id: id, tokens: tokens)
     }
 
-    /// The model a rollout ran: it is named in the session's own header,
-    /// not in the turns.
-    package static func model(of file: URL) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+    /// What a rollout says of itself at its start.
+    package struct Head: Equatable, Sendable {
+        /// The model it ran: it is named there, not in the turns.
+        package var model: String?
+        /// For a session forked from another: the lines up to then are its
+        /// parent's. They are copied at once, and an answer takes longer;
+        /// one that doesn't is lost, a few tokens and not a whole session.
+        package var copiedUntil: Date?
+    }
+
+    package static func head(of file: URL) -> Head {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return Head() }
         defer { try? handle.close() }
         let head = autoreleasepool { handle.readData(ofLength: 256 << 10) }
-        return head.withUnsafeBytes { raw -> String? in
-            guard let base = raw.baseAddress else { return nil }
-            return UsageBytes.string(after: modelKey, in: UnsafeRawBufferPointer(start: base, count: raw.count))
+        return head.withUnsafeBytes { raw -> Head in
+            guard let base = raw.baseAddress else { return Head() }
+            let head = UnsafeRawBufferPointer(start: base, count: raw.count)
+            // Only the first line is about this session: a fork has its
+            // parent's right after it.
+            let first = head.firstIndex(of: 0x0A).map { UnsafeRawBufferPointer(rebasing: head[..<$0]) } ?? head
+            let isFork = UsageBytes.string(after: forkedKey, in: first).map { !$0.isEmpty } ?? false
+            return Head(
+                model: UsageBytes.string(after: modelKey, in: head),
+                copiedUntil: isFork ? UsageBytes.timestamp(timestampKey, in: first)?.addingTimeInterval(5) : nil)
         }
     }
 
@@ -210,8 +237,8 @@ package enum CodexUsageSource {
     ) -> UsageBreakdown {
         UsageBreakdown(
             entries: rollouts(since: since, in: directory).compactMap { file in
-                let model = model(of: file)
-                let slices = scanner.slices(of: file, since: since, parse: { line(_: $0, model: model) })
+                let head = head(of: file)
+                let slices = scanner.slices(of: file, since: since, parse: { line($0, model: head.model, copiedUntil: head.copiedUntil) })
                 guard !slices.isEmpty else { return nil }
                 return UsageBreakdown.Entry(
                     provider: .codex, session: UsageLogHeads.codexSession(of: file), folder: UsageLogHeads.folder(of: file), slices: slices)

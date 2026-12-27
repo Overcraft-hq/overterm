@@ -105,12 +105,11 @@ package final class UsageTailScanner: @unchecked Sendable {
         // the new lines, added to what it had. (Truncated or rewritten, or
         // read for a shorter window: read again.)
         let grown = known.flatMap { $0.since <= since && size > $0.covered ? $0 : nil }
-        var totals = grown?.slices ?? [:]
-        var seen = Set(grown?.recentIDs ?? [])
-        var newest: [String] = []
-        let covered = Self.walk(
-            handle, size: size, floor: grown?.covered ?? 0, since: since, into: &totals, seen: &seen, newest: &newest, parse: parse)
-        let recent = Array((newest + (grown?.recentIDs ?? [])).prefix(Self.recentIDCount))
+        var tally = Tally(totals: grown?.slices ?? [:], seen: Set(grown?.recentIDs ?? []))
+        let covered = Self.walk(handle, size: size, floor: grown?.covered ?? 0, since: since, into: &tally, parse: parse)
+        tally.count()
+        let totals = tally.totals
+        let recent = Array((tally.newest + (grown?.recentIDs ?? [])).prefix(Self.recentIDCount))
 
         lock.withLock {
             // Grown, it still reaches as far back as the first read did.
@@ -120,12 +119,65 @@ package final class UsageTailScanner: @unchecked Sendable {
         return grown == nil ? totals : totals.filter { $0.key.hour >= Self.hour(of: since) }
     }
 
+    /// What a walk back has added up so far.
+    private struct Tally {
+        var totals: [UsageSlice.Key: UsageTokens]
+        var seen: Set<String>
+        var newest: [String] = []
+        /// The line read last, not counted yet. When the one before it is
+        /// the same reply, it is as old as that: Codex says a session's last
+        /// count again when its limits change, on another day too.
+        private var waiting: UsageLine?
+
+        init(totals: [UsageSlice.Key: UsageTokens], seen: Set<String>) {
+            self.totals = totals
+            self.seen = seen
+        }
+
+        /// Takes the next line on the way back. False once it is older than
+        /// `since`: everything before it in the file is older still.
+        mutating func take(_ line: UsageLine, since: Date) -> Bool {
+            if line.id != nil, line.id == waiting?.id {
+                waiting?.at = line.at
+            } else {
+                count()
+                waiting = line
+            }
+            guard line.at < since else { return true }
+            // Its id is kept: it may be said again before the next read.
+            _ = isNew(line)
+            waiting = nil
+            return false
+        }
+
+        /// Counts the line that waits.
+        mutating func count() {
+            guard let line = waiting else { return }
+            waiting = nil
+            guard isNew(line) else { return }
+            let model = line.model ?? ""
+            let key = UsageSlice.Key(
+                hour: UsageTailScanner.hour(of: line.at), model: model, isLong: ModelPricing.isLong(line.tokens, model: model))
+            totals[key] = (totals[key] ?? UsageTokens()) + line.tokens
+        }
+
+        /// A reply is written once per content block, with the same usage
+        /// each time; and a tail can be read twice across two steps. Both
+        /// are the same guard.
+        private mutating func isNew(_ line: UsageLine) -> Bool {
+            guard let id = line.id else { return true }
+            guard seen.insert(id).inserted else { return false }
+            if newest.count < UsageTailScanner.recentIDCount { newest.append(id) }
+            return true
+        }
+    }
+
     /// Reads `handle` backwards from its last whole line down to `floor` (a
     /// line start), until a reply older than `since`. Returns where the
     /// last whole line ends — what a later read starts from.
     private static func walk(
-        _ handle: FileHandle, size: UInt64, floor: UInt64, since: Date, into totals: inout [UsageSlice.Key: UsageTokens],
-        seen: inout Set<String>, newest: inout [String], parse: (UnsafeRawBufferPointer) -> UsageLine?
+        _ handle: FileHandle, size: UInt64, floor: UInt64, since: Date, into tally: inout Tally,
+        parse: (UnsafeRawBufferPointer) -> UsageLine?
     ) -> UInt64 {
         // A line still being written isn't read: it is read whole next time.
         var covered = size
@@ -160,7 +212,7 @@ package final class UsageTailScanner: @unchecked Sendable {
             } else {
                 carry = Data()
             }
-            reachedBack = consume(data[from...], since: since, into: &totals, seen: &seen, newest: &newest, parse: parse)
+            reachedBack = consume(data[from...], since: since, into: &tally, parse: parse)
             end = start
         }
         return covered
@@ -170,8 +222,7 @@ package final class UsageTailScanner: @unchecked Sendable {
     /// carries usage is older than `since` — everything before it in the
     /// file is older still.
     private static func consume(
-        _ data: Data, since: Date, into totals: inout [UsageSlice.Key: UsageTokens], seen: inout Set<String>,
-        newest: inout [String], parse: (UnsafeRawBufferPointer) -> UsageLine?
+        _ data: Data, since: Date, into tally: inout Tally, parse: (UnsafeRawBufferPointer) -> UsageLine?
     ) -> Bool {
         var reached = false
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
@@ -186,20 +237,10 @@ package final class UsageTailScanner: @unchecked Sendable {
             }
             for line in lines.reversed() {
                 guard let found = parse(UnsafeRawBufferPointer(start: base + line.offset, count: line.count)) else { continue }
-                if found.at < since {
+                guard tally.take(found, since: since) else {
                     reached = true
                     return
                 }
-                // A reply is written once per content block, with the same
-                // usage each time; and a tail can be read twice across two
-                // steps. Both are the same guard.
-                if let id = found.id {
-                    guard seen.insert(id).inserted else { continue }
-                    if newest.count < recentIDCount { newest.append(id) }
-                }
-                let model = found.model ?? ""
-                let key = UsageSlice.Key(hour: hour(of: found.at), model: model, isLong: ModelPricing.isLong(found.tokens, model: model))
-                totals[key] = (totals[key] ?? UsageTokens()) + found.tokens
             }
         }
         return reached
@@ -214,10 +255,10 @@ package final class UsageTailScanner: @unchecked Sendable {
 /// One line of a log that carries usage, whoever wrote it.
 package struct UsageLine {
     /// When it was written.
-    package let at: Date
+    package var at: Date
     /// What to charge it to, as the log names it; nil when it doesn't.
     package var model: String?
-    /// The reply's id, where the log repeats a reply (Claude Code does).
+    /// The reply's id, where the log repeats a reply (both agents do).
     package var id: String?
     package var tokens: UsageTokens
 }
