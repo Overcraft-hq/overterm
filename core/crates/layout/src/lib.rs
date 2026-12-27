@@ -14,6 +14,7 @@ mod color;
 mod corner;
 mod dragging;
 mod dropping;
+mod glance;
 mod groups;
 mod history;
 mod hover;
@@ -41,6 +42,10 @@ pub use color::{Rgb, TabColor, Tint};
 pub use corner::corner;
 pub use dragging::{Frames, Span};
 pub use dropping::Zone;
+pub use glance::{
+    Does, Figure, Known, Limit, Presence, Room, Row, Rows, Shows, Wanted, dock_menu, figures,
+    is_same_shape, item_label, item_menu, item_symbol, item_tip, wanted_first, wanted_words,
+};
 pub use groups::{Group, Piece};
 pub use history::{History, Place};
 pub use hover::{lasting, pane_state};
