@@ -2286,9 +2286,11 @@ Code's rules fit as its documentation says.
 
 Where it applies `Guards` says, in `terraform-agents`, and it fails closed: as soon as
 anything is marked, a checkout is guarded until all of it was read and nothing there is
-production, under the marks that hold now. While nothing is marked nothing is read and
-nothing is guarded, whatever a root is called. An agent that starts doesn't wait for a
-checkout to be read: it goes by what is known, and the reading is for the next one. A root
+production, under the marks that hold now. Every checkout is guarded while the app hasn't
+read what is marked, or can't (`Marks::NotRead`), which isn't the same as nothing marked:
+then nothing is read and nothing is guarded, whatever a root is called. `Guards::look`
+reads a checkout and belongs before each start, on another thread, for another branch may
+have what this one hadn't; `Guards::applies` answers at once by what was read. A root
 counts in whichever workspace it is marked, for an agent may select another, and by its
 path whatever it is taken for, for an agent can make a module of a root by calling it.
 *Not seen* is a workspace of a backend elsewhere that is marked and not selected, unless

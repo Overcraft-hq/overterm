@@ -42,6 +42,42 @@ fn what_nobody_has_read_yet_is_guarded_once_something_is_marked() {
     assert!(!guards.applies(&top));
 }
 
+/// The app has just begun, or its settings can't be read. It can't say that nothing is
+/// marked, and `mark` calls every root harmless meanwhile.
+#[test]
+fn while_the_marks_arent_read_everything_is_guarded() {
+    let office = office();
+    let (guards, top) = (office.guards(), office.desk.checkout());
+    office.has_read_marks(false);
+    assert!(guards.applies(&top));
+    assert_eq!(guards.look(&top), Found::NotKnown);
+    assert!(guards.applies(&top), "looking changes nothing");
+    // Read, and nothing is marked.
+    office.has_read_marks(true);
+    assert!(!guards.applies(&top));
+
+    // What was found before counts again only under the same marks.
+    office.production("another/checkouts");
+    assert_eq!(guards.look(&top), Found::None);
+    office.has_read_marks(false);
+    assert!(guards.applies(&top));
+    office.production(NAMED_AFTER_IT);
+    office.has_read_marks(true);
+    assert!(guards.applies(&top));
+}
+
+/// Another branch has it. Whoever starts an agent looks before.
+#[test]
+fn a_look_before_each_start_sees_what_has_come() {
+    let office = Office::new();
+    let (guards, top) = (office.guards(), office.desk.checkout());
+    office.production(NAMED_AFTER_IT);
+    assert_eq!(guards.look(&top), Found::None);
+    office.desk.has("envs/prod/main.tf", S3);
+    assert_eq!(guards.look(&top), Found::Production(vec![NAMED_AFTER_IT.to_owned()]));
+    assert!(guards.applies(&top));
+}
+
 #[test]
 fn a_mark_of_one_workspace_guards_whichever_is_selected() {
     let office = Office::new();

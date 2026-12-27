@@ -52,14 +52,25 @@ pub trait Host: Send + Sync + 'static {
     /// What the person has said of a root.
     fn mark(&self, root: &About<'_>) -> Mark;
 
-    /// Which marks there are: another number each time that the person sets one or takes
-    /// one away, and 0 while they have marked nothing.
-    fn marks(&self) -> u64;
+    /// What is known of all that the person has said, without asking for a root.
+    fn marks(&self) -> Marks;
 
     /// The terraform that the person has set.
     fn program(&self) -> Option<PathBuf> {
         None
     }
+}
+
+/// What the person has said of roots, as a whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Marks {
+    /// The app hasn't read it yet, or can't: a root may be marked. It is never the same as
+    /// [`Nothing`](Self::Nothing).
+    NotRead,
+    /// Read, and no root is marked.
+    Nothing,
+    /// Another number each time that the person sets one or takes one away.
+    These(u64),
 }
 
 /// A root, by everything that a person may have marked.

@@ -3,13 +3,15 @@
 //! production.
 //!
 //! **It fails closed.** As soon as anything is marked, a checkout is guarded until all of
-//! it was read and nothing there is production. What was found is good for as long as the
-//! marks are those that it was found under. Where nothing is marked nothing is guarded,
-//! whatever a root is called, and nothing is read.
+//! it was read and nothing there is production. So is every one while the app doesn't know
+//! what is marked. What was found is good for as long as the marks are those that it was
+//! found under. Where nothing is marked nothing is guarded, whatever a root is called, and
+//! nothing is read.
 //!
-//! An agent that is started doesn't wait for a checkout to be read: [`Guards::applies`]
-//! answers at once by what is known, and [`Guards::look`], on another thread, is for the
-//! next start. Whoever can wait, a task that begins, looks first.
+//! [`Guards::look`] reads a checkout, on another thread, and [`Guards::applies`] answers at
+//! once by what was read. **Look before each start**: a checkout that had nothing of the kind
+//! may have it since, after another branch was checked out. Who can't wait goes by
+//! `applies` alone and looks for the next one.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -22,14 +24,14 @@ use overterm_terraform::disk::Root;
 use overterm_terraform::roots::Kind;
 
 use crate::places::Here;
-use crate::{About, Host};
+use crate::{About, Host, Marks};
 
 /// One for the app.
 pub struct Guards {
     host: Arc<dyn Host>,
     git: Option<Git>,
     home: PathBuf,
-    found: Mutex<HashMap<PathBuf, (u64, Found)>>,
+    found: Mutex<HashMap<PathBuf, (Marks, Found)>>,
 }
 
 /// What a checkout has, by all that could be read of it.
@@ -53,7 +55,7 @@ impl Guards {
         Self { host, git: Git::new(processes, environment), home, found: Mutex::default() }
     }
 
-    fn found(&self) -> MutexGuard<'_, HashMap<PathBuf, (u64, Found)>> {
+    fn found(&self) -> MutexGuard<'_, HashMap<PathBuf, (Marks, Found)>> {
         self.found.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -61,8 +63,9 @@ impl Guards {
     /// Nothing is read.
     pub fn applies(&self, top: &Path) -> bool {
         match self.host.marks() {
-            0 => false,
-            marks => self.found().get(top) != Some(&(marks, Found::None)),
+            Marks::Nothing => false,
+            Marks::NotRead => true,
+            marks @ Marks::These(_) => self.found().get(top) != Some(&(marks, Found::None)),
         }
     }
 
@@ -70,8 +73,10 @@ impl Guards {
     pub fn look(&self, top: &Path) -> Found {
         // Those that it is read under: one that is set meanwhile isn't among them.
         let marks = self.host.marks();
-        if marks == 0 {
-            return Found::None;
+        match marks {
+            Marks::Nothing => return Found::None,
+            Marks::NotRead => return Found::NotKnown,
+            Marks::These(_) => {}
         }
         let found = self.read(top);
         self.found().insert(top.to_owned(), (marks, found.clone()));

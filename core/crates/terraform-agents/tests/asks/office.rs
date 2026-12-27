@@ -2,13 +2,13 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use overterm_bridge::{Feature, Question, Reply, Trial};
 use overterm_git::program::Git;
 use overterm_platform::process::{Cancel, Environment};
-use overterm_terraform_agents::{About, Agents, Guards, Host, Mark};
+use overterm_terraform_agents::{About, Agents, Guards, Host, Mark, Marks};
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::{Place, Session};
 use serde_json::{Value, json};
@@ -28,6 +28,7 @@ pub struct App {
     /// Which of those hold in one workspace alone.
     workspaces: Mutex<HashMap<String, String>>,
     changes: AtomicU64,
+    has_not_read: AtomicBool,
 }
 
 impl Host for App {
@@ -42,9 +43,12 @@ impl Host for App {
         if is_it { mark } else { Mark::default() }
     }
 
-    fn marks(&self) -> u64 {
+    fn marks(&self) -> Marks {
+        if self.has_not_read.load(Ordering::Relaxed) {
+            return Marks::NotRead;
+        }
         let is_any = self.marks.lock().unwrap().values().any(|mark| *mark != Mark::default());
-        if is_any { self.changes.load(Ordering::Relaxed) } else { 0 }
+        if is_any { Marks::These(self.changes.load(Ordering::Relaxed)) } else { Marks::Nothing }
     }
 }
 
@@ -111,6 +115,11 @@ impl Office {
         let own = ["-c", "user.name=acme", "-c", "user.email=acme@globex.test"];
         let commit = ["commit", "-q", "--no-gpg-sign", "-m", "all"];
         self.git(&[&own[..], &commit].concat());
+    }
+
+    /// Whether the app has read what the person said.
+    pub fn has_read_marks(&self, has_read: bool) {
+        self.app.has_not_read.store(!has_read, Ordering::Relaxed);
     }
 
     pub fn mark(&self, root: &str, mark: Mark) {
