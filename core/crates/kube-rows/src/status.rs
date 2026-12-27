@@ -3,15 +3,15 @@
 
 use std::fmt;
 
+use overterm_masking as masking;
 use serde::de::{DeserializeSeed, MapAccess, SeqAccess};
 
 use crate::json::{self, Given, Key, Take};
-use crate::url;
 
 /// The server's refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
-    /// HTTP's: 403, 404, 410, 429…
+    /// HTTP's: 403, 404, 410, 429…; 0 where nothing answered.
     pub code: u16,
     /// `Expired`, `Forbidden`, `NotFound`…
     pub reason: Option<String>,
@@ -41,7 +41,7 @@ impl Status {
         let read = Given(&mut fields).deserialize(&mut serde_json::Deserializer::from_str(&text));
         if read.is_err() || !text.trim_start().starts_with('{') {
             // A proxy between here and the server answers in plain words.
-            let said = url::without_credentials(json::cut(text.trim(), 400)).into_owned();
+            let said = masking::excerpt(&text, 400);
             fields = StatusFields {
                 message: Some(said).filter(|said| !said.is_empty()),
                 ..StatusFields::default()
@@ -49,6 +49,12 @@ impl Status {
         }
         fields.code = Some(code.into());
         Self { retry_after: retry_after.and_then(|text| text.trim().parse().ok()), ..fields.read() }
+    }
+
+    /// Nothing answered, or what did made no sense; `why`, in words.
+    pub fn unanswered(why: &str) -> Self {
+        let message = masking::excerpt(why, 400);
+        Self { code: 0, reason: None, message, causes: Vec::new(), retry_after: None }
     }
 
     /// The resource version, or the place of a next page, is too old: the list
@@ -61,9 +67,10 @@ impl Status {
         self.code == 403
     }
 
-    /// The server is busy or failing for now: worth asking again.
+    /// The server is busy or failing for now, or there is no way to it: worth
+    /// asking again.
     pub fn is_passing(&self) -> bool {
-        self.code == 429 || (500..600).contains(&self.code)
+        matches!(self.code, 0 | 408 | 429 | 500..600)
     }
 }
 

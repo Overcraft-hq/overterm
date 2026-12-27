@@ -22,8 +22,11 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
-| `core/crates/kube-rows` | a cluster's lists and watches as rows: what to ask, reading, following, sorting, filtering |
+| `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
+| `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
+| `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
+| `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables |
@@ -1183,11 +1186,11 @@ temporary folder. No test and no measurement opens a person's vault.
 
 ## A cluster's lists
 
-`core/crates/kube-rows` (`overterm-kube-rows`) reads the API server's lists and
-watches, with no connection and no interface: asks are values, answers are
-bytes. `cargo doc -p overterm-kube-rows --open` has all of it; its front page
-follows a list from the ask to the screen. The Swift app decides what a list
-shows, `kubectl` how it says it.
+`core/crates/kube-rows` (`overterm-kube-rows`) reads what an API server serves,
+its lists and its watches, with no connection and no interface: asks are values,
+answers are bytes, and the time is handed in. `cargo doc -p overterm-kube-rows
+--open` has all of it; its front page follows a list from the ask to the screen.
+The Swift app decides what a list shows, `kubectl` how it says it.
 
 - **Rows are asked for, not objects.** The server makes the cells (`as=Table`),
   a hundredth of the bytes. A Secret's list is never more than its rows, and
@@ -1212,6 +1215,41 @@ shows, `kubectl` how it says it.
 - **Ages are moments.** A row is sorted by when it was made and its age is said
   when it is drawn, so no change is needed for time to go by, and an age never
   goes back.
+- **Who asks has no connection** (`wire`). `Follow` keeps one list as its server
+  has it, `Cluster` what a cluster serves. Each says what to ask next and until
+  when to sleep, and is told what was heard: one loop drives both, and a test
+  drives them through hours in no time, against a made-up server that
+  loses, refuses and cuts whatever chance says.
+- **Asked as often as it takes and no oftener.** A watch that ends goes on from
+  its version; a 410 is a list again; a busy server is waited for, longer each
+  time, no two alike, and as long as it says itself; a connection nothing is
+  heard of is given up. A 403 leaves out its part. A 401, a 404 and a sign-in
+  that is needed stop the rest until a person says to try again. While nobody
+  looks nothing is asked, and it goes on from there after.
+- **A way that opens again is tried at once** where something tells of it, for a
+  wait may last half a minute: `retry` is called when a person presses for it,
+  when the window comes to the front and when the network is another, and is told
+  which (`Occasion`). The last two ask only for what nothing answered. A sign-in
+  that is needed, credentials that failed and a program that isn't installed are
+  tried again on a press alone (`Problem::retries_on`): each try runs the
+  person's program, and may open a browser.
+- **Why there is no way is said in our own words** (`problem`). `kubectl proxy`
+  answers for itself, in plain text, when a sign-in is needed, credentials
+  failed or nothing was reached. A sign-in only a person can put right, so nothing
+  more is asked; a way that is missing comes back. What a program printed is
+  looked through for what is known, and never shown: it may have a token in it,
+  and no masking knows all of those. A terminal says the rest.
+- **A list that can't be watched is read every half a minute**, and one that isn't
+  worth a watch as often as is said (`Follow::listed_every`): a person may look at
+  more kinds than a server likes watches (`slots::share`).
+- **A kind is known by its group and plural** (`discovery`), in the version its
+  server prefers, or the first that has it: some are in an alpha version only.
+  Both ways servers have of saying it read the same. A group whose server is
+  down loses only what it serves, and `stands` tells that from a kind that is gone.
+- **What a cluster serves is read once**, kept in memory only, good for five
+  minutes, and read again when a definition of the cluster's own kinds changes:
+  a moment later, once more when the server must have served it, and no oftener
+  than every five seconds. Where those can't be watched, every five minutes.
 - **The cluster's bytes are not to be trusted.** Rows, columns, labels, a cell
   and an event each have a limit, and a list that was cut says so (`is_cut`).
   Broken events end the watch, what came before them stands.
@@ -1221,9 +1259,10 @@ shows, `kubectl` how it says it.
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
 
-Not here: the connection, when to ask again after a failure, which kinds a
-server has, and the masking of secrets, through which a cell goes before it is
-spoken, logged or given to an agent.
+Not here: the connection, which has to bound an answer it takes whole and to ask
+`problem` about one that isn't the server's; and opening and closing the ways to
+clusters, of which only the rules are here (`slots`). Before a cell is spoken,
+logged or given to an agent, whoever does so puts it through `overterm-masking`.
 
 On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
@@ -1237,9 +1276,42 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 | The same list again, nothing changed | 3.2 ms |
 | All sorted; all filtered | 0.9 ms; 0.9 ms |
 | The text of 40 rows | 9 µs |
+| What a cluster with 1,000 kinds serves, 0.6 MB | 14 ms; 0.6 MB kept |
 
 `cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
 a minute. The clusters in the tests are made up, and no test looks for a real one.
+
+## What Argo CD and Flux deploy
+
+`core/crates/kube-gitops` (`overterm-kube-gitops`) reads their objects, from
+bytes: an Application, a Kustomization, a HelmRelease, their sources. It asks
+for nothing, runs nothing and is handed the time.
+
+- **What is read is a list of keys**, all of them in `wire`. These objects have
+  secrets in odd places: values given to a chart, parameters, patches, Argo CD's
+  copies of all that in its `status`. What isn't on the list is passed over
+  before it is held. A key that is new fails a test until somebody went through
+  it, another holds each to Argo CD's and Flux's own definitions, and a third
+  puts a secret under every forbidden name in every object there is.
+- **A message may quote what failed**, a Secret too, so it ends where a manifest
+  begins, whether in YAML, in JSON or in quotes. An address loses what signs in
+  to it as it is read.
+- **One state for both tools** (`ladder`): the first rule that holds, from
+  failed to ready. The times in the rules are the objects' own, so the same
+  objects are judged again as time goes by, with nothing read, and what waits
+  for another is seen from those that were read.
+- **A mark counts only for the object it names** (`tracking`, `owner`). Copies
+  on a ReplicaSet say nothing of who deploys it. A label a chart may have too
+  says only "probably".
+- **A cluster's text is data.** What ends as an argument for git is a type that
+  only a checked text becomes: `git::Commit`, `git::Ref`, `path::Inside`. Paths
+  are given as they are written, never as patterns, and after the last option. A
+  path is followed part by part and refused where it leaves the checkout, by `..`
+  or by a link.
+
+Not here: who runs git, whose words are read in English (`LC_ALL=C`), and the
+page's own sentences. The objects in the tests are made up, and git runs there in
+a folder of its own with nobody's configuration.
 
 ## What runs on the computer
 
@@ -1331,6 +1403,14 @@ again; `… cpu` takes four minutes.
 Later: systemd's user services on Linux, as launchd's jobs are on a Mac; which
 processes make one app, on Linux and Windows.
 
+Later too, on Windows alone, for Git's own programs. Which console a process has
+(`NtQueryInformationProcess`, class 49, undocumented) would put `vim` and `ssh`
+under their pane while its tab is open, for one more call a process and none of
+its memory. One reading as a tab closes, with the number and start of all it saw
+there in a small file, would find what outlives the tab. The first has to be
+tried on a real Windows machine before anything is built on it. `ssh-agent`,
+which leaves its console, stays among those that don't say.
+
 ### To compare by hand on Windows
 
 Its half compiles and is tested on GitHub's Windows machine alone. A person
@@ -1347,6 +1427,101 @@ should see that
 - a suspended app of the Store's is said to be stopped;
 - the computer's memory, page file and network are Task Manager's;
 - security software says nothing.
+
+## What the disk holds
+
+`core/crates/disk` (`overterm-disk`) is Disk with no interface: what a folder is
+and whose, what removing it frees, what may go, what is asked first, and how
+much room there is. `cargo doc -p overterm-disk --open` has all of it; its front
+page says which module does what. The Swift app decides what is shown, asked and
+cleaned.
+
+- **Nobody looks, nothing is read.** One `Census` walks folders for the app, one
+  folder at a time; one `Meter` measures the tools' caches; one `Guard` asks for
+  the room on the disks, once a minute. Each has a handle (`Want`, `Look`) that
+  whoever looks holds; with the last of them the walk ends, and its thread. The
+  threads give way to what the person does.
+- **One walk is under every figure** (`walk::scan`). It follows no link, looks
+  into no other disk and fetches nothing from the cloud. A file with several
+  names counts once and is freed with its last name; clones count in full and
+  what they share is freed with the last of them. Where a system doesn't tell
+  all of it, less is promised, never more.
+- **What can't be read is said so**, and a size is then "at least" (`≥`). A walk
+  that came to its bound is compared with none and kept for none.
+- **A name says little.** A folder is Build output or Dependencies when a rule
+  finds its marker beside it, Git ignores it and tracks nothing in it. Without
+  Git's answer no folder has a class, and nothing of a checkout goes.
+- **Only `Cleaner` moves or deletes**, and only for an `Agreed`, which there is
+  only for a question that was put (`Asked`). Each thing is looked at again just
+  before: still the same file number, no link on the way, its class, what runs in
+  it, a repository inside. Its folder is held open while it goes, and what
+  arrived in the trash is compared with what was meant; if it is something else
+  it is put back and the rest stays. Nothing falls back to deleting.
+- **A path says where to look, not what is there.** The home folder, a checkout,
+  one that is marked as production and the system's own folders are known by what
+  a path leads to: through a link, in other capitals, by a short name of Windows
+  they are the same. Git is asked in any capitals where the disk takes `Dist` for
+  `dist`, for it goes on tracking the first when the folder is the second.
+- **Everything is tested over a made-up disk**, the rules of all three systems on
+  each of them; what the systems really say, and all that is moved or deleted,
+  in folders the tests make. An isolated run moves nothing outside its own.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| a folder's files | `getattrlistbulk`, hundreds a call | `getdents64`, a `statx` each | one listing with sizes and file numbers |
+| a file's names | in the listing | in the listing | the opened file: asked where package managers link, and of one met twice |
+| clones | APFS says which files are, and what each has of its own | Btrfs, XFS, bcachefs say which blocks are shared, not with how many: "at least" | ReFS: not known |
+| in the cloud | not opened, counted apart | nothing says so | not opened, counted apart |
+| room | with what macOS would clear, said "available" | what this user may have | the same |
+| told when a disk gets full | yes | no | no |
+| cleaning | the Swift app's list | off | off |
+
+**Cleaning is switched off on Linux and Windows** (`cleaner::is_approved`): their
+lists of tools' folders (`caches/tools.rs`) are a proposal. Folders are read and
+measured there, and each says why nothing of it goes.
+
+**Where it says more than Swift, or less.** Cargo and uv tag their own `target`
+and `.venv` as caches; a folder's own rule goes first here, so that they are Build
+output and Dependencies and can go. A walk that is too deep in one place goes
+on in the others. Git is asked for many folders at once, by names that it can't
+take for patterns and in any capitals. Production is only what the person marked.
+
+In release, on an M1 Max with APFS and on a Core i7-6700 of 2015 with ext4;
+empty files, fifty in a folder:
+
+| | M1 Max | Linux |
+|---|---|---|
+| 100,000 files | 0.15 s | 0.26 s |
+| 1,000,000 files | 2.3 s | 2.5 s |
+| A `target` of 2.7 GB in 24,700 files, of 1.8 GB in 5,700; read for the first time | 0.11 s; 0.37 s | 0.03 s; 0.22 s |
+| A checkout with it, and Git and the rules after the walk | 0.15 s, 0.06 s | |
+| Held of that, and at most on the way | 1.5 MB, 2.2 MB | 0.3 MB, 0.3 MB |
+| Its size by class; a folder's rows; the same as tiles | 0.24 ms; under 0.01 ms | |
+| Processor use: the guard while a window shows; nobody | 0.09 % of a core; 0 | 0.001 %; 0 |
+
+Sizes are `du`'s to the kilobyte on both. `cargo run --release -p overterm-disk
+--example measure_disk` says them again; `… checkout <folder>` and `… idle` the
+others.
+
+### To compare by hand on Windows
+
+Its half compiles and is tested on GitHub's Windows machine alone: also that a
+folder which is held can't be renamed, nor one above it; that files only for
+reading go, and one in use stops it; that of a junction only the junction goes. A
+person
+should see that
+
+- a folder's size is Explorer's "size on disk", with compressed files, with
+  thousands of small ones, and on ReFS;
+- a pnpm project's `node_modules` frees less than its size, by what the store
+  holds;
+- a OneDrive folder is listed without anything being downloaded, and says how
+  much of it is only in the cloud;
+- a junction and a disk mounted in a folder are rows, and not looked into;
+- the disks are named as in Explorer, with the same room;
+- once cleaning is switched on: a folder that was moved is in the Recycle Bin and
+  comes back from there to where it was; one with an open file in it stays, and
+  says why.
 
 ## 3D files (`overterm-model3d`)
 
