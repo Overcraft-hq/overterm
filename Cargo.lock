@@ -4846,7 +4846,14 @@ name = "overterm-api-script"
 version = "0.0.0"
 dependencies = [
  "boa_engine",
+ "bytes",
+ "futures",
  "getrandom 0.4.4",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "miniz_oxide 0.9.1",
  "overterm-answers",
  "overterm-api",
  "overterm-database-tls",
@@ -4855,6 +4862,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

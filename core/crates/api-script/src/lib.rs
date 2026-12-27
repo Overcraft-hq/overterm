@@ -17,6 +17,7 @@ use overterm_api::protobuf::{base64, from_base64};
 
 pub mod client;
 pub mod execution;
+pub mod grpc;
 pub mod mcp;
 pub mod mcp_sign_in;
 pub mod runner;
