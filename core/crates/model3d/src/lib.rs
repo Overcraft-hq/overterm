@@ -36,8 +36,9 @@ mod zip;
 
 pub use error::{Error, Kind, Result};
 pub use format::Format;
-pub use limits::{Cancel, Job, Limits, grouped, size};
+pub use limits::{Job, Limits, grouped};
 pub use model::{Bounds, Color, Instance, Mesh, Model, Part, Texture, Transform, Unit, Up};
+pub use overterm_reader::{Cancel, size};
 pub use siblings::{Folder, NoSiblings, Refusal, Siblings, plain_name};
 
 /// The model in `bytes`, whose format is found from `name` and themselves.

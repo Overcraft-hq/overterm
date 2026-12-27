@@ -2,17 +2,20 @@
 //! hand, in release (docs/rust.md, The editor):
 //!
 //! `OVERTERM_MEASURE=<file> cargo test --release -p overterm-editor -- \
-//!  --ignored --nocapture measure`
+//!  --ignored --nocapture --test-threads=1 measure`
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use gpui::Focusable as _;
-use overterm_text::Document;
+use overterm_lsp::{OpenText, Status};
+use overterm_text::{Document, position};
+use overterm_vim::Key;
 
 use super::pictures::Stage;
+use super::serving::Bench;
 use crate::pane::Read;
-use crate::{EditorPane, Look, Options};
+use crate::{EditorPane, Look, Options, VimMemory};
 
 struct Times(Vec<Duration>);
 
@@ -66,9 +69,8 @@ fn fill(stage: &mut Stage) {
     }
 }
 
-#[test]
-#[ignore = "run by hand, with a large file"]
-fn measure() {
+/// A file of its own with what is in the one to be measured with.
+fn opened(options: Options) -> (Stage, tempfile::TempDir) {
     let path = PathBuf::from(std::env::var_os("OVERTERM_MEASURE").expect("OVERTERM_MEASURE"));
     println!("{}", path.display());
     // Never the file itself.
@@ -76,7 +78,7 @@ fn measure() {
     let file = copy.path().join(path.file_name().unwrap());
     std::fs::copy(&path, &file).unwrap();
     let mut stage = Stage::new((1200., 800.), |window, cx| {
-        EditorPane::with_text("", Options::default(), Look::default(), window, cx)
+        EditorPane::with_text("", options, Look::default(), window, cx)
     })
     .expect("a renderer");
 
@@ -90,6 +92,13 @@ fn measure() {
     once("its colours, beside the interface", || {
         stage.settle();
     });
+    (stage, copy)
+}
+
+#[test]
+#[ignore = "run by hand, with a large file"]
+fn measure() {
+    let (mut stage, _file) = opened(Options::default());
     Times::of(20, || stage.frame_only()).say("a frame again");
     let len = stage.update(|pane, _, _| pane.text().len());
     for (place, at) in [("at the start", 0), ("in the middle", len / 2), ("at the end", len)] {
@@ -171,4 +180,134 @@ fn measure() {
         stage.update(|pane, window, cx| pane.undo(&gpui_base::input::Undo, window, cx));
     });
     fill(&mut stage);
+}
+
+/// A key from the system on, whatever hears of it.
+fn press(key: &'static str, stage: &mut Stage) {
+    let key = gpui::Keystroke::parse(key).unwrap().with_simulated_ime();
+    let pressed = |_, window: &mut gpui::Window, cx: &mut gpui::App| {
+        window.dispatch_keystroke(key, cx);
+    };
+    stage.cx.update_window(stage.window, pressed).unwrap();
+    // The clock of these tests may say that one beside the interface is late
+    // when it isn't.
+    while stage.update(|pane, _, _| pane.is_beside()) {
+        stage.cx.run_until_parked();
+    }
+}
+
+/// The same keys without Vim and with it, and Vim's own.
+#[test]
+#[ignore = "run by hand, with a large file"]
+fn measure_keys() {
+    for vim in [None, Some(VimMemory::default())] {
+        let is_vim = vim.is_some();
+        let (mut stage, _file) = opened(Options { vim, ..Options::default() });
+        println!("{}", if is_vim { "WITH VIM" } else { "WITHOUT VIM" });
+        let middle = stage.update(|pane, _, cx| {
+            let middle = position::line_start(pane.text(), position::lines(pane.text()) / 2);
+            pane.select(&[middle..middle], cx);
+            middle
+        });
+        stage.settle();
+        if is_vim {
+            press("i", &mut stage);
+        }
+        Times::of(100, || press("x", &mut stage)).say("a letter typed");
+        Times::of(100, || {
+            press("x", &mut stage);
+            stage.frame_only();
+        })
+        .say("a letter typed and its frame");
+        Times::of(100, || {
+            press("right", &mut stage);
+            stage.frame_only();
+        })
+        .say("an arrow and its frame");
+        if !is_vim {
+            continue;
+        }
+        press("escape", &mut stage);
+        stage.update(|pane, _, cx| pane.select(&[middle..middle], cx));
+        stage.settle();
+        for keys in ["j", "k", "w", "x", "d d", "u", ".", "ctrl-e", "ctrl-d", "ctrl-u", "z z"] {
+            Times::of(50, || {
+                keys.split(' ').for_each(|key| press(key, &mut stage));
+                stage.frame_only();
+            })
+            .say(&format!("  {keys} and its frame"));
+        }
+        // Those that may read all of it: what is done beside the interface,
+        // and what is left for it.
+        for line in ["G", "gg", "/nowhere to be found\n", ":%s/e/E/g\n", "u"] {
+            let mut keys = Key::typed(line);
+            let last = keys.pop().unwrap();
+            for key in keys {
+                let text = key.to_string();
+                stage.update(|pane, window, cx| pane.type_text(None, &text, window, cx));
+            }
+            let job = stage.update(|pane, _, cx| pane.job(last, cx));
+            let pressed = once(&format!("  {line:?}, beside the interface"), job).unwrap();
+            once("    and in it", || {
+                stage.update(|pane, window, cx| pane.take_over(pressed, window, cx));
+            });
+            once("    its frame", || stage.frame_only());
+            fill(&mut stage);
+        }
+    }
+}
+
+/// The same keys without a language server and with one that says something
+/// of each change, and with a list of completions there.
+#[test]
+#[ignore = "run by hand, with a large file"]
+fn measure_servers() {
+    let items = |count: usize| {
+        let item = |index: usize| overterm_lsp::Completion {
+            label: format!("some_name_{index}_of_thousands"),
+            sort_text: Some(format!("{index:05}")),
+            detail: Some("fn(&self, usize) -> Option<usize>".into()),
+            ..overterm_lsp::Completion::default()
+        };
+        (0..count).map(item).collect::<Vec<_>>()
+    };
+    let bench = Bench::new(&[]);
+    bench.serve("rust", &["quick"]);
+    for (what, servers) in [("WITHOUT", None), ("WITH", bench.options().servers)] {
+        let has = servers.is_some();
+        let (mut stage, _file) = opened(Options { servers, ..Options::default() });
+        stage.update(|pane, _, cx| {
+            let middle = position::line_start(pane.text(), position::lines(pane.text()) / 2);
+            pane.select(&[middle..middle], cx);
+            pane.serve(cx);
+        });
+        stage.settle();
+        let status = |pane: &EditorPane| pane.service.server.as_ref().map(OpenText::status);
+        while has && stage.update(|pane, _, _| status(pane)) != Some(Status::Running) {
+            stage.cx.run_until_parked();
+        }
+        println!("{what} A SERVER");
+        // Commas: no word, so no list.
+        Times::of(100, || press(",", &mut stage)).say("a key");
+        Times::of(100, || {
+            press(",", &mut stage);
+            stage.frame_only();
+        })
+        .say("a key and its frame");
+        for count in [100, 1_500, 10_000] {
+            press("space", &mut stage);
+            press("s", &mut stage);
+            press("o", &mut stage);
+            stage.update(|pane, _, cx| pane.offer(items(count), cx));
+            stage.frame_only();
+            let letters = ["m", "e", "_", "n", "a", "m", "e", "_"].into_iter().cycle();
+            let mut letters = letters.take(8 * 8);
+            Times::of(8, || {
+                press(letters.next().unwrap(), &mut stage);
+                stage.frame_only();
+            })
+            .say(&format!("a letter with {count} completions, a frame"));
+            assert!(stage.update(|pane, _, cx| pane.completes(cx)));
+        }
+    }
 }

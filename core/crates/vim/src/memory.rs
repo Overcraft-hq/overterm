@@ -1,18 +1,18 @@
 //! What Vim remembers from one text to the next.
 
-use std::cell::{RefCell, RefMut};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::Again;
 use crate::search::Search;
 
 /// The registers, the last search, the last `f` and what `.` does: Vim has
 /// one of each for all its texts, and so has the app, which gives the same one
-/// to each [`Vim`](crate::Vim).
+/// to each [`Vim`](crate::Vim). A key that reads far may be pressed on another
+/// thread.
 #[derive(Debug, Clone, Default)]
-pub struct Memory(Rc<RefCell<Kept>>);
+pub struct Memory(Arc<Mutex<Kept>>);
 
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
@@ -55,8 +55,9 @@ impl Yanked {
 }
 
 impl Memory {
-    pub(crate) fn kept(&self) -> RefMut<'_, Kept> {
-        self.0.borrow_mut()
+    /// Held for as long as something is copied in or out, no longer.
+    pub(crate) fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Into a register, or the clipboard, which is what comes back.

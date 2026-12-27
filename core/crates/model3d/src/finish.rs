@@ -1,6 +1,8 @@
 //! The last step of every reader.
 
-use crate::error::{Error, NAME, Result, plain};
+use overterm_reader::plain;
+
+use crate::error::{Error, NAME, Result};
 use crate::limits::{Job, grouped};
 use crate::model::{Bounds, Mesh, Model, Part};
 use crate::tools;

@@ -6,11 +6,12 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use overterm_reader::size;
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
 use crate::format::Format;
-use crate::limits::{Job, grouped, size};
+use crate::limits::{Job, grouped};
 use crate::model::{Color, Instance, Mesh, Model, Part, Transform, Unit, Up};
 use crate::obj::PICTURE_BYTES;
 use crate::pictures::Shelf;

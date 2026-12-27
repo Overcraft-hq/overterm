@@ -53,6 +53,7 @@ impl Stage {
         // A file is read on a thread the test's clock doesn't know.
         cx.allow_parking();
         cx.update(|cx| {
+            gpui_base::init(cx);
             overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
         });
         let mut made = None;
@@ -93,7 +94,7 @@ impl Stage {
                     pane.model().map(|view| view.read(cx).surface().read(cx).seen.is_at_rest);
                 let picture =
                     pane.picture().map(|view| view.read(cx).surface().read(cx).seen.is_at_rest);
-                model.or(picture)
+                model.or(picture).or(pane.table().map(|view| view.read(cx).is_at_rest()))
             });
             let is_failed = self.update(|pane, _| pane.failure().is_some());
             if is_at_rest == Some(true) || is_failed {
@@ -219,6 +220,38 @@ fn pictures_with_and_without_a_board_behind_them() {
     let Some(mut stage) = Stage::new((700., 500.), &path) else { return };
     let picture = stage.picture("picture-svg");
     assert!(count(&picture, |point| point.0 == [0x20, 0x50, 0xC0, 255]) > 30_000);
+}
+
+#[test]
+fn rows_and_columns_in_dark_and_light() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("orders.csv");
+    let mut text = String::from("id,name,,note,amount\n");
+    for row in 1..=400 {
+        let note =
+            ["", "\"two\nlines\"", "日本語 and more", "a note that is longer than its column"];
+        let (name, note) = (["Ada", "Grace", "Çiğdem"][row % 3], note[row % 4]);
+        text += &format!("{row},{name},x{row},{note},{}.50\n", row * 37 % 1000);
+    }
+    std::fs::write(&path, text).unwrap();
+    let Some(mut stage) = Stage::new((700., 420.), &path) else { return };
+    let dark = stage.picture("table-dark");
+    let ground = Look::default().background;
+    assert!(count(&dark, |point| !is_near(point, ground, 60)) > 4_000);
+
+    stage.update(|pane, cx| {
+        pane.table().unwrap().update(cx, |view, cx| {
+            view.set_order(Some((4, true)), cx);
+            view.go(2, false, cx);
+            view.go(5, true, cx);
+        });
+        pane.set_look(light(), cx);
+    });
+    let bright = stage.picture("table-light-sorted");
+    let chosen = light().background.blend(light().selection);
+    // Four of the rows.
+    let factor = (bright.width() / 700) as usize;
+    assert!(count(&bright, |point| is_near(point, chosen, 3)) > 4 * 350 * 15 * factor * factor);
 }
 
 #[test]

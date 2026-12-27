@@ -98,6 +98,11 @@ impl Servers {
         *lock(&self.host.terraform) = program;
     }
 
+    /// Whether a server is known for a file of this name, be it here or not.
+    pub fn knows(path: &Path) -> bool {
+        list::spec(path).is_some()
+    }
+
     /// Opens a text with its language's server, which starts if it doesn't
     /// run; nothing where no server is known for the file.
     ///
@@ -205,6 +210,12 @@ impl OpenText {
     /// What a person calls the server (`gopls`), once it was found.
     pub fn server_name(&self) -> Option<String> {
         self.server.state().name.clone()
+    }
+
+    /// The programs that are looked for, the best first: what a person may
+    /// install where there is none ([`Status::Missing`]).
+    pub fn programs(&self) -> Vec<&'static str> {
+        self.server.spec.programs()
     }
 
     /// The last lines it wrote to its stderr. They may say anything the

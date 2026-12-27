@@ -31,12 +31,26 @@ actions!(
         MoveRight,
         MoveUp,
         MoveDown,
+        PageUp,
+        PageDown,
+        GoToStart,
+        GoToEnd,
+        ExtendUp,
+        ExtendDown,
+        ExtendPageUp,
+        ExtendPageDown,
+        ExtendToStart,
+        ExtendToEnd,
+        SelectAll,
+        Copy,
+        Leave,
     ]
 );
 
 /// The names the previews have for the keyboard.
 pub(crate) const MODEL: &str = "OvertermModel";
 pub(crate) const PICTURE: &str = "OvertermPicture";
+pub(crate) const TABLE: &str = "OvertermTable";
 
 pub struct Command {
     pub id: &'static str,
@@ -118,6 +132,24 @@ const ALL: &[Command] = commands![
     "picture.moveRight", "Move Right", PICTURE, MoveRight, ["right"];
     "picture.moveUp", "Move Up", PICTURE, MoveUp, ["up"];
     "picture.moveDown", "Move Down", PICTURE, MoveDown, ["down"];
+
+    "table.up", "Row Above", TABLE, MoveUp, ["up"];
+    "table.down", "Row Below", TABLE, MoveDown, ["down"];
+    "table.left", "Column Before", TABLE, MoveLeft, ["left"];
+    "table.right", "Column After", TABLE, MoveRight, ["right"];
+    "table.pageUp", "Page Up", TABLE, PageUp, ["pageup"];
+    "table.pageDown", "Page Down", TABLE, PageDown, ["pagedown"];
+    "table.first", "First Row", TABLE, GoToStart, ["home", "secondary-up"];
+    "table.last", "Last Row", TABLE, GoToEnd, ["end", "secondary-down"];
+    "table.extendUp", "Extend Up", TABLE, ExtendUp, ["shift-up"];
+    "table.extendDown", "Extend Down", TABLE, ExtendDown, ["shift-down"];
+    "table.extendPageUp", "Extend a Page Up", TABLE, ExtendPageUp, ["shift-pageup"];
+    "table.extendPageDown", "Extend a Page Down", TABLE, ExtendPageDown, ["shift-pagedown"];
+    "table.extendToFirst", "Extend to the First Row", TABLE, ExtendToStart, ["shift-home", "secondary-shift-up"];
+    "table.extendToLast", "Extend to the Last Row", TABLE, ExtendToEnd, ["shift-end", "secondary-shift-down"];
+    "table.selectAll", "Select All", TABLE, SelectAll, ["secondary-a"];
+    "table.copy", "Copy", TABLE, Copy, ["secondary-c"];
+    "table.leave", "Select Nothing", TABLE, Leave, ["escape"];
 ];
 
 #[cfg(test)]

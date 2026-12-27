@@ -8,8 +8,8 @@ use overterm_text::{Rope, position};
 use proptest::prelude::*;
 use proptest::sample::Index;
 
-use super::of_text;
-use crate::{Command, EditorPane, Options};
+use super::{of_text, take_all_back};
+use crate::{Command, EditorPane, Options, Place};
 
 /// What goes wrong first: line endings of all kinds, letters of more than one
 /// byte or unit, letters joined to one, brackets and blanks.
@@ -100,10 +100,9 @@ fn take(step: &Step, pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
             pane.update(cx, |pane, cx| pane.type_text(Some(units(a, b)), text, window, cx));
         }),
         Step::Command(index) => {
-            // Not the ones for other parts of the editor.
-            let skipped = ["editor.save", "editor.find", "editor.characters"];
+            // Not the ones for other parts of the editor: they take the keyboard.
             let command = index.get(Command::all());
-            if !skipped.contains(&command.id) {
+            if command.place != Place::Editor && command.id != "editor.characters" {
                 let action = command.action();
                 cx.update(|window, cx| window.dispatch_action(action, cx));
             }
@@ -154,7 +153,7 @@ fn agree(pane: &Entity<EditorPane>, cx: &mut VisualTestContext, after: &Step) {
 }
 
 /// A window each: `PROPTEST_CASES=5000` for a long run.
-fn cases() -> u32 {
+pub(super) fn cases() -> u32 {
     let asked = std::env::var("PROPTEST_CASES").ok();
     asked.and_then(|cases| cases.parse().ok()).unwrap_or(48)
 }
@@ -186,13 +185,17 @@ proptest! {
             }
             // The view keeps no history: ours alone takes it all back.
             cx.update(|window, cx| pane.update(cx, |pane, cx| pane.end_composing(window, cx)));
-            while pane.read_with(cx, |pane, _| pane.document.buffer().can_undo()) {
+            take_all_back(&pane, cx, |cx| {
                 take(&Step::Undo, &pane, cx);
                 agree(&pane, cx, &Step::Undo);
-            }
-            while pane.read_with(cx, |pane, _| pane.filling.is_some()) {
+            });
+            for _ in 0..10_000 {
+                if pane.read_with(cx, |pane, _| pane.filling.is_none()) {
+                    break;
+                }
                 take(&Step::Wait(1), &pane, cx);
             }
+            prop_assert!(pane.read_with(cx, |pane, _| pane.filling.is_none()), "never filled");
             agree(&pane, cx, &Step::Wait(1));
             pane.read_with(cx, |pane, _| assert_eq!(*pane.text(), first.as_str()));
         }
