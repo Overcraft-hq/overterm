@@ -185,3 +185,73 @@ pub fn with_query_item(url: &str, name: &str, value: &str) -> String {
     };
     joined + fragment
 }
+
+/// `URL(string:)`'s `host` and `path` (decoded), the address taken as
+/// Foundation takes it — relative too; `None` where Foundation refuses it.
+pub fn host_and_path(address: &str) -> Option<(Option<String>, String)> {
+    let (url, _, _) = parse(address)?;
+    let parts = split(&url);
+    let host = parts.authority.map(|authority| {
+        let host_port = authority.rsplit_once('@').map_or(authority, |(_, it)| it);
+        let host = if host_port.starts_with('[') {
+            host_port.split_once(']').map_or(host_port, |(it, _)| it).trim_start_matches('[')
+        } else {
+            host_port.rsplit_once(':').map_or(host_port, |(it, _)| it)
+        };
+        crate::import::percent_decode(host).unwrap_or_else(|| host.to_owned())
+    });
+    let path = crate::import::percent_decode(parts.path).unwrap_or_default();
+    Some((host.filter(|it| !it.is_empty()), path))
+}
+
+/// `&`, `#` and (in a key) `=` escaped so a query pair reads back whole.
+pub fn escape_delimiters(text: &str, in_key: bool) -> String {
+    let out = text.replace('&', "%26").replace('#', "%23");
+    if in_key { out.replace('=', "%3D") } else { out }
+}
+
+pub fn unescape_delimiters(text: &str) -> String {
+    text.replace("%26", "&").replace("%23", "#").replace("%3D", "=")
+}
+
+/// The pairs of an address's query, as the request's `params:query` holds them.
+pub fn query_pairs(address: &str) -> Vec<crate::bru::Pair> {
+    let Some(question) = address.find('?') else { return Vec::new() };
+    let mut query = &address[question + 1..];
+    if let Some(hash) = query.find('#') {
+        query = &query[..hash];
+    }
+    query
+        .split('&')
+        .filter(|it| !it.is_empty())
+        .map(|part| match part.split_once('=') {
+            Some((key, value)) => {
+                crate::bru::Pair::new(unescape_delimiters(key), unescape_delimiters(value))
+            }
+            None => crate::bru::Pair::new(unescape_delimiters(part), ""),
+        })
+        .collect()
+}
+
+/// `:id` in `/users/:id/posts`: whole path segments only, and not a port
+/// (`localhost:3000`) nor a variable's braces.
+pub fn path_param_names(address: &str) -> Vec<String> {
+    let mut path = address;
+    if let Some(end) = path.find(['?', '#']) {
+        path = &path[..end];
+    }
+    if let Some(scheme) = path.find("://") {
+        path = &path[scheme + 3..];
+    }
+    let mut names: Vec<String> = Vec::new();
+    for segment in path.split('/').filter(|it| !it.is_empty()).skip(1) {
+        let Some(name) = segment.strip_prefix(':') else { continue };
+        if name.is_empty() || names.iter().any(|it| it == name) {
+            continue;
+        }
+        if name.chars().all(|c| c.is_alphabetic() || c.is_numeric() || c == '_' || c == '-') {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
