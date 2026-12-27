@@ -1,0 +1,1 @@
+{"answer":"DOCKER_HOST=tcp://10.0.0.5:2376 docker buildx history logs abc123","input":{"ref":"default/default/abc123"}}

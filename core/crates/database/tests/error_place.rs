@@ -247,3 +247,26 @@ fn a_typed_value_as_sql() {
     );
     assert!(parameters::names(&["GET :a".into()], Kind::Redis).is_empty());
 }
+
+/// Every engine's reading against what Swift answered
+/// (`Tests/Answers/database/error-place.jsonl`, `DatabaseErrorPlaceAnswerTests`).
+#[test]
+fn each_engines_words_as_swift_reads_them() {
+    use serde_json::{Value, json};
+    let range = |it: Option<std::ops::Range<usize>>| {
+        it.map_or(Value::Null, |it| json!([it.start, it.end - it.start]))
+    };
+    overterm_answers::load("database", "error-place").check(|input| {
+        let sql = overterm_answers::text(input, "sql");
+        let list = |field: &str| input[field].as_array().cloned().unwrap_or_default();
+        json!({
+            "postgres": list("postgres").iter().map(|it| range(place::postgres(it.as_str(), sql))).collect::<Vec<_>>(),
+            "sqlite": list("sqlite").iter().map(|it| range(place::sqlite(it[0].as_i64().unwrap_or(0), it[1].as_str().unwrap_or(""), sql))).collect::<Vec<_>>(),
+            "mysql": list("mysql").iter().map(|it| range(place::mysql(it.as_str().unwrap_or(""), sql))).collect::<Vec<_>>(),
+            "clickhouse": list("clickhouse").iter().map(|it| range(place::clickhouse(it.as_str().unwrap_or(""), sql))).collect::<Vec<_>>(),
+            "bigquery": list("bigquery").iter().map(|it| range(place::bigquery(it.as_str().unwrap_or(""), sql))).collect::<Vec<_>>(),
+            "duckdb": list("duckdb").iter().map(|it| range(place::duckdb(it.as_str().unwrap_or(""), sql))).collect::<Vec<_>>(),
+            "token": (0..=sql.encode_utf16().count() + 1).map(|it| range(place::token(it, sql))).collect::<Vec<_>>(),
+        })
+    });
+}
