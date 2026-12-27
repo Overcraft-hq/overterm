@@ -1,0 +1,27 @@
+[package]
+name = "overterm-chart-view"
+description = "A chart over time, drawn: its lines, what they are held against, and what is under the pointer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+overterm-chart = { path = "../../../core/crates/chart" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+overterm-fonts = { path = "../fonts" }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

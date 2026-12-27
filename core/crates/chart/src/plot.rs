@@ -170,7 +170,23 @@ fn stretches(series: &Series, below: Option<&mut HashMap<i64, f64>>) -> Runs {
 }
 
 impl Plot {
-    pub fn new(chart: &Chart, (width, height): (f32, f32), hidden: &Hidden, zone: Zone) -> Self {
+    pub fn new(chart: &Chart, size: (f32, f32), hidden: &Hidden, zone: Zone) -> Self {
+        Self::within(chart, size, hidden, zone, [GUTTER, ABOVE, RIGHT])
+    }
+
+    /// Without room for words beside the lines, for a chart that is as high as a few of them.
+    pub fn bare(chart: &Chart, size: (f32, f32), hidden: &Hidden, zone: Zone) -> Self {
+        // So much that the highest line isn't cut.
+        Self::within(chart, size, hidden, zone, [0.0, 1.0, 0.0])
+    }
+
+    fn within(
+        chart: &Chart,
+        (width, height): (f32, f32),
+        hidden: &Hidden,
+        zone: Zone,
+        [left, top, beside_right]: [f32; 3],
+    ) -> Self {
         let is_shown = |series: &&Series| hidden.shows(series);
         let lines: Vec<_> = chart.lines().filter(is_shown).collect();
         let peaks: Vec<_> = chart.peaks().filter(is_shown).collect();
@@ -189,7 +205,7 @@ impl Plot {
         let (highest, ticks) =
             scale(values.filter(|value| value.is_finite()).fold(0.0, f64::max), chart.unit);
 
-        let (width, height) = (width.max(GUTTER + RIGHT + 1.0), height.max(ABOVE + 1.0));
+        let (width, height) = (width.max(left + beside_right + 1.0), height.max(top + 1.0));
         let end = chart.window.end.max(chart.window.start.saturating_add(1));
         let track = |series: &&Series| Track {
             name: series.name.clone(),
@@ -198,9 +214,9 @@ impl Plot {
             points: series.points().copied().collect(),
         };
         let mut plot = Self {
-            left: GUTTER,
-            top: ABOVE,
-            right: width - RIGHT,
+            left,
+            top,
+            right: width - beside_right,
             bottom: height,
             highest,
             ticks: Vec::new(),
@@ -382,6 +398,22 @@ impl Plot {
         let measured = self.tracks.iter().filter(|track| track.role.is_measured());
         let moments = measured.filter_map(|track| Some(nearest(&track.points, target)?.0));
         self.tip_at(moments.min_by_key(|at| at.abs_diff(target))?)
+    }
+
+    /// Where the lines are at a moment, each with its colour: those that were measured then.
+    pub fn dots(&self, at: i64) -> Vec<(usize, f32)> {
+        let near = self.step.max(1_000).unsigned_abs();
+        let mut below = 0.0;
+        let lines = self.tracks.iter().filter(|track| track.role == Role::Line);
+        let dot = |track: &Track| {
+            let (_, value) =
+                nearest(&track.points, at).filter(|(its, _)| its.abs_diff(at) <= near)?;
+            // Of parts of one thing each stands on those before it.
+            let value = if self.is_one { below + value } else { value };
+            below = value;
+            Some((track.colour, self.y(value)))
+        };
+        lines.filter_map(dot).collect()
     }
 
     /// The same of a moment: another chart's pointer is there.

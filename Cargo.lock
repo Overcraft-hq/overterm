@@ -4716,6 +4716,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-chart-view"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-chart",
+ "overterm-fonts",
+ "overterm-window",
+]
+
+[[package]]
 name = "overterm-checkpoints"
 version = "0.0.0"
 dependencies = [
