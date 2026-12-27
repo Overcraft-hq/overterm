@@ -16,6 +16,7 @@ use serde_json::value::RawValue;
 
 use crate::loose;
 use crate::quantity;
+use crate::restarts::Pods;
 use crate::samples::Resources;
 use crate::usage::Usage;
 
@@ -487,6 +488,22 @@ impl PodObject {
 /// A pod's containers, in its order.
 pub fn containers(answer: &[u8]) -> Result<Vec<Container>, Malformed> {
     Ok(serde_json::from_slice::<PodObject>(answer)?.containers())
+}
+
+/// At most `most` pods, of a list or of one pod.
+pub(crate) fn by_pod(answer: &[u8], most: usize) -> Result<Pods, Malformed> {
+    let mut list: List<PodObject> = serde_json::from_slice(answer)?;
+    let is_cut = list.next().is_some() || list.items.len() > most;
+    if list.items.is_empty() {
+        // A list has no name.
+        list.items.push(serde_json::from_slice(answer)?);
+    }
+    let pod = |mut pod: PodObject| {
+        let name = pod.metadata.take()?.name?;
+        Some((name, pod.containers()))
+    };
+    let containers = list.items.into_iter().take(most).filter_map(pod).collect();
+    Ok(Pods { containers, is_cut })
 }
 
 /// What is said of each of `containers` together; `None` where one of them says nothing, for

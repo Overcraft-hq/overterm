@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use overterm_answers::{load, text};
 use overterm_chart::Point;
-use overterm_kube_charts::page;
 use overterm_kube_charts::sizing::{self, Order, Suggestion};
 use overterm_kube_charts::strip::Strip;
 use overterm_kube_charts::volume;
+use overterm_kube_charts::{page, text};
 use overterm_kube_metrics::objects::{Container, Share};
 use overterm_kube_metrics::quantity;
 use overterm_kube_prometheus::answer::Series;
@@ -165,5 +165,18 @@ fn lines_are_told_apart_by_the_same_labels() {
     load("kubernetes", "series-names").check(|input| {
         let lines: Vec<BTreeMap<String, String>> = serde_json::from_value(input.clone()).unwrap();
         json!(page::names(&lines.iter().collect::<Vec<_>>()))
+    });
+}
+
+#[test]
+fn an_agent_is_told_the_same_figures() {
+    load("kubernetes", "line-figures").check_normalized(as_floats, |input| {
+        let values = input.as_array().unwrap().iter().enumerate();
+        let points: Vec<Point> =
+            values.map(|(at, value)| (at as i64 * 1_000, value.as_f64().unwrap())).collect();
+        let at = |(at, value): Point| json!([at / 1_000, value]);
+        json!(text::figures(&points).map(|it| json!({
+            "min": at(it.min), "p50": it.p50, "p95": it.p95, "max": at(it.max), "last": at(it.last),
+        })))
     });
 }

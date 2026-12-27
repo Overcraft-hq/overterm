@@ -2777,6 +2777,17 @@ namespace's:
   none, and of shares and durations the smaller lines are counted, not added up.
 - **A GPU that somebody holds and nobody uses is said**, for it is paid for.
 
+**What changed is marked** (`marks`): what the object's history says, its events, how its
+containers ended. Nothing is read for it but the pods. A pod keeps only the last end of each
+container, with its moment; `kube-metrics`' `restarts` holds two readings against each other
+and knows of those between them, and Prometheus of older kills, each to a step. A container's
+marks are on its own charts and on those that say what the pods use.
+
+**For an agent a chart is words** (`text`): of each line its lowest, its middle, its highest
+and its newest, against its request and limit, and the newest marks. A gap is said and is
+never nought. It has at most 4 KB and masks nothing: whoever hands it on does, as with all
+else that an agent gets.
+
 These numbers are held to Swift's by shared answers. How a tick or a tip is said is not yet.
 
 ## Terraform

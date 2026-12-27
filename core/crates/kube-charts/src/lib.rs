@@ -8,6 +8,7 @@
 //!
 //! - [`overview`] is the cluster as a whole, [`strip`] a node's row of cells in it.
 //! - [`page`] is one object's: a pod's, a workload's, an autoscaler's, a node's, a namespace's.
+//! - [`marks`] is what changed, marked on them, and [`text`] is a chart in words.
 //! - [`volume`] is what is in a volume, and when it is full.
 //! - [`sizing`] is what containers should ask for.
 //!
@@ -19,12 +20,14 @@
 //!
 //! Nothing here asks for anything, and nothing draws.
 
+pub mod marks;
 mod numbers;
 pub mod overview;
 pub mod page;
 mod panel;
 pub mod sizing;
 pub mod strip;
+pub mod text;
 pub mod volume;
 
 pub use numbers::{Back, Numbers, Samples};

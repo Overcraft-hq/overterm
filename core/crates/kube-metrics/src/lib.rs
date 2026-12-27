@@ -13,7 +13,8 @@
 //! 4. [`cell`] is a row's number, or a dash and why there is none.
 //!
 //! Beside usage stand the numbers that an object says of itself ([`objects`]): replicas, a
-//! node's requests, a namespace's pods by phase. They are kept too ([`history`]).
+//! node's requests, a namespace's pods by phase. They are kept too ([`history`]). When a
+//! container began again is only known by reading its pod twice ([`restarts`]).
 //!
 //! What a cluster says may be wrong or hostile. A number that is none is left out, and
 //! everything kept has an end.
@@ -25,6 +26,7 @@ mod loose;
 pub mod objects;
 pub mod polls;
 pub mod quantity;
+pub mod restarts;
 pub mod ring;
 pub mod samples;
 pub mod usage;
