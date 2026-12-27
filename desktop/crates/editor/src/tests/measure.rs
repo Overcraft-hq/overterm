@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use gpui::Focusable as _;
 use overterm_lsp::{OpenText, Status};
 use overterm_text::{Cancel, Document, Fingerprint, Query, Rope, position};
-use overterm_vim::Key;
+use overterm_vim::{Fold, Key};
 
 use super::pictures::Stage;
 use super::serving::Bench;
@@ -162,6 +162,7 @@ fn measure() {
         stage.frame_only();
     })
     .say("a key and its frame, the bar open");
+    folded(&mut stage);
     marked(&mut stage);
     in_conflict(&mut stage);
     replace_all(&mut stage);
@@ -184,6 +185,32 @@ fn measure() {
         stage.update(|pane, window, cx| pane.undo(&gpui_base::input::Undo, window, cx));
     });
     fill(&mut stage);
+}
+
+/// Everything that can be, and the arrows beside the lines.
+fn folded(stage: &mut Stage) {
+    let mut fold = |what, name: &str| {
+        once(name, || {
+            if let Err(why) = stage.update(|pane, window, cx| pane.fold(what, window, cx)) {
+                println!("  {why}");
+            }
+            stage.frame_only();
+        });
+    };
+    fold(Fold::CloseAll, "all folded, and its frame");
+    fold(Fold::OpenAll, "and opened");
+    let mut at = 0.0;
+    Times::of(200, || {
+        at += 60.0;
+        stage.update(|pane, _, cx| {
+            pane.view.update(cx, |view, cx| view.set_scroll_y_f64(-at, cx));
+            let seen = pane.seen(cx).unwrap();
+            pane.point_beside();
+            pane.draw_arrows(&seen, cx);
+        });
+    })
+    .say("the arrows after three lines more");
+    stage.update(|pane, _, cx| pane.pointer_is_at(None, cx));
 }
 
 /// A thousand conflicts more, and the caret in one of them.

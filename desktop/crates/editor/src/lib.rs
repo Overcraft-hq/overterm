@@ -58,6 +58,7 @@ mod room;
 mod search;
 mod servers;
 mod signature;
+mod signs;
 #[cfg(test)]
 mod tests;
 mod vim;

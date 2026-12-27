@@ -15,9 +15,10 @@ use overterm_text::{Line, Rope, Selection, Splice, position};
 use overterm_vim::Fold;
 
 use crate::bridge::{self, Place};
-use crate::folding;
+use crate::folding::{self, Lines};
 use crate::keys;
 use crate::pane::EditorPane;
+use crate::signs::Signs;
 
 /// So many are told to the view one by one; more at once, and all again.
 const FEW: usize = 16;
@@ -185,6 +186,11 @@ impl EditorPane {
         lines
     }
 
+    fn foldable(&self) -> Lines<'_> {
+        let signs = Signs::of(self.language());
+        Lines { text: self.text(), tab_width: self.options.tab_width, signs }
+    }
+
     /// Folds and opens what is at the carets, or all there is; or says why
     /// nothing is.
     pub(crate) fn fold(
@@ -214,10 +220,8 @@ impl EditorPane {
         let mut new = Vec::new();
         if what != Fold::Open {
             let is_open = |line| self.folds.at(line).is_none();
-            let (text, width) = (self.text(), self.options.tab_width);
-            new.extend(
-                lines.iter().filter_map(|line| folding::around(text, *line, width, is_open)),
-            );
+            let all = self.foldable();
+            new.extend(lines.iter().filter_map(|line| all.around(*line, is_open)));
         }
         if new.is_empty() {
             return Err("No fold here");
@@ -234,7 +238,7 @@ impl EditorPane {
         if position::lines(self.text()) > folding::FAR {
             return Err("This text is too long to fold all of it");
         }
-        let mut found = folding::all(self.text(), self.options.tab_width);
+        let mut found = self.foldable().all();
         let mut depths = folding::depths(&found).into_iter();
         found.retain(|one| depths.next().is_some_and(|depth| which(one, depth)));
         if found.is_empty() {
@@ -339,6 +343,12 @@ impl EditorPane {
         }
     }
 
+    /// As if the pointer were there.
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+    pub(crate) fn point_beside(&mut self) {
+        self.folds.is_beside = true;
+    }
+
     /// Whether what is seen lacks its arrows, or has some still.
     pub(crate) fn lacks_arrows(&self, seen: &Range<usize>) -> bool {
         let version = self.document.buffer().version();
@@ -354,14 +364,13 @@ impl EditorPane {
         if !self.lacks_arrows(seen) {
             return;
         }
-        let (text, width) = (self.document.buffer().text(), self.options.tab_width);
+        let text = self.text();
         let mut arrows = Vec::new();
         if self.folds.is_beside {
             let lines = position::line(text, seen.start)..position::line(text, seen.end) + 1;
-            let mut lines = self.folds.seen(lines);
-            lines.retain(|line| folding::is_first(text, *line, width));
+            let first_ones = self.foldable().first_ones(&self.folds.seen(lines));
             // Where one ends is looked for when it is folded.
-            arrows.extend(lines.into_iter().map(|line| FoldRange::new(line, line + 2)));
+            arrows.extend(first_ones.into_iter().map(|line| FoldRange::new(line, line + 2)));
         }
         let is_beside = self.folds.is_beside;
         self.folds.arrows = is_beside.then(|| (self.document.buffer().version(), seen.clone()));
@@ -389,7 +398,7 @@ impl EditorPane {
             return true;
         }
         self.fill_whole(window, cx);
-        let block = folding::block(self.text(), line, self.options.tab_width);
+        let block = self.foldable().block(line);
         let is_one = block.is_some();
         if let Some(block) = block {
             self.shut(vec![block], cx);

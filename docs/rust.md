@@ -1102,8 +1102,17 @@ the interface; it is one type, `EditorPane`.
     change, back and forward. The arrow keys go over it. A caret in what is folded
     goes to the line that stays.
   - Of the outer ones no more than 4,000 are folded, and over 200,000 lines not
-    all at once. By indentation alone: runs of comments and `#region`, which the
-    Swift app folds by its grammars or asks the server for, aren't folded.
+    all at once.
+  - What can be folded is read off the lines (`folding.rs`), without the grammars
+    or the server that the Swift app asks, so it is there before a text is parsed.
+    Three things begin a fold: a line with deeper ones under it; the first of some
+    lines of comments that are as far in, or one that a comment opens in; and
+    `#region` until its `#endregion`, by itself (C#), after `#pragma` or in a
+    comment, with others in it. What a comment looks like is by the language
+    (`signs.rs`).
+  - An end is a region's only if it is as far in as the region, and nothing between
+    them is less far in: so it doesn't fold half of a function. One without an
+    end has no arrow. A comment written from the first column on ends no block.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
@@ -1147,11 +1156,11 @@ and `formatOnSave` too.
 
 What it doesn't do: show beside each other what is on the disk and what is here,
 when a file was changed under an edit (that wants the diff view, #163); open the
-commit that last changed a line (there is no view of a commit yet); fold runs
-of comments and `#region`, list the blocks of a Terraform file, a middle click's
-paste on Linux, or letting assistive programs change the text (they read it, and
-type as a keyboard does). A line over 10,000 bytes has no colours, and a text with
-one is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
+commit that last changed a line (there is no view of a commit yet); list the
+blocks of a Terraform file, a middle click's paste on Linux, or letting assistive
+programs change the text (they read it, and type as a keyboard does). A line over
+10,000 bytes has no colours, and a text with one is never wrapped: at 5 MB in one
+line a key took 160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
 one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
