@@ -209,7 +209,10 @@ fn a_menu_over_the_window() {
     for dark in [true, false] {
         let Some(mut shot) = Shot::new((900.0, 560.0), dark) else { return };
         shot.tab(PROMPT);
-        let tab = shot.tab(PROMPT);
+        // Longer than a menu is wide.
+        let folder = "work/shop/services/payments/internal/providers/bank-transfers/reconciliation";
+        let root = if cfg!(windows) { "/C:/" } else { "/" };
+        let tab = shot.tab(&format!("\x1b]7;file://localhost{root}{folder}\x07{PROMPT}"));
         let place = shot.place(tab);
         shot.update(|it, window, cx| it.tab_menu(tab, place.center(), window, cx));
         shot.cx

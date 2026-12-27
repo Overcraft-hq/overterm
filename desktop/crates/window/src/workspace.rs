@@ -114,7 +114,7 @@ pub struct Workspace {
     /// While closed tabs run on.
     pub(crate) grace: Option<Task<()>>,
     /// Of an isolated run: the person's is not touched.
-    clipboard: Option<Option<String>>,
+    pub(crate) clipboard: Option<Option<String>>,
     /// The keyboard's when nothing in the window has it, so that its keys work.
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,

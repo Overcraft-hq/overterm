@@ -61,7 +61,7 @@ pub use keys::{
     ToggleSidebar, bind_keys,
 };
 pub use menu::{Entry, MenuItem};
-pub use pane::{Host, Item, Runs};
+pub use pane::{Host, Item, REVEAL, Runs};
 pub use panel::{About, Front, Panel, Stands};
 pub use session::{LINES, Recalled};
 pub use sidebar::panel_header;

@@ -2,9 +2,10 @@ use std::path::Path;
 
 use ghostty_config::{Action, CloseTab};
 use gpui::{Focusable as _, TestAppContext, point, px};
-use overterm_layout::TabColor;
+use overterm_layout::{TabColor, TabId};
 
 use super::support::Stage;
+use crate::REVEAL;
 
 #[gpui::test]
 fn a_new_tab_lies_beside_the_one_in_front(cx: &mut TestAppContext) {
@@ -213,6 +214,38 @@ fn a_tabs_menu_does_what_it_says(cx: &mut TestAppContext) {
     open(&mut stage, 0);
     stage.choose("New Tab to the Right");
     assert_eq!(stage.ids().len(), 4);
+}
+
+#[gpui::test]
+fn a_tabs_menu_says_where_it_is(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let tab = stage.ids()[0];
+    let folder = if cfg!(windows) { "/C:/work/shop" } else { "/work/shop" };
+    stage.feed(tab, &format!("\x1b]7;file://localhost{folder}\x07"));
+    let folder = folder.trim_start_matches(if cfg!(windows) { "/" } else { "" });
+    let shown = Path::new(folder).display().to_string();
+    let open = |stage: &mut Stage, tab: TabId| {
+        let at = stage.name_of(tab);
+        stage.update(|it, window, cx| it.tab_menu(tab, at, window, cx));
+    };
+    open(&mut stage, tab);
+    let says = [format!("({shown})"), "Copy Working Directory".into(), REVEAL.into(), "-".into()];
+    assert_eq!(stage.menu()[2..6], says);
+    stage.choose("Copy Working Directory");
+    let copied = |stage: &mut Stage| stage.read(|it, _| it.clipboard.clone().flatten());
+    assert_eq!(copied(&mut stage), Some(shown));
+    open(&mut stage, tab);
+    stage.choose(REVEAL);
+    // Of a file it is the file.
+    let file = Path::new(folder).join("main.rs");
+    stage.note(&file.display().to_string());
+    let tab = stage.read(|it, _| it.tabs.selected_id()).unwrap();
+    open(&mut stage, tab);
+    stage.choose("Copy Path");
+    assert_eq!(copied(&mut stage), Some(file.display().to_string()));
+    open(&mut stage, tab);
+    stage.choose(REVEAL);
+    assert_eq!(*stage.host.revealed.borrow(), [Path::new(folder).to_owned(), file]);
 }
 
 #[gpui::test]

@@ -38,6 +38,15 @@ pub trait Item: 'static {
 /// Asks whether something runs, off the interface's thread.
 pub type Runs = Box<dyn Fn() -> bool + Send>;
 
+/// What it is called to show a file where the system does.
+pub const REVEAL: &str = if cfg!(target_os = "macos") {
+    "Reveal in Finder"
+} else if cfg!(windows) {
+    "Show in Explorer"
+} else {
+    "Show in File Manager"
+};
+
 /// What a window can't do itself: the app's part.
 pub trait Host: 'static {
     /// A terminal that starts in a folder, or in the person's own.
@@ -75,6 +84,11 @@ pub trait Host: 'static {
 
     /// A window is about to go, with the tabs it still has.
     fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
+
+    /// Shows a file or a folder where the system shows files.
+    fn reveal(&self, path: &Path, cx: &mut App) {
+        cx.reveal_path(path);
+    }
 
     /// Of what a key asks, what is the whole app's: another window, quitting,
     /// reading the configuration again. `asked` is the window it was asked in,

@@ -153,6 +153,7 @@ pub(crate) struct Scripted {
     /// What the panels were told, one after another.
     pub told: Rc<RefCell<Vec<String>>>,
     pub sidebar: RefCell<Sidebar>,
+    pub revealed: RefCell<Vec<PathBuf>>,
     /// How many tabs the windows had that went.
     pub gone: RefCell<Vec<usize>>,
 }
@@ -168,6 +169,7 @@ impl Scripted {
             boards: Cell::new(&[]),
             told: Rc::default(),
             sidebar: RefCell::default(),
+            revealed: RefCell::default(),
             gone: RefCell::default(),
         }
     }
@@ -227,6 +229,10 @@ impl Host for Scripted {
 
     fn window_goes(&self, window: &Workspace, _: &mut Context<Workspace>) {
         self.gone.borrow_mut().push(window.tabs().iter().count());
+    }
+
+    fn reveal(&self, path: &Path, _: &mut App) {
+        self.revealed.borrow_mut().push(path.to_owned());
     }
 
     fn perform(&self, action: &Action, _: &Workspace, _: &mut App) {

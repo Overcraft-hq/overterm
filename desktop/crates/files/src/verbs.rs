@@ -9,7 +9,7 @@ use gpui::{
 };
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::Opening;
-use overterm_window::{Entry, MenuItem, OpenFile};
+use overterm_window::{Entry, MenuItem, OpenFile, REVEAL};
 
 use crate::disk::{self, Made};
 use crate::panel::FilesPanel;
@@ -17,13 +17,6 @@ use crate::tree::Row;
 
 /// As the system calls them.
 const TRASH: &str = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
-const REVEAL: &str = if cfg!(target_os = "macos") {
-    "Reveal in Finder"
-} else if cfg!(windows) {
-    "Show in Explorer"
-} else {
-    "Show in File Manager"
-};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum What {
