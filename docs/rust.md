@@ -2204,7 +2204,9 @@ takes it back; any other key goes to the program, the first one before it.
 | Move the tab | — | Ctrl+Shift+Page Up, Page Down | Ghostty's |
 | Open the closed tab again | ⇧⌘T | Ctrl+Shift+R | ours |
 | Tab Info | ⌃⌘I | Ctrl+Shift+X, T | ours |
-| Kubernetes | ⌥⌘J | Ctrl+Shift+X, J | ours |
+| Kubernetes, Terraform | ⌥⌘J, ⌥⌘E | Ctrl+Shift+X, then J, E | ours |
+| Inbox | ⌘I | Ctrl+Shift+X, I | ours |
+| Tasks, the agents’ board | ⇧⌘A | Ctrl+Shift+X, Shift+A | ours |
 | Every tab at once | ⇧⌘E | Ctrl+Shift+X, O | ours |
 | Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
 | The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
@@ -2241,10 +2243,8 @@ What is still to be built, and where it will be:
 | Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
 | Settings | ⌘, | Ctrl+, | Ghostty's |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
-| Docker, Terraform | ⌥⌘P, E | Ctrl+Shift+X, then P, E | ours |
+| Docker | ⌥⌘P | Ctrl+Shift+X, then P | ours |
 | Disk, usage, changes | ⌥⌘V, U, D | Ctrl+Shift+X, then V, U, D | ours |
-| Inbox | ⌘I | Ctrl+Shift+X, then I | ours |
-| Tasks, the agents’ board | ⇧⌘A | Ctrl+Shift+X, then Shift+A | ours |
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
 | Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
