@@ -91,7 +91,7 @@ impl Agents {
                 at.backend()
             )));
         }
-        if wants_values && let Some(why) = self.withheld(call, here, at) {
+        if wants_values && let Some(why) = self.may_start(call, here, at)? {
             return Err(refused(format!(
                 "reading its state's values starts its providers, and {why}. Ask the person to \
                  open State in Overterm's Terraform panel — tf_ tools then answer from what they \

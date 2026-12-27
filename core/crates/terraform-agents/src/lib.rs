@@ -12,10 +12,12 @@
 //!   credentials. So it is asked about the first time for a root, and again once it runs or
 //!   reaches more than what was agreed to.
 //! - **Providers are started for an agent without a credential**, and only those that a
-//!   lock file names which is the one that was committed.
+//!   lock file names which is the one that was committed. Where it isn't the base
+//!   branch's, a person is asked once for what stands in it.
 //! - **All text comes from what is masked for agents**
 //!   ([`ForAgent`](overterm_terraform::agent::ForAgent)), and the bridge masks it once more.
 
+mod base;
 mod lines;
 mod look;
 mod places;
@@ -24,6 +26,7 @@ mod providers;
 mod state;
 mod test;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -80,6 +83,7 @@ pub struct Agents {
     /// Whose credentials a plan has, as far as a variable says it.
     profile: Option<String>,
     agreed: Mutex<Vec<plan::Agreed>>,
+    known: Mutex<HashSet<base::Known>>,
 }
 
 impl Agents {
@@ -102,11 +106,16 @@ impl Agents {
             home: platform.folders().path(Folder::Home).to_owned(),
             profile: profile.filter(|name| !name.is_empty()).map(str::to_owned),
             agreed: Mutex::default(),
+            known: Mutex::default(),
         }
     }
 
     fn agreed(&self) -> MutexGuard<'_, Vec<plan::Agreed>> {
         self.agreed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn known(&self) -> MutexGuard<'_, HashSet<base::Known>> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The tools. `on` is the setting that gives them to agents.

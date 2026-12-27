@@ -49,7 +49,8 @@ pub struct Office {
 }
 
 impl Office {
-    /// A root `envs/dev` whose state is in S3, with a committed lock file.
+    /// A root `envs/dev` whose state is in S3, with a lock file that is `main`'s. The agent
+    /// works on another branch.
     pub fn new() -> Self {
         let desk = Desk::new();
         desk.has("envs/dev/main.tf", S3);
@@ -73,6 +74,7 @@ impl Office {
         let office = Self { desk, session, app, git, asked, person, trial: trial.unwrap() };
         office.git(&["init", "-q", "-b", "main"]);
         office.commit();
+        office.git(&["switch", "-q", "-c", "work"]);
         office
     }
 
@@ -83,6 +85,12 @@ impl Office {
     pub fn git(&self, arguments: &[&str]) -> String {
         let said = self.git.run(&self.desk.checkout(), arguments, &Cancel::new());
         said.unwrap_or_else(|why| panic!("git {arguments:?}: {why}")).text
+    }
+
+    /// The agent's, to be used while the person is asked.
+    pub fn git_of_its_own(&self) -> impl Fn(&[&str]) + Send + 'static {
+        let (git, checkout) = (self.git.clone(), self.desk.checkout());
+        move |arguments| _ = git.run(&checkout, arguments, &Cancel::new()).unwrap()
     }
 
     /// Everything there is.

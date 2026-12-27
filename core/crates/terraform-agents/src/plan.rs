@@ -65,10 +65,15 @@ impl Agents {
             }
             let risks = here.checkout.risks(&at.folder).ok_or_else(gone)?;
             let before = self.agreed_to(&place, &backend);
-            if before.as_ref().is_some_and(|before| risks.is_subset(before)) {
+            let foreign = self.foreign(call, &here, &at);
+            if foreign.is_none() && before.as_ref().is_some_and(|it| risks.is_subset(it)) {
                 return self.go(call, &here, &at, place, scope);
             }
-            call.ask(self.question(&at, &risks, before.as_ref(), is_drift))?;
+            let lock = foreign.as_ref().map(|foreign| &*foreign.said);
+            call.ask(self.question(&at, &risks, before.as_ref(), lock, is_drift))?;
+            if let Some(foreign) = foreign {
+                self.agree(&at, foreign);
+            }
             let mut agreed = self.agreed();
             match agreed.iter_mut().find(|one| one.place == place && one.backend == backend) {
                 Some(one) => one.risks.extend(risks),
@@ -115,6 +120,7 @@ impl Agents {
         at: &At,
         risks: &BTreeSet<Risk>,
         before: Option<&BTreeSet<Risk>>,
+        lock: Option<&str>,
         is_drift: bool,
     ) -> Question {
         const SAID: usize = 20;
@@ -149,12 +155,18 @@ impl Agents {
             None => {
                 detail.push_str(&list("What its code runs or reaches:", risks.iter().collect()))
             }
+            Some(before) if risks.is_subset(before) => {
+                detail.push_str("\n\nYou have agreed to a plan of it before.");
+            }
             Some(before) => {
                 let new = risks.difference(before).collect();
                 let title = "You have agreed to a plan of it before. Its code runs or reaches more \
                              since:";
                 detail.push_str(&list(title, new));
             }
+        }
+        if let Some(lock) = lock {
+            detail.push_str(&format!("\n\n{lock} The agent may have written it."));
         }
         let (title, button) = match is_drift {
             true => (format!("Let the agent check {root}'s drift?"), "Check Drift"),
@@ -284,7 +296,7 @@ impl Agents {
         };
         let gone = || ToolError::refused(format!("{} can't be read.", name(&root)));
         let at = self.at(here, &root).ok_or_else(gone)?;
-        if let Some(why) = self.withheld(call, here, &at) {
+        if let Some(why) = self.may_start(call, here, &at)? {
             return Ok(format!(
                 "{shown}: not read — {} {why}, and reading a plan starts its providers. Ask the \
                  person to run terraform init there; no tool runs it.",

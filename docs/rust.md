@@ -2210,8 +2210,12 @@ the terraform they have set.
   is looked for in what was read.
 - **Providers start for an agent without a credential**, and only by the lock file that was
   committed. That is told by its bytes against `HEAD`: git can be told to say nothing of a
-  file that has changed. *An agent that commits a lock file of its own* passes this, as in
-  Swift: a person sees it in the commit.
+  file that has changed. An agent may commit a lock file of its own, so where it isn't the
+  base branch's, now or where this branch began, a person is asked once for that root and
+  for what stands in it: which version is another, which provider is new, or that the
+  hashes are others. A plan and a test with real providers have it in their own question.
+  With no other branch to compare with it is asked as well. *Not noticed* is an agent that
+  moves the base branch too, `origin/main` in this repository.
 - **A plan that an agent has saved** is copied and then read, so that it is the file that
   was looked at.
 - **A state** answers from what the person has read in the last fifteen minutes. The agent's

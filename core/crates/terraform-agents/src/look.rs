@@ -148,7 +148,7 @@ impl Agents {
         let at = self.root(call, &here, "tf_validate")?;
         at.is_terraforms()?;
         let folder = at.name();
-        if let Some(why) = self.withheld(call, &here, &at) {
+        if let Some(why) = self.may_start(call, &here, &at)? {
             return Ok(format!(
                 "{folder} needs init: {why}. Ask the person to run terraform init there — no tool \
                  runs it."

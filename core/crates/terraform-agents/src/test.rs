@@ -12,6 +12,7 @@ use overterm_terraform::testing::Reach;
 use overterm_terraform_run::Report;
 use overterm_terraform_run::session::{How, TestRun};
 
+use crate::base::Foreign;
 use crate::places::{At, Here, argument, not_ours};
 use crate::{Agents, providers, said};
 
@@ -39,32 +40,52 @@ pub(crate) fn planned(agents: &Arc<Agents>, call: &Call) -> Result<Plan, ToolErr
         let path = if at.path.is_empty() { file.clone() } else { format!("{}/{file}", at.path) };
         here.checkout.open_file(&path).map_err(|why| not_ours(file, why))?;
     }
-    // They start whether they are mocked or not, to ask them what they know.
-    if !providers::has_none(&at.root)
-        && let Some(why) = agents.withheld(call, &here, &at)
-    {
-        return Err(ToolError::refused(format!(
-            "{} needs init: {why}. Ask the person to run terraform init there — no tool runs it.",
-            at.name()
-        )));
-    }
     let reaches = tests.reaches();
+    // They start whether they are mocked or not, to ask them what they know.
+    let starts = !providers::has_none(&at.root);
+    let why = match reaches.is_empty() {
+        _ if !starts => None,
+        true => agents.may_start(call, &here, &at)?,
+        // One question for both, below.
+        false => agents.withheld(call, &here, &at),
+    };
+    if let Some(why) = why {
+        return Err(needs_init(&at, &why));
+    }
+    let foreign = if starts { agents.foreign(call, &here, &at) } else { None };
     let files: Vec<_> = tests.files.iter().map(|file| escaped(&file.path)).collect();
     let files = files.join(", ");
     let question = match reaches.is_empty() {
         true => None,
-        false => Some(question(&at, &reaches, &files)?),
+        false => Some(question(&at, &reaches, &files, foreign.as_ref())?),
     };
     let agents = agents.clone();
-    let run = move |call: &Call| run(&agents, call, &here, &at.path, only.as_deref(), &reaches);
+    let run = move |call: &Call| {
+        if let Some(foreign) = foreign {
+            agents.agree(&at, foreign);
+        }
+        run(&agents, call, &here, &at.path, only.as_deref(), &reaches)
+    };
     Ok(match question {
         None => Plan::only_reads(run),
         Some(question) => Plan::ask(question, move |call, _| run(call)),
     })
 }
 
+fn needs_init(at: &At, why: &str) -> ToolError {
+    ToolError::refused(format!(
+        "{} needs init: {why}. Ask the person to run terraform init there — no tool runs it.",
+        at.name()
+    ))
+}
+
 /// A test that makes real things: whether it may be asked for, and how.
-fn question(at: &At, reaches: &BTreeSet<Reach>, files: &str) -> Result<Question, ToolError> {
+fn question(
+    at: &At,
+    reaches: &BTreeSet<Reach>,
+    files: &str,
+    foreign: Option<&Foreign>,
+) -> Result<Question, ToolError> {
     const SAID: usize = 20;
     let root = at.name();
     let why = reaches.iter().next().map(ToString::to_string).unwrap_or_default();
@@ -93,6 +114,9 @@ fn question(at: &At, reaches: &BTreeSet<Reach>, files: &str) -> Result<Question,
     if let more @ 1.. = reaches.len().saturating_sub(SAID) {
         detail.push_str(&format!("\n• and {more} more"));
     }
+    if let Some(foreign) = foreign {
+        detail.push_str(&format!("\n\n{} The agent may have written it.", foreign.said));
+    }
     detail.push_str(&format!("\n\nFiles: {files}"));
     let title = format!("Run {root}'s tests with real providers?");
     let mut question = Question::new(title, detail, "Run Tests");
@@ -114,6 +138,17 @@ fn run(
     let at = agents.at(here, path).ok_or_else(gone)?;
     if at.mark.is_production && !agreed.is_empty() {
         return Err(ToolError::refused(format!("{} is production: nothing was run.", at.name())));
+    }
+    if !providers::has_none(&at.root) {
+        if let Some(why) = agents.withheld(call, here, &at) {
+            return Err(needs_init(&at, &why));
+        }
+        if agents.foreign(call, here, &at).is_some() {
+            return Err(ToolError::refused(format!(
+                "The lock file of {} has changed since the person was asked: nothing was run.",
+                at.name()
+            )));
+        }
     }
     let terraform = agents.terraform(call, here, path)?;
     let started =

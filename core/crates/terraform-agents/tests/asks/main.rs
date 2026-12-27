@@ -6,6 +6,7 @@ mod checks;
 #[path = "../../../terraform-run/tests/runs/desk.rs"]
 #[allow(dead_code, reason = "the tests that run terraform use the rest")]
 mod desk;
+mod locks;
 mod office;
 mod plans;
 mod states;
