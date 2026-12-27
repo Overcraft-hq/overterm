@@ -4672,6 +4672,7 @@ dependencies = [
 name = "overterm-terraform"
 version = "0.0.0"
 dependencies = [
+ "overterm-command-line",
  "overterm-masking",
  "proptest",
  "serde",

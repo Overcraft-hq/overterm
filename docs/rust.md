@@ -1259,9 +1259,19 @@ A root is read without terraform:
 - **Nothing is production by its name.** A folder or an account called `prod` says
   nothing here; the person's mark does, and it is the app's.
 
-What isn't found in a plan: a value nobody marks and no name tells of, and a marked one that
-was encoded or cut on its way (base64, a line of a key). Whoever reads the bytes
-bounds how many there are. `cargo test --release -p overterm-terraform --test large
+What a pane runs is read from its line, or from a process's arguments (`command`,
+over `overterm-command-line`): which command of Terraform's, in which folder and
+workspace, with which files. Two rules:
+
+- **What the shell works out first is nobody's name.** `$ENV`, `<(…)` and the like
+  are left out and `Command::is_unsettled` is set; where the command itself is one,
+  it counts as a write.
+- **A setting is no file.** `-var=…` and `-backend-config=password=…` are left where
+  they stand, and `make TOKEN=… apply` has the target `apply`.
+
+What isn't found in a plan: a value nobody marks and no name tells of, and a marked
+one that was encoded or cut on its way (base64, a line of a key). Whoever reads the
+bytes bounds how many there are. `cargo test --release -p overterm-terraform --test large
 -- --ignored --nocapture` measures: a plan of 2,000 changed resources, 10 MB, is
 read in 0.23 s on an M-series Mac.
 

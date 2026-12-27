@@ -21,6 +21,7 @@
 pub mod address;
 pub mod agent;
 pub mod backend;
+pub mod command;
 pub mod config;
 pub mod disk;
 mod hcl;
