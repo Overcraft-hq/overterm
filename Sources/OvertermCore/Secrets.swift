@@ -947,9 +947,10 @@ extension Secrets {
         (#"(?<![A-Za-z0-9])(gh[pousr]_|github_pat_|xox[abeprs]-|glpat-|[rs]k_(?:live|test)_)[A-Za-z0-9_-]{8,}"#, "$1\(credentialMask)"),
         // JSON quoted in a text, `{\"password\":\"p@ss w0rd\"}`, as a server's
         // message quotes a manifest: the value ends at a quote with as many
-        // backslashes as its key's, or with the line.
+        // backslashes as its key's — and those of backslashes of its own
+        // before it —, or with the line.
         (
-            #"(?i)("# + credentialKey + #"(\\+)["'][ \t]*[:=][ \t]*)(?:(\2")[^\n]*?((?<!\\)\2"|$)|[^\s"',;&\\}\]]+)"#,
+            #"(?i)("# + credentialKey + #"(\\+)["'][ \t]*[:=][ \t]*)(?:(\2")[^\n]*?(?:(?<!\\)(?:\2\2\\\\)*(\2")|$)|[^\s"',;&\\}\]]+)"#,
             "$1$3\(credentialMask)$4"
         ),
         // A quoted value whole — `password: "correct horse battery"`, JSON's

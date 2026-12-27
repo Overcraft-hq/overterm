@@ -198,7 +198,7 @@ final class BruFileTests: XCTestCase {
         written.headers = [BruPair(key: "x:y", value: "1")]
         XCTAssertEqual(written.text, "headers {\n  \"x:y\": 1\n}\n")
         // A quote in a key is behind a backslash, and comes back without it.
-        for key in ["say \"x\": y", "\"", "a\"\u{301}:b", "a\\b:c", "~a"] {
+        for key in ["say \"x\": y", "\"", "a\"\u{301}:b", "a\\b:c", "~a", "x:\\", "c:\\d\\"] {
             written.headers = [BruPair(key: key, value: "1: \"2\"")]
             let read = BruFile(parsing: written.text)
             XCTAssertEqual(read.headers.map { Array($0.key.unicodeScalars) }, [Array(key.unicodeScalars)], written.text)
