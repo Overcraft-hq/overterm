@@ -91,7 +91,7 @@ impl Stage {
         stage
     }
 
-    fn glance<R>(&mut self, read: impl FnOnce(&Glance) -> R) -> Option<R> {
+    pub fn glance<R>(&mut self, read: impl FnOnce(&Glance) -> R) -> Option<R> {
         self.update(|it, _, cx| Some(read(it.looks.as_ref()?.glance.as_ref()?.read(cx))))
     }
 

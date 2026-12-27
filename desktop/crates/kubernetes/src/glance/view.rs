@@ -24,6 +24,8 @@ use crate::page::Page;
 
 /// What the card of what needs attention lists; the lists have the rest.
 const SHOWN: usize = 12;
+/// Each is a card: hundreds would take longer to draw than all the rest together.
+const APPLICATIONS: usize = 48;
 /// Two cards stand beside each other where each has as much.
 const HALF: f32 = 330.0;
 const CHART: f32 = 130.0;
@@ -486,20 +488,24 @@ impl Glance {
         }
         let head = div().flex().items_center().gap(px(8.0)).child(self.title("Applications"));
         let mut card = self.card().child(head.child(self.small("by app.kubernetes.io labels")));
-        for whole in all.chunk_by(|a, b| a.part_of == b.part_of) {
+        let shown = Application::first(all, APPLICATIONS);
+        let left = all.len() - shown.len();
+        for whole in shown.chunk_by(|a, b| a.part_of == b.part_of) {
             let name = whole.first().and_then(|it| it.part_of.clone());
             let name = name.map(|it| self.small(it).font_weight(FontWeight::SEMIBOLD));
             let each = whole.iter().map(|it| self.application(it));
             let each = div().flex().flex_wrap().gap(px(8.0)).children(each);
             card = card.children(name).child(each);
         }
+        let left = (left > 0)
+            .then(|| self.small(format!("and {left} more — the lists have their workloads")));
         let bare = (bare > 0).then(|| {
             let (them, carry) = if bare == 1 { ("", "carries") } else { ("s", "carry") };
             self.small(format!(
                 "{bare} workload{them} {carry} no app.kubernetes.io/name or instance label."
             ))
         });
-        Some(card.children(bare))
+        Some(card.children(left).children(bare))
     }
 
     fn application(&self, it: &Application) -> Stateful<Div> {

@@ -6,7 +6,7 @@ use common::*;
 use overterm_kube_rows::ask::Carried;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::kind::Kind;
-use overterm_kube_rows::overview::{Overview, Part, most, parts};
+use overterm_kube_rows::overview::{Application, Member, Overview, Part, most, parts};
 use overterm_kube_rows::rows::Rows;
 use serde_json::{Value, json};
 
@@ -201,4 +201,24 @@ fn the_parts_share_the_watches_there_are() {
     assert_eq!(Part::Warnings.selectors().field.as_deref(), Some("type=Warning"));
     assert_eq!(Part::Workloads("Jobs").carried(), Carried::Metadata);
     assert_eq!(Part::Nodes.carried(), Carried::Nothing);
+}
+
+#[test]
+fn what_isnt_ready_is_among_the_first_applications() {
+    let member = |is_ready| Member { kind: Kind::pods(), name: "it".into(), is_ready };
+    let of = |(name, is_ready): (&str, bool)| Application {
+        name: name.into(),
+        instance: None,
+        part_of: None,
+        namespace: None,
+        members: vec![member(is_ready)],
+    };
+    let all = [("a", true), ("b", true), ("c", false), ("d", true), ("e", false)].map(of);
+    let first = |most| {
+        let shown = Application::first(&all, most);
+        shown.iter().map(|it| it.name.as_str()).collect::<Vec<_>>()
+    };
+    assert_eq!(first(3), ["a", "c", "e"]);
+    assert_eq!(first(1), ["c"]);
+    assert_eq!(first(9), ["a", "b", "c", "d", "e"]);
 }
