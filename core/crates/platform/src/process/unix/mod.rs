@@ -14,3 +14,4 @@ pub use child::Child;
 pub use detached::{Detached, Held};
 pub use processes::Processes;
 pub use pty::{Pty, PtyReader, PtyWriter};
+pub use table::session_of;
