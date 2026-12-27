@@ -1,0 +1,24 @@
+{"answer":{"text":"OK","used":5,"value":{"simple":"OK"}},"input":{"bytes":[43,79,75,13,10]}}
+{"answer":{"text":"ERR nope","used":11,"value":{"error":"ERR nope"}},"input":{"bytes":[45,69,82,82,32,110,111,112,101,13,10]}}
+{"answer":{"text":"42","used":5,"value":{"integer":42}},"input":{"bytes":[58,52,50,13,10]}}
+{"answer":{"text":"-7","used":5,"value":{"integer":-7}},"input":{"bytes":[58,45,55,13,10]}}
+{"answer":{"error":"malformed(\"integer x\")"},"input":{"bytes":[58,120,13,10]}}
+{"answer":{"text":"hello","used":11,"value":{"bulk":[104,101,108,108,111]}},"input":{"bytes":[36,53,13,10,104,101,108,108,111,13,10]}}
+{"answer":null,"input":{"bytes":[36,53,13,10,104,101,108]}}
+{"answer":{"text":null,"used":5,"value":{"bulk":null}},"input":{"bytes":[36,45,49,13,10]}}
+{"answer":{"text":"","used":6,"value":{"bulk":[]}},"input":{"bytes":[36,48,13,10,13,10]}}
+{"answer":null,"input":{"bytes":[42,50,13,10,58,49,13,10]}}
+{"answer":{"text":"[a, 2]","used":15,"value":{"array":[{"bulk":[97]},{"integer":2}]}},"input":{"bytes":[42,50,13,10,36,49,13,10,97,13,10,58,50,13,10]}}
+{"answer":{"text":null,"used":5,"value":{"array":null}},"input":{"bytes":[42,45,49,13,10]}}
+{"answer":{"text":"[]","used":4,"value":{"array":[]}},"input":{"bytes":[42,48,13,10]}}
+{"answer":{"error":"malformed(\"type byte 63\")"},"input":{"bytes":[63,120,13,10]}}
+{"answer":null,"input":{"bytes":[]}}
+{"answer":null,"input":{"bytes":[43,79,75]}}
+{"answer":{"text":"[[deep]]","used":15,"value":{"array":[{"array":[{"simple":"deep"}]}]}},"input":{"bytes":[42,49,13,10,42,49,13,10,43,100,101,101,112,13,10]}}
+{"answer":{"text":"ÿ","used":8,"value":{"bulk":[195,191]}},"input":{"bytes":[36,50,13,10,195,191,97,13,10]}}
+{"answer":{"error":"malformed(\"bulk length x\")"},"input":{"bytes":[36,120,13,10]}}
+{"answer":{"error":"malformed(\"array length x\")"},"input":{"bytes":[42,120,13,10]}}
+{"answer":{"text":"OK","used":5,"value":{"simple":"OK"}},"input":{"bytes":[43,79,75,13,10,43,78,69,88,84,13,10]}}
+{"answer":{"text":"ab\r","used":9,"value":{"bulk":[97,98,13]}},"input":{"bytes":[36,51,13,10,97,98,13,10,13,10]}}
+{"answer":{"error":"malformed(\"integer 9223372036854775808\")"},"input":{"bytes":[58,57,50,50,51,51,55,50,48,51,54,56,53,52,55,55,53,56,48,56,13,10]}}
+{"answer":{"text":"café","used":8,"value":{"simple":"café"}},"input":{"bytes":[43,99,97,102,195,169,13,10]}}

@@ -4,11 +4,14 @@
 //! in it as UTF-16 offsets, as the editor and Swift's `NSRange` count them.
 
 mod collation;
+pub mod completion;
 pub mod connection;
 pub mod dialect;
 pub mod export;
 mod json;
 pub mod number;
+pub mod redis;
+pub mod result;
 pub mod scanner;
 pub mod sql;
 pub mod store;
