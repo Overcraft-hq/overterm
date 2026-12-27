@@ -16,6 +16,7 @@ use gpui_base::input::{
     Enter, Escape, Input, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown,
     MovePageDown, MovePageUp, MoveUp,
 };
+use overterm_field::here;
 use overterm_text::{Rope, Selection, Splice};
 
 use crate::bridge::{Since, moved};
@@ -273,7 +274,7 @@ impl EditorPane {
             field
         });
         let events =
-            cx.subscribe_in(&field, window, |pane, field, event, window, cx| match event {
+            here::subscribe(&field, window, cx, |pane, field, event, window, cx| match event {
                 InputEvent::Change => {
                     let typed = field.read(cx).text().to_string();
                     let Some(picker) = &mut pane.picker else { return };

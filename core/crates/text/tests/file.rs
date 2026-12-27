@@ -78,13 +78,14 @@ fn what_is_no_text_is_said_and_never_written() {
     assert!(document.read_only().is_some());
     set(&mut document, "cafe");
     assert!(matches!(save(&mut document), Err(SaveError::ReadOnly(_))));
-    assert!(document.save_as(folder.path().join("b")).is_err());
+    assert!(document.save_as(folder.path().join("b"), true).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"caf\xE9");
 
     let mut console = Document::without_file("select 1");
     set(&mut console, "select 2");
     assert!(!console.is_unsaved());
-    assert!(console.save().is_err() && console.save_as(folder.path().join("c")).is_err());
+    assert!(console.save().is_err());
+    assert!(console.save_as(folder.path().join("c"), false).is_err());
 }
 
 #[test]
@@ -197,12 +198,131 @@ fn save_as_goes_to_the_new_file_and_follows_it() {
     fs::write(&copy, "there already").unwrap();
     let mut document = Document::open(&path).unwrap();
     set(&mut document, "two\r\n");
-    let saved = document.save_as(&copy).unwrap().run().unwrap();
+    // Nobody was asked about the one that is there.
+    let taken = document.save_as(&copy, false).unwrap().run();
+    assert!(matches!(taken, Err(SaveError::Taken)));
+    holds(&copy, "there already");
+    assert_eq!(document.file().unwrap().path(), path);
+    assert!(document.is_unsaved());
+
+    let saved = document.save_as(&copy, true).unwrap().run().unwrap();
     document.saved(saved);
     assert_eq!(document.file().unwrap().path(), copy);
     assert!(!document.is_unsaved());
     holds(&copy, "\u{FEFF}two\r\n");
     holds(&path, "\u{FEFF}one\r\n");
+    // Undone, it is another text than that file's.
+    document.buffer_mut().undo().unwrap();
+    assert!(document.is_unsaved());
+    save(&mut document).unwrap();
+    holds(&copy, "\u{FEFF}one\r\n");
+
+    // A folder isn't replaced, whatever was said, and none is made.
+    for (name, replaces) in [("d", true), ("d", false), ("none/e", true)] {
+        fs::create_dir_all(folder.path().join("d")).unwrap();
+        let saved = document.save_as(folder.path().join(name), replaces).unwrap().run();
+        assert!(matches!(saved, Err(SaveError::Io(_))), "{name}");
+    }
+    assert!(!folder.path().join("none").exists());
+    assert_eq!(document.file().unwrap().path(), copy);
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let name = |one: std::io::Result<fs::DirEntry>| one.unwrap().file_name().into_string().unwrap();
+    let mut names: Vec<_> = fs::read_dir(folder).unwrap().map(name).collect();
+    names.sort();
+    names
+}
+
+/// Where the disk knows only one file by both it is that file, renamed; else it
+/// is another one.
+#[test]
+fn a_name_that_differs_only_in_capitals() {
+    let folder = folder();
+    let (path, other) = (folder.path().join("a.txt"), folder.path().join("A.TXT"));
+    fs::write(&path, "one").unwrap();
+    let is_one = other.exists();
+    let mut document = Document::open(&path).unwrap();
+    set(&mut document, "two");
+    // Never asked about: it is its own file, or there is none.
+    let saved = document.save_as(&other, false).unwrap().run().unwrap();
+    document.saved(saved);
+    holds(&other, "two");
+    assert_eq!(document.file().unwrap().path(), other);
+    assert!(matches!(look(&mut document), Outcome::Nothing));
+    if is_one {
+        assert_eq!(names(folder.path()), ["A.TXT"]);
+    } else {
+        assert_eq!(names(folder.path()), ["A.TXT", "a.txt"]);
+        holds(&path, "one");
+    }
+    // As someone else has changed it, it is that they are asked about.
+    set(&mut document, "three");
+    fs::write(&other, "theirs").unwrap();
+    let saved = document.save_as(folder.path().join("a.TXT"), false).unwrap().run();
+    if is_one {
+        assert!(matches!(saved, Err(SaveError::Conflict(_))));
+        assert_eq!(names(folder.path()), ["A.TXT"]);
+        holds(&other, "theirs");
+    }
+}
+
+/// A link to the file is the file; one to another file is that one.
+#[cfg(unix)]
+#[test]
+fn a_link_is_what_it_leads_to() {
+    use std::os::unix::fs::symlink;
+    let folder = folder();
+    let at = |name: &str| folder.path().join(name);
+    fs::write(at("a"), "one").unwrap();
+    fs::write(at("b"), "theirs").unwrap();
+    fs::hard_link(at("a"), at("hard")).unwrap();
+    symlink("a", at("to a")).unwrap();
+    symlink("b", at("to b")).unwrap();
+    let mut document = Document::open(at("a")).unwrap();
+    set(&mut document, "two");
+    let saved = document.save_as(at("to a"), false).unwrap().run().unwrap();
+    document.saved(saved);
+    assert_eq!(document.file().unwrap().path(), at("to a"));
+    holds(&at("a"), "two");
+    assert!(at("to a").is_symlink());
+    // The same bytes by another name, which a rename over one of them parts.
+    holds(&at("hard"), "one");
+
+    for (replaces, holds_then) in [(false, "theirs"), (true, "two")] {
+        let saved = document.save_as(at("to b"), replaces).unwrap().run();
+        assert_eq!(saved.is_ok(), replaces);
+        holds(&at("b"), holds_then);
+        assert!(at("to b").is_symlink());
+    }
+}
+
+/// Said, and nothing is lost: neither what is there nor what is here.
+#[cfg(unix)]
+#[test]
+fn a_folder_without_rights() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = folder();
+    let shut = folder.path().join("shut");
+    fs::create_dir(&shut).unwrap();
+    fs::write(shut.join("there"), "theirs").unwrap();
+    fs::write(folder.path().join("a"), "one").unwrap();
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o555)).unwrap();
+    // To the one user who may do everything it isn't shut.
+    let is_shut = fs::write(shut.join("probe"), "").is_err();
+    let mut document = Document::open(folder.path().join("a")).unwrap();
+    set(&mut document, "two");
+    let tried = [("new", false), ("there", true)]
+        .map(|(name, replaces)| document.save_as(shut.join(name), replaces).unwrap().run());
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).unwrap();
+    if !is_shut {
+        return;
+    }
+    assert!(tried.iter().all(|one| matches!(one, Err(SaveError::Io(_)))), "{tried:?}");
+    assert_eq!(names(&shut), ["there"]);
+    holds(&shut.join("there"), "theirs");
+    assert!(document.is_unsaved());
+    assert_eq!(document.file().unwrap().path(), folder.path().join("a"));
 }
 
 #[test]
@@ -244,14 +364,14 @@ fn permissions_and_links_stay_and_a_pipe_is_not_waited_for() {
 
     // A link to nothing: the file it names is made, as any new file is.
     symlink("new", at("dangling")).unwrap();
-    let saved = document.save_as(at("dangling")).unwrap().run().unwrap();
+    let saved = document.save_as(at("dangling"), false).unwrap().run().unwrap();
     document.saved(saved);
     assert!(fs::symlink_metadata(at("dangling")).unwrap().is_symlink());
     fs::write(at("plain"), "").unwrap();
     assert_eq!(mode("new"), mode("plain"));
 
     symlink("round", at("round")).unwrap();
-    assert!(document.save_as(at("round")).unwrap().run().is_err());
+    assert!(document.save_as(at("round"), false).unwrap().run().is_err());
 
     let pipe = at("pipe");
     // Opened as a file is, it would wait for a writer for good.

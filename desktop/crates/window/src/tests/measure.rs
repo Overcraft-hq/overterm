@@ -100,3 +100,39 @@ fn measure_what_tabs_hold() {
     }
     println!("{tabs} tabs");
 }
+
+/// Every tab at once, each with a whole screen: drawn anew ten times a second
+/// at most, and when one of them printed something.
+#[test]
+#[ignore = "run by hand, in release"]
+fn measure_every_tab_at_once() {
+    for tabs in [6, 20, 40] {
+        let Some(mut shot) = Shot::new((1600.0, 1000.0), true) else { return };
+        let ids: Vec<TabId> = (0..tabs).map(|_| shot.tab("$ ")).collect();
+        for id in &ids {
+            shot.update(|it, window, cx| it.go_to(*id, window, cx));
+            shot.draw();
+            shot.feed(*id, &screenful(0));
+        }
+        println!("{tabs} tabs");
+        shot.update(|it, window, cx| it.toggle_peek(window, cx));
+        let begun = Instant::now();
+        shot.draw();
+        println!("  the first time: {:.1} ms", begun.elapsed().as_secs_f64() * 1000.0);
+        let mut printed = Vec::new();
+        for round in 0..ROUNDS / 3 {
+            shot.feed(ids[round % tabs], &screenful(round));
+            let begun = Instant::now();
+            shot.draw();
+            printed.push(begun.elapsed());
+        }
+        say("after a screenful in one of them", printed);
+        let peek = shot.update(|it, _, _| it.peek.as_ref().unwrap().view.clone());
+        let looks = (0..ROUNDS).map(|_| {
+            let begun = Instant::now();
+            shot.cx.update(|cx| peek.update(cx, |it, cx| it.look(cx)));
+            begun.elapsed()
+        });
+        say("a look that finds nothing new", looks.collect());
+    }
+}

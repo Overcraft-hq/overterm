@@ -145,7 +145,7 @@ impl Element for TerminalElement {
         window.paint_quad(fill(bounds, color(drawing.frame.colors.background)));
         let mask = ContentMask { bounds: self.grid(bounds, drawing) };
         window.with_content_mask(Some(mask), |window| {
-            Painter { origin: corner(bounds, drawing), drawing }.paint(window, cx);
+            Painter { origin: corner(bounds, drawing), drawing, part: 1.0 }.paint(window, cx);
         });
         self.listen(hitbox, window);
     }
@@ -199,16 +199,82 @@ impl TerminalElement {
     }
 }
 
+/// A pane's screen as it is now, `part` of its size: to look at, not to work in.
+/// It takes no press and no key, and the program hears nothing of it. The rows
+/// are those that the pane has shaped for itself.
+pub struct TerminalSketch {
+    pub pane: Entity<TerminalPane>,
+    pub part: f32,
+}
+
+impl Element for TerminalSketch {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<Drawing>;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let size = Size { width: relative(1.0).into(), height: relative(1.0).into() };
+        (window.request_layout(Style { size, ..Style::default() }, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        (): &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Drawing> {
+        self.pane.update(cx, |pane, cx| pane.sketch(window, cx))
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (): &mut (),
+        drawing: &mut Option<Drawing>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(drawing) = drawing else { return };
+        window.paint_quad(fill(bounds, color(drawing.frame.colors.background)));
+        let Padding { left, top, .. } = drawing.padding;
+        let origin = bounds.origin + point(px(left * self.part), px(top * self.part));
+        // The pane may have been larger when it was last seen.
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            Painter { origin, drawing, part: self.part }.paint(window, cx);
+        });
+    }
+}
+
 struct Painter<'a> {
     origin: Point<Pixels>,
     drawing: &'a Drawing,
+    /// Of the size that everything in the drawing has.
+    part: f32,
 }
 
 impl Painter<'_> {
     /// A place of the grid's, given in pixels of the screen.
     fn at(&self, x: f32, y: f32) -> Point<Pixels> {
-        let scale = self.drawing.metrics.scale;
-        self.origin + point(px(x / scale), px(y / scale))
+        let part = self.part / self.drawing.metrics.scale;
+        self.origin + point(px(x * part), px(y * part))
     }
 
     fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
@@ -287,13 +353,14 @@ impl Painter<'_> {
     }
 
     fn glyph(&self, glyph: &Glyph, left: f32, y: f32, color: Hsla, window: &mut Window) {
-        let place =
-            self.at(left, y + self.drawing.metrics.baseline) + point(px(glyph.x), px(glyph.y));
+        let place = self.at(left, y + self.drawing.metrics.baseline)
+            + point(px(glyph.x * self.part), px(glyph.y * self.part));
+        let size = glyph.size * self.part;
         // A glyph that can't be drawn leaves its cell empty.
         let _ = if glyph.emoji {
-            window.paint_emoji(place, glyph.font, glyph.id, glyph.size)
+            window.paint_emoji(place, glyph.font, glyph.id, size)
         } else {
-            window.paint_glyph(place, glyph.font, glyph.id, glyph.size, color)
+            window.paint_glyph(place, glyph.font, glyph.id, size, color)
         };
     }
 
@@ -348,7 +415,7 @@ impl Painter<'_> {
                 let mut x = from + (step - across) / 2.0;
                 while x < to {
                     let dot = fill(self.rect(x, y + top, across, across), color);
-                    window.paint_quad(dot.corner_radii(px(across / 2.0 / scale)));
+                    window.paint_quad(dot.corner_radii(px(across / 2.0 / scale * self.part)));
                     x += step;
                 }
             }
@@ -369,7 +436,7 @@ impl Painter<'_> {
                 let deep = width / std::f32::consts::PI;
                 let top = y + underline.min(height * 1.25 - deep - thick) + thick / 2.0;
                 let low = top + deep;
-                let mut wave = PathBuilder::stroke(px(thick / scale));
+                let mut wave = PathBuilder::stroke(px(thick / scale * self.part));
                 wave.move_to(self.at(from, low));
                 let mut x = from;
                 while x < to {

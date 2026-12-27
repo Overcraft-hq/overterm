@@ -4,16 +4,19 @@
 use std::any::Any;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
-use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable as _, SharedString};
+use gpui::{
+    AnyView, App, Bounds, Context, Entity, FocusHandle, Focusable as _, Pixels, SharedString,
+};
 use gpui::{Subscription, Task, Window};
-use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile};
+use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile};
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::{Panel, TellCheckout, Workspace};
+use crate::suspending::Suspension;
+use crate::{Panel, Takes, TellCheckout, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -31,6 +34,18 @@ pub trait Item: 'static {
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool>;
     fn save(&self, window: &mut Window, cx: &mut App);
     fn apply(&self, settings: &TerminalSettings, window: &mut Window, cx: &mut App);
+    /// Where somebody types in it, in the window: a notice lies over none of
+    /// these.
+    fn typing_places(&self, _: &App) -> Vec<Bounds<Pixels>> {
+        Vec::new()
+    }
+    /// Why it can't go to another window just now, said after its name.
+    fn stays(&self, cx: &App) -> Option<&'static str>;
+    /// It is about to be another window's.
+    fn leave_window(&self, window: &mut Window, cx: &mut App);
+    /// It is this window's from now on, with all there is in it, and tells the
+    /// workspace here what it told the other.
+    fn enter_window(&self, window: &mut Window, cx: &mut Context<Workspace>);
     /// For the app, which knows what it made.
     fn as_any(&self) -> &dyn Any;
 }
@@ -77,6 +92,32 @@ pub trait Host: 'static {
         Task::ready(())
     }
 
+    /// Whether programs can be stopped where they are and go on from there. Not
+    /// on Windows.
+    fn can_suspend(&self) -> bool {
+        false
+    }
+
+    /// Stops all that runs in these terminals, or says why it stopped nothing.
+    fn suspend(&self, _: Vec<Entity<TerminalPane>>, _: &mut App) -> Task<Result<(), String>> {
+        Task::ready(Err("There is no way to.".into()))
+    }
+
+    /// What was stopped goes on.
+    fn resume(&self, _: Vec<Entity<TerminalPane>>, _: &mut App) {}
+
+    /// What a panel under a tab tells of it: made as the panel opens, and gone
+    /// with it. None where the app has nothing to tell.
+    fn tab_info(&self, _: TabId, _: &mut Context<Workspace>) -> Option<AnyView> {
+        None
+    }
+
+    /// The app's menus, for a system that has no bar of its own for them: the
+    /// strip has a button then that opens them as one.
+    fn menus(&self) -> Vec<gpui::Menu> {
+        Vec::new()
+    }
+
     /// The panels of a new window, in the rail's order, and the pages.
     fn panels(&self, _: &mut Window, _: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         Vec::new()
@@ -91,6 +132,10 @@ pub trait Host: 'static {
 
     /// A window is about to go, with the tabs it still has.
     fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
+
+    /// Opens another window for what goes there, a little beside this one:
+    /// `takes` is put into it as it opens.
+    fn open_with(&self, takes: Takes, beside: &Workspace, cx: &mut App);
 
     /// Shows a file or a folder where the system shows files.
     fn reveal(&self, path: &Path, cx: &mut App) {
@@ -113,14 +158,15 @@ pub(crate) enum Content {
 /// A command that runs now, by the shell's word.
 pub(crate) struct Running {
     line: String,
+    since: Instant,
     /// It ran long enough to be worth showing.
     pub settled: bool,
     pub _settling: Task<()>,
 }
 
 impl Running {
-    pub fn new(line: String, settling: Task<()>) -> Self {
-        Self { line, settled: false, _settling: settling }
+    pub fn new(line: String, since: Instant, settling: Task<()>) -> Self {
+        Self { line, since, settled: false, _settling: settling }
     }
 }
 
@@ -134,6 +180,10 @@ pub(crate) struct Pane {
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
+    pub suspension: Suspension,
+    /// The button that ends that. Its own, not the next one in the window: that
+    /// may be another pane's.
+    pub resumes: FocusHandle,
     /// Terraform showed what it keeps secret here. A bare value can't be told
     /// for one, so nothing of this pane is kept.
     has_secrets: bool,
@@ -149,6 +199,8 @@ impl Pane {
             title: String::new(),
             directory,
             running: None,
+            suspension: Suspension::None,
+            resumes: cx.focus_handle().tab_stop(true),
             has_secrets: false,
             _listening: Vec::new(),
         }
@@ -171,6 +223,8 @@ impl Pane {
     /// What in it takes the keys.
     pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.content {
+            // Its terminal hears nothing.
+            _ if self.is_suspended() => self.focus.clone(),
             Content::Terminal(pane) => pane.focus_handle(cx),
             Content::Item(item) => item.focus_handle(cx),
             Content::Failure(_) => self.focus.clone(),
@@ -194,6 +248,24 @@ impl Pane {
 
     fn command(&self) -> Option<&str> {
         self.running.as_ref().filter(|it| it.settled).map(|it| it.line.as_str())
+    }
+
+    pub fn runs_since(&self) -> Option<Instant> {
+        self.running.as_ref().filter(|it| it.settled).map(|it| it.since)
+    }
+
+    /// What runs in it: `Claude`, `Tests`, or a program by its own name.
+    pub fn runs_words(&self, cx: &App) -> String {
+        if let Some(item) = self.item() {
+            return item.name(cx).to_string();
+        }
+        match self.tile() {
+            Some(tile) => tile.name.to_owned(),
+            None => {
+                let called = self.command().and_then(Program::called);
+                called.unwrap_or_else(|| Kind::Shell.name().to_owned())
+            }
+        }
     }
 
     pub fn agent(&self) -> Option<Agent> {

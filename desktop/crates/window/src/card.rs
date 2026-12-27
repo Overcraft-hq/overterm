@@ -2,8 +2,8 @@
 //! button, the words that appear over one.
 
 use gpui::{
-    AnyView, App, BoxShadow, Div, ElementId, Hsla, IntoElement, Pixels, Render, SharedString,
-    Stateful, Window, div, prelude::*, px, svg,
+    AnyView, App, BoxShadow, Div, ElementId, Hsla, IntoElement, MouseButton, Pixels, Render,
+    SharedString, Stateful, Window, div, prelude::*, px, svg,
 };
 
 use crate::icons::{Icon, icon};
@@ -11,7 +11,7 @@ use crate::theme::ChromeTheme;
 
 /// Between two cards, and around them all.
 pub(crate) const GAP: Pixels = px(10.0);
-const RADIUS: Pixels = px(10.0);
+pub(crate) const RADIUS: Pixels = px(10.0);
 
 /// Text of the window's own is this large.
 pub(crate) const TEXT: Pixels = px(12.0);
@@ -50,6 +50,15 @@ pub(crate) fn card(theme: &ChromeTheme, ground: Hsla, content: impl IntoElement)
                 .border_1()
                 .border_color(theme.border),
         )
+}
+
+/// A press on it is on nothing that has a use for the keyboard: that stays
+/// where it is. The window would have it else, and what is typed goes nowhere.
+pub(crate) fn keeps_keyboard<E: InteractiveElement>(element: E) -> E {
+    let all = [MouseButton::Left, MouseButton::Right, MouseButton::Middle].into_iter();
+    all.fold(element, |element, button| {
+        element.on_mouse_down(button, |_, window, _| window.prevent_default())
+    })
 }
 
 /// A picture to press, `size` square; it says what it does over itself.

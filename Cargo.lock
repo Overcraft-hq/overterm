@@ -4582,10 +4582,13 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "overterm-activity",
  "overterm-editor",
+ "overterm-field",
  "overterm-files",
  "overterm-fonts",
  "overterm-git",
+ "overterm-info",
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
@@ -4624,6 +4627,7 @@ dependencies = [
  "overterm-cli",
  "overterm-masking",
  "overterm-net",
+ "overterm-platform",
  "overterm-settings",
  "regex",
  "serde_json",
@@ -4770,7 +4774,9 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "overterm-field",
  "overterm-fonts",
+ "overterm-git",
  "overterm-lsp",
  "overterm-platform",
  "overterm-settings",
@@ -4860,6 +4866,22 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-info"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-fonts",
+ "overterm-masking",
+ "overterm-window",
 ]
 
 [[package]]
@@ -5094,6 +5116,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "objc2-quick-look-thumbnailing",
+ "overterm-field",
  "overterm-fonts",
  "overterm-model3d",
  "overterm-pages",
@@ -5310,6 +5333,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-layout",
  "overterm-platform",
+ "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
 ]

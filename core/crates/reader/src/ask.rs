@@ -1,8 +1,8 @@
 use std::io::{self, PipeReader, PipeWriter};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use overterm_platform::process::{
@@ -14,6 +14,10 @@ use crate::wire::Damaged;
 /// How often a stop is looked for while a file is read.
 const LOOK: Duration = Duration::from_millis(20);
 
+/// The clock stands so long for one question at most. A program may ask the app for
+/// something again and again, and the app would work for it without an end.
+const STANDS: Duration = Duration::from_secs(60);
+
 /// Of memory, beside what the program counts itself: its stacks and what its
 /// heap sets aside.
 const BESIDE: u64 = 512 << 20;
@@ -24,8 +28,50 @@ pub struct Bounds {
     pub memory: u64,
     /// Of the processor's time, at which the system ends it.
     pub processor: Duration,
-    /// Of anybody's, at which the app does.
+    /// Of anybody's, at which the app does. While a [`Clock`] stands it isn't
+    /// counted.
     pub time: Duration,
+}
+
+/// Of one question, for [`Bounds::time`].
+#[derive(Debug)]
+pub struct Clock(Mutex<Hands>);
+
+#[derive(Debug)]
+struct Hands {
+    begun: Instant,
+    stood: Duration,
+    stands_since: Option<Instant>,
+}
+
+impl Clock {
+    fn begin() -> Self {
+        Self(Mutex::new(Hands { begun: Instant::now(), stood: Duration::ZERO, stands_since: None }))
+    }
+
+    fn hands(&self) -> MutexGuard<'_, Hands> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Does what the program asked of the app and can't help: a disk that is slow
+    /// makes no page one that takes too long. Its time doesn't count, up to a
+    /// minute for one question.
+    pub fn stands<T>(&self, work: impl FnOnce() -> T) -> T {
+        self.hands().stands_since = Some(Instant::now());
+        let done = work();
+        let mut hands = self.hands();
+        if let Some(since) = hands.stands_since.take() {
+            hands.stood += since.elapsed();
+        }
+        done
+    }
+
+    /// What counts of the time until `now`.
+    fn counted(&self, now: Instant) -> Duration {
+        let hands = self.hands();
+        let stands = hands.stands_since.map_or(Duration::ZERO, |since| now - since);
+        (now - hands.begun).saturating_sub((hands.stood + stands).min(STANDS))
+    }
 }
 
 /// A person's "stop", or a clock's: given as a file starts being read,
@@ -119,15 +165,16 @@ impl Child {
         &self,
         time: Duration,
         cancel: &Cancel,
-        talk: impl FnOnce() -> Result<T, Lost>,
+        talk: impl FnOnce(&Clock) -> Result<T, Lost>,
     ) -> Result<T, Ended> {
         let (done, waits) = channel();
+        let clock = &Clock::begin();
         let (answer, ended) = std::thread::scope(|scope| {
             let watch = std::thread::Builder::new()
                 .name("overterm-reader".to_owned())
-                .spawn_scoped(scope, move || watch(self, time, cancel, &waits));
+                .spawn_scoped(scope, move || watch(self, clock, time, cancel, &waits));
             let Ok(watch) = watch else { return (Err(Lost), Some(Ended::Unstarted)) };
-            let answer = talk();
+            let answer = talk(clock);
             drop(done);
             (answer, watch.join().unwrap_or_default())
         });
@@ -191,13 +238,13 @@ impl Program {
         &self,
         bounds: &Bounds,
         cancel: &Cancel,
-        talk: impl FnOnce(PipeWriter, PipeReader) -> Result<T, Lost>,
+        talk: impl FnOnce(PipeWriter, PipeReader, &Clock) -> Result<T, Lost>,
     ) -> Result<T, Ended> {
         if cancel.is_cancelled() {
             return Err(Ended::Stopped);
         }
         let Started { child, input, output } = self.start(bounds)?;
-        child.watched(bounds.time, cancel, move || talk(input, output))
+        child.watched(bounds.time, cancel, move |clock| talk(input, output, clock))
     }
 }
 
@@ -209,20 +256,25 @@ impl Started {
         &mut self,
         time: Duration,
         cancel: &Cancel,
-        talk: impl FnOnce(&mut PipeWriter, &mut PipeReader) -> Result<T, Lost>,
+        talk: impl FnOnce(&mut PipeWriter, &mut PipeReader, &Clock) -> Result<T, Lost>,
     ) -> Result<T, Ended> {
         let Self { child, input, output } = self;
-        child.watched(time, cancel, || talk(input, output))
+        child.watched(time, cancel, |clock| talk(input, output, clock))
     }
 }
 
 /// Ends the program when it is late or nobody waits for it; why, if so.
-fn watch(child: &Child, time: Duration, cancel: &Cancel, done: &Receiver<()>) -> Option<Ended> {
-    let deadline = Instant::now() + time;
+fn watch(
+    child: &Child,
+    clock: &Clock,
+    time: Duration,
+    cancel: &Cancel,
+    done: &Receiver<()>,
+) -> Option<Ended> {
     loop {
         let why = if cancel.is_cancelled() {
             Ended::Stopped
-        } else if Instant::now() >= deadline {
+        } else if clock.counted(Instant::now()) >= time {
             Ended::Late
         } else {
             match done.recv_timeout(LOOK) {
@@ -232,5 +284,67 @@ fn watch(child: &Child, time: Duration, cancel: &Cancel, done: &Receiver<()>) ->
         };
         child.end();
         return Some(why);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clock_stands_for_the_apps_own_work_and_not_for_ever() {
+        let clock = Clock::begin();
+        let begun = clock.hands().begun;
+        let after = |seconds| begun + Duration::from_secs(seconds);
+        assert_eq!(clock.counted(after(5)), Duration::from_secs(5));
+        // From the fifth second on, and still.
+        clock.hands().stands_since = Some(after(5));
+        assert_eq!(clock.counted(after(30)), Duration::from_secs(5));
+        // Done after twenty, it goes on.
+        *clock.hands() = Hands { begun, stood: Duration::from_secs(20), stands_since: None };
+        assert_eq!(clock.counted(after(30)), Duration::from_secs(10));
+        // Asked for something again and again: a minute of all that is not counted.
+        clock.hands().stands_since = Some(after(30));
+        assert_eq!(clock.counted(after(70)), Duration::from_secs(10));
+        assert_eq!(clock.counted(after(100)), Duration::from_secs(40));
+        clock.stands(|| ());
+        assert!(clock.hands().stands_since.is_none());
+    }
+
+    /// `cat` as the program: it says what it is told.
+    #[cfg(unix)]
+    #[test]
+    fn a_program_is_late_by_its_own_time_only() {
+        use std::io::{Read as _, Write as _};
+        let processes = Processes::new(process::warden::Guard::Nobody).unwrap();
+        let program = Program::new(processes, "/bin/cat");
+        let bounds = Bounds {
+            memory: 1 << 30,
+            processor: Duration::from_secs(10),
+            time: Duration::from_millis(300),
+        };
+        let slow = Duration::from_millis(900);
+        let ask = |talk: &dyn Fn(&Clock)| {
+            program.ask(&bounds, &Cancel::new(), |mut input, mut output, clock| {
+                talk(clock);
+                input.write_all(b"a")?;
+                let mut said = [0];
+                output.read_exact(&mut said)?;
+                Ok(said)
+            })
+        };
+        assert_eq!(ask(&|clock| clock.stands(|| std::thread::sleep(slow))), Ok(*b"a"));
+        assert_eq!(ask(&|_| std::thread::sleep(slow)), Err(Ended::Late));
+        // Nobody waits for it any more: that is heard while the clock stands too.
+        let cancel = Cancel::new();
+        let stopped = program.ask(&bounds, &cancel, |mut input, mut output, clock| {
+            clock.stands(|| {
+                cancel.cancel();
+                std::thread::sleep(slow);
+            });
+            input.write_all(b"a")?;
+            Ok(output.read_exact(&mut [0])?)
+        });
+        assert_eq!(stopped, Err(Ended::Stopped));
     }
 }

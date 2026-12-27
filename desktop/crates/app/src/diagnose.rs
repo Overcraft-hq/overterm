@@ -25,6 +25,7 @@ use gpui::{
     prelude::*, rgb,
 };
 use overterm_editor::Servers;
+use overterm_field::here;
 use overterm_platform::Folder;
 use overterm_platform::process::Processes;
 use overterm_terminal::{Launch, PaneEvent, TerminalPane, TerminalSettings};
@@ -102,7 +103,7 @@ fn follow(
     window: &mut Window,
     cx: &mut Context<Alone>,
 ) {
-    cx.observe_in(configuration, window, move |alone, configuration, window, cx| {
+    here::observe(configuration, window, cx, move |alone, configuration, window, cx| {
         let settings = configuration.read(cx).settings().clone();
         alone.background = background(&settings);
         pane.update(cx, |pane, cx| pane.apply(settings, window, cx));

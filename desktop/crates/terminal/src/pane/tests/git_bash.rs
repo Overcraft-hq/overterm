@@ -61,6 +61,7 @@ fn gits_bash_says_its_folder_the_title_and_has_a_bar_at_the_prompt(cx: &mut Test
             directory: Some(first.clone()),
             shell: Some(shell),
             started: Arc::default(),
+            variables: Vec::new(),
         };
         let (pane, cx) = open_launch(launch, TerminalSettings::default(), cx);
         let said = Arc::new(Mutex::new((PathBuf::new(), String::new())));

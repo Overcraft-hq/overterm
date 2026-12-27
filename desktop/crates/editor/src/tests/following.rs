@@ -93,6 +93,38 @@ fn a_change_is_heard_of(cx: &mut TestAppContext) {
     reads("three\n", &pane, cx);
 }
 
+/// One that isn't there is waited for.
+#[gpui::test]
+fn one_that_is_made_is_heard_of(cx: &mut TestAppContext) {
+    let tree = Tree::new();
+    let new = tree.file.with_file_name("new");
+    let (pane, cx) = tree.open(&new, cx);
+    fs::write(&new, "two\n").unwrap();
+    reads("two\n", &pane, cx);
+    // And followed from then on.
+    fs::write(&new, "three\n").unwrap();
+    reads("three\n", &pane, cx);
+}
+
+/// Saved elsewhere, it is that file which is followed, and the other no more.
+#[gpui::test]
+fn what_was_saved_elsewhere_is_heard_of(cx: &mut TestAppContext) {
+    let tree = Tree::new();
+    let (pane, cx) = tree.open(&tree.file, cx);
+    let new = tree.files.folder.path().canonicalize().unwrap().join("other");
+    fs::create_dir(&new).unwrap();
+    let new = new.join("b");
+    let before = heard(&pane, cx);
+    let saved =
+        cx.update(|window, cx| pane.update(cx, |pane, cx| pane.save_to(new.clone(), window, cx)));
+    cx.run_until_parked();
+    assert_eq!(futures::FutureExt::now_or_never(saved), Some(true));
+    until("followed", cx, |cx| heard(&pane, cx) > before);
+    assert_eq!(tree.followed(), [new.parent().unwrap()]);
+    fs::write(&new, "two\n").unwrap();
+    reads("two\n", &pane, cx);
+}
+
 /// A build beside it: thousands of files, and the interface does nothing.
 #[gpui::test]
 fn what_happens_to_other_files_wakes_nobody(cx: &mut TestAppContext) {
@@ -235,8 +267,11 @@ fn the_last_editor_closed_lets_the_folder_go(cx: &mut TestAppContext) {
     let followed = tree.followed();
     assert_eq!(followed.len(), 1, "one for both: {followed:?}");
     // The first is what its window shows.
-    let empty = open_beside(&tree, &tree.files.folder.path().join("none"), cx);
-    cx.update(|window, cx| window.replace_root(cx, |_, _| super::Shown(empty)));
+    cx.update(|window, cx| {
+        let empty =
+            cx.new(|cx| EditorPane::with_text("", Options::default(), Look::default(), window, cx));
+        window.replace_root(cx, |_, _| super::Shown(empty))
+    });
     drop(first);
     // What was dropped goes with the next thing that happens.
     cx.update(|_, _| ());

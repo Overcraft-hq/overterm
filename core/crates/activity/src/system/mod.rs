@@ -19,6 +19,7 @@ use std::collections::HashMap;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 use std::sync::Arc;
 
+use overterm_platform::process::ProcessId;
 use overterm_terraform::running::Selects;
 
 use crate::command::RawArguments;
@@ -45,6 +46,14 @@ pub fn here() -> Arc<dyn System> {
 #[cfg(windows)]
 pub fn here() -> Arc<dyn System> {
     Arc::new(windows::Windows::new())
+}
+
+/// A process of ours by the name that readings have for it. `None` once it is
+/// over, or where the system says nothing of it.
+pub fn id_of(process: ProcessId) -> Option<Id> {
+    let id = here().process(process.pid())?.id;
+    // Its number may be another's by now, and wasn't if it still is its own.
+    (ProcessId::of(process.pid()) == Some(process)).then_some(id)
 }
 
 /// The same, to change what runs on it: for [`Signals`](crate::signals::Signals)

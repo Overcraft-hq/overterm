@@ -5,6 +5,11 @@ use overterm_lsp::{Encoding, Location, Position, Range};
 
 use super::*;
 
+mod closing;
+#[cfg(unix)]
+mod info;
+mod moving;
+
 /// A window with a file in it, of an app that knows nothing of the person's.
 fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
     // Reading a file is a thread's, which a test's clock doesn't know.
@@ -160,7 +165,13 @@ fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
             let keys = it.keystrokes().iter().map(|key| pressed(key.inner()));
             (keys.collect::<Vec<_>>(), it.action().name())
         };
-        let all: Vec<_> = keys.bindings().map(of).collect();
+        // Those that a menu shows and nobody can press, and what a key does
+        // that has nothing to do, are no keys of their own.
+        let is_real = |it: &&gpui::KeyBinding| {
+            let place = it.predicate().map(|it| format!("{it:?}")).unwrap_or_default();
+            !place.contains("OvertermNowhere") && it.action().name() != "window::Nevermind"
+        };
+        let all: Vec<_> = keys.bindings().filter(is_real).map(of).collect();
         let is_own = |name: &str| name.starts_with("window::");
         let own: Vec<_> = all.iter().filter(|(_, name)| is_own(name)).collect();
         assert!(own.len() > 3);
@@ -411,6 +422,55 @@ fn a_place_in_a_previewed_file_is_in_its_text(cx: &mut TestAppContext) {
     assert!(!is_text && none.is_none());
 }
 
+/// Its tab has the new name, the file is in one tab only, and what can be seen
+/// of it besides its text is the new one's.
+#[gpui::test]
+fn a_file_saved_elsewhere(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = |name: &str| folder.path().join(name);
+    std::fs::write(path("a.txt"), "a,b\n1,2\n").unwrap();
+    std::fs::write(path("open.txt"), "theirs\n").unwrap();
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let editing = cx.update(Editing::isolated);
+    let other = open_of(&editing, path("open.txt"), cx);
+    let window = open_of(&editing, path("a.txt"), cx);
+    let (first, from) = (front(window, cx), editor(window, cx));
+    is_read(&from, cx);
+    let save_to = |name: &str, cx: &mut TestAppContext| {
+        let mut inside = VisualTestContext::from_window(window.into(), cx);
+        let saved = inside.update(|window, cx| {
+            from.update(cx, |editor, cx| editor.save_to(path(name), window, cx))
+        });
+        cx.run_until_parked();
+        saved
+    };
+    // What another window has isn't written over.
+    let saved = save_to("open.txt", cx);
+    assert_eq!(cx.pending_prompt().unwrap().0, "“open.txt” could not be saved");
+    answer("OK", cx);
+    assert_eq!(futures::FutureExt::now_or_never(saved), Some(false));
+    assert_eq!(std::fs::read_to_string(path("open.txt")).unwrap(), "theirs\n");
+    close(other, cx);
+
+    let has_both = |cx: &mut TestAppContext| first.read_with(cx, |it, _| it.has_both());
+    assert!(!has_both(cx));
+    let saved = save_to("b.csv", cx);
+    assert_eq!(futures::FutureExt::now_or_never(saved), Some(true));
+    assert_eq!(tabs(window, cx), ["b.csv"]);
+    assert!(has_both(cx) && first.read_with(cx, |it, _| it.shows_text()));
+    // Going there finds its tab.
+    from.update(cx, |_, cx| cx.emit(EditorEvent::GoTo(place(&path("b.csv"), 1, 0..1))));
+    cx.run_until_parked();
+    assert_eq!((tabs(window, cx).len(), front(window, cx)), (1, first.clone()));
+    // Now nobody has it.
+    save_to("open.txt", cx).detach();
+    answer("Replace", cx);
+    assert_eq!(tabs(window, cx), ["open.txt"]);
+    assert!(!has_both(cx));
+    assert_eq!(std::fs::read_to_string(path("open.txt")).unwrap(), "a,b\n1,2\n");
+}
+
 #[gpui::test]
 fn a_window_with_something_unsaved_asks(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
@@ -537,4 +597,37 @@ fn the_sidebar_is_as_it_was_left(cx: &mut TestAppContext) {
     assert_eq!(shown(another, cx), None);
     let kept = crate::kept::Kept::open(&editing.launch.platform);
     assert!(!kept.sidebar().is_open);
+}
+
+/// Each terminal's programs carry a name that is its alone, and this run's.
+#[gpui::test]
+fn a_panes_programs_are_marked(cx: &mut TestAppContext) {
+    use overterm_activity::origin::{Run, RunKind};
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let editing = cx.update(Editing::isolated);
+    let window = cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
+    let open = |cx: &mut TestAppContext| {
+        let host = editing.clone();
+        window.update(cx, |_, window, cx| host.terminal(None, window, cx).unwrap()).unwrap()
+    };
+    let (one, two) = (open(cx), open(cx));
+    let tag = |pane: &_, cx: &TestAppContext| editing.panes.read_with(cx, |it, _| it.tag(pane));
+    let (first, second) = (tag(&one, cx).unwrap(), tag(&two, cx).unwrap());
+    assert_ne!(first, second);
+    // A name the bridge takes as well.
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    assert!(first.len() <= 64 && first.chars().all(is_plain), "{first}");
+    let variables = editing.panes.read_with(cx, |it, _| it.variables(&first));
+    let [(tab, said), (run, by)] = &variables[..] else { panic!("{variables:?}") };
+    assert_eq!((tab.as_str(), &**said, run.as_str()), ("OVERTERM_TAB_ID", &*first, "OVERTERM_RUN"));
+    let run: Run = by.parse().unwrap();
+    assert_eq!((run.kind, run.id.pid), (RunKind::Isolated, std::process::id()));
+    // One that is gone is forgotten.
+    let count = |cx: &TestAppContext| editing.panes.read_with(cx, |it, _| it.len());
+    assert_eq!(count(cx), 3);
+    drop((one, two));
+    cx.run_until_parked();
+    cx.update(|_| {});
+    assert_eq!(count(cx), 1);
 }

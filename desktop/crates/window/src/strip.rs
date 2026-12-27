@@ -5,21 +5,22 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
-use ghostty_config::Action;
 use gpui::accesskit::Role;
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, Context, Div, ElementId, Entity, FontWeight, Hsla,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
-    ScrollHandle, SharedString, Stateful, Subscription, WeakEntity, Window, black, canvas, div,
-    prelude::*, px,
+    ScrollEvent, ScrollHandle, SharedString, Stateful, Subscription, WeakEntity, Window, black,
+    canvas, div, prelude::*, px,
 };
 use overterm_layout::{Frames, GroupId, Mark, Piece, Span, Tab, TabId, Tabs, grace_words};
 
-use crate::card::{TEXT, button, tip, with_key};
+use crate::card::{TEXT, button, keeps_keyboard, tip, with_key};
+use crate::commands::{NewTab, NextAttention, ReopenTab};
+use crate::hover::Hover;
 use crate::icons::{Icon, icon};
 use crate::island;
-use crate::keys::{self, NextAttention, ReopenTab};
 use crate::theme::{ChromeTheme, color, status};
 use crate::tile;
 use crate::title_bar::{self, End, Space};
@@ -113,18 +114,25 @@ struct Press {
     at: Option<Pixels>,
     /// The island a dragged tab is over.
     over: Option<GroupId>,
+    /// The tab that was in front: one is dropped onto its panes.
+    front: Option<TabId>,
+    /// It is over one of them, and not in the strip.
+    is_out: bool,
     /// The second press of two.
     twice: bool,
 }
 
 pub(crate) struct Strip {
-    workspace: WeakEntity<Workspace>,
+    pub(crate) workspace: WeakEntity<Workspace>,
     pub(crate) places: Places,
     scroll: ScrollHandle,
     /// The tab last selected, to be scrolled to when it is another.
     shown: Option<TabId>,
     reveal: Rc<Cell<bool>>,
     press: Option<Press>,
+    pub(crate) hover: Option<Hover>,
+    /// When the last card went.
+    pub(crate) hid: Option<Instant>,
     space: Space,
     _observing: [Subscription; 3],
 }
@@ -143,6 +151,8 @@ impl Strip {
             shown: None,
             reveal: Rc::default(),
             press: None,
+            hover: None,
+            hid: None,
             space: Space::default(),
             _observing: [
                 cx.observe(workspace, |_, _, cx| cx.notify()),
@@ -185,7 +195,17 @@ impl Strip {
         let from = event.position;
         let start = self.places.get(part).map_or(from.x, |it| it.left());
         let twice = event.click_count == 2;
-        self.press = Some(Press { part, from, held: from.x - start, at: None, over: None, twice });
+        let front = self.workspace.upgrade().and_then(|it| it.read(cx).tabs.selected_id());
+        self.press = Some(Press {
+            part,
+            from,
+            held: from.x - start,
+            at: None,
+            over: None,
+            front,
+            is_out: false,
+            twice,
+        });
         cx.notify();
     }
 
@@ -196,18 +216,25 @@ impl Strip {
         if event.pressed_button != Some(MouseButton::Left) {
             // Let go of where nobody told us.
             self.press = None;
+            self.tell(cx, |it, _| it.dropping = None);
             return cx.notify();
         }
-        let (part, at) = (press.part, event.position.x);
+        let (part, at, front) = (press.part, event.position.x, press.front);
         if press.at.is_none() && (event.position - press.from).magnitude() < STILL {
             return;
         }
         let begins = press.at.replace(at).is_none();
         let frames = self.places.frames();
-        let mut over = None;
+        let (mut over, mut is_out) = (None, false);
         self.tell(cx, |it, cx| {
             if let (true, Part::Tab(tab)) = (begins, part) {
                 it.go_to(tab, window, cx);
+            }
+            if let Part::Tab(tab) = part {
+                is_out = it.drag_over(tab, front, event.position, window, cx);
+                if is_out {
+                    return;
+                }
             }
             let before = it.tabs.strip();
             match part {
@@ -219,7 +246,7 @@ impl Strip {
             }
         });
         if let Some(press) = &mut self.press {
-            press.over = over;
+            (press.over, press.is_out) = (over, is_out);
         }
         cx.notify();
     }
@@ -232,6 +259,7 @@ impl Strip {
         let at = event.position.x;
         let frames = self.places.frames();
         self.tell(cx, |it, cx| match (press.part, press.at) {
+            _ if it.drop_dragged(window, cx) => {}
             (Part::Tab(tab), Some(_)) => {
                 it.tabs.drop_tab(tab, at.into(), &frames);
                 it.settle(window, cx);
@@ -250,6 +278,12 @@ impl Strip {
         });
     }
 
+    /// What was dragged stays where it is.
+    pub(crate) fn let_go(&mut self, cx: &mut Context<Self>) {
+        self.press = None;
+        cx.notify();
+    }
+
     /// The pointer everywhere in the window, for as long as a button is held:
     /// a drag goes on past the strip's edge.
     fn listen(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -263,6 +297,18 @@ impl Strip {
                         let _ = strip.update(cx, |it, cx| it.moved(event, window, cx));
                     }
                 });
+                let strip = this.clone();
+                window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
+                    if phase.capture() {
+                        let _ = strip.update(cx, Self::unhover);
+                    }
+                });
+                let strip = this.clone();
+                window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| {
+                    if phase.capture() {
+                        let _ = strip.update(cx, Self::unhover);
+                    }
+                });
                 window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     if phase.capture() && event.button == MouseButton::Left {
                         let _ = this.update(cx, |it, cx| it.released(event, window, cx));
@@ -272,6 +318,12 @@ impl Strip {
         )
         .absolute()
         .size_0()
+    }
+
+    /// Whether the empty space is held, for the window to be moved by.
+    #[cfg(all(test, not(windows)))]
+    pub fn moves_window(&self) -> bool {
+        self.space != Space::default()
     }
 
     /// The part of the bar the tabs are seen in.
@@ -333,7 +385,8 @@ impl Strip {
             // Its place stays empty while its likeness follows the pointer.
             .when(dragged, |it| it.opacity(0.0))
             .when(renaming.is_none(), |element| {
-                element.tooltip(tip(card.says(), &theme)).on_mouse_down(
+                let hovered = cx.listener(move |this, inside, _, cx| this.hovered(id, *inside, cx));
+                element.on_hover(hovered).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event, window, cx| {
                         this.pressed(id.into(), event, window, cx);
@@ -359,13 +412,14 @@ impl Strip {
                 .px(px(2.0))
                 .child(element.children(close))
                 .children(under.map(|it| self.naming(it, &theme, cx)))
+                .children(self.info(id, it, cx))
                 .into_any_element(),
         )
     }
 
     /// The likeness of what is dragged, where the pointer has it.
     fn ghost(&self, it: &Workspace, cx: &App) -> Option<impl IntoElement + use<>> {
-        let press = self.press.as_ref()?;
+        let press = self.press.as_ref().filter(|it| !it.is_out)?;
         let at = press.at?;
         let shadow = BoxShadow::new(px(0.), px(2.), black().opacity(0.25)).blur_radius(px(6.));
         let (likeness, height, inset) = match press.part {
@@ -383,8 +437,8 @@ impl Strip {
     }
 
     fn new_tab(&self, it: &Workspace, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let key = keys::words_of(&Action::NewTab, &it.settings.keybinds);
-        let new = button("new tab", Icon::PLUS, px(28.0), with_key("New Tab", key), &it.theme);
+        let says = it.says::<NewTab>(false, cx);
+        let new = button("new tab", Icon::PLUS, px(28.0), says, &it.theme);
         let more = button("more tabs", Icon::DOWN, px(18.0), "Other ways to open one", &it.theme);
         div()
             .flex()
@@ -399,6 +453,53 @@ impl Strip {
             .child(more.on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
                 this.tell(cx, |it, cx| it.new_menu(event.position(), window, cx));
             })))
+    }
+
+    /// The tabs whose programs are stopped: they are soon forgotten.
+    fn suspended(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let count = it.suspended().len();
+        if count == 0 {
+            return None;
+        }
+        let theme = it.theme;
+        let ground = theme.text2.opacity(0.14);
+        let chip = chip("suspended", Icon::PAUSED, count.to_string().into(), theme.text2, ground)
+            .aria_label(format!("{count} suspended"))
+            .tooltip(tip("Suspended tabs: what runs in them is stopped", &theme))
+            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                this.tell(cx, |it, cx| it.suspended_menu(event.position(), window, cx));
+            }));
+        Some(chip)
+    }
+
+    /// The islands put away: nothing else in the strip says that they are
+    /// there, and that they run on.
+    fn stashed(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let count = it.tabs.stashed().count();
+        if count == 0 {
+            return None;
+        }
+        let theme = it.theme;
+        let ground = theme.text2.opacity(0.14);
+        let words = if count == 1 { "1 stashed group" } else { &format!("{count} stashed groups") };
+        let chip = chip("stashed", Icon::SHELF, count.to_string().into(), theme.text2, ground)
+            .aria_label(words.to_owned())
+            .tooltip(tip("Stashed groups: what runs in them runs on", &theme))
+            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                this.tell(cx, |it, cx| it.shelf_menu(event.position(), window, cx));
+            }));
+        Some(chip)
+    }
+
+    /// All the app's menus, where the system has no bar for them.
+    fn menus(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        if it.host.menus().is_empty() {
+            return None;
+        }
+        let menus = button("menus", Icon::MENU, px(28.0), "Menu", &it.theme).mr(px(6.0));
+        Some(menus.on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+            this.tell(cx, |it, cx| it.menus_menu(event.position(), window, cx));
+        })))
     }
 
     /// Tabs that want you, counted: those scrolled out of the strip say
@@ -417,7 +518,7 @@ impl Strip {
         }
         let theme = it.theme;
         let ground = color(status::WAITING).opacity(if theme.is_dark { 0.16 } else { 0.18 });
-        let key = keys::words_of_own::<NextAttention>(cx);
+        let key = it.key_of::<NextAttention>(cx);
         let chip =
             chip("attention", Icon::WAITS, said.join(" · ").into(), theme.orange_text, ground)
                 .tooltip(tip(with_key("Tabs that want you", key), &theme))
@@ -433,7 +534,7 @@ impl Strip {
         let left = closing.last()?.until.saturating_duration_since(cx.background_executor().now());
         let words = format!("{} closed · {}", closing.len(), grace_words(left));
         let theme = it.theme;
-        let key = keys::words_of_own::<ReopenTab>(cx);
+        let key = it.key_of::<ReopenTab>(cx);
         let says = with_key("Closed, still running. Reopen the last one", key);
         let chip = chip("closing", Icon::BACK_IN_TIME, words.into(), theme.text, theme.tab)
             .tooltip(tip(says, &theme))
@@ -481,7 +582,6 @@ pub(crate) struct Card {
     title: SharedString,
     /// What it asks, shown in the title's place.
     question: Option<SharedString>,
-    folder: Option<SharedString>,
     /// Said by the selected one alone.
     branch: Option<SharedString>,
     state: &'static str,
@@ -490,6 +590,7 @@ pub(crate) struct Card {
     color: Option<Hsla>,
     pinned: bool,
     muted: bool,
+    suspended: bool,
     selected: bool,
     marked: bool,
     unsaved: bool,
@@ -508,14 +609,14 @@ impl Card {
             nested: tab.group().is_some(),
             title: tab.title().to_owned().into(),
             question: tab.activity.question().map(Into::into),
-            folder: tab.directory.as_ref().map(|it| it.display().to_string().into()),
             branch: branch.map(|it| it.to_owned().into()),
-            state: tab.activity.words(),
+            state: if it.is_suspended(tab) { "Suspended" } else { tab.activity.words() },
             tiles: it.tiles(tab),
             activity: tab.activity.clone(),
             color: tab.color.map(|it| color(it.rgb())),
             pinned: tab.is_pinned(),
             muted: tab.muted,
+            suspended: it.is_suspended(tab),
             selected,
             marked: it.tabs.is_marked(tab.id),
             unsaved: panes.any(|it| it.item().is_some_and(|it| it.is_unsaved(cx))),
@@ -526,14 +627,10 @@ impl Card {
         format!("tab {}", self.id.number()).into()
     }
 
-    /// Over the tab: its whole name, where it is, how it is.
-    pub fn says(&self) -> SharedString {
-        let state = (self.state != "Idle").then_some(self.state);
-        let note = self.activity.note().or(state);
-        let muted = self.muted.then_some("Muted");
-        let (folder, branch) = (self.folder.as_deref(), self.branch.as_deref());
-        let lines = [Some(self.title.as_ref()), note, muted, folder, branch];
-        lines.into_iter().flatten().collect::<Vec<_>>().join("\n").into()
+    /// The branch it says, or nothing.
+    #[cfg(test)]
+    pub fn branch(&self) -> &str {
+        self.branch.as_deref().unwrap_or_default()
     }
 
     fn measures(&self) -> (Pixels, Pixels) {
@@ -585,6 +682,7 @@ impl Card {
                         Some(field) => div().flex_auto().min_w(px(90.0)).child(field),
                         None => self.name(),
                     })
+                    .when(self.suspended, |it| it.child(icon(Icon::PAUSED, px(12.0), theme.text3)))
                     .when(self.muted, |it| it.child(icon(Icon::MUTED, px(11.0), theme.text3)))
                     .children(self.branch.clone().map(|branch| {
                         // Short of room, it gives way before the name does.
@@ -617,7 +715,11 @@ impl Card {
                 name.text_ellipsis().text_color(theme.orange_text).child(question.clone())
             }
             None => {
-                let ink = if self.selected { theme.text } else { theme.text2 };
+                let ink = match (self.suspended, self.selected) {
+                    (true, _) => theme.text3,
+                    (_, true) => theme.text,
+                    _ => theme.text2,
+                };
                 name.text_ellipsis_middle().text_color(ink).child(self.title.clone())
             }
         }
@@ -634,7 +736,10 @@ impl Card {
             Some(tile) => tile::breathing(tile),
             None => tile::bare(&self.tiles, self.color, self.selected, theme).into_any_element(),
         };
-        let muted = self.muted.then(|| icon(Icon::MUTED, px(9.0), theme.text3));
+        let muted = match self.suspended {
+            true => Some(icon(Icon::PAUSED, px(10.0), theme.text2)),
+            false => self.muted.then(|| icon(Icon::MUTED, px(9.0), theme.text3)),
+        };
         div()
             .relative()
             .flex()
@@ -731,6 +836,7 @@ impl Render for Strip {
             .items_center()
             .size_full()
             .bg(theme.card)
+            .map(keeps_keyboard)
             .on_mouse_down(MouseButton::Left, press)
             .on_mouse_down(MouseButton::Right, |event, window, _| {
                 Space::menu(event.position, window);
@@ -742,8 +848,12 @@ impl Render for Strip {
             .child(self.new_tab(it, cx))
             .children(self.closing(it, cx))
             .children(self.attention(it, cx))
+            .children(self.suspended(it, cx))
+            .children(self.stashed(it, cx))
+            .children(self.menus(it, cx))
             .children(buttons(End::Right))
             .children(self.ghost(it, cx))
+            .children(self.hover_card(it, cx))
             .child(self.listen(cx));
         title_bar::caption(strip, window).into_any_element()
     }

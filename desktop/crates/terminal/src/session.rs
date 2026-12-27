@@ -3,7 +3,7 @@
 
 use futures::channel::mpsc;
 use ghostty_vt::{Event, SharedTerminal, Size};
-use overterm_platform::process::{Command, Exit, Processes, Pty, PtySize};
+use overterm_platform::process::{Command, Exit, ProcessId, Processes, Pty, PtySize};
 use std::io::Read as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc as queue;
@@ -144,6 +144,11 @@ impl Session {
             lock(&session.shared.news).ended = Some(Ended::Failed(error.to_string()));
         }
         session
+    }
+
+    /// The program, from when it runs. One that is over keeps its name.
+    pub fn root(&self) -> Option<ProcessId> {
+        lock(&self.shared.pty).as_ref().map(|pty| pty.id())
     }
 
     /// Bytes for the program, in the order they are given.

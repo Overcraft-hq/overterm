@@ -246,8 +246,20 @@ fn an_island_goes_on_the_shelf_and_back(cx: &mut TestAppContext) {
     stage.update(|it, window, cx| it.new_menu(point(px(500.0), px(40.0)), window, cx));
     let line = stage.menu().into_iter().find(|it| it.starts_with("Restore")).unwrap();
     assert_eq!(line, "Restore “shop”");
+    stage.cx.simulate_keystrokes("escape");
+    // The chip at the strip's end has the same, and is gone with the last.
+    let width = stage.cx.update(|window, _| window.viewport_size().width);
+    let own = if cfg!(windows) { 138.0 } else { 0.0 };
+    let chip = point(width - px(own + 24.0), px(26.0));
+    stage.click(chip);
+    assert_eq!(stage.menu(), ["Restore “shop”"]);
+    let said = stage.read(|it, cx| it.menu().unwrap().read(cx).keys());
+    assert!(said[0].as_ref().unwrap().starts_with("2 tabs · all idle · "), "{said:?}");
     stage.choose(&line);
     assert!(stage.is_drawn(ids[2]));
+    stage.click(chip);
+    assert_eq!(stage.menu()[0], "New Tab");
+    stage.cx.simulate_keystrokes("escape");
     // The only one there is, on the shelf: a window has a tab.
     let rest = stage.ids()[0];
     stage.close(rest);
@@ -347,6 +359,7 @@ fn what_an_islands_menu_offers(cx: &mut TestAppContext) {
         "Focus on This Group",
         "Stash Group",
         "-",
+        "Move Group to New Window",
         "Ungroup",
         "Close Group (2 tabs)",
     ];

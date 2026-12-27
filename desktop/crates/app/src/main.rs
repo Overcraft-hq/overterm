@@ -13,6 +13,8 @@ mod document;
 mod editing;
 mod host;
 mod kept;
+mod menu_bar;
+mod panes;
 mod session;
 
 use config::Configuration;
@@ -23,6 +25,8 @@ use overterm_editor::Servers;
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::Launch;
+use overterm_window::Where;
+use overterm_window::commands::NewWindow;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,29 +60,40 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     })
     .detach();
     let editing = Editing::new(launch, configuration, servers, cx);
-    let session = editing.session.clone();
+    // With no window in front there is still a menu to ask for one.
+    let another = editing.clone();
+    cx.on_action(move |_: &NewWindow, cx| {
+        // It is heard by the window in front, but for one that is minimized.
+        let others = overterm_window::windows(cx);
+        let last = others.last().and_then(|it| it.read(cx).ok()?.place().cloned());
+        let place = last.map(Where::Beside).unwrap_or_default();
+        host::open_window(another.clone(), First::Terminal(None), &place, cx).detach();
+    });
+    let (session, panes) = (editing.session.clone(), editing.panes.clone());
     cx.on_app_quit(move |cx| {
         session.update(cx, |session, cx| session.quits(cx));
+        panes.update(cx, |panes, _| panes.resume_all());
         std::future::ready(())
     })
     .detach();
     let left = editing.session.update(cx, |session, _| session.left());
-    let mut windows: Vec<First> = left.into_iter().map(|it| First::Session(Box::new(it))).collect();
+    let mut windows: Vec<_> = left.into_iter().map(host::again).collect();
     // The file is for the window in front, where that has others already.
     let file = match (file, windows.is_empty()) {
         (Some(file), true) => {
-            windows.push(First::File(file));
+            windows.push((First::File(file), Where::Middle));
             None
         }
         (file, _) => file,
     };
     if windows.is_empty() {
-        windows.push(First::Terminal(None));
+        windows.push((First::Terminal(None), Where::Middle));
     }
     cx.spawn(async move |cx| {
         let mut front = None;
-        for first in windows {
-            let opened = cx.update(|cx| host::open_window(editing.clone(), first, cx)).await;
+        for (first, place) in windows {
+            let opened =
+                cx.update(|cx| host::open_window(editing.clone(), first, &place, cx)).await;
             front = front.or(opened);
         }
         let Some(front) = front else { std::process::exit(1) };
@@ -95,12 +110,13 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
 
 /// The keys of the app's parts, and the one that is the app's wherever the
 /// keyboard is, unless the person's configuration has it do something else.
-/// Ghostty's are among a pane's settings.
+/// Ghostty's are among a pane's settings. A Mac's menus show them.
 fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     let configuration = configuration.read(cx);
     let quits = configuration.quits();
     let keybinds = configuration.settings().keybinds.clone();
     cx.clear_key_bindings();
+    menu_bar::bind_keys(&keybinds, cx);
     overterm_window::bind_keys(&keybinds, &host::PANELS, cx);
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);
@@ -109,6 +125,10 @@ fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     if quits {
         let key = if cfg!(target_os = "macos") { "cmd-q" } else { "ctrl-shift-q" };
         cx.bind_keys([KeyBinding::new(key, Quit, None)]);
+    }
+    // Each line is given its key as the bar is made.
+    if cfg!(target_os = "macos") {
+        cx.set_menus(menu_bar::menus());
     }
 }
 
@@ -137,6 +157,7 @@ fn main() {
         }
         overterm_editor::init(cx);
         cx.on_action(|_: &Quit, cx| overterm_window::quit(cx));
+        menu_bar::answer(platform.is_isolated(), cx);
         // None starts before a file is open that has one.
         let servers = Servers::new(&platform, processes.clone(), platform.environment());
         let servers = Arc::new(servers);
@@ -153,7 +174,9 @@ fn main() {
         })
         .detach();
         let started = Default::default();
-        let launch = Launch { platform, processes, directory: None, shell: None, started };
+        let variables = Vec::new();
+        let launch =
+            Launch { platform, processes, directory: None, shell: None, started, variables };
         #[cfg(feature = "diagnose")]
         if let Some(folder) = diagnose::asked() {
             diagnose::run(folder, launch, servers, cx);
@@ -172,5 +195,6 @@ fn isolated() -> Launch {
         directory: None,
         shell: None,
         started: Default::default(),
+        variables: Vec::new(),
     }
 }

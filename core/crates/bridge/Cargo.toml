@@ -30,3 +30,4 @@ zeroize.workspace = true
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
 overterm-cli = { path = "../cli" }
+overterm-platform = { path = "../platform" }

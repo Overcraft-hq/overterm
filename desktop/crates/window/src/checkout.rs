@@ -90,7 +90,7 @@ impl Workspace {
 
     /// The branch a tab says: what was last heard, while it is asked anew too,
     /// but not outside of that checkout.
-    pub(crate) fn branch(&self, tab: &Tab) -> Option<&str> {
+    pub fn branch(&self, tab: &Tab) -> Option<&str> {
         let checkout = self.checkouts.get(&tab.id)?;
         let directory = tab.directory.as_ref().filter(|it| it.starts_with(&checkout.top));
         directory.and(checkout.branch.as_deref())

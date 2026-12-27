@@ -7,7 +7,7 @@ use gpui::{
     App, Context, Entity, Focusable as _, Pixels, Point, PromptLevel, Subscription, Window,
     prelude::*,
 };
-use overterm_field::{Field, FieldColors, FieldEvent};
+use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::Opening;
 use overterm_window::{Entry, MenuItem, OpenFile, REVEAL};
 
@@ -219,7 +219,7 @@ impl FilesPanel {
         }
         let focus = field.focus_handle(cx);
         let listening = [
-            cx.subscribe_in(&field, window, |this, field, event, window, cx| match event {
+            here::subscribe(&field, window, cx, |this, field, event, window, cx| match event {
                 FieldEvent::Entered(_) => this.end_naming(window, cx),
                 FieldEvent::Escaped => this.leave_naming(window, cx),
                 event => {
@@ -288,7 +288,7 @@ impl FilesPanel {
         });
         cx.spawn_in(window, async move |this, cx| {
             let done = done.await;
-            let _ = this.update_in(cx, |this, window, cx| this.named(what, done, open, window, cx));
+            here::update(&this, cx, |this, window, cx| this.named(what, done, open, window, cx));
         })
         .detach();
     }
@@ -353,7 +353,7 @@ impl FilesPanel {
             }
             let folder = path.parent().map(Path::to_owned).unwrap_or_default();
             let put = cx.background_executor().spawn(async move { trash.put(&path) }).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            here::update(&this, cx, |this, window, cx| {
                 match put {
                     Ok(_) if open.is_empty() => {}
                     Ok(_) => {

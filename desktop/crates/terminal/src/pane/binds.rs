@@ -246,7 +246,7 @@ impl TerminalPane {
         (pages * f32::from(self.size.rows)) as isize
     }
 
-    fn go(&mut self, to: Scroll, cx: &mut Context<Self>) {
+    pub(super) fn go(&mut self, to: Scroll, cx: &mut Context<Self>) {
         self.rest();
         self.link = None;
         self.terminal.with(|terminal| terminal.scroll(to));

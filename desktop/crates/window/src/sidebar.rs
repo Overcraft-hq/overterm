@@ -10,8 +10,9 @@ use gpui::{
 use overterm_layout::Sidebar;
 
 use crate::card::{GAP, card, tip, with_key};
+use crate::commands::{ToggleSidebar, command};
 use crate::icons::{Icon, icon};
-use crate::keys::{self, ToggleSidebar};
+use crate::keys;
 use crate::panel::{About, Front, Panel, Stands};
 use crate::theme::ChromeTheme;
 use crate::workspace::Workspace;
@@ -215,9 +216,9 @@ impl Workspace {
             which.into_iter().map(button).collect::<Vec<_>>()
         };
         let (beside, over) = (buttons(Stands::Beside), buttons(Stands::Over));
-        let says = with_key("Hide Sidebar", keys::words_of_own::<ToggleSidebar>(cx));
+        let says = self.says::<ToggleSidebar>(true, cx);
         let hide = self
-            .rail_button("Hide Sidebar", Icon::SIDEBAR, says, false)
+            .rail_button(command::<ToggleSidebar>().when(true), Icon::SIDEBAR, says, false)
             .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx)));
         div()
             .flex()

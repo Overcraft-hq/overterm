@@ -3,8 +3,11 @@
 
 mod activity;
 mod closing;
+mod dropping;
 mod groups;
+mod hover;
 mod list;
+mod moving;
 mod names;
 mod random;
 mod session;

@@ -544,7 +544,7 @@ impl EditorPane {
         });
         self.marks.reverting = Some(cx.spawn_in(window, async move |pane, cx| {
             let made = made.await;
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                 pane.marks.reverting = None;
                 match made {
                     Some((change, at)) if pane.document.buffer().version() == version => {

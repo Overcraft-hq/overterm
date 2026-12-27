@@ -542,3 +542,26 @@ fn closing_never_selects_a_tab_nobody_sees() {
     strip.tabs.set_pinned(strip.id("s1"), true);
     assert_eq!(strip.selected(), "s1");
 }
+
+/// What a question says of the tabs that the strip hides.
+#[test]
+fn why_a_tab_isnt_there() {
+    let mut strip = Strip::of("a b c d e f g");
+    let (shop, web) = (strip.group("b c", "shop-api"), strip.group("d", "web"));
+    let docs = strip.group("e", "docs");
+    let hidden = |strip: &Strip| {
+        let all: Vec<TabId> = strip.tabs.iter().map(|it| it.id).collect();
+        strip.tabs.why_hidden(&all)
+    };
+    assert_eq!(hidden(&strip), Vec::<String>::new());
+    strip.tabs.stash(shop, SystemTime::now());
+    strip.tabs.set_collapsed(web, true);
+    let mut said = hidden(&strip);
+    said.sort();
+    assert_eq!(said, ["“shop-api” (stashed)", "“web” (collapsed)"]);
+    strip.tabs.unstash(shop);
+    strip.tabs.set_collapsed(web, false);
+    strip.tabs.set_focused(Some(docs));
+    let outside = "“shop-api”, “web”, 3 loose tabs (outside the focused “docs”)";
+    assert_eq!(hidden(&strip), [outside]);
+}

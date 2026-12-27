@@ -91,7 +91,6 @@ impl ModelView {
         &mut self.viewing
     }
 
-    #[cfg(any(test, feature = "diagnose"))]
     pub fn surface(&self) -> &Entity<Surface<Drawer>> {
         &self.surface
     }

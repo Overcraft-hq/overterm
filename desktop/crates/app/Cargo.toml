@@ -30,10 +30,13 @@ gpui.workspace = true
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 image = { workspace = true, features = ["png"], optional = true }
 jiff.workspace = true
+overterm-activity = { path = "../../../core/crates/activity" }
 overterm-editor = { path = "../editor" }
+overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
 overterm-fonts = { path = "../fonts" }
 overterm-git = { path = "../../../core/crates/git" }
+overterm-info = { path = "../info" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-masking = { path = "../../../core/crates/masking" }
 overterm-platform = { path = "../../../core/crates/platform" }
@@ -47,7 +50,7 @@ tempfile.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 # What a window's colours mean, and how thick letters are: GPUI has no say.
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSButton", "NSControl", "NSResponder", "NSView", "NSWindow", "objc2-quartz-core"] }
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSButton", "NSControl", "NSResponder", "NSView", "NSWindow", "objc2-quartz-core"] }
 objc2-core-graphics = { workspace = true, features = ["CGColorSpace"] }
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"] }

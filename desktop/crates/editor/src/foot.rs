@@ -1,7 +1,8 @@
 //! The line at the pane's foot: Vim's last one, what came of a question, the
-//! problem the caret is on, how many there are, and how it stands with the
-//! language server. A pane with neither Vim's keys nor a server for its file
-//! has none until there is something to say.
+//! problem the caret is on or else who last changed its line, how many problems
+//! there are, and how it stands with the language server. A pane with neither
+//! Vim's keys nor a server for its file, nor a commit that has it, has none until
+//! there is something to say.
 
 use gpui::{AnyElement, Context, Role, SharedString, div, prelude::*, px};
 
@@ -12,7 +13,7 @@ impl EditorPane {
     pub(crate) fn foot(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (look, vim, server) = (&self.look, self.last_line(), self.server_words());
         let said = self.said.as_ref();
-        if vim.is_none() && server.is_none() && said.is_none() {
+        if vim.is_none() && server.is_none() && said.is_none() && !self.tells_who() {
             return None;
         }
         // What Vim says, or is typed to it, has the place to itself.
@@ -67,6 +68,8 @@ impl EditorPane {
                 .child(words.clone())
         });
         let is_filled = !is_free || problem.is_some() || said.is_some();
+        let who = if is_filled { None } else { self.who_line(cx) };
+        let is_filled = is_filled || who.is_some();
         let pending = vim.as_ref().map(|vim| vim.pending.clone());
         let count = count.map(|count| {
             self.button("problems", count.clone(), "Problems in This File")
@@ -99,6 +102,7 @@ impl EditorPane {
                 .children(line)
                 .children(said)
                 .children(problem)
+                .children(who)
                 .when(!is_filled, |foot| foot.child(div().flex_1()))
                 .children(pending.map(|keys| {
                     div().flex_none().whitespace_nowrap().text_color(look.dim).child(keys)
