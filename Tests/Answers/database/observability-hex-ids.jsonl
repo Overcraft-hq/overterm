@@ -1,0 +1,6 @@
+{"answer":"0123456789abcdef","input":{"text":"0123456789ABCDEF"}}
+{"answer":"0000000000000001","input":{"text":"AAAAAAAAAAE="}}
+{"answer":"not base64!","input":{"text":"not base64!"}}
+{"answer":"0123456789abcdef0123456789abcdef","input":{"text":"0123456789abcdef0123456789abcdef"}}
+{"answer":"0123456789abcde","input":{"text":"0123456789abcde"}}
+{"answer":"","input":{"text":""}}

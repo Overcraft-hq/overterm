@@ -3,6 +3,7 @@
 //! Every engine's client reads the same shapes: SQL as text ([`sql`]), places
 //! in it as UTF-16 offsets, as the editor and Swift's `NSRange` count them.
 
+pub mod bson;
 mod collation;
 pub mod completion;
 pub mod connection;
@@ -14,7 +15,10 @@ pub mod error_place;
 pub mod export;
 pub mod format;
 mod json;
+pub mod kafka_wire;
+pub mod mongo;
 pub mod number;
+pub mod observability;
 pub mod parameters;
 pub mod redis;
 pub mod result;

@@ -21,6 +21,11 @@ pub fn serialization_pretty(value: &Value) -> String {
     write(value, Style { pretty: true, escape_slashes: true, open_empty: true })
 }
 
+/// `JSONSerialization`, `.prettyPrinted`, `.sortedKeys` and `.withoutEscapingSlashes`.
+pub fn serialization_pretty_unescaped(value: &Value) -> String {
+    write(value, Style { pretty: true, escape_slashes: false, open_empty: true })
+}
+
 /// `JSONSerialization`, `.sortedKeys` and `.withoutEscapingSlashes`, compact.
 pub fn serialization_compact(value: &Value) -> String {
     write(value, Style { pretty: false, escape_slashes: false, open_empty: false })

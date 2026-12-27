@@ -284,28 +284,60 @@ impl Reader<'_> {
 /// The text as JSON, an object or an array at the top as
 /// `JSONSerialization` wants one; `None` where it would refuse it.
 pub fn parse_json(text: &str) -> Option<Json> {
+    parse_json_fragment(text).filter(|it| matches!(it, Json::Object(_) | Json::Array(_)))
+}
+
+/// The text as JSON of any kind at the top (`.fragmentsAllowed`).
+pub fn parse_json_fragment(text: &str) -> Option<Json> {
     let mut reader = Reader { bytes: text.as_bytes(), at: 0 };
-    reader.space();
-    if !matches!(reader.bytes.get(reader.at), Some(b'{' | b'[')) {
-        return None;
-    }
     let value = reader.value(0)?;
     reader.space();
     (reader.at == reader.bytes.len()).then_some(value)
 }
 
+/// `JSONSerialization`'s objects compared as `NSObject`s are: numbers by
+/// value (a boolean as 1 or 0), objects whatever their keys' order.
+pub fn json_equal(a: &Json, b: &Json) -> bool {
+    let number = |value: &Json| match value {
+        Json::Integer(digits) => digits.parse::<f64>().ok(),
+        Json::Float(it) => Some(*it),
+        Json::Bool(it) => Some(if *it { 1.0 } else { 0.0 }),
+        _ => None,
+    };
+    match (a, b) {
+        (Json::Null, Json::Null) => true,
+        (Json::String(x), Json::String(y)) => x == y,
+        (Json::Integer(x), Json::Integer(y)) if x == y => true,
+        (Json::Array(x), Json::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| json_equal(x, y))
+        }
+        (Json::Object(x), Json::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(key, value)| b.get(key).is_some_and(|other| json_equal(value, other)))
+        }
+        _ => matches!((number(a), number(b)), (Some(x), Some(y)) if x == y),
+    }
+}
+
 /// `printf`'s `%.17g`, as `JSONSerialization` writes a double.
 fn g17(value: f64) -> String {
+    gn(value, 17)
+}
+
+/// `printf`'s `%.<precision>g`.
+pub fn gn(value: f64, precision: usize) -> String {
     if value == 0.0 {
         return "0".into();
     }
-    let scientific = format!("{value:.16e}");
+    let precision = precision.max(1);
+    let scientific = format!("{value:.*e}", precision - 1);
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     let exponent: i32 = exponent.parse().unwrap_or(0);
     let negative = mantissa.starts_with('-');
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
     let sign = if negative { "-" } else { "" };
-    if !(-4..17).contains(&exponent) {
+    if exponent < -4 || exponent >= precision as i32 {
         let rest = digits[1..].trim_end_matches('0');
         let point = if rest.is_empty() { String::new() } else { format!(".{rest}") };
         let exponent_sign = if exponent < 0 { '-' } else { '+' };
@@ -478,9 +510,27 @@ fn write_json(out: &mut String, value: &Json, indent: usize) {
 /// Written as the importers write JSON again: indented by two, keys
 /// sorted, `"key": value`.
 pub fn pretty_json(value: &Json) -> String {
+    serialized(value).replace("\" : ", "\": ")
+}
+
+/// `JSONSerialization`'s own `.prettyPrinted, .sortedKeys`: `"key" : value`.
+pub fn serialized(value: &Json) -> String {
+    if !is_valid(value) {
+        // JSONSerialization refuses a NaN or an infinity (from YAML).
+        return String::new();
+    }
     let mut out = String::new();
     write_json(&mut out, value, 0);
-    out.replace("\" : ", "\": ")
+    out
+}
+
+fn is_valid(value: &Json) -> bool {
+    match value {
+        Json::Float(it) => it.is_finite(),
+        Json::Array(items) => items.iter().all(is_valid),
+        Json::Object(entries) => entries.iter().all(|(_, it)| is_valid(it)),
+        _ => true,
+    }
 }
 
 /// The text indented when it is JSON, else as it was.
@@ -553,6 +603,13 @@ impl Json {
     }
 }
 
+impl Json {
+    /// On one line, keys as they came.
+    pub fn compact(&self) -> String {
+        compact_json(self)
+    }
+}
+
 /// `value` on one line, keys as they came.
 pub fn compact_json(value: &Json) -> String {
     let mut out = String::new();
@@ -592,7 +649,11 @@ fn write_compact(out: &mut String, value: &Json) {
     }
 }
 
-/// A JSON document whose top is an object, as the importers read one.
+/// A document whose top is an object, as the importers read one: JSON,
+/// else YAML.
 pub fn parse_document(text: &str) -> Option<Json> {
-    parse_json(text).filter(Json::is_object)
+    match parse_json(text) {
+        Some(json) => Some(json).filter(Json::is_object),
+        None => crate::yaml::parse(text).filter(Json::is_object),
+    }
 }

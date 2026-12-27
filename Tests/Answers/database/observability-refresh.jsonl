@@ -1,0 +1,5 @@
+{"answer":{"seconds":null,"title":"Off"},"input":{"id":"off"}}
+{"answer":{"seconds":10,"title":"Every 10 seconds"},"input":{"id":"s10"}}
+{"answer":{"seconds":30,"title":"Every 30 seconds"},"input":{"id":"s30"}}
+{"answer":{"seconds":60,"title":"Every minute"},"input":{"id":"m1"}}
+{"answer":{"seconds":300,"title":"Every 5 minutes"},"input":{"id":"m5"}}

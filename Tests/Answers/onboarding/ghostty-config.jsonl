@@ -1,0 +1,15 @@
+{"answer":{"includes":[],"theme":null},"input":""}
+{"answer":{"includes":[],"theme":"Dracula"},"input":"theme = Dracula"}
+{"answer":{"includes":[],"theme":"Gruvbox Dark"},"input":"theme=\"Gruvbox Dark\""}
+{"answer":{"includes":[],"theme":"B"},"input":"# theme = Commented\ntheme = A\ntheme = B"}
+{"answer":{"includes":[],"theme":""},"input":"theme ="}
+{"answer":{"includes":[],"theme":"light:x,dark:y"},"input":"  theme   =   light:x,dark:y  "}
+{"answer":{"includes":["more.conf","optional.conf"],"theme":null},"input":"config-file = more.conf\nconfig-file = ?optional.conf\nconfig-file = ?"}
+{"answer":{"includes":[],"theme":null},"input":"font-size = 12"}
+{"answer":{"includes":[],"theme":"\""},"input":"theme = \""}
+{"answer":{"includes":[],"theme":""},"input":"theme = \"\""}
+{"answer":{"includes":[],"theme":null},"input":"x = theme = y"}
+{"answer":{"includes":[],"theme":"b"},"input":"theme = a\r\ntheme = b"}
+{"answer":{"includes":[],"theme":"Tabbed"},"input":"\ttheme\t=\tTabbed"}
+{"answer":{"includes":[],"theme":null},"input":"themes = no"}
+{"answer":{"includes":["quoted.conf"],"theme":null},"input":"config-file = \"quoted.conf\""}

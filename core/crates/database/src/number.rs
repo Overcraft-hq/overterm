@@ -111,6 +111,27 @@ fn hex_digit(b: u8) -> u8 {
     }
 }
 
+/// A double as Swift's `String(Double)` writes it: its shortest digits, a
+/// decimal point always, and an exponent (`1e+16`, `1e-05`) past 2^53 or
+/// under 1e-4.
+pub fn swift_text(value: f64) -> String {
+    if value.is_nan() {
+        return "nan".into();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "inf" } else { "-inf" }.into();
+    }
+    let magnitude = value.abs();
+    if magnitude != 0.0 && (magnitude > 9_007_199_254_740_992.0 || magnitude < 1e-4) {
+        let written = format!("{value:e}");
+        let (mantissa, power) = written.split_once('e').unwrap_or((&written, "0"));
+        let power: i32 = power.parse().unwrap_or(0);
+        return format!("{mantissa}e{}{:02}", if power < 0 { '-' } else { '+' }, power.abs());
+    }
+    let text = format!("{value}");
+    if text.contains('.') { text } else { format!("{text}.0") }
+}
+
 #[cfg(test)]
 mod tests {
     use super::double;

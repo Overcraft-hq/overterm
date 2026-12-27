@@ -4566,8 +4566,13 @@ version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
  "overterm-answers",
+ "overterm-platform",
+ "overterm-settings",
  "regex",
+ "saphyr-parser",
  "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -4630,6 +4635,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-blocks"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-bridge"
 version = "0.0.0"
 dependencies = [
@@ -4664,6 +4678,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-clipboard"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-masking",
+ "regex",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-command-line"
 version = "0.0.0"
 
@@ -4672,14 +4697,18 @@ name = "overterm-database"
 version = "0.0.0"
 dependencies = [
  "fancy-regex",
+ "getrandom 0.4.4",
  "hmac",
  "icu_normalizer",
  "jiff 1.1.1",
+ "md-5",
  "overterm-answers",
  "overterm-masking",
  "overterm-platform",
+ "pbkdf2",
  "regex",
  "serde_json",
+ "sha1",
  "sha2",
  "tempfile",
  "unicode-segmentation",
@@ -4694,7 +4723,10 @@ dependencies = [
  "futures",
  "overterm-database",
  "postgres-protocol",
+ "rustls",
+ "rustls-platform-verifier",
  "tokio",
+ "tokio-rustls",
  "zeroize",
 ]
 
@@ -4821,6 +4853,15 @@ dependencies = [
  "objc2-core-text",
  "sha2",
  "skrifa 0.44.0",
+]
+
+[[package]]
+name = "overterm-foundation"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5038,6 +5079,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-onboarding"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-settings",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-pages"
 version = "0.0.0"
 dependencies = [
@@ -5128,12 +5178,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-saved-layouts"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-foundation",
+ "overterm-git",
+ "overterm-platform",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-search"
+version = "0.0.0"
+dependencies = [
+ "icu_normalizer",
+ "overterm-answers",
+ "overterm-command-line",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-settings"
 version = "0.0.0"
 dependencies = [
  "overterm-answers",
  "regex",
  "serde_json",
+]
+
+[[package]]
+name = "overterm-snippets"
+version = "0.0.0"
+dependencies = [
+ "icu_normalizer",
+ "overterm-answers",
+ "overterm-foundation",
+ "overterm-platform",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -6602,6 +6688,17 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]

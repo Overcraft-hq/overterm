@@ -1,0 +1,4 @@
+{"answer":{"details":["sink · UNKNOWN","source · PAUSED · 1/2 tasks"],"rows":[["s1","sink",null,"0",null,null,null],["s2","source","PAUSED","1/2","w","C","first"]]},"input":{"data":"{\"s2\": {\"status\": {\"type\": \"source\", \"connector\": {\"state\": \"PAUSED\", \"worker_id\": \"w\"}, \"tasks\": [{\"id\": 0, \"state\": \"RUNNING\"}, {\"id\": 1, \"state\": \"FAILED\", \"trace\": \"first\\nsecond\"}]}, \"info\": {\"config\": {\"connector.class\": \"C\"}, \"type\": \"source\"}}, \"s1\": {\"info\": {\"type\": \"sink\"}}}"}}
+{"answer":{"details":["UNKNOWN","UNKNOWN"],"rows":[["a",null,null,"0",null,null,null],["b",null,null,"0",null,null,null]]},"input":{"data":"[\"b\", \"a\"]"}}
+{"answer":{"problem":"Kafka Connect's /connectors answered no object."},"input":{"data":"[1]"}}
+{"answer":{"problem":"Kafka Connect's answer wasn't JSON: x"},"input":{"data":"x"}}

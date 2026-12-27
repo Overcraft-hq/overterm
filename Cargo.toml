@@ -18,6 +18,7 @@ publish = false
 block2 = "0.6"
 bytes = "1"
 futures = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
 # Exact: before 1.0, any release may change what we use. gpui_platform, the
 # app's, goes with it.
 gpui = "=0.3.0"
@@ -52,13 +53,20 @@ proptest = "1"
 raw-window-handle = "0.6"
 regex = "1"
 rustix = "1"
+# TLS over a socket of a crate's own (HTTP, the database drivers): ring, no
+# aws-lc, and the system's certificates through its verifier. Each crate
+# names the features it needs.
+rustls = { version = "0.23", default-features = false }
+rustls-platform-verifier = "0.6"
 same-file = "1"
+saphyr-parser = "0.5"
 serde = "1"
 serde_json = "1"
 sha2 = "0.11"
 skrifa = "0.44"
 tempfile = "3"
 tokio = "1"
+tokio-rustls = { version = "0.26", default-features = false }
 toml = "1"
 unicode-segmentation = "1.12"
 zeroize = "1"

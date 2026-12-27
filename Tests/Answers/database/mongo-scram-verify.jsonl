@@ -1,0 +1,7 @@
+{"answer":"ok","input":{"serverFinal":"v=c2lnbmF0dXJl"}}
+{"answer":"ok","input":{"serverFinal":"v=c2lnbmF0dXJl,x=1"}}
+{"answer":"The server's SCRAM signature is wrong — it isn't the server it says it is.","input":{"serverFinal":"v=b3RoZXI="}}
+{"answer":"The server refused: invalid-proof","input":{"serverFinal":"e=invalid-proof"}}
+{"answer":"The server's SCRAM signature is wrong — it isn't the server it says it is.","input":{"serverFinal":"v="}}
+{"answer":"The server's SCRAM signature is wrong — it isn't the server it says it is.","input":{"serverFinal":"nothing"}}
+{"answer":"ok","input":{"serverFinal":"v=c2lnbmF0dXJl==="}}

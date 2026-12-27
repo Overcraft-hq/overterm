@@ -1,0 +1,7 @@
+{"answer":null,"input":""}
+{"answer":"Not a regular expression git can read: parentheses not balanced","input":"fatal: -e option, 'a(': parentheses not balanced"}
+{"answer":"Not a regular expression git can read: brackets not balanced","input":"warning: x\nfatal: command line, '[': brackets not balanced\n"}
+{"answer":"Not a regular expression git can read","input":"fatal: -e option, 'a(': "}
+{"answer":"Not a regular expression git can read","input":"fatal: -e option, no quote here"}
+{"answer":null,"input":"fatal: not a git repository"}
+{"answer":"Not a regular expression git can read: z","input":"fatal: -e option, 'x': y': z"}

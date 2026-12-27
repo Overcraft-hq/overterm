@@ -1,0 +1,16 @@
+{"answer":{"column":null,"line":null,"name":"","rows":["docs/rust.md","gone.txt","README.md","Sources/App/main.swift"]},"input":""}
+{"answer":{"column":null,"line":null,"name":"main","rows":["Sources/App/main.swift","Sources/App/MainView.swift","a/b/c/deep_main.swift"]},"input":"main"}
+{"answer":{"column":null,"line":12,"name":"main.swift","rows":["Sources/App/main.swift","a/b/c/deep_main.swift","Sources/App/MainView.swift"]},"input":"main.swift:12"}
+{"answer":{"column":4,"line":12,"name":"main.swift","rows":["Sources/App/main.swift","a/b/c/deep_main.swift","Sources/App/MainView.swift"]},"input":"main.swift:12:4"}
+{"answer":{"column":null,"line":null,"name":"main.swift","rows":["Sources/App/main.swift","a/b/c/deep_main.swift","Sources/App/MainView.swift"]},"input":"main.swift:"}
+{"answer":{"column":null,"line":null,"name":"main.swift","rows":["Sources/App/main.swift","a/b/c/deep_main.swift","Sources/App/MainView.swift"]},"input":"main.swift::"}
+{"answer":{"column":null,"line":null,"name":"a:b:c","rows":[]},"input":"a:b:c"}
+{"answer":{"column":null,"line":1,"name":"a:b","rows":[]},"input":"a:b:1"}
+{"answer":{"column":null,"line":1,"name":"x","rows":[]},"input":"x:0"}
+{"answer":{"column":null,"line":null,"name":"x:-1","rows":[]},"input":"x:-1"}
+{"answer":{"column":null,"line":12,"name":"x","rows":[]},"input":"x: 12 "}
+{"answer":{"column":null,"line":null,"name":"name","rows":[]},"input":"  name  "}
+{"answer":{"column":null,"line":5,"name":"","rows":["docs/rust.md","gone.txt","README.md","Sources/App/main.swift"]},"input":":5"}
+{"answer":{"column":3,"line":2,"name":"1","rows":[]},"input":"1:2:3"}
+{"answer":{"column":null,"line":3,"name":"f","rows":["Sources/App/main.swift","Sources/Core/Ledger.swift","Sources/App/Résumé.swift","Package.swift"]},"input":"f:+3"}
+{"answer":{"column":3,"line":2,"name":"f:1","rows":[]},"input":"f:1:2:3"}

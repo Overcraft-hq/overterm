@@ -1,0 +1,21 @@
+[package]
+name = "overterm-snippets"
+description = "Snippets: saved commands with {{placeholders}}, the person's own in snippets.json — read and written as the Swift app does — and a repository's .overterm/snippets.json, read and added to without moving a byte of the team's"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+icu_normalizer.workspace = true
+overterm-foundation = { path = "../foundation" }
+overterm-platform = { path = "../platform" }
+serde_json.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+tempfile.workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "overterm-onboarding"
+description = "Learning as you go: whether a launch is the first, what a fresh install sets once, the welcome sheet's choices, the Start card's steps and tips, every sentence they say, and the setup check's rows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+overterm-settings = { path = "../settings" }
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true

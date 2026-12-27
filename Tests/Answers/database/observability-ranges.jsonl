@@ -1,0 +1,10 @@
+{"answer":{"id":"5m","phrase":"last 5 minutes","seconds":"300.0","step":1,"title":"Last 5 minutes"},"input":{"range":"5m"}}
+{"answer":{"id":"15m","phrase":"last 15 minutes","seconds":"900.0","step":3,"title":"Last 15 minutes"},"input":{"range":"15m"}}
+{"answer":{"id":"30m","phrase":"last 30 minutes","seconds":"1800.0","step":6,"title":"Last 30 minutes"},"input":{"range":"30m"}}
+{"answer":{"id":"1h","phrase":"last hour","seconds":"3600.0","step":12,"title":"Last hour"},"input":{"range":"1h"}}
+{"answer":{"id":"3h","phrase":"last 3 hours","seconds":"10800.0","step":36,"title":"Last 3 hours"},"input":{"range":"3h"}}
+{"answer":{"id":"6h","phrase":"last 6 hours","seconds":"21600.0","step":72,"title":"Last 6 hours"},"input":{"range":"6h"}}
+{"answer":{"id":"12h","phrase":"last 12 hours","seconds":"43200.0","step":144,"title":"Last 12 hours"},"input":{"range":"12h"}}
+{"answer":{"id":"24h","phrase":"last 24 hours","seconds":"86400.0","step":288,"title":"Last 24 hours"},"input":{"range":"24h"}}
+{"answer":{"id":"2d","phrase":"last 2 days","seconds":"172800.0","step":576,"title":"Last 2 days"},"input":{"range":"2d"}}
+{"answer":{"id":"7d","phrase":"last 7 days","seconds":"604800.0","step":2016,"title":"Last 7 days"},"input":{"range":"7d"}}

@@ -1,0 +1,6 @@
+{"answer":[[0,24],[26,33]],"input":{"text":"GET /a\n{\n  \"q\": {\n\n  }\n}\n\nPOST /b\n{\"s\": \"x\n\"}\n# note\nGET /c"}}
+{"answer":[],"input":{"text":""}}
+{"answer":[[6,6]],"input":{"text":"noise\nGET /a"}}
+{"answer":[[11,6]],"input":{"text":"get /lower\nGET /a"}}
+{"answer":[[0,29],[31,6]],"input":{"text":"POST /x\n\"\"\"\n\nblank inside\n\"\"\"\n\nGET /y"}}
+{"answer":[[0,6],[10,6]],"input":{"text":"GET /a\r\n\r\nGET /b"}}
